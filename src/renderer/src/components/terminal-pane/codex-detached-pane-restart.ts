@@ -19,11 +19,6 @@ import { CODEX_ACCOUNT_RESTART_STARTUP } from '@/lib/codex-session-restart'
 import { isClaudePaneMidTurn } from '@/lib/claude-session-account-move'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import { isForeignMachineCodexPtyId } from '@/lib/codex-pane-selection-lane'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
-import {
-  getCachedWindowsTerminalCapabilities,
-  hasCachedWindowsTerminalCapabilities
-} from '@/lib/windows-terminal-capabilities'
 import { ptyDataHandlers, unregisterPtyDataHandlers } from './pty-dispatcher'
 import { collectLeafIds } from '../../../../shared/terminal-pane-layout-tree'
 import { discardPreHandlerPtyState } from './pty-pre-handler-buffer'
@@ -167,8 +162,7 @@ async function executeDetachedCodexPaneRestart(
   const startup = buildPaneAccountRestartStartup(agent, {
     worktreeId,
     tabId: tab.id,
-    leafId,
-    shellOverride: tab.shellOverride
+    leafId
   })
   if (!startup) {
     return
@@ -176,15 +170,6 @@ async function executeDetachedCodexPaneRestart(
 
   const workspacePath = getWorkspacePath(state, worktreeId)
   const cwd = startup.resumeProviderSession?.cwd ?? tab.startupCwd ?? workspacePath ?? undefined
-  const capabilities = hasCachedWindowsTerminalCapabilities()
-    ? getCachedWindowsTerminalCapabilities()
-    : null
-  // Why: same runtime context the mounted spawn ships (pty-connection.ts), so a
-  // WSL-defaulted project respawns into the same distro it launched from.
-  const projectRuntime = getLocalProjectExecutionRuntimeContext(state, worktreeId, undefined, {
-    wslAvailable: capabilities?.wslAvailable,
-    availableWslDistros: capabilities?.wslDistros ?? null
-  })
 
   const currentState = useAppStore.getState()
   if (!isLocatedCodexPaneCurrent(currentState, located, ptyId)) {
@@ -213,7 +198,6 @@ async function executeDetachedCodexPaneRestart(
       ? { placement: { kind: 'root' as const } }
       : {}),
     ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
-    ...(projectRuntime ? { projectRuntime } : {}),
     initiallyHidden: true
   })
 

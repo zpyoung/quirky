@@ -211,7 +211,7 @@ describe('useIpcEvents agent status snapshot integration', () => {
             groupId: 'group-1',
             worktreeId: 'wt-1',
             contentType: 'terminal',
-            label: 'openclaude.exe',
+            label: 'openclaude',
             customLabel: null,
             sortOrder: 0,
             createdAt: 1_700_000_000_000

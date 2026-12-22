@@ -173,7 +173,7 @@ async function restoreClipboardReadTerminalBlurRepro(app: ElectronApplication): 
 }
 
 async function openTerminalContextMenu(page: Page): Promise<void> {
-  const isWindows = await page.evaluate(() => navigator.userAgent.includes('Windows'))
+  const isWindows = await page.evaluate(() => false)
   const isMac = await page.evaluate(() => navigator.userAgent.includes('Mac'))
   const modifiers: ('Alt' | 'Control' | 'Meta' | 'Shift')[] = isMac || isWindows ? ['Control'] : []
   await page
@@ -372,7 +372,7 @@ test.describe('terminal paste ownership', () => {
     quirkyPage,
     testRepoPath
   }) => {
-    test.skip(process.platform !== 'win32', 'Windows multiline paste behavior is Windows-only')
+    test.skip(true, 'Windows multiline paste behavior is Windows-only')
 
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)

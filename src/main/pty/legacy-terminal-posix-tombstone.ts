@@ -30,23 +30,13 @@ function isExecutable(candidate: string): boolean {
   }
 }
 
-// Why: the POSIX tombstone is written on Windows too — Git Bash and WSL panes execute it — but
-// none of the absolute candidates below exist to a Windows Electron process, and PATH there is
-// `;`-separated, so the search cannot succeed either. Both MSYS and WSL map /bin/bash, so name it
-// directly rather than falling through to an ambient lookup.
-const WINDOWS_POSIX_INTERPRETER = '/bin/bash'
-
 /** Returns null when no absolute interpreter can be verified; see the caller for what that means. */
 export function resolvePosixTombstoneInterpreter(
   pathValue: string | undefined = process.env.PATH,
   // Why: injectable so the PATH-search branch below is reachable in tests on hosts that do have
   // a well-known bash.
-  candidates: readonly string[] = POSIX_INTERPRETER_CANDIDATES,
-  platform: NodeJS.Platform = process.platform
+  candidates: readonly string[] = POSIX_INTERPRETER_CANDIDATES
 ): string | null {
-  if (platform === 'win32') {
-    return WINDOWS_POSIX_INTERPRETER
-  }
   for (const candidate of candidates) {
     if (isExecutable(candidate)) {
       return candidate
@@ -189,7 +179,7 @@ PATH="$cleaned_path" exec "$real_command" "$@"
 
 export function renderLegacyTerminalPosixTombstone(
   command: 'git' | 'gh',
-  interpreter: string = resolvePosixTombstoneInterpreter() ?? WINDOWS_POSIX_INTERPRETER
+  interpreter: string
 ): string {
   return POSIX_TOMBSTONE.replaceAll('__QUIRKY_INTERPRETER__', interpreter).replaceAll(
     '__QUIRKY_COMMAND__',

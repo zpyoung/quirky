@@ -1,10 +1,9 @@
+import { posix } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ExecutionHostId } from '../../shared/execution-host'
-import { resolveWorktreeHostPath } from '../../shared/git-metadata-path'
 import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import type { WorkspaceKey } from '../../shared/fork-heimdall/watcher-types'
 import { resolveGitDir } from '../git/source-control/resolve-git-dir'
-import type { GitRuntimeOptions } from '../git/git-runtime-options'
 import { getErrorCode } from '../git/worktree-operation-options'
 import { ExecutionHostNotDispatchableError } from '../providers/execution-host-provider-dispatch'
 import {
@@ -18,12 +17,7 @@ import {
   type LeaseHolderReadResult,
   type LeaseHolderRecord
 } from './lease-holder-record'
-import {
-  createLocalLeaseFilesystem,
-  resolveLeasePathFlavor,
-  type LeaseHostFilesystem,
-  type LeasePathFlavor
-} from './lease-host-filesystem'
+import { createLocalLeaseFilesystem, type LeaseHostFilesystem } from './lease-host-filesystem'
 
 export type { WorkspaceKey } from '../../shared/fork-heimdall/watcher-types'
 export type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
@@ -35,8 +29,6 @@ export type LeaseWorkspaceTarget = {
   watcherId: string
   /** Required for git workspaces and resolved through `resolveRuntimeGitTarget`. */
   gitTarget?: RuntimeGitTarget
-  /** Needed only when the execution host is local Node but the workspace path is WSL guest-spelled. */
-  localGitOptions?: Pick<GitRuntimeOptions, 'wslDistro'>
 }
 
 export type LeaseResult =
@@ -63,7 +55,6 @@ type ResolvedLeaseLocation = {
   target: LeaseWorkspaceTarget
   leaseDirectory: string
   fs: LeaseHostFilesystem
-  pathFlavor: LeasePathFlavor
 }
 
 export class LeaseLostError extends Error {
@@ -179,7 +170,7 @@ export class HostRoutedLeaseStore implements LeaseStore {
       ? {
           executionHostId: location.target.executionHostId,
           leaseDirectory: location.leaseDirectory,
-          pathSeparator: location.pathFlavor.sep
+          pathSeparator: posix.sep
         }
       : null
   }
@@ -267,13 +258,10 @@ export class HostRoutedLeaseStore implements LeaseStore {
       throw new LeaseConfigurationError('Lease target does not match its workspace key')
     }
     const fs = createLocalLeaseFilesystem()
-    const localWorkspacePath =
-      resolveWorktreeHostPath(target.workspacePath, target.localGitOptions) ?? target.workspacePath
+    const localWorkspacePath = target.workspacePath
     let leaseDirectory: string
-    let pathFlavor: LeasePathFlavor
     if (target.kind === 'folder') {
-      pathFlavor = resolveLeasePathFlavor(target.executionHostId, localWorkspacePath)
-      leaseDirectory = pathFlavor.join(localWorkspacePath, '.quirky', 'heimdall', 'lease')
+      leaseDirectory = posix.join(localWorkspacePath, '.quirky', 'heimdall', 'lease')
     } else {
       if (!target.gitTarget) {
         throw new LeaseConfigurationError('Git lease target has no runtime Git target')
@@ -282,17 +270,13 @@ export class HostRoutedLeaseStore implements LeaseStore {
         throw new LeaseConfigurationError('Git and filesystem routes disagree on execution host')
       }
       requireLocalRuntimeGitRoute(target.gitTarget)
-      const gitDirectory = await resolveGitDir(
-        target.workspacePath,
-        target.gitTarget.localGitOptions
-      )
+      const gitDirectory = await resolveGitDir(target.workspacePath)
       if (!gitDirectory) {
         throw new LeaseConfigurationError('Git did not return an absolute git directory')
       }
-      pathFlavor = resolveLeasePathFlavor(target.executionHostId, gitDirectory)
-      leaseDirectory = pathFlavor.join(gitDirectory, 'quirky-heimdall', 'lease')
+      leaseDirectory = posix.join(gitDirectory, 'quirky-heimdall', 'lease')
     }
-    const location = { key, target, leaseDirectory, fs, pathFlavor }
+    const location = { key, target, leaseDirectory, fs }
     this.locations.set(key, location)
     return location
   }
@@ -416,10 +400,7 @@ export class HostRoutedLeaseStore implements LeaseStore {
     epoch: number,
     record: LeaseHolderRecord
   ): Promise<void> {
-    const stagingPath = location.pathFlavor.join(
-      this.epochPath(location, epoch),
-      `holder.${randomUUID()}.tmp`
-    )
+    const stagingPath = posix.join(this.epochPath(location, epoch), `holder.${randomUUID()}.tmp`)
     await location.fs.writeFile(stagingPath, JSON.stringify(record))
     await location.fs.rename(stagingPath, this.holderPath(location, epoch))
   }
@@ -453,7 +434,7 @@ export class HostRoutedLeaseStore implements LeaseStore {
     candidatePath: string,
     ttlMs: number
   ): Promise<boolean> {
-    const probePath = location.pathFlavor.join(location.leaseDirectory, 'clock-probe')
+    const probePath = posix.join(location.leaseDirectory, 'clock-probe')
     await location.fs.writeFile(probePath, '')
     const [probe, candidate] = await Promise.all([
       location.fs.stat(probePath),
@@ -509,10 +490,10 @@ export class HostRoutedLeaseStore implements LeaseStore {
   }
 
   private epochPath(location: ResolvedLeaseLocation, epoch: number): string {
-    return location.pathFlavor.join(location.leaseDirectory, `epoch-${epoch}`)
+    return posix.join(location.leaseDirectory, `epoch-${epoch}`)
   }
 
   private holderPath(location: ResolvedLeaseLocation, epoch: number): string {
-    return location.pathFlavor.join(this.epochPath(location, epoch), 'holder.json')
+    return posix.join(this.epochPath(location, epoch), 'holder.json')
   }
 }

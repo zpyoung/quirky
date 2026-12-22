@@ -40,9 +40,8 @@ export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 /**
  * The SDK is loaded at the structured-Claude boundary rather than by this module's
  * import. The ordinary runtime's class graph statically reaches this file, and the
- * SDK sets `process.env.NoDefaultCurrentDirectoryInExePath` at import time — a
- * Windows executable-search change that a user who never leaves the terminal/TUI
- * path never opted into, and a missing SDK would fail runtime startup. Memoized,
+ * SDK sets `process.env.NoDefaultCurrentDirectoryInExePath` at import time — an
+ * environment change that a user who never leaves the terminal/TUI path never opted into, and a missing SDK would fail runtime startup. Memoized,
  * so a session pays the import once per process rather than once per connection.
  */
 

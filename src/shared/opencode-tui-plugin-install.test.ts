@@ -28,25 +28,19 @@ function linkedEntry(): { plugins: string; entry: string; target: string } {
   return { plugins, entry, target }
 }
 
-it.skipIf(process.platform === 'win32')(
-  'updates a canonical TUI symlink target and preserves the link',
-  () => {
-    const { plugins, entry, target } = linkedEntry()
-    writeOpenCodeTuiPlugin(plugins, 'quirky-status.js', 'new')
-    expect(lstatSync(entry).isSymbolicLink()).toBe(true)
-    expect(readFileSync(target, 'utf8')).toBe('new')
-  }
-)
+it.skipIf(false)('updates a canonical TUI symlink target and preserves the link', () => {
+  const { plugins, entry, target } = linkedEntry()
+  writeOpenCodeTuiPlugin(plugins, 'quirky-status.js', 'new')
+  expect(lstatSync(entry).isSymbolicLink()).toBe(true)
+  expect(readFileSync(target, 'utf8')).toBe('new')
+})
 
-it.skipIf(process.platform === 'win32')(
-  'detaches an overlay TUI link even when its user bytes match',
-  () => {
-    const { plugins, entry, target } = linkedEntry()
-    writeOpenCodeTuiPlugin(plugins, 'quirky-status.js', 'old', 'overlay')
-    expect(lstatSync(entry).isFile()).toBe(true)
-    expect(readFileSync(target, 'utf8')).toBe('old')
-  }
-)
+it.skipIf(false)('detaches an overlay TUI link even when its user bytes match', () => {
+  const { plugins, entry, target } = linkedEntry()
+  writeOpenCodeTuiPlugin(plugins, 'quirky-status.js', 'old', 'overlay')
+  expect(lstatSync(entry).isFile()).toBe(true)
+  expect(readFileSync(target, 'utf8')).toBe('old')
+})
 
 it('does not reload a current TUI plugin by changing its timestamp', () => {
   const root = mkdtempSync(join(tmpdir(), 'quirky-tui-install-'))

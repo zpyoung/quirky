@@ -95,7 +95,6 @@ export async function startWorkspaceAgent(
     agentCmdOverrides: settings?.agentCmdOverrides,
     agentArgs: resolveTuiAgentLaunchArgs(producer.agent, settings?.agentDefaultArgs),
     agentEnv: resolveTuiAgentLaunchEnv(producer.agent, settings?.agentDefaultEnv),
-    terminalWindowsShell: settings?.terminalWindowsShell,
     launchSource: 'new_workspace_composer',
     createFolderWorkspace: async () => folderWorkspace ?? null,
     onOpenChange: () => {}

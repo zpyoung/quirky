@@ -95,7 +95,7 @@ export class OpenCodeHookService {
   }
 
   clearPty(_ptyId: string): void {
-    // Why: no-op — config dirs are app/source-scoped now, and recursive delete on the main-process hot path could freeze on Windows.
+    // Why: no-op — config dirs are app/source-scoped now, and recursive delete on the main-process hot path could freeze.
   }
 
   installIntoSourceOverlay(
@@ -243,7 +243,7 @@ export class OpenCodeHookService {
       const sourcePath = join(sourceDir, entry.name)
 
       if (entry.name === 'plugins') {
-        // Why: check isSymbolicLink before isDirectory — a Windows junction reports both, and the symlink branch must win.
+        // Why: check isSymbolicLink before isDirectory so a link to a directory takes the symlink branch.
         const isSymlink = entry.isSymbolicLink()
         let isLinkPointingToDir = false
         if (isSymlink) {

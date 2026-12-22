@@ -6,7 +6,6 @@ import {
 import type { InstalledAgentSkillState } from '@/hooks/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
 import { AgentSkillSetupPanel } from './AgentSkillSetupPanel'
-import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 
@@ -17,12 +16,7 @@ export function OrchestrationSetupCard(props: {
 }): JSX.Element {
   const { compact, terminalHeightPx, skill } = props
   const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const installCommand = !activeSkillRuntime.installDisabledReason
-    ? buildSkillCommandForRuntime(
-        ORCHESTRATION_SKILL_INSTALL_COMMAND,
-        activeSkillRuntime.agentRuntime
-      )
-    : ORCHESTRATION_SKILL_INSTALL_COMMAND
+  const installCommand = ORCHESTRATION_SKILL_INSTALL_COMMAND
 
   const setupPanel = (
     <AgentSkillSetupPanel
@@ -39,12 +33,9 @@ export function OrchestrationSetupCard(props: {
       terminalTitle="Orchestration setup"
       terminalAriaLabel="Orchestration skill install terminal"
       terminalWorktreeId="feature-wall-orchestration-skill-terminal"
-      terminalShellOverride={activeSkillRuntime.terminalShellOverride}
-      terminalRuntime={activeSkillRuntime.agentRuntime}
       installed={skill.installed}
       loading={skill.loading}
-      error={activeSkillRuntime.installDisabledReason ?? skill.error}
-      installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+      error={skill.error}
       terminalHeightPx={terminalHeightPx}
       onBeforeOpenTerminal={() => {
         useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')

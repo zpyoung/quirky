@@ -86,28 +86,6 @@ describe('registerFilesystemWatcherHandlers', () => {
     await closeAllWatchers()
   })
 
-  it('pins Parcel to the Windows backend for local Windows watches', async () => {
-    Object.defineProperty(process, 'platform', {
-      configurable: true,
-      value: 'win32'
-    })
-    vi.mocked(stat).mockResolvedValue({ isDirectory: () => true } as never)
-    vi.mocked(subscribeParcelWatcher).mockResolvedValue({ unsubscribe: vi.fn() } as never)
-
-    await handlers['fs:watchWorktree'](
-      { sender: createWatcherSender(1) },
-      { worktreePath: 'C:\\repo' }
-    )
-
-    expect(subscribeParcelWatcher).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.any(Function),
-      expect.objectContaining({ backend: 'windows' })
-    )
-
-    await closeAllWatchers()
-  })
-
   it('rejects installs during destructive removal and allows a retry afterward', async () => {
     vi.mocked(stat).mockResolvedValue({ isDirectory: () => true } as never)
     vi.mocked(subscribeParcelWatcher).mockResolvedValue({ unsubscribe: vi.fn() } as never)

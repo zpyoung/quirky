@@ -50,16 +50,13 @@ afterEach(() => {
 
 describe('RepositoryPane search entries', () => {
   it('keeps renamed hook sections reachable through settings search', () => {
-    const entries = getRepositoryPaneSearchEntries(repo, { isLocalWindowsProject: true })
+    const entries = getRepositoryPaneSearchEntries(repo, {})
 
     expect(matchesSettingsSearch('setup script', entries)).toBe(true)
     expect(matchesSettingsSearch('archive script', entries)).toBe(true)
     expect(matchesSettingsSearch('setup command', entries)).toBe(true)
     expect(matchesSettingsSearch('archive command', entries)).toBe(true)
     expect(matchesSettingsSearch('advanced', entries)).toBe(true)
-    expect(matchesSettingsSearch('runtime', entries)).toBe(true)
-    expect(matchesSettingsSearch('wsl', entries)).toBe(true)
-    expect(matchesSettingsSearch('windows host', entries)).toBe(true)
     expect(matchesSettingsSearch('command source', entries)).toBe(true)
     expect(matchesSettingsSearch('local settings scripts', entries)).toBe(true)
     expect(matchesSettingsSearch('../worktrees', entries)).toBe(true)
@@ -71,25 +68,6 @@ describe('RepositoryPane search entries', () => {
 
     expect(entries.filter(({ title }) => title === 'Project Icon')).toHaveLength(1)
     expect(entries.filter(({ title }) => title === 'Default Worktree Base')).toHaveLength(1)
-  })
-
-  it('omits project runtime search for remote or unsupported repos', () => {
-    expect(matchesSettingsSearch('project runtime', getRepositoryPaneSearchEntries(repo))).toBe(
-      false
-    )
-    expect(
-      matchesSettingsSearch(
-        'project runtime',
-        getRepositoryPaneSearchEntries(
-          {
-            ...repo,
-            connectionId: 'builder',
-            executionHostId: 'ssh:builder'
-          },
-          { windowsRuntimeSupported: true }
-        )
-      )
-    ).toBe(false)
   })
 
   it('matches project identity searches on display name and path only', () => {

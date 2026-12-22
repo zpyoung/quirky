@@ -5,7 +5,6 @@ import type {
 } from '../../../../shared/git-diff-compare-types'
 import { getBranchCompare, getCommitCompare } from '../../../git/status'
 import { resolveRegisteredWorktreePath } from '../../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../local-worktree-runtime-options'
 import { validateFullGitObjectId } from '../../filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import type { GitAdmissionTier } from '../../../git/command-runner/git-exec-options'
@@ -28,15 +27,11 @@ export function registerGitRemoteCompareHandlers(context: FilesystemHandlerConte
     ): Promise<GitBranchCompareResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
+      return getBranchCompare(
+        worktreePath,
+        args.baseRef,
+        args.admissionTier ? { admissionTier: args.admissionTier } : {}
       )
-      return getBranchCompare(worktreePath, args.baseRef, {
-        ...gitOptions,
-        ...(args.admissionTier ? { admissionTier: args.admissionTier } : {})
-      })
     }
   )
 
@@ -49,12 +44,7 @@ export function registerGitRemoteCompareHandlers(context: FilesystemHandlerConte
       const commitId = validateFullGitObjectId(args.commitId, 'commitId')
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      return getCommitCompare(worktreePath, commitId, gitOptions)
+      return getCommitCompare(worktreePath, commitId)
     }
   )
 }

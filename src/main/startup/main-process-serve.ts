@@ -23,9 +23,7 @@ export async function printServeReady(options: ServeOptions): Promise<void> {
   await state.serveReadinessPublisher.publish(
     {
       runtimeId: runtime.getRuntimeId(),
-      ...(await buildServePairingReadiness(options, runtimeRpc)),
-      // Why: the WSL reconciliation barrier fails open, so 'pending' warns a WSL PTY launch may still race a repair.
-      managedWslCliReconciliation: state.managedWslCliReconciliationStatus
+      ...(await buildServePairingReadiness(options, runtimeRpc))
     },
     output
   )

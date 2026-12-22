@@ -123,19 +123,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
         { accountId },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ),
-    select: ({ accountId, runtime }) => {
-      // Why: no targeted Claude select RPC exists and the server reads an untargeted
-      // null as the host lane; a concrete account id carries its own lane.
-      if (runtime === 'wsl' && accountId === null) {
-        return Promise.reject(
-          new Error(
-            translate(
-              'auto.components.web.preloadApi.accounts.claudeWslDefaultUnavailable',
-              'Switching a WSL lane back to the system default is only available in the desktop app.'
-            )
-          )
-        )
-      }
+    select: ({ accountId }) => {
       return callRuntimeResult<ClaudeRateLimitAccountsState>(
         'accounts.selectClaude',
         { accountId },
@@ -161,19 +149,12 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
         { accountId },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ),
-    // Why: a WSL lane needs the targeted RPC, or a null selection would clear the host lane.
-    select: ({ accountId, runtime, wslDistro }) =>
-      runtime === 'wsl'
-        ? callRuntimeResult<CodexRateLimitAccountsState>(
-            'accounts.selectCodexForTarget',
-            { accountId, target: { runtime: 'wsl', wslDistro: wslDistro ?? null } },
-            ACCOUNT_MUTATION_TIMEOUT_MS
-          )
-        : callRuntimeResult<CodexRateLimitAccountsState>(
-            'accounts.selectCodex',
-            { accountId },
-            ACCOUNT_MUTATION_TIMEOUT_MS
-          ),
+    select: ({ accountId }) =>
+      callRuntimeResult<CodexRateLimitAccountsState>(
+        'accounts.selectCodex',
+        { accountId },
+        ACCOUNT_MUTATION_TIMEOUT_MS
+      ),
     // Why: launch accounts are recorded on the host that owns the PTY, which the
     // web client never is — report no stale panes rather than reject the sweep.
     listStalePanes: () => Promise.resolve([]),

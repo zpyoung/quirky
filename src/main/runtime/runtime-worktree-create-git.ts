@@ -1,7 +1,6 @@
 import { getRepoHostedReviewExecutionHostId } from '../source-control/hosted-review-execution-host'
 import type { BranchPrefixStrategy } from '../../shared/ui-chrome-types'
 import type { Repo } from '../../shared/repo-types'
-import { getPRForBranch } from '../github/client'
 import type { GitAdmissionTier } from '../../shared/rpc-contract/git-admission-tier-params'
 import { gitExecFileAsync } from '../git/runner'
 import { listWorktrees } from '../git/worktree'
@@ -13,7 +12,7 @@ import {
   getSelectedReviewLookupHints,
   type SelectedReviewBranchInput
 } from './selected-review-branch'
-import { hasLocalGitOptions, normalizeLocalBranchName } from './runtime-worktree-selection'
+import { normalizeLocalBranchName } from './runtime-worktree-selection'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 
 export async function resolveCreateBranchName(
@@ -22,7 +21,7 @@ export async function resolveCreateBranchName(
   sanitizedName: string,
   settings: { branchPrefix: string; branchPrefixCustom?: string },
   username: string | null,
-  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  gitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<string> {
   if (!branchNameOverride) {
     return computeValidatedBranchName(
@@ -45,7 +44,7 @@ export async function canCheckoutExistingLocalBranch(
   repoPath: string,
   branchName: string,
   baseBranch: string,
-  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  gitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<boolean> {
   let localHead = ''
   try {
@@ -97,18 +96,6 @@ export async function canCheckoutExistingLocalBranch(
     }
   }
   return true
-}
-
-export function getLocalGitHubPrForBranch(
-  repoPath: string,
-  branchName: string,
-  gitOptions: { wslDistro?: string }
-): ReturnType<typeof getPRForBranch> {
-  return hasLocalGitOptions(gitOptions)
-    ? getPRForBranch(repoPath, branchName, null, null, null, {
-        localGitExecOptions: gitOptions
-      })
-    : getPRForBranch(repoPath, branchName)
 }
 
 export async function getSelectedHostedReviewForBranch(

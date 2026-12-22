@@ -53,8 +53,7 @@ export let closeSession: ReturnType<typeof vi.fn<() => Promise<boolean>>>
 
 function providerAdapter(): StructuredAgentSessionAdapter {
   return {
-    supportsLocation: (location) =>
-      location.executionHostId === 'local' && location.wslDistro === null,
+    supportsLocation: (location) => location.executionHostId === 'local',
     open: async () => ({
       reportedOptions: { model: '' }
     }),

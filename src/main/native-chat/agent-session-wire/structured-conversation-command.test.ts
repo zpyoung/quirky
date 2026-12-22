@@ -111,8 +111,7 @@ beforeEach(async () => {
   compact.mockReset().mockResolvedValue({ state: 'accepted', providerIdentity: null })
   directory = await mkdtemp(join(tmpdir(), 'quirky-conversation-command-'))
   adapter = {
-    supportsLocation: (location) =>
-      location.executionHostId === 'local' && location.wslDistro === null,
+    supportsLocation: (location) => location.executionHostId === 'local',
     open: async () => ({
       reportedOptions: { model: '' }
     }),

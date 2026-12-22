@@ -123,7 +123,6 @@ it.each(['paired-linux', 'local-bash', 'withheld'] as const)(
         ...getDefaultSettings('/tmp/quirky-workspaces'),
         defaultTuiAgent: 'claude',
         nativeChatProviders: { claude: true },
-        terminalWindowsShell: 'C:\\Program Files\\Git\\bin\\bash.exe',
         agentDefaultArgs: { claude: '--append-system-prompt "don\'t edit"' }
       },
       runtimeStatusByEnvironmentId: new Map([

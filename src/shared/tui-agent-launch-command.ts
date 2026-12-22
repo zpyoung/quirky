@@ -47,12 +47,12 @@ export function resolveAgentLaunchCommand(args: {
     permission === undefined
       ? args.agentArgs
       : applyAgentLaunchPermissionArgs(args.agent, permission, args.agentArgs ?? '')
-  const suffix = planAgentCliArgsSuffix(agentArgs, args.shell)
+  const suffix = planAgentCliArgsSuffix(agentArgs)
   if (!suffix.ok) {
     return suffix
   }
   const trailingTokens = agentArgs?.trim()
-    ? tokenizeStartupCommand(agentArgs.trim(), args.shell)
+    ? tokenizeStartupCommand(agentArgs.trim())
     : { ok: true as const, tokens: [], spans: [] }
   if (!trailingTokens.ok) {
     return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
@@ -67,7 +67,7 @@ export function resolveAgentLaunchCommand(args: {
     args.includeSessionOptionCatalogDefaults ?? !args.sessionOptionsOverrideAgentArgs
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
-    const overrideTokens = tokenizeStartupCommand(override, args.shell)
+    const overrideTokens = tokenizeStartupCommand(override)
     if (!overrideTokens.ok) {
       return { ok: false, error: `Agent command override is invalid: ${overrideTokens.error}` }
     }
@@ -89,14 +89,14 @@ export function resolveAgentLaunchCommand(args: {
       }
     }
   }
-  const optionSuffix = resolvedOptions.args.map((arg) => quoteStartupArg(arg, args.shell)).join(' ')
+  const optionSuffix = resolvedOptions.args.map((arg) => quoteStartupArg(arg)).join(' ')
   const commandWithoutSessionOptions = suffix.suffix ? `${command} ${suffix.suffix}` : command
   const commandWithOptions = optionSuffix ? `${command} ${optionSuffix}` : command
   const overrideTokens = args.sessionOptionsOverrideAgentArgs
     ? insertBeforeTerminator(args.agent, optionTokens, resolvedOptions.args)
     : []
   const commandWithOverrides = overrideTokens.length
-    ? `${command} ${overrideTokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')}`
+    ? `${command} ${overrideTokens.map((token) => quoteStartupArg(token)).join(' ')}`
     : command
   return {
     ok: true,

@@ -5,7 +5,7 @@
  *   - Quirky's own Electron processes, via `getAppEnvironment().getAppMetrics()`, bucketed
  *     into main / renderer / other.
  *   - Each registered PTY's process subtree, enumerated once from a host-
- *     wide process sweep (PowerShell CIM with a Typeperf fallback on Windows).
+ *     wide process sweep.
  *
  * Memory samples are held in a per-key ring (one key per worktree, plus
  * a reserved app-total key) so the UI can draw a trend sparkline.
@@ -16,7 +16,6 @@
 
 import { exec } from 'node:child_process'
 import { promisify } from 'node:util'
-import os from 'node:os'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
@@ -31,7 +30,6 @@ import type {
 } from '../../shared/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/constants'
 import { listRegisteredPtys } from './pty-registry'
-import { enumerateWindowsProcessResources } from './windows-process-resource-collector'
 import { collectHostMemory } from './host-memory'
 import { getProcessMemoryMetric } from './process-memory-metric'
 import {
@@ -102,9 +100,8 @@ type ProcIndex = {
   byPid: Map<number, ProcRow>
   childrenOf: Map<number, number[]>
   /**
-   * Whether this sweep reported committed bytes at all. Data-driven rather than
-   * platform-driven: the Windows typeperf fallback can be missing the counter,
-   * and reporting a 0 sum then would read as "agents commit nothing".
+   * Whether this sweep reported committed bytes at all. Data-driven: reporting a
+   * 0 sum without it would read as "agents commit nothing".
    */
   hasPrivateMemory: boolean
 }
@@ -112,7 +109,7 @@ type ProcIndex = {
 // ─── Host process enumeration ───────────────────────────────────────
 
 async function enumerateProcesses(): Promise<ProcIndex> {
-  const rows = os.platform() === 'win32' ? await enumerateWindows() : await enumerateUnix()
+  const rows = await enumerateUnix()
 
   const byPid = new Map<number, ProcRow>()
   const childrenOf = new Map<number, number[]>()
@@ -173,10 +170,6 @@ export function parsePsOutput(stdout: string): ProcRow[] {
     })
   }
   return rows
-}
-
-async function enumerateWindows(): Promise<ProcRow[]> {
-  return enumerateWindowsProcessResources()
 }
 /** Walk every descendant PID of `root`, inclusive. Exported for tests. */
 export function collectSubtree(
@@ -314,7 +307,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
         sessionCpu += row.cpu
         sessionMemory += row.memory
         // Why the whole subtree: an agent's committed bytes live in the
-        // children it spawned (codex.exe, MCP servers), not in the shell.
+        // children it spawned (codex, MCP servers), not in the shell.
         sessionPrivateMemory += clampMemoryMetric(row.privateMemory)
       }
     }

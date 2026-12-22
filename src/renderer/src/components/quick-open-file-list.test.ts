@@ -30,21 +30,19 @@ function makeWorktree(id: string, path: string): Worktree {
 }
 
 describe('quick-open nested worktree excludes', () => {
-  it('treats forward-slash UNC paths as Windows paths', () => {
-    expect(isNestedWorktreePath('//Server/Share/Repo', '//server/share/repo/packages/app')).toBe(
-      true
-    )
-    expect(isNestedWorktreePath('//Server/Share/Repo', '//server/share/repo2')).toBe(false)
+  it('treats only paths below the parent folder as nested', () => {
+    expect(isNestedWorktreePath('/work/repo', '/work/repo/packages/app')).toBe(true)
+    expect(isNestedWorktreePath('/work/repo', '/work/repo2')).toBe(false)
   })
 
-  it('excludes nested forward-slash UNC worktrees from Quick Open scans', () => {
+  it('excludes nested worktrees but not siblings from Quick Open scans', () => {
     expect(
-      getNestedWorktreeExcludePaths('root', '//Server/Share/Repo', [
-        makeWorktree('root', '//Server/Share/Repo'),
-        makeWorktree('nested', '//server/share/repo/packages/app'),
-        makeWorktree('sibling', '//server/share/repo2')
+      getNestedWorktreeExcludePaths('root', '/work/repo', [
+        makeWorktree('root', '/work/repo'),
+        makeWorktree('nested', '/work/repo/packages/app'),
+        makeWorktree('sibling', '/work/repo2')
       ])
-    ).toEqual(['//server/share/repo/packages/app'])
+    ).toEqual(['/work/repo/packages/app'])
   })
 
   it('keeps newline-containing nested worktree paths intact for listFiles requests', () => {

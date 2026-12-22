@@ -33,12 +33,6 @@ export function getSystemCliInstallDirectories(
   platform: NodeJS.Platform,
   homePath: string
 ): string[] {
-  // Why nothing here: the PATH seed's system block is POSIX-only too, so
-  // Windows installs outside a version manager (`%USERPROFILE%\.opencode\bin`)
-  // have never had install-dir coverage in either list. Unchanged, not fixed.
-  if (platform === 'win32') {
-    return []
-  }
   const directories: string[] = []
   if (platform === 'darwin') {
     // Apple Silicon Homebrew; Intel Homebrew shares /usr/local with npm's prefix.

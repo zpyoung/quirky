@@ -2,7 +2,7 @@
  * `quirky serve` through the real CLI (`out/cli/index.js`), so the host it picks is the CLI's own
  * selection: quirkyd by default, Electron on `QUIRKY_SERVE_RUNTIME=electron` or a fallback.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnProcess } from '@quirky/process-host'
 import { createElectronHomeIsolation } from './electron-home-isolation'
@@ -115,11 +115,7 @@ export async function startCliServe(
   profile: { userDataDir: string; env: NodeJS.ProcessEnv },
   extraEnv: NodeJS.ProcessEnv = {}
 ): Promise<CliServe> {
-  const stopHost = async (): Promise<void> => {
-    if (process.platform === 'win32') {
-      await killProfileLockHolder(profile.userDataDir)
-    }
-  }
+  const stopHost = async (): Promise<void> => {}
   const serve = await spawnUntilReady({
     label: 'quirky serve',
     program: process.execPath,
@@ -171,27 +167,6 @@ function parseReadiness(stdout: string): Record<string, unknown> | null {
     }
   }
   return null
-}
-
-async function killProfileLockHolder(userDataDir: string): Promise<void> {
-  let pid: unknown
-  try {
-    pid = JSON.parse(readFileSync(path.join(userDataDir, 'quirkyd.lock'), 'utf8')).pid
-  } catch {
-    return
-  }
-  if (typeof pid !== 'number') {
-    return
-  }
-  try {
-    process.kill(pid)
-  } catch {
-    return
-  }
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline && isPidAlive(pid)) {
-    await new Promise((settle) => setTimeout(settle, 100))
-  }
 }
 
 export function isPidAlive(pid: number): boolean {

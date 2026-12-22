@@ -1,4 +1,3 @@
-import type { ClaudeManagedAccount } from '../../shared/managed-account-types'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
@@ -23,29 +22,24 @@ export type ClaudeEnvPatch = {
 export function applyClaudeEnvPatch(
   baseEnv: Record<string, string>,
   patch: ClaudeEnvPatch,
-  options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
+  options?: { stripAuthEnv?: boolean }
 ): Record<string, string>
 export function applyClaudeEnvPatch(
   baseEnv: Record<string, string | undefined>,
   patch: ClaudeEnvPatch,
-  options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
+  options?: { stripAuthEnv?: boolean }
 ): Record<string, string | undefined>
 export function applyClaudeEnvPatch(
   baseEnv: Record<string, string | undefined>,
   patch: ClaudeEnvPatch,
-  options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
+  options?: { stripAuthEnv?: boolean }
 ): Record<string, string | undefined> {
   if (options?.stripAuthEnv) {
     for (const key of CLAUDE_AUTH_ENV_VARS) {
       delete baseEnv[key]
     }
-    const platform = options.platform ?? process.platform
     for (const key of Object.keys(baseEnv)) {
-      const normalized = platform === 'win32' ? key.toUpperCase() : key
-      if (
-        (platform === 'win32' && CLAUDE_AUTH_ENV_VARS.some((authKey) => authKey === normalized)) ||
-        (normalized === 'ANTHROPIC_CUSTOM_HEADERS' && isAuthLikeCustomHeaders(baseEnv[key]))
-      ) {
+      if (key === 'ANTHROPIC_CUSTOM_HEADERS' && isAuthLikeCustomHeaders(baseEnv[key])) {
         delete baseEnv[key]
       }
     }
@@ -69,19 +63,6 @@ export function applyClaudeEnvPatch(
   }
 
   return baseEnv
-}
-
-/** Whether the selected account is a host-managed one; an id no account explains counts as one. */
-export function isHostManagedClaudeAccount(
-  accounts: readonly ClaudeManagedAccount[] | undefined,
-  activeAccountId: string | null | undefined
-): boolean {
-  if (!activeAccountId) {
-    return false
-  }
-  return (
-    (accounts ?? []).find((account) => account.id === activeAccountId)?.managedAuthRuntime !== 'wsl'
-  )
 }
 
 function isAuthLikeCustomHeaders(value: string | undefined): boolean {

@@ -170,8 +170,5 @@ function normalizeProcessName(value: string | null): string | null {
   if (!value) {
     return null
   }
-  const normalizedPath = value.replace(/\\/g, '/')
-  const name = normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1).toLowerCase()
-  // Why: Windows reports `claude.exe`/`cmd.exe`; the name sets hold bare names.
-  return name.replace(/\.exe$/, '')
+  return value.slice(value.lastIndexOf('/') + 1).toLowerCase()
 }

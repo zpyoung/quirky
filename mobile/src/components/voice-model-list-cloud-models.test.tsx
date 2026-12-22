@@ -31,7 +31,7 @@ function cloud(id: string, status: MobileSpeechModel['status']): MobileSpeechMod
   return { id, label: id, provider: 'openai', sizeBytes: null, status, progress: null }
 }
 
-// #31174: a cloud-only host (Windows or a managed SSH server) lists only OpenAI rows.
+// #31174: a cloud-only host (a managed SSH server) lists only OpenAI rows.
 describe('VoiceModelList cloud models', () => {
   let renderer: ReactTestRenderer | null = null
   afterEach(() => {

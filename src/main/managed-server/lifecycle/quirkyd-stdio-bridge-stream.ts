@@ -3,8 +3,7 @@ import { Transform, type TransformCallback } from 'node:stream'
 import {
   QUIRKYD_STDIO_BRIDGE_NO_NODE,
   QUIRKYD_STDIO_BRIDGE_READY,
-  QUIRKYD_STDIO_BRIDGE_REFUSED,
-  type QuirkydStdioBridgeMode
+  QUIRKYD_STDIO_BRIDGE_REFUSED
 } from './quirkyd-stdio-bridge-script'
 
 export type QuirkydStdioBridgeSignal = 'ready' | 'refused' | 'no-node'
@@ -31,11 +30,6 @@ function sentinelOf(line: string): QuirkydStdioBridgeSignal | null {
 export class QuirkydStdioBridgeDecoder extends Transform {
   private prelude: Buffer = Buffer.alloc(0)
   private signal: QuirkydStdioBridgeSignal | null = null
-  private pendingLine = ''
-
-  constructor(private readonly mode: QuirkydStdioBridgeMode) {
-    super()
-  }
 
   get bridgeSignal(): QuirkydStdioBridgeSignal | null {
     return this.signal
@@ -43,7 +37,7 @@ export class QuirkydStdioBridgeDecoder extends Transform {
 
   override _transform(chunk: Buffer, _encoding: BufferEncoding, done: TransformCallback): void {
     if (this.signal === 'ready') {
-      this.forward(chunk)
+      this.push(chunk)
       done()
       return
     }
@@ -62,7 +56,7 @@ export class QuirkydStdioBridgeDecoder extends Transform {
         const rest = this.prelude
         this.prelude = Buffer.alloc(0)
         if (signal === 'ready' && rest.length > 0) {
-          this.forward(rest)
+          this.push(rest)
         }
         done()
         return
@@ -74,27 +68,5 @@ export class QuirkydStdioBridgeDecoder extends Transform {
         ? new Error('The SSH host printed no stdio bridge sentinel.')
         : undefined
     )
-  }
-
-  private forward(chunk: Buffer): void {
-    if (this.mode === 'raw') {
-      this.push(chunk)
-      return
-    }
-    const lines = (this.pendingLine + chunk.toString('latin1')).split('\n')
-    this.pendingLine = lines.pop() ?? ''
-    for (const line of lines) {
-      const encoded = line.trim()
-      if (encoded) {
-        this.push(Buffer.from(encoded, 'base64'))
-      }
-    }
-  }
-}
-
-/** Client bytes to one base64 line per chunk, the framing the Windows bridge reads. */
-export class QuirkydStdioBridgeBase64Encoder extends Transform {
-  override _transform(chunk: Buffer, _encoding: BufferEncoding, done: TransformCallback): void {
-    done(null, `${chunk.toString('base64')}\n`)
   }
 }

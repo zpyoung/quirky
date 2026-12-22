@@ -1,11 +1,7 @@
-import { isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
+import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import type { Stats } from 'node:fs'
 import { lstat, mkdir, rm } from 'node:fs/promises'
-import {
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathForComparison,
-  normalizeRuntimePathSeparators
-} from '../../shared/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
 
 export type ClaimedCloneTarget = {
   canCleanup: boolean
@@ -18,12 +14,10 @@ export function deriveCloneRepoNameFromUrl(url: string): string {
   // Why: direct callers can supply URLs whose default git clone folder would
   // be "." or ".."; rejecting them prevents parent/destination deletion.
   const source = url.replace(/\.git\/?$/, '')
-  const isWindowsLocalSource = /^[A-Za-z]:[\\/]/.test(source) || source.startsWith('\\\\')
-  const scpPath =
-    !isWindowsLocalSource && !source.includes('://')
-      ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
-      : undefined
-  const repoName = isWindowsLocalSource ? win32.basename(source) : posix.basename(scpPath ?? source)
+  const scpPath = !source.includes('://')
+    ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
+    : undefined
+  const repoName = posix.basename(scpPath ?? source)
   if (!repoName || repoName === '.' || repoName === '..') {
     throw new Error('Invalid repository name derived from URL')
   }
@@ -34,11 +28,7 @@ export function deriveCloneRepoNameFromUrl(url: string): string {
 }
 
 export function deriveValidatedClonePath(args: { url: string; destination: string }): string {
-  if (
-    !args.destination ||
-    !isAbsolute(args.destination) ||
-    (process.platform !== 'win32' && isWindowsAbsolutePathLike(args.destination))
-  ) {
+  if (!args.destination || !isAbsolute(args.destination)) {
     throw new Error('Clone destination must be an absolute path')
   }
 
@@ -61,16 +51,7 @@ export function deriveValidatedClonePath(args: { url: string; destination: strin
 }
 
 export function getClonePathComparisonKey(clonePath: string): string {
-  const resolvedClonePath = isWindowsAbsolutePathLike(clonePath) ? clonePath : resolve(clonePath)
-  const normalized = normalizeRuntimePathSeparators(resolvedClonePath)
-  const wslUncMatch = normalized.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
-  if (wslUncMatch) {
-    // Why: WSL UNC paths cross into a case-sensitive Linux filesystem, so only
-    // the Windows UNC server alias and distro segment should be case-folded.
-    const linuxPath = (wslUncMatch[2] ?? '').replace(/\/+$/, '')
-    return `//wsl/${wslUncMatch[1].toLowerCase()}${linuxPath}`
-  }
-  return normalizeRuntimePathForComparison(resolvedClonePath)
+  return normalizeRuntimePathForComparison(resolve(clonePath))
 }
 
 export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneTarget> {

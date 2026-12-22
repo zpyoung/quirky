@@ -13,7 +13,6 @@ import { getPullRequestDraftContext } from '../../text-generation/pull-request-c
 import { prepareLocalCommitMessageAgentEnv } from '../../text-generation/commit-message-agent-environment'
 import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import { gitExecFileAsync } from '../../git/runner'
 import { withLinkedIssueDraftContext } from '../../../shared/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssueMeta } from '../source-control-ai-linked-issue'
@@ -76,17 +75,11 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
       }
 
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       const issueMeta = resolveSourceControlAiLinkedIssueMeta(store, args, worktreePath)
       const linkedIssueDetailsPromise = loadPullRequestLinkedIssue({
         meta: issueMeta,
         provider: args.provider,
-        repoPath: worktreePath,
-        localGitOptions: gitOptions
+        repoPath: worktreePath
       })
       // Preparation can return before this lookup settles; retain its error for the later await.
       void linkedIssueDetailsPromise.catch(() => undefined)
@@ -102,7 +95,6 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
           (argv, options) =>
             gitExecFileAsync(argv, {
               cwd: worktreePath,
-              ...gitOptions,
               ...(options?.maxBuffer === undefined ? {} : { maxBuffer: options.maxBuffer }),
               ...(options?.timeoutMs === undefined && options?.timeout === undefined
                 ? {}
@@ -133,7 +125,7 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
       const localEnv = await prepareLocalCommitMessageAgentEnv(
         resolvedSettings.params.agentId,
         commitMessageAgentEnv,
-        getLocalAgentRuntimeTarget(gitOptions)
+        getLocalAgentRuntimeTarget()
       )
       if (!localEnv.ok) {
         return { success: false, error: localEnv.error }
@@ -141,7 +133,7 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
       return generatePullRequestFieldsFromContext(
         context,
         resolvedSettings.params,
-        getLocalTextGenerationTarget(worktreePath, gitOptions, localEnv.env)
+        getLocalTextGenerationTarget(worktreePath, localEnv.env)
       )
     }
   )

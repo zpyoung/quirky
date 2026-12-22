@@ -198,8 +198,8 @@ describe('execution-host conversation writer inspection', () => {
         presence: async () => null
       })
     })
-    const register = (tabId: string, incarnationId?: string, isWsl?: boolean) =>
-      runtime.registerPty('pty', 'workspace', null, { tabId, leafId: leaf, incarnationId }, isWsl)
+    const register = (tabId: string, incarnationId?: string) =>
+      runtime.registerPty('pty', 'workspace', null, { tabId, leafId: leaf, incarnationId })
     register('tab-a', 'i1')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the census reads only listProcesses.
     runtime.setPtyController({
@@ -263,9 +263,7 @@ describe('execution-host conversation writer inspection', () => {
     report('opencode2', { providerSession: proven })
     report('opencode2')
     await census(() => check('opencode'))
-    register('tab-b', undefined, true)
-    await expect(check('opencode')).rejects.toMatchObject(refusal)
-    register('tab-b', undefined, false)
+    register('tab-b', undefined)
     runtime.recordCliWriterConversation(tmuxCliWriterEvent(event('opencode2')))
     await expect(check('opencode')).rejects.toMatchObject(refusal)
     // A new incarnation is a new execution: the old one's links died with it.

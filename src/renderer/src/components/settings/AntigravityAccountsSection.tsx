@@ -56,12 +56,9 @@ export function AntigravityAccountsSection({
   const ownerKind = owner.kind
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   const runtime = target.runtime
-  const wslDistro = target.wslDistro ?? null
-  // Chats run on the host itself, never in a WSL distro.
-  const chats = runtime !== 'wsl'
-  const chatRuntime = useManagedRuntimeInstall(owner, 'antigravity', chats)
+  const chatRuntime = useManagedRuntimeInstall(owner, 'antigravity', true)
   // A remote host's sign-in finishes from the address pasted back into its row.
-  const chatSignIn = chats && chatRuntime.kind === 'active'
+  const chatSignIn = chatRuntime.kind === 'active'
   const signIn = useAntigravityChatSignIn(chatSignIn ? owner : null)
 
   useEffect(() => {
@@ -71,7 +68,7 @@ export function AntigravityAccountsSection({
       ownerKind === 'environment' && environmentId
         ? { kind: 'environment', environmentId }
         : { kind: 'local' }
-    void callAntigravityAccounts(currentOwner, { runtime, wslDistro }, 'List').then(
+    void callAntigravityAccounts(currentOwner, { runtime }, 'List').then(
       (next) => {
         if (!cancelled) {
           setState(next)
@@ -89,7 +86,7 @@ export function AntigravityAccountsSection({
       cancelled = true
       mounted.current = false
     }
-  }, [ownerKind, environmentId, runtime, wslDistro])
+  }, [ownerKind, environmentId, runtime])
 
   async function run(
     ...[action, accountId, edit]:
@@ -293,7 +290,7 @@ export function AntigravityAccountsSection({
             <Button
               variant="ghost"
               size="sm"
-              disabled={busy || !state.currentAccount || target.runtime === 'wsl'}
+              disabled={busy || !state.currentAccount}
               onClick={() => void run('Usage')}
             >
               {translate('accounts.antigravity.usage', 'Refresh usage')}
@@ -341,7 +338,7 @@ export function AntigravityAccountsSection({
           'Selection applies to new agy sessions on this host. Existing sessions may keep their previous account.'
         )}
       </p>
-      {chats && chatRuntime.kind === 'active' ? (
+      {chatRuntime.kind === 'active' ? (
         <div className="space-y-4">
           <ManagedRuntimeInstallRow
             observation={chatRuntime}

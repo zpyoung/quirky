@@ -295,23 +295,10 @@ export function MobileAccountsScreen() {
       if (!client || !live || !stillCurrent()) {
         return
       }
-      const codexTarget = provider === 'codex' ? snapshot?.rateLimits.codexTarget : null
-      if (provider === 'codex' && !codexTarget) {
-        return
-      }
       setBusyAccountId(accountId ?? `${provider}:default`)
-      const method =
-        provider === 'claude'
-          ? 'accounts.selectClaude'
-          : codexTarget?.runtime === 'wsl'
-            ? 'accounts.selectCodexForTarget'
-            : 'accounts.selectCodex'
+      const method = provider === 'claude' ? 'accounts.selectClaude' : 'accounts.selectCodex'
       try {
-        // Why: old hosts silently strip unknown target fields. Use the distinct
-        // targeted RPC for WSL so version skew fails before mutating host state.
-        const params =
-          codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-        const res = await client.sendRequest(method, params)
+        const res = await client.sendRequest(method, { accountId })
         if (!res.ok) {
           setNotice({ title: 'Could not switch account', message: res.error.message })
         } else {
@@ -329,7 +316,7 @@ export function MobileAccountsScreen() {
         setBusyAccountId(null)
       }
     },
-    [client, live, refresh, snapshot, stillCurrent]
+    [client, live, refresh, stillCurrent]
   )
 
   const selectProviderAccount = async (

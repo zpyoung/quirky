@@ -9,43 +9,26 @@ import { NATIVE_CHAT_PASTE_FOLDER } from '../../shared/native-chat-paste-folder'
 
 const MAX_RESTORED_PASTES = 256
 
-type PathApi = typeof path.posix
-
 export type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
 
 export function nativeChatPasteFolder(): string {
   return path.join(getAppEnvironment().getPath('userData'), NATIVE_CHAT_PASTE_FOLDER)
 }
 
-/** A path as compared for containment: no `\\?\` prefix, and case-folded where the platform is. */
-function comparablePath(value: string, pathApi: PathApi, platform: string): string {
-  const unprefixed = value.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '')
-  const normalized = pathApi.normalize(unprefixed)
-  return platform === 'win32' ? normalized.toLowerCase() : normalized
-}
-
 /** True when `target` names something strictly inside `folder`; both must already be real paths. */
-export function isInsideNativeChatPasteFolder(
-  folder: string,
-  target: string,
-  pathApi: PathApi = path,
-  platform: string = process.platform
-): boolean {
-  const relative = pathApi.relative(
-    comparablePath(folder, pathApi, platform),
-    comparablePath(target, pathApi, platform)
-  )
+export function isInsideNativeChatPasteFolder(folder: string, target: string): boolean {
+  const relative = path.relative(folder, target)
   return (
     relative !== '' &&
     relative !== '..' &&
-    !relative.startsWith(`..${pathApi.sep}`) &&
-    !pathApi.isAbsolute(relative)
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
   )
 }
 
 /**
  * For each restored local paste: kept only when its real path is a file inside the real paste
- * folder (symlinks and junctions resolved). Anything else comes back as a placeholder. Nothing is
+ * folder (symlinks resolved). Anything else comes back as a placeholder. Nothing is
  * granted: the preview reads a paste with chat-image access. Never throws.
  */
 export async function restoreNativeChatPastes(paths: unknown): Promise<RestoredNativeChatPaste[]> {

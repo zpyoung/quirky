@@ -191,13 +191,3 @@ Generation-aware **latest-wins single-flight** for exclusive host focus:
 
 The scripts honor `QUIRKY_CLI_COMMAND`, then use `quirky-dev` in a dev runtime, `quirky-ide` on Linux, and `quirky` elsewhere.
 
-PowerShell equivalent for the first example:
-
-```powershell
-$env:QUIRKY_FREEZE_ENV = 'paired-remote'
-$env:QUIRKY_FREEZE_SCENARIO = 'idle-backlog-open'
-$env:QUIRKY_FREEZE_CREATE = '8'
-$env:QUIRKY_FREEZE_IDLE_MS = '45000'
-$env:QUIRKY_FREEZE_OPEN_COUNT = '24'
-pnpm run repro:live-remote-realistic-freeze
-```

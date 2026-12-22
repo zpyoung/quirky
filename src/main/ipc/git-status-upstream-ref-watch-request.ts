@@ -3,10 +3,6 @@ import { resolveGitStatusUpstreamRef } from '../git/status-upstream-ref'
 import { gitExecFileAsync } from '../git/runner'
 import { abortSignalWithTimeout } from '../lib/abort-signal-with-timeout'
 import { resolveRegisteredWorktreePath } from './registered-worktree-roots-cache'
-import {
-  getLocalGitOptionsForRepo,
-  getLocalRepoForRegisteredWorktree
-} from './local-worktree-runtime-options'
 import { setWorktreeGitStatusRefWatch } from './worktree-base-directory-watcher'
 import type { GitStatusRefBindingRequest } from './worktree-git-status-ref-watch'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
@@ -28,15 +24,12 @@ export function applyGitStatusUpstreamRefWatchRequest(
     requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
 
     const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-    const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
-    const gitOptions = getLocalGitOptionsForRepo(store, repo)
     return resolveGitStatusUpstreamRef(
       (gitArgs, cwd, requestSignal) =>
         gitExecFileAsync(gitArgs, {
           cwd,
           signal: requestSignal,
-          timeout: UPSTREAM_REF_RESOLUTION_TIMEOUT_MS,
-          ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {})
+          timeout: UPSTREAM_REF_RESOLUTION_TIMEOUT_MS
         }),
       worktreePath,
       args.branch,

@@ -366,7 +366,7 @@ async function startHiddenPtyOutputBurst(page: Page, ptyId: string, runId: strin
     '},1);',
     '},30);'
   ].join('')
-  // Why: delivered via a temp file — `node -e` quoting is not PowerShell-safe (#8521).
+  // Why: delivered via a temp file, which sidesteps `node -e` shell quoting.
   await runNodeScriptInTerminal(page, ptyId, script, { prefix: 'quirky-tab-switch-burst' })
 }
 

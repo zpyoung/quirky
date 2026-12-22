@@ -3,23 +3,8 @@ import { TERMINAL_KITTY_FILE_MAX_BYTES } from '../terminal-kitty-file'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 import { isTuiAgent } from '../tui-agent-config'
 import { SpawnIntentParam } from './agent-session-params'
-import {
-  canonicalizeWindowsShellOverride,
-  isSupportedWindowsShellOverride,
-  listSupportedWindowsShellOverrides
-} from '../windows-terminal-shell'
+import { WindowsShellOverrideParam } from './terminal-shell-override-param'
 import { OptionalExecutionHostId } from './worktree-params'
-
-// Why refused at the boundary rather than at spawn: only the host knows the allowlist, and a
-// relay-side throw reaches the caller as an opaque spawn failure after the round trip.
-export const WindowsShellOverrideParam = z
-  .string()
-  .refine(isSupportedWindowsShellOverride, {
-    message: `shell must be one of: ${listSupportedWindowsShellOverrides().join(', ')}`
-  })
-  // Why here: the host is authoritative, so it canonicalizes even when a client did not; the
-  // spawn path exact-matches `.exe` spellings and must never see `cmd` or `Git-Bash`.
-  .transform((shell) => canonicalizeWindowsShellOverride(shell) ?? shell)
 
 export const TerminalHandle = z.object({
   terminal: requiredString('Missing terminal handle'),

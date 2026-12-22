@@ -85,13 +85,13 @@ describe('repository registration probe batching', () => {
       '--allow-empty'
     ])
     git(repo, ['worktree', 'add', '-q', '-b', 'linked', linked])
-    symlinkSync(repo, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(repo, alias, 'dir')
     const execute = runner.gitExecFileSync
     const probe = vi.spyOn(runner, 'gitExecFileSync').mockImplementation((args, options) => {
       const output = execute(args, options)
       if (probe.mock.calls.length === 1) {
         rmSync(alias)
-        symlinkSync(linked, alias, process.platform === 'win32' ? 'junction' : 'dir')
+        symlinkSync(linked, alias, 'dir')
       }
       return output
     })
@@ -152,8 +152,7 @@ describe('repository registration probe batching', () => {
   })
 })
 
-// Windows rejects control characters in directory names.
-describe.skipIf(process.platform === 'win32')('repository paths with newlines', () => {
+describe('repository paths with newlines', () => {
   let directory: string
 
   beforeEach(() => {

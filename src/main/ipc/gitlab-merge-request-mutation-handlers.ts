@@ -31,7 +31,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
       repo.issueSourcePreference,
       repoConnectionId(repo),
       args.projectRef,
-      ...localGitOptionArgs(store, repo)
+      ...localGitOptionArgs()
     )
   })
 
@@ -43,7 +43,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
       repo.issueSourcePreference,
       repoConnectionId(repo),
       args.projectRef,
-      ...localGitOptionArgs(store, repo)
+      ...localGitOptionArgs()
     )
   })
 
@@ -65,7 +65,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repoConnectionId(repo),
         args.projectRef,
         normalizePRHeadSha(args.expectedHeadSha) ?? null,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -81,7 +81,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -107,7 +107,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -123,7 +123,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         undefined,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -149,7 +149,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -166,7 +166,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )

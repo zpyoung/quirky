@@ -10,27 +10,23 @@ vi.mock('../git/status', async () => ({
 
 import { RuntimeGitStatusCommands } from './runtime-git-status-commands'
 
-// Why: the conflict badge the runtime RPC serves is read from the worktree's `.git` pointer, so it
-// must run in the same host namespace as the target's git — a WSL target's paths are guest-spelled.
 describe('getRuntimeGitConflictOperation', () => {
   beforeEach(() => {
     detectConflictOperationMock.mockReset()
     detectConflictOperationMock.mockResolvedValue('merge')
   })
 
-  it("probes with the target's local git options", async () => {
+  it("probes the local target's worktree", async () => {
     const commands = new RuntimeGitStatusCommands({
       resolveRuntimeGitTarget: async () => ({
         worktree: { path: '/home/me/repo/feature' },
         executionHostId: 'local',
-        localGitOptions: { wslDistro: 'Ubuntu' }
+        localGitOptions: {}
       })
     } as never)
 
     await expect(commands.getRuntimeGitConflictOperation('id:wt-1')).resolves.toBe('merge')
 
-    expect(detectConflictOperationMock).toHaveBeenCalledWith('/home/me/repo/feature', {
-      wslDistro: 'Ubuntu'
-    })
+    expect(detectConflictOperationMock).toHaveBeenCalledWith('/home/me/repo/feature')
   })
 })

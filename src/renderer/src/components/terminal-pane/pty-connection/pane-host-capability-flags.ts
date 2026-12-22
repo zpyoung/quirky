@@ -2,25 +2,15 @@ import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-i
 import { UNRESOLVED_OWNER_HOST_ID } from '../../../../../shared/execution-host'
 import { reportWorkerTerminalUserInput } from '@/lib/worker-terminal-takeover-report'
 import { useAppStore } from '@/store'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
-import {
-  getCachedWindowsTerminalCapabilities,
-  hasCachedWindowsTerminalCapabilities
-} from '@/lib/windows-terminal-capabilities'
 import { requestTerminalWritePipelineProbe } from '@/lib/pane-manager/terminal-write-pipeline-health'
 import { subscribeToTerminalUserInput } from '../terminal-user-input-signal'
 import {
   isTerminalUserInputFromKeyboard,
   primeTerminalUserInputKeyboardGate
 } from '@/lib/fork-worker-takeover-gate/keyboard-input-gate'
-import {
-  isLocalNativeWindowsConpty,
-  resolveWindowsShellOverride
-} from '@/lib/pane-manager/windows-pty-compatibility'
 import { createCommandCodeOutputStatusDetector } from '../../../../../shared/command-code-output-status'
 import { readInFlightCommandCodeTurn } from '../parked-terminal-command-status'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
-import { CLIENT_PLATFORM } from '@/lib/new-workspace'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status-terminal-title'
 import {
   normalizeCompatibleAgentTitleForOwner,
@@ -33,8 +23,6 @@ import {
   registerRendererOwnedAgentStatusPane,
   resolveRendererOwnedAgentStatusTiming
 } from '../renderer-owned-agent-status-registry'
-
-import { resolveLatestAgentDoneStartedAt } from './agent-done-started-at'
 import { rendererAgentStatusObservations } from '@/lib/renderer-agent-status-observations'
 import {
   createTerminalInputEchoDelay,
@@ -43,81 +31,13 @@ import {
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
-/** Host and Windows capability flags plus the input-activity tracking status routing reads. */
+/** Host capability flags plus the input-activity tracking status routing reads. */
 export function installPaneHostCapabilityFlags(session: ConnectPanePtySession): void {
   session.shellOverride = session.tab?.shellOverride
-  // Why: a serve/remote-runtime pane has no SSH connectionId and a Linux cwd, so
-  // the native-Windows ConPTY heuristic misfires on a Windows client and wrongly
-  // enables ConPTY synchronized-output protection, which strips an agent's
-  // transient cursor-show (?25h) and leaves the cursor invisible. The execution
-  // host is the authoritative signal: only a 'local' host is a local native PTY.
   session.executionHostId = session.terminalOwnerUnresolved
     ? UNRESOLVED_OWNER_HOST_ID
     : getExecutionHostIdForWorktree(session.state, session.deps.worktreeId)
-  session.isNativeWindowsConpty = isLocalNativeWindowsConpty({
-    userAgent: navigator.userAgent,
-    connectionId: null,
-    cwd: session.deps.cwd,
-    // Why: main folds the global Windows shell into its spawn classification
-    // (pty.ts effectiveShellOverride); fold it here too so both sides treat
-    // a global-WSL default identically (terminal-query-authority.md ConPTY).
-    shellOverride: resolveWindowsShellOverride(
-      session.shellOverride,
-      session.state.settings?.terminalWindowsShell
-    ),
-    executionHostId: session.executionHostId
-  })
-  session.shouldApplyNativeWindowsRewriteRefresh = session.isNativeWindowsConpty
-  session.shouldApplyWindowsRendererUnicodeRefresh = CLIENT_PLATFORM === 'win32'
-  session.shouldProtectNativeWindowsSynchronizedOutput = session.isNativeWindowsConpty
-  session.unsubscribeWindowsDoneTerminalModeReset = null
-  if (session.isNativeWindowsConpty) {
-    const initialAgentStatus = session.state.agentStatusByPaneKey[session.cacheKey]
-    let lastAgentDoneStartedAt = resolveLatestAgentDoneStartedAt(initialAgentStatus)
-    if (
-      !initialAgentStatus &&
-      session.paneStartup?.telemetry?.launch_source === 'sidebar' &&
-      session.paneStartup.telemetry.request_kind === 'resume' &&
-      (session.paneStartup.launchAgent === 'codex' ||
-        session.paneStartup.telemetry.agent_kind === 'codex')
-    ) {
-      // Why: history resumes open on a completed Codex composer without a done
-      // row, so arm the same Windows stale-focus guard until work starts again.
-      session.suppressNativeWindowsIdleCodexFocusReports = true
-    }
-    if (initialAgentStatus?.state === 'done') {
-      session.setFocusReportSuppressionForAgentCompletion(undefined, initialAgentStatus.agentType)
-    }
-    session.unsubscribeWindowsDoneTerminalModeReset = useAppStore.subscribe((nextState) => {
-      const nextAgentStatus = nextState.agentStatusByPaneKey[session.cacheKey]
-      const nextAgentStatusState = nextAgentStatus?.state
-      if (nextAgentStatusState === 'done') {
-        session.setFocusReportSuppressionForAgentCompletion(undefined, nextAgentStatus.agentType)
-      } else if (nextAgentStatusState) {
-        session.suppressNativeWindowsIdleCodexFocusReports = false
-      }
-      const nextAgentDoneStartedAt = resolveLatestAgentDoneStartedAt(nextAgentStatus)
-      // Why: a NEW completed turn — same-state `done` pings keep stateStartedAt, so they no-op.
-      if (
-        nextAgentDoneStartedAt !== undefined &&
-        nextAgentDoneStartedAt !== lastAgentDoneStartedAt
-      ) {
-        session.queueAgentIdleTerminalModeReset()
-      }
-      lastAgentDoneStartedAt = nextAgentDoneStartedAt
-    })
-  }
 
-  session.localWindowsTerminalCapabilities = hasCachedWindowsTerminalCapabilities()
-    ? getCachedWindowsTerminalCapabilities()
-    : null
-  session.projectRuntime =
-    !session.tab?.forceHostRuntime && session.runtimeEnvironmentId === null
-      ? getLocalProjectExecutionRuntimeContext(session.state, session.deps.worktreeId, undefined, {
-          wslAvailable: session.localWindowsTerminalCapabilities?.wslAvailable,
-          availableWslDistros: session.localWindowsTerminalCapabilities?.wslDistros ?? null
-        })
-      : undefined
   session.shouldOwnAgentStatusInRenderer = session.runtimeEnvironmentId !== null
   // Why: the host also mirrors agent status for this pane through tabs.
   // Claiming here (decided once at transport creation, like the side-effect
@@ -242,10 +162,6 @@ export function installPaneHostCapabilityFlags(session: ConnectPanePtySession): 
   session.markInteractiveRedrawInput = (): void => {
     session.lastInteractiveRedrawInputAt = performance.now()
     noteTerminalInputAwaitingEcho(session.inputEchoDelay, session.lastInteractiveRedrawInputAt)
-    if (session.synchronizedForegroundOutputActive) {
-      session.synchronizedForegroundFrameInteractive = true
-      session.synchronizedForegroundInteractivePresentPending = true
-    }
     // Why: input must probe a wedged xterm even when the PTY produces no renderer output.
     requestTerminalWritePipelineProbe(session.pane.terminal)
   }

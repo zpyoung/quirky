@@ -68,7 +68,7 @@ export function createTerminalTabAgentTypeSelector(
         indexPaneAgent(nextByTabId, paneKey, entry.agentType)
       }
       for (const [paneKey, entry] of Object.entries(foreground)) {
-        if (!entry.agent || entry.shellForeground || entry.routingRevoked) {
+        if (!entry.agent || entry.shellForeground) {
           continue
         }
         indexPaneAgent(nextByTabId, paneKey, entry.agent)

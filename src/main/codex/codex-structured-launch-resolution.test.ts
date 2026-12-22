@@ -35,16 +35,6 @@ const IDENTITY = { sessionId: SESSION_ID } as Parameters<
   ReturnType<typeof createCodexStructuredLaunchResolver>
 >[0]['identity']
 
-async function withPlatform<T>(platform: NodeJS.Platform, run: () => Promise<T>): Promise<T> {
-  const original = process.platform
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  try {
-    return await run()
-  } finally {
-    Object.defineProperty(process, 'platform', { configurable: true, value: original })
-  }
-}
-
 function record(overrides: Partial<AgentSessionRecord> = {}): AgentSessionRecord {
   return {
     sessionId: SESSION_ID,
@@ -173,41 +163,6 @@ describe('codex structured launch resolution', () => {
       },
       env: { CODEX_HOME: '/home/work/.codex' },
       envToDelete: [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]
-    })
-  })
-
-  it('passes a Windows .cmd path containing cmd syntax directly to the safe spawn layer', async () => {
-    const command = String.raw`C:\Users\r&d\npm-prefix\codex.cmd`
-
-    await withPlatform('win32', async () => {
-      const resolveLaunch = createCodexStructuredLaunchResolver({
-        resolveLaunchArgs: () => [],
-        store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
-        resolveWorkspacePath: async () => String.raw`C:\workspaces\quirky`,
-        resolveCommand: () => command
-      })
-
-      await expect(resolveLaunch({ identity: IDENTITY })).resolves.toMatchObject({
-        command,
-        args: ['app-server']
-      })
-    })
-  })
-
-  it('resolves a Windows launch on a host that cannot read process creation times', async () => {
-    isWindowsProcessStartTimeAvailable.mockReturnValue(false)
-    await withPlatform('win32', async () => {
-      const resolveLaunch = createCodexStructuredLaunchResolver({
-        resolveLaunchArgs: () => [],
-        store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
-        resolveWorkspacePath: async () => String.raw`C:\workspaces\quirky`,
-        resolveCommand: () => 'codex.exe'
-      })
-
-      await expect(resolveLaunch({ identity: IDENTITY })).resolves.toMatchObject({
-        command: 'codex.exe',
-        args: ['app-server']
-      })
     })
   })
 
@@ -352,14 +307,6 @@ describe('codex structured launch resolution', () => {
           location: { ...record().location, executionHostId: 'ssh:build-box' }
         } as Partial<AgentSessionRecord>)
       )({ identity: IDENTITY })
-    ).rejects.toThrow(/local host/)
-  })
-
-  it('refuses a WSL session, which is a separate filesystem and process namespace', async () => {
-    await expect(
-      resolverFor(record({ location: { ...record().location, wslDistro: 'Ubuntu' } }))({
-        identity: IDENTITY
-      })
     ).rejects.toThrow(/local host/)
   })
 

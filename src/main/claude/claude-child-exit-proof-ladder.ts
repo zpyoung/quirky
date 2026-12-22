@@ -11,24 +11,17 @@ export const GRACEFUL_EXIT_MS = 1_500
 export const SUPERVISED_GRACEFUL_EXIT_MS = PROVIDER_SUPERVISOR_MAX_STOP_MS + 500
 const FORCED_EXIT_MS = 1_000
 
-export function claudeChildClosePolicy(
-  supervised: boolean,
-  platform: NodeJS.Platform = process.platform
-): ProviderProcessClosePolicy {
+export function claudeChildClosePolicy(supervised: boolean): ProviderProcessClosePolicy {
   return {
     gracefulExitMs: supervised ? SUPERVISED_GRACEFUL_EXIT_MS : GRACEFUL_EXIT_MS,
     forcedExitMs: FORCED_EXIT_MS,
-    signalSupervisorOnClose: true,
-    // On Windows, as with the Codex close, Claude leaving on its own after its stdin ends is the
-    // close: Quirky makes no claim about processes Claude started. An exit after any forced reap on
-    // this tree, in this close or an earlier one, keeps taskkill's verdict.
-    selfExitIsClose: platform === 'win32'
+    signalSupervisorOnClose: true
   }
 }
 
-/** The root exited, and its tree was seen gone or, on Windows, it left on its own. */
+/** The root exited, and its tree was seen gone. */
 export function claudeChildCloseProven(result: ProviderProcessCloseResult): boolean {
-  return result.root === 'exited' && (result.tree === 'exited' || result.selfExit === true)
+  return result.root === 'exited' && result.tree === 'exited'
 }
 
 export type ClaudeChildExitProofInput = {

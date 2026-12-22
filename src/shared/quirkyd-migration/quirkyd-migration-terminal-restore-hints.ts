@@ -8,12 +8,12 @@ import { MAX_PANE_KEY_LEN } from '../agent-hook-listener/listener-limits'
 import { QUIRKYD_MIGRATION_BLOB_KIND_CONTRACTS } from './quirkyd-migration-blob-transfer'
 import { parsePaneKey } from '../stable-pane-id'
 
-export const QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINTS_VERSION = 1
+const QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINTS_VERSION = 1
 export const QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY = 'migration'
 export const MAX_QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINTS = 8192
 // Linux PATH_MAX; a longer cwd cannot be a directory a shell could have been in.
 export const MAX_QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINT_CWD_LENGTH = 4096
-export const MAX_QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINTS_BYTES =
+const MAX_QUIRKYD_MIGRATION_TERMINAL_RESTORE_HINTS_BYTES =
   QUIRKYD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-restore-hints'].maxBytes
 
 export type QuirkydMigrationTerminalRestoreHint = { paneKey: string; cwd: string }
@@ -65,7 +65,7 @@ export const QuirkydMigrationTerminalRestoreHintsDocumentSchema = z
     }
   })
 
-export function parseQuirkydMigrationTerminalRestoreHintsDocument(
+function parseQuirkydMigrationTerminalRestoreHintsDocument(
   value: unknown
 ): QuirkydMigrationTerminalRestoreHintsDocument {
   const parsed = QuirkydMigrationTerminalRestoreHintsDocumentSchema.safeParse(value)

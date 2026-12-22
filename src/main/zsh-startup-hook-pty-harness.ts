@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 
-export const hasZsh = process.platform !== 'win32' && spawnSync('zsh', ['--version']).status === 0
+export const hasZsh = spawnSync('zsh', ['--version']).status === 0
 
 export const ZSH_PATH = hasZsh
   ? (spawnSync('sh', ['-c', 'command -v zsh'], { encoding: 'utf8' }).stdout || '').trim()

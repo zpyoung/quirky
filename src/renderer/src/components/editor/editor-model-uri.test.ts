@@ -5,16 +5,11 @@ import { toEditorModelUri } from './editor-model-uri'
 
 const paths = [
   '/repo/src/a.ts',
-  'C:/repo/src/a.ts',
-  'C:\\repo\\src\\a.ts',
-  '\\\\server\\share\\a.ts',
   '//server/share/a.ts',
-  'file:///C:/repo/src/a.ts',
   'file:///repo/src/a.ts',
   '/repo/src/a b.ts',
   '/repo/src/a%20b.ts',
-  '/repo/src/a#b.ts',
-  '\\\\wsl$\\Ubuntu\\home\\a.ts'
+  '/repo/src/a#b.ts'
 ]
 
 describe('toEditorModelUri', () => {
@@ -29,11 +24,6 @@ describe('toEditorModelUri', () => {
     const modelUri = toEditorModelUri(path)
     expect(URI.parse(modelUri).toString()).toBe(modelUri)
     expect(toEditorModelUri(modelUri)).toBe(modelUri)
-  })
-
-  it('collapses the drive-letter casing Windows treats as one file', () => {
-    expect(toEditorModelUri('C:/repo/a.ts')).toBe(toEditorModelUri('c:/repo/a.ts'))
-    expect(toEditorModelUri('file:///C:/repo/a.ts')).toBe(toEditorModelUri('C:/repo/a.ts'))
   })
 
   it('keeps distinct POSIX paths distinct', () => {
@@ -54,11 +44,6 @@ describe('toEditorModelUri', () => {
     expect(toEditorModelUri(remoteUri)).toBe(remoteUri)
     expect(toEditorModelUri(path, '["hub-b","ssh:target#1"]')).not.toBe(remoteUri)
     expect(toEditorModelUri(remoteUri, '["hub-a","ssh:target#1"]')).toBe(remoteUri)
-  })
-
-  it('folds drive-letter case under an owner too', () => {
-    const owner = '["hub-a","ssh:target"]'
-    expect(toEditorModelUri('C:/repo/a.ts', owner)).toBe(toEditorModelUri('c:/repo/a.ts', owner))
   })
 
   it('keeps a UNC path apart from the same POSIX path under one owner', () => {

@@ -5,12 +5,6 @@ import {
   cancelTerminalWriteStallWatch,
   isTerminalWritePipelineCertifiedDead
 } from './terminal-write-pipeline-health'
-import {
-  coalescedQueuedDataNeedsCursorRestore,
-  containsDrainableCursorRestore,
-  removeTransientCursorShowSequences,
-  SYNC_FOREGROUND_FLUSH_CHARS
-} from './pane-terminal-cursor-sequencing'
 import { enqueueChunk } from './pane-terminal-output-queue-chunks'
 import {
   exposeTerminalOutputSchedulerDebugApi as exposeDebugApi,
@@ -21,28 +15,19 @@ import { flushTerminalOutputImpl } from './pane-terminal-output-flusher'
 import { composeParsedCallback, composeWriteFailureCallback } from './pane-terminal-output-pipeline'
 import { queueCapExceeded, replaceBacklogWithWarning } from './pane-terminal-output-queue-backlog'
 import {
-  FOREGROUND_HOLD_SAFETY_DELAY_MS,
-  LATENCY_SENSITIVE_FOREGROUND_COALESCE_DELAY_MS,
-  LATENCY_SENSITIVE_FOREGROUND_HOLD_SAFETY_DELAY_MS,
-  clearForegroundCoalesce,
-  clearForegroundHoldSafety,
-  clearForegroundRelease,
-  createQueueEntry,
-  inheritRecentForegroundSafetyFlush,
-  scheduleForegroundCoalesceRelease,
-  scheduleForegroundHoldSafety
-} from './pane-terminal-foreground-queue-state'
-import {
   ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
   BACKGROUND_FLUSH_DELAY_MS,
   FOREGROUND_BACKLOG_WARNING,
   LARGE_BACKLOG_CHARS,
+  createQueueEntry,
   discardTerminalOutput,
   queuedByTerminal,
   scheduleDrain,
   type TerminalOutputTarget,
   type WriteTerminalOutputOptions
 } from './pane-terminal-output-queue-registry'
+
+const SYNC_FOREGROUND_FLUSH_CHARS = 256 * 1024
 
 export function writeTerminalOutputImpl(
   terminal: TerminalOutputTarget,
@@ -63,21 +48,14 @@ export function writeTerminalOutputImpl(
 
   if (options.foreground) {
     const entry = queuedByTerminal.get(terminal)
-    if (entry?.highPriority || options.coalesceForeground || options.holdForeground) {
-      const queued = entry ?? createQueueEntry(terminal, options)
-      if (entry === undefined && options.coalesceForeground) {
-        inheritRecentForegroundSafetyFlush(queued)
-      }
+    if (entry && (entry.highPriority || entry.queuedChars > SYNC_FOREGROUND_FLUSH_CHARS)) {
       // sticky: writers that don't track the stream position (notices, idle resets) leave it in place
-      queued.onBacklogReplaced = options.onBacklogReplaced ?? queued.onBacklogReplaced
-      queued.highPriority = true
-      queuedByTerminal.set(terminal, queued)
-      enqueueChunk(queued, data, {
+      entry.onBacklogReplaced = options.onBacklogReplaced ?? entry.onBacklogReplaced
+      entry.highPriority = true
+      enqueueChunk(entry, data, {
         foreground: true,
         forceForegroundRefresh: options.forceForegroundRefresh,
-        followupForegroundRefresh: options.followupForegroundRefresh,
         shouldRefreshForegroundSynchronously: options.shouldRefreshForegroundSynchronously,
-        stripTransientCursorShows: options.stripTransientCursorShows,
         beforeWrite: options.beforeWrite,
         onParsed: options.onParsed,
         ackCredit: options.ackCredit
@@ -87,75 +65,6 @@ export function writeTerminalOutputImpl(
         debugState.deferredForegroundEnqueueCount++
       }
       // Why: a visible pane's queue was previously uncapped — a flood the drain couldn't keep up with ballooned renderer memory without bound.
-      if (queueCapExceeded(queued)) {
-        replaceBacklogWithWarning(queued, FOREGROUND_BACKLOG_WARNING)
-        scheduleDrain(0)
-        return
-      }
-      if (options.holdForeground) {
-        // Why: synchronized-output start/body chunks contain transient cursor moves; holding them prevents Chromium from rasterizing those states.
-        if (options.latencySensitive === true) {
-          // Why: Codex composer redraws can split the end marker from the input-triggered frame; keep cursor protection without a human-visible fallback delay on typed chars.
-          queued.foregroundHoldSafetyDelayMs = Math.min(
-            queued.foregroundHoldSafetyDelayMs,
-            LATENCY_SENSITIVE_FOREGROUND_HOLD_SAFETY_DELAY_MS
-          )
-        } else if (!queued.foregroundHold) {
-          queued.foregroundHoldSafetyDelayMs = FOREGROUND_HOLD_SAFETY_DELAY_MS
-        }
-        queued.foregroundHold = true
-        clearForegroundCoalesce(queued)
-        scheduleForegroundHoldSafety(queued)
-        return
-      }
-      if (options.coalesceForeground || queued.foregroundCoalesce) {
-        queued.foregroundHold = false
-        clearForegroundHoldSafety(queued)
-        const shouldShortenCoalesceForLatencySensitiveForeground = options.latencySensitive === true
-        if (shouldShortenCoalesceForLatencySensitiveForeground) {
-          // Why: user input echo must not inherit the normal synchronized-frame restore fallback; wait briefly for the restore, then paint.
-          queued.foregroundCoalesceDelayMs = Math.min(
-            queued.foregroundCoalesceDelayMs,
-            LATENCY_SENSITIVE_FOREGROUND_COALESCE_DELAY_MS
-          )
-        }
-        const shouldDrainForLatencySensitiveForeground =
-          shouldShortenCoalesceForLatencySensitiveForeground &&
-          !coalescedQueuedDataNeedsCursorRestore(queued)
-        if (containsDrainableCursorRestore(data) || shouldDrainForLatencySensitiveForeground) {
-          clearForegroundRelease(queued)
-          scheduleDrain(0)
-          return
-        }
-        // Why: the PTY transport can split TUI synchronized-output end markers from the cursor-restoring bytes; wait for the restore, with the timer as bounded fallback.
-        scheduleForegroundCoalesceRelease(queued, {
-          rescheduleEarlier: shouldShortenCoalesceForLatencySensitiveForeground
-        })
-        return
-      }
-      queued.foregroundHold = false
-      clearForegroundRelease(queued)
-      scheduleDrain(0)
-      return
-    }
-    if (entry && entry.queuedChars > SYNC_FOREGROUND_FLUSH_CHARS) {
-      // sticky: writers that don't track the stream position (notices, idle resets) leave it in place
-      entry.onBacklogReplaced = options.onBacklogReplaced ?? entry.onBacklogReplaced
-      entry.highPriority = true
-      enqueueChunk(entry, data, {
-        foreground: true,
-        forceForegroundRefresh: options.forceForegroundRefresh,
-        followupForegroundRefresh: options.followupForegroundRefresh,
-        shouldRefreshForegroundSynchronously: options.shouldRefreshForegroundSynchronously,
-        stripTransientCursorShows: options.stripTransientCursorShows,
-        beforeWrite: options.beforeWrite,
-        onParsed: options.onParsed,
-        ackCredit: options.ackCredit
-      })
-      if (debugEnabled) {
-        debugState.foregroundWriteCount++
-        debugState.deferredForegroundEnqueueCount++
-      }
       if (queueCapExceeded(entry)) {
         replaceBacklogWithWarning(entry, FOREGROUND_BACKLOG_WARNING)
       }
@@ -176,9 +85,7 @@ export function writeTerminalOutputImpl(
       enqueueChunk(queued, data, {
         foreground: true,
         forceForegroundRefresh: options.forceForegroundRefresh,
-        followupForegroundRefresh: options.followupForegroundRefresh,
         shouldRefreshForegroundSynchronously: options.shouldRefreshForegroundSynchronously,
-        stripTransientCursorShows: options.stripTransientCursorShows,
         beforeWrite: options.beforeWrite,
         onParsed: options.onParsed,
         ackCredit: options.ackCredit
@@ -207,24 +114,19 @@ export function writeTerminalOutputImpl(
     })
     try {
       options.beforeWrite?.(data)
-      writeForegroundTerminalChunk(
-        terminal,
-        options.stripTransientCursorShows ? removeTransientCursorShowSequences(data) : data,
-        {
-          forceViewportRefresh: options.forceForegroundRefresh === true,
-          followupViewportRefresh: options.followupForegroundRefresh === true,
-          shouldRefreshViewportSynchronously:
-            options.shouldRefreshForegroundSynchronously ?? ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
-          onParsed: composeParsedCallback(
-            terminal,
-            options.onParsed,
-            ackCreditsParsed,
-            undefined,
-            data
-          ),
-          onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
-        }
-      )
+      writeForegroundTerminalChunk(terminal, data, {
+        forceViewportRefresh: options.forceForegroundRefresh === true,
+        shouldRefreshViewportSynchronously:
+          options.shouldRefreshForegroundSynchronously ?? ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
+        onParsed: composeParsedCallback(
+          terminal,
+          options.onParsed,
+          ackCreditsParsed,
+          undefined,
+          data
+        ),
+        onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
+      })
     } catch (error) {
       // Why: beforeWrite can throw before xterm owns the callback, so consume the delivery here (xterm write throws are caught by the foreground writer).
       ackCreditsParsed?.()

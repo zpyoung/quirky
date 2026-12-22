@@ -29,7 +29,7 @@ describe('Cursor conversation continuity', () => {
     expect(getAgentResumeArgv('cursor', { key: 'session_id', id: 'tool-session' })).toBeNull()
   })
 
-  it.each(['linux', 'darwin', 'win32'] as const)(
+  it.each(['linux', 'darwin'] as const)(
     'preserves the configured executable and launch recipe on %s',
     (platform) => {
       const plan = buildAgentResumeStartupPlan({

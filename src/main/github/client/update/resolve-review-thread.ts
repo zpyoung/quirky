@@ -23,7 +23,7 @@ export async function resolveReviewThread(
   if (!ownerRepo) {
     return false
   }
-  const guard = repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions)
+  const guard = repositoryRateLimitGuard(ownerRepo, 'graphql')
   if (guard.blocked) {
     console.warn(
       `${mutation} skipped: GitHub GraphQL rate limit nearly exhausted (${guard.remaining}/${guard.limit})`
@@ -32,7 +32,7 @@ export async function resolveReviewThread(
   }
   await acquire()
   try {
-    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
     await ghExecFileAsync(
       ['api', 'graphql', '-f', `query=${query}`, '-f', `threadId=${threadId}`],
       ghOptions

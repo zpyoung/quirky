@@ -121,7 +121,6 @@ export function PlainSshTerminalView({
       container,
       options: buildPreviewTerminalOptions({
         settings: mountSettings,
-        terminalInput: null,
         macOptionIsMeta: macOptionAsAltRef.current === 'true',
         theme,
         themeMode: mode,

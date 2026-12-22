@@ -50,7 +50,7 @@ export function getGhosttyThemeSearchDirs(): string[] {
   const home = homedir()
   const plat = platform()
   if (plat !== 'darwin' && plat !== 'linux') {
-    // Why: Ghostty has no Windows build, so there are no named theme dirs to probe.
+    // Why: Ghostty ships for macOS and Linux only.
     return []
   }
   return [...xdgThemeDirs(home), ...resourceThemeDirs(plat)]

@@ -34,8 +34,6 @@ describe('pty default cwd safety', () => {
     expect(isSafeImplicitPtyCwd(undefined)).toBe(false)
     expect(isSafeImplicitPtyCwd('')).toBe(false)
     expect(isSafeImplicitPtyCwd('/')).toBe(false)
-    expect(isSafeImplicitPtyCwd('C:\\')).toBe(false)
-    expect(isSafeImplicitPtyCwd('\\\\server\\share')).toBe(false)
   })
 
   it('uses a non-root POSIX home and skips root env values', () => {
@@ -52,19 +50,6 @@ describe('pty default cwd safety', () => {
     expect(() => resolveSafePtyDefaultCwd({ HOME: '/' })).toThrow(
       /No safe default working directory/
     )
-  })
-
-  it('uses Windows home candidates without accepting drive roots', () => {
-    setPlatform('win32')
-    homedirMock.mockReturnValue('C:\\Users\\os-home')
-
-    expect(
-      resolveSafePtyDefaultCwd({
-        USERPROFILE: 'C:\\',
-        HOMEDRIVE: 'D:',
-        HOMEPATH: '\\Users\\alice'
-      })
-    ).toBe('D:\\Users\\alice')
   })
 
   it('requires automatic agent startup commands to provide a non-root cwd', () => {

@@ -1,23 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { CodexManagedAccount } from '../../shared/managed-account-types'
 import {
-  getSelectedCodexAccountIdForTarget,
+  normalizeCodexRuntimeSelection,
   pruneInvalidCodexRuntimeSelection,
   setSelectedCodexAccountIdForTarget
 } from './runtime-selection'
-
-function createSettings(
-  overrides: Partial<
-    Pick<GlobalSettings, 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'>
-  > = {}
-): Pick<GlobalSettings, 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'> {
-  return {
-    activeCodexManagedAccountId: null,
-    activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
-    ...overrides
-  }
-}
 
 function createAccount(
   overrides: Partial<CodexManagedAccount> & Pick<CodexManagedAccount, 'id'>
@@ -28,8 +15,6 @@ function createAccount(
     email: `${id}@example.com`,
     managedHomePath: `/tmp/${id}`,
     managedHomeRuntime: 'host',
-    wslDistro: null,
-    wslLinuxHomePath: null,
     providerAccountId: null,
     workspaceLabel: null,
     workspaceAccountId: null,
@@ -41,68 +26,34 @@ function createAccount(
 }
 
 describe('Codex runtime account selection', () => {
-  it('selects host and WSL accounts independently', () => {
-    const first = setSelectedCodexAccountIdForTarget({ host: null, wsl: {} }, 'host-account', {
-      runtime: 'host'
-    })
-    const next = setSelectedCodexAccountIdForTarget(first, 'wsl-account', {
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-
-    expect(next).toEqual({
-      host: 'host-account',
-      wsl: { Ubuntu: 'wsl-account' }
-    })
+  it('ignores per-distro selections that an older profile saved', () => {
+    expect(
+      normalizeCodexRuntimeSelection({
+        activeCodexManagedAccountIdsByRuntime: {
+          host: 'host-account',
+          wsl: { Ubuntu: 'wsl-account' }
+        }
+      })
+    ).toEqual({ host: 'host-account', wsl: {} })
   })
 
-  it('resolves a WSL default target when exactly one WSL distro has a selection', () => {
-    const settings = createSettings({
-      activeCodexManagedAccountIdsByRuntime: {
-        host: 'host-account',
-        wsl: { Ubuntu: 'wsl-account' }
-      }
-    })
+  it('sets and clears the selected account', () => {
+    const selected = setSelectedCodexAccountIdForTarget({ host: null, wsl: {} }, 'host-account')
 
-    expect(getSelectedCodexAccountIdForTarget(settings, { runtime: 'wsl' })).toBe('wsl-account')
-    expect(getSelectedCodexAccountIdForTarget(settings, { runtime: 'host' })).toBe('host-account')
+    expect(selected).toEqual({ host: 'host-account', wsl: {} })
+    expect(setSelectedCodexAccountIdForTarget(selected, null)).toEqual({ host: null, wsl: {} })
   })
 
-  it('clears WSL selections without clearing the host selection for a WSL default target', () => {
-    const next = setSelectedCodexAccountIdForTarget(
-      {
-        host: 'host-account',
-        wsl: { Ubuntu: 'wsl-account', Debian: 'other-wsl-account' }
-      },
-      null,
-      { runtime: 'wsl' }
-    )
+  it('drops a selection that names no account', () => {
+    const accounts = [createAccount({ id: 'host-account' })]
 
-    expect(next).toEqual({
-      host: 'host-account',
-      wsl: { Ubuntu: null, Debian: null }
-    })
-  })
-
-  it('drops selections whose account belongs to another runtime', () => {
-    const selection = pruneInvalidCodexRuntimeSelection(
-      {
-        host: 'wsl-account',
-        wsl: { Ubuntu: 'host-account', Debian: 'missing-account' }
-      },
-      [
-        createAccount({ id: 'host-account' }),
-        createAccount({
-          id: 'wsl-account',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Ubuntu'
-        })
-      ]
-    )
-
-    expect(selection).toEqual({
+    expect(pruneInvalidCodexRuntimeSelection({ host: 'missing', wsl: {} }, accounts)).toEqual({
       host: null,
-      wsl: { Ubuntu: null, Debian: null }
+      wsl: {}
+    })
+    expect(pruneInvalidCodexRuntimeSelection({ host: 'host-account', wsl: {} }, accounts)).toEqual({
+      host: 'host-account',
+      wsl: {}
     })
   })
 })

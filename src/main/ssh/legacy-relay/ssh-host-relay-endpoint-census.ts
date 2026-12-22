@@ -18,10 +18,9 @@ import {
 } from './ssh-relay-endpoint-incumbent'
 import { countRelayEndpointPtys } from './ssh-relay-endpoint-pty-count'
 import { readRelayDaemonRuntimes } from './ssh-relay-endpoint-runtime'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../ssh-remote-platform'
+import type { RemoteHostPlatform } from '../ssh-remote-platform'
 
-/** `unenumerable`: Windows named pipes cannot be listed, so the caller keeps today's path. */
-export type HostRelayEndpointVerdict = 'none' | 'idle' | 'live' | 'unverifiable' | 'unenumerable'
+export type HostRelayEndpointVerdict = 'none' | 'idle' | 'live' | 'unverifiable'
 
 export type HostRelayEndpointCensus = { verdict: HostRelayEndpointVerdict; count: number }
 
@@ -52,9 +51,6 @@ export async function censusHostRelayEndpoints(
     signal?: AbortSignal
   }
 ): Promise<HostRelayEndpointCensus> {
-  if (isWindowsRemoteHost(args.host)) {
-    return { verdict: 'unenumerable', count: 0 }
-  }
   let listing: string
   try {
     listing = await execCommand(conn, hostRelayEndpointListCommand(args.remoteHome), {
@@ -87,7 +83,7 @@ export async function censusHostRelayEndpoints(
   for (const endpoint of endpoints) {
     const nodePath = await runtimeFor(endpoint)
     const outcome = nodePath
-      ? await classifyEndpoint(conn, args.host, nodePath, endpoint, args.signal)
+      ? await classifyEndpoint(conn, nodePath, endpoint, args.signal)
       : 'unverifiable'
     if (outcome === 'live') {
       live += 1
@@ -109,7 +105,6 @@ export async function censusHostRelayEndpoints(
  */
 async function classifyEndpoint(
   conn: SshConnection,
-  host: RemoteHostPlatform,
   nodePath: string,
   endpoint: string,
   signal: AbortSignal | undefined
@@ -117,7 +112,7 @@ async function classifyEndpoint(
   let reading: RelayEndpointProbeReading
   try {
     reading = readRelayEndpointProbe(
-      await probeRelayEndpointIncumbent(conn, host, nodePath, endpoint, { signal })
+      await probeRelayEndpointIncumbent(conn, nodePath, endpoint, { signal })
     )
   } catch {
     reading = 'unverifiable'

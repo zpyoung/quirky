@@ -14,7 +14,7 @@ export async function gitPathModeEvidence(
   const evidence: GitPathModeEvidence[] = []
   for (let index = 0; index < paths.length; index += OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE) {
     const batch = paths.slice(index, index + OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE)
-    // Git !aliases use Git's bundled POSIX shell on Windows. Paths remain positional "$@"
+    // Paths remain positional "$@"
     // arguments, never interpolated into shell source, so metacharacters cannot become syntax.
     const stdout = (
       await runGit([

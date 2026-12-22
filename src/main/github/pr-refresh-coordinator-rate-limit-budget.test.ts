@@ -74,20 +74,7 @@ describe('pr-refresh-coordinator', () => {
     {
       scope: 'GitHub Enterprise',
       repository: { owner: 'acme', repo: 'widgets', host: 'github.acme-corp.com' },
-      repoPath: '/repo',
-      localGitOptions: undefined
-    },
-    {
-      scope: 'WSL',
-      repository: { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      repoPath: '/repo',
-      localGitOptions: { wslDistro: 'Ubuntu' }
-    },
-    {
-      scope: 'implicit WSL UNC',
-      repository: { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      repoPath: String.raw`\\wsl.localhost\Ubuntu\home\me\widgets`,
-      localGitOptions: undefined
+      repoPath: '/repo'
     }
   ])('bypasses the shared budget for $scope background refreshes', async (testCase) => {
     const { enqueuePRRefresh } = await import('./pr-refresh-coordinator')
@@ -96,15 +83,9 @@ describe('pr-refresh-coordinator', () => {
       kind: 'no-pr',
       fetchedAt: Date.now()
     })
-    const executionOptions = {
-      cwd: testCase.repoPath,
-      ...testCase.localGitOptions
-    }
-
     enqueuePRRefresh(
       makeCandidate({
-        repoPath: testCase.repoPath,
-        localGitOptions: testCase.localGitOptions
+        repoPath: testCase.repoPath
       }),
       'active',
       80,
@@ -114,16 +95,8 @@ describe('pr-refresh-coordinator', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     expect(getRateLimitMock).not.toHaveBeenCalled()
-    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
-      testCase.repository,
-      'core',
-      executionOptions
-    )
-    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
-      testCase.repository,
-      'graphql',
-      executionOptions
-    )
+    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(testCase.repository, 'core')
+    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(testCase.repository, 'graphql')
     // Why (#11532): the lookup itself debits the snapshot now, so every caller
     // is accounted for; the coordinator must not double-charge on top.
     expect(noteRepositoryRateLimitSpendMock).not.toHaveBeenCalled()

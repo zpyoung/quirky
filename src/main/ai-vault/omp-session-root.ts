@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, normalize, parse, resolve, win32 } from 'node:path'
+import { join, normalize, parse, resolve } from 'node:path'
 import { normalizeAgentSessionsDir } from './session-scanner-values'
 
 function normalizedProfile(value: string | undefined): string | undefined | null {
@@ -18,13 +18,7 @@ function normalizedProfile(value: string | undefined): string | undefined | null
 function safeRoot(value: string): string {
   const trimmed = value.trim()
   const normalized = normalize(trimmed)
-  return !trimmed ||
-    normalized === '.' ||
-    normalized === parse(normalized).root ||
-    normalized === win32.parse(normalized).root ||
-    /^[a-z]:(?:\.)?$/i.test(normalized)
-    ? ''
-    : trimmed
+  return !trimmed || normalized === '.' || normalized === parse(normalized).root ? '' : trimmed
 }
 
 /** Mirrors OMP dirs.ts on the execution host; an explicit root never falls back. */
@@ -33,7 +27,6 @@ export function resolveOmpSessionsDir(
     sessionsDir?: string
     env?: NodeJS.ProcessEnv
     homeDir?: string
-    platform?: NodeJS.Platform
   } = {}
 ): string {
   if (options.sessionsDir !== undefined) {
@@ -41,7 +34,6 @@ export function resolveOmpSessionsDir(
   }
   const env = options.env ?? process.env
   const home = options.homeDir ?? homedir()
-  const platform = options.platform ?? process.platform
   // Quirky's legacy override accepts a sessions root, agent root, or .omp root.
   if (env.OMP_CODING_AGENT_DIR?.trim()) {
     return safeRoot(normalizeAgentSessionsDir(env.OMP_CODING_AGENT_DIR, '.omp'))
@@ -65,11 +57,7 @@ export function resolveOmpSessionsDir(
   if (!safeRoot(agentDir)) {
     return ''
   }
-  if (
-    (platform === 'linux' || platform === 'darwin') &&
-    agentDir === defaultAgent &&
-    env.XDG_DATA_HOME
-  ) {
+  if (agentDir === defaultAgent && env.XDG_DATA_HOME) {
     const appRoot = join(env.XDG_DATA_HOME, 'omp')
     const dataRoot = profile ? join(appRoot, 'profiles', profile) : appRoot
     if (existsSync(dataRoot)) {

@@ -54,11 +54,6 @@ describe('detectPiAgentKindFromCommand', () => {
     expect(detectPiAgentKindFromCommand('compile this')).toBe('pi')
     expect(detectPiAgentKindFromCommand('pomp.exe')).toBe('pi')
   })
-
-  it('matches case-insensitively on Windows-style executables', () => {
-    expect(detectPiAgentKindFromCommand('OMP.EXE')).toBe('omp')
-    expect(detectPiAgentKindFromCommand('PI.CMD')).toBe('pi')
-  })
 })
 
 describe('detectExplicitPiAgentKindFromCommand', () => {

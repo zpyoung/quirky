@@ -42,7 +42,7 @@ export type NativeChatAttachmentOwner =
   | { kind: 'local'; structuredSessionId?: string }
   | NativeChatRuntimeSessionAttachmentOwner
   /** Refuses client files: a terminal-backed chat on a paired server (its agent may run on that
-   *  server's SSH or WSL host, which the server's store cannot reach), or an `ssh:` host, which
+   *  server's SSH host, which the server's store cannot reach), or an `ssh:` host, which
    *  only its paired server serves. */
   | {
       kind: 'remote'

@@ -43,97 +43,82 @@ afterEach(async () => {
 })
 
 describe('sparse-checkout detection', () => {
-  it.skipIf(process.platform === 'win32')(
-    'reports isSparse while sparse checkout is enabled',
-    async () => {
-      const repoPath = await createRepoWithTwoDirs()
+  it('reports isSparse while sparse checkout is enabled', async () => {
+    const repoPath = await createRepoWithTwoDirs()
 
-      git(repoPath, ['sparse-checkout', 'set', 'keep'])
+    git(repoPath, ['sparse-checkout', 'set', 'keep'])
 
-      expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBe(true)
-    }
-  )
+    expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBe(true)
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not report isSparse after disable leaves the pattern file behind',
-    async () => {
-      const repoPath = await createRepoWithTwoDirs()
+  it('does not report isSparse after disable leaves the pattern file behind', async () => {
+    const repoPath = await createRepoWithTwoDirs()
 
-      git(repoPath, ['sparse-checkout', 'set', 'keep'])
-      git(repoPath, ['sparse-checkout', 'disable'])
+    git(repoPath, ['sparse-checkout', 'set', 'keep'])
+    git(repoPath, ['sparse-checkout', 'disable'])
 
-      // Regression guard: `git sparse-checkout disable` restores the full
-      // working tree but deliberately keeps <gitdir>/info/sparse-checkout so the
-      // checkout can be re-enabled. Detection must not treat the leftover file
-      // as "still sparse" (that produced a false "files are not on disk" badge).
-      const patternFile = path.join(repoPath, '.git', 'info', 'sparse-checkout')
-      await expect(stat(patternFile)).resolves.toMatchObject({})
+    // Regression guard: `git sparse-checkout disable` restores the full
+    // working tree but deliberately keeps <gitdir>/info/sparse-checkout so the
+    // checkout can be re-enabled. Detection must not treat the leftover file
+    // as "still sparse" (that produced a false "files are not on disk" badge).
+    const patternFile = path.join(repoPath, '.git', 'info', 'sparse-checkout')
+    await expect(stat(patternFile)).resolves.toMatchObject({})
 
-      expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBeFalsy()
-    }
-  )
+    expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBeFalsy()
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'ignores config.worktree while extensions.worktreeConfig is off',
-    async () => {
-      const repoPath = await createRepoWithTwoDirs()
+  it('ignores config.worktree while extensions.worktreeConfig is off', async () => {
+    const repoPath = await createRepoWithTwoDirs()
 
-      git(repoPath, ['sparse-checkout', 'set', 'keep'])
-      git(repoPath, ['config', 'extensions.worktreeConfig', 'false'])
-      git(repoPath, ['config', 'core.sparseCheckout', 'false'])
-      await writeFile(
-        path.join(repoPath, '.git', 'config.worktree'),
-        '[core]\n\tsparseCheckout = true\n'
-      )
+    git(repoPath, ['sparse-checkout', 'set', 'keep'])
+    git(repoPath, ['config', 'extensions.worktreeConfig', 'false'])
+    git(repoPath, ['config', 'core.sparseCheckout', 'false'])
+    await writeFile(
+      path.join(repoPath, '.git', 'config.worktree'),
+      '[core]\n\tsparseCheckout = true\n'
+    )
 
-      expect(git(repoPath, ['config', '--get', 'core.sparseCheckout']).trim()).toBe('false')
-      expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBeFalsy()
-    }
-  )
+    expect(git(repoPath, ['config', '--get', 'core.sparseCheckout']).trim()).toBe('false')
+    expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBeFalsy()
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'honors config.worktree while extensions.worktreeConfig is on',
-    async () => {
-      const repoPath = await createRepoWithTwoDirs()
+  it('honors config.worktree while extensions.worktreeConfig is on', async () => {
+    const repoPath = await createRepoWithTwoDirs()
 
-      git(repoPath, ['sparse-checkout', 'set', 'keep'])
-      git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
-      git(repoPath, ['config', 'core.sparseCheckout', 'false'])
-      await writeFile(
-        path.join(repoPath, '.git', 'config.worktree'),
-        '[core]\n\tsparseCheckout = true\n'
-      )
+    git(repoPath, ['sparse-checkout', 'set', 'keep'])
+    git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+    git(repoPath, ['config', 'core.sparseCheckout', 'false'])
+    await writeFile(
+      path.join(repoPath, '.git', 'config.worktree'),
+      '[core]\n\tsparseCheckout = true\n'
+    )
 
-      expect(git(repoPath, ['config', '--get', 'core.sparseCheckout']).trim()).toBe('true')
-      expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBe(true)
-    }
-  )
+    expect(git(repoPath, ['config', '--get', 'core.sparseCheckout']).trim()).toBe('true')
+    expect(mainWorktree(await listWorktrees(repoPath)).isSparse).toBe(true)
+  })
 })
 
 describe('sparse-checkout cache invalidation across the worktree lifecycle', () => {
-  it.skipIf(process.platform === 'win32')(
-    'does not leak a stale sparse badge onto a worktree created at a removed worktree`s path',
-    async () => {
-      const repoPath = await createRepoWithTwoDirs()
-      const linkedPath = path.join(path.dirname(repoPath), 'linked')
+  it('does not leak a stale sparse badge onto a worktree created at a removed worktree`s path', async () => {
+    const repoPath = await createRepoWithTwoDirs()
+    const linkedPath = path.join(path.dirname(repoPath), 'linked')
 
-      git(repoPath, ['worktree', 'add', '-b', 'sparse-branch', linkedPath])
-      git(linkedPath, ['sparse-checkout', 'set', 'keep'])
+    git(repoPath, ['worktree', 'add', '-b', 'sparse-branch', linkedPath])
+    git(linkedPath, ['sparse-checkout', 'set', 'keep'])
 
-      const beforeRemoval = await listWorktrees(repoPath)
-      const sparseRow = beforeRemoval.find((worktree) => worktree.branch.endsWith('sparse-branch'))
-      expect(sparseRow?.isSparse).toBe(true)
+    const beforeRemoval = await listWorktrees(repoPath)
+    const sparseRow = beforeRemoval.find((worktree) => worktree.branch.endsWith('sparse-branch'))
+    expect(sparseRow?.isSparse).toBe(true)
 
-      // Removing through Quirky's own removeWorktree (not a raw `git worktree remove`) exercises the
-      // cache-invalidation hook this listing now relies on instead of a fresh stat every time.
-      await removeWorktree(repoPath, linkedPath, true)
-      git(repoPath, ['worktree', 'add', '-b', 'full-branch', linkedPath])
+    // Removing through Quirky's own removeWorktree (not a raw `git worktree remove`) exercises the
+    // cache-invalidation hook this listing now relies on instead of a fresh stat every time.
+    await removeWorktree(repoPath, linkedPath, true)
+    git(repoPath, ['worktree', 'add', '-b', 'full-branch', linkedPath])
 
-      const afterRecreate = await listWorktrees(repoPath)
-      const fullRow = afterRecreate.find((worktree) => worktree.branch.endsWith('full-branch'))
-      expect(fullRow?.isSparse).toBeFalsy()
-    }
-  )
+    const afterRecreate = await listWorktrees(repoPath)
+    const fullRow = afterRecreate.find((worktree) => worktree.branch.endsWith('full-branch'))
+    expect(fullRow?.isSparse).toBeFalsy()
+  })
 })
 
 describe('parseCoreSparseCheckoutFlag', () => {

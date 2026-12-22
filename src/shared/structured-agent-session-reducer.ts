@@ -39,6 +39,8 @@ import {
 import { readAgentJournalTurn } from './agent-session-turn-record'
 import { agentSessionHasOlderTranscript } from './agent-session-context-clear'
 import { queuePublicationField } from './structured-agent-session-queue-publication-field'
+import type { AgentDataValue } from './agent-session-agent-data'
+import { agentDataAfterFields } from './structured-agent-session-agent-data-state'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
@@ -90,6 +92,9 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   /** Every subagent a roster row this client received named, by agent id; not trimmed with
    *  `items`. Absent until a page has been applied. */
   subagentRoster?: StructuredAgentSubagentRoster
+  /** What the agent published beside its transcript, in the order first published; absent from an
+   *  older host. */
+  agentData?: readonly AgentDataValue[]
   /** The host's newest turn record over the whole journal, which says whether a turn runs; absent
    *  from an older host, whose answer is read off `items` instead. */
   latestTurn?: AgentSessionLatestTurn | null
@@ -139,6 +144,15 @@ export const EMPTY_STRUCTURED_AGENT_SESSION: StructuredAgentSessionState = {
   status: 'idle'
 }
 
+/** A page or first frame replaces the state, so one that states no values leaves none. */
+function agentDataField(
+  held: readonly AgentDataValue[] | undefined,
+  fields: { agentData: AgentDataValue[] | undefined }
+): { agentData?: readonly AgentDataValue[] } {
+  const agentData = fields.agentData === undefined ? undefined : agentDataAfterFields(held, fields)
+  return agentData ? { agentData } : {}
+}
+
 /** `receivedAt` is the client clock at apply time; callers pass it so the reducer stays pure. */
 export function reduceStructuredAgentSession(
   state: StructuredAgentSessionState,
@@ -173,6 +187,7 @@ export function reduceStructuredAgentSession(
   if (action.type === 'history-page') {
     return {
       ...replacePage(action.page, action.page.fence ?? null, state.backgroundTasks, state.activity),
+      ...agentDataField(state.agentData, { agentData: action.page.agentData }),
       ...currentRequestsState(state),
       commands: state.commands,
       // Live subscription state stays authoritative over a possibly stale history answer.
@@ -218,6 +233,9 @@ export function reduceStructuredAgentSession(
         event.activity
       ),
       ...requests,
+      ...agentDataField(state.agentData, {
+        agentData: event.agentData ?? event.page.agentData
+      }),
       status: 'ready',
       commands: event.commands,
       // A snapshot omits the list when unchanged since the last frame sent to this subscriber.
@@ -246,6 +264,7 @@ export function reduceStructuredAgentSession(
     event.batch.items,
     event.batch.removedItemIds
   )
+  const agentData = agentDataAfterFields(state.agentData, event)
   const journalUnchanged =
     liveItems.length === 0 &&
     event.batch.removedItemIds.length === 0 &&
@@ -254,6 +273,7 @@ export function reduceStructuredAgentSession(
     event.batch.cursor.sequence === state.cursor?.sequence &&
     journalUnchanged &&
     subagentRoster === (state.subagentRoster ?? NO_STRUCTURED_AGENT_SUBAGENT_ROSTER) &&
+    agentData === state.agentData &&
     (event.fence === undefined || event.fence === state.fence) &&
     (event.commands === undefined || event.commands === state.commands) &&
     (event.queuedMessages === undefined || event.queuedMessages === state.queuedMessages) &&
@@ -290,6 +310,7 @@ export function reduceStructuredAgentSession(
     fence: event.fence ?? state.fence,
     items,
     subagentRoster,
+    ...(agentData ? { agentData } : {}),
     // A trim leaves older items behind the cursor, so paging must stay offered.
     hasOlder: agentSessionHasOlderTranscript(items, items.length < merged.length || state.hasOlder),
     submissions:

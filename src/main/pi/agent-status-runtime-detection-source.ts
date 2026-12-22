@@ -25,7 +25,7 @@ export function getPiOmpRuntimeDetectionSourceLines(configuredHookPath: string):
     '    processName(process.argv[0])',
     '  ]',
     '  cachedOmpRuntime = executableNames.some((name) =>',
-    "    ['omp', 'omp.js', 'omp.sh', 'omp.cmd', 'omp.exe', 'omp.bat'].includes(name)",
+    "    ['omp', 'omp.js', 'omp.sh'].includes(name)",
     '  )',
     '  return cachedOmpRuntime',
     '}'

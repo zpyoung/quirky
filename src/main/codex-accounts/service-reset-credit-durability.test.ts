@@ -48,7 +48,6 @@ describe('CodexAccountService config sync', () => {
       email: 'first@example.com',
       managedHomePath: firstHome,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -129,7 +128,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -214,7 +212,6 @@ describe('CodexAccountService config sync', () => {
     expect(service.listAccounts().activeAccountId).toBe(nextAccount.id)
     expect(consume).toHaveBeenCalledWith({
       idempotencyKey,
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: managedHomePath
     })
     await expect(
@@ -250,7 +247,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -315,7 +311,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -374,7 +369,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -453,7 +447,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -512,7 +505,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -565,7 +557,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -665,7 +656,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1

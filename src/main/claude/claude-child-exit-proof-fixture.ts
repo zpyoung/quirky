@@ -7,11 +7,8 @@ import { claudeChildClosePolicy, claudeChildCloseProven } from './claude-child-e
 
 const managedChildren = new WeakMap<object, ManagedProviderProcess>()
 
-/** `closePlatform` picks the close rules; the spawn itself always skips the POSIX supervisor. */
-export function managedChild(
-  child: PipedChildProcess,
-  closePlatform: NodeJS.Platform = 'linux'
-): ManagedProviderProcess {
+/** `child` stands in for the provider supervisor Claude runs under. */
+export function managedChild(child: PipedChildProcess): ManagedProviderProcess {
   const existing = managedChildren.get(child)
   if (existing) {
     return existing
@@ -20,9 +17,9 @@ export function managedChild(
     { command: 'fixture-provider', args: [] },
     {
       spawnImpl: () => child,
-      platform: 'win32',
+      platform: 'linux',
       site: 'claude-proof-fixture',
-      policy: (supervised) => claudeChildClosePolicy(supervised, closePlatform),
+      policy: claudeChildClosePolicy,
       acceptClose: claudeChildCloseProven
     }
   )

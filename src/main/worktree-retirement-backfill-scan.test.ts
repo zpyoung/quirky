@@ -11,7 +11,7 @@ const found = (names: string[], complete = true): RetirementScanResult => ({
   complete
 })
 
-/** A scan the test settles by hand, standing in for a `readdir` on a stalled NFS/SMB/WSL mount. */
+/** A scan the test settles by hand, standing in for a `readdir` on a stalled NFS/SMB mount. */
 function stallingScan(): {
   run: () => Promise<RetirementScanResult>
   finish: (names: string[]) => void
@@ -130,8 +130,7 @@ describe('runRetirementBackfillScan', () => {
   })
 
   it('keeps a listing that lands after the deadline instead of discarding the answer', async () => {
-    // The WSL gate admits a single scan at a time and allows it 60s — four times this deadline —
-    // so a late-but-correct listing is the normal case there, not an edge case.
+    // A slow mount can answer long after the deadline, and that listing is still correct.
     const store = {}
     const slow = await stallPastDeadline(store, 'ns')
     const rescan = vi.fn(async () => found(['quirky']))

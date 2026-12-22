@@ -1,24 +1,22 @@
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import {
-  WINDOWS_RM_MAX_RETRIES,
-  WINDOWS_RM_RETRY_DELAY_MS
-} from '../../shared/windows-transient-lock-removal'
+const RM_MAX_RETRIES = 8
+const RM_RETRY_DELAY_MS = 150
 import type { ManagedCodexHomeLocation } from './codex-account-service-types'
 import { writeFileAtomically } from './fs-utils'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 
 function removeManagedHomeTreeSync(targetPath: string): void {
-  // Why: codex login descendants can briefly keep Windows handles on files in
-  // the managed home (e.g. log/codex-login.log); bounded retries absorb the
-  // transient lock instead of failing with ENOTEMPTY and orphaning the home.
+  // Why: codex login descendants can still be writing files in the managed home
+  // (e.g. log/codex-login.log); bounded retries absorb ENOTEMPTY instead of
+  // orphaning the home.
   rmSync(targetPath, {
     recursive: true,
     force: true,
-    maxRetries: WINDOWS_RM_MAX_RETRIES,
-    retryDelay: WINDOWS_RM_RETRY_DELAY_MS
+    maxRetries: RM_MAX_RETRIES,
+    retryDelay: RM_RETRY_DELAY_MS
   })
 }
 
@@ -32,9 +30,7 @@ export class CodexManagedHomeLifecycle {
     writeFileSync(join(managedHomePath, '.quirky-managed-home'), `${accountId}\n`, 'utf-8')
     return {
       managedHomePath: this.paths.assert(managedHomePath, accountId),
-      managedHomeRuntime: 'host',
-      wslDistro: null,
-      wslLinuxHomePath: null
+      managedHomeRuntime: 'host'
     }
   }
 
@@ -89,7 +85,7 @@ export class CodexManagedHomeLifecycle {
     try {
       removeManagedHomeTreeSync(managedHomePath)
     } catch (error) {
-      // Why: this runs from error-cleanup paths; a still-held Windows handle
+      // Why: this runs from error-cleanup paths; a failed removal
       // must not mask the original failure with an ENOTEMPTY from rmSync.
       console.warn('[codex-accounts] Failed to remove managed home:', error)
       return

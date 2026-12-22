@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 import { access, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -64,10 +64,6 @@ async function runQuirkyCliOnce(args: string[]): Promise<CliResult> {
 }
 
 export async function ensureQuirkyRuntimeLaunched(): Promise<void> {
-  if (!process.env.QUIRKY_COMPUTER_CLI && process.platform === 'win32') {
-    await ensureQuirkyRuntimeServed()
-    return
-  }
   await runQuirkyCli(['open', '--json'], { retryMissingRuntimeMetadata: false })
   await waitForQuirkyRuntimeReady()
 }
@@ -78,14 +74,6 @@ export async function stopQuirkyRuntime(): Promise<void> {
     return
   }
   quirkyServeProcess = null
-  if (process.platform === 'win32') {
-    try {
-      await execFileAsync('taskkill.exe', ['/PID', String(processToStop.pid), '/T', '/F'])
-    } catch {
-      // The foreground test runtime may already have exited.
-    }
-    return
-  }
   processToStop.kill()
 }
 
@@ -135,32 +123,6 @@ async function waitForQuirkyRuntimeReady(): Promise<void> {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-async function ensureQuirkyRuntimeServed(): Promise<void> {
-  if (!quirkyServeProcess || quirkyServeProcess.exitCode !== null) {
-    const devCli = join(process.cwd(), 'config/scripts/quirky-dev.mjs')
-    const env = await createComputerE2ERuntimeEnv()
-    quirkyServeStdout = ''
-    quirkyServeStderr = ''
-    quirkyServeProcess = spawn(process.execPath, [devCli, 'serve', '--no-pairing', '--json'], {
-      env,
-      windowsHide: true
-    })
-    quirkyServeProcess.stdout?.on('data', (chunk) => {
-      quirkyServeStdout += String(chunk)
-    })
-    quirkyServeProcess.stderr?.on('data', (chunk) => {
-      quirkyServeStderr += String(chunk)
-    })
-    quirkyServeProcess.once('exit', () => {
-      quirkyServeProcess = null
-    })
-    process.once('exit', () => {
-      quirkyServeProcess?.kill()
-    })
-  }
-  await waitForQuirkyRuntimeReady()
 }
 
 async function createComputerE2ERuntimeEnv(): Promise<NodeJS.ProcessEnv> {

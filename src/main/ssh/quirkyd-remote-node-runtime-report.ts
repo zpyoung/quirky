@@ -1,4 +1,4 @@
-/** What the host-side runtime-store scripts print, shared by the POSIX and Windows installers. */
+/** What the host-side runtime-store scripts print, read back by the installer. */
 import { RelayHostAnsweredError } from './remote-exec/remote-host-answered-failure'
 
 export const REMOTE_NODE_RUNTIME_READY = 'QUIRKY_NODE_RUNTIME_READY'
@@ -7,7 +7,7 @@ export const REMOTE_NODE_RUNTIME_SELFTEST_FAILED = 'QUIRKY_NODE_RUNTIME_SELFTEST
 /** The store's filesystem refused to execute a file Quirky wrote there; the shell's words follow. */
 export const REMOTE_NODE_RUNTIME_NOEXEC = 'QUIRKY_NODE_RUNTIME_NOEXEC'
 /** A file Quirky wrote and verified changed or vanished afterwards; the rest of the line says which. */
-export const REMOTE_NODE_RUNTIME_SECURITY_MODIFIED = 'QUIRKY_NODE_RUNTIME_SECURITY_MODIFIED'
+const REMOTE_NODE_RUNTIME_SECURITY_MODIFIED = 'QUIRKY_NODE_RUNTIME_SECURITY_MODIFIED'
 export const REMOTE_NODE_RUNTIME_EXIT_PREFIX = 'QUIRKY_RUNTIME_EXIT='
 export const REMOTE_NODE_RUNTIME_VERIFIED_MARKER = '.verified'
 

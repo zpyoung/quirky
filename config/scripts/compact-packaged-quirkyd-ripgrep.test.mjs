@@ -69,9 +69,7 @@ describe('packaged ripgrep storage', () => {
       expect(await readFile(join(slot, filename))).toEqual(
         await readFile(join(f.resourcesDir, filename))
       )
-      if (process.platform !== 'win32' && !target.startsWith('win32-')) {
-        expect((await stat(join(slot, filename))).mode & 0o777).toBe(0o755)
-      }
+      expect((await stat(join(slot, filename))).mode & 0o777).toBe(0o755)
       expect(existsSync(join(f.templateDir, 'targets', target, filename))).toBe(
         target.startsWith('darwin-')
       )
@@ -187,7 +185,7 @@ describe('packaged ripgrep storage', () => {
     expect(() => verifyPackagedQuirkydTemplate(f.resourcesDir)).toThrow('file inventory mismatch')
   })
 
-  it.skipIf(process.platform === 'win32')('rejects a shared symlink', async () => {
+  it.skipIf(false)('rejects a shared symlink', async () => {
     const f = await fixture()
     const shared = join(f.resourcesDir, 'ripgrep/linux-x64/rg')
     const other = `${shared}.other`

@@ -9,11 +9,7 @@ import {
 } from './preview-terminal-shortcuts'
 
 const LOCAL_MAC: DashboardCardTerminalInput = {
-  hostPlatform: 'darwin',
-  localWindowsConpty: false,
-  windowsShiftEnterEncoding: 'alt-enter',
-  ctrlEnterCsiU: false,
-  kittyKeyboardAdvertised: true
+  hostPlatform: 'darwin'
 }
 
 function contextFor(
@@ -93,83 +89,31 @@ describe('resolvePreviewShortcutAction', () => {
     ).toEqual({ type: 'trackNativeOptionDeadKey' })
   })
 
-  it('withholds the Ctrl+arrow translation on a local ConPTY pty, where PSReadLine binds it', () => {
-    const conpty = contextFor({
-      clientPlatform: 'win32',
-      terminalInput: {
-        hostPlatform: 'win32',
-        localWindowsConpty: true,
-        windowsShiftEnterEncoding: 'alt-enter',
-        ctrlEnterCsiU: false,
-        kittyKeyboardAdvertised: false
-      }
+  it('sends CSI-u Shift+Enter only once the TUI negotiates kitty flags', () => {
+    const shiftEnter = keydown({ key: 'Enter', shiftKey: true })
+    expect(resolvePreviewShortcutAction(shiftEnter, contextFor({ kitty: true }))).toEqual({
+      type: 'sendInput',
+      data: '\x1b[13;2u'
     })
+    expect(resolvePreviewShortcutAction(shiftEnter, contextFor())).toEqual({
+      type: 'sendInput',
+      data: '\x1b\r'
+    })
+  })
+
+  it('always sends CSI-u Ctrl+Enter', () => {
     expect(
-      resolvePreviewShortcutAction(keydown({ key: 'ArrowLeft', ctrlKey: true }), conpty)
-    ).toBeNull()
+      resolvePreviewShortcutAction(keydown({ key: 'Enter', ctrlKey: true }), contextFor())
+    ).toEqual({ type: 'sendInput', data: '\x1b[13;5u' })
+  })
+
+  it('translates Ctrl+arrow to word navigation on Linux', () => {
     expect(
       resolvePreviewShortcutAction(
         keydown({ key: 'ArrowLeft', ctrlKey: true }),
         contextFor({ clientPlatform: 'linux', terminalInput: null })
       )
     ).toEqual({ type: 'sendInput', data: '\x1bb' })
-  })
-
-  it('routes Shift+Enter by the PTY host, not the client OS', () => {
-    // A macOS client driving a Windows runtime that negotiated CSI-u.
-    const windowsHost = contextFor({
-      terminalInput: {
-        hostPlatform: 'win32',
-        localWindowsConpty: false,
-        windowsShiftEnterEncoding: 'csi-u',
-        ctrlEnterCsiU: false,
-        kittyKeyboardAdvertised: true
-      }
-    })
-    expect(
-      resolvePreviewShortcutAction(keydown({ key: 'Enter', shiftKey: true }), windowsHost)
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;2u' })
-    expect(
-      resolvePreviewShortcutAction(keydown({ key: 'Enter', shiftKey: true }), contextFor())
-    ).toEqual({ type: 'sendInput', data: '\x1b\r' })
-  })
-
-  it('protects local ConPTY shells while preserving trusted Ctrl+Enter consumers', () => {
-    const conpty = contextFor({
-      clientPlatform: 'win32',
-      terminalInput: {
-        hostPlatform: 'win32',
-        localWindowsConpty: true,
-        windowsShiftEnterEncoding: 'alt-enter',
-        ctrlEnterCsiU: false,
-        kittyKeyboardAdvertised: false
-      }
-    })
-    expect(
-      resolvePreviewShortcutAction(keydown({ key: 'Enter', ctrlKey: true }), {
-        ...conpty,
-        getKittyKeyboardFlags: () => 1
-      })
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;5u' })
-    expect(resolvePreviewShortcutAction(keydown({ key: 'Enter', ctrlKey: true }), conpty)).toEqual({
-      type: 'sendInput',
-      data: '\r'
-    })
-    expect(
-      resolvePreviewShortcutAction(
-        keydown({ key: 'Enter', ctrlKey: true }),
-        contextFor({
-          clientPlatform: 'win32',
-          terminalInput: {
-            hostPlatform: 'win32',
-            localWindowsConpty: true,
-            windowsShiftEnterEncoding: 'alt-enter',
-            ctrlEnterCsiU: true,
-            kittyKeyboardAdvertised: false
-          }
-        })
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;5u' })
   })
 
   it('reports pane-scoped chords so the caller can swallow them', () => {

@@ -1,13 +1,12 @@
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { SUPPORTED, test } from './helpers/structured-claude-stub'
+import { test } from './helpers/structured-claude-stub'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 test('runs a saved Chat automation in a native tab and collects its answer', async ({
   quirkyPage: page,
   claudeStub
 }) => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   const command = buildFakeAgentCommandOverride(claudeStub.command)

@@ -17,7 +17,6 @@ import {
   useInstalledAgentSkill
 } from '@/hooks/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
-import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 
 type RecipeCatalogEntry = Awaited<
   ReturnType<typeof window.api.ephemeralVm.listRecipeCatalog>
@@ -48,12 +47,7 @@ export function EphemeralVmsPane(): React.JSX.Element {
 
   // Why: an absent runtime still resolves to the local host, which is what the
   // seven sibling panes rely on to reach the Windows npx preflight.
-  const installCommand = activeSkillRuntime.installDisabledReason
-    ? EPHEMERAL_VMS_SKILL_INSTALL_COMMAND
-    : buildSkillCommandForRuntime(
-        EPHEMERAL_VMS_SKILL_INSTALL_COMMAND,
-        activeSkillRuntime.agentRuntime
-      )
+  const installCommand = EPHEMERAL_VMS_SKILL_INSTALL_COMMAND
 
   const {
     installed: skillDetected,
@@ -61,7 +55,6 @@ export function EphemeralVmsPane(): React.JSX.Element {
     error: skillError,
     refresh: refreshSkill
   } = useInstalledAgentSkill(EPHEMERAL_VMS_SKILL_NAME, {
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
@@ -163,12 +156,9 @@ export function EphemeralVmsPane(): React.JSX.Element {
           'Cloud VM skill install terminal'
         )}
         terminalWorktreeId="settings-ephemeral-vms-skill-terminal"
-        terminalShellOverride={activeSkillRuntime.terminalShellOverride}
-        terminalRuntime={activeSkillRuntime.agentRuntime}
         installed={skillDetected}
         loading={skillLoading}
-        error={activeSkillRuntime.installDisabledReason ?? skillError}
-        installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+        error={skillError}
         icon={<Server className="size-5" />}
         onRecheck={refreshSkill}
         freshnessSkillName={

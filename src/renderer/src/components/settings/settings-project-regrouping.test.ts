@@ -24,10 +24,9 @@ function makeRepo(id: string, path: string): Repo {
   return { id, path, displayName: id, badgeColor: '', addedAt: 0, gitRemoteIdentity }
 }
 
-const nativeA = makeRepo('native-a', 'C:\\projects\\app-a')
-const nativeB = makeRepo('native-b', 'C:\\projects\\app-b')
-const wslA = makeRepo('wsl-a', '\\\\wsl.localhost\\Ubuntu\\home\\fixture\\app-a')
-const wslB = makeRepo('wsl-b', '\\\\wsl.localhost\\Ubuntu\\home\\fixture\\app-b')
+const mainA = makeRepo('main-a', '/Users/me/projects/app-a')
+const mainB = makeRepo('main-b', '/Users/me/projects/app-b')
+const copyA = makeRepo('copy-a', '/Users/me/copies/app-a')
 
 function pickRepo(
   store: ReturnType<typeof createUIStore>,
@@ -64,59 +63,49 @@ function selectedRepo(store: ReturnType<typeof createUIStore>, repos: Repo[], re
 }
 
 describe('Settings project selection across local checkout regrouping', () => {
-  it('keeps a newer native pick instead of an older project-level WSL pick after removal', () => {
+  it('keeps a newer checkout pick instead of an older project-level pick after removal', () => {
     const store = createUIStore()
-    pickRepo(store, buildSettingsProjectList([nativeA, wslA]), wslA)
-    pickRepo(store, buildSettingsProjectList([nativeA, nativeB, wslA]), nativeA)
+    pickRepo(store, buildSettingsProjectList([mainA, copyA]), copyA)
+    pickRepo(store, buildSettingsProjectList([mainA, mainB, copyA]), mainA)
 
-    expect(selectedRepo(store, [nativeA, wslA], nativeA).path).toBe(nativeA.path)
-  })
-
-  it('keeps a newer project-level WSL pick when an older checkout selection still exists', () => {
-    const store = createUIStore()
-    pickRepo(store, buildSettingsProjectList([nativeA, nativeB, wslA]), nativeA)
-    pickRepo(store, buildSettingsProjectList([nativeA, wslA]), wslA)
-
-    expect(selectedRepo(store, [nativeA, nativeB, wslA], nativeA).path).toBe(nativeA.path)
-    expect(selectedRepo(store, [nativeA, nativeB, wslA], wslA).path).toBe(wslA.path)
-    expect(selectedRepo(store, [nativeA, wslA], nativeA).path).toBe(wslA.path)
+    expect(selectedRepo(store, [mainA, copyA], mainA).path).toBe(mainA.path)
   })
 
   it('refreshes recency when the same checkout is picked again after a project pick', () => {
     const store = createUIStore()
-    const split = buildSettingsProjectList([nativeA, nativeB, wslA])
-    pickRepo(store, split, nativeA)
-    pickRepo(store, buildSettingsProjectList([nativeA, wslA]), wslA)
-    pickRepo(store, split, nativeA)
+    const split = buildSettingsProjectList([mainA, mainB, copyA])
+    pickRepo(store, split, mainA)
+    pickRepo(store, buildSettingsProjectList([mainA, copyA]), copyA)
+    pickRepo(store, split, mainA)
 
-    expect(selectedRepo(store, [nativeA, wslA], nativeA).path).toBe(nativeA.path)
+    expect(selectedRepo(store, [mainA, copyA], mainA).path).toBe(mainA.path)
   })
 
   it('does not carry a sibling checkout pick into the remaining project', () => {
     const store = createUIStore()
-    const split = buildSettingsProjectList([nativeA, nativeB, wslA])
-    pickRepo(store, buildSettingsProjectList([nativeA, wslA]), wslA)
-    pickRepo(store, split, nativeA)
-    pickRepo(store, split, nativeB)
+    const split = buildSettingsProjectList([mainA, mainB, copyA])
+    pickRepo(store, buildSettingsProjectList([mainA, copyA]), copyA)
+    pickRepo(store, split, mainA)
+    pickRepo(store, split, mainB)
 
-    expect(selectedRepo(store, [nativeA, nativeB, wslA], nativeA).path).toBe(nativeA.path)
-    expect(selectedRepo(store, [nativeA, nativeB, wslA], nativeB).path).toBe(nativeB.path)
-    expect(selectedRepo(store, [nativeA, wslA], nativeA).path).toBe(nativeA.path)
+    expect(selectedRepo(store, [mainA, mainB, copyA], mainA).path).toBe(mainA.path)
+    expect(selectedRepo(store, [mainA, mainB, copyA], mainB).path).toBe(mainB.path)
+    expect(selectedRepo(store, [mainA, copyA], mainA).path).toBe(mainA.path)
   })
 
   it('skips a removed setup and keeps the latest selection still in the entry', () => {
     const store = createUIStore()
-    pickRepo(store, buildSettingsProjectList([nativeA, nativeB, wslA]), nativeA)
-    pickRepo(store, buildSettingsProjectList([nativeA, wslA]), wslA)
+    pickRepo(store, buildSettingsProjectList([mainA, mainB, copyA]), mainA)
+    pickRepo(store, buildSettingsProjectList([mainA, copyA]), copyA)
 
-    expect(selectedRepo(store, [nativeA], nativeA).path).toBe(nativeA.path)
+    expect(selectedRepo(store, [mainA], mainA).path).toBe(mainA.path)
   })
 })
 
 describe('Settings provided local setup grouping', () => {
   it('keeps provided provisioned metadata aligned with the sidebar', () => {
-    const provisioned = makeRepo('provisioned-copy', 'C:\\projects\\provisioned')
-    const repos = [nativeA, nativeB, provisioned]
+    const provisioned = makeRepo('provisioned-copy', '/Users/me/projects/provisioned')
+    const repos = [mainA, mainB, provisioned]
     const projection = projectHostSetupProjectionFromRepos(repos)
     const grouping = {
       projects: projection.projects,
@@ -140,9 +129,9 @@ describe('Settings provided local setup grouping', () => {
     expect(provisionedEntry?.selectionKey).toBe(projection.projects[0].id)
   })
 
-  it('classifies native and WSL setups separately even when their repo ids match', () => {
-    const twin = { ...wslA, id: nativeA.id }
-    const repos = [nativeA, nativeB, twin, wslB]
+  it('classifies same-host setups separately even when their repo ids match', () => {
+    const twin = makeRepo(mainA.id, '/Users/me/copies/twin')
+    const repos = [mainA, mainB, twin]
     const projection = projectHostSetupProjectionFromRepos(repos)
     const grouping = {
       projects: projection.projects,
@@ -152,11 +141,8 @@ describe('Settings provided local setup grouping', () => {
     }
     const entries = buildSettingsProjectList(repos, grouping)
 
-    expect(entries.find((entry) => entry.representativeRepoId === nativeA.id)?.checkoutLabel).toBe(
-      nativeA.displayName
+    expect(entries.find((entry) => entry.representativeRepoId === mainA.id)?.checkoutLabel).toBe(
+      mainA.displayName
     )
-    expect(
-      entries.find((entry) => entry.representativeRepoId === wslB.id)?.checkoutLabel
-    ).toBeUndefined()
   })
 })

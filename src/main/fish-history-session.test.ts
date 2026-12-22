@@ -38,9 +38,6 @@ describe('fish history session naming', () => {
 })
 
 describe('fish history directory resolution', () => {
-  // Why join rather than literals: the separator is platform-specific, and on
-  // Windows `isAbsolute('/data')` is also true, so a hardcoded '/data/fish'
-  // fails there for a reason that has nothing to do with the behavior tested.
   it('follows XDG_DATA_HOME when it is absolute', () => {
     expect(resolveFishHistoryDir({ XDG_DATA_HOME: '/data', HOME: '/home/me' })).toBe(
       join('/data', 'fish')
@@ -100,18 +97,14 @@ describe('fish history deletion', () => {
     expect(existsSync(foreign)).toBe(true)
   })
 
-  // Why skipped on Windows: symlinkSync needs Developer Mode or elevation there.
-  it.skipIf(process.platform === 'win32')(
-    'refuses to follow a symlink out of the fish data dir',
-    () => {
-      const outside = join(root, 'precious.txt')
-      writeFileSync(outside, 'keep me\n')
-      symlinkSync(outside, historyFile(SESSION_A))
+  it('refuses to follow a symlink out of the fish data dir', () => {
+    const outside = join(root, 'precious.txt')
+    writeFileSync(outside, 'keep me\n')
+    symlinkSync(outside, historyFile(SESSION_A))
 
-      expect(deleteFishHistoryFile(SESSION_A, [fishDir])).toBe(false)
-      expect(existsSync(outside)).toBe(true)
-    }
-  )
+    expect(deleteFishHistoryFile(SESSION_A, [fishDir])).toBe(false)
+    expect(existsSync(outside)).toBe(true)
+  })
 
   it('reports false when there is nothing to delete', () => {
     expect(deleteFishHistoryFile(SESSION_A, [fishDir])).toBe(false)

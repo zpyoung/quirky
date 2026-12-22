@@ -13,7 +13,7 @@ import { getTerminalHistoryQuarantineOwnerDir } from './terminal-history-recover
 const PENDING_DELETE_DIR_NAME = '.pending-delete'
 
 const pendingSessionTreeRemovals = new Map<string, Promise<void>>()
-// Why: a tombstone whose rm fails once (Windows EBUSY under AV) would otherwise sit on disk until the
+// Why: a tombstone whose rm fails once (a briefly held handle) would otherwise sit on disk until the
 // next HistoryManager construction. Bounded so a genuinely wedged tree stops burning timers.
 export const SESSION_TREE_REMOVAL_RETRY_DELAYS_MS = [30_000, 120_000]
 const sessionTreeRemovalAttempts = new Map<string, number>()
@@ -108,7 +108,7 @@ async function removeSessionOwnedTree(basePath: string, dir: string): Promise<vo
     scheduleSessionTreeRemoval(tombstone)
     return
   }
-  // Rename blocked (open handles under Windows AV); remove in place so the tree is still gone on return.
+  // Rename blocked; remove in place so the tree is still gone on return.
   await removeHostTree(dir)
 }
 

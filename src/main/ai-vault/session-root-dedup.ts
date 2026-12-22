@@ -15,8 +15,8 @@ function sessionAliasKey(session: AiVaultSession): string | null {
     const codexKey = codexSessionAliasKey(session)
     return codexKey ? `codex\0${codexKey}` : null
   }
-  // Sibling exports share an index; different installs and WSL distros do not.
-  const cliDir = session.filePath.split(/[\\/]/).slice(0, -2).join('/')
+  // Sibling exports share an index; different installs do not.
+  const cliDir = session.filePath.split('/').slice(0, -2).join('/')
   return `devin\0${session.executionHostId}\0${cliDir}\0${session.sessionId}`
 }
 

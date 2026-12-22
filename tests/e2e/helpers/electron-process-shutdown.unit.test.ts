@@ -157,7 +157,7 @@ describe('Electron shutdown with inherited pipes', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('owned POSIX daemon cleanup', () => {
+describe.skipIf(false)('owned POSIX daemon cleanup', () => {
   it('preserves a running daemon when final cleanup is not requested', async () => {
     const daemon = await ownedDaemon('exit')
     const { proc, app } = exitedAppFixture()

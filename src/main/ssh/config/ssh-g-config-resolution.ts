@@ -62,10 +62,7 @@ export function sshGArgsForHost(host: string): string[] {
 }
 
 /** OpenSSH's system-wide client config, which `-F` excludes along with the per-user one. */
-const SITE_SSH_CONFIG_FILES =
-  process.platform === 'win32'
-    ? [join(process.env.ProgramData ?? 'C:\\ProgramData', 'ssh', 'ssh_config')]
-    : ['/etc/ssh/ssh_config']
+const SITE_SSH_CONFIG_FILES = ['/etc/ssh/ssh_config']
 
 const STRICT_HOST_KEY_DIRECTIVE = /^\s*stricthostkeychecking\b/i
 const INCLUDE_DIRECTIVE = /^\s*include\s+(.+?)\s*$/i
@@ -142,28 +139,14 @@ export async function siteConfigMayRestrictHostKeys(
  *
  * Every spelling OpenSSH accepts for a path with a space has to hold together here, because the ones
  * that don't fail OPEN: splitting produces fragments that resolve to nothing, and "nothing there" is
- * indistinguishable from "no site policy". `"a b/x"`, `'a b/x'` and `a\ b/x` are all honoured, on
- * BOTH platforms — measured against 10.2p1 and against Windows OpenSSH, where a path with a space is
- * ordinary. An UNQUOTED space still splits, which also matches OpenSSH: it reads that as two paths.
+ * indistinguishable from "no site policy". `"a b/x"`, `'a b/x'` and `a\ b/x` are all honoured. An
+ * UNQUOTED space still splits, which also matches OpenSSH: it reads that as two paths.
  *
- * `backslashIsSeparator` exists because there is no single correct rule, and shipping either one
- * everywhere fails open on the other platform. Both halves are measured, not reasoned:
- * - POSIX (10.2p1): a backslash before an ordinary character ESCAPES it — `conf\.d` resolves as
- *   `conf.d`, and it takes four backslashes to survive as one, because argv_split and glob() each
- *   consume a level. Preserving it there means looking for a path with a literal backslash, missing,
- *   and reading "no policy". Rather than reimplement two rounds of glob escaping for a question this
- *   coarse, POSIX answers doubt — a backslash in a POSIX system config path is vanishingly rare, so
- *   fail-closed costs nothing here.
- * - Windows: a backslash is the SEPARATOR and is preserved. `Include C:\Users\...\x.conf` resolves,
- *   as does `C:\...\sp\ ace\x.conf` — so escaping-before-whitespace holds there too. Consuming
- *   backslashes generally would eat every separator beneath C:\ProgramData\ssh and reinstate the
- *   fail-open on the platform this matters most for; answering doubt for any backslash would
- *   reinstate the lockout, since every absolute Windows Include contains them.
+ * Any other backslash answers doubt: argv_split and glob() each consume a level, so preserving it
+ * would look for a path with a literal backslash, miss, and read "no policy". A backslash in a
+ * system config path is vanishingly rare, so fail-closed costs nothing here.
  */
-export function splitIncludeArguments(
-  pattern: string,
-  backslashIsSeparator: boolean = process.platform === 'win32'
-): string[] | null {
+export function splitIncludeArguments(pattern: string): string[] | null {
   const tokens: string[] = []
   let current = ''
   let quote: '"' | "'" | null = null
@@ -175,7 +158,7 @@ export function splitIncludeArguments(
       current += pattern[index + 1]
       index += 1
       started = true
-    } else if (char === '\\' && !backslashIsSeparator) {
+    } else if (char === '\\') {
       // POSIX: this escapes the next character and we do not emulate that. See the header.
       return null
     } else if (quote ? char === quote : char === '"' || char === "'") {

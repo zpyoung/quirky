@@ -18,9 +18,9 @@ import {
 } from './session-search-indexer-test-fixture'
 
 const INTERVAL_MS = 20_000
-// chmod cannot deny root, and Windows ignores the mode bits entirely, so the
+// chmod cannot deny root, so the
 // two refusal tests would assert on an unreached branch there.
-const CAN_DENY_READ = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_DENY_READ = process.getuid?.() !== 0
 const SESSION_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 const OTHER_SESSION_ID = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
 const SETTLED_SESSION_ID = 'dddddddd-cccc-4ddd-8eee-ffffffffffff'
@@ -782,7 +782,7 @@ it('retires an emptied configured root at once on the first pass of a process', 
   expect(sessionsMatching('mounted')).toEqual([])
 })
 
-// The shape a real unmount takes: on Linux, WSL and sshfs the mountpoint is
+// The shape a real unmount takes: on Linux and sshfs the mountpoint is
 // above the agent's root, so the root itself is missing. The walk stops at the
 // root boundary and never asks the empty parent anything, which is what makes
 // this hold with no memory on the first pass of a process.

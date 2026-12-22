@@ -7,19 +7,11 @@ import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime-client'
 import { stripElectronRunAsNode } from '../runtime/quirky-app-executable'
 import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
-import { buildWslExecArgs, buildWslLoginShellCommand } from '../../shared/wsl-login-shell-command'
-import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import {
   getVersionManagerBinPaths,
   resolveCliCommand,
   withCliRuntimeOnPath
 } from '../../shared/node-cli-command-resolution'
-import {
-  getSpawnArgsForWindows,
-  UnsafeWindowsBatchArgumentsError,
-  WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL
-} from '../../shared/windows-batch-spawn'
-import { stdioForWindowsInteractiveChild } from '../../shared/windows-console-input'
 import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
@@ -48,10 +40,7 @@ type AccountsListSnapshot = {
 }
 
 function addAgentNodePaths(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const pathKey =
-    process.platform === 'win32' && env.Path !== undefined && env.PATH === undefined
-      ? 'Path'
-      : 'PATH'
+  const pathKey = 'PATH'
   const currentEntries = (env[pathKey] ?? '').split(delimiter).filter(Boolean)
   const existing = new Set(currentEntries)
   const missing = getVersionManagerBinPaths().filter((entry) => !existing.has(entry))
@@ -75,25 +64,6 @@ async function runAgentLoginInTerminal(
 ): Promise<void> {
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const resolvedCommand = resolveCliCommand(command)
-    let spawnCmd: string
-    let spawnArgs: string[]
-    try {
-      ;({ spawnCmd, spawnArgs } = getSpawnArgsForWindows(resolvedCommand, args))
-    } catch (error) {
-      // Why: the bare sentinel message reaches the user verbatim otherwise, with
-      // nothing naming the path or the characters that made it unspawnable.
-      rejectPromise(
-        error instanceof UnsafeWindowsBatchArgumentsError
-          ? new RuntimeClientError(
-              'invalid_environment',
-              `Cannot run \`${command}\` from "${resolvedCommand}": the path contains characters ` +
-                `cmd.exe would reinterpret. Install it somewhere without ` +
-                `${WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL} in the path.`
-            )
-          : error
-      )
-      return
-    }
     // Why paired after the seed: addAgentNodePaths prepends the *newest* version
     // manager bin, which is not necessarily where this CLI lives. Pairing last puts
     // the CLI's own node in front of that seed (stablyai/orca#10932).
@@ -101,18 +71,12 @@ async function runAgentLoginInTerminal(
       resolvedCommand,
       addAgentNodePaths({ ...stripElectronRunAsNode(process.env), ...extraEnv })
     )
-    const consoleStdio = stdioForWindowsInteractiveChild(json)
-    let child: ReturnType<typeof spawn>
-    try {
-      child = spawn(spawnCmd, spawnArgs, {
-        // Why: JSON mode reserves stdout for the response envelope while keeping
-        // the interactive login attached to the user's terminal via stderr.
-        stdio: consoleStdio.stdio,
-        env
-      })
-    } finally {
-      consoleStdio.dispose()
-    }
+    const child = spawn(resolvedCommand, args, {
+      // Why: JSON mode reserves stdout for the response envelope while keeping
+      // the interactive login attached to the user's terminal via stderr.
+      stdio: ['inherit', json ? process.stderr : 'inherit', 'inherit'],
+      env
+    })
     session.child = child
     child.once('error', (error) =>
       rejectPromise(
@@ -157,34 +121,23 @@ async function addClaudeAccount({ client, json }: HandlerContext): Promise<void>
     // Why always: the host keeps a folder that became an account, and deletes an abandoned one.
     // Never thrown: an older running Quirky lacks the method, and the add itself already finished.
     async () => {
-      const { accountId, runtime, wslDistro } = signIn
+      const { accountId, runtime } = signIn
       await client
-        .call('accounts.cancelClaudeSignIn', { accountId, runtime, wslDistro })
+        .call('accounts.cancelClaudeSignIn', { accountId, runtime })
         .catch((error: unknown) => console.warn('[account] Could not clean up sign-in:', error))
     },
     async () => {
-      if (signIn.runtime === 'wsl' && signIn.wslDistro) {
-        const login = `exec env CLAUDE_CONFIG_DIR=${quotePosixShell(signIn.configDir)} claude auth login`
-        await runAgentLoginInTerminal(
-          'wsl.exe',
-          buildWslExecArgs(signIn.wslDistro, ['/bin/sh', '-c', buildWslLoginShellCommand(login)]),
-          {},
-          json,
-          session
-        )
-      } else {
-        await runAgentLoginInTerminal(
-          'claude',
-          ['auth', 'login'],
-          { CLAUDE_CONFIG_DIR: signIn.configDir },
-          json,
-          session
-        )
-      }
+      await runAgentLoginInTerminal(
+        'claude',
+        ['auth', 'login'],
+        { CLAUDE_CONFIG_DIR: signIn.configDir },
+        json,
+        session
+      )
       session.registering = true
       return client.call<ClaudeRateLimitAccountsState>(
         'accounts.finishClaudeSignIn',
-        { accountId: signIn.accountId, runtime: signIn.runtime, wslDistro: signIn.wslDistro },
+        { accountId: signIn.accountId, runtime: signIn.runtime },
         { timeoutMs: 300_000 }
       )
     }

@@ -54,7 +54,7 @@ describe('process boundary ground at a proven crash', () => {
     expect(live.modes.mouseTrackingMode).toBe('none')
   })
 
-  it("keeps ConPTY's focus reporting without injecting an enable a mirror would read as a new owner", async () => {
+  it('keeps host-armed focus reporting without injecting an enable a mirror would read as a new owner', async () => {
     const { ground, enabled, live, barrier, mirror } = await recover(
       `\x1b[?1004h${PROMPT}${COMMAND_START}\x1b[?1003hRUN\r\n${COMMAND_DONE}$ `
     )

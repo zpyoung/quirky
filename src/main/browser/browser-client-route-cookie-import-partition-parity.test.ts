@@ -74,7 +74,7 @@ const authority: BrowserHostLeaseAuthority = {
 /** The partition an actual client-hosted page ends up in, through the shipping route + session path. */
 async function pagePartition(host: BrowserNetworkExecutionHost): Promise<string> {
   const routes = new BrowserClientNetworkRouteRegistry({
-    // Why: native/WSL routes are admitted only under their own runtime's authority.
+    // Why: native routes are admitted only under their own runtime's authority.
     authority:
       host.kind === 'ssh' ? authority : { ...authority, authorityRuntimeId: host.runtimeId },
     authorityStorageKey: storageScope,
@@ -168,9 +168,9 @@ describe('cookie-import target vs. client-hosted page partition', () => {
   })
 
   // Why: records deliberate behavior, not a bug — a settings-level import names the server's own
-  // machine, so pages whose workspace lives on a nested SSH target or WSL distro keep their own
-  // partitions and are not covered by that import.
-  it('does not reach pages hosted on a nested SSH target or WSL distro', async () => {
+  // machine, so pages whose workspace lives on a nested SSH target keep their own partitions and
+  // are not covered by that import.
+  it('does not reach pages hosted on a nested SSH target', async () => {
     const imported = await importPartition()
 
     expect(imported).not.toBe(
@@ -179,14 +179,6 @@ describe('cookie-import target vs. client-hosted page partition', () => {
         targetId: 'ssh-1700000000-aaa111',
         providerEpoch: 'epoch-1',
         connectionGeneration: 1
-      })
-    )
-    expect(imported).not.toBe(
-      await pagePartition({
-        kind: 'wsl',
-        runtimeId: authorityRuntimeId,
-        revision: 1,
-        distro: 'Ubuntu'
       })
     )
   })

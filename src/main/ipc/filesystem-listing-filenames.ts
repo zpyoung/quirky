@@ -1,4 +1,3 @@
-import { toWindowsWslPath } from '../wsl'
 import { createFileNameFilterMatcher } from '../../shared/file-name-filter-tokens'
 import { normalizeQuickOpenRgLine } from '../../shared/quick-open-filter'
 import { getQuickOpenRgOutputMode } from '../../shared/quick-open-ripgrep-output-mode'
@@ -17,13 +16,8 @@ export function createListingNameMatcher(tokens: readonly string[] | undefined) 
   }
 }
 
-export function resolveListingRelativePath(
-  rawLine: string,
-  rootPath: string,
-  wslDistro?: string
-): string | null {
-  const translated =
-    wslDistro && rawLine.startsWith('/') ? toWindowsWslPath(rawLine, wslDistro) : rawLine
+export function resolveListingRelativePath(rawLine: string, rootPath: string): string | null {
+  const translated = rawLine
   return normalizeQuickOpenRgLine(
     translated,
     getQuickOpenRgOutputMode(rawLine, translated, rootPath)

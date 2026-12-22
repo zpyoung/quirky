@@ -75,9 +75,7 @@ describe('asynchronous profile-state database snapshots', () => {
     expect(readSnapshot(targetPath)).toBe(originalJson)
     expect(existsSync(`${targetPath}-wal`)).toBe(false)
     expect(existsSync(`${targetPath}-shm`)).toBe(false)
-    if (process.platform !== 'win32') {
-      expect(statSync(targetPath).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(targetPath).mode & 0o777).toBe(0o600)
     expect(exportProfileStateJson(db)).toBe(originalJson)
     expect(db.pragma('journal_mode', { simple: true })).toBe('wal')
     expect(readFileSync(databasePath).equals(sourceFile)).toBe(true)

@@ -84,9 +84,7 @@ test.use({ quirkyAppExtraEnv: { QUIRKY_E2E_TERMINAL_PARKING_DELAY_MS: String(PAR
 
 function fixtureCommand(sinkPath: string): string {
   const command = [process.execPath, fixturePath, sinkPath]
-  return process.platform === 'win32'
-    ? command.map((value) => `"${value.replaceAll('"', '""')}"`).join(' ')
-    : command.map(quotePosixShell).join(' ')
+  return command.map(quotePosixShell).join(' ')
 }
 
 function readSink(sinkPath: string): string {

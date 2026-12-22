@@ -15,7 +15,7 @@ import { readOpenCodeDatabase } from '../ai-vault/session-scanner-opencode-sqlit
 
 // Import keeps a 16 KiB head of each block; reading more only crosses the worker boundary to be cut.
 const BLOCK_TEXT_LIMIT = 64 * 1024
-// Under the WSL guest's response frame; the import keeps its own newest 16 MiB of what this returns.
+// The import keeps its own newest 16 MiB of what this returns.
 const TRANSCRIPT_BYTES = 24 * 1024 * 1024
 
 const bounded = (text: string) => sliceAtCodeUnitLimit(text, BLOCK_TEXT_LIMIT)

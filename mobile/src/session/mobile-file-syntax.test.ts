@@ -20,14 +20,13 @@ describe('mobile file syntax highlighting', () => {
     ['config/.env.development.local', 'dotenv'],
     ['.ENV', 'dotenv'],
     ['.ENV.STAGING', 'dotenv'],
-    ['C:\\repo\\.EnV.FUNCTIONS.LOCAL', 'dotenv'],
-    ['\\\\server\\share\\.env.test.example', 'dotenv'],
+    ['/repo/.EnV.FUNCTIONS.LOCAL', 'dotenv'],
     ['.env.sh', 'shell'],
     ['.ENV.SH', 'shell'],
     ['.env.json', 'json'],
     ['.env.local.ts', 'typescript'],
     ['.env/CMakeLists.txt', 'cmake'],
-    ['C:\\repo\\.env.local\\Dockerfile', 'dockerfile'],
+    ['/repo/.env.local/Dockerfile', 'dockerfile'],
     ['.envrc', 'shell'],
     ['.environment', 'plaintext'],
     ['env.staging', 'plaintext'],
@@ -35,7 +34,7 @@ describe('mobile file syntax highlighting', () => {
     ['other.env.local', 'plaintext'],
     ['..env.local', 'plaintext'],
     ['.env.staging/readme', 'plaintext'],
-    ['C:\\repo\\.env.local\\notes', 'plaintext'],
+    ['/repo/.env.local/notes', 'plaintext'],
     ['', 'plaintext']
   ])('detects dotenv names without overriding specific mappings: %s', (filePath, expected) => {
     expect(detectMobileFileLanguage(filePath)).toBe(expected)
@@ -71,7 +70,7 @@ describe('mobile file syntax highlighting', () => {
   it('detects common source languages from file paths', () => {
     expect(detectMobileFileLanguage('src/App.tsx')).toBe('typescript')
     expect(detectMobileFileLanguage('config/vitest.config.mts')).toBe('typescript')
-    expect(detectMobileFileLanguage('C:\\repo\\scripts\\postinstall.CTS')).toBe('typescript')
+    expect(detectMobileFileLanguage('/repo/scripts/postinstall.CTS')).toBe('typescript')
     expect(detectMobileFileLanguage('scripts/deploy.sh')).toBe('shell')
     expect(detectMobileFileLanguage('Dockerfile')).toBe('dockerfile')
     expect(resolveMobileSyntaxLanguage('src/App.tsx')).toBe('typescript')

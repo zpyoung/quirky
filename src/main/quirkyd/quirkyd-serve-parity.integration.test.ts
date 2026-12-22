@@ -4,7 +4,7 @@
  * CLI hands quirkyd, and the shared-profile refusal while the desktop app holds the profile.
  */
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
-import { tmpdir, userInfo } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runProcess, spawnProcess } from '@quirky/process-host'
@@ -179,7 +179,7 @@ describe.skipIf(skip)('quirky serve on quirkyd', () => {
       JSON.stringify({
         pid: process.pid,
         startedAtMs: null,
-        identity: process.platform === 'win32' ? userInfo().username : String(process.getuid?.()),
+        identity: String(process.getuid?.()),
         version: 'desktop-test',
         acquiredAt: new Date().toISOString(),
         nonce: 'desktop',
@@ -199,9 +199,7 @@ describe.skipIf(skip)('quirky serve on quirkyd', () => {
 
   // #30120: the CLI never handed quirkyd the app's web client, so no URL was printed and GETs hung.
   it('serves the web client the CLI hands it, and answers other paths with 404', async () => {
-    const userData = realpathSync(
-      mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'quirky-serve-web-'))
-    )
+    const userData = realpathSync(mkdtempSync(join('/tmp', 'quirky-serve-web-')))
     roots.push(userData)
     const appRoot = profile()
     mkdirSync(join(appRoot, 'out', 'web'), { recursive: true })
@@ -231,9 +229,7 @@ describe.skipIf(skip)('quirky serve on quirkyd', () => {
 
   // A short /tmp root keeps the POSIX daemon socket path legal; Windows uses a named pipe.
   it('keeps a live terminal across a serve restart on the shared profile (D7)', async () => {
-    const userData = realpathSync(
-      mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'quirky-serve-d7-'))
-    )
+    const userData = realpathSync(mkdtempSync(join('/tmp', 'quirky-serve-d7-')))
     roots.push(userData)
     const client = join(userData, 'daemon-client.cjs')
     await buildDaemonSessionClient(client)

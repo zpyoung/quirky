@@ -3,7 +3,7 @@ import { assertValidGitPushTarget } from '../../shared/git-push-target-validatio
 import { gitExecFileAsync } from './runner'
 import type { GitExecOptions as GitCommandExecOptions } from './command-runner/git-exec-options'
 
-type GitExecOptions = Pick<GitCommandExecOptions, 'wslDistro' | 'admissionTier'>
+type GitExecOptions = Pick<GitCommandExecOptions, 'admissionTier'>
 
 export async function validateGitPushTarget(
   repoPath: string,

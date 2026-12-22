@@ -235,11 +235,9 @@ const cache = new Map<string, string | undefined>()
  *   nothing. LAST matching assignment wins.
  * - fish universal variables (`set -Ux` stored in fish_variables) are only
  *   seen when the assignment is also written in a config file.
- * - Windows has no POSIX default shell and reads nothing; Git Bash goes
- *   through readBashStartupEnvVar, PowerShell through powershell-profile-env.ts.
  *
  * Results are memoized per (name, home, shell, configHome); a bounded recent
- * window keeps SSH/WSL home churn from retaining every historical key.
+ * window keeps SSH home churn from retaining every historical key.
  */
 export function readShellStartupEnvVar(
   name: string,
@@ -247,14 +245,7 @@ export function readShellStartupEnvVar(
   shell = process.env.SHELL,
   configHome = process.env.XDG_CONFIG_HOME
 ): string | undefined {
-  return process.platform === 'win32'
-    ? undefined
-    : readStartupFilesEnvVar(name, home, shell, configHome)
-}
-
-/** The same probe over bash login files, for a Windows pane running Git Bash. */
-export function readBashStartupEnvVar(name: string, home: string): string | undefined {
-  return readStartupFilesEnvVar(name, home, 'bash', undefined)
+  return readStartupFilesEnvVar(name, home, shell, configHome)
 }
 
 function readStartupFilesEnvVar(

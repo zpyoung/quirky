@@ -14,14 +14,15 @@ const settings = {
 }
 
 describe('scoped agent permission defaults', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'changes only Codex terminal and future chats on %s',
-    (platform) => {
-      const updates = agentLaunchSettingsMutationUpdates(
-        settings,
-        { type: 'permissions', syncNativeChat: true, agent: 'codex', mode: 'auto' },
-        platform
-      )
+    () => {
+      const updates = agentLaunchSettingsMutationUpdates(settings, {
+        type: 'permissions',
+        syncNativeChat: true,
+        agent: 'codex',
+        mode: 'auto'
+      })
       const after = { ...settings, ...updates }
       expect(after.agentDefaultArgs.codex).toBe('--approve-for-me')
       expect(after.agentDefaultArgs.claude).toBe(YOLO_TUI_AGENT_ARGS.claude)
@@ -38,8 +39,7 @@ describe('scoped agent permission defaults', () => {
   it('uses shipped launch defaults for an agent without a stored arguments key', () => {
     const updates = agentLaunchSettingsMutationUpdates(
       { nativeChatPermissionMode: 'ask' },
-      { type: 'permissions', syncNativeChat: true, agent: 'codex', mode: 'auto' },
-      'linux'
+      { type: 'permissions', syncNativeChat: true, agent: 'codex', mode: 'auto' }
     )
     expect(updates.agentDefaultArgs).toEqual({ codex: '--approve-for-me' })
     expect(updates.agentNativeChatPermissionModes).toEqual({ codex: 'auto' })
@@ -48,19 +48,21 @@ describe('scoped agent permission defaults', () => {
   it('can configure Claude independently without adopting a model', () => {
     const first = {
       ...settings,
-      ...agentLaunchSettingsMutationUpdates(
-        settings,
-        { type: 'permissions', syncNativeChat: true, agent: 'codex', mode: 'auto' },
-        'linux'
-      )
+      ...agentLaunchSettingsMutationUpdates(settings, {
+        type: 'permissions',
+        syncNativeChat: true,
+        agent: 'codex',
+        mode: 'auto'
+      })
     }
     const after = {
       ...first,
-      ...agentLaunchSettingsMutationUpdates(
-        first,
-        { type: 'permissions', syncNativeChat: true, agent: 'claude', mode: 'manual' },
-        'linux'
-      )
+      ...agentLaunchSettingsMutationUpdates(first, {
+        type: 'permissions',
+        syncNativeChat: true,
+        agent: 'claude',
+        mode: 'manual'
+      })
     }
     expect(after.agentNativeChatPermissionModes).toEqual({ codex: 'auto', claude: 'ask' })
     expect(structuredLaunchSeedOptions(after, 'claude')).toEqual({ permissionMode: 'ask' })
@@ -72,11 +74,11 @@ describe('scoped agent permission defaults', () => {
     const before = { ...settings, agentNativeChatPermissionModes: { codex: 'auto' as const } }
     const after = {
       ...before,
-      ...agentLaunchSettingsMutationUpdates(
-        before,
-        { type: 'permissions', syncNativeChat: true, mode },
-        'linux'
-      )
+      ...agentLaunchSettingsMutationUpdates(before, {
+        type: 'permissions',
+        syncNativeChat: true,
+        mode
+      })
     }
     expect(after.agentNativeChatPermissionModes).toEqual({})
     expect(structuredLaunchSeedOptions(after, 'codex')).toEqual({
@@ -94,11 +96,12 @@ describe('scoped agent permission defaults', () => {
         opencode: 'full-access' as const
       }
     }
-    const updates = agentLaunchSettingsMutationUpdates(
-      before,
-      { type: 'permissions', mode, exceptAuto: true, syncNativeChat: true },
-      'linux'
-    )
+    const updates = agentLaunchSettingsMutationUpdates(before, {
+      type: 'permissions',
+      mode,
+      exceptAuto: true,
+      syncNativeChat: true
+    })
     const after = { ...before, ...updates }
     expect(updates).not.toHaveProperty('nativeChatPermissionMode')
     expect(after.agentDefaultArgs.codex).toBe(settings.agentDefaultArgs.codex)
@@ -123,19 +126,20 @@ describe('scoped agent permission defaults', () => {
   it('keeps Auto active when Other agents switches from Yolo to Manual', () => {
     const automatic = {
       ...settings,
-      ...agentLaunchSettingsMutationUpdates(
-        settings,
-        { type: 'permissions', mode: 'auto', syncNativeChat: true },
-        'linux'
-      )
+      ...agentLaunchSettingsMutationUpdates(settings, {
+        type: 'permissions',
+        mode: 'auto',
+        syncNativeChat: true
+      })
     }
     const after = {
       ...automatic,
-      ...agentLaunchSettingsMutationUpdates(
-        automatic,
-        { type: 'permissions', mode: 'manual', exceptAuto: true, syncNativeChat: true },
-        'linux'
-      )
+      ...agentLaunchSettingsMutationUpdates(automatic, {
+        type: 'permissions',
+        mode: 'manual',
+        exceptAuto: true,
+        syncNativeChat: true
+      })
     }
     expect(after.agentDefaultArgs).toMatchObject({
       codex: '--approve-for-me',
@@ -155,11 +159,11 @@ describe('scoped agent permission defaults', () => {
       agentDefaultArgs: { ...settings.agentDefaultArgs, claude: '--model custom' },
       agentNativeChatPermissionModes: { claude: 'accept-edits' as const, grok: 'ask' as const }
     }
-    const updates = agentLaunchSettingsMutationUpdates(
-      before,
-      { type: 'permissions', mode: 'auto', syncNativeChat: true },
-      'linux'
-    )
+    const updates = agentLaunchSettingsMutationUpdates(before, {
+      type: 'permissions',
+      mode: 'auto',
+      syncNativeChat: true
+    })
     expect(updates.agentDefaultArgs?.claude).toBe('--model custom')
     expect(updates.agentNativeChatPermissionModes).toEqual({
       claude: 'accept-edits',
@@ -175,18 +179,19 @@ describe('scoped agent permission defaults', () => {
       agentDefaultArgs: { ...settings.agentDefaultArgs, grok: '--model custom' },
       agentNativeChatPermissionModes: { claude: 'auto' as const, grok: 'full-access' as const }
     }
-    const updates = agentLaunchSettingsMutationUpdates(
-      before,
-      { type: 'permissions', mode: 'manual', exceptAuto: true, syncNativeChat: true },
-      'linux'
-    )
+    const updates = agentLaunchSettingsMutationUpdates(before, {
+      type: 'permissions',
+      mode: 'manual',
+      exceptAuto: true,
+      syncNativeChat: true
+    })
     expect(updates.agentDefaultArgs?.grok).toBe('--model custom')
     expect(updates.agentNativeChatPermissionModes?.grok).toBe('full-access')
-    const legacy = agentLaunchSettingsMutationUpdates(
-      before,
-      { type: 'permissions', mode: 'manual', exceptAuto: true },
-      'linux'
-    )
+    const legacy = agentLaunchSettingsMutationUpdates(before, {
+      type: 'permissions',
+      mode: 'manual',
+      exceptAuto: true
+    })
     expect(legacy).not.toHaveProperty('nativeChatPermissionMode')
     expect(legacy).not.toHaveProperty('agentNativeChatPermissionModes')
   })
@@ -196,11 +201,12 @@ describe('scoped agent permission defaults', () => {
       agentDefaultArgs: { codex: '--approve-for-me' },
       nativeChatPermissionMode: 'ask' as const
     }
-    const updates = agentLaunchSettingsMutationUpdates(
-      before,
-      { type: 'permissions', syncNativeChat: true, agent: 'codex', mode: 'auto' },
-      'linux'
-    )
+    const updates = agentLaunchSettingsMutationUpdates(before, {
+      type: 'permissions',
+      syncNativeChat: true,
+      agent: 'codex',
+      mode: 'auto'
+    })
     expect(updates.agentDefaultArgs?.codex).toBe('--approve-for-me')
     expect(structuredLaunchSeedOptions({ ...before, ...updates }, 'codex')).toEqual({
       permissionMode: 'auto'
@@ -210,11 +216,12 @@ describe('scoped agent permission defaults', () => {
   it('rejects custom arguments without losing options or changing native permissions', () => {
     const before = { ...settings, agentDefaultArgs: { codex: '--model custom --approve-for-me' } }
     expect(() =>
-      agentLaunchSettingsMutationUpdates(
-        before,
-        { type: 'permissions', syncNativeChat: true, agent: 'codex', mode: 'manual' },
-        'linux'
-      )
+      agentLaunchSettingsMutationUpdates(before, {
+        type: 'permissions',
+        syncNativeChat: true,
+        agent: 'codex',
+        mode: 'manual'
+      })
     ).toThrow('custom launch arguments')
     expect(before.agentDefaultArgs.codex).toBe('--model custom --approve-for-me')
     expect(before.nativeChatPermissionMode).toBe('full-access')
@@ -222,21 +229,23 @@ describe('scoped agent permission defaults', () => {
 
   it('rejects scoped modes for agents without configurable terminal permissions', () => {
     expect(() =>
-      agentLaunchSettingsMutationUpdates(
-        settings,
-        { type: 'permissions', syncNativeChat: true, agent: 'pi', mode: 'yolo' },
-        'linux'
-      )
+      agentLaunchSettingsMutationUpdates(settings, {
+        type: 'permissions',
+        syncNativeChat: true,
+        agent: 'pi',
+        mode: 'yolo'
+      })
     ).toThrow('no configurable')
   })
 
   it('refuses Auto for an agent without a reviewer', () => {
     expect(() =>
-      agentLaunchSettingsMutationUpdates(
-        settings,
-        { type: 'permissions', syncNativeChat: true, agent: 'gemini', mode: 'auto' },
-        'linux'
-      )
+      agentLaunchSettingsMutationUpdates(settings, {
+        type: 'permissions',
+        syncNativeChat: true,
+        agent: 'gemini',
+        mode: 'auto'
+      })
     ).toThrow('does not support')
   })
 
@@ -259,11 +268,11 @@ describe('scoped agent permission defaults', () => {
     'keeps parent-client permissions terminal-only (agent %s)',
     (agent) => {
       const before = { ...settings, agentNativeChatPermissionModes: { claude: 'ask' as const } }
-      const updates = agentLaunchSettingsMutationUpdates(
-        before,
-        { type: 'permissions', mode: 'auto', ...(agent ? { agent } : {}) },
-        'linux'
-      )
+      const updates = agentLaunchSettingsMutationUpdates(before, {
+        type: 'permissions',
+        mode: 'auto',
+        ...(agent ? { agent } : {})
+      })
       expect(updates).not.toHaveProperty('nativeChatPermissionMode')
       expect(updates).not.toHaveProperty('agentNativeChatPermissionModes')
       expect(structuredLaunchSeedOptions({ ...before, ...updates }, 'codex')).toEqual({

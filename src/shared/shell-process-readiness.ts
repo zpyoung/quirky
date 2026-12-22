@@ -64,10 +64,7 @@ function shellExecutableCandidates(
 ): string[] {
   return shellPath.includes('/')
     ? [isAbsolute(shellPath) ? shellPath : resolve(cwd, shellPath)]
-    : (
-        pathEnv ??
-        (process.platform === 'win32' ? (process.env.PATH ?? '') : DEFAULT_POSIX_EXEC_PATH)
-      )
+    : (pathEnv ?? DEFAULT_POSIX_EXEC_PATH)
         .split(delimiter)
         .map((entry) => resolve(isAbsolute(entry) ? entry : resolve(cwd, entry), shellPath))
 }

@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { usePluginAgentDirectoryVersion } from '@/lib/plugin-agent-directory'
 import { Button } from '@/components/ui/button'
 import { GitFork } from 'lucide-react'
 import {
@@ -35,10 +36,13 @@ import { chatBlockRowKind } from '../chat-block-row-kind'
 import { Activity } from './Activity'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
+import type { ChatTurnRows } from './chat-turn-rows'
+import { useChatExecutionHostId } from './use-chat-execution-host-id'
 import { ErrorRow } from './ErrorRow'
 import { ForkRow } from './ForkRow'
 import { DebateRoundRow } from './DebateRoundRow'
 import { turnMessageAttribution } from './turn-message-attribution'
+import { ChatDeliveryError, useChatDeliveryError } from './chat-delivery-error'
 import { ModeMarkerRow } from './ModeMarkerRow'
 import { OpenPointRow } from './OpenPointRow'
 import { PeerCardRow } from './PeerCardRow'
@@ -92,10 +96,20 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   const sent = userText(user.body)
   const ping = readNativeChatPingTurn({ from: user.body.from, text: sent })
   if (ping) {
-    return <PingTurnMessage ping={ping} />
+    return (
+      <>
+        <PingTurnMessage ping={ping} />
+        <ChatDeliveryError itemId={user.itemId} />
+      </>
+    )
   }
   if (sent.startsWith('<!-- quirky-workflow -->')) {
-    return <div className="text-xs text-chat-foreground-faint">{sent.split('\n', 2)[1]}</div>
+    return (
+      <>
+        <div className="text-xs text-chat-foreground-faint">{sent.split('\n', 2)[1]}</div>
+        <ChatDeliveryError itemId={user.itemId} />
+      </>
+    )
   }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
@@ -129,6 +143,7 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
         ) : null}
         <ChatUserAttachments text={ownText} blocks={user.body.blocks} />
       </div>
+      <ChatDeliveryError itemId={user.itemId} />
       {turn.switched || canRewind || (onReply && ownText.trim()) ? (
         <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100 has-[[aria-expanded=true]]:opacity-100">
           <ChatReplyAction
@@ -162,6 +177,7 @@ function BlockView({
   agent: string
 }): React.JSX.Element | null {
   const { roster, watchAgentsCard, sessionId, target, fork, onReply } = useChatTurnEnv()
+  const executionHostId = useChatExecutionHostId()
   const readFullItem = useCallback(
     async (itemId: string): Promise<AgentJournalRenderItem | null> =>
       (await supportsStructuredAgentSessionItemDetail(target))
@@ -197,7 +213,7 @@ function BlockView({
             <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/reply:opacity-100">
               <ChatReplyAction
                 itemId={block.itemId}
-                author={structuredAgentLabel(agent)}
+                author={structuredAgentLabel(agent, executionHostId)}
                 text={block.text}
                 onReply={onReply}
               />
@@ -333,12 +349,13 @@ function blockKey(block: ChatBlock, index: number): string {
 
 /** Which harness made the turn, once the chat has more than one; earlier ones say so. */
 function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
+  const executionHostId = useChatExecutionHostId()
   return (
     <div
       className="flex items-center gap-2 text-xs text-chat-foreground-faint"
       data-turn-harness={turn.agent}
     >
-      <span>{structuredAgentLabel(turn.agent)}</span>
+      <span>{structuredAgentLabel(turn.agent, executionHostId)}</span>
       {turn.beforeSwitch ? (
         <Badge variant="outline">
           {translate('components.chat.turn.beforeSwitch', 'before switch')}
@@ -348,8 +365,21 @@ function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
   )
 }
 
+/** Says a turn had no message behind it: the agent began it. */
+export function AgentStartedLine({ turn }: { turn: ChatTurn }): React.JSX.Element {
+  const executionHostId = useChatExecutionHostId()
+  return (
+    <p data-chat-row="agent-started" className="text-xs text-chat-foreground-faint">
+      {translate('components.chat.turn.continuedOnItsOwn', '{{agent}} continued on its own', {
+        agent: structuredAgentLabel(turn.agent, executionHostId)
+      })}
+    </p>
+  )
+}
+
 /** "Opus is waiting for 2 peers" while peer cards in this turn still run; derived, never stored. */
 function PeersWaitingLine({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
+  const executionHostId = useChatExecutionHostId()
   const running = turn.blocks.filter(
     (block) => block.type === 'peer-card' && block.item.body.state === 'running'
   ).length
@@ -360,13 +390,40 @@ function PeersWaitingLine({ turn }: { turn: ChatTurn }): React.JSX.Element | nul
     <p role="status" data-chat-row="peers-waiting" className="text-xs text-chat-foreground-faint">
       {running === 1
         ? translate('components.chat.turn.peerWaiting', '{{agent}} is waiting for 1 peer', {
-            agent: structuredAgentLabel(turn.agent)
+            agent: structuredAgentLabel(turn.agent, executionHostId)
           })
         : translate('components.chat.turn.peersWaiting', '{{agent}} is waiting for {{n}} peers', {
-            agent: structuredAgentLabel(turn.agent),
+            agent: structuredAgentLabel(turn.agent, executionHostId),
             n: running
           })}
     </p>
+  )
+}
+
+/** The rows of a turn without its frame: no number, rail, stub or footer. */
+export function TurnItemRows({
+  turn,
+  turnEnded
+}: {
+  turn: ChatTurn
+  turnEnded: boolean
+}): React.JSX.Element {
+  // A plugin agent's name can arrive after the row is drawn.
+  usePluginAgentDirectoryVersion()
+  return (
+    <>
+      <UserMessage turn={turn} />
+      {turn.blocks.map((block, index) => (
+        <BlockView
+          key={blockKey(block, index)}
+          block={block}
+          place="answer"
+          turnEnded={turnEnded}
+          turnId={turn.turnId}
+          agent={turn.agent}
+        />
+      ))}
+    </>
   )
 }
 
@@ -388,7 +445,8 @@ export function Turn({
   isLatest,
   isWorking,
   expanded,
-  onToggle
+  onToggle,
+  rows
 }: {
   turn: ChatTurn
   index: number
@@ -396,7 +454,11 @@ export function Turn({
   isWorking: boolean
   expanded: boolean
   onToggle: (turnKey: string) => void
+  rows?: ChatTurnRows
 }): React.JSX.Element {
+  // A plugin agent's name can arrive after the turn is drawn.
+  usePluginAgentDirectoryVersion()
+  const refused = useChatDeliveryError(turn.user?.itemId) !== undefined
   const end = turn.end
   const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
   const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
@@ -427,25 +489,43 @@ export function Turn({
     answerMarkdown !== '' &&
     (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
 
+  const added = rows?.added(turn) ?? []
+  const addedWhere = (at: (before: number) => boolean): React.JSX.Element[] =>
+    added.flatMap(({ key, before, node }) =>
+      at(before)
+        ? [
+            <TurnBlockFrame key={key} place="card" hidden={false}>
+              {node}
+            </TurnBlockFrame>
+          ]
+        : []
+    )
   const frames = blocks.flatMap((block, blockIndex) => {
     const place = layout.places[blockIndex] ?? 'card'
-    const frame = (
-      <TurnBlockFrame
-        key={blockKey(block, blockIndex)}
+    const draw = (shown: ChatBlock): React.JSX.Element => (
+      <BlockView
+        block={shown}
         place={place}
-        hidden={folded && place === 'rail'}
-      >
-        <BlockView
-          block={block}
-          place={place}
-          turnEnded={end !== null}
-          turnId={turn.turnId}
-          agent={turn.agent}
-        />
-      </TurnBlockFrame>
+        turnEnded={end !== null}
+        turnId={turn.turnId}
+        agent={turn.agent}
+      />
     )
+    const drawn = rows ? rows.block(turn, block, draw) : draw(block)
+    const frame =
+      drawn === null ? null : (
+        <TurnBlockFrame
+          key={blockKey(block, blockIndex)}
+          place={place}
+          hidden={folded && place === 'rail'}
+        >
+          {drawn}
+        </TurnBlockFrame>
+      )
+    const before = addedWhere((index) => index === leading.length + blockIndex)
     return stubbed && blockIndex === firstRailIndex
       ? [
+          ...before,
           <TurnStub
             key="turn-stub"
             stub={layout.stub}
@@ -454,8 +534,10 @@ export function Turn({
           />,
           frame
         ]
-      : [frame]
+      : [...before, frame]
   })
+  frames.push(...addedWhere((index) => index >= turn.blocks.length))
+  const message = <UserMessage turn={turn} />
 
   return (
     <section
@@ -484,15 +566,18 @@ export function Turn({
         <span className="h-px flex-1 bg-border" />
       </div>
       {turn.switched ? <TurnHarness turn={turn} /> : null}
-      <UserMessage turn={turn} />
+      {turn.startedByAgent ? <AgentStartedLine turn={turn} /> : null}
+      {rows && turn.user ? rows.user(turn.user.itemId, message) : message}
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
       <PeersWaitingLine turn={turn} />
-      <TurnFooter
-        ending={layout.ending}
-        startedAt={turn.startedAt}
-        durationMs={end?.durationMs}
-        copyText={copyOffered ? answerMarkdown : null}
-      />
+      {refused && layout.ending === 'no-reply' ? null : (
+        <TurnFooter
+          ending={layout.ending}
+          startedAt={turn.startedAt}
+          durationMs={end?.durationMs}
+          copyText={copyOffered ? answerMarkdown : null}
+        />
+      )}
     </section>
   )
 }

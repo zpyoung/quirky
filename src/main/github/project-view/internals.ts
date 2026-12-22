@@ -1,7 +1,6 @@
-// Why: `ghExecFileAsync` (WSL-aware, retry-enabled) is the single spawn site
+// Why: `ghExecFileAsync` (retry-enabled) is the single spawn site
 // for gh calls. The legacy plain `execFileAsync` is NOT used here — routing
-// every gh call through the runner gives us transient-5xx retry, WSL path
-// translation, and a single hook point for future quota tracking.
+// every gh call through the runner gives us transient-5xx retry and a single hook point for future quota tracking.
 import { acquire, release } from '../gh-utils'
 import { isGitHubOwnerSlug } from '../../../shared/github/owner-slug'
 import { extractExecError, ghExecFileAsync } from '../../git/runner'

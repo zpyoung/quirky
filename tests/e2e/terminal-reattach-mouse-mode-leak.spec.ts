@@ -55,7 +55,6 @@ test.describe('reattach mouse-mode leak', () => {
   {}, testInfo) => {
     // Why: arms the leak with a POSIX `printf` builtin; the reset logic under
     // test is platform-agnostic, so skipping Windows here loses no coverage.
-    test.skip(process.platform === 'win32', 'Uses a POSIX printf to arm mouse reporting')
 
     const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf-8').trim()
     if (!repoPath || !existsSync(repoPath)) {

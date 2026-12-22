@@ -1,7 +1,7 @@
 import type { GitRuntimeOptions } from '../git-runtime-options'
-import { gitReadOptionsForWorktree } from '../git-runtime-options'
+import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
-import { gitReportedPath } from './git-pathspec'
+
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   filePreviewExtension
@@ -21,8 +21,8 @@ export async function hasTextconvDriver(
   if (options.signal?.aborted || isImageOrPdfPreviewPath(filePath)) {
     return false
   }
-  const gitPath = gitReportedPath(filePath, options)
-  const readOptions = gitReadOptionsForWorktree(worktreePath, options)
+  const gitPath = filePath
+  const readOptions = gitOptionsForWorktree(worktreePath, options)
   try {
     const { stdout } = await gitExecFileAsync(
       ['check-attr', '-z', 'diff', '--', gitPath],

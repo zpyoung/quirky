@@ -1,4 +1,4 @@
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { posix as pathPosix } from 'node:path'
 import { skillDirectoryMaxDepth } from '../../../shared/skill-discovery-depth'
 import type { SkillPathSemantics } from '../../../shared/skill-path-containment'
 import type { SkillScanRoot } from '../skill-discovery-sources'
@@ -32,7 +32,6 @@ export function requireEnumerableFilesystem(filesystem: SkillInstallFilesystem):
   if (!filesystem.listEntries || !filesystem.inspectPaths) {
     throw new SkillDeleteEnumerationUnsupportedError()
   }
-  // Bound, not detached: the WSL filesystem's `listEntries` reaches `this.runOutput`.
   return {
     listEntries: filesystem.listEntries.bind(filesystem),
     inspectPaths: filesystem.inspectPaths.bind(filesystem)
@@ -40,9 +39,8 @@ export function requireEnumerableFilesystem(filesystem: SkillInstallFilesystem):
 }
 
 /**
- * Breadth-first so every level costs one batched round trip rather than one per
- * directory — the bound that keeps a WSL plan to a handful of `wsl.exe` boots
- * instead of hundreds.
+ * Breadth-first so every level costs one batched call rather than one per
+ * directory.
  *
  * Plugin roots are deliberately not walked: they nest up to ten levels, and a
  * plugin skill is blocked from the canonical path alone (see the guards), so
@@ -52,20 +50,18 @@ export async function enumerateSkillPlacementCandidates(input: {
   roots: readonly SkillScanRoot[]
   filesystem: SkillInstallFilesystem
   semantics: SkillPathSemantics
-  toFilesystemPath: (path: string) => string
 }): Promise<SkillPlacementCandidate[]> {
   const { listEntries, inspectPaths } = requireEnumerableFilesystem(input.filesystem)
-  const api = input.semantics.sep === '\\' ? pathWin32 : pathPosix
   const walkable = input.roots.filter((root) => root.sourceKind !== 'plugin')
   const candidates: SkillPlacementCandidate[] = []
   const inspectionTargets = new Set<string>()
   let frontier = dedupeByPath(walkable.map((root) => ({ root, path: root.path, depth: 0 })))
 
   while (frontier.length > 0) {
-    const listings = await listEntries(frontier.map((entry) => input.toFilesystemPath(entry.path)))
+    const listings = await listEntries(frontier.map((entry) => entry.path))
     const next: typeof frontier = []
     for (const current of frontier) {
-      const entries = listings.get(input.toFilesystemPath(current.path)) ?? []
+      const entries = listings.get(current.path) ?? []
       const skillFile = entries.find((entry) => entry.name === SKILL_FILE_NAME)
       // The root itself is never a placement, only the directories below it.
       if (current.depth > 0 && (skillFile?.kind === 'file' || skillFile?.kind === 'symlink')) {
@@ -78,7 +74,7 @@ export async function enumerateSkillPlacementCandidates(input: {
           skillFileRealpath: null
         })
         inspectionTargets.add(current.path)
-        inspectionTargets.add(api.join(current.path, SKILL_FILE_NAME))
+        inspectionTargets.add(pathPosix.join(current.path, SKILL_FILE_NAME))
       }
       for (const entry of entries) {
         if (entry.kind !== 'directory' && entry.kind !== 'symlink') {
@@ -89,7 +85,7 @@ export async function enumerateSkillPlacementCandidates(input: {
         if (entry.name === SKILL_FILE_NAME || isSkillStagingEntryName(entry.name)) {
           continue
         }
-        const childPath = api.join(current.path, entry.name)
+        const childPath = pathPosix.join(current.path, entry.name)
         if (entry.kind === 'symlink') {
           // A symlinked directory is an alias candidate on its own, and is not
           // descended into: its contents belong to whatever it points at.
@@ -102,7 +98,7 @@ export async function enumerateSkillPlacementCandidates(input: {
             skillFileRealpath: null
           })
           inspectionTargets.add(childPath)
-          inspectionTargets.add(api.join(childPath, SKILL_FILE_NAME))
+          inspectionTargets.add(pathPosix.join(childPath, SKILL_FILE_NAME))
           continue
         }
         if (current.depth + 1 <= skillDirectoryMaxDepth(current.root.sourceKind)) {
@@ -116,11 +112,11 @@ export async function enumerateSkillPlacementCandidates(input: {
     frontier = dedupeByPath(next)
   }
 
-  const inspections = await resolveInspections(inspectPaths, inspectionTargets, input)
+  const inspections = await resolveInspections(inspectPaths, inspectionTargets)
   return candidates
     .map((candidate) => {
       const directory = inspections.get(candidate.path)
-      const skillFile = inspections.get(api.join(candidate.path, SKILL_FILE_NAME))
+      const skillFile = inspections.get(pathPosix.join(candidate.path, SKILL_FILE_NAME))
       return {
         ...candidate,
         entryKind: directory?.kind === 'symlink' ? ('symlink' as const) : candidate.entryKind,
@@ -148,14 +144,13 @@ function dedupeByPath<T extends { path: string }>(entries: readonly T[]): T[] {
 
 async function resolveInspections(
   inspectPaths: Enumerable['inspectPaths'],
-  targets: ReadonlySet<string>,
-  input: { toFilesystemPath: (path: string) => string }
+  targets: ReadonlySet<string>
 ): Promise<Map<string, SkillPathInspection>> {
   const ordered = [...targets]
-  const raw = await inspectPaths(ordered.map((path) => input.toFilesystemPath(path)))
+  const raw = await inspectPaths(ordered)
   return new Map(
     ordered.flatMap((path) => {
-      const inspection = raw.get(input.toFilesystemPath(path))
+      const inspection = raw.get(path)
       return inspection ? [[path, inspection] as const] : []
     })
   )

@@ -198,9 +198,7 @@ describe('dropped path preparation through the shared copy queue', () => {
       expect(await readFile(stored, 'utf8')).toBe('image')
       expect((await stat(dirname(stored))).mtimeMs).toBeGreaterThan(Date.now() - 60_000)
       expect((await stat(stored)).mtimeMs).toBeGreaterThanOrEqual(before.mtimeMs)
-      if (process.platform !== 'win32') {
-        expect((await stat(stored)).mode & 0o777).toBe(0o600)
-      }
+      expect((await stat(stored)).mode & 0o777).toBe(0o600)
       if (mode === 'rename') {
         await expect(stat(staging)).rejects.toMatchObject({ code: 'ENOENT' })
       } else {
@@ -391,15 +389,13 @@ describe('dropped path preparation through the shared copy queue', () => {
     })
     await expect(next).resolves.toEqual({ paths: [COPY], failures: [] })
   })
-  it('passes drag-temp-looking paths unchanged on Linux and Windows', () => {
-    for (const platform of ['linux', 'win32'] as const) {
-      const enqueue = createDroppedPathPreparationQueue({
-        platform,
-        getCopyEnvironment: async () => env,
-        watchRenderer: () => ({ signal: new AbortController().signal, dispose: vi.fn() })
-      })
-      expect(enqueue({ paths: [TEMP], consumer: 'agent' })).toEqual({ paths: [TEMP], failures: [] })
-    }
+  it('passes drag-temp-looking paths unchanged on Linux', () => {
+    const enqueue = createDroppedPathPreparationQueue({
+      platform: 'linux',
+      getCopyEnvironment: async () => env,
+      watchRenderer: () => ({ signal: new AbortController().signal, dispose: vi.fn() })
+    })
+    expect(enqueue({ paths: [TEMP], consumer: 'agent' })).toEqual({ paths: [TEMP], failures: [] })
     expect(materialize).not.toHaveBeenCalled()
   })
 

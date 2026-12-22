@@ -25,8 +25,6 @@ export type CreateOrAttachOptions = {
   /** Explicit shell the renderer asked for, forwarded to the subprocess. */
   shellOverride?: string
   terminalShellArgs?: string[]
-  terminalWindowsWslDistro?: string | null
-  terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
   shellReadySupported?: boolean
   shellReadyTimeoutMs?: number
   historySeedChunks?: readonly string[]
@@ -55,7 +53,6 @@ export type CreateOrAttachResult = {
   historySeeded?: boolean
   historySeedShellPosition?: string
   launchAgent?: TuiAgent
-  wslDistro: string | null
   attachToken: symbol
   incarnationId: PtyIncarnationId
   agentSessionEnsure?: AgentSessionClaimedSpawnResult

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { encodeNdjson } from './ndjson'
-import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
 import { daemonSocketDirIsTrusted } from './daemon-socket-endpoint-path'
 import {
   PROTOCOL_VERSION,
@@ -150,15 +149,13 @@ export function checkDaemonHealthWithCoverage(
   socketPath: string,
   tokenPath: string
 ): Promise<DaemonHealthCheck> {
-  // Older Windows daemons answered this RPC without spawning; an absent optional coverage
-  // field must preserve that weaker meaning during adoption.
-  const fallbackCoverage = ptySpawnHealthPlatformCoverage()
+  const fallbackCoverage = 'pty-spawn'
   const unavailable: DaemonHealthCheck = { verdict: 'unreachable', coverage: fallbackCoverage }
   if (process.env[E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV] === '1') {
     return Promise.resolve(unavailable)
   }
 
-  if (process.platform !== 'win32' && !existsSync(socketPath)) {
+  if (!existsSync(socketPath)) {
     return Promise.resolve(unavailable)
   }
 

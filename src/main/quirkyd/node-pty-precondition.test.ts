@@ -204,9 +204,7 @@ describe('buildNodePtyLoadProbeScript', () => {
     const script = buildNodePtyLoadProbeScript('/opt/app/node_modules/node-pty')
     expect(script).toContain('"/opt/app/node_modules/node-pty/lib/index.js"')
     expect(script).toContain('"/opt/app/node_modules/node-pty/lib/utils.js"')
-    expect(script).toContain('loadNativeModule')
-    // Windows defers conpty.node to first spawn, so requiring the package proves nothing there.
-    expect(script).toContain('conpty')
+    expect(script).toContain("loadNativeModule('pty')")
     // The raw dlopen must precede requiring the package, or node-pty's own loader
     // re-wraps the loader error into a misleading "Cannot find module".
     expect(script.indexOf('process.dlopen')).toBeLessThan(script.indexOf('lib/index.js'))
@@ -304,7 +302,7 @@ describe('checkNodePtyPrecondition', () => {
   // under binding.gyp's OS=="mac", so demanding one here called every healthy Linux
   // quirkyd degraded while its terminals worked (#17844). Gated on a loadable binding for
   // the same reason as the macOS case; the ABI is what makes it a Linux verdict.
-  it.runIf(process.platform !== 'win32' && realNodePtyLoads)(
+  it.runIf(realNodePtyLoads)(
     'does not call a Linux host degraded over a spawn-helper it never execs',
     () => {
       const dir = stageNodePty()
@@ -340,9 +338,7 @@ describe('checkNodePtyPrecondition', () => {
     temporaryDirs.push(prebuildsDir)
     mkdirSync(join(prebuildsDir, slot), { recursive: true })
     writeFileSync(join(prebuildsDir, slot, 'pty.node'), 'not a real binding')
-    if (process.platform !== 'win32') {
-      writeFileSync(join(prebuildsDir, slot, 'spawn-helper'), '#!/bin/sh\nexit 0\n')
-    }
+    writeFileSync(join(prebuildsDir, slot, 'spawn-helper'), '#!/bin/sh\nexit 0\n')
     writeHostSlotManifest(prebuildsDir, slot, abi)
 
     const verdict = checkNodePtyPrecondition({ nodePtyDir: dir, prebuildsDir })
@@ -367,7 +363,7 @@ describe('checkNodePtyPrecondition', () => {
       mkdirSync(join(prebuildsDir, slot), { recursive: true })
       cpSync(REAL_PTY_NODE, join(prebuildsDir, slot, 'pty.node'))
       const helper = REAL_SPAWN_HELPER
-      if (process.platform !== 'win32' && existsSync(helper)) {
+      if (existsSync(helper)) {
         cpSync(helper, join(prebuildsDir, slot, 'spawn-helper'))
       }
       writeHostSlotManifest(prebuildsDir, slot, abi)
@@ -415,10 +411,6 @@ describe('probeLocalBuildToolchainHints', () => {
     const hints = probeLocalBuildToolchainHints('darwin')
     expect(hints).toEqual(['  xcode-select --install'])
     expect(hints.join('\n')).not.toMatch(/apt-get|dnf|pacman|apk/)
-  })
-
-  it('says nothing on Windows, where node-pty ships prebuilds', () => {
-    expect(probeLocalBuildToolchainHints('win32')).toEqual([])
   })
 
   it.runIf(process.platform === 'linux')('reuses the relay diagnosis on Linux', () => {

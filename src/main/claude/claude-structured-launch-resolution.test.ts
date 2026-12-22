@@ -46,9 +46,7 @@ function identityAt(leafUuid: string | null): typeof IDENTITY {
 function makeExecutable(path: string): void {
   mkdirSync(join(path, '..'), { recursive: true })
   writeFileSync(path, '')
-  if (process.platform !== 'win32') {
-    chmodSync(path, 0o755)
-  }
+  chmodSync(path, 0o755)
 }
 
 function resolverFor(
@@ -543,8 +541,8 @@ describe('claude structured launch resolution', () => {
   it('pairs a resolved Claude CLI with its sibling Node runtime', async () => {
     const root = mkdtempSync(join(tmpdir(), 'quirky-claude-launch-'))
     const binDir = join(root, 'bin')
-    const claudeCommand = join(binDir, process.platform === 'win32' ? 'claude.cmd' : 'claude')
-    const nodeCommand = join(binDir, process.platform === 'win32' ? 'node.cmd' : 'node')
+    const claudeCommand = join(binDir, 'claude')
+    const nodeCommand = join(binDir, 'node')
     makeExecutable(claudeCommand)
     makeExecutable(nodeCommand)
 
@@ -561,29 +559,6 @@ describe('claude structured launch resolution', () => {
     })({ identity: IDENTITY })
 
     expect((launch.env?.PATH ?? launch.env?.Path)?.split(delimiter)[0]).toBe(binDir)
-  })
-
-  it('refuses other hosts, WSL, providers, and account-home variables', async () => {
-    await expect(
-      resolverFor(record({ location: { ...record().location, executionHostId: 'ssh:build' } }))({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/local host/)
-    await expect(
-      resolverFor(record({ location: { ...record().location, wslDistro: 'Ubuntu' } }))({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/local host/)
-    await expect(
-      resolverFor(record({ provider: 'codex' } as Partial<AgentSessionRecord>))({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/codex session/)
-    await expect(
-      resolverFor(record({ accountHome: { variable: 'CODEX_HOME', path: '/tmp/codex' } }))({
-        identity: IDENTITY
-      })
-    ).rejects.toThrow(/CLAUDE_CONFIG_DIR/)
   })
 })
 
@@ -619,10 +594,10 @@ describe('readable Claude thinking', () => {
         ) => true
       )
       const binDir = join(mkdtempSync(join(tmpdir(), 'quirky-claude-probe-')), 'bin')
-      const command = join(binDir, process.platform === 'win32' ? 'claude.cmd' : 'claude')
+      const command = join(binDir, 'claude')
       makeExecutable(command)
       if (sibling) {
-        makeExecutable(join(binDir, process.platform === 'win32' ? 'node.cmd' : 'node'))
+        makeExecutable(join(binDir, 'node'))
       }
       const launch = await launchWith({ supports }, command)
       const asked = supports.mock.calls[0]?.[1]

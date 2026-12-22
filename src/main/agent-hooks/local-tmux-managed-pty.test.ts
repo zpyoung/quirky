@@ -32,22 +32,6 @@ describe('authenticated local tmux root resolution', () => {
     expect(second).toEqual(first)
     expect(listProcesses).toHaveBeenCalledTimes(1)
   })
-  it('refuses a binding changed during capture and excludes WSL roots from a native probe', async () => {
-    let binding = 'pty'
-    const resolve = createLocalTmuxManagedPtyResolver({
-      getPtyId: () => binding,
-      listProcesses: async () => {
-        binding = 'replacement'
-        return [row]
-      }
-    })
-    expect(await resolve('pane')).toBeNull()
-    const wsl = createLocalTmuxManagedPtyResolver({
-      getPtyId: () => 'pty',
-      listProcesses: async () => [{ ...row, wslDistro: 'Ubuntu-24.04' }]
-    })
-    expect(await wsl('pane')).toBeNull()
-  })
   it('refreshes expired inventory instead of assigning a reused PID to the old incarnation', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1000)

@@ -671,8 +671,6 @@ describe('registerWorktreeHandlers', () => {
       expect.objectContaining({ id: 'repo-1' }),
       '/workspace/improve-dashboard',
       'pnpm install',
-      undefined,
-      undefined,
       'wait-for-setup',
       null
     )
@@ -758,11 +756,10 @@ describe('registerWorktreeHandlers', () => {
     getEffectiveHooksFromConfigMock.mockReturnValue({ scripts: { setup: 'pnpm install' } })
     shouldRunSetupForCreateMock.mockReturnValue(true)
     createSetupRunnerScriptMock.mockReturnValueOnce({
-      runnerScriptPath: 'C:\\workspace\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
+      runnerScriptPath: '/workspace/repo/.git/quirky/setup-runner.sh',
       envVars: {
-        QUIRKY_ROOT_PATH: 'C:\\workspace\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\workspace\\improve-dashboard'
+        QUIRKY_ROOT_PATH: '/workspace/repo',
+        QUIRKY_WORKTREE_PATH: '/workspace/improve-dashboard'
       },
       waitForAgentStartup: true
     })
@@ -787,12 +784,12 @@ describe('registerWorktreeHandlers', () => {
 
     expect(result.setup).toEqual(
       expect.objectContaining({
-        runnerScriptPath: 'C:\\workspace\\repo\\.git\\quirky\\setup-runner.sh',
+        runnerScriptPath: '/workspace/repo/.git/quirky/setup-runner.sh',
         command: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`
       })
     )
     expect(result.setup?.envVars[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]).toContain(
-      'bash /mnt/c/workspace/repo/.git/quirky/setup-runner.sh'
+      'bash /workspace/repo/.git/quirky/setup-runner.sh'
     )
   })
 

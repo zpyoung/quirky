@@ -65,22 +65,6 @@ describe('project trust writes recognise every spelling of the project table', (
       [`["projects"."${PROJECT}"]`, 'trust_level = "trusted"', ''].join('\r\n')
     )
   })
-
-  it.each([
-    { header: "['projects'.'C:\\Users\\me\\repo']", projectPath: 'C:\\Users\\me\\repo' },
-    { header: '["projects"."C:\\\\Users\\\\me\\\\repo"]', projectPath: 'C:\\Users\\me\\repo' },
-    { header: '["projects"."c:/users/me/repo"]', projectPath: 'C:\\Users\\me\\repo' },
-    {
-      header: '["projects"."\\\\\\\\wsl.localhost\\\\Ubuntu\\\\home\\\\me\\\\repo"]',
-      projectPath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
-    }
-  ])('matches the Windows-path table $header', ({ header, projectPath }) => {
-    const original = [header, '"trust_level" = "untrusted"', ''].join('\n')
-
-    const updated = upsertTrusted(original, projectPath)
-
-    expect(updated).toBe([header, 'trust_level = "trusted"', ''].join('\n'))
-  })
 })
 
 describe('the config mirror treats every spelling as one project table', () => {

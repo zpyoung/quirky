@@ -1,8 +1,8 @@
+import { removeTreeSync } from '../../src/shared/tree-removal'
 import { existsSync, mkdtempSync, realpathSync, writeFileSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { removeTreeSync } from '../../src/shared/windows-transient-lock-removal'
 import { collectTypecheckPass, findTsNocheckFiles } from './check-tests-typecheck-ratchet.mjs'
 
 it.each([true, false])(

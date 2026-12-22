@@ -20,7 +20,7 @@ export const RUNTIME_ARCHIVE_RETRY_DELAYS_MS = [1_000, 3_000, 9_000]
  * `QUIRKY_UNZIP_BIN` whose parent is a file reports ENOTDIR instead, which is the same verdict.
  *
  * The errno is the program path's, not the caller's: `runProcess` leaves cwd unset, so the child
- * inherits the parent's without resolving it. Measured on macOS, Linux and Windows — spawn still
+ * inherits the parent's without resolving it. Measured on macOS and Linux — spawn still
  * succeeds from a deleted cwd, even though `process.cwd()` itself throws ENOENT there.
  */
 export async function extractRuntimeArchive(
@@ -31,7 +31,7 @@ export async function extractRuntimeArchive(
   timeoutMs = 120_000
 ): Promise<ProcessResult> {
   const { label } = runtime
-  // Why tar for .tar.gz: every POSIX host and Windows 10+ ships it; Node publishes no zip there.
+  // Why tar for .tar.gz: every POSIX host ships it; Node publishes no zip there.
   const command = archivePath.endsWith('.zip')
     ? getZipExtractorCommand(archivePath, extractDir)
     : {

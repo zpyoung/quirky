@@ -66,10 +66,7 @@ vi.mock('node:os', async () => {
   }
 })
 
-import {
-  syncCodexGlobalInstructionsIntoManagedHome,
-  syncSystemCodexResourcesIntoManagedHome
-} from './codex-home-paths'
+import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
 
 let fakeHomeDir: string
 let userDataDir: string
@@ -84,9 +81,7 @@ function getRuntimeCodexHomePath(): string {
 }
 
 function normalizeLinkTarget(linkTarget: string): string {
-  return process.platform === 'win32'
-    ? linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-    : linkTarget
+  return linkTarget
 }
 
 function expectSymbolicLinkTargetIfLinked(targetPath: string, sourcePath: string): void {
@@ -223,11 +218,7 @@ describe('syncSystemCodexResourcesIntoManagedHome', () => {
     mkdirSync(getRuntimeCodexHomePath(), { recursive: true })
     writeFileSync(join(systemSkillsPath, 'system.md'), 'system\n')
     writeFileSync(join(externalPluginsPath, 'runtime.md'), 'runtime\n')
-    symlinkSync(
-      externalPluginsPath,
-      runtimePluginsPath,
-      process.platform === 'win32' ? 'junction' : undefined
-    )
+    symlinkSync(externalPluginsPath, runtimePluginsPath, undefined)
 
     syncSystemCodexResourcesIntoManagedHome()
     expect(lstatSync(runtimeSkillsPath).isSymbolicLink()).toBe(true)
@@ -295,109 +286,54 @@ describe('syncSystemCodexResourcesIntoManagedHome', () => {
     expect(readFileSync(join(getRuntimeCodexHomePath(), 'AGENTS.md'), 'utf-8')).toBe('second\n')
   })
 
-  it('mirrors only global instructions when explicit Codex homes are provided', () => {
-    const systemHomePath = getSystemCodexHomePath()
-    const managedHomePath = join(userDataDir, 'wsl-runtime-home')
-    mkdirSync(join(systemHomePath, 'skills'), { recursive: true })
-    writeFileSync(join(systemHomePath, 'skills', 'system.md'), 'skill\n')
-    writeFileSync(join(systemHomePath, 'AGENTS.md'), '# WSL instructions\n')
-
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
-
-    const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
-    expect(readFileSync(runtimeAgentsPath, 'utf-8')).toBe('# WSL instructions\n')
-    // Why: WSL homes are \\wsl.localhost UNC paths, so a host-side symlink would
-    // store a target the distro cannot resolve; global instructions must be a
-    // real copy even when symlinks are available.
-    expect(lstatSync(runtimeAgentsPath).isSymbolicLink()).toBe(false)
-    expect(existsSync(join(managedHomePath, 'skills'))).toBe(false)
-  })
-
-  // Why: creating file symlinks on Windows requires developer mode; the
-  // runtime-home integration test still enforces real-copy behavior there.
-  it.skipIf(process.platform === 'win32')(
-    'materializes symlinked global instructions as a real file for WSL',
-    () => {
-      const systemHomePath = getSystemCodexHomePath()
-      const managedHomePath = join(userDataDir, 'wsl-runtime-home')
-      const instructionSourcePath = join(userDataDir, 'global-instructions.md')
-      writeFileSync(instructionSourcePath, 'linked instructions\n')
-      symlinkSync(instructionSourcePath, join(systemHomePath, 'AGENTS.md'))
-
-      syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
-
-      const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
-      expect(lstatSync(runtimeAgentsPath).isSymbolicLink()).toBe(false)
-      expect(readFileSync(runtimeAgentsPath, 'utf-8')).toBe('linked instructions\n')
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'replaces an existing system-instruction link despite a malformed marker directory',
-    () => {
-      const systemHomePath = getSystemCodexHomePath()
-      const managedHomePath = join(userDataDir, 'wsl-runtime-home')
-      const systemAgentsPath = join(systemHomePath, 'AGENTS.md')
-      const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
-      mkdirSync(managedHomePath, { recursive: true })
-      writeFileSync(systemAgentsPath, 'system\n')
-      symlinkSync(systemAgentsPath, runtimeAgentsPath)
-      mkdirSync(join(managedHomePath, '.quirky-resource-copies', 'AGENTS.md.json'), {
-        recursive: true
-      })
-
-      syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
-
-      expect(lstatSync(runtimeAgentsPath).isSymbolicLink()).toBe(false)
-      expect(readFileSync(runtimeAgentsPath, 'utf-8')).toBe('system\n')
-    }
-  )
-
   it('removes an unowned copy when recording copy ownership fails', () => {
+    fsMockState.failSymlink = true
     const systemHomePath = getSystemCodexHomePath()
-    const managedHomePath = join(userDataDir, 'wsl-runtime-home')
+    const managedHomePath = join(userDataDir, 'account-home')
     writeFileSync(join(systemHomePath, 'AGENTS.md'), 'system\n')
     mkdirSync(managedHomePath, { recursive: true })
     writeFileSync(join(managedHomePath, '.quirky-resource-copies'), 'blocks marker directory\n')
 
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
 
     expect(existsSync(join(managedHomePath, 'AGENTS.md'))).toBe(false)
   })
 
   it('skips unchanged copies, then refreshes and removes owned global instructions', () => {
+    fsMockState.failSymlink = true
     const systemHomePath = getSystemCodexHomePath()
-    const managedHomePath = join(userDataDir, 'wsl-runtime-home')
+    const managedHomePath = join(userDataDir, 'account-home')
     const systemAgentsPath = join(systemHomePath, 'AGENTS.md')
     const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
     writeFileSync(systemAgentsPath, 'first\n')
 
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
     expect(fsMockState.copyCount).toBe(1)
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
     expect(fsMockState.copyCount).toBe(1)
     writeFileSync(systemAgentsPath, 'second\n')
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
 
     expect(fsMockState.copyCount).toBe(2)
     expect(lstatSync(runtimeAgentsPath).isSymbolicLink()).toBe(false)
     expect(readFileSync(runtimeAgentsPath, 'utf-8')).toBe('second\n')
     rmSync(systemAgentsPath)
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
     expect(existsSync(runtimeAgentsPath)).toBe(false)
   })
 
   it('replaces an owned non-file instruction entry without reading it', () => {
+    fsMockState.failSymlink = true
     const systemHomePath = getSystemCodexHomePath()
-    const managedHomePath = join(userDataDir, 'wsl-runtime-home')
+    const managedHomePath = join(userDataDir, 'account-home')
     const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
     writeFileSync(join(systemHomePath, 'AGENTS.md'), 'system\n')
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
     rmSync(runtimeAgentsPath)
     mkdirSync(runtimeAgentsPath)
     fsMockState.trackedReadPath = runtimeAgentsPath
 
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
 
     expect(fsMockState.trackedReadCount).toBe(0)
     expect(lstatSync(runtimeAgentsPath).isFile()).toBe(true)
@@ -405,18 +341,19 @@ describe('syncSystemCodexResourcesIntoManagedHome', () => {
   })
 
   it('removes owned instructions instead of mirroring a non-file source', () => {
+    fsMockState.failSymlink = true
     const systemHomePath = getSystemCodexHomePath()
-    const managedHomePath = join(userDataDir, 'wsl-runtime-home')
+    const managedHomePath = join(userDataDir, 'account-home')
     const systemAgentsPath = join(systemHomePath, 'AGENTS.md')
     const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
     writeFileSync(systemAgentsPath, 'system\n')
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
     rmSync(systemAgentsPath)
     mkdirSync(systemAgentsPath)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     try {
-      syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+      syncSystemCodexResourcesIntoManagedHome(managedHomePath)
     } finally {
       warn.mockRestore()
     }
@@ -426,31 +363,28 @@ describe('syncSystemCodexResourcesIntoManagedHome', () => {
 
   it('preserves runtime-owned global instructions in an explicit managed home', () => {
     const systemHomePath = getSystemCodexHomePath()
-    const managedHomePath = join(userDataDir, 'wsl-runtime-home')
+    const managedHomePath = join(userDataDir, 'account-home')
     mkdirSync(managedHomePath, { recursive: true })
     writeFileSync(join(systemHomePath, 'AGENTS.md'), 'system\n')
     writeFileSync(join(managedHomePath, 'AGENTS.md'), 'runtime\n')
 
-    syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
 
     expect(readFileSync(join(managedHomePath, 'AGENTS.md'), 'utf-8')).toBe('runtime\n')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves an unowned dangling runtime instruction symlink',
-    () => {
-      const systemHomePath = getSystemCodexHomePath()
-      const managedHomePath = join(userDataDir, 'wsl-runtime-home')
-      const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
-      const missingTargetPath = join(userDataDir, 'missing-runtime-instructions.md')
-      mkdirSync(managedHomePath, { recursive: true })
-      writeFileSync(join(systemHomePath, 'AGENTS.md'), 'system\n')
-      symlinkSync(missingTargetPath, runtimeAgentsPath)
+  it('preserves an unowned dangling runtime instruction symlink', () => {
+    const systemHomePath = getSystemCodexHomePath()
+    const managedHomePath = join(userDataDir, 'account-home')
+    const runtimeAgentsPath = join(managedHomePath, 'AGENTS.md')
+    const missingTargetPath = join(userDataDir, 'missing-runtime-instructions.md')
+    mkdirSync(managedHomePath, { recursive: true })
+    writeFileSync(join(systemHomePath, 'AGENTS.md'), 'system\n')
+    symlinkSync(missingTargetPath, runtimeAgentsPath)
 
-      syncCodexGlobalInstructionsIntoManagedHome({ systemHomePath, managedHomePath })
+    syncSystemCodexResourcesIntoManagedHome(managedHomePath)
 
-      expect(lstatSync(runtimeAgentsPath).isSymbolicLink()).toBe(true)
-      expect(readlinkSync(runtimeAgentsPath)).toBe(missingTargetPath)
-    }
-  )
+    expect(lstatSync(runtimeAgentsPath).isSymbolicLink()).toBe(true)
+    expect(readlinkSync(runtimeAgentsPath)).toBe(missingTargetPath)
+  })
 })

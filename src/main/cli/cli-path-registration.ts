@@ -7,8 +7,8 @@ export class CliPathRegistration extends CliCommandInstallation {
     pathDirectory: string
   ): Promise<{ configured: boolean | null; detail: string | null }> {
     return {
-      configured: splitPathEntries(this.platform, this.processPathEnv ?? '').some((entry) =>
-        samePathEntry(this.platform, entry, pathDirectory)
+      configured: splitPathEntries(this.processPathEnv ?? '').some((entry) =>
+        samePathEntry(entry, pathDirectory)
       ),
       detail: null
     }

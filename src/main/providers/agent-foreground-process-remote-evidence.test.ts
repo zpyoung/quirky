@@ -139,14 +139,4 @@ describe('host-stamped remote foreground resolver', () => {
       resolveRemoteForegroundEvidence({ rootPid: 100, fallbackProcess: 'zsh' }, metadata, rows)
     ).toMatchObject({ verdict: 'unverifiable', reason: 'multiplexer_boundary' })
   })
-
-  it('always degrades SSH-to-Windows without a job/console foreground primitive', () => {
-    expect(
-      resolveRemoteForegroundEvidence(
-        { rootPid: 100, fallbackProcess: 'powershell.exe' },
-        { ...metadata, platform: 'win32' },
-        rowsFor(['node /opt/codex'])
-      )
-    ).toMatchObject({ verdict: 'unverifiable', reason: 'windows_ssh_foreground_unavailable' })
-  })
 })

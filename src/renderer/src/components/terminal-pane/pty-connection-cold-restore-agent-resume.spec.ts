@@ -135,7 +135,7 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
       )
     })
 
-    it('uses WSL quoting for cold-restored agent resume in Windows-path WSL projects', async () => {
+    it('escapes quotes in a cold-restored agent resume command', async () => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('fresh-pty')
@@ -143,7 +143,7 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
         if (sessionId) {
           return {
             id: 'fresh-pty',
-            coldRestore: { scrollback: 'cold-payload', cwd: 'C:\\tmp\\wt-1' }
+            coldRestore: { scrollback: 'cold-payload', cwd: '/tmp/wt-1' }
           }
         }
         return 'fresh-pty'
@@ -157,13 +157,11 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
         },
         settings: {
           ...mockStoreState.settings,
-          agentCmdOverrides: {},
-          localWindowsRuntimeDefault: { kind: 'windows-host' }
+          agentCmdOverrides: {}
         },
         projects: [
           {
-            id: 'repo1',
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+            id: 'repo1'
           }
         ],
         worktreesByRepo: {
@@ -171,7 +169,7 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
             {
               id: 'wt-1',
               repoId: 'repo1',
-              path: 'C:\\tmp\\wt-1',
+              path: '/tmp/wt-1',
               displayName: 'feat/notis'
             }
           ]
@@ -237,7 +235,7 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
       transportFactoryQueue.push(transport)
       const paneKey = makePaneKey('tab-1', LEAF_1)
       const transcriptPath =
-        '\\\\?\\C:\\Users\\Example\\.codex\\sessions\\2026\\07\\20\\rollout-codex-session-1.jsonl'
+        '/Users/Example/.codex/sessions/2026/07/20/rollout-codex-session-1.jsonl'
       // Why: after restart agentStatusByPaneKey is empty — the persisted sleeping record is the only provider session id source (#5232).
       mockStoreState = {
         ...mockStoreState,

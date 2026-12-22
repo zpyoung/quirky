@@ -2,10 +2,7 @@ import type { SkillProviderRootOverrides } from '../skills/skill-provider-destin
 import type { RuntimeSkillCommands } from './runtime-skill-command-surface'
 
 export type RuntimeSkillCommandSurface = {
-  resolveSkillDiscoveryProviderRoots(target: {
-    kind: 'native-host' | 'wsl'
-    distro?: string
-  }): Promise<SkillProviderRootOverrides>
+  resolveSkillDiscoveryProviderRoots(): Promise<SkillProviderRootOverrides>
 }
 
 export function installRuntimeSkillCommandSurface(
@@ -26,7 +23,5 @@ export function installRuntimeSkillCommandSurface(
 }
 
 export type RuntimeSkillCommandHost = {
-  getClaudeConfigDirectory?(
-    target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
-  ): string | null
+  getClaudeConfigDirectory?(target: { runtime: 'host' }): string | null
 }

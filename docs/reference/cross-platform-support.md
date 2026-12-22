@@ -8,4 +8,3 @@ The Quirky desktop app runs on macOS only. Don't add Windows or Linux code paths
 - **Child processes**: Start them through `runProcess`/`spawnProcess` from `@quirky/process-host`, never `child_process` directly. `check:process-host-imports` enforces this in CI.
 - **Ripgrep**: Spawn the bundled `rg` through `spawnBundledRipgrep`, never a bare `'rg'`.
 - **macOS daemon launch**: packaged macOS runs the terminal daemon from a copy of the signed terminal host helper through launchd, so an update cannot sever its privacy grants. Before touching that copy, its cleanup, or the fork fallback, read [`macos-daemon-tcc-attribution.md`](./macos-daemon-tcc-attribution.md).
-- **Leftover Windows, WSL and Linux code**: some is still in the tree. Don't extend it or add callers to it.

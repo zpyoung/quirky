@@ -13,7 +13,8 @@ export async function createCanonicalHookTrustFixture(): Promise<CanonicalHookTr
   const { computeTrustKey, computeTrustedHash, escapeTomlString, normalizeHookTrustKeyForLookup } =
     await import('../codex/config-toml-trust')
   const { getCodexHookTrustSignature } = await import('../codex/codex-hook-identity')
-  const { writeCodexTrustGrantLedgerHome } = await import('../codex/codex-trust-grant-ledger')
+  const { seedCodexTrustGrantLedgerHome } =
+    await import('../codex/codex-trust-grant-ledger.test-fixture')
   const sourceHomePath = join(testState.fakeHomeDir, '.codex')
   const sourcePath = join(sourceHomePath, 'hooks.json')
   const material = getCodexManagedHookInstallMaterial()
@@ -39,8 +40,7 @@ export async function createCanonicalHookTrustFixture(): Promise<CanonicalHookTr
   const ledgerHashKey = computeTrustKey(ledgerHashEntry)
   const userKey = computeTrustKey(userEntry)
   const ledgerTrustedHash = 'sha256:codex-granted-quirky-hook'
-  writeCodexTrustGrantLedgerHome(sourceHomePath, {
-    binary: null,
+  seedCodexTrustGrantLedgerHome(sourceHomePath, {
     entries: {
       [normalizeHookTrustKeyForLookup(ledgerHashKey)]: {
         signature: getCodexHookTrustSignature(ledgerHashEntry),

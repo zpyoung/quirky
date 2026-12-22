@@ -90,7 +90,7 @@ describe('isGitRepo', () => {
     const symlinkedNestedDir = path.join(tmpDir, 'linked-nested')
     mkdirSync(nestedDir, { recursive: true })
     git(realRepo, ['init', '--quiet'])
-    symlinkSync(nestedDir, symlinkedNestedDir, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(nestedDir, symlinkedNestedDir, 'dir')
 
     withGitUnavailable(() => {
       expect(isGitRepo(symlinkedNestedDir)).toBe(true)
@@ -107,7 +107,7 @@ describe('isGitRepo', () => {
     mkdirSync(path.dirname(symlinkedOutsideDir), { recursive: true })
     mkdirSync(outsideDir)
     git(realRepo, ['init', '--quiet'])
-    symlinkSync(outsideDir, symlinkedOutsideDir, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(outsideDir, symlinkedOutsideDir, 'dir')
 
     withGitUnavailable(() => {
       expect(isGitRepo(symlinkedOutsideDir)).toBe(false)
@@ -123,11 +123,7 @@ describe('isGitRepo', () => {
     mkdirSync(targetNestedDir, { recursive: true })
     git(sourceRepo, ['init', '--quiet'])
     git(targetRepo, ['init', '--quiet'])
-    symlinkSync(
-      targetNestedDir,
-      symlinkedTargetDir,
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    symlinkSync(targetNestedDir, symlinkedTargetDir, 'dir')
 
     const expectedRoot = git(symlinkedTargetDir, ['rev-parse', '--show-toplevel'])
       .trim()
@@ -317,23 +313,9 @@ describe('isGitRepo', () => {
     expect(getGitRepoRoot(nestedDir)).toBe(expectedRoot)
   })
 
-  it('keeps WSL UNC identity when git reports a Linux worktree root', () => {
-    expect(
-      normalizeGitRepoRootForInputPath(
-        String.raw`\\wsl.localhost\Ubuntu\home\alice\repo\packages\web`,
-        '/home/alice/repo'
-      )
-    ).toBe(String.raw`\\wsl.localhost\Ubuntu\home\alice\repo`)
+  it('keeps a literal backslash in a POSIX checkout root', () => {
+    expect(normalizeGitRepoRootForInputPath('/tmp/repo\\name')).toBe('/tmp/repo\\name')
   })
-
-  it.skipIf(process.platform === 'win32')(
-    'keeps a literal backslash in a POSIX checkout root',
-    () => {
-      expect(normalizeGitRepoRootForInputPath('/tmp/repo\\name/sub', '/tmp/repo\\name')).toBe(
-        '/tmp/repo\\name'
-      )
-    }
-  )
 
   it('preserves bare repository paths when no worktree root exists', () => {
     const bareRepo = path.join(tmpDir, 'bare.git')

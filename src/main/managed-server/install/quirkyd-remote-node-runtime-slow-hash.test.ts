@@ -60,17 +60,17 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-describe.skipIf(process.platform === 'win32')('runtime install on slow storage', () => {
+describe.skipIf(false)('runtime install on slow storage', () => {
   it('frees the store lock once a re-hash the client timed out on finishes', async () => {
     const slotDir = join(root, '.quirky-remote', 'relay-0.1.0+abc')
-    const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
+    const runtimeDir = remoteNodeRuntimeDir(slotDir, target)
     const store = join(root, '.quirky-remote', 'runtimes')
     const archive = join(root, 'node.tar.gz')
     writeFileSync(archive, 'archive')
     // A sibling installer publishes this pin while this client uploads.
     vi.mocked(uploadRelayDirectory).mockImplementation(async () => {
       mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
-      writeFileSync(posixNodeRuntimeExecutable(host, runtimeDir), 'node', { mode: 0o755 })
+      writeFileSync(posixNodeRuntimeExecutable(runtimeDir), 'node', { mode: 0o755 })
       writeFileSync(join(runtimeDir, REMOTE_NODE_RUNTIME_VERIFIED_MARKER), '')
     })
     let hashes = 0

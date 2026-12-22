@@ -257,22 +257,18 @@ describe('workspaceMayOverrideDefaultModel', () => {
     expect(await mayOverride('pi', worktree, join(root, 'pi-home'))).toBe(false)
   })
 
-  // Windows has no permission bits to make a folder unreadable.
-  it.skipIf(process.platform === 'win32')(
-    'counts a Pi extensions folder it cannot read',
-    async () => {
-      const worktree = join(root, 'pi-locked')
-      write(join(worktree, '.git'), 'gitdir: /elsewhere')
-      const extensions = join(worktree, '.pi', 'extensions')
-      write(join(extensions, '.gitkeep'))
-      expect(await mayOverride('pi', worktree, join(root, 'pi-home'))).toBe(false)
-      // Unreadable, it might hold anything.
-      chmodSync(extensions, 0o000)
-      try {
-        expect(await mayOverride('pi', worktree, join(root, 'pi-home'))).toBe(true)
-      } finally {
-        chmodSync(extensions, 0o755)
-      }
+  it('counts a Pi extensions folder it cannot read', async () => {
+    const worktree = join(root, 'pi-locked')
+    write(join(worktree, '.git'), 'gitdir: /elsewhere')
+    const extensions = join(worktree, '.pi', 'extensions')
+    write(join(extensions, '.gitkeep'))
+    expect(await mayOverride('pi', worktree, join(root, 'pi-home'))).toBe(false)
+    // Unreadable, it might hold anything.
+    chmodSync(extensions, 0o000)
+    try {
+      expect(await mayOverride('pi', worktree, join(root, 'pi-home'))).toBe(true)
+    } finally {
+      chmodSync(extensions, 0o755)
     }
-  )
+  })
 })

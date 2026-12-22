@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { delimiter, join } from 'node:path'
 import type * as CodexCliCommandModule from '../shared/node-cli-command-resolution'
-import { WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL } from '../shared/windows-batch-spawn'
 import { SKILLS_CLI_VERSION } from '../shared/agent-feature-install-commands'
 import { QUIRKY_SKILLS_REPOSITORY_URL } from '../shared/fork-skills-repository/skills-repository-url'
 
@@ -39,7 +38,7 @@ vi.mock('../shared/local-agent-install-dir-detection', () => ({
   detectCommandsInInstallDirs: detectCommandsMock
 }))
 
-// Why: override only the npx lookup so the real Windows .cmd rail still runs.
+// Why: override only the npx lookup so the real PATH rail still runs.
 vi.mock('../shared/node-cli-command-resolution', async (importOriginal) => ({
   ...(await importOriginal<typeof CodexCliCommandModule>()),
   resolveCliCommand: resolveCliCommandMock
@@ -442,57 +441,6 @@ describe('quirky skills CLI', () => {
     )
   })
 
-  it('routes a resolved Windows .cmd shim through cmd.exe', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('ComSpec', 'C:\\Windows\\System32\\cmd.exe')
-    resolveCliCommandMock.mockReturnValue('C:\\Program Files\\nodejs\\npx.cmd')
-    const child = createFakeChild()
-    spawnMock.mockReturnValue(child)
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-
-    const resultPromise = main(['skills', 'install', '--skill', 'alpha'], '/tmp/repo')
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled())
-    child.emit('exit', 0, null)
-    await resultPromise
-
-    expect(spawnMock).toHaveBeenCalledWith(
-      'C:\\Windows\\System32\\cmd.exe',
-      [
-        '/d',
-        '/c',
-        'C:\\Program Files\\nodejs\\npx.cmd',
-        '--yes',
-        `skills@${SKILLS_CLI_VERSION}`,
-        'add',
-        `${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${COMMIT}`,
-        '--skill',
-        'alpha',
-        '--global',
-        ...DETECTED_AGENTS,
-        '-y'
-      ],
-      expect.objectContaining({ stdio: 'inherit' })
-    )
-  })
-
-  it('spawns a resolved npx path directly when it is not a .cmd shim', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    resolveCliCommandMock.mockReturnValue('C:\\Program Files\\nodejs\\npx.exe')
-    const child = createFakeChild()
-    spawnMock.mockReturnValue(child)
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-
-    const resultPromise = main(['skills', 'install', '--skill', 'alpha'], '/tmp/repo')
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled())
-    child.emit('exit', 0, null)
-    await resultPromise
-
-    // Why: an .exe shim must stay a direct spawn so a missing npx still raises
-    // ENOENT on the child instead of hiding inside cmd.exe's own exit code.
-    expect(spawnMock.mock.calls[0]?.[0]).toBe('C:\\Program Files\\nodejs\\npx.exe')
-    expect(spawnMock.mock.calls[0]?.[1]?.[0]).toBe('--yes')
-  })
-
   it('resolves a legacy topic alias to the canonical skill name for install', async () => {
     const child = createFakeChild()
     spawnMock.mockReturnValue(child)
@@ -633,7 +581,7 @@ describe('quirky skills CLI', () => {
 
     await main(['skills', 'install', '--skill', 'alpha'], '/tmp/repo')
 
-    // Why: the SSH relay and WSL bridge run argv on the Quirky host, so a real
+    // Why: the SSH relay runs argv on the Quirky host, so a real
     // install there would silently skip the machine the user is sitting on.
     expect(spawnMock).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(1)
@@ -699,40 +647,6 @@ describe('quirky skills CLI', () => {
     await resultPromise
 
     expect(spawnMock.mock.calls[0]?.[2]?.env?.PATH).toBe(`/usr/bin${delimiter}/bin`)
-  })
-
-  it('reports a Windows npx path cmd.exe would reinterpret', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('ComSpec', 'C:\\Windows\\System32\\cmd.exe')
-    resolveCliCommandMock.mockReturnValue('C:\\Users\\A&B\\npx.cmd')
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-
-    await main(['skills', 'install', '--skill', 'alpha'], '/tmp/repo')
-
-    expect(spawnMock).not.toHaveBeenCalled()
-    expect(process.exitCode).toBe(1)
-    expect(String(errorSpy.mock.calls[0]?.[0])).toContain('cmd.exe would reinterpret')
-    // Why: remediation advice that names the wrong characters is unactionable.
-    expect(String(errorSpy.mock.calls[0]?.[0])).toContain(WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL)
-  })
-
-  it('runs npx from a Program Files (x86) install instead of refusing it', async () => {
-    const child = createFakeChild()
-    spawnMock.mockReturnValue(child)
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('ComSpec', 'C:\\Windows\\System32\\cmd.exe')
-    const npx = 'C:\\Program Files (x86)\\nodejs\\npx.cmd'
-    resolveCliCommandMock.mockReturnValue(npx)
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
-
-    const resultPromise = main(['skills', 'install', '--skill', 'alpha'], '/tmp/repo')
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled())
-    child.emit('exit', 0, null)
-    await resultPromise
-
-    expect(spawnMock.mock.calls[0]?.[0]).toBe('C:\\Windows\\System32\\cmd.exe')
-    expect(spawnMock.mock.calls[0]?.[1]?.slice(0, 3)).toEqual(['/d', '/c', npx])
   })
 
   it('never puts the current directory on the child PATH when npx is unresolvable', async () => {

@@ -9,8 +9,6 @@ vi.mock('../crash-reporting/durable-crash-breadcrumb', () => ({
   recordDurableCrashBreadcrumb: recordDurableCrashBreadcrumbMock
 }))
 
-import { withPlatform } from './createMainWindow-test-harness'
-
 import {
   classifyLaunchProbeError,
   probeRendererLaunchCapacity,
@@ -22,7 +20,7 @@ function spawnError(code: string): Error {
 }
 
 function recordPosixFailure(now: number) {
-  return withPlatform('darwin', () => recordRendererLaunchFailureProbe({ exitCode: 1003 }, now))
+  return recordRendererLaunchFailureProbe({ exitCode: 1003 }, now)
 }
 
 describe('classifyLaunchProbeError', () => {
@@ -54,27 +52,10 @@ describe('probeRendererLaunchCapacity', () => {
       stderr: '',
       timedOut: false
     })
-    await expect(probeRendererLaunchCapacity('darwin')).resolves.toBe('ok')
+    await expect(probeRendererLaunchCapacity()).resolves.toBe('ok')
     expect(runProcessMock).toHaveBeenCalledWith(
       expect.objectContaining({ program: '/bin/sh', args: ['-c', 'exit 0'] })
     )
-  })
-
-  // Windows EDR scores a short-lived child per operation; the breadcrumb still records the launch failure.
-  it('skips the spawn on Windows', async () => {
-    await expect(probeRendererLaunchCapacity('win32')).resolves.toBe('skipped')
-    expect(runProcessMock).not.toHaveBeenCalled()
-  })
-
-  it('records a skipped Windows probe without spawning a child', async () => {
-    await expect(
-      withPlatform('win32', () => recordRendererLaunchFailureProbe({ exitCode: 18 }, 100_000))
-    ).resolves.toBe('skipped')
-    expect(runProcessMock).not.toHaveBeenCalled()
-    expect(recordDurableCrashBreadcrumbMock).toHaveBeenCalledWith('renderer_launch_failed_probe', {
-      spawnError: 'skipped',
-      exitCode: 18
-    })
   })
 
   it('never rejects when the breadcrumb write throws', async () => {

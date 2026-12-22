@@ -48,8 +48,7 @@ export function spawnAiVaultServiceProcess(): ChildProcess {
     execArgv: isBunCompiledExecutable()
       ? [...BUN_STANDALONE_INTERPRETER_ARGS]
       : ['--max-old-space-size=384'],
-    env: buildAiVaultServiceEnv(),
-    ...(process.platform === 'win32' ? { windowsHide: true } : {})
+    env: buildAiVaultServiceEnv()
   })
   lowerAiVaultServicePriority(child.pid)
   child.unref()

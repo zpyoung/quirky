@@ -24,7 +24,6 @@ import {
   getCachedSkillDiscovery,
   resetSkillDiscoveryCacheForTests
 } from '@/hooks/installed-agent-skill-discovery'
-import { getInstalledAgentSkillDiscoveryCacheSizeForTests } from '@/hooks/installed-agent-skill-discovery-cache'
 import { createRuntimeStatusTestStore as createTestStore } from './runtime-status.test-fixture'
 
 function environment(id: string, pairingRevision = 1): PublicKnownRuntimeEnvironment {
@@ -66,24 +65,6 @@ afterEach(() => {
 })
 
 describe('runtime environment skill-cache eviction', () => {
-  it('releases retired runtime entries while preserving local and WSL cached scans', async () => {
-    const store = createTestStore()
-    discoverSkillsForRuntimeTarget.mockResolvedValue(result(1))
-    await discoverInstalledAgentSkills(false)
-    await discoverInstalledAgentSkills(false, { runtime: 'wsl', wslDistro: 'Ubuntu' })
-    for (let index = 0; index < 512; index++) {
-      const id = `temporary-${index}`
-      store.getState().setRuntimeEnvironments([environment(id)])
-      await discoverInstalledAgentSkills(false, undefined, remote(id))
-      store.getState().setRuntimeEnvironments([])
-    }
-
-    expect(getInstalledAgentSkillDiscoveryCacheSizeForTests()).toBe(2)
-    expect(getCachedSkillDiscovery('host')).toEqual(result(1))
-    expect(getCachedSkillDiscovery('wsl:Ubuntu')).toEqual(result(1))
-    expect(discoverSkillsForRuntimeTarget).toHaveBeenCalledTimes(514)
-  })
-
   it('keeps a surviving runtime scan in flight when another runtime is removed', async () => {
     const store = createTestStore()
     const survivor = deferred()

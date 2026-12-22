@@ -19,7 +19,6 @@ const namespaces = ['refs/heads', 'refs/remotes', 'refs/tags']
 type GraphSnapshot = {
   cwd: string
   ref?: string
-  wslDistro?: string
   commits: string[]
   refs: GitHistoryItemRef[]
   refsByCommit: Map<string, GitHistoryItemRef[]>
@@ -55,7 +54,6 @@ export async function getGitGraphPage(
       !cached ||
       cached.cwd !== cwd ||
       cached.ref !== request.ref ||
-      cached.wslDistro !== options.wslDistro ||
       Date.now() - cached.touchedAt >= SNAPSHOT_IDLE_MS ||
       !Number.isSafeInteger(offset) ||
       offset < PAGE_SIZE ||
@@ -137,7 +135,6 @@ async function captureSnapshot(
   return {
     cwd,
     ref: selectedRef,
-    wslDistro: options.wslDistro,
     commits,
     refs,
     refsByCommit,

@@ -75,13 +75,10 @@ describe('resolveGitHubRepoExecution', () => {
     const ownerRepo = { owner: 'acme', repo: 'widgets', host: 'github.acme-corp.com:8443' }
     isGitHubHostAuthenticatedMock.mockResolvedValue(true)
 
-    await expect(
-      resolveGitHubRepoExecution('/repo', ownerRepo, null, { wslDistro: 'Ubuntu' })
-    ).resolves.toEqual({
+    await expect(resolveGitHubRepoExecution('/repo', ownerRepo, null, {})).resolves.toEqual({
       ownerRepo,
       ghOptions: {
         cwd: '/repo',
-        wslDistro: 'Ubuntu',
         host: 'github.acme-corp.com:8443'
       }
     })
@@ -89,7 +86,7 @@ describe('resolveGitHubRepoExecution', () => {
       'github.acme-corp.com:8443',
       '/repo',
       null,
-      { wslDistro: 'Ubuntu' }
+      {}
     )
   })
 

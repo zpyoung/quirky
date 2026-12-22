@@ -34,34 +34,9 @@ describe('classifySubprocessCommand', () => {
     )
   })
 
-  it('normalizes absolute paths and .exe suffixes', () => {
+  it('normalizes absolute paths', () => {
     expect(classifySubprocessCommand('/usr/bin/git', ['status'])).toBe('git status')
-    expect(classifySubprocessCommand('C:\\Program Files\\Git\\git.exe', ['fetch'])).toBe(
-      'git fetch'
-    )
     expect(classifySubprocessCommand('gh', ['api', 'rate_limit'])).toBe('gh api')
-  })
-
-  it.each([
-    // Quirky's own spawns use --exec; `--`/`-e` still arrive from foreign wsl.exe processes.
-    ['--exec', '--exec'],
-    ['-e', '-e'],
-    ['--', '--']
-  ])('unwraps wsl.exe-routed commands past %s', (_label, separator) => {
-    expect(
-      classifySubprocessCommand('wsl.exe', [
-        '-d',
-        'Ubuntu',
-        separator,
-        'git',
-        'status',
-        '--porcelain'
-      ])
-    ).toBe('git status')
-  })
-
-  it('reports bare wsl.exe with no guest command as wsl', () => {
-    expect(classifySubprocessCommand('wsl.exe', ['-d', 'Ubuntu'])).toBe('wsl')
   })
 
   it('falls back to the binary name when no subcommand exists', () => {

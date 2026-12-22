@@ -49,7 +49,7 @@ afterEach(() => {
   rig = null
 })
 
-describe.runIf(process.platform !== 'win32')('supervised OpenCode launch-context probe', () => {
+describe.runIf(true)('supervised OpenCode launch-context probe', () => {
   it('reads the context after its stdin end, then stops the whole server group', async () => {
     rig = createSupervisedProbeRig()
     const executable = rig.writeStandIn('opencode', SERVE)

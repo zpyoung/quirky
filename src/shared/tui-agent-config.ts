@@ -9,8 +9,7 @@ export type {
   AgentPromptInjectionMode,
   DraftPasteMarkerSignal,
   DraftPasteReadySignal,
-  TuiAgentConfig,
-  TuiAgentDetectionRuntime
+  TuiAgentConfig
 } from './tui-agent-config-types'
 
 /** Authoring form: `launchCmd` and `expectedProcess` default to `detectCmd` (true for most agents). */
@@ -47,12 +46,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmdAliases: ['quirky-dev', 'quirky-ide'],
     // Why: require Claude too so fresh installs (Quirky shim always present) don't report Agent Teams without an agent CLI.
     detectRequiredCommands: ['claude'],
-    // Why: Windows/WSL use Claude's in-process Agent Teams fallback, not this Quirky native-pane/tmux-shim wrapper.
-    detectUnsupportedRuntimes: ['win32', 'wsl'],
     launchCmd: 'quirky claude-teams',
     launchCmdByPlatform: {
-      linux: `${getQuirkyCliCommandNameForPlatform('linux')} claude-teams`,
-      win32: `${getQuirkyCliCommandNameForPlatform('win32')} claude-teams`
+      linux: `${getQuirkyCliCommandNameForPlatform('linux')} claude-teams`
     },
     expectedProcess: 'claude',
     promptInjectionMode: 'stdin-after-start',
@@ -76,7 +72,6 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'argv',
     // Why: without it clap reads `- [ ] …`/`-zz` as flags, `exec`/`help` as subcommands, and a trailing `--image` takes the prompt.
     argvPromptSeparator: '--',
-    windowsInputRecordPasteNewline: 'alt-enter',
     preflightTrust: 'codex',
     draftPasteReadySignal: 'codex-composer-prompt',
     draftPasteReadyTimeoutMs: 20_000,
@@ -149,16 +144,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',
     // Why: pi has no `--prefill` and paste-after-ready races its long startup; the quirky-prefill extension seeds this env var instead.
-    draftPromptEnvVar: 'QUIRKY_PI_PREFILL',
-    // Why: Pi decodes CSI-u; Esc+CR submits after tool subprocesses reset live KKP state (#9703).
-    windowsShiftEnterEncoding: 'csi-u'
+    draftPromptEnvVar: 'QUIRKY_PI_PREFILL'
   },
   omp: {
     detectCmd: 'omp',
     promptInjectionMode: 'argv',
-    draftPromptEnvVar: 'QUIRKY_OMP_PREFILL',
-    // Why: OMP wraps Pi's TUI, so the bytes land in a Pi reader that decodes CSI-u (see pi above).
-    windowsShiftEnterEncoding: 'csi-u'
+    draftPromptEnvVar: 'QUIRKY_OMP_PREFILL'
   },
   'prime-agent': {
     detectCmd: 'prime-agent',
@@ -166,9 +157,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'argv',
     // Why: separator so prompts starting with `help`/`agents`/`-…` aren't parsed as a
     // subcommand or flag — its help documents `--` as "treat all following arguments as messages".
-    argvPromptSeparator: '--',
-    // Why: Prime Agent embeds Pi's TUI and decodes CSI-u the same way (see pi above).
-    windowsShiftEnterEncoding: 'csi-u'
+    argvPromptSeparator: '--'
   },
   qoder: {
     detectCmd: 'qodercli',
@@ -244,7 +233,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'stdin-after-start'
   },
   'command-code': {
-    // Why: use the full name (not its `cmd` alias) so detection doesn't collide with Windows' built-in cmd.exe.
+    // Why: use the full name (not its `cmd` alias) to keep detection unambiguous.
     detectCmd: 'command-code',
     // Why: `--trust` skips the first-run trust prompt so it doesn't consume the task text.
     launchCmd: 'command-code --trust',
@@ -263,10 +252,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   },
   droid: {
     detectCmd: 'droid',
-    promptInjectionMode: 'argv',
-    // Why: Droid decodes CSI-u on Windows; the legacy Esc+CR fallback reads as Enter and submits instead of newline.
-    windowsShiftEnterEncoding: 'csi-u',
-    ctrlEnterEncoding: 'csi-u'
+    promptInjectionMode: 'argv'
   },
   kimi: {
     preflightTrust: 'kimi',
@@ -323,8 +309,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: grok shimmers its startup logo until the session opens, so the quiet
     // window never settles and launch drafts waited out the full 8s hard
     // timeout; its composer glyph lands ~0.6s in.
-    draftPasteReadySignal: 'grok-composer-prompt',
-    ctrlEnterEncoding: 'csi-u'
+    draftPasteReadySignal: 'grok-composer-prompt'
   },
   muse: {
     detectCmd: 'muse',

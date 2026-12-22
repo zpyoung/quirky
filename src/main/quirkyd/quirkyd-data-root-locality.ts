@@ -30,11 +30,6 @@ export function quirkydDataRootIsOnLocalDisk(
   dataRoot: string,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  if (platform === 'win32') {
-    // `\\?\C:\` and `\\.\C:\` name local drives; any other `\\` path is a share. Mapped network
-    // drives look local here, but every Windows writer records its MachineGuid anyway.
-    return !/^[\\/]{2}/u.test(dataRoot) || /^[\\/]{2}[?.][\\/][a-z]:/iu.test(dataRoot)
-  }
   try {
     return filesystemTypeIsLocalDisk(
       platform,

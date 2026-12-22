@@ -15,7 +15,6 @@ import type { Repo } from '../../shared/repo-types'
 
 type LocalGitExecOptions = {
   cwd: string
-  wslDistro?: string
 }
 
 export async function fetchPrHeadTrackingRef(

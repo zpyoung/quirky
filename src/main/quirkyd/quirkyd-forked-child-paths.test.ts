@@ -59,7 +59,7 @@ describe('quirkyd forked-child paths', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'resolves flat children from the real compiled executable, not the virtual entry or symlink',
     () => {
       const executable = join(deployRoot, 'quirkyd')

@@ -3,14 +3,9 @@ import {
   parseExecutionHostId,
   type ParsedExecutionHost
 } from '../../../shared/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
-import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
-import { resolveLocalWindowsAgentStartupShell } from '../../../shared/windows-terminal-shell'
-import { isWslUncPath } from '../../../shared/wsl-paths'
 import type { AppState } from '@/store/types'
 import { getConnectionIdFromState } from './connection-owner-resolution'
-import { getLocalProjectExecutionRuntimeContext } from './local-preflight-context'
 import { CLIENT_PLATFORM } from './new-workspace'
 import {
   getExecutionHostIdForWorktree,
@@ -52,19 +47,6 @@ const RUNTIME_PLATFORM_UPDATE =
   'This Quirky server does not report its operating system. Update the server to launch agents on it.'
 const HOST_UNRESOLVED_WITHHELD = 'Quirky cannot tell which host owns this workspace yet.'
 
-function resolveLocalPlatform(
-  projectRuntime: ProjectExecutionRuntimeResolution | undefined,
-  workspacePath: string | null | undefined
-): NodeJS.Platform {
-  if (projectRuntime?.status === 'repair-required') {
-    return projectRuntime.repair.preferredRuntime.kind === 'wsl' ? 'linux' : CLIENT_PLATFORM
-  }
-  if (projectRuntime?.status === 'resolved') {
-    return projectRuntime.runtime.kind === 'wsl' ? 'linux' : CLIENT_PLATFORM
-  }
-  return workspacePath && isWslUncPath(workspacePath) ? 'linux' : CLIENT_PLATFORM
-}
-
 function resolveHostPlatform(
   state: HostFactsState,
   args: {
@@ -73,8 +55,6 @@ function resolveHostPlatform(
     nestedSshTargetId: string | null
     /** Runtime host owning an `ssh:T` workspace, when it is nested rather than direct. */
     sshOwnerEnvironmentId: string | null
-    workspacePath: string | null | undefined
-    projectRuntime: () => ProjectExecutionRuntimeResolution | undefined
   }
 ): ExecutionHostPlatformFact {
   const { host } = args
@@ -82,8 +62,7 @@ function resolveHostPlatform(
     return { kind: 'withheld', reason: HOST_UNRESOLVED_WITHHELD }
   }
   if (host.kind === 'local') {
-    const platform = resolveLocalPlatform(args.projectRuntime(), args.workspacePath)
-    return { kind: 'known', platform, hostKind: 'local' }
+    return { kind: 'known', platform: CLIENT_PLATFORM, hostKind: 'local' }
   }
   const sshTargetId = host.kind === 'ssh' ? host.targetId : args.nestedSshTargetId
   if (sshTargetId) {
@@ -107,39 +86,26 @@ function resolveHostPlatform(
     const reason = status ? RUNTIME_PLATFORM_UPDATE : RUNTIME_PLATFORM_WITHHELD
     return { kind: 'withheld', reason }
   }
-  // Why: a WSL UNC workspace on a Windows server runs its agents inside that distro.
-  const platform =
-    hostPlatform === 'win32' && args.workspacePath && isWslUncPath(args.workspacePath)
-      ? 'linux'
-      : hostPlatform
-  return { kind: 'known', platform, hostKind: 'runtime' }
+  return { kind: 'known', platform: hostPlatform, hostKind: 'runtime' }
 }
 
-/**
- * Platform of the host that runs agents for a repo's workspaces, read from the repo row's owner.
- * `workspacePath` names a workspace on that host (e.g. a WSL worktree); it defaults to the repo.
- */
+/** Platform of the host that runs agents for a repo's workspaces, read from the repo row's owner. */
 export function resolveRepoExecutionHostPlatform(
   state: HostFactsState,
-  repo: { connectionId?: string | null; executionHostId?: string | null; path: string },
-  projectRuntime: () => ProjectExecutionRuntimeResolution | undefined,
-  workspacePath: string | null | undefined = repo.path
+  repo: { connectionId?: string | null; executionHostId?: string | null }
 ): ExecutionHostPlatformFact {
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
   return resolveHostPlatform(state, {
     host,
     nestedSshTargetId: host?.kind === 'runtime' ? repo.connectionId?.trim() || null : null,
-    sshOwnerEnvironmentId: null,
-    workspacePath,
-    projectRuntime
+    sshOwnerEnvironmentId: null
   })
 }
 
 /** Platform of the host that runs agents for a worktree or folder workspace. */
 export function resolveWorktreeExecutionHostPlatform(
   state: WorktreeHostFactsState,
-  worktreeId: string,
-  workspacePath: string | null | undefined
+  worktreeId: string
 ): ExecutionHostPlatformFact {
   // Why the routing default: an owner-less row launches where routing sends it, so read that host.
   const host = parseExecutionHostId(getExecutionHostIdForWorktree(state, worktreeId))
@@ -150,15 +116,13 @@ export function resolveWorktreeExecutionHostPlatform(
     sshOwnerEnvironmentId:
       host?.kind === 'ssh'
         ? runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-        : null,
-    workspacePath,
-    projectRuntime: () => getLocalProjectExecutionRuntimeContext(state, worktreeId)
+        : null
   })
 }
 
 export type KnownExecutionHostPlatform = Extract<ExecutionHostPlatformFact, { kind: 'known' }>
 
-/** A caller's platform only refines a local launch (e.g. WSL); a remote host's own OS wins. */
+/** A caller's platform only refines a local launch; a remote host's own OS wins. */
 export function refineLocalLaunchPlatform(
   fact: KnownExecutionHostPlatform,
   callerPlatform: NodeJS.Platform | undefined
@@ -173,10 +137,9 @@ export function refineLocalLaunchPlatform(
  */
 export function resolveRepoWorktreeLaunchPlatform(
   state: WorktreeHostFactsState,
-  repo: { connectionId?: string | null; executionHostId?: string | null; path: string },
+  repo: { connectionId?: string | null; executionHostId?: string | null },
   worktree: {
     id: string
-    path?: string | null
     hostId?: string | null
     runtimeOwnerEnvironmentId?: string | null
   }
@@ -193,9 +156,7 @@ export function resolveRepoWorktreeLaunchPlatform(
     nestedSshTargetId:
       host?.kind === 'runtime' && host === repoHost ? repo.connectionId?.trim() || null : null,
     // Why: a server-projected SSH worktree is reached through that server's own connection.
-    sshOwnerEnvironmentId: host?.kind === 'ssh' ? serverOwner : null,
-    workspacePath: worktree.path ?? repo.path,
-    projectRuntime: () => getLocalProjectExecutionRuntimeContext(state, worktree.id)
+    sshOwnerEnvironmentId: host?.kind === 'ssh' ? serverOwner : null
   })
   return fact.kind === 'known' ? fact.platform : undefined
 }
@@ -205,18 +166,4 @@ export function requireExecutionHostPlatform(fact: ExecutionHostPlatformFact): N
     throw new Error(fact.reason)
   }
   return fact.platform
-}
-
-/** `terminalWindowsShell` describes this client's shell, so it only shapes local launches. */
-export function resolveExecutionHostAgentStartupShell(
-  fact: ExecutionHostPlatformFact,
-  terminalWindowsShell: string | null | undefined
-): AgentStartupShell | undefined {
-  return fact.kind === 'known'
-    ? resolveLocalWindowsAgentStartupShell({
-        platform: fact.platform,
-        isRemote: fact.hostKind !== 'local',
-        terminalWindowsShell
-      })
-    : undefined
 }

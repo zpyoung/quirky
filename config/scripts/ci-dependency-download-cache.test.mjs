@@ -415,14 +415,4 @@ describe('release install targets', () => {
       }
     }
   )
-
-  // This fork removed the Windows PR lanes, so upstream's "the Windows lane still carries its
-  // addon checks" contract has no lane to assert against. Assert the removal instead: a
-  // half-restored lane that drops the addon checks fails here just as loudly.
-  it('has no Windows CI lane, so no Windows addon checks to keep', () => {
-    const jobs = workflow('pr').jobs
-    expect(Object.keys(jobs)).not.toContain('package_windows')
-    const steps = Object.values(jobs).flatMap((job) => job.steps ?? [])
-    expect(steps.find((step) => step.name === 'Test Windows-specific boundaries')).toBeUndefined()
-  })
 })

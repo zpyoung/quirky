@@ -100,12 +100,12 @@ export async function getGitHubAttachmentImageUrls(
   let remaining = MAX_REVIEW_ASSETS
   const keys = [...candidates.keys()]
   for (let offset = 0; offset < keys.length && remaining > 0; offset += MAX_BODIES_PER_QUERY) {
-    if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+    if (repositoryRateLimitGuard(repository, 'graphql').blocked) {
       break
     }
     try {
       const requested = keys.slice(offset, offset + MAX_BODIES_PER_QUERY)
-      noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+      noteRepositoryRateLimitSpend(repository, 'graphql', 1)
       const { stdout } = await ghExecFileAsync(['api', 'graphql', '--input', '-'], {
         ...ghOptions,
         timeout: 5_000,

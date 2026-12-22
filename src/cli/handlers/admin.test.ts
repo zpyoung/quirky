@@ -169,6 +169,21 @@ describe('admin handlers', () => {
         PUBLIC_OPTIONS
       )
     })
+
+    it.each([
+      ['plugins enable', { enabled: true }],
+      ['plugins disable', { enabled: false, stopRunning: true }]
+    ])('%s passes --stop-running on only where it stops turns', async (command, sent) => {
+      const client = fakeClient([])
+      await ADMIN_HANDLERS[command](
+        contextFor(client, { key: 'quirky:example', 'stop-running': true })
+      )
+      expect(client.call).toHaveBeenCalledWith(
+        'plugins.setEnabled',
+        { pluginKey: 'quirky:example', ...sent },
+        PUBLIC_OPTIONS
+      )
+    })
   })
 
   describe('notifications', () => {

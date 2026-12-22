@@ -348,14 +348,6 @@ describe('resolveTerminalHandleByProcessIncarnation direct fencing', () => {
     expect(handle).toMatch(/^term_/)
   })
 
-  it('resolves a Windows repo::C:\\path@@1 ptyId', () => {
-    const { runtime } = makeRuntime()
-    const windowsPtyId = 'repo::C:\\path@@1'
-    seedPty(runtime, windowsPtyId, 'incarnation-win')
-    const handle = resolve(runtime, `${windowsPtyId}:incarnation-win`, LOCAL_SCOPE)
-    expect(handle).toMatch(/^term_/)
-  })
-
   it('keeps scanning past a colon-ambiguous decoy in another host scope to the genuine match', () => {
     const { runtime } = makeRuntime()
     // One process-incarnation string, two colon-ambiguous pty ids that both satisfy the exact

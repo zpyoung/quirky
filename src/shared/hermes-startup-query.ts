@@ -1,18 +1,13 @@
-import { encodePowerShellCommand } from './powershell-command-encoding'
 import {
   buildShellCommandFromArgv,
-  isPosixStartupShell,
   quoteStartupArg,
-  tokenizeStartupCommand,
-  type AgentStartupShell
+  tokenizeStartupCommand
 } from './tui-agent-startup-shell'
 
 const QUERY_ENV_LIMIT = 24_000
 const QUERY_PLACEHOLDER = '__QUIRKY_HERMES_STARTUP_QUERY__'
 const QUERY_ARG_PLACEHOLDER = `--query=${QUERY_PLACEHOLDER}`
 const POSIX_QUERY_VARIABLE = '__quirky_hermes_startup_query'
-const POWERSHELL_QUERY_VARIABLE = 'quirkyHermesStartupQuery'
-const POWERSHELL_NATIVE_QUERY_VARIABLE = 'quirkyHermesNativeQuery'
 
 export const QUIRKY_HERMES_STARTUP_QUERY_ENV = 'QUIRKY_HERMES_STARTUP_QUERY'
 
@@ -23,14 +18,14 @@ function encodePosixEvalScript(command: string): string {
   ).join('')
 }
 
-function tokenizeCommand(value: string, shell: AgentStartupShell): string[] | null {
-  const tokenized = tokenizeStartupCommand(value, shell)
+function tokenizeCommand(value: string): string[] | null {
+  const tokenized = tokenizeStartupCommand(value)
   return tokenized.ok && tokenized.tokens.length > 0 ? tokenized.tokens : null
 }
 
 function isHermesExecutableToken(value: string): boolean {
-  const basename = value.replaceAll('\\', '/').split('/').pop()?.toLowerCase() ?? ''
-  return basename === 'hermes' || basename === 'hermes.exe' || basename === 'hermes.cmd'
+  const basename = value.split('/').pop()?.toLowerCase() ?? ''
+  return basename === 'hermes'
 }
 
 const HERMES_VALUELESS_FLAGS = new Set([
@@ -87,11 +82,7 @@ function stripQuirkyOwnedHermesArgs(args: readonly string[]): string[] {
   return normalized
 }
 
-function normalizeHermesArgv(
-  baseArgv: string[],
-  configuredArgv: string[],
-  shell: AgentStartupShell
-): string[] | null {
+function normalizeHermesArgv(baseArgv: string[], configuredArgv: string[]): string[] | null {
   const executableCandidates: number[] = []
   for (let index = 0; index < baseArgv.length; index += 1) {
     if (isHermesExecutableToken(baseArgv[index])) {
@@ -115,9 +106,6 @@ function normalizeHermesArgv(
     assignmentCount += 1
   }
   if (assignmentCount > 0) {
-    if (!isPosixStartupShell(shell)) {
-      return null
-    }
     commandPrefix = ['env', ...commandPrefix]
   }
   const baseArgs = baseArgv.slice(executableIndex + 1)
@@ -139,31 +127,19 @@ function normalizeHermesArgv(
   ]
 }
 
-function buildQueryCommand(argv: string[], shell: AgentStartupShell): string {
-  if (!isPosixStartupShell(shell)) {
-    const invocation = buildShellCommandFromArgv(argv, 'powershell').replace(
-      quoteStartupArg(QUERY_ARG_PLACEHOLDER, 'powershell'),
-      `"--query=$${POWERSHELL_NATIVE_QUERY_VARIABLE}"`
-    )
-    // Why: startup prompts must not remain exported to Hermes tools; the
-    // long-lived parent shell retains the transport env for compatibility.
-    // PowerShell 5 needs Windows-native quote escaping before building child argv.
-    const script = `$${POWERSHELL_QUERY_VARIABLE} = $env:${QUIRKY_HERMES_STARTUP_QUERY_ENV}; $${POWERSHELL_NATIVE_QUERY_VARIABLE} = $${POWERSHELL_QUERY_VARIABLE} -replace '(\\\\*)"', '$1$1\\"'; Remove-Item Env:${QUIRKY_HERMES_STARTUP_QUERY_ENV} -ErrorAction SilentlyContinue; ${invocation}`
-    return `powershell.exe -NoProfile -EncodedCommand ${encodePowerShellCommand(script)}`
-  }
-  const invocation = buildShellCommandFromArgv(argv, 'posix').replace(
-    quoteStartupArg(QUERY_ARG_PLACEHOLDER, 'posix'),
+function buildQueryCommand(argv: string[]): string {
+  const invocation = buildShellCommandFromArgv(argv).replace(
+    quoteStartupArg(QUERY_ARG_PLACEHOLDER),
     `"--query=\${${POSIX_QUERY_VARIABLE}}"`
   )
   const encodedInvocation = encodePosixEvalScript(invocation)
   // Why: a fixed single-quote-safe wrapper parses in POSIX shells and pwsh;
   // the dynamic argv is decoded only after entering the known `sh` grammar.
   const script = `${POSIX_QUERY_VARIABLE}="\${${QUIRKY_HERMES_STARTUP_QUERY_ENV}}"; unset ${QUIRKY_HERMES_STARTUP_QUERY_ENV}; eval "$(printf %b "${encodedInvocation}")"`
-  // Why `shell` and not 'posix': the body runs under `sh`, but the quoting around
-  // it is parsed by the shell that types the line. Today's payload survives sh
-  // quoting in fish only because its escapes happen to be `\0NNN` and never `\\`
-  // — quote for the real dialect so that stays an implementation detail.
-  return `sh -c ${quoteStartupArg(script, shell)}`
+  // Why quote for the typing shell: the body runs under `sh`, but the quoting around
+  // it is parsed by whatever shell types the line. Today's payload survives sh
+  // quoting in fish only because its escapes happen to be `\0NNN` and never `\\`.
+  return `sh -c ${quoteStartupArg(script)}`
 }
 
 export function planHermesStartupQuery(args: {
@@ -171,33 +147,25 @@ export function planHermesStartupQuery(args: {
   agentArgs?: string | null
   prompt: string
   agentEnv?: Record<string, string> | null
-  platform: NodeJS.Platform
-  shell: AgentStartupShell
-  isRemote?: boolean
 }): { command: string; env: Record<string, string> } | null {
-  const baseArgv = tokenizeCommand(args.baseCommand, args.shell)
-  const configuredArgv = args.agentArgs?.trim() ? tokenizeCommand(args.agentArgs, args.shell) : []
+  const baseArgv = tokenizeCommand(args.baseCommand)
+  const configuredArgv = args.agentArgs?.trim() ? tokenizeCommand(args.agentArgs) : []
   if (!baseArgv || !configuredArgv) {
     return null
   }
-  const argv = normalizeHermesArgv(baseArgv, configuredArgv, args.shell)
+  const argv = normalizeHermesArgv(baseArgv, configuredArgv)
   if (!argv) {
     return null
   }
-  const command = buildQueryCommand(argv, args.shell)
+  const command = buildQueryCommand(argv)
   const env = {
     ...args.agentEnv,
     [QUIRKY_HERMES_STARTUP_QUERY_ENV]: args.prompt
   }
   const envSize = Object.entries(env).reduce((total, [key, value]) => {
-    if (args.platform === 'win32') {
-      return total + key.length + value.length + 2
-    }
     return total + new TextEncoder().encode(`${key}=${value}`).byteLength + 1
   }, 0)
-  const commandSize =
-    args.platform === 'win32' ? command.length : new TextEncoder().encode(command).byteLength
-  // Why: WSL plans execute as Linux but cross the Windows environment block;
-  // the conservative shared bound is safe for every transport host.
+  const commandSize = new TextEncoder().encode(command).byteLength
+  // Why: one conservative bound, safe for every transport host.
   return commandSize + envSize <= QUERY_ENV_LIMIT ? { command, env } : null
 }

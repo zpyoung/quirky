@@ -151,11 +151,11 @@ describe('owner identity probe', () => {
   })
 
   it('fails closed when the pid is live but nothing PID-reuse-safe could be checked', async () => {
-    // The Windows case: no start time recorded and no token echo, so a bare pid match is all the
+    // No start time recorded and no token echo, so a bare pid match is all the
     // host has — and a bare pid match is what mints a second writer.
     const probe = await probeAgentSessionProcessIdentity({
       identity: { ...IDENTITY, processStartTimeMs: null },
-      deps: deps({ readEchoedSpawnToken: async () => null, platform: 'win32' })
+      deps: deps({ readEchoedSpawnToken: async () => null, platform: 'darwin' })
     })
     expect(probe.outcome).toBe('indeterminate')
   })
@@ -181,18 +181,9 @@ describe('owner identity probe', () => {
     ).resolves.toEqual({ outcome: 'identity-matched', matchedOn: ['spawn-token'] })
   })
 
-  it('reads a process-table start time on Windows when running there', async () => {
-    const observed = await readProcessStartTimeMs(process.pid, 'win32')
-    expect(observed === null).toBe(process.platform !== 'win32')
-  })
-
   it('reads a start time for the current process on this platform', async () => {
     const observed = await readProcessStartTimeMs(process.pid)
-    if (
-      process.platform === 'linux' ||
-      process.platform === 'darwin' ||
-      process.platform === 'win32'
-    ) {
+    if (process.platform === 'linux' || process.platform === 'darwin') {
       expect(observed).not.toBeNull()
       expect(Math.abs((observed as number) - (Date.now() - process.uptime() * 1000))).toBeLessThan(
         60_000

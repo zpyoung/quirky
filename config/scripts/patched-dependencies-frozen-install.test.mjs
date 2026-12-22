@@ -1,23 +1,19 @@
+import { removeTreeSync } from '../../src/shared/tree-removal'
 import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, parse, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
 import { resolveCliCommand } from '../../src/shared/node-cli-command-resolution.ts'
-import { removeTreeSync } from '../../src/shared/windows-transient-lock-removal.ts'
 import { resolvePnpmCliInvocation } from './pnpm-cli-invocation.mjs'
 import { workspacePackageManifests } from './workspace-source-exports.mjs'
 
 /**
  * Run the command that actually consumes the patch hashes.
  *
- * A hash comparison is not this check. `@vscode/windows-process-tree@0.8.0` shipped
- * twice with a hand-computed `sha256(patchBytes)` in the lockfile, and two separate
- * reviews "verified" it by recomputing the same number the same wrong way. pnpm
- * hashes the **LF-normalized** content, so a CRLF patch makes the raw digest a value
- * pnpm will never produce, and `--frozen-lockfile` dies with
- * ERR_PNPM_LOCKFILE_CONFIG_MISMATCH on every runner. An independent check that
- * repeats the original assumption is not independent; only the installer is.
+ * A hash comparison is not this check: pnpm hashes the **LF-normalized** content, so a
+ * hand-computed `sha256(patchBytes)` can pass review and still fail `--frozen-lockfile` with
+ * ERR_PNPM_LOCKFILE_CONFIG_MISMATCH. Only the installer is an independent check.
  *
  * `--lockfile-only --ignore-scripts` keeps it to the resolution pnpm rejects on,
  * with no node_modules and no native builds.
@@ -25,10 +21,8 @@ import { workspacePackageManifests } from './workspace-source-exports.mjs'
 const PROJECT_DIR = resolve(import.meta.dirname, '../..')
 
 /**
- * Which pnpm to run belongs to pnpm-cli-invocation.mjs, not to this file: naming
- * the Windows shim here is what windows-cmd-shim-spawn-boundary.test.mjs rejects.
- * Its `shell` is dropped on purpose -- runProcessSync refuses that flag and
- * already drives a shim through the interpreter itself.
+ * Which pnpm to run belongs to pnpm-cli-invocation.mjs, not to this file. Its `shell` is dropped on
+ * purpose -- runProcessSync refuses that flag.
  */
 function resolvePnpmInvocation() {
   const { command, prefixArgs } = resolvePnpmCliInvocation()

@@ -11,8 +11,6 @@ import {
 } from '../../../../shared/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
 import { RecentPtyOutputBuffer } from '../../recent-pty-output-buffer'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
-import { resolveLocalProjectRuntimeForWorktreeId } from '../../../local-project-runtime-resolution'
 import {
   HOST_DEFAULT_AGENT_DETECTION,
   resolveWorkspaceAgentDetectionHost,
@@ -146,9 +144,6 @@ export abstract class QuirkyRuntimeWithGetOrchestrationDispatchAuthority extends
       return null
     }
     const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
-    if (!hostScope) {
-      return null
-    }
     return {
       runtimeId: this.runtimeId,
       terminalHandle,
@@ -216,16 +211,6 @@ export abstract class QuirkyRuntimeWithGetOrchestrationDispatchAuthority extends
     recentOutputBuffer.append(data)
   }
 
-  // Why: remote clients cannot resolve this runtime's WSL project preference,
-  // so host-affecting RPCs (skill discovery) resolve it from the owning store.
-  resolveProjectRuntimeForWorktree(
-    worktreeId: string | null | undefined
-  ): ProjectExecutionRuntimeResolution | undefined {
-    return this.store && worktreeId
-      ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), worktreeId)
-      : undefined
-  }
-
   // Why the host's own worktree record: it carries the owning host and the real path, where the
   // client's id alone could pick the wrong row for a repo id shared across hosts.
   async resolveAgentDetectionHost(
@@ -282,12 +267,8 @@ export abstract class QuirkyRuntimeWithGetOrchestrationDispatchAuthority extends
     }
     return resolveTerminalOrchestrationCliCommand({
       connectionId: pty.connectionId,
-      isWsl: pty.isWsl,
       worktreeId: pty.worktreeId,
-      runtimeCliCommand: runtimeOrchestrationCliCommand(),
-      projectRuntime: this.store
-        ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), pty.worktreeId)
-        : undefined
+      runtimeCliCommand: runtimeOrchestrationCliCommand()
     })
   }
   /**
@@ -314,7 +295,7 @@ export abstract class QuirkyRuntimeWithGetOrchestrationDispatchAuthority extends
         continue
       }
       const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
-      if (!hostScope || JSON.stringify(hostScope) !== serializedHostScope) {
+      if (JSON.stringify(hostScope) !== serializedHostScope) {
         // Keep scanning: a colon-ambiguous decoy pty in a different host scope that this
         // incarnation string happens to prefix-match must not suppress the genuine same-scope
         // pty later in ptysById. The scope check still fences the real match below.

@@ -42,7 +42,6 @@ async function createResetService(
     email: 'user@example.com',
     managedHomePath,
     managedHomeRuntime: 'host' as const,
-    wslDistro: null,
     createdAt: 1,
     updatedAt: 1,
     lastAuthenticatedAt: 1

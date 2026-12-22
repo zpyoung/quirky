@@ -6,10 +6,7 @@
  * Kept separate from the DOM/store wiring in diagnostic.ts so
  * the arithmetic is unit-testable without an xterm or a live store.
  */
-import {
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathForComparison
-} from '../../../../shared/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { getRendererAppPlatform } from '../renderer-app-platform'
 
@@ -62,17 +59,14 @@ type WorktreeLike = { path?: string | null; hostId?: string | null }
 
 /**
  * Case-only path twins are one directory on a case-insensitive filesystem, so the
- * census must fold them or the nesting they form goes uncounted. Windows drive/UNC
- * keys are already folded by `normalizeRuntimePathForComparison`; a POSIX key folds
+ * census must fold them or the nesting they form goes uncounted. A POSIX key folds
  * only for the local host, where the client platform really does report the
  * filesystem (default macOS APFS is case-insensitive). Remote POSIX paths stay
  * byte-exact — the execution host owns that fact and we cannot see it from here.
  */
 function worktreeNestingKey(rawPath: string, foldPosixCase: boolean): string {
   const normalized = normalizeRuntimePathForComparison(rawPath)
-  return foldPosixCase && !isWindowsAbsolutePathLike(rawPath.normalize('NFC'))
-    ? normalized.toLowerCase()
-    : normalized
+  return foldPosixCase ? normalized.toLowerCase() : normalized
 }
 
 export function summarizeWorktreeNesting(

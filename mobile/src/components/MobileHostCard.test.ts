@@ -134,8 +134,8 @@ describe('MobileHostCard', () => {
         createElement(MobileHostCard, {
           host: {
             id: 'desk',
-            name: 'Windows-Low Spec',
-            personalName: 'Windows-Low Spec',
+            name: 'Studio-Low Spec',
+            personalName: 'Studio-Low Spec',
             endpoint: 'ws://192.168.1.2:6768',
             deviceToken: 'token',
             publicKeyB64: 'key',
@@ -153,7 +153,7 @@ describe('MobileHostCard', () => {
     consoleError.mockRestore()
 
     const texts = renderer.root.findAllByType('Text').map((node) => node.children.join(''))
-    expect(texts).toContain('Windows-Low Spec')
+    expect(texts).toContain('Studio-Low Spec')
     expect(texts).toContain('macOS · m4airs-Air')
   })
 

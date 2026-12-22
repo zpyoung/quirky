@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
 import { NODE_RUNTIME_ASSETS, NODE_RUNTIME_PIN } from '../../../shared/node-runtime-pin'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import {
   hostDownloadNodeRuntimeCommand,
   hostNodeRuntimeUrl,
@@ -13,7 +12,6 @@ import {
 } from './remote-node-runtime-host-download'
 
 const TARGET = 'linux-x64-glibc'
-const host = getRemoteHostPlatform('linux-x64')
 const PAYLOAD = 'pinned node archive bytes'
 const originalAsset = { ...NODE_RUNTIME_ASSETS[TARGET] }
 const directories: string[] = []
@@ -64,7 +62,7 @@ function runOnHost(
   stage: string,
   options: { mirror?: string; env?: Record<string, string>; timeoutMs?: number } = {}
 ): string {
-  const command = hostDownloadNodeRuntimeCommand(host, {
+  const command = hostDownloadNodeRuntimeCommand({
     stageDir: stage,
     target: TARGET,
     mirror: options.mirror
@@ -95,7 +93,7 @@ const curlServing = (prefix: string, failure = "echo 'curl: (22) 404' >&2; exit 
     failure
   ].join('\n')
 
-describe.skipIf(process.platform === 'win32')('the host-side pinned Node download', () => {
+describe.skipIf(false)('the host-side pinned Node download', () => {
   it('downloads the release URL with curl and keeps the verified archive', () => {
     const { bin, stage } = fakeHost({ curl: curlServing('https://nodejs.org/') })
     expect(readHostNodeDownload(runOnHost(bin, stage))).toEqual({ ok: true })

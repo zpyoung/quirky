@@ -138,61 +138,55 @@ describe('relocateServeSupervisor', () => {
   })
 
   // Why skip: mode 000 blocks neither root nor Windows readers.
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'removes a partial copy when copying fails',
-    async () => {
-      const unreadable = join(appRoot, 'out', 'locked')
-      await mkdir(unreadable)
-      await writeFile(join(unreadable, 'x.js'), '')
-      await chmod(unreadable, 0o000)
-      try {
-        const d = deps()
-        await expect(relocateServeSupervisor(d)).resolves.toBe('in-place')
-        expect(d.execve).not.toHaveBeenCalled()
-        expect(
-          (await readdir(serveSupervisorSnapshotRoot(userData))).filter((name) =>
-            name.startsWith('.tmp-')
-          )
-        ).toEqual([])
-      } finally {
-        await chmod(unreadable, 0o755)
-      }
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'copies contents, symlinks and executable bits verbatim',
-    async () => {
-      const modules = join(resources, 'node_modules')
-      await mkdir(join(modules, '.bin'))
-      await writeFile(join(modules, 'ws', 'cli.js'), '#!/usr/bin/env node\n')
-      await chmod(join(modules, 'ws', 'cli.js'), 0o755)
-      await symlink('../ws/cli.js', join(modules, '.bin', 'ws'))
-      await symlink('../gone/index.js', join(modules, '.bin', 'dangling'))
-      await symlink(join(root, 'outside'), join(modules, 'absolute'))
-      await symlink('ws', join(modules, 'ws-alias'))
+  it.skipIf(process.getuid?.() === 0)('removes a partial copy when copying fails', async () => {
+    const unreadable = join(appRoot, 'out', 'locked')
+    await mkdir(unreadable)
+    await writeFile(join(unreadable, 'x.js'), '')
+    await chmod(unreadable, 0o000)
+    try {
       const d = deps()
-      await expect(relocateServeSupervisor(d)).resolves.toBe('relocated')
-
-      const snapshot = join(String(vi.mocked(d.execve).mock.calls[0][1][1]), '..', '..', '..', '..')
-      const copied = join(snapshot, 'node_modules')
-      expect(await readFile(join(copied, 'ws', 'index.js'), 'utf8')).toBe('ws')
-      expect((await lstat(join(copied, 'ws', 'cli.js'))).mode & 0o777).toBe(0o755)
-      expect(await readlink(join(copied, '.bin', 'ws'))).toBe('../ws/cli.js')
-      expect(await readlink(join(copied, '.bin', 'dangling'))).toBe('../gone/index.js')
-      expect(await readlink(join(copied, 'absolute'))).toBe(join(root, 'outside'))
-      expect(await readlink(join(copied, 'ws-alias'))).toBe('ws')
-      expect((await lstat(join(copied, 'ws-alias'))).isSymbolicLink()).toBe(true)
-      // Why: `cp -R` into an existing directory would nest the tree one level down.
-      expect(await readdir(snapshot)).toEqual(
-        expect.arrayContaining(['app.asar.unpacked', 'node_modules'])
-      )
-      expect(existsSync(join(snapshot, 'node_modules', 'node_modules'))).toBe(false)
+      await expect(relocateServeSupervisor(d)).resolves.toBe('in-place')
+      expect(d.execve).not.toHaveBeenCalled()
       expect(
-        await readFile(join(snapshot, 'app.asar.unpacked', 'out', 'cli', 'index.js'), 'utf8')
-      ).toBe('cli v1')
+        (await readdir(serveSupervisorSnapshotRoot(userData))).filter((name) =>
+          name.startsWith('.tmp-')
+        )
+      ).toEqual([])
+    } finally {
+      await chmod(unreadable, 0o755)
     }
-  )
+  })
+
+  it.skipIf(false)('copies contents, symlinks and executable bits verbatim', async () => {
+    const modules = join(resources, 'node_modules')
+    await mkdir(join(modules, '.bin'))
+    await writeFile(join(modules, 'ws', 'cli.js'), '#!/usr/bin/env node\n')
+    await chmod(join(modules, 'ws', 'cli.js'), 0o755)
+    await symlink('../ws/cli.js', join(modules, '.bin', 'ws'))
+    await symlink('../gone/index.js', join(modules, '.bin', 'dangling'))
+    await symlink(join(root, 'outside'), join(modules, 'absolute'))
+    await symlink('ws', join(modules, 'ws-alias'))
+    const d = deps()
+    await expect(relocateServeSupervisor(d)).resolves.toBe('relocated')
+
+    const snapshot = join(String(vi.mocked(d.execve).mock.calls[0][1][1]), '..', '..', '..', '..')
+    const copied = join(snapshot, 'node_modules')
+    expect(await readFile(join(copied, 'ws', 'index.js'), 'utf8')).toBe('ws')
+    expect((await lstat(join(copied, 'ws', 'cli.js'))).mode & 0o777).toBe(0o755)
+    expect(await readlink(join(copied, '.bin', 'ws'))).toBe('../ws/cli.js')
+    expect(await readlink(join(copied, '.bin', 'dangling'))).toBe('../gone/index.js')
+    expect(await readlink(join(copied, 'absolute'))).toBe(join(root, 'outside'))
+    expect(await readlink(join(copied, 'ws-alias'))).toBe('ws')
+    expect((await lstat(join(copied, 'ws-alias'))).isSymbolicLink()).toBe(true)
+    // Why: `cp -R` into an existing directory would nest the tree one level down.
+    expect(await readdir(snapshot)).toEqual(
+      expect.arrayContaining(['app.asar.unpacked', 'node_modules'])
+    )
+    expect(existsSync(join(snapshot, 'node_modules', 'node_modules'))).toBe(false)
+    expect(
+      await readFile(join(snapshot, 'app.asar.unpacked', 'out', 'cli', 'index.js'), 'utf8')
+    ).toBe('cli v1')
+  })
 
   const releaseCopies = async (): Promise<string[]> =>
     (await readdir(serveSupervisorSnapshotRoot(userData))).filter((name) => !name.startsWith('.'))

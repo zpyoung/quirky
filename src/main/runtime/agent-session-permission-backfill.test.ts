@@ -26,9 +26,9 @@ function record(provider: string, options?: Record<string, string>) {
       provider,
       location: {
         executionHostId: 'local',
+        wslDistro: null,
         workspaceId: 'folder-1',
-        workspaceKind: 'folder',
-        wslDistro: null
+        workspaceKind: 'folder'
       },
       accountHome: {
         variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',

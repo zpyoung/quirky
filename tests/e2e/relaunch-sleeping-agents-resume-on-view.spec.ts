@@ -185,7 +185,6 @@ async function relaunchWithSleepingAgents(
     test.skip(true, 'Global setup did not produce a seeded test repo')
     return
   }
-  test.skip(process.platform === 'win32', 'Uses POSIX SIGKILL and a shell-script agent')
 
   const fakeAgent = writeFakeAgent(testInfo.outputPath())
   const session = createRestartSession(testInfo)

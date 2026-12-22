@@ -25,13 +25,6 @@ export const TERMINAL_TITLE_CLASSIFICATION_CORPUS: readonly string[] = [
   'C:\\tools\\codex\\run',
   '/usr/local/bin/claude/notes',
   'agy-nightly',
-  // Windows launcher suffixes.
-  'codex.exe',
-  'openclaude.cmd',
-  'claude.bat working',
-  'aider.ps1 ready',
-  'copilot.exe - action required',
-  'droid.exe',
   // Claude Code prefixes and identity frames.
   '\u2733',
   '\u2733 Claude Code',

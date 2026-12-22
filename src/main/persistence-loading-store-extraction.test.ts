@@ -301,7 +301,7 @@ describe('loading Store extraction seams', () => {
       Store.prototype.getRepo.length,
       Store.prototype.updateProject.length,
       Store.prototype.createAutomationRun.length
-    ]).toEqual([1, 2, 2])
+    ]).toEqual([1, 1, 2])
 
     const prototypeSpy = vi.spyOn(Store.prototype, 'getRepoCount')
     try {

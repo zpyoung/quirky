@@ -16,8 +16,6 @@ import {
   type AntigravityUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
-  type NormalizedCodexAccountSelectionTarget,
-  type NormalizedClaudeAccountSelectionTarget,
   type InactiveClaudeAccountInfo,
   type NetworkProxySettings,
   DEFAULT_POLL_MS
@@ -93,17 +91,9 @@ export abstract class RateLimitServiceState {
   protected lastMiniMaxConfigHash = ''
   protected lastZcodeConfigHash = ''
   protected codexHomePathResolver: CodexHomePathResolver | null = null
-  protected codexFetchTarget: NormalizedCodexAccountSelectionTarget = {
-    runtime: 'host',
-    wslDistro: null
-  }
   // Why: resolved per cycle — the local-account runtime policy can flip between fetches.
   protected kimiHomeResolver: KimiHomeResolver | null = null
   protected claudeAuthPreparationResolver: ClaudeAuthPreparationResolver | null = null
-  protected claudeFetchTarget: NormalizedClaudeAccountSelectionTarget = {
-    runtime: 'host',
-    wslDistro: null
-  }
   protected openCodeGoConfigResolver: (() => OpenCodeGoRateLimitConfig) | null = null
   protected openCodeGoApiKeyResolver: (() => string | null) | null = null
   protected miniMaxConfigResolver: (() => MiniMaxRateLimitConfig) | null = null

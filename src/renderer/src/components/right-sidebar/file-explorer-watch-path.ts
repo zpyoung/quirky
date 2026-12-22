@@ -1,14 +1,11 @@
-import { joinPath, dirname, normalizeRelativePath } from '@/lib/path'
+import { joinPath, normalizeRelativePath } from '@/lib/path'
 import {
-  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../shared/cross-platform-path'
 
 export function normalizeExplorerAbsolutePath(path: string): string {
-  return path === '/' || /^[A-Za-z]:[\\/]$/.test(path)
-    ? path
-    : path.replace(isWindowsAbsolutePathLike(path) ? /[\\/]+$/ : /\/+$/, '')
+  return path === '/' ? path : path.replace(/\/+$/, '')
 }
 
 export function getExternalFileChangeRelativePath(
@@ -58,10 +55,10 @@ export function createCachedDirPathIndex(
 
 /**
  * Map an event path to the dirCache key that should be refreshed.
- * Windows watchers often differ in drive-letter casing from the worktree key.
+ * Watcher events can spell a path differently from the cache key (Unicode form, trailing slash).
  *
- * Why the index is a thunk: the direct `dirPath in cache` hit answers nearly every lookup outside
- * Windows casing drift, so building it eagerly costs one normalize per cached dir for nothing.
+ * Why the index is a thunk: the direct `dirPath in cache` hit answers nearly every lookup, so
+ * building it eagerly costs one normalize per cached dir for nothing.
  */
 export function resolveCachedDirPath(
   cache: Record<string, { children: unknown }>,
@@ -91,13 +88,6 @@ export function resolveCachedDirPath(
 }
 
 export function parentDirForWatchPath(normalizedPath: string): string {
-  if (!isWindowsAbsolutePathLike(normalizedPath)) {
-    const separator = normalizedPath.lastIndexOf('/')
-    return separator === -1 ? '.' : normalizedPath.slice(0, separator) || '/'
-  }
-  const parentPath = dirname(normalizedPath)
-  if (/^[A-Za-z]:$/.test(parentPath)) {
-    return `${parentPath}${normalizedPath.includes('\\') ? '\\' : '/'}`
-  }
-  return normalizeExplorerAbsolutePath(parentPath)
+  const separator = normalizedPath.lastIndexOf('/')
+  return separator === -1 ? '.' : normalizedPath.slice(0, separator) || '/'
 }

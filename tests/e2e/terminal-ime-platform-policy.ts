@@ -42,7 +42,7 @@ export async function expectImePlatformPolicy(
 ): Promise<void> {
   const observed = await page.evaluate(() => ({
     mac: navigator.userAgent.includes('Mac'),
-    windows: navigator.userAgent.includes('Windows'),
+    windows: false,
     linux: navigator.userAgent.includes('Linux') && !/Android|CrOS/.test(navigator.userAgent)
   }))
   if (!observed[policy] || (policy !== 'mac' && observed.mac)) {

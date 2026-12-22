@@ -80,7 +80,12 @@ export function decideItem(
   const row = context.rows.item('item', providerKey(event.item), event.join?.thread ?? null)
   const key = row.itemId
   const closed = state.items.get(key)?.closed === true
-  const scope = providerTimelinePlacement(context, state, event.join)
+  const scope = providerTimelinePlacement(
+    context,
+    state,
+    event.join,
+    event.type === 'item.update' ? event.scope : undefined
+  )
   const placed = turnOf(scope)
   if (
     (closed &&

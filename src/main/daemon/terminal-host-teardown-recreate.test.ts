@@ -2,8 +2,8 @@ import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { TerminalHost, type TerminalHostOptions } from './terminal-host'
 
-// Why mocked: the win32 plain-shell teardown sweeps for real, and an unmocked run would put a
-// live process-table probe -- and, on a recycled pid, a taskkill /T /F -- behind these tests.
+// Why mocked: an unmocked sweep would put a live process-table probe -- and, on a recycled pid,
+// a real kill -- behind these tests.
 const killWithDescendantSweepMock = vi.hoisted(() => vi.fn())
 vi.mock('../pty-descendant-termination', () => ({
   killWithDescendantSweep: killWithDescendantSweepMock
@@ -13,7 +13,7 @@ type SpawnSubprocess = TerminalHostOptions['spawnSubprocess']
 type ExitableSubprocess = SubprocessHandle & { exit: (code: number) => void }
 
 /** Shells that report their exit only after `exitDelayMs`, holding the teardown claim open the
- *  way a real one does while the Windows sweep probes and taskkills its tree. Collected so a test
+ *  way a real one does while the sweep probes and kills its tree. Collected so a test
  *  can retire an intentionally unkillable child instead of leaking its exit waiter. */
 function spawnSubprocessWithSlowExit(exitDelayMs: number): {
   spawnSubprocess: Mock<SpawnSubprocess>

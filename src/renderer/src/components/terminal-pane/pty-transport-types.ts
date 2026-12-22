@@ -16,7 +16,6 @@ import type {
   AgentPromptDelivery
 } from '../../../../shared/agent-session-host-authority'
 import type { StartupCommandDelivery } from '../../../../shared/codex-startup-delivery'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
 import type { TerminalInputKind } from '../../../../shared/terminal-input-kind'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal-osc-color-reply'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -325,7 +324,6 @@ export type IpcPtyTransportOptions = {
   placement?: TerminalPanePlacement
   activate?: boolean
   shellOverride?: string
-  projectRuntime?: ProjectExecutionRuntimeResolution
   terminalKittyKeyboardProtocol?: boolean
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   telemetry?: AgentLaunchMetadata

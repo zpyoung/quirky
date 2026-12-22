@@ -101,7 +101,7 @@ function appendDisabledChromiumFeatures(features: string[]): void {
 }
 
 function getProcessPathDelimiter(): string {
-  return process.platform === 'win32' ? ';' : ':'
+  return ':'
 }
 
 function requestDevParentShutdown(): void {
@@ -140,44 +140,40 @@ export function patchPackagedProcessPath(): void {
   // then resolved back to the wrapper. So: append these, and let a real
   // ordering opinion come from the login shell via mergePathSegments.
   const isGenericUserBinDir = (path: string): boolean =>
-    process.platform !== 'win32' &&
-    home !== '' &&
-    (path === join(home, 'bin') || path === join(home, '.local/bin'))
+    home !== '' && (path === join(home, 'bin') || path === join(home, '.local/bin'))
   const appendPaths: string[] = []
   // Why these still lead: version-manager shims must beat a system install or
   // an nvm/mise/asdf user gets the wrong runtime, which is the whole reason
   // this seeding is ordered rather than appended (see hydrate-shell-path.ts).
   const prependPaths: string[] = []
 
-  if (process.platform !== 'win32') {
-    appendPaths.push('/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/usr/local/sbin')
+  appendPaths.push('/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/usr/local/sbin')
 
-    if (process.platform === 'linux') {
-      // Why: snap and Linuxbrew ship on Linux only, so seeding them elsewhere adds phantom PATH entries every spawn must stat.
-      appendPaths.push('/snap/bin', '/home/linuxbrew/.linuxbrew/bin')
-    }
-
-    appendPaths.push('/nix/var/nix/profiles/default/bin')
-
-    if (home) {
-      appendPaths.push(
-        join(home, 'bin'),
-        join(home, '.local/bin'),
-        join(home, '.nix-profile/bin'),
-        // Why: some agent CLIs install into ~/.<name>/bin; GUI-launched Electron's minimal PATH misses them (stablyai/orca#829).
-        join(home, '.opencode/bin'),
-        join(home, '.vite-plus/bin'),
-        join(home, '.grok/bin')
-      )
-    }
-
-    if (process.platform === 'darwin' && existsSync('/opt/local/bin/port')) {
-      // MacPorts is rare, so gate on default-prefix `port`; last so it only fills gaps, never re-ranks seeded dirs
-      appendPaths.push('/opt/local/bin', '/opt/local/sbin')
-    }
+  if (process.platform === 'linux') {
+    // Why: snap and Linuxbrew ship on Linux only, so seeding them elsewhere adds phantom PATH entries every spawn must stat.
+    appendPaths.push('/snap/bin', '/home/linuxbrew/.linuxbrew/bin')
   }
 
-  // Why: version-manager CLIs use env-node shebangs, so node must be on PATH or spawns fail (also seeds Windows user-local dirs).
+  appendPaths.push('/nix/var/nix/profiles/default/bin')
+
+  if (home) {
+    appendPaths.push(
+      join(home, 'bin'),
+      join(home, '.local/bin'),
+      join(home, '.nix-profile/bin'),
+      // Why: some agent CLIs install into ~/.<name>/bin; GUI-launched Electron's minimal PATH misses them (stablyai/orca#829).
+      join(home, '.opencode/bin'),
+      join(home, '.vite-plus/bin'),
+      join(home, '.grok/bin')
+    )
+  }
+
+  if (process.platform === 'darwin' && existsSync('/opt/local/bin/port')) {
+    // MacPorts is rare, so gate on default-prefix `port`; last so it only fills gaps, never re-ranks seeded dirs
+    appendPaths.push('/opt/local/bin', '/opt/local/sbin')
+  }
+
+  // Why: version-manager CLIs use env-node shebangs, so node must be on PATH or spawns fail.
   // Why the filter: that list carries `~/bin` and `~/.local/bin` too, because
   // bun/pnpm/npm --user also install there. Those two are generic user bin
   // directories, not a version manager's own shim directory, so they hold
@@ -186,7 +182,7 @@ export function patchPackagedProcessPath(): void {
   // leading, which is what the ordering was actually for.
   prependPaths.push(...getVersionManagerBinPaths().filter((path) => !isGenericUserBinDir(path)))
 
-  const pathKey = process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
+  const pathKey = 'PATH'
   const currentPath = process.env[pathKey] ?? ''
   const pathDelimiter = getProcessPathDelimiter()
   const currentSegments = currentPath.split(pathDelimiter).filter(Boolean)
@@ -236,9 +232,7 @@ export function configureDevUserDataPath(isDev: boolean): void {
 function areSameE2EHomePath(left: string, right: string): boolean {
   const normalizedLeft = resolve(left)
   const normalizedRight = resolve(right)
-  return process.platform === 'win32'
-    ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
-    : normalizedLeft === normalizedRight
+  return normalizedLeft === normalizedRight
 }
 
 export function configureQuirkyUserDataPathEnv(): void {

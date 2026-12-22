@@ -5,8 +5,15 @@ import {
 } from '../../../shared/agent-session-registered-agents'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import { runtimeHostContactForEntry } from '../../../shared/runtime-host-contact'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
 import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
+import {
+  forgetHostPluginAgents,
+  recordHostPluginAgents,
+  resetPluginAgentDirectoryForTests
+} from '@/lib/plugin-agent-directory'
+import { useAppStore } from '@/store'
 import { ensureLocalRuntimeCapabilities } from './local-runtime-capabilities'
 import { callRuntimeRpc } from './runtime-rpc-client'
 
@@ -24,14 +31,25 @@ type HostAgentsEntry = {
    *  long as this renderer's main process. */
   runtimeId: string | null
   agents: readonly AgentSessionRegisteredAgent[]
+  /** `rosterStamp` when this list was asked for. */
+  stamp: string
 }
+
+type FailedRead = { attempts: number; retry?: ReturnType<typeof setTimeout> }
+
+const RETRY_FIRST_DELAY_MS = 1_000
+const RETRY_MAX_DELAY_MS = 60_000
 
 export type HostStructuredAgentsStatuses = ReadonlyMap<string, RuntimeEnvironmentStatus> | undefined
 
 const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
-/** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
-const failed = new Set<string>()
+/** Host runtimes whose last read failed, keyed like `inflight`, with their next try. */
+const failed = new Map<string, FailedRead>()
+/** The latest roster revision each host runtime announced, keyed like `inflight`. */
+const rosterRevisions = new Map<string, number>()
+/** How often each host runtime's announcements may have been missed, keyed like `inflight`. */
+const missedAnnouncements = new Map<string, number>()
 const listeners = new Set<() => void>()
 let version = 0
 
@@ -90,26 +108,58 @@ export function readHostStructuredAgents(
   )
 }
 
-/** Asks a host for its agents unless its current runtime already answered. Never rejects: a
- *  failed read leaves the host unlearned, and the next status change asks again. */
+/** What a host runtime's list must have been asked after to be current. */
+function rosterStamp(key: string): string {
+  return `${rosterRevisions.get(key) ?? ''}:${missedAnnouncements.get(key) ?? 0}`
+}
+
+/** Whether this runtime's list was read at the latest roster revision it announced. */
+function isCurrentList(executionHostId: string, runtimeId: string | null): boolean {
+  const entry = entries.get(executionHostId)
+  return (
+    entry?.runtimeId === runtimeId &&
+    entry.stamp === rosterStamp(hostRuntimeKey(executionHostId, runtimeId))
+  )
+}
+
+export function hostIsConnected(executionHostId: string, runtimeId: string | null): boolean {
+  const host = parseExecutionHostId(executionHostId)
+  if (host?.kind !== 'runtime') {
+    return host?.kind === 'local'
+  }
+  const contact = runtimeHostContactForEntry(
+    useAppStore.getState().runtimeStatusByEnvironmentId.get(host.environmentId)
+  )
+  return contact.verdict === 'live' && contact.status.runtimeId === runtimeId
+}
+
+export function hostRetryDelayMs(attempts: number): number {
+  return Math.min(RETRY_FIRST_DELAY_MS * 2 ** (attempts - 1), RETRY_MAX_DELAY_MS)
+}
+
+/** Asks a host for its agents unless its current runtime already answered at its latest roster
+ *  revision. Never rejects: a failed read keeps what was known, and is tried again with backoff
+ *  while the host is connected. */
 export function loadHostStructuredAgents(
   executionHostId: string,
   hostCapabilities: readonly string[] | null | undefined,
   runtimeId: string | null
 ): Promise<void> {
   const host = parseExecutionHostId(executionHostId)
+  const key = hostRuntimeKey(executionHostId, runtimeId)
+  const asked = rosterStamp(key)
   if (
     (host?.kind !== 'local' && host?.kind !== 'runtime') ||
     !hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ||
-    entries.get(executionHostId)?.runtimeId === runtimeId
+    isCurrentList(executionHostId, runtimeId)
   ) {
     return Promise.resolve()
   }
-  const key = hostRuntimeKey(executionHostId, runtimeId)
   const pending = inflight.get(key)
   if (pending) {
     return pending
   }
+  clearTimeout(failed.get(key)?.retry)
   const read = callRuntimeRpc<unknown>(
     host.kind === 'local'
       ? { kind: 'local' }
@@ -124,19 +174,54 @@ export function loadHostStructuredAgents(
         throw new Error('Invalid registered-agent response')
       }
       failed.delete(key)
-      entries.set(executionHostId, { runtimeId, agents })
+      entries.set(executionHostId, { runtimeId, agents, stamp: asked })
+      recordHostPluginAgents(executionHostId, agents)
       publish()
     })
     .catch((error: unknown) => {
       console.warn('[native-chat] could not read the host structured agents', error)
-      failed.add(key)
+      const attempts = (failed.get(key)?.attempts ?? 0) + 1
+      const retry = setTimeout(() => {
+        // Regained contact is a status change, which asks again by itself.
+        if (hostIsConnected(executionHostId, runtimeId)) {
+          void loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId)
+        }
+      }, hostRetryDelayMs(attempts))
+      failed.set(key, { attempts, retry })
       publish()
     })
     .finally(() => {
       inflight.delete(key)
     })
+    // A change announced while this read was out may not be in its answer.
+    .then(() =>
+      rosterStamp(key) !== asked
+        ? loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId)
+        : undefined
+    )
   inflight.set(key, read)
   return read
+}
+
+/** Records the roster revision a host announced, and reads its agents unless that revision has
+ *  been read. */
+export function noteHostStructuredAgentsRevision(
+  executionHostId: string,
+  hostCapabilities: readonly string[] | null | undefined,
+  runtimeId: string | null,
+  revision: number
+): Promise<void> {
+  rosterRevisions.set(hostRuntimeKey(executionHostId, runtimeId), revision)
+  return loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId)
+}
+
+/** Has the next read of this runtime's agents ask again, whatever revision it last answered at. */
+export function markHostStructuredAgentsMissed(
+  executionHostId: string,
+  runtimeId: string | null
+): void {
+  const key = hostRuntimeKey(executionHostId, runtimeId)
+  missedAnnouncements.set(key, (missedAnnouncements.get(key) ?? 0) + 1)
 }
 
 /** Asks a host again when a launch found its agents unlearned. The startup read runs once per
@@ -148,7 +233,7 @@ export async function relearnHostStructuredAgents(
   statuses: HostStructuredAgentsStatuses
 ): Promise<void> {
   const runtimeId = currentRuntimeId(executionHostId, statuses)
-  if (runtimeId === undefined || readHostStructuredAgentsForRuntime(executionHostId, runtimeId)) {
+  if (runtimeId === undefined || isCurrentList(executionHostId, runtimeId)) {
     return
   }
   const capabilities =
@@ -164,7 +249,14 @@ export function retainHostStructuredAgents(executionHostIds: ReadonlySet<string>
   for (const id of entries.keys()) {
     if (!executionHostIds.has(id)) {
       entries.delete(id)
+      forgetHostPluginAgents(id)
       removed = true
+    }
+  }
+  for (const [key, read] of failed) {
+    if (!executionHostIds.has(key.split('\u0000')[0])) {
+      clearTimeout(read.retry)
+      failed.delete(key)
     }
   }
   if (removed) {
@@ -186,6 +278,10 @@ function hostRuntimeKey(executionHostId: string, runtimeId: string | null): stri
 export function resetHostStructuredAgentsForTests(): void {
   entries.clear()
   inflight.clear()
+  failed.forEach(({ retry }) => clearTimeout(retry))
   failed.clear()
+  rosterRevisions.clear()
+  missedAnnouncements.clear()
+  resetPluginAgentDirectoryForTests()
   publish()
 }

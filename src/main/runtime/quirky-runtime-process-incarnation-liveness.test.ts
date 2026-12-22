@@ -76,18 +76,18 @@ describe('terminal process incarnation liveness', () => {
     expect(listProcesses).not.toHaveBeenCalled()
   })
 
-  it.each([
-    [{ kind: 'local', hostId: 'local' }, 'local'],
-    [{ kind: 'wsl', hostId: 'local', distro: 'Ubuntu' }, 'local']
-  ] as const)('uses the local provider inventory for %s scope', async (scope, hostId) => {
-    const listProcesses = vi.fn().mockResolvedValue([])
-    const runtime = runtimeWithInventory(listProcesses)
+  it.each([[{ kind: 'local', hostId: 'local' }, 'local']] as const)(
+    'uses the local provider inventory for %s scope',
+    async (scope, hostId) => {
+      const listProcesses = vi.fn().mockResolvedValue([])
+      const runtime = runtimeWithInventory(listProcesses)
 
-    await expect(
-      runtime.inspectTerminalProcessIncarnationLiveness('local-pty:inc-1', JSON.stringify(scope))
-    ).resolves.toBe('exited')
-    expect(listProcesses).toHaveBeenCalledWith(hostId)
-  })
+      await expect(
+        runtime.inspectTerminalProcessIncarnationLiveness('local-pty:inc-1', JSON.stringify(scope))
+      ).resolves.toBe('exited')
+      expect(listProcesses).toHaveBeenCalledWith(hostId)
+    }
+  )
 })
 
 describe('structured worker incarnation liveness', () => {
@@ -100,7 +100,7 @@ describe('structured worker incarnation liveness', () => {
       hasSession: () => false,
       deps: {
         store: {
-          getRecord: () => ({ location: { executionHostId: 'local', wslDistro: null }, lease })
+          getRecord: () => ({ location: { executionHostId: 'local' }, lease })
         }
       }
     } as never)

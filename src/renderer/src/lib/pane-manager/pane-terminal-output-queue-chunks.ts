@@ -19,10 +19,8 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
   let dataLength = 0
   let foreground: boolean | null = null
   let forceForegroundRefresh = false
-  let followupForegroundRefresh = false
   let shouldRefreshForegroundSynchronously: ForegroundRefreshSyncResolver | null = null
   let additionalRefreshSyncResolvers: ForegroundRefreshSyncResolver[] | null = null
-  let stripTransientCursorShows = false
   let beforeWrite: TerminalOutputBeforeWrite | undefined
   let additionalBeforeWriteCallbacks: TerminalOutputBeforeWrite[] | null = null
   const parsedCallbacks: TerminalOutputParsedCallback[] = []
@@ -35,7 +33,6 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
     }
     foreground ??= chunk.foreground
     forceForegroundRefresh ||= chunk.forceForegroundRefresh
-    followupForegroundRefresh ||= chunk.followupForegroundRefresh
     // Why: one drained write can combine chunks from different renderer states or producers; preserve every forced policy and prep hook.
     if (chunk.forceForegroundRefresh) {
       if (shouldRefreshForegroundSynchronously === null) {
@@ -48,7 +45,6 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
         additionalRefreshSyncResolvers.push(chunk.shouldRefreshForegroundSynchronously)
       }
     }
-    stripTransientCursorShows ||= chunk.stripTransientCursorShows
     if (!beforeWrite) {
       beforeWrite = chunk.beforeWrite
     } else if (
@@ -77,9 +73,7 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
         retainedChars: 0,
         foreground: chunk.foreground,
         forceForegroundRefresh: false,
-        followupForegroundRefresh: false,
-        shouldRefreshForegroundSynchronously: ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
-        stripTransientCursorShows: false
+        shouldRefreshForegroundSynchronously: ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY
       }
       entry.chunkIndex += 1
       if (chunk.onParsed) {
@@ -130,14 +124,12 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
         data: assembledData,
         foreground: foreground === true,
         forceForegroundRefresh,
-        followupForegroundRefresh,
         shouldRefreshForegroundSynchronously:
           additionalRefreshSyncResolvers && shouldRefreshForegroundSynchronously
             ? () =>
                 shouldRefreshForegroundSynchronously() ||
                 additionalRefreshSyncResolvers.some((resolve) => resolve())
             : (shouldRefreshForegroundSynchronously ?? ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY),
-        stripTransientCursorShows,
         beforeWrite:
           additionalBeforeWriteCallbacks && beforeWrite
             ? (queuedData) => {
@@ -181,9 +173,7 @@ export function enqueueChunk(
   options?: {
     foreground?: boolean
     forceForegroundRefresh?: boolean
-    followupForegroundRefresh?: boolean
     shouldRefreshForegroundSynchronously?: ForegroundRefreshSyncResolver
-    stripTransientCursorShows?: boolean
     beforeWrite?: TerminalOutputBeforeWrite
     onParsed?: TerminalOutputParsedCallback
     ackCredit?: () => void
@@ -196,10 +186,8 @@ export function enqueueChunk(
     retainedChars: owned.length,
     foreground: options?.foreground === true,
     forceForegroundRefresh: options?.forceForegroundRefresh === true,
-    followupForegroundRefresh: options?.followupForegroundRefresh === true,
     shouldRefreshForegroundSynchronously:
       options?.shouldRefreshForegroundSynchronously ?? ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
-    stripTransientCursorShows: options?.stripTransientCursorShows === true,
     beforeWrite: options?.beforeWrite,
     onParsed: options?.onParsed,
     ackCredit: options?.ackCredit

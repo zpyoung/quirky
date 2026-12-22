@@ -172,16 +172,11 @@ describe('the iPadOS Hangul path alongside everything else', () => {
       expect(rig.compositionView.classList.contains('active')).toBe(false)
     })
 
-    it('is inert on Windows and Linux', async () => {
-      for (const userAgent of [
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0',
-        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0'
-      ]) {
-        pretendIosWeb(5, userAgent)
-        const rig = openIosTerminal()
-        await typeJamo(rig, 'ㅎ', 'ㅎ', { replaces: false })
-        expect(rig.emitted).toEqual(['ㅎ'])
-      }
+    it('is inert on Linux', async () => {
+      pretendIosWeb(5, 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/126.0.0.0')
+      const rig = openIosTerminal()
+      await typeJamo(rig, 'ㅎ', 'ㅎ', { replaces: false })
+      expect(rig.emitted).toEqual(['ㅎ'])
     })
   })
 

@@ -142,7 +142,7 @@ describe('pty-bound agent draft readiness budget', () => {
   })
 
   it('flags a blind paste when only the opencode process, not its composer, was seen', async () => {
-    // Regression (#22479): ConPTY never forwards DECSET 2004, so on Windows this is the only
+    // Regression (#22479): where DECSET 2004 never arrives this is the only
     // path opencode can take. Callers must be able to tell it apart from a real delivery.
     testState.waitForReady.mockResolvedValue(false)
     testState.inspectProcess.mockResolvedValue({

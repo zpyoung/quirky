@@ -5,10 +5,6 @@ import type {
   QuirkydMigrationManifest,
   QuirkydMigrationManifestSource
 } from './quirkyd-migration-manifest'
-import {
-  assertLocalWslScopeMatchesPayload,
-  parseLocalWslSource
-} from './quirkyd-migration-wsl-source-validation'
 import type { ProjectGroup } from '../project-group-types'
 import type { Repo } from '../repo-types'
 import {
@@ -70,7 +66,6 @@ export function parseQuirkydMigrationManifest(value: unknown): QuirkydMigrationM
   if (bytes > MAX_QUIRKYD_MIGRATION_MANIFEST_BYTES) {
     throw new Error('quirkyd_migration_manifest_too_large')
   }
-  assertLocalWslScopeMatchesPayload(manifest)
   if ('kind' in source && migrationCarriesEnabledSchedules(manifest)) {
     throw new Error('quirkyd_migration_enabled_schedule_source_unsupported')
   }
@@ -153,9 +148,6 @@ function parsePayload(value: unknown): QuirkydMigrationCatalogPayload {
 function parseSource(value: unknown): QuirkydMigrationManifestSource {
   if (!isRecord(value)) {
     throw new Error('quirkyd_migration_manifest_source_invalid')
-  }
-  if (value.kind === 'local-wsl') {
-    return parseLocalWslSource(value)
   }
   // An explicit 'ssh-relay' is refused too: SSH has exactly one encoding, so one digest.
   if (value.kind !== undefined) {

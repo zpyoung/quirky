@@ -77,21 +77,18 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe.each(['darwin', 'linux', 'win32'])(
-  'quick command shortcut ownership on %s',
-  (platform) => {
-    it('only opens the focused split, even when hidden workspaces mounted first', () => {
-      mock.platform = platform
-      const menus = setup()
+describe.each(['darwin', 'linux'])('quick command shortcut ownership on %s', (platform) => {
+  it('only opens the focused split, even when hidden workspaces mounted first', () => {
+    mock.platform = platform
+    const menus = setup()
 
-      pressShortcut()
+    pressShortcut()
 
-      expect(menus.right).toHaveBeenCalledExactlyOnceWith(true)
-      expect(menus.left).not.toHaveBeenCalled()
-      expect(menus.hiddenWorkspace).not.toHaveBeenCalled()
-    })
-  }
-)
+    expect(menus.right).toHaveBeenCalledExactlyOnceWith(true)
+    expect(menus.left).not.toHaveBeenCalled()
+    expect(menus.hiddenWorkspace).not.toHaveBeenCalled()
+  })
+})
 
 describe('quick command shortcut ownership changes', () => {
   it('only forwards Electron shortcuts to the focused split', () => {

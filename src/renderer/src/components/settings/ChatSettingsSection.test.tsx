@@ -142,7 +142,6 @@ describe('Chat settings page', () => {
     expect(screen.queryByRole('switch', { name: 'Toggle inline visuals' })).toBeNull()
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: true,
       repos: []
     })
@@ -169,7 +168,6 @@ describe('Chat settings page', () => {
   it('indexes New chats start on and Chat engines for search and the palette', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       repos: []
     })
@@ -253,7 +251,6 @@ describe('Chat settings page', () => {
     expect(screen.queryByRole('spinbutton', { name: 'Text size' })).toBeNull()
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       hostQueuesMessages: true,
       repos: []
@@ -277,7 +274,6 @@ describe('Chat settings page', () => {
       const hostQueuesMessages = result.current
       const sections = buildSettingsNavigationMetadata({
         isMac: true,
-        isWindows: false,
         isWebClient: false,
         hostQueuesMessages,
         repos: []
@@ -340,7 +336,6 @@ describe('Chat settings page', () => {
     const { container } = renderChat()
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       repos: []
     })
@@ -369,7 +364,6 @@ describe('Chat settings page', () => {
   it('indexes Appearance on Chat without adding ambiguous palette rows', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       repos: []
     })
@@ -393,7 +387,6 @@ describe('Chat settings page', () => {
       expect(container.querySelector('#chat-appearance')).toBeNull()
       const sections = buildSettingsNavigationMetadata({
         isMac: false,
-        isWindows: true,
         isWebClient: false,
         repos: []
       })
@@ -432,7 +425,6 @@ describe('Chat settings page', () => {
     expect(screen.getByRole('spinbutton', { name: 'Code text size' })).toBeTruthy()
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       repos: []
     })
@@ -464,7 +456,6 @@ describe('Chat settings page', () => {
     expect(screen.getByRole(role, { name: title })).toBeTruthy()
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       repos: []
     })

@@ -320,11 +320,9 @@ describe('managed data accounts', () => {
     expect(
       readFileSync(join(environment.XDG_DATA_HOME, 'devin', 'credentials.toml'), 'utf8')
     ).toContain('test-only-key')
-    if (process.platform !== 'win32') {
-      expect(
-        statSync(join(environment.XDG_DATA_HOME, 'devin', 'credentials.toml')).mode & 0o777
-      ).toBe(0o600)
-    }
+    expect(
+      statSync(join(environment.XDG_DATA_HOME, 'devin', 'credentials.toml')).mode & 0o777
+    ).toBe(0o600)
     await service.select('devin', null)
     expect(service.launchEnvironment('devin')).toEqual({})
     await service.select('devin', id)
@@ -350,11 +348,7 @@ describe('managed data accounts', () => {
       })
       expect(captured.prepare('SELECT COUNT(*) AS count FROM credential').get()?.count).toBe(2)
       captured.close()
-      if (process.platform !== 'win32') {
-        expect(statSync(join(env.XDG_DATA_HOME, 'opencode', 'opencode.db')).mode & 0o777).toBe(
-          0o600
-        )
-      }
+      expect(statSync(join(env.XDG_DATA_HOME, 'opencode', 'opencode.db')).mode & 0o777).toBe(0o600)
     } finally {
       writer.close()
     }
@@ -541,18 +535,15 @@ describe('managed data accounts', () => {
     expect(service.transcriptEnvironments('devin')).toEqual([secondEnvironment])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects a credential symlink without touching its target',
-    async () => {
-      const original = join(source, 'devin', 'credentials.toml')
-      const target = join(root, 'private.toml')
-      writeFileSync(target, readFileSync(original))
-      rmSync(original)
-      symlinkSync(target, original)
-      await expect(service.add('devin', source, 'Work')).rejects.toThrow('regular file')
-      expect(readFileSync(target, 'utf8')).toContain('test-only-key')
-    }
-  )
+  it.skipIf(false)('rejects a credential symlink without touching its target', async () => {
+    const original = join(source, 'devin', 'credentials.toml')
+    const target = join(root, 'private.toml')
+    writeFileSync(target, readFileSync(original))
+    rmSync(original)
+    symlinkSync(target, original)
+    await expect(service.add('devin', source, 'Work')).rejects.toThrow('regular file')
+    expect(readFileSync(target, 'utf8')).toContain('test-only-key')
+  })
 
   it('keeps credential parse errors out of RPC messages', async () => {
     writeFileSync(

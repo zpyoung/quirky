@@ -142,15 +142,6 @@ describe('OpenCode model probe termination evidence', () => {
     expect(child.kill).toHaveBeenCalledWith('SIGTERM')
   })
 
-  it('accepts an already-closed Windows probe without signaling its former pid', async () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    closeDuringFetch = true
-    vi.mocked(signalProcessTree).mockResolvedValue(false)
-    expect(await probeOpenCodeLaunchModelContext(options)).toMatchObject({ primaryAgent: 'build' })
-    expect(signalProcessTree).not.toHaveBeenCalled()
-    expect(forceTerminateProcessTree).not.toHaveBeenCalled()
-  })
-
   it('runs a POSIX probe under a one-shot supervisor and stops it through that supervisor', async () => {
     expect(await probeOpenCodeLaunchModelContext(options)).toMatchObject({ primaryAgent: 'build' })
 
@@ -244,41 +235,5 @@ describe('OpenCode model probe termination evidence', () => {
 
     expect(await probe).toBeNull()
     expect(terminateProviderProcessTree).not.toHaveBeenCalled()
-  })
-
-  it('keeps a Windows root exit with inherited pipes unverified and avoids its former pid', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    vi.mocked(signalProcessTree).mockImplementation(async () => {
-      child.exitCode = 0
-      child.emit('exit', 0, null)
-      return false
-    })
-    let settled = false
-    const probe = probeOpenCodeLaunchModelContext(options).finally(() => (settled = true))
-    await untilStopRequested(() => vi.mocked(signalProcessTree).mock.calls.length > 0)
-    await vi.advanceTimersByTimeAsync(1_499)
-    expect(settled).toBe(false)
-    expect(forceTerminateProcessTree).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-
-    expect(await probe).toBeNull()
-    expect(forceTerminateProcessTree).not.toHaveBeenCalled()
-  })
-
-  it('requires verified termination when a still-live Windows probe does not close', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    vi.mocked(signalProcessTree).mockResolvedValue(true)
-    let settled = false
-    const probe = probeOpenCodeLaunchModelContext(options).finally(() => (settled = true))
-    await untilStopRequested(() => vi.mocked(signalProcessTree).mock.calls.length > 0)
-    await vi.advanceTimersByTimeAsync(1_499)
-    expect(settled).toBe(false)
-    expect(forceTerminateProcessTree).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-
-    expect(await probe).toBeNull()
-    expect(forceTerminateProcessTree).toHaveBeenCalledOnce()
   })
 })

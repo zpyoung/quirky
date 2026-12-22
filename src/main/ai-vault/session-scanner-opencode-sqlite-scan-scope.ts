@@ -64,7 +64,7 @@ export async function withOpenCodeSqliteScanScope<T>(fn: () => Promise<T>): Prom
   }
 }
 
-// The clock covers outstanding SQLite work, including admission and WSL preparation.
+// The clock covers outstanding SQLite work, including admission.
 export function runOpenCodeSqliteScanRequest<T>(
   signal: AbortSignal | undefined,
   fn: (signal?: AbortSignal, owner?: WorkerThreadRequestOwner) => Promise<T>,

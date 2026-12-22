@@ -583,6 +583,13 @@
         "tests/e2e/daemon-slow-health-check-preservation.spec.ts"
       ],
       "artifacts": ["e2e-build-out"]
+    },
+    {
+      "id": "plugin-agents-and-chat-views",
+      "sourceSha": "915f2fd7bdfd631eefe9f420564ab9507219fa55",
+      "runId": 51062555069,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

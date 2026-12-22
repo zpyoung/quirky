@@ -189,7 +189,6 @@ beforeEach(() => {
 function configureSharedProjectCompatibilityMocks(
   options: {
     localRepoHasProviderIdentity?: boolean
-    remoteProjectRuntimePreference?: Project['localWindowsRuntimePreference']
   } = {}
 ): {
   sharedProjectId: string
@@ -212,7 +211,6 @@ function configureSharedProjectCompatibilityMocks(
     displayName: 'Quirky',
     badgeColor: '#000',
     sourceRepoIds: ['local-repo'],
-    localWindowsRuntimePreference: { kind: 'windows-host' },
     createdAt: 1,
     updatedAt: 1
   }
@@ -221,9 +219,6 @@ function configureSharedProjectCompatibilityMocks(
     displayName: 'Quirky',
     badgeColor: '#111',
     sourceRepoIds: ['remote-repo'],
-    ...(options.remoteProjectRuntimePreference
-      ? { localWindowsRuntimePreference: options.remoteProjectRuntimePreference }
-      : {}),
     createdAt: 2,
     updatedAt: 2
   }
@@ -280,7 +275,6 @@ function configureSharedProjectCompatibilityMocks(
 function expectSharedProjectMetadata(projects: readonly Project[], sharedProjectId: string): void {
   const sharedProject = projects.find((project) => project.id === sharedProjectId)
   expect([...(sharedProject?.sourceRepoIds ?? [])].sort()).toEqual(['local-repo', 'remote-repo'])
-  expect(sharedProject?.localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
 }
 
 function directSshRepo(targetId: string): Repo {
@@ -494,21 +488,6 @@ describe('fetchReposForAllHosts', () => {
     )
   })
 
-  it('keeps local Windows runtime preference when remote project metadata has its own preference', async () => {
-    const { sharedProjectId } = configureSharedProjectCompatibilityMocks({
-      remoteProjectRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-    })
-    const store = createTestStore()
-    store.setState({ settings: { activeRuntimeEnvironmentId: 'env-1' } as never })
-
-    await store.getState().fetchReposForAllHosts()
-
-    expect(
-      store.getState().projects.find((project) => project.id === sharedProjectId)
-        ?.localWindowsRuntimePreference
-    ).toEqual({ kind: 'windows-host' })
-  })
-
   it('preserves shared project metadata after a runtime-only repo refresh', async () => {
     const { sharedProjectId } = configureSharedProjectCompatibilityMocks()
     const store = createTestStore()
@@ -565,7 +544,6 @@ describe('fetchReposForAllHosts', () => {
       .getState()
       .projects.find((project) => project.id === sharedProjectId)
     expect(sharedProject?.sourceRepoIds).toEqual(['local-repo'])
-    expect(sharedProject?.localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
     expect(store.getState().projectHostSetups).toEqual([
       expect.objectContaining({
         projectId: sharedProjectId,

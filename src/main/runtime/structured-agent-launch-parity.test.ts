@@ -654,7 +654,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-describe.skipIf(process.platform === 'win32')('native-chat launch parity', () => {
+describe.skipIf(false)('native-chat launch parity', () => {
   it.each(CASES.map((launch, index) => [caseName(launch), launch, index] as const))(
     '%s',
     async (_name, launch, index) => {

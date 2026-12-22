@@ -1,12 +1,9 @@
 import React, { useCallback } from 'react'
 import { ChevronRight, ArrowUp, Home } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { driveBreadcrumbPath, splitBrowsePath } from './remote-file-browser-drive-paths'
-import type { FilesystemPathFlavor } from '../../../../shared/filesystem-entry-types'
 
 type RemoteFileBrowserBreadcrumbsProps = {
   resolvedPath: string
-  pathFlavor: FilesystemPathFlavor
   loading: boolean
   navigate: (dirPath: string) => void
   navigateUp: () => void
@@ -15,20 +12,19 @@ type RemoteFileBrowserBreadcrumbsProps = {
 /** Breadcrumb bar */
 export function RemoteFileBrowserBreadcrumbs({
   resolvedPath,
-  pathFlavor,
   loading,
   navigate,
   navigateUp
 }: RemoteFileBrowserBreadcrumbsProps): React.JSX.Element {
-  // Preserve the separator shape when rebuilding drive breadcrumbs.
-  const browseParts = splitBrowsePath(resolvedPath, pathFlavor)
-  const pathSegments = browseParts.segments
+  const pathSegments = resolvedPath.split('/').filter(Boolean)
   const breadcrumbPathTo = useCallback(
     (segmentIndex: number): string =>
-      browseParts.kind === 'drive'
-        ? driveBreadcrumbPath(browseParts.driveRoot, browseParts.segments, segmentIndex)
-        : `/${browseParts.segments.slice(0, segmentIndex + 1).join('/')}`,
-    [browseParts]
+      `/${resolvedPath
+        .split('/')
+        .filter(Boolean)
+        .slice(0, segmentIndex + 1)
+        .join('/')}`,
+    [resolvedPath]
   )
 
   return (
@@ -57,21 +53,6 @@ export function RemoteFileBrowserBreadcrumbs({
         >
           /
         </button>
-        {browseParts.kind === 'drive' && (
-          <>
-            <ChevronRight className="size-2.5 shrink-0 text-muted-foreground/50" />
-            <button
-              type="button"
-              onClick={() => navigate(browseParts.driveRoot)}
-              className={cn(
-                'truncate max-w-[120px] hover:text-foreground transition-colors cursor-pointer px-0.5',
-                pathSegments.length === 0 && 'text-foreground font-medium'
-              )}
-            >
-              {browseParts.driveRoot.slice(0, 2)}
-            </button>
-          </>
-        )}
         {pathSegments.map((segment, i) => (
           <React.Fragment key={breadcrumbPathTo(i)}>
             <ChevronRight className="size-2.5 shrink-0 text-muted-foreground/50" />

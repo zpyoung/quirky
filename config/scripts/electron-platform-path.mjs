@@ -8,8 +8,6 @@ export function getElectronPlatformPath(targetPlatform) {
     case 'openbsd':
     case 'linux':
       return 'electron'
-    case 'win32':
-      return 'electron.exe'
     default:
       throw new Error(`Electron builds are not available on platform: ${targetPlatform}`)
   }

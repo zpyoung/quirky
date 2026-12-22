@@ -21,7 +21,6 @@ import {
   installTerminalViewAttributeResponder,
   type TerminalViewAttributeResponder
 } from './terminal-view-attribute-responder'
-import { installDeviceAttributesResponder } from './startup-device-attributes-responder'
 import type { TerminalSnapshot, TerminalModes } from './types'
 import type { TerminalOscLinkRange } from '../../shared/terminal-osc-link-ranges'
 import type { TerminalCursorContext } from '../../shared/terminal-composer-draft'
@@ -40,9 +39,6 @@ export type HeadlessEmulatorOptions = {
   scrollback?: number
   /** Query reply sink (terminal-query-authority.md); only `forwardQueryReplies` writes emit here. The daemon Session must never pass this. */
   onQueryReply?: (reply: string) => void
-  pathFlavor?: 'posix' | 'win32'
-  remotePosixFileUriAuthority?: boolean
-  wslDistro?: string
 }
 
 export type HeadlessEmulatorWriteOptions = {
@@ -61,18 +57,14 @@ type TerminalWithSynchronousWrite = Terminal & {
 }
 
 // Keep in sync with the renderer twin terminal-capability-replies.ts (main must not import renderer modules).
-const CONPTY_DA1_RESPONSE = '\x1b[?61;4c'
 
 export class HeadlessEmulator {
   protected terminal: Terminal
   protected serializer: SerializeAddon
   private oscText: TerminalOscCwdTitleScanner
-  private readonly pathFlavor?: 'posix' | 'win32'
-  private readonly remotePosixFileUriAuthority: boolean
   private restoredOscLinks: TerminalOscLinkRange[] = []
   private disposed = false
   private onQueryReply: ((reply: string) => void) | null
-  private conptyDa1OverrideInstalled = false
   private viewAttributeResponder: TerminalViewAttributeResponder | null = null
   // Why: replies must be scoped to the exact write that carried the query, so seeds/snapshots and unsolicited emissions never leak to the PTY.
   private queryReplyForwardingDepth = 0
@@ -80,13 +72,7 @@ export class HeadlessEmulator {
   private partialEscapeTail = ''
 
   constructor(opts: HeadlessEmulatorOptions) {
-    this.pathFlavor = opts.pathFlavor
-    this.remotePosixFileUriAuthority = opts.remotePosixFileUriAuthority === true
-    this.oscText = new TerminalOscCwdTitleScanner({
-      pathFlavor: this.pathFlavor,
-      remotePosixAuthority: this.remotePosixFileUriAuthority,
-      wslDistro: opts.wslDistro
-    })
+    this.oscText = new TerminalOscCwdTitleScanner()
     this.terminal = new Terminal({
       cols: opts.cols,
       rows: opts.rows,
@@ -110,20 +96,6 @@ export class HeadlessEmulator {
     if (this.onQueryReply) {
       this.terminal.onData((reply) => this.emitQueryReply(reply))
     }
-  }
-
-  /** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply. See startup-device-attributes-responder. */
-  installConptyPrimaryDeviceAttributesOverride(): void {
-    // Why idempotent: installed at creation and again at spawn-mark time (which can land later), so it's never stacked.
-    if (this.conptyDa1OverrideInstalled) {
-      return
-    }
-    this.conptyDa1OverrideInstalled = true
-    installDeviceAttributesResponder({
-      parser: this.terminal.parser,
-      response: CONPTY_DA1_RESPONSE,
-      reply: (data) => this.emitQueryReply(data)
-    })
   }
 
   /** Why exposed: responder modules install handlers here (see the view-attribute and
@@ -300,18 +272,6 @@ export class HeadlessEmulator {
   /** Dangling incomplete escape at the stream position; handoffs seed the other side so a split sequence isn't lost. */
   get partialEscapeTailAnsi(): string {
     return this.partialEscapeTail
-  }
-
-  /** PSReadLine's Ctrl+L repaint is only safe at an empty prompt; '>>' is PowerShell's continuation prompt, not empty. */
-  isCursorOnEmptyPromptLine(): boolean {
-    const buffer = this.terminal.buffer.active
-    const line = buffer.getLine(buffer.baseY + buffer.cursorY)
-    if (!line) {
-      return false
-    }
-    const upToCursor = line.translateToString(true, 0, buffer.cursorX).trimEnd()
-    const fullLine = line.translateToString(true).trimEnd()
-    return fullLine === upToCursor && upToCursor.endsWith('>') && !upToCursor.endsWith('>>')
   }
 
   getVisibleLines(): string[] {

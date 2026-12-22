@@ -63,7 +63,6 @@ describe('pane terminal output scheduler', () => {
     writeTerminalOutput(terminal, 'hidden redraw', {
       foreground: false,
       forceForegroundRefresh: true,
-      followupForegroundRefresh: true,
       onParsed
     })
 

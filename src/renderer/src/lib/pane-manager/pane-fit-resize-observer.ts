@@ -93,7 +93,7 @@ export function requestStablePaneFit(pane: StableFitPane, onSettled?: () => void
   // Why: keep xterm fit work off the divider pointermove hot path and let
   // the browser coalesce drag-driven size changes the same way Superset does.
   //
-  // Windows can report a short-lived one-column anchor/scrollbar wobble when
+  // Layout can report a short-lived one-column anchor/scrollbar wobble when
   // the right sidebar is open. Requiring a stable proposed grid before fitting
   // prevents Codex from receiving a rapid SIGWINCH loop and visibly vibrating.
   let previous = getProposedDimensions(pane)

@@ -3,31 +3,22 @@ import {
   QuirkydHostUnsupportedError,
   QuirkydStdioBridgeUnavailableError
 } from '../quirkyd/quirkyd-host-unavailable'
-import { resolveQuirkydRemoteContext } from '../managed-server/install/quirkyd-remote-context'
-import { quirkydWindowsHomeOpCommand } from '../managed-server/install/quirkyd-remote-windows-node'
-import {
-  quirkydPosixStdioBridgeCommand,
-  type QuirkydStdioBridgeMode
-} from '../managed-server/lifecycle/quirkyd-stdio-bridge-script'
+import { quirkydPosixStdioBridgeCommand } from '../managed-server/lifecycle/quirkyd-stdio-bridge-script'
 import {
   QuirkydStdioBridgeDecoder,
   type QuirkydStdioBridgeSignal
 } from '../managed-server/lifecycle/quirkyd-stdio-bridge-stream'
 import type { QuirkydHostTransport } from './quirkyd-host-transport'
 import type { RemoteCommandChannel } from '../managed-server/install/remote-install-transport'
-import { isWindowsRemoteHost } from './ssh-remote-platform'
 import { detectRemoteHostPlatform } from './ssh-remote-platform-detection'
 
 export type QuirkydStdioBridge = {
   command: string
-  mode: QuirkydStdioBridgeMode
-  wrapCommand: boolean
 }
 
 export const QUIRKYD_STDIO_BRIDGE_CHECK_TIMEOUT_MS = 20_000
 const MAX_STDERR_TAIL_CHARS = 2_000
-// POSIX shells and cmd.exe report a command they cannot find with these.
-const COMMAND_NOT_FOUND_EXITS: ReadonlySet<number | null> = new Set([127, 9009])
+const COMMAND_NOT_FOUND_EXIT = 127
 
 export async function resolveQuirkydStdioBridge(
   conn: QuirkydHostTransport,
@@ -39,24 +30,14 @@ export async function resolveQuirkydStdioBridge(
       'Quirky’s server doesn’t support this SSH host’s platform.'
     )
   }
-  if (!isWindowsRemoteHost(host)) {
-    return { command: quirkydPosixStdioBridgeCommand(port), mode: 'raw', wrapCommand: true }
-  }
-  const target = conn.getTarget()
-  // Stages this client's pinned node.exe and host script, which an app update may have changed.
-  const context = await resolveQuirkydRemoteContext(target, conn, undefined, host)
-  return {
-    command: quirkydWindowsHomeOpCommand(host, context.remoteHome, 'stdio-bridge', [String(port)]),
-    mode: 'base64',
-    wrapCommand: host.commandDialect !== 'powershell'
-  }
+  return { command: quirkydPosixStdioBridgeCommand(port) }
 }
 
 export function openQuirkydStdioBridgeChannel(
   conn: QuirkydHostTransport,
   bridge: QuirkydStdioBridge
 ): Promise<RemoteCommandChannel> {
-  return conn.exec(bridge.command, { wrapCommand: bridge.wrapCommand })
+  return conn.exec(bridge.command)
 }
 
 function closeQuietly(channel: RemoteCommandChannel): void {
@@ -82,7 +63,7 @@ export async function checkQuirkydStdioBridge(
   } catch {
     return 'unverifiable'
   }
-  const decoder = new QuirkydStdioBridgeDecoder(bridge.mode)
+  const decoder = new QuirkydStdioBridgeDecoder()
   let stderr = ''
   let exitCode: number | null = null
   return new Promise((resolve, reject) => {
@@ -120,9 +101,9 @@ export async function checkQuirkydStdioBridge(
     })
     channel.on('close', () => {
       // Why only command-not-found: a lost channel, or a script cut short (a concurrent host-script
-      // write, a killed node.exe), proves nothing permanent about the host.
+      // write, a killed Node), proves nothing permanent about the host.
       settle(
-        COMMAND_NOT_FOUND_EXITS.has(exitCode)
+        exitCode === COMMAND_NOT_FOUND_EXIT
           ? unavailable(`exit ${exitCode}${stderr.trim() ? `: ${stderr.trim()}` : ''}`)
           : 'unverifiable'
       )

@@ -50,20 +50,6 @@ describe('reference metadata catalog', () => {
     expect(rows).toHaveLength(1)
     expect(selectReferenceWorkspace(rows, `id:${id}`).id).toBe(id)
   })
-  it('resolves explicit WSL paths only with the caller distro evidence', () => {
-    const [row] = catalog()
-    const ubuntu = { ...row, path: '//wsl$/Ubuntu/home/me/api' }
-    const debian = { ...row, id: 'repo::debian', path: '//wsl$/Debian/home/me/api' }
-    expect(
-      selectReferenceWorkspace([ubuntu, debian], 'path:/home/me/api', '//wsl$/Ubuntu/home/me').id
-    ).toBe(row.id)
-    expect(() => selectReferenceWorkspace([ubuntu, debian], 'path:/home/me/api')).toThrow(
-      'selector_not_found'
-    )
-    expect(() =>
-      selectReferenceWorkspace([ubuntu], 'path:/home/me/api', '//wsl$/Debian/home/me')
-    ).toThrow('selector_not_found')
-  })
   it('retains same-id rows on separate hosts and refuses an ambiguous id', () => {
     const rows = listReferenceWorkspaces({
       getRepos: () => [repo, { ...repo, connectionId: 'server' }],
@@ -104,7 +90,7 @@ describe('reference metadata catalog', () => {
           id: 'notes',
           projectGroupId: 'group',
           name: 'notes',
-          folderPath: 'C:\\notes',
+          folderPath: '/notes',
           linkedTask: {
             provider: 'linear',
             type: 'issue',
@@ -124,7 +110,7 @@ describe('reference metadata catalog', () => {
         }
       ]
     })
-    expect(selectReferenceWorkspace(rows, 'path:C:/notes')).toMatchObject({
+    expect(selectReferenceWorkspace(rows, 'path:/notes/')).toMatchObject({
       id: 'folder:notes',
       kind: 'folder'
     })

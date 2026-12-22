@@ -17,19 +17,16 @@ async function scratchFile(): Promise<string> {
   return join(dir, 'run.sh')
 }
 
-it.skipIf(process.platform === 'win32')(
-  'recreates a missing file with its mode, including bits the umask trims',
-  async () => {
-    const path = await scratchFile()
+it('recreates a missing file with its mode, including bits the umask trims', async () => {
+  const path = await scratchFile()
 
-    const result = await writeLocalTextFileWithDiskPrecondition(
-      path,
-      'echo hi\n',
-      missingOrIdenticalPrecondition('echo hi\n', 0o777)
-    )
+  const result = await writeLocalTextFileWithDiskPrecondition(
+    path,
+    'echo hi\n',
+    missingOrIdenticalPrecondition('echo hi\n', 0o777)
+  )
 
-    expect(result).toEqual({ ok: true })
-    expect(await readFile(path, 'utf8')).toBe('echo hi\n')
-    expect((await stat(path)).mode & 0o777).toBe(0o777)
-  }
-)
+  expect(result).toEqual({ ok: true })
+  expect(await readFile(path, 'utf8')).toBe('echo hi\n')
+  expect((await stat(path)).mode & 0o777).toBe(0o777)
+})

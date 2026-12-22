@@ -297,21 +297,4 @@ describe('createRemoteWatcherEventBatch', () => {
       { kind: 'update', absolutePath: nfdPath }
     ])
   })
-
-  it('still coalesces equivalent Windows path spellings', () => {
-    const deliver = vi.fn()
-    const batch = createRemoteWatcherEventBatch({
-      rootPath: 'C:\\Repo',
-      deliver,
-      maxEvents: 5_000
-    })
-
-    batch.push([{ kind: 'update', absolutePath: 'C:\\Repo\\CAF\u00c9.txt' }])
-    batch.push([{ kind: 'update', absolutePath: 'c:/repo/cafe\u0301.txt' }])
-    vi.advanceTimersByTime(150)
-
-    expect(deliver.mock.calls[0][0]).toEqual([
-      { kind: 'update', absolutePath: 'c:/repo/cafe\u0301.txt' }
-    ])
-  })
 })

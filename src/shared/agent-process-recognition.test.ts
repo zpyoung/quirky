@@ -69,42 +69,33 @@ describe('agent process recognition', () => {
     expect(isRecognizedAgentType('codex-aarch64-ap')).toBe(true)
   })
 
-  it.each(['posix', 'powershell', 'cmd'] as const)(
-    'recognizes fresh OMP commands and drafts in %s',
-    (shell) => {
-      for (const command of ['omp', 'omp launch', 'omp --model example']) {
-        const generated = withFreshOmpLaunch(command, shell)
-        expect(recognizeAgentProcessFromCommandLine(generated)).toEqual({
-          agent: 'omp',
-          processName: 'omp'
-        })
-        expect(detectExplicitPiAgentKindFromCommand(generated)).toBe('omp')
-      }
-      const draft = buildAgentDraftLaunchPlan({
-        agent: 'omp',
-        draft: 'task',
-        cmdOverrides: {},
-        platform: 'linux',
-        shell
-      })
-      expect(recognizeAgentProcessFromCommandLine(draft?.launchCommand)).toEqual({
+  it.each(['posix'] as const)('recognizes fresh OMP commands and drafts in %s', (shell) => {
+    for (const command of ['omp', 'omp launch', 'omp --model example']) {
+      const generated = withFreshOmpLaunch(command)
+      expect(recognizeAgentProcessFromCommandLine(generated)).toEqual({
         agent: 'omp',
         processName: 'omp'
       })
-      expect(detectExplicitPiAgentKindFromCommand(draft?.launchCommand)).toBe('omp')
+      expect(detectExplicitPiAgentKindFromCommand(generated)).toBe('omp')
     }
-  )
-
-  it('recognizes cmd fresh OMP lines built before the by-name guard', () => {
-    const legacy =
-      'if exist "%QUIRKY_OMP_FRESH_CONFIG%" (if not exist "%QUIRKY_OMP_FRESH_CONFIG%\\*" (omp --config "%QUIRKY_OMP_FRESH_CONFIG%") else (x)) else (x)'
-    expect(recognizeAgentProcessFromCommandLine(legacy)?.agent).toBe('omp')
+    const draft = buildAgentDraftLaunchPlan({
+      agent: 'omp',
+      draft: 'task',
+      cmdOverrides: {},
+      platform: 'linux',
+      shell
+    })
+    expect(recognizeAgentProcessFromCommandLine(draft?.launchCommand)).toEqual({
+      agent: 'omp',
+      processName: 'omp'
+    })
+    expect(detectExplicitPiAgentKindFromCommand(draft?.launchCommand)).toBe('omp')
   })
 
   it('does not classify embedded fresh-launch text as an agent command', () => {
     for (const command of [
       `echo 'omp --config "$QUIRKY_OMP_FRESH_CONFIG"'`,
-      `echo '${withFreshOmpLaunch('omp', 'posix')}'`
+      `echo '${withFreshOmpLaunch('omp')}'`
     ]) {
       expect(recognizeAgentProcessFromCommandLine(command)).toBeNull()
       expect(detectExplicitPiAgentKindFromCommand(command)).toBeNull()
@@ -125,13 +116,6 @@ describe('agent process recognition', () => {
     })
     expect(isRecognizedAgentType('openclaude')).toBe(true)
     expect(isExpectedAgentProcess('/usr/local/bin/openclaude', 'claude')).toBe(false)
-  })
-
-  it('recognizes the Droid foreground process on Windows', () => {
-    expect(recognizeAgentProcess(String.raw`C:\Users\dev\AppData\Roaming\npm\droid.cmd`)).toEqual({
-      agent: 'droid',
-      processName: 'droid'
-    })
   })
 
   it('matches expected agents from platform-specific foreground process paths', () => {
@@ -168,7 +152,7 @@ describe('agent process recognition', () => {
     })
   })
 
-  it('recognizes Command Code without classifying Windows cmd.exe as an agent', () => {
+  it('recognizes Command Code without classifying cmd.exe as an agent', () => {
     expect(recognizeAgentProcess('command-code')).toEqual({
       agent: 'command-code',
       processName: 'command-code'

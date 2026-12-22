@@ -66,9 +66,8 @@ export async function launchDaemonGeneration(options: {
   runtime: DaemonGenerationRuntime
   label: string
   protocolVersion: number
-  refuseDispose?: boolean
 }): Promise<DaemonGeneration> {
-  const { runtime, label, protocolVersion, refuseDispose = false } = options
+  const { runtime, label, protocolVersion } = options
   const socketPath = getDaemonSocketPath(runtime.daemonDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtime.daemonDir, protocolVersion)
   const logPath = path.join(runtime.rootDir, `${label}.daemon.log`)
@@ -83,14 +82,11 @@ export async function launchDaemonGeneration(options: {
       '--token',
       tokenPath,
       '--log',
-      logPath,
-      '--refuse-dispose',
-      String(refuseDispose)
+      logPath
     ],
     {
       cwd: runtime.userDataDir,
       execPath: runtime.electronPath,
-      windowsHide: true,
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
@@ -191,7 +187,6 @@ export async function spawnGenerationCanary(options: {
     cols: 100,
     rows: 30,
     cwd: runtime.rootDir,
-    ...(process.platform === 'win32' ? { shellOverride: 'powershell.exe' } : {}),
     command: canaryCommand(runtime, label, nonce)
   })
   if (!result.pid) {

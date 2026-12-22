@@ -44,7 +44,7 @@ export class AiVaultLocalScanError extends Error {
   }
 }
 
-// Why: codex-home + WSL home dirs must be sourced from a serve-mode-reachable
+// Why: codex-home dirs must be sourced from a serve-mode-reachable
 // seam (the QuirkyRuntimeService deps), NOT the window-only registerCoreHandlers
 // path — `quirky serve` never runs that path, so sourcing it there would silently
 // drop managed-Codex sessions from remote/SSH results.
@@ -73,12 +73,12 @@ export function configureAiVaultSessionSources(next: AiVaultSessionSources): voi
 }
 
 /**
- * The trees a local scan enumerates, resolved fresh because a WSL distro can start
- * or stop between scans. The search index reads the same function, so it walks
+ * The trees a local scan enumerates, resolved fresh because managed accounts can
+ * change between scans. The search index reads the same function, so it walks
  * exactly what the session list walks.
  */
 export async function localAiVaultScanRoots(): Promise<
-  Required<Pick<AiVaultScanOptions, 'additionalCodexSessionsDirs' | 'wslHomeDirs'>> &
+  Required<Pick<AiVaultScanOptions, 'additionalCodexSessionsDirs'>> &
     Pick<
       AiVaultScanOptions,
       'executionHostId' | 'claudeProfileProjectsDirs' | 'opencodeAccountDataDirs'
@@ -88,7 +88,6 @@ export async function localAiVaultScanRoots(): Promise<
     additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((homePath) =>
       join(homePath, 'sessions')
     ),
-    wslHomeDirs: [],
     // Why: the scan runs in a worker or child process, which has no account router.
     claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
     opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
@@ -182,12 +181,6 @@ export async function listAiVaultSessions(
       return result
     }
   })
-}
-
-// Exported for the subagent-transcript IPC path, which validates
-// renderer-supplied paths against the same WSL-aware Claude roots the scan uses.
-export async function getAiVaultWslHomeDirs(): Promise<string[]> {
-  return []
 }
 
 export function aiVaultSessionListCacheGeneration(): number {

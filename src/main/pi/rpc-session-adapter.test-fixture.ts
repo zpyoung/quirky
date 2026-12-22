@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, vi, type Mock } from 'vitest'
+import { z } from 'zod'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session-record'
 import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import {
@@ -14,6 +17,8 @@ import type { StructuredAgentSessionEventSink } from '../native-chat/agent-sessi
 import { PiRpcSessionAdapter, type PiRpcSessionAdapterDeps } from './rpc-session-adapter'
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 
+const recordedLine = z.object({ dir: z.enum(['in', 'out']), raw: z.string() })
+const recordedFrame = z.looseObject({ type: z.string() })
 export const sessionId = 'session-timeline'
 export const file = '/host/account/sessions/session.jsonl'
 export const state = {
@@ -41,12 +46,14 @@ export class FakeConnection implements PiRpcConnection {
   closeResult: Awaited<ReturnType<PiRpcConnection['close']>> = { root: 'exited', tree: 'exited' }
   readonly sent: JsonlRpcRecord[] = []
   readonly requests: string[] = []
+  readonly requestParams: Record<string, unknown>[] = []
   private readonly exitListeners: (() => void)[] = []
   requestOverride?: (command: string) => Promise<unknown> | undefined
   abortRequest?: () => void
   constructor(readonly handlers: JsonlRpcAgentConnectionOptions) {}
-  async request(command: string): Promise<unknown> {
+  async request(command: string, params: Record<string, unknown> = {}): Promise<unknown> {
     this.requests.push(command)
+    this.requestParams.push(params)
     const override = this.requestOverride?.(command)
     if (override) {
       return override
@@ -121,9 +128,11 @@ export function reportedEvent<T extends PiLifecycleEvent['type']>(
 
 export async function setup(
   options: Readonly<Record<string, string>> = {},
-  eventSink?: (sink: StructuredAgentSessionEventSink) => StructuredAgentSessionEventSink
+  eventSink?: (sink: StructuredAgentSessionEventSink) => StructuredAgentSessionEventSink,
+  deps: Partial<PiRpcSessionAdapterDeps> = {}
 ) {
-  const rig = await openProviderTimelineRig({ agent: 'pi', sessionId })
+  const agent = deps.profile?.agent ?? 'pi'
+  const rig = await openProviderTimelineRig({ agent, sessionId })
   const connections: FakeConnection[] = []
   const lifecycle = vi.fn<PiRpcSessionAdapterDeps['onLifecycle']>()
   const settled = vi.fn<PiRpcSessionAdapterDeps['onSettled']>()
@@ -135,7 +144,7 @@ export async function setup(
       sessionId,
       workspaceId: 'folder-1',
       hostId: 'local',
-      agent: 'pi',
+      agent,
       providerHandle: null
     },
     fence: 7,
@@ -163,7 +172,8 @@ export async function setup(
     openConnection,
     onLifecycle: lifecycle,
     onSettled: settled,
-    logger: { warn: vi.fn(), error: vi.fn() }
+    logger: { warn: vi.fn(), error: vi.fn() },
+    ...deps
   })
   const acquired = await adapter.acquire(input)
   const started = await adapter.open({
@@ -218,4 +228,41 @@ export async function restart(
     throw new Error('child missing')
   }
   return { acquired, child }
+}
+
+/** The frames Pi printed in the recording `name`, in order. */
+export function recordedFrames(name: string): JsonlRpcRecord[] {
+  return readFileSync(join(import.meta.dirname, '__fixtures__', `${name}.jsonl`), 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => recordedLine.parse(JSON.parse(line)))
+    .filter((line) => line.dir === 'out')
+    .map((line) => recordedFrame.parse(JSON.parse(line.raw)))
+}
+
+/** Delivers frames, letting each settled run's idle check finish before the next. */
+export async function feed(
+  connection: FakeConnection,
+  frames: readonly JsonlRpcRecord[]
+): Promise<void> {
+  for (const frame of frames) {
+    connection.receive(frame)
+    if (frame.type === 'agent_settled') {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+  }
+}
+
+export function send(
+  adapter: PiRpcSessionAdapter,
+  clientMessageId: string,
+  text = 'hello'
+): ReturnType<PiRpcSessionAdapter['dispatch']> {
+  return adapter.dispatch({
+    sessionId,
+    fence: 7,
+    clientMessageId,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+    requestedAt: 100
+  })
 }

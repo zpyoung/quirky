@@ -13,7 +13,6 @@ import { prependQuirkyCliDirToChildPath } from '../../../cli/quirky-cli-child-pa
 import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { appendManagedAgentDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { stripLegacyTerminalShimEnv } from '../../../pty/legacy-terminal-shim-dir'
-import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/codex-shell-launch-preflight'
 import { scheduleCodexHookReconcile } from '../../../codex/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
@@ -197,18 +196,7 @@ export function buildPtyHostEnv(
     baseEnv.CODEX_HOME = opts.selectedCodexHomePath
     // Why: user startup files may re-export CODEX_HOME; shell-ready wrappers restore this runtime home before Codex launches.
     baseEnv.QUIRKY_CODEX_HOME = opts.selectedCodexHomePath
-    const preflightCommand = resolveCodexShellLaunchPreflightCommand({
-      hooksEnabled:
-        opts.agentStatusHooksEnabled && isTuiAgentEnabled('codex', opts.disabledTuiAgents),
-      isPackaged: opts.isPackaged,
-      managedHomePath: opts.selectedCodexHomePath,
-      resourcesPath: opts.resourcesPath
-    })
-    if (preflightCommand) {
-      baseEnv.QUIRKY_CODEX_LAUNCH_PREFLIGHT = preflightCommand
-    } else {
-      delete baseEnv.QUIRKY_CODEX_LAUNCH_PREFLIGHT
-    }
+    delete baseEnv.QUIRKY_CODEX_LAUNCH_PREFLIGHT
   } else if (opts.stripInheritedQuirkyCodexHome) {
     stripInheritedQuirkyCodexHomeOverride(baseEnv)
     delete baseEnv.QUIRKY_CODEX_LAUNCH_PREFLIGHT
@@ -223,7 +211,6 @@ export function buildPtyHostEnv(
     baseEnv.QUIRKY_USER_DATA_PATH ??= opts.userDataPath
   }
   delete baseEnv.QUIRKY_CLI_COMMAND
-  delete baseEnv.QUIRKY_WSL_CLI_DIR
   const cliLauncher = prependQuirkyCliDirToChildPath(baseEnv, {
     isPackaged: opts.isPackaged,
     userDataPath: opts.userDataPath,
@@ -246,7 +233,7 @@ export function buildPtyHostEnv(
 
   // Why: must run after the prepends above — they re-read PATH from the unscrubbed
   // process.env when baseEnv carries none, which is the daemon path's normal shape.
-  stripLegacyTerminalShimEnv(baseEnv, process.platform)
+  stripLegacyTerminalShimEnv(baseEnv)
 
   ensureOpenCodeStartupPromptForLaunch(baseEnv)
   return baseEnv

@@ -22,15 +22,10 @@ const mocks = vi.hoisted(() => {
       settings: { activeRuntimeEnvironmentId: 'env-1' as string | null },
       projects: [
         {
-          id: 'repo1',
-          localWindowsRuntimePreference: { kind: 'inherit-global' as const }
+          id: 'repo1'
         }
       ] as {
         id: string
-        localWindowsRuntimePreference:
-          | { kind: 'inherit-global' }
-          | { kind: 'windows-host' }
-          | { kind: 'wsl'; distro: string | null }
       }[],
       repos: [
         {
@@ -66,7 +61,7 @@ vi.mock('@/runtime/runtime-file-import-client', () => ({
 }))
 
 vi.mock('@/lib/new-workspace', () => ({
-  CLIENT_PLATFORM: 'win32'
+  CLIENT_PLATFORM: 'darwin'
 }))
 
 vi.mock('./terminal-input-activity', () => ({
@@ -274,7 +269,7 @@ describe('handleInternalTerminalFileDrop', () => {
       {
         id: 'repo1',
         connectionId: null,
-        path: 'C:\\repo',
+        path: '/repo',
         executionHostId: 'runtime:owner-runtime'
       }
     ]
@@ -283,7 +278,7 @@ describe('handleInternalTerminalFileDrop', () => {
         {
           id: 'wt-1',
           repoId: 'repo1',
-          path: 'C:\\repo',
+          path: '/repo',
           hostId: parseExecutionHostId(mocks.storeState.repos[0]?.executionHostId)?.id ?? 'local'
         }
       ]
@@ -304,12 +299,12 @@ describe('handleInternalTerminalFileDrop', () => {
       cwd: undefined,
       paneLeafId: 'leaf-1',
       dataTransfer: {
-        getData: sameHostDragData(['C:\\repo\\a&b.txt'])
+        getData: sameHostDragData(['/repo/a&b.txt'])
       }
     })
 
     expect(result).toEqual({ status: 'pasted', pathCount: 1 })
-    expect(sendInput).toHaveBeenCalledWith('"C:\\repo\\a&b.txt" ', 'driving')
+    expect(sendInput).toHaveBeenCalledWith("'/repo/a&b.txt' ", 'driving')
   })
 
   it('keeps SSH Linux internal file drops on POSIX shell escaping', async () => {

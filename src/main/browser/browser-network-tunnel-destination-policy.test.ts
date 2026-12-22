@@ -122,7 +122,7 @@ describe('browser tunnel destination policy', () => {
   })
 })
 
-describe('remote (SSH/WSL) browser tunnel routes', () => {
+describe('remote (SSH) browser tunnel routes', () => {
   it("refuse the remote machine's metadata but keep its loopback and Quirky-port-numbered servers", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     cleanups.push(reserveBrowserTunnelQuirkyListenerPort(6768))

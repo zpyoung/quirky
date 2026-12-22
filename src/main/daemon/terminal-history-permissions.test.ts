@@ -24,7 +24,7 @@ import {
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
 import type { TerminalModes, TerminalSnapshot } from './types'
 
-const onPosix = it.skipIf(process.platform === 'win32')
+const onPosix = it.skipIf(false)
 const REPAIR_MARKER_NAME = '.permissions-repaired-v1'
 
 const defaultModes: TerminalModes = {
@@ -54,17 +54,6 @@ function modeOf(path: string): number {
 
 function sessionPath(baseDir: string, sessionId: string, file: string): string {
   return join(baseDir, getHistorySessionDirName(sessionId), file)
-}
-
-/** `process.platform` is read at call time, so the Windows branch is reachable from a POSIX runner. */
-function stubPlatform(platform: NodeJS.Platform): () => void {
-  const original = Object.getOwnPropertyDescriptor(process, 'platform')
-  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
-  return () => {
-    if (original) {
-      Object.defineProperty(process, 'platform', original)
-    }
-  }
 }
 
 describe('terminal history file permissions', () => {
@@ -277,34 +266,6 @@ describe('terminal history file permissions', () => {
   })
 
   describe('hosts where POSIX modes do not apply', () => {
-    it('skips the repair sweep on win32 rather than touching the tree', async () => {
-      const base = isolatedDir()
-      const restore = stubPlatform('win32')
-      try {
-        await expect(repairTerminalHistoryPermissions(base)).resolves.toBe(false)
-      } finally {
-        restore()
-      }
-      expect(existsSync(join(base, REPAIR_MARKER_NAME))).toBe(false)
-    })
-
-    it('still writes history when the platform reports win32', async () => {
-      const base = isolatedDir()
-      const restore = stubPlatform('win32')
-      const mgr = new HistoryManager(base)
-      try {
-        await mgr.openSession('win-sess', { cwd: 'C:\\tmp', cols: 80, rows: 24 })
-        await mgr.checkpoint('win-sess', makeSnapshot())
-      } finally {
-        await mgr.dispose()
-        restore()
-      }
-
-      expect(readFileSync(sessionPath(base, 'win-sess', 'checkpoint.json'), 'utf-8')).toContain(
-        'secret scrollback'
-      )
-    })
-
     onPosix('still writes history when chmod itself throws', async () => {
       const base = isolatedDir()
       vi.resetModules()

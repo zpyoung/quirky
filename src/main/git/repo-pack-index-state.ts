@@ -1,6 +1,5 @@
 import { open, opendir, stat } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
+import { posix } from 'node:path'
 
 // batching the directory refills avoids many libuv round trips inside the probe's time budget
 const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
@@ -25,7 +24,7 @@ export async function readRepoPackDirectoryStamp(directory: string): Promise<str
 }
 
 async function hasUnsupportedPackIndex(directory: string): Promise<boolean> {
-  const paths = isWindowsAbsolutePathLike(directory) ? win32 : posix
+  const paths = posix
   const handle = await open(paths.join(directory, 'multi-pack-index'), 'r').catch(
     (error: unknown) => {
       if (isMissingPackIndexPath(error)) {

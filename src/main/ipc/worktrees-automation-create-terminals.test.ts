@@ -3,7 +3,6 @@ import {
   listWorktreesMock,
   getEffectiveHooksMock,
   getDefaultTabsLaunchMock,
-  createSetupRunnerScriptMock,
   shouldRunSetupForCreateMock
 } from './worktrees-test-module-mocks'
 import { handlers, setupWorktreeHandlers } from './worktrees-test-harness'
@@ -137,35 +136,11 @@ describe('automation creates: main provisions setup and default tabs', () => {
         }),
         defaultTabs,
         hasStartupTerminal: false,
-        setupCommandPlatform: 'posix',
         surfaceOwner: false
       }),
       expect.objectContaining({ path: '/workspace/improve-dashboard' })
     )
   })
-
-  // Same pick the window made: the runner's path decides, a bare path falls back to posix.
-  it.each([
-    { runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.cmd', platform: 'windows' },
-    { runnerScriptPath: '/home/me/repo/.git/quirky/setup-runner.sh', platform: 'posix' }
-  ])(
-    'runs a $platform runner with the $platform command',
-    async ({ runnerScriptPath, platform }) => {
-      createSetupRunnerScriptMock.mockReturnValueOnce({ runnerScriptPath, envVars: {} })
-
-      await handlers['worktrees:create'](null, {
-        repoId: 'repo-1',
-        name: 'improve-dashboard',
-        setupDecision: 'run',
-        automationProvenanceRequest
-      })
-
-      expect(provision).toHaveBeenCalledWith(
-        expect.objectContaining({ setupCommandPlatform: platform }),
-        expect.anything()
-      )
-    }
-  )
 
   it('leaves a create from the app window to the window', async () => {
     const result = await handlers['worktrees:create'](null, {

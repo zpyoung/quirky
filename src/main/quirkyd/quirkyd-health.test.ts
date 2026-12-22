@@ -22,8 +22,7 @@ const reportedCoverage = vi.hoisted(() => ({ value: new Array<'pty-spawn' | 'han
 vi.mock('../daemon/daemon-health', () => ({
   checkDaemonHealthWithCoverage: async (socketPath: string, tokenPath: string) => ({
     verdict: await checkDaemonHealthMock(socketPath, tokenPath),
-    coverage:
-      reportedCoverage.value.shift() ?? (process.platform === 'win32' ? 'handshake' : 'pty-spawn')
+    coverage: reportedCoverage.value.shift() ?? 'pty-spawn'
   })
 }))
 vi.mock('../daemon/daemon-provider-state', () => ({
@@ -122,14 +121,6 @@ describe('collectTerminalDaemonHealth', () => {
     expect(health.selfTest).toMatchObject({ ok: false, verdict: 'no-daemon' })
     expect(health.pid).toBeNull()
     expect(checkDaemonHealthMock).not.toHaveBeenCalled()
-  })
-
-  it('declares handshake-only coverage on win32, where the spawn probe is a no-op', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const health = await collectTerminalDaemonHealth()
-    // `checkPtySpawnHealth` returns immediately on win32 without spawning anything, so a
-    // green verdict there must not be reported as a PTY round trip.
-    expect(health.selfTest.coverage).toBe('handshake')
   })
 
   it('reports the coverage the daemon says its probe achieved', async () => {

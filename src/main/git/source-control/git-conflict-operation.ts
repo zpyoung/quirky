@@ -9,11 +9,8 @@ import { resolveGitDir } from './resolve-git-dir'
 
 // Why: the git-status → existsSync race can miss a transient HEAD; fall back to 'unknown' for one poll cycle.
 // Why: detect rebase from rebase-merge/ or rebase-apply/ dirs (persist all steps), not REBASE_HEAD (partial, lingers → stale badge).
-export async function detectConflictOperation(
-  worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<GitConflictOperation> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+export async function detectConflictOperation(worktreePath: string): Promise<GitConflictOperation> {
+  const gitDir = await resolveGitDir(worktreePath)
   const markers = [
     ['rebase', 'rebase-merge'],
     ['rebase', 'rebase-apply'],

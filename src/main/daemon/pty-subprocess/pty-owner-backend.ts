@@ -15,7 +15,6 @@ type PtyOwnerOptions = {
   rows: number
   env: Record<string, string>
   signal?: AbortSignal
-  useConptyDll?: boolean
 }
 
 export type SpawnedPtyOwner =

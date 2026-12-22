@@ -1,44 +1,17 @@
-import { useCallback } from 'react'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
-import {
-  buildSkillCommandForRuntime,
-  buildSkillSetupTerminalCommand
-} from '../settings/CliSkillRuntimeSetup'
 import { OnboardingInlineCommandTerminal } from './OnboardingInlineCommandTerminal'
-import {
-  getOnboardingFeatureSetupAgentRuntime,
-  type OnboardingFeatureSetupRuntimeContext
-} from './onboarding-feature-setup-runtime'
-import type { OnboardingFeatureSetupSelection } from './onboarding-feature-setup'
 import { translate } from '@/i18n/i18n'
 
 type FeatureSetupInlineTerminalProps = {
   command: string
-  runtimeContext?: OnboardingFeatureSetupRuntimeContext
-  selection: OnboardingFeatureSetupSelection
 }
 
 export function FeatureSetupInlineTerminal({
-  command,
-  runtimeContext
+  command
 }: FeatureSetupInlineTerminalProps): React.JSX.Element {
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const setupRuntime = runtimeContext ?? activeSkillRuntime
-  const agentRuntime = getOnboardingFeatureSetupAgentRuntime(setupRuntime)
-  const copiedCommand = buildSkillCommandForRuntime(command, agentRuntime)
-  const prepareCommandForShell = useCallback(
-    (terminalCommand: string, effectiveShell: string | undefined) =>
-      buildSkillSetupTerminalCommand(terminalCommand, effectiveShell, agentRuntime),
-    [agentRuntime]
-  )
-
   return (
     <OnboardingInlineCommandTerminal
-      command={copiedCommand}
-      prepareCommandForShell={prepareCommandForShell}
-      shellOverride={setupRuntime.terminalShellOverride}
-      forceHostRuntime={Boolean(setupRuntime.installDisabledReason)}
+      command={command}
       title={translate(
         'auto.components.onboarding.FeatureSetupInlineTerminal.c767ab7061',
         'Skill setup'

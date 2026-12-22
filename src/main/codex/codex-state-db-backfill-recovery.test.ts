@@ -356,7 +356,7 @@ describe('Codex state DB backfill recovery', () => {
     expect(spawnProcess).toHaveBeenCalledTimes(2)
     expect(timerDurations).toEqual([5_000, 2_000, 5_000])
     expect(terminate).toHaveBeenCalledTimes(1)
-    expect(terminate).toHaveBeenCalledWith(children[1], process.platform !== 'win32')
+    expect(terminate).toHaveBeenCalledWith(children[1], true)
   })
 
   it('keeps the successful app-server claimant alive until Codex marks its DB complete', async () => {
@@ -376,54 +376,7 @@ describe('Codex state DB backfill recovery', () => {
         now: vi.fn(() => 1_000)
       })
     ).resolves.toEqual({ outcome: 'completed', spawnCount: 1 })
-    expect(terminate).toHaveBeenCalledWith(child, process.platform !== 'win32')
-  })
-
-  it('hands the Codex shim itself to the spawn chokepoint for native Windows recovery', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const child = createFakeChild()
-    const spawnProcess = vi.fn(() => child)
-    const codexCommand = 'C:\\Users\\alice\\AppData\\Roaming\\npm\\codex.cmd'
-    const readStatus = vi
-      .fn()
-      .mockReturnValueOnce({ kind: 'incomplete', stateDbPath: 'state.sqlite', status: 'running' })
-      .mockReturnValue({ kind: 'complete', stateDbPath: 'state.sqlite' })
-    const terminate = vi.fn(async () => {})
-
-    await runCodexStateDbBackfillRecovery(
-      'C:\\Users\\alice\\.codex',
-      new AbortController().signal,
-      {
-        spawnProcess: spawnProcess as never,
-        resolveCommand: () => codexCommand,
-        readStatus,
-        terminate,
-        sleep: vi.fn(async () => {}),
-        now: vi.fn(() => 1_000)
-      }
-    )
-
-    const [spawnFile, spawnArgs, spawnOptions] = spawnProcess.mock.calls[0] as unknown as [
-      string,
-      string[],
-      { cwd?: string; env?: NodeJS.ProcessEnv }
-    ]
-    // Why: spawnProcess resolves a recognised npm shim past cmd.exe; pre-wrapping hides the shim.
-    expect(spawnFile).toBe(codexCommand)
-    expect(spawnArgs).toEqual([
-      '-c',
-      'approval_policy=never',
-      '-s',
-      'read-only',
-      '-a',
-      'never',
-      'app-server'
-    ])
-    expect(spawnOptions.cwd).toBe('C:\\Users\\alice\\.codex')
-    expect(spawnOptions.env?.CODEX_HOME).toBe('C:\\Users\\alice\\.codex')
-    // Windows has no supervisor: the drain-first probe termination stays its stop.
-    expect(spawnOptions).not.toHaveProperty('detached')
-    expect(terminate).toHaveBeenCalledWith(child, false)
+    expect(terminate).toHaveBeenCalledWith(child, true)
   })
 
   it('retries a live foreign lease until one durable claimant can recover it', async () => {
@@ -460,7 +413,7 @@ describe('Codex state DB backfill recovery', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('Codex backfill supervisor owner lock', () => {
+describe('Codex backfill supervisor owner lock', () => {
   it('recovers a dead owner whose PID was reused with a different start identity', async () => {
     const userData = await createTemporaryRoot()
     vi.stubEnv('QUIRKY_USER_DATA_PATH', userData)

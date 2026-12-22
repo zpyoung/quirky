@@ -9,7 +9,6 @@ import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
 import { LoopDatabase, type LoopInsert } from './loop-database'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
-import type { LoopCheckTarget } from './loop-check'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { LoopService, type LoopServiceDeps, type LoopServiceRuntime } from './loop-service'
 import { LoopStore } from './loop-store'
@@ -62,7 +61,6 @@ function deferred<T>() {
 
 type Options = {
   runtime?: 'full' | 'partial'
-  checkTarget?: LoopCheckTarget
   evaluatorAvailable?: boolean
   hold?: boolean
   unverifiableFirst?: boolean
@@ -128,11 +126,10 @@ function createHarness(options: Options = {}) {
 
   const targets: LoopTargets = {
     executionHostId: 'local',
-    check: options.checkTarget ?? { type: 'local', cwd: '/work' },
+    check: { type: 'local', cwd: '/work' },
     workspace: {
       kind: 'git',
       workspacePath: '/work',
-      pathFlavor: 'posix',
       fs: {
         readFile: async () => ({ content: '', isBinary: false }),
         writeFile: async () => undefined,
@@ -447,15 +444,6 @@ describe('LoopService.create', () => {
     const added = await h.service.queue(created.id, { op: 'add', body: 'third', position: 0 })
     expect(added.queue?.map((item) => item.body)).toEqual(['third', 'first', 'second'])
     expect(h.service.get(created.id)?.queue).toEqual(added.queue)
-  })
-
-  it('rejects a check on a Windows SSH host', async () => {
-    const h = createHarness({
-      checkTarget: { type: 'ssh', cwd: '/w', connectionId: 'c', remotePlatform: 'win32' }
-    })
-
-    expect(await codeOf(h.service.create(INPUT))).toBe('loop_check_unsupported_host')
-    expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
   })
 
   it('rejects an evaluator when its CLI is not installed', async () => {

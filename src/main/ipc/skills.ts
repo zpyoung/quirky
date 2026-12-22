@@ -52,12 +52,12 @@ export function registerSkillsHandlers(
     const parsedTarget = target ? SkillDiscoveryTargetSchema.parse(target) : undefined
     const resolvedTarget = resolveSkillDiscoveryTarget(parsedTarget)
     return discoverSkillsOnTarget(resolvedTarget, store.getRepos(), {
-      providerRootOverrides: await runtime?.resolveSkillDiscoveryProviderRoots(resolvedTarget),
+      providerRootOverrides: await runtime?.resolveSkillDiscoveryProviderRoots(),
       refresh: parsedTarget?.refresh === true
     })
   }
   const scanInventory = (): Promise<SkillFreshnessInventory> =>
-    // Why: the update command targets this machine's global homes. WSL and SSH
+    // Why: the update command targets this machine's global homes. SSH
     // inventories stay out until their installer rail has an equivalent proof.
     inventorySkillFreshness({ repos: store.getRepos() })
   let guardedUpdateInFlight = false

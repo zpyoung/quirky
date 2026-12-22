@@ -141,28 +141,6 @@ describe('resolveClaudeAskSuppressionFlags', () => {
     expect(probe).toHaveBeenCalledTimes(1)
   })
 
-  it('isolates verdicts between the native host and a WSL distro', async () => {
-    const nativeProbe = vi.fn().mockResolvedValue('1.2.0')
-    const wslProbe = vi.fn().mockResolvedValue('1.0.0')
-    const nativeHost = localHost({ probe: nativeProbe })
-    const wslHost = localHost({ probe: wslProbe, wslDistro: 'Ubuntu' })
-
-    await expect(resolveClaudeAskSuppressionFlags(nativeHost)).resolves.toEqual(expectedFlags)
-    await expect(resolveClaudeAskSuppressionFlags(wslHost)).resolves.toBeNull()
-    expect(nativeProbe).toHaveBeenCalledTimes(1)
-    expect(wslProbe).toHaveBeenCalledTimes(1)
-  })
-
-  it('isolates verdicts between two different WSL distros', async () => {
-    const ubuntuProbe = vi.fn().mockResolvedValue('1.2.0')
-    const debianProbe = vi.fn().mockResolvedValue('1.0.0')
-    const ubuntuHost = localHost({ probe: ubuntuProbe, wslDistro: 'Ubuntu' })
-    const debianHost = localHost({ probe: debianProbe, wslDistro: 'Debian' })
-
-    await expect(resolveClaudeAskSuppressionFlags(ubuntuHost)).resolves.toEqual(expectedFlags)
-    await expect(resolveClaudeAskSuppressionFlags(debianHost)).resolves.toBeNull()
-  })
-
   it('isolates verdicts between two different SSH providers', async () => {
     const providerA = {}
     const providerB = {}

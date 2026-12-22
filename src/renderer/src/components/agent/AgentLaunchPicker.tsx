@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -30,25 +30,32 @@ import {
 } from '../../../../shared/native-chat-picker-rules'
 import { resolveTuiAgentLaunchArgs } from '../../../../shared/tui-agent-launch-defaults'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session-wire'
 import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import {
   launchModelState,
   launchPickerModels,
   launchSelectDescriptor,
   pickLaunchModel
 } from './agent-launch-picker-models'
-import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPickerParts'
+import {
+  LaunchPickerSummary,
+  launchPickerAgentLabel,
+  launchPickerEngineLabel
+} from './AgentLaunchPickerParts'
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
 import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { translate } from '@/i18n/i18n'
 
 export type AgentLaunchPick = {
   agent: TuiAgent | null | 'chat' | 'custom'
-  engine?: TuiAgent
+  engine?: StructuredAgentId
   overrides?: AgentLaunchOverrides
 }
 
@@ -66,6 +73,8 @@ type AgentLaunchPickerProps = {
   onOpenManageAgents?: () => void
   allowBlankTerminal?: boolean
   allowChat?: boolean
+  /** For a caller that stores a built-in agent id: plugin agents are not offered as engines. */
+  builtInEnginesOnly?: boolean
   textTask?: boolean
   hideMode?: boolean
   fixedAgent?: boolean
@@ -84,12 +93,12 @@ type AgentLaunchPickerProps = {
   clearSelection?: { cleared: boolean; onClear: () => void }
 }
 
-function agentOf(pick: AgentLaunchPick): TuiAgent | null {
+function agentOf(pick: AgentLaunchPick): StructuredAgentId | null {
   return pick.agent === 'chat' ? (pick.engine ?? null) : isTuiAgent(pick.agent) ? pick.agent : null
 }
 
-function warnStale(model: string, agent: TuiAgent): string {
-  return `${model} isn’t listed by ${launchPickerAgentLabel(agent)} anymore. Runs still pass it; pick another model if they fail.`
+function warnStale(model: string, agentName: string): string {
+  return `${model} isn’t listed by ${agentName} anymore. Runs still pass it; pick another model if they fail.`
 }
 
 export default function AgentLaunchPicker({
@@ -104,6 +113,7 @@ export default function AgentLaunchPicker({
   onOpenManageAgents,
   allowBlankTerminal = false,
   allowChat = false,
+  builtInEnginesOnly = false,
   textTask = false,
   hideMode = false,
   fixedAgent = false,
@@ -131,7 +141,14 @@ export default function AgentLaunchPicker({
   const [savingDefault, setSavingDefault] = useState(false)
   const workspaceTarget = useAgentDetectionTargetForWorktree(worktreeId ?? null)
   const target = requestedTarget === undefined ? workspaceTarget : requestedTarget
-  const host = useAgentLaunchPickerHost(target, open, allowChat, agents, detectedAgents)
+  const host = useAgentLaunchPickerHost(
+    target,
+    open,
+    allowChat,
+    agents,
+    detectedAgents,
+    builtInEnginesOnly
+  )
   const [scope, setScope] = useState(host.scope)
   if (scope !== host.scope) {
     setScope(host.scope)
@@ -148,7 +165,9 @@ export default function AgentLaunchPicker({
   })
   const active = open ? draft : value
   const agent = agentOf(active)
+  const tuiAgent = isTuiAgent(agent) ? agent : null
   const chat = active.agent === 'chat'
+  const executionHostId = executionHostIdForStructuredTarget(host.runtimeTarget)
   const openAccounts = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const usingOldHost = optionsDisabled || host.optionsDisabled || host.needsServerUpdate
@@ -162,7 +181,10 @@ export default function AgentLaunchPicker({
     return undefined
   }
   const readCatalog =
-    open && !usingOldHost && agent !== null && (chat || unavailable(agent) === undefined)
+    open &&
+    !usingOldHost &&
+    agent !== null &&
+    (chat || (tuiAgent !== null && unavailable(tuiAgent) === undefined))
   const catalogs = useLaunchPickerCatalog(
     host.runtimeTarget,
     host.scope,
@@ -172,30 +194,32 @@ export default function AgentLaunchPicker({
   )
   const catalog = agent ? catalogs.catalogOf(agent) : undefined
   const models = agent ? launchPickerModels(agent, usingOldHost ? undefined : catalog) : []
-  const defaults = agent && !fixedAgent ? host.settings?.agentLaunchDefaults?.[agent] : undefined
-  const cliArgs = agent
+  const defaults =
+    tuiAgent && !fixedAgent ? host.settings?.agentLaunchDefaults?.[tuiAgent] : undefined
+  const cliArgs = tuiAgent
     ? (active.overrides?.agentArgs ??
-      resolveTuiAgentLaunchArgs(agent, host.settings?.agentDefaultArgs))
+      resolveTuiAgentLaunchArgs(tuiAgent, host.settings?.agentDefaultArgs))
     : ''
   const baseModelState = launchModelState(models, active.overrides, defaults, usingOldHost)
   const shadowed =
-    agent && !chat
-      ? describeOverriddenOptionIds(agent, {
+    tuiAgent && !chat
+      ? describeOverriddenOptionIds(tuiAgent, {
           model: baseModelState.current?.id,
           agentArgs: cliArgs
         })
       : []
   const modelState = textTask ? { ...baseModelState, fast: null } : baseModelState
-  const defaultMode =
-    agent &&
-    (chat
-      ? newChatPermissionModeForSettings(agent, host.localSettings)
-      : terminalLaunchPermissionMode(agent, cliArgs))
+  const defaultMode = chat
+    ? agent && newChatPermissionModeForSettings(agent, host.localSettings, executionHostId)
+    : tuiAgent && terminalLaunchPermissionMode(tuiAgent, cliArgs)
   const requestedMode = active.overrides?.optionValues?.permissionMode
   const modeChoices = agent
-    ? launchPermissionChoices(agent, chat, modelState.current?.supportsAutoMode === true).filter(
-        ({ value: choice }) => target?.kind !== 'runtime' || choice !== 'full-access'
-      )
+    ? launchPermissionChoices(
+        agent,
+        chat,
+        modelState.current?.supportsAutoMode === true,
+        executionHostId
+      ).filter(({ value: choice }) => target?.kind !== 'runtime' || choice !== 'full-access')
     : []
   const mode = typeof requestedMode === 'string' ? requestedMode : defaultMode || undefined
   const permissionRows =
@@ -212,19 +236,39 @@ export default function AgentLaunchPicker({
   const matchedAgents = rawSearch
     ? new Set(searchAgentPickerEntries(entries, query).map(({ id }) => id))
     : null
+  const pluginEngines = host.engines.filter(isPluginAgentId)
+  const searchCandidates = [
+    ...entries.map(({ id, label }) => ({
+      agent: id,
+      label,
+      named: matchedAgents?.has(id) === true
+    })),
+    ...pluginEngines.map((id) => {
+      const label = launchPickerEngineLabel(id, executionHostId)
+      return { agent: id, label, named: label.toLocaleLowerCase().includes(rawSearch) }
+    })
+  ]
   const searchResults =
     !rawSearch || usingOldHost
       ? []
-      : entries.flatMap((entry) => {
-          const agentMatch = matchedAgents?.has(entry.id) === true
-          const matches = launchPickerModels(entry.id, catalogs.catalogOf(entry.id)).filter(
-            (model) =>
-              agentMatch || `${model.id} ${model.label}`.toLocaleLowerCase().includes(rawSearch)
+      : searchCandidates.flatMap(({ agent: candidate, label, named }) => {
+          const matches = launchPickerModels(candidate, catalogs.catalogOf(candidate)).filter(
+            (model) => named || `${model.id} ${model.label}`.toLocaleLowerCase().includes(rawSearch)
           )
-          return matches.length > 0 || agentMatch ? [{ entry, matches }] : []
+          return matches.length > 0 || named ? [{ agent: candidate, label, matches }] : []
         })
+  const searching = open && !usingOldHost && rawSearch !== ''
+  // runs on every render because an agent can be listed while the query stays the same
+  useEffect(() => {
+    if (searching) {
+      catalogs.loadSearch([
+        ...entries.filter(({ id }) => !unavailable(id)).map(({ id }) => id),
+        ...pluginEngines
+      ])
+    }
+  })
   const signInRequired = catalog?.unavailable?.reason === 'notSignedIn'
-  const status = agent && !chat && !fixedAgent ? unavailable(agent) : undefined
+  const status = tuiAgent && !chat && !fixedAgent ? unavailable(tuiAgent) : undefined
   const canCommit =
     !disabled &&
     !savingDefault &&
@@ -234,7 +278,7 @@ export default function AgentLaunchPicker({
     !fixedAgent &&
     !chat &&
     !textTask &&
-    agent &&
+    tuiAgent &&
     active.overrides &&
     (active.overrides.model ||
       active.overrides.optionValues?.effort !== undefined ||
@@ -259,7 +303,7 @@ export default function AgentLaunchPicker({
     }
     setOpen(next)
   }
-  const select = (next: AgentLaunchPick['agent'], engine?: TuiAgent) => {
+  const select = (next: AgentLaunchPick['agent'], engine?: StructuredAgentId) => {
     setDraft(
       next === draft.agent && engine === draft.engine
         ? draft
@@ -267,14 +311,22 @@ export default function AgentLaunchPicker({
     )
     resetBrowse()
   }
-  const pickModel = (nextAgent: TuiAgent, model: AgentSessionModelOption, preserveChat = false) => {
+  const pickModel = (
+    nextAgent: StructuredAgentId,
+    model: AgentSessionModelOption,
+    preserveChat = false
+  ) => {
+    const picked: AgentLaunchPick | null = preserveChat
+      ? { agent: 'chat', engine: nextAgent }
+      : isTuiAgent(nextAgent)
+        ? { agent: nextAgent }
+        : null
+    if (!picked) {
+      return
+    }
     const sameAgent = nextAgent === agent
     const next = pickLaunchModel(sameAgent ? draft.overrides : undefined, model)
-    setDraft({
-      agent: preserveChat ? 'chat' : nextAgent,
-      ...(preserveChat ? { engine: nextAgent } : {}),
-      overrides: next.overrides
-    })
+    setDraft({ ...picked, overrides: next.overrides })
     setQuery('')
     setNotice(next.notice)
     if (!sameAgent) {
@@ -324,7 +376,7 @@ export default function AgentLaunchPicker({
     }
   }
   const saveDefault = () => {
-    if (!agent || savingDefault) {
+    if (!tuiAgent || savingDefault) {
       return
     }
     const selection = normalizeAgentLaunchDefault({
@@ -336,7 +388,7 @@ export default function AgentLaunchPicker({
     }
     setSavingDefault(true)
     void host
-      .mutate({ type: 'model-default', agent, value: selection })
+      .mutate({ type: 'model-default', agent: tuiAgent, value: selection })
       .then(() => {
         const kept = normalizeAgentLaunchOverrides({
           agentArgs: draft.overrides?.agentArgs,
@@ -381,16 +433,12 @@ export default function AgentLaunchPicker({
       draft={draft}
       presetAgent={presetAgent}
       agent={agent}
+      executionHostId={executionHostId}
       unavailable={unavailable}
       rawSearch={rawSearch}
       searchResults={searchResults}
       query={query}
-      setQuery={(next) => {
-        setQuery(next)
-        if (!usingOldHost && !rawSearch && !isAgentPickerQueryTooLarge(next) && next.trim()) {
-          catalogs.loadSearch(entries.filter(({ id }) => !unavailable(id)).map(({ id }) => id))
-        }
-      }}
+      setQuery={setQuery}
       status={status}
       disabledReason={disabledReason}
       usingOldHost={usingOldHost}
@@ -429,7 +477,9 @@ export default function AgentLaunchPicker({
   const triggerState = launchModelState(
     triggerModels,
     value.overrides,
-    triggerAgent && !fixedAgent ? host.settings?.agentLaunchDefaults?.[triggerAgent] : undefined,
+    isTuiAgent(triggerAgent) && !fixedAgent
+      ? host.settings?.agentLaunchDefaults?.[triggerAgent]
+      : undefined,
     usingOldHost
   )
   const label = clearSelection?.cleared
@@ -444,7 +494,7 @@ export default function AgentLaunchPicker({
     : [
         !fixedAgent && triggerAgent
           ? value.agent === 'chat'
-            ? `${launchPickerAgentLabel(triggerAgent)} · ${triggerState.modelLabel}`
+            ? `${launchPickerEngineLabel(triggerAgent, executionHostId)} · ${triggerState.modelLabel}`
             : triggerState.modelLabel
           : undefined,
         triggerState.effortLabel,
@@ -486,7 +536,12 @@ export default function AgentLaunchPicker({
                   }}
                 >
                   {triggerIcon ?? (
-                    <LaunchPickerSummary pick={value} label={label} details={details} />
+                    <LaunchPickerSummary
+                      pick={value}
+                      label={label}
+                      details={details}
+                      executionHostId={executionHostId}
+                    />
                   )}
                 </Button>
               </PopoverTrigger>
@@ -526,7 +581,7 @@ export default function AgentLaunchPicker({
       </div>
       {!open && triggerState.stale && triggerAgent && value.overrides?.model && !usingOldHost && (
         <p role="status" className="mt-1 text-xs text-status-warning-foreground">
-          {warnStale(value.overrides.model, triggerAgent)}
+          {warnStale(value.overrides.model, launchPickerEngineLabel(triggerAgent, executionHostId))}
         </p>
       )}
     </div>

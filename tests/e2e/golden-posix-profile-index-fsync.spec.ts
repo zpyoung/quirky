@@ -3,7 +3,6 @@ import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 
 test.use({ seedTestRepo: false })
-test.skip(process.platform === 'win32', 'Restrictive-umask fsync regression is POSIX-only')
 
 test('recreates a fresh profile index on disk with a restrictive umask @posix-profile-index-golden', async ({
   electronApp,

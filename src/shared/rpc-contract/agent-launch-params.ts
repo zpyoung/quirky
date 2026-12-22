@@ -13,11 +13,13 @@
  */
 
 import { AGENT_LAUNCH_SURFACES } from '../agent-launch-surface'
-import { CHAT_PROVIDER_ID, isChatProviderAgent, type ChatProviderId } from '../chat-provider'
+import { CHAT_PROVIDER_ID, isChatProviderAgent } from '../chat-provider'
+import type { StructuredAgentId } from '../agent-session-provider-handle'
 import { z } from 'zod'
 import { parseAgentSessionOperationTimestamp } from '../agent-session-host-authority'
 import { parsePaneKey } from '../stable-pane-id'
 import { isValidHostTerminalTabId } from '../terminal-tab-id'
+import { isPluginAgentId } from '../plugins/plugin-agent-id'
 import { isTuiAgent } from '../tui-agent-config'
 import type { TuiAgent } from '../tui-agent'
 import { WorktreeCreate } from './worktree-create-params'
@@ -29,27 +31,28 @@ import { isStructuredAgentSessionIdFor } from '../structured-agent-session-creat
 import { AgentLaunchAccountEnv } from '../agent-launch-account-env'
 import { AgentWorkerLaunchOrigin } from '../agent-worker-launch-proof'
 
+/** A terminal agent, or a plugin's agent, which the host launches as a chat only. */
+const isLaunchAgent = (value: unknown): boolean => isTuiAgent(value) || isPluginAgentId(value)
+
 const LaunchAgent = z
   .unknown()
   .superRefine((value, ctx) => {
-    if (!isTuiAgent(value)) {
+    if (!isLaunchAgent(value)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Unknown TUI agent' })
     }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the superRefine above rejects anything isTuiAgent refuses, so the transform only ever runs on a TuiAgent.
-  .transform((value): TuiAgent => value as TuiAgent)
+  .transform((value) => String(value))
 
 /** `chat` is the provider, never a terminal agent: it is resolved to an engine before any
  *  TuiAgent-typed code sees it. */
 const LaunchAgentOrChat = z
   .unknown()
   .superRefine((value, ctx) => {
-    if (!isChatProviderAgent(value) && !isTuiAgent(value)) {
+    if (!isChatProviderAgent(value) && !isLaunchAgent(value)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Unknown TUI agent' })
     }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the superRefine above rejects anything that is neither the chat provider nor a TuiAgent.
-  .transform((value): TuiAgent | ChatProviderId => value as TuiAgent | ChatProviderId)
+  .transform((value) => String(value))
 
 /** The launch's fields without the cross-field check, for building an older host's shape in tests;
  *  every receiver parses `AgentLaunch` or `AgentLaunchReplay`. */
@@ -187,10 +190,10 @@ export const AgentLaunchFields = z.object({
   workerOrigin: AgentWorkerLaunchOrigin.optional()
 })
 
-/** The launch as the host reads it: `agent` is a real agent, or `chat` while its engine is still
- *  to be resolved from the host's settings. */
+/** The launch as the host reads it: `agent` is a terminal agent, a plugin agent's id, or `chat`
+ *  while its engine is still to be resolved from the host's settings. */
 export type AgentLaunchWireParams = Omit<AgentLaunchParams, 'agent'> & {
-  agent: TuiAgent | ChatProviderId
+  agent: StructuredAgentId
 }
 
 type AgentLaunchFieldsOutput = z.infer<typeof AgentLaunchFields>
@@ -216,7 +219,7 @@ function refuseChatProviderConflicts(launch: AgentLaunchFieldsOutput, ctx: z.Ref
  *  fingerprint and everything below read only the second form. */
 function normalizeChatProviderLaunch<T extends AgentLaunchFieldsOutput>(
   launch: T
-): Omit<T, 'agent' | 'engine'> & { agent: TuiAgent | ChatProviderId } {
+): Omit<T, 'agent' | 'engine'> & { agent: string } {
   const { engine, agent, ...rest } = launch
   if (!isChatProviderAgent(agent)) {
     return { ...rest, agent }
@@ -248,7 +251,8 @@ export const AgentLaunch = AgentLaunchFields.superRefine(refuseChatProviderConfl
   .transform(normalizeChatProviderLaunch)
   .superRefine(refuseSessionIdForAnotherAgent)
 
-/** The launch once a chat's engine is resolved: `agent` is always a terminal-capable agent id. */
+/** The launch once a chat's engine is resolved to a terminal-capable agent. A plugin agent's chat
+ *  keeps its own id and is launched apart. */
 export type AgentLaunchParams = Omit<AgentLaunchFieldsOutput, 'agent' | 'engine'> & {
   agent: TuiAgent
 }

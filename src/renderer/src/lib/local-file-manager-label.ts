@@ -6,9 +6,6 @@ export function getLocalFileManager(userAgent?: string): LocalFileManager {
   if (resolvedUserAgent.includes('Mac')) {
     return 'finder'
   }
-  if (resolvedUserAgent.includes('Windows')) {
-    return 'file-explorer'
-  }
   return 'file-manager'
 }
 

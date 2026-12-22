@@ -24,8 +24,6 @@ import {
   takeQuirkydServeSupervision
 } from './quirkyd-serve-supervision'
 
-const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
-
 export type QuirkydDaemonStartup =
   | { state: 'live'; pid: number | null }
   | { state: 'degraded'; reason: string }
@@ -40,9 +38,7 @@ export type QuirkydDaemonStartup =
  * — `daemonOwnsFreshPersistentPtys()` is what the runtime reads for that, and it answers
  * false here without any extra bookkeeping.
  */
-export async function startQuirkydDaemon(
-  platform: NodeJS.Platform = process.platform
-): Promise<QuirkydDaemonStartup> {
+export async function startQuirkydDaemon(): Promise<QuirkydDaemonStartup> {
   // Taken before the daemon launches so neither it nor its terminals pass it on.
   const supervised = takeQuirkydServeSupervision()
   // Why no login-session watch: that retires the daemon when the spawning macOS GUI login
@@ -51,9 +47,7 @@ export async function startQuirkydDaemon(
     macosLoginSessionWatch: false,
     // Why: a daemon another quirkyd version forked keeps its code and umask; swap it once no terminal would die.
     recycleStaleDaemonOnEveryPlatform: true,
-    spawnAdmission: resolveTerminalSpawnAdmissionMode(),
-    // A freshly uploaded node.exe plus conpty can take well over 10 s on its first, AV-scanned exec.
-    ...(platform === 'win32' ? { startupTimeoutMs: WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } : {})
+    spawnAdmission: resolveTerminalSpawnAdmissionMode()
   }
   try {
     await initDaemonPtyProvider(undefined, policy).catch((error: unknown) => {

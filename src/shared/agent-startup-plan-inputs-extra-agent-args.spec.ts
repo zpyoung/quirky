@@ -5,15 +5,13 @@ import { buildAgentStartupPlan } from './tui-agent-startup'
 import { resolveTuiAgentLaunchArgs } from './tui-agent-launch-defaults'
 
 const SETTINGS = {
-  agentDefaultArgs: { claude: '--dangerously-skip-permissions --model sonnet' },
-  terminalWindowsShell: 'powershell.exe'
+  agentDefaultArgs: { claude: '--dangerously-skip-permissions --model sonnet' }
 }
 
 describe('resolveAgentStartupPlanInputs with extra agent args', () => {
   it.each([
     ['linux', false],
-    ['win32', false],
-    ['win32', true]
+    ['linux', true]
   ] as const)('merges over the host defaults on %s (remote %s)', (platform, isRemote) => {
     const inputs = resolveAgentStartupPlanInputs({
       agent: 'claude',

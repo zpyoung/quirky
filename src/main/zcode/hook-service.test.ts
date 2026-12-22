@@ -13,12 +13,7 @@ vi.mock('electron', () => ({ app: { getPath: () => hoisted.home } }))
 
 import { zcodeHookService } from './hook-service'
 import { localDiskSftp } from '../agent-hooks/local-disk-sftp.test-fixture'
-import {
-  applyZCodeManagedHooks,
-  getZCodeConfigPath,
-  getZCodeManagedCommand,
-  ZCODE_HOOK_EVENTS
-} from './hook-settings'
+import { getZCodeConfigPath, ZCODE_HOOK_EVENTS } from './hook-settings'
 
 type ManagedHookEntry = { type: string; command: string; timeout?: number }
 type ZCodeConfigFile = {
@@ -165,41 +160,9 @@ describe('ZCodeHookService', () => {
     })
   })
 
-  it('registers a forward-slash cmd path on Windows and replaces the legacy backslash entry', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const scriptPath = 'C:\\Users\\ada\\.quirky\\agent-hooks\\zcode-hook.cmd'
-    const command = getZCodeManagedCommand(scriptPath)
-    // Why: Git Bash strips backslashes from a bare path; forward slashes survive every host.
-    expect(command).toBe('C:/Users/ada/.quirky/agent-hooks/zcode-hook.cmd')
-
-    const next = applyZCodeManagedHooks(
-      {
-        hooks: {
-          events: {
-            Stop: [
-              { hooks: [{ type: 'command', command: scriptPath }] },
-              { hooks: [{ type: 'command', command: 'C:\\tools\\user-hook.cmd' }] }
-            ]
-          }
-        }
-      },
-      command,
-      'zcode-hook.cmd'
-    )
-    expect(next.hooks?.events?.Stop).toEqual([
-      { hooks: [{ type: 'command', command: 'C:\\tools\\user-hook.cmd' }] },
-      { hooks: [expect.objectContaining({ command })] }
-    ])
-  })
-
   it('writes an executable managed hook script that posts to the ZCode endpoint', () => {
     zcodeHookService.install()
-    const scriptPath = join(
-      hoisted.home,
-      '.quirky',
-      'agent-hooks',
-      process.platform === 'win32' ? 'zcode-hook.cmd' : 'zcode-hook.sh'
-    )
+    const scriptPath = join(hoisted.home, '.quirky', 'agent-hooks', 'zcode-hook.sh')
     expect(existsSync(scriptPath)).toBe(true)
     expect(readFileSync(scriptPath, 'utf-8')).toContain('/hook/zcode')
   })

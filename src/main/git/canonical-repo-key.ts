@@ -1,6 +1,5 @@
 import type { LocalGitExecOptions } from './repo-default-base-ref'
 import type { GitExecOptions } from './command-runner/git-exec-options'
-import { toWslExecutionSpace } from '../../shared/wsl-paths'
 import { gitExecFileAsync } from './runner'
 import { resolveRevParsePath } from './worktree-path-comparison'
 
@@ -28,7 +27,7 @@ export function readGitCommonDir(stdout: string, repoPath: string): string | und
     .split('\n')
     .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
     .findLast((line) => line.length > 0 && !line.startsWith('-'))
-  return commonDir ? resolveRevParsePath(toWslExecutionSpace(repoPath), commonDir) : undefined
+  return commonDir ? resolveRevParsePath(repoPath, commonDir) : undefined
 }
 
 function remember(cacheKey: string, value: string): string {
@@ -49,7 +48,7 @@ export async function getCanonicalRepoKey(
   repoPath: string,
   options: CanonicalRepoKeyOptions = {}
 ): Promise<string> {
-  const runtimeKey = options.wslDistro ? `wsl:${options.wslDistro}` : 'local'
+  const runtimeKey = 'local'
   const cacheKey = `${runtimeKey}::${repoPath}`
   const cached = cache.get(cacheKey)
   if (cached !== undefined) {

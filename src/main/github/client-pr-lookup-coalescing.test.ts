@@ -81,16 +81,13 @@ describe('PR lookup coalescing', () => {
       getPRForBranchOutcome('/repo', 'topic', null, null, 12),
       getPRForBranchOutcome('/repo', 'topic', null, null, null, { currentHeadOid: 'other-head' }),
       getPRForBranchOutcome('/repo', 'topic', null, null, null, {
-        localGitExecOptions: { wslDistro: 'Ubuntu' }
-      }),
-      getPRForBranchOutcome('/repo', 'topic', null, null, null, {
         localGitExecOptions: { ghAccount: { host: 'github.com', user: 'other' } }
       })
     ]
     vi.stubEnv('GH_TOKEN', 'test-only-other-token')
     requests.push(getPRForBranchOutcome('/repo', 'topic'))
     await Promise.all(requests)
-    expect(mocks.resolve).toHaveBeenCalledTimes(8)
+    expect(mocks.resolve).toHaveBeenCalledTimes(7)
   })
 
   it('cleans up errors so later reads can recover', async () => {
@@ -107,7 +104,6 @@ describe('PR lookup coalescing', () => {
 
   it.each([
     { label: 'native', connectionId: null, options: {} },
-    { label: 'WSL', connectionId: null, options: { localGitExecOptions: { wslDistro: 'Ubuntu' } } },
     { label: 'SSH', connectionId: 'host / encoded', options: {} }
   ])(
     'does not adopt a pre-creation no-PR read after $label invalidation',
@@ -157,7 +153,7 @@ describe('PR lookup coalescing', () => {
     }
   )
 
-  it('keeps native, WSL, and SSH pending reads scoped during invalidation', async () => {
+  it('keeps native and SSH pending reads scoped during invalidation', async () => {
     const completions: ((value: PRRefreshOutcome) => void)[] = []
     mocks.resolve.mockImplementation(
       () =>
@@ -166,25 +162,21 @@ describe('PR lookup coalescing', () => {
         })
     )
     const native = () => getPRForBranchOutcome('/repo', 'topic')
-    const wsl = () =>
-      getPRForBranchOutcome('/repo', 'topic', null, null, null, {
-        localGitExecOptions: { wslDistro: 'Ubuntu' }
-      })
     const ssh = () => getPRForBranchOutcome('/repo', 'topic', null, 'host / encoded')
-    const reads = [native(), wsl(), ssh()]
+    const reads = [native(), ssh()]
     try {
-      await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(3))
+      await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(2))
       invalidateHostedReviewBranchCache('/other', 'local')
-      reads.push(native(), wsl(), ssh())
+      reads.push(native(), ssh())
       invalidateHostedReviewBranchCache(
         '/repo',
         getRepoExecutionHostId({ connectionId: 'host / encoded' })
       )
-      reads.push(native(), wsl(), ssh())
-      await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(4))
+      reads.push(native(), ssh())
+      await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(3))
       invalidateHostedReviewBranchCache('/repo', 'local')
-      reads.push(native(), wsl(), ssh())
-      await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(6))
+      reads.push(native(), ssh())
+      await vi.waitFor(() => expect(mocks.resolve).toHaveBeenCalledTimes(4))
     } finally {
       for (const finish of completions) {
         finish(outcome)

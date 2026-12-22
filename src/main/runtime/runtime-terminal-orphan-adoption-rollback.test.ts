@@ -109,12 +109,11 @@ function adopt(
       livePtyIds: new Set(['pty-orphan']),
       allLivePtyIds: new Set(['pty-orphan']),
       terminalIdentityByPtyId: new Map([
-        ['pty-orphan', { handle: 'term-orphan', incarnationId: 'inc-orphan', wslDistro: null }]
+        ['pty-orphan', { handle: 'term-orphan', incarnationId: 'inc-orphan' }]
       ]),
       queriedHostIds: new Set([host.hostId])
     },
     repoId: REPO_ID,
-    worktreeWslDistro: null,
     ports: {
       readSession: () => {
         const session = store.getWorkspaceSession(host.hostId)

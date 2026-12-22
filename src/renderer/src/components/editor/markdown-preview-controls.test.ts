@@ -82,7 +82,7 @@ describe('markdown preview helpers', () => {
     ).toBe(false)
   })
 
-  it('matches the VS Code-style shortcut on macOS and Windows/Linux', () => {
+  it('matches the VS Code-style shortcut on macOS and Linux', () => {
     expect(
       isMarkdownPreviewShortcut(
         {

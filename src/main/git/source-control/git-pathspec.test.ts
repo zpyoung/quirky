@@ -3,6 +3,6 @@ import { literalPathspec } from './git-pathspec'
 
 describe('literalPathspec', () => {
   it('leaves a host path untouched', () => {
-    expect(literalPathspec('src\\index.ts', {})).toBe(':(literal)src\\index.ts')
+    expect(literalPathspec('src\\index.ts')).toBe(':(literal)src\\index.ts')
   })
 })

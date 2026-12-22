@@ -23,7 +23,7 @@ export async function noteEndedLaunchSshSession(
   environmentId: string,
   now: () => number = Date.now
 ): Promise<void> {
-  // Why the memo: Linux and Windows hosts cost no extra round trip; the tunnel build fills it.
+  // Why the memo: Linux hosts cost no extra round trip; the tunnel build fills it.
   if (knownSshHostPlatform(targetId)?.os !== 'darwin') {
     return
   }

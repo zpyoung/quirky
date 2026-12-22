@@ -3,9 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PtyTransport } from './pty-transport-types'
 import {
   createTerminalImeDeferredNewlineSender,
-  createTerminalImeModifiedEnterChordOwner,
-  isTerminalImeEnterKeyUp,
-  isTerminalImeProcessEnter,
   sendTerminalInputAfterComposition,
   TERMINAL_IME_DEFERRED_NEWLINE_FALLBACK_MS
 } from './terminal-ime-deferred-newline'
@@ -265,17 +262,6 @@ describe('createTerminalImeDeferredNewlineSender', () => {
     expect(sender.absorbRedispatchedEnter(enter(10))).toBe(true)
   })
 
-  it('moves a credit to a balancing keyup with the redispatch timestamp', () => {
-    const el = document.createElement('div')
-    const sender = createSender()
-
-    sender.defer(enter(10), el, vi.fn())
-    sender.releaseRedispatchedEnter(enter(20), enter(10))
-
-    expect(sender.absorbRedispatchedEnter(enter(20))).toBe(true)
-    expect(sender.absorbRedispatchedEnter(enter(10))).toBe(false)
-  })
-
   it('releases an unused credit on a later physical keyup', () => {
     const el = document.createElement('div')
     const sender = createSender()
@@ -363,122 +349,5 @@ describe('createTerminalImeDeferredNewlineSender', () => {
 
     sender.clearRedispatchedEnters()
     expect(sender.absorbRedispatchedEnter(enter(10))).toBe(false)
-  })
-})
-
-describe('createTerminalImeModifiedEnterChordOwner', () => {
-  const chord = (kind: 'shift' | 'ctrl', timeStamp: number, code = '') => ({
-    kind,
-    code,
-    timeStamp
-  })
-
-  it('owns one Windows Process sequence across changing timestamps and blank codes', () => {
-    const owner = createTerminalImeModifiedEnterChordOwner()
-    const defer = vi.fn()
-
-    for (const event of [chord('shift', 5035.8), chord('shift', 5036.9)]) {
-      if (owner.claim(event)) {
-        defer()
-      }
-    }
-
-    expect(defer).toHaveBeenCalledTimes(1)
-    expect(owner.absorb(chord('shift', 5037.9, 'Enter'))).toBe(true)
-    expect(owner.ownsRedispatchedEnter()).toBe(false)
-  })
-
-  it('owns a modifier-lost redispatch only after a terminal modifier keydown', () => {
-    const owner = createTerminalImeModifiedEnterChordOwner()
-
-    expect(owner.claim({ ...chord('shift', 10), terminalModifierKeyDownObserved: true })).toBe(true)
-    expect(owner.ownsRedispatchedEnter()).toBe(true)
-  })
-
-  it('releases a claimed chord when the balancing Enter keyup loses its modifier', () => {
-    const owner = createTerminalImeModifiedEnterChordOwner()
-
-    expect(owner.claim(chord('shift', 10))).toBe(true)
-    expect(owner.releaseForEnterKeyUp()).toEqual(chord('shift', 10))
-    expect(owner.ownsRedispatchedEnter()).toBe(false)
-  })
-
-  it('does not merge different modified Enter kinds into one chord', () => {
-    const owner = createTerminalImeModifiedEnterChordOwner()
-
-    expect(owner.claim(chord('shift', 10, 'Enter'))).toBe(true)
-    expect(owner.claim(chord('ctrl', 11, 'Enter'))).toBe(false)
-    expect(owner.absorb(chord('ctrl', 12, 'Enter'))).toBe(false)
-  })
-
-  it('releases at the physical key boundary so the next Enter is not consumed', () => {
-    const owner = createTerminalImeModifiedEnterChordOwner()
-
-    expect(owner.claim(chord('ctrl', 10))).toBe(true)
-    expect(owner.release(chord('ctrl', 30, 'Enter'))).toEqual(chord('ctrl', 10))
-
-    expect(owner.absorb(chord('ctrl', 40, 'Enter'))).toBe(false)
-    expect(owner.claim(chord('ctrl', 40, 'Enter'))).toBe(true)
-  })
-
-  it('ignores a mismatched release and clears lost keyup state explicitly', () => {
-    const owner = createTerminalImeModifiedEnterChordOwner()
-
-    expect(owner.claim(chord('shift', 10))).toBe(true)
-    expect(owner.release(chord('ctrl', 20))).toBeNull()
-    expect(owner.absorb(chord('shift', 30))).toBe(true)
-    owner.clear()
-
-    expect(owner.absorb(chord('shift', 40))).toBe(false)
-  })
-})
-
-describe('isTerminalImeProcessEnter', () => {
-  const event = (overrides: Partial<KeyboardEvent> = {}) =>
-    ({
-      key: 'Process',
-      code: 'Enter',
-      keyCode: 229,
-      metaKey: false,
-      ctrlKey: false,
-      altKey: false,
-      shiftKey: true,
-      ...overrides
-    }) as KeyboardEvent
-
-  it.each([
-    { shiftKey: true },
-    { shiftKey: false, ctrlKey: true },
-    { code: 'NumpadEnter' },
-    { code: '' },
-    { code: 'Unidentified' }
-  ])('recognizes a Windows IME modifier Enter reported as Process', (modifiers) => {
-    expect(isTerminalImeProcessEnter(event(modifiers))).toBe(true)
-  })
-
-  it.each([
-    { key: 'Enter' },
-    { keyCode: 13 },
-    { shiftKey: false },
-    { ctrlKey: true },
-    { altKey: true },
-    { code: 'ShiftLeft' },
-    { code: 'KeyQ' },
-    { code: 'ArrowLeft' }
-  ])('rejects a non-IME or ambiguous Process key', (override) => {
-    expect(isTerminalImeProcessEnter(event(override))).toBe(false)
-  })
-})
-
-describe('isTerminalImeEnterKeyUp', () => {
-  it('recognizes the balancing Enter keyup when Chromium drops its modifier', () => {
-    expect(isTerminalImeEnterKeyUp({ key: 'Enter', keyCode: 13 })).toBe(true)
-  })
-
-  it.each([
-    { key: 'Process', keyCode: 13 },
-    { key: 'Enter', keyCode: 229 }
-  ])('rejects a non-Enter balancing event', (event) => {
-    expect(isTerminalImeEnterKeyUp(event)).toBe(false)
   })
 })

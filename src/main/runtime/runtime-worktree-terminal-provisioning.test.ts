@@ -37,8 +37,7 @@ function provision(host: ReturnType<typeof fakeHost>, startup: boolean) {
       worktreePath: '/worktrees/wt-1',
       defaultTabs: DEFAULT_TABS,
       primaryTerminalHandle: startup ? 'term_agent' : null,
-      hasStartupTerminal: startup,
-      setupCommandPlatform: 'posix'
+      hasStartupTerminal: startup
     }
   )
 }
@@ -130,8 +129,7 @@ function provisionWithSetup(
     hasStartupTerminal: false,
     ...(setupOnly !== undefined ? { setupOnly } : {}),
     ...(defaultTabs ? { defaultTabs } : {}),
-    callerProvidesSurface,
-    setupCommandPlatform: 'posix'
+    callerProvidesSurface
   })
 }
 

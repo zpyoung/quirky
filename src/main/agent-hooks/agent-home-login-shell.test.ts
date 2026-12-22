@@ -41,7 +41,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe.runIf(process.platform !== 'win32')('resolveLoginShellGrokHome', () => {
+describe.runIf(true)('resolveLoginShellGrokHome', () => {
   it('uses the login-shell GROK_HOME and normalizes trailing separators', async () => {
     vi.stubEnv('SHELL', '/bin/sh')
     stubProbeOutput('/srv/grok///\n')
@@ -82,7 +82,7 @@ describe.runIf(process.platform !== 'win32')('resolveLoginShellGrokHome', () => 
   })
 })
 
-describe.runIf(process.platform !== 'win32')('resolveLoginShellKiroHome', () => {
+describe.runIf(true)('resolveLoginShellKiroHome', () => {
   it('reads KIRO_HOME from the login shell', async () => {
     vi.stubEnv('SHELL', '/bin/sh')
     stubProbeOutput('/srv/kiro/\n')
@@ -101,7 +101,7 @@ describe.runIf(process.platform !== 'win32')('resolveLoginShellKiroHome', () => 
   })
 })
 
-describe.runIf(process.platform !== 'win32')('adoptLoginShellAgentHomes', () => {
+describe.runIf(true)('adoptLoginShellAgentHomes', () => {
   it('adopts profile-only agent homes and keeps ones already set', async () => {
     vi.stubEnv('SHELL', '/bin/zsh')
     stubProbeOutput((script) => (script.includes('KIRO_HOME') ? '/srv/kiro\n' : '/srv/grok\n'))

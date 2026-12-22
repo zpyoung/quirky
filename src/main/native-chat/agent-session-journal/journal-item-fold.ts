@@ -70,7 +70,9 @@ export function upsertJournalItem(
     body: submitted ? existing.body : next.body,
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
-    observedAt: existing.observedAt,
+    // an `agent-data` row is never drawn, so its clock follows the newest write
+    observedAt: next.body.kind === 'agent-data' ? next.observedAt : existing.observedAt,
+    ...(next.body.kind === 'agent-data' ? { writtenSequence: next.sequence } : {}),
     turnScope: existing.turnScope ?? next.turnScope
   }
   state.items.set(itemId, adopted)

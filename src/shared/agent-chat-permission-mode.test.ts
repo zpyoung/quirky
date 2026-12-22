@@ -90,7 +90,7 @@ describe('the mode a chat runs', () => {
 
 describe('the new-chat setting as loaded', () => {
   const seed = (terminal: Parameters<typeof loadedChatPermissionSetting>[1]) =>
-    loadedChatPermissionSetting(undefined, terminal, 'darwin')
+    loadedChatPermissionSetting(undefined, terminal)
   const yoloWithArgs = (args: { claude?: string; codex?: string; grok?: string }) => {
     const terminal = applyAgentPermissionMode({ mode: 'yolo' })
     Object.assign(terminal.agentDefaultArgs, args)
@@ -145,11 +145,7 @@ describe('the new-chat setting as loaded', () => {
     expect(seed(applyAgentPermissionMode({ mode: 'auto' }))).toBe('auto')
     expect(seed({ agentDefaultArgs: { claude: '--permission-mode auto', codex: '' } })).toBe('ask')
     expect(
-      loadedChatPermissionSetting(
-        'accept-edits',
-        applyAgentPermissionMode({ mode: 'auto' }),
-        'darwin'
-      )
+      loadedChatPermissionSetting('accept-edits', applyAgentPermissionMode({ mode: 'auto' }))
     ).toBe('accept-edits')
   })
 
@@ -158,14 +154,14 @@ describe('the new-chat setting as loaded', () => {
     (mode) => {
       for (const terminal of ['manual', 'yolo'] as const) {
         expect(
-          loadedChatPermissionSetting(mode, applyAgentPermissionMode({ mode: terminal }), 'darwin')
+          loadedChatPermissionSetting(mode, applyAgentPermissionMode({ mode: terminal }))
         ).toBe(mode)
       }
     }
   )
 
   it.each(['future', null, 42, 'bypass'])('reads an unknown saved %s as Ask', (value) => {
-    expect(loadedChatPermissionSetting(value, getDefaultSettings('/tmp'), 'darwin')).toBe('ask')
+    expect(loadedChatPermissionSetting(value, getDefaultSettings('/tmp'))).toBe('ask')
   })
 
   // The catalog shape `claude` 2.1.280 lists: the default row is folded into the row it resolves to.

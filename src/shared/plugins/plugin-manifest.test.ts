@@ -269,6 +269,27 @@ it('negotiates API 2 contracts and limits panel reads to declared commands', () 
   }
 })
 
+it('keeps a chat view built for another kit major readable, and no other contract', () => {
+  const view = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        requires,
+        capabilities: [{ kind: 'chatView:appCode' }],
+        contributes: {
+          chatViews: [{ id: 'board', title: 'Board', entry: 'view/a.mjs', defaultFor: [] }]
+        }
+      })
+    )
+
+  expect(view({ chatView: 1 })).toMatchObject({ ok: true })
+  expect(view({ chatView: 2 })).toMatchObject({ ok: true })
+  for (const chatView of [0, -1, 1.5, '2']) {
+    expect(view({ chatView })).toMatchObject({ ok: false })
+  }
+  expect(view({ chatView: 2, commands: 2 })).toMatchObject({ ok: false })
+})
+
 describe('workspace sidebar slots', () => {
   const requires = {
     commands: 1,

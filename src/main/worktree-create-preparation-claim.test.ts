@@ -10,7 +10,6 @@ function candidate(overrides: Partial<PreparationCandidate> = {}): PreparationCa
   return {
     repoPathKey: '/repo',
     workspaceRootKey: '/workspace',
-    wslDistro: '',
     baseBranch: 'origin/main',
     canonicalBase: 'refs/remotes/origin/main',
     createdAt: 1_000,
@@ -22,7 +21,6 @@ function request(overrides: Partial<PreparationRequest> = {}): PreparationReques
   return {
     repoPathKey: '/repo',
     workspaceRootKey: '/workspace',
-    wslDistro: '',
     baseBranch: 'origin/main',
     canonicalBase: 'refs/remotes/origin/main',
     ...overrides
@@ -118,22 +116,9 @@ describe('selectPreparationForCreate', () => {
     expect(
       selectPreparationForCreate([candidate()], request({ repoPathKey: '/other-repo' }))
     ).toEqual({ kind: 'miss', reason: 'repo_mismatch' })
-    expect(selectPreparationForCreate([candidate()], request({ wslDistro: 'Ubuntu' }))).toEqual({
-      kind: 'miss',
-      reason: 'wsl_distro_mismatch'
-    })
     expect(
       selectPreparationForCreate([candidate()], request({ workspaceRootKey: '/other' }))
     ).toEqual({ kind: 'miss', reason: 'workspace_root_mismatch' })
-  })
-
-  it('never crosses hosts to satisfy a family retarget', () => {
-    const selection = selectPreparationForCreate(
-      [candidate({ wslDistro: 'Ubuntu' })],
-      request({ baseBranch: 'main', canonicalBase: 'refs/heads/main' })
-    )
-
-    expect(selection).toEqual({ kind: 'miss', reason: 'wsl_distro_mismatch' })
   })
 })
 
@@ -141,12 +126,5 @@ describe('preparationPathKey', () => {
   it('normalizes a posix path without folding case', () => {
     expect(preparationPathKey('/workspace/./repo/')).toBe('/workspace/repo/')
     expect(preparationPathKey('/Workspace/Repo')).toBe('/Workspace/Repo')
-  })
-
-  it('folds case for Windows drive and UNC paths, which compare case-insensitively', () => {
-    expect(preparationPathKey('C:\\Workspace\\Repo')).toBe('c:\\workspace\\repo')
-    expect(preparationPathKey('\\\\wsl.localhost\\Ubuntu\\home\\jin')).toBe(
-      '\\\\wsl.localhost\\ubuntu\\home\\jin'
-    )
   })
 })

@@ -52,9 +52,7 @@ it('accepts identical content on a readable, non-writable file through IPC', asy
   }
 })
 
-it
-  .skipIf(process.platform === 'win32')
-  .each([undefined, { expectedSignature: getDiskBaselineSignature('') }])(
+it.each([undefined, { expectedSignature: getDiskBaselineSignature('') }])(
   'still refuses non-regular files through IPC (%j)',
   async (diskPrecondition) => {
     await expect(

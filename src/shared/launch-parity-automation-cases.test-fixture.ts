@@ -10,7 +10,7 @@ import {
   type LaunchWorkspace,
   type WindowProviderFacts
 } from './launch-parity-window-request.test-fixture'
-import { POSIX_PATH, WIN_PATH } from './launch-parity-window-cases.test-fixture'
+import { POSIX_PATH } from './launch-parity-window-cases.test-fixture'
 
 export type AutomationLaunchCase = {
   name: string
@@ -24,19 +24,17 @@ export type AutomationLaunchCase = {
   provider: WindowProviderFacts
 }
 
-// Why an apostrophe: it is the byte that tells POSIX and PowerShell quoting apart.
+// Why an apostrophe: it is the byte that shows the prompt was shell-quoted.
 export const AUTOMATION_PROMPT = "don't stop"
 const SKIP = '--dangerously-skip-permissions'
 const POSIX_CLAUDE = `claude '${SKIP}'`
 const posix = { command: `${POSIX_CLAUDE} -- 'don'"'"'t stop'`, agentCommand: POSIX_CLAUDE }
-const powershell = { command: `${POSIX_CLAUDE} '--' 'don''t stop'`, agentCommand: POSIX_CLAUDE }
 const CODEX = "codex '--dangerously-bypass-approvals-and-sandbox'"
 const AGENT_COMMAND = {
   codex: { command: `${CODEX} -- 'don'"'"'t stop'`, agentCommand: CODEX },
   aider: { command: "aider '--yes-always'", agentCommand: "aider '--yes-always'" }
 } as const
 const ZSH = { shellOverride: '/bin/zsh' }
-const PWSH = { shellOverride: 'powershell.exe', terminalWindowsWslDistro: null }
 const repo = (path: string): LaunchWorkspace => ({ kind: 'repo', path })
 type AutomationCaseFields = Omit<AutomationLaunchCase, 'name' | 'agent' | 'title'> &
   Partial<Pick<AutomationLaunchCase, 'agent'>>
@@ -47,20 +45,12 @@ const automation = (name: string, fields: AutomationCaseFields): AutomationLaunc
   ...fields
 })
 
-// Only a local \\wsl$ workspace sends a shellOverride. Quoting follows the execution host's OS, the
-// same rule a window tab uses; the shell does not.
 export const AUTOMATION_LAUNCH_CASES: AutomationLaunchCase[] = [
   automation('macOS repo', {
     client: 'darwin',
     workspace: repo(POSIX_PATH),
     request: posix,
     provider: ZSH
-  }),
-  automation('Windows C: repo, default PowerShell', {
-    client: 'win32',
-    workspace: repo(WIN_PATH),
-    request: powershell,
-    provider: PWSH
   }),
   automation('Linux repo, codex', {
     client: 'linux',

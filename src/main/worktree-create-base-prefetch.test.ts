@@ -16,13 +16,11 @@ import { prefetchWorktreeCreateBase } from './worktree-create-base-prefetch'
 
 const repo = {
   id: 'repo-1',
-  path: String.raw`C:\workspace\repo`,
+  path: '/workspace/repo',
   displayName: 'repo',
   badgeColor: '#000000',
   addedAt: 0
 }
-
-const WSL = { wslDistro: 'Ubuntu' }
 
 function runtime() {
   return {
@@ -59,86 +57,13 @@ beforeEach(() => {
   mocks.fetchRemoteWithCache.mockResolvedValue(undefined)
 })
 
-describe('prefetchWorktreeCreateBase local git routing', () => {
-  it('resolves the default base and its ref probes inside the selected WSL distro', async () => {
-    resolveOnly(['refs/remotes/origin/main'])
-
-    await expect(
-      prefetchWorktreeCreateBase({ repo, runtime: runtime(), gitOptions: WSL })
-    ).resolves.toBe('origin/main')
-
-    expect(mocks.getBaseRefDefault).toHaveBeenCalledWith(repo.path, WSL)
-    expect(mocks.resolveRemoteTrackingBase).toHaveBeenCalledWith(repo.path, 'origin/main', WSL)
-    expect(mocks.gitExecFileAsync).toHaveBeenCalledWith(revParse('refs/remotes/origin/main'), {
-      cwd: repo.path,
-      ...WSL
-    })
-    // A base that is already local needs no fetch.
-    expect(mocks.fetchRemoteWithCache).not.toHaveBeenCalled()
-  })
-
-  it('probes a full commit object inside the selected WSL distro', async () => {
-    const sha = 'a'.repeat(40)
-    resolveOnly([sha])
-
-    await expect(
-      prefetchWorktreeCreateBase({ repo, baseBranch: sha, runtime: runtime(), gitOptions: WSL })
-    ).resolves.toBe(sha)
-
-    expect(mocks.gitExecFileAsync).toHaveBeenCalledWith(revParse(sha), {
-      cwd: repo.path,
-      ...WSL
-    })
-    expect(mocks.fetchRemoteWithCache).not.toHaveBeenCalled()
-  })
-
-  it('routes the exact remote-base refresh through the selected WSL distro', async () => {
-    const remoteTrackingBase = {
-      remote: 'origin',
-      branch: 'main',
-      ref: 'refs/remotes/origin/main',
-      base: 'origin/main'
-    }
-    mocks.resolveRemoteTrackingBase.mockResolvedValue(remoteTrackingBase)
-    mocks.hasRemoteTrackingRef.mockResolvedValue(true)
-
-    await expect(
-      prefetchWorktreeCreateBase({
-        repo,
-        baseBranch: 'origin/main',
-        runtime: runtime(),
-        gitOptions: WSL
-      })
-    ).resolves.toBe('origin/main')
-
-    expect(mocks.hasRemoteTrackingRef).toHaveBeenCalledWith(repo.path, remoteTrackingBase, WSL)
-    expect(mocks.getOrStartRemoteTrackingBaseRefresh).toHaveBeenCalledWith(
-      repo.path,
-      remoteTrackingBase,
-      WSL
-    )
-  })
-
-  it('routes the broad remote-fetch fallback through the selected WSL distro', async () => {
+describe('prefetchWorktreeCreateBase git probes', () => {
+  it('probes the repo with nothing but its cwd', async () => {
     await expect(
       prefetchWorktreeCreateBase({
         repo,
         baseBranch: 'feature/topic',
-        runtime: runtime(),
-        gitOptions: WSL
-      })
-    ).resolves.toBe('feature/topic')
-
-    expect(mocks.fetchRemoteWithCache).toHaveBeenCalledWith(repo.path, 'origin', WSL)
-  })
-
-  it('leaves host-routed probes on the git host they used before routing existed', async () => {
-    await expect(
-      prefetchWorktreeCreateBase({
-        repo,
-        baseBranch: 'feature/topic',
-        runtime: runtime(),
-        gitOptions: {}
+        runtime: runtime()
       })
     ).resolves.toBe('feature/topic')
 
@@ -148,7 +73,7 @@ describe('prefetchWorktreeCreateBase local git routing', () => {
     for (const call of mocks.gitExecFileAsync.mock.calls) {
       expect(call[1]).toEqual({ cwd: repo.path })
     }
-    // Runtime calls keep their original arity so host repos stay on the runtime's own defaults.
+    // Runtime calls pass no options so repos stay on the runtime's own defaults.
     expect(mocks.resolveRemoteTrackingBase).toHaveBeenCalledWith(repo.path, 'feature/topic')
     expect(mocks.fetchRemoteWithCache).toHaveBeenCalledWith(repo.path, 'origin')
   })
@@ -161,8 +86,7 @@ describe('prefetchWorktreeCreateBase local git routing', () => {
         repo: { ...repo, connectionId: 'conn-1' },
         prepareCheckout,
         baseBranch: 'origin/main',
-        runtime: runtime(),
-        gitOptions: WSL
+        runtime: runtime()
       })
     ).resolves.toBeUndefined()
 
@@ -173,53 +97,47 @@ describe('prefetchWorktreeCreateBase local git routing', () => {
 })
 
 describe('checkout and refresh overlap', () => {
-  it.each([{}, WSL])(
-    'starts one checkout with a shared refresh barrier before fetch settles on %j',
-    async (gitOptions) => {
-      const base = {
-        remote: 'origin',
-        branch: 'main',
-        ref: 'refs/remotes/origin/main',
-        base: 'origin/main'
-      }
-      mocks.resolveRemoteTrackingBase.mockResolvedValue(base)
-      mocks.hasRemoteTrackingRef.mockResolvedValue(true)
-      let release!: () => void
-      mocks.getOrStartRemoteTrackingBaseRefresh.mockImplementation(
-        () =>
-          new Promise<{ ok: boolean }>((resolve) => {
-            release = () => resolve({ ok: true })
-          })
-      )
-      let materialized = false
-      const prepareCheckout = vi.fn(
-        async (_base: string, beforeMaterialization?: Promise<void>) => {
-          await beforeMaterialization
-          materialized = true
-        }
-      )
-      let settled = false
-      const result = prefetchWorktreeCreateBase({
-        repo,
-        baseBranch: 'origin/main',
-        runtime: runtime(),
-        gitOptions,
-        prepareCheckout
-      }).finally(() => {
-        settled = true
-      })
-      await vi.waitFor(() =>
-        expect(prepareCheckout).toHaveBeenCalledWith('origin/main', expect.any(Promise))
-      )
-      expect(settled).toBe(false)
-      expect(materialized).toBe(false)
-      expect(mocks.getOrStartRemoteTrackingBaseRefresh).toHaveBeenCalledOnce()
-      release()
-      await expect(result).resolves.toBe('origin/main')
-      expect(materialized).toBe(true)
-      expect(prepareCheckout).toHaveBeenCalledOnce()
+  it('starts one checkout with a shared refresh barrier before fetch settles', async () => {
+    const base = {
+      remote: 'origin',
+      branch: 'main',
+      ref: 'refs/remotes/origin/main',
+      base: 'origin/main'
     }
-  )
+    mocks.resolveRemoteTrackingBase.mockResolvedValue(base)
+    mocks.hasRemoteTrackingRef.mockResolvedValue(true)
+    let release!: () => void
+    mocks.getOrStartRemoteTrackingBaseRefresh.mockImplementation(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          release = () => resolve({ ok: true })
+        })
+    )
+    let materialized = false
+    const prepareCheckout = vi.fn(async (_base: string, beforeMaterialization?: Promise<void>) => {
+      await beforeMaterialization
+      materialized = true
+    })
+    let settled = false
+    const result = prefetchWorktreeCreateBase({
+      repo,
+      baseBranch: 'origin/main',
+      runtime: runtime(),
+      prepareCheckout
+    }).finally(() => {
+      settled = true
+    })
+    await vi.waitFor(() =>
+      expect(prepareCheckout).toHaveBeenCalledWith('origin/main', expect.any(Promise))
+    )
+    expect(settled).toBe(false)
+    expect(materialized).toBe(false)
+    expect(mocks.getOrStartRemoteTrackingBaseRefresh).toHaveBeenCalledOnce()
+    release()
+    await expect(result).resolves.toBe('origin/main')
+    expect(materialized).toBe(true)
+    expect(prepareCheckout).toHaveBeenCalledOnce()
+  })
 
   it('waits for refresh when the selected base is not local', async () => {
     mocks.resolveRemoteTrackingBase.mockResolvedValue({
@@ -240,7 +158,6 @@ describe('checkout and refresh overlap', () => {
       repo,
       baseBranch: 'origin/main',
       runtime: runtime(),
-      gitOptions: {},
       prepareCheckout
     })
     await vi.waitFor(() =>
@@ -266,7 +183,6 @@ describe('checkout and refresh overlap', () => {
         repo,
         baseBranch: 'origin/main',
         runtime: runtime(),
-        gitOptions: {},
         prepareCheckout
       })
     ).resolves.toBe('origin/main')
@@ -295,7 +211,6 @@ describe('checkout and refresh overlap', () => {
       repo,
       baseBranch: 'origin/main',
       runtime: runtime(),
-      gitOptions: {},
       prepareCheckout
     }).finally(() => {
       settled = true
@@ -327,7 +242,6 @@ describe('checkout and refresh overlap', () => {
         repo,
         baseBranch: 'origin/main',
         runtime: runtime(),
-        gitOptions: {},
         prepareCheckout
       })
     ).rejects.toBe(error)
@@ -343,7 +257,6 @@ it('does not prepare folder repositories', async () => {
     prefetchWorktreeCreateBase({
       repo: { ...repo, kind: 'folder' },
       runtime: runtime(),
-      gitOptions: {},
       prepareCheckout
     })
   ).resolves.toBeUndefined()

@@ -18,7 +18,7 @@ const store = {
     agentDefaultEnv: {} as Record<string, Record<string, string>>,
     activeRuntimeEnvironmentId: 'web-runtime' as string | null
   },
-  projects: [{ id: 'repo-1', localWindowsRuntimePreference: { kind: 'inherit-global' as const } }],
+  projects: [{ id: 'repo-1' }],
   // The client stamps a server's rows on arrival; focus alone never names the owner.
   repos: [
     { id: 'repo-1', connectionId: null, path: '/repo', executionHostId: 'runtime:web-runtime' }

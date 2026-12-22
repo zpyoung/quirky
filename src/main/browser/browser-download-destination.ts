@@ -27,9 +27,7 @@ type BrowserDownloadDestinationOptions = {
 function normalizeReservationKey(filePath: string, platform: NodeJS.Platform): string {
   const normalizedPath = path.resolve(filePath)
   // Use a fixed locale for stable ASCII folding on case-insensitive filesystems.
-  return platform === 'win32' || platform === 'darwin'
-    ? normalizedPath.toLocaleLowerCase('en-US')
-    : normalizedPath
+  return platform === 'darwin' ? normalizedPath.toLocaleLowerCase('en-US') : normalizedPath
 }
 
 export class BrowserDownloadDestinationReservations {
@@ -45,7 +43,7 @@ export class BrowserDownloadDestinationReservations {
   }
 
   reserve(filename: string): BrowserDownloadDestination {
-    const safeFilename = normalizeBrowserDownloadFilename(filename, this.platform)
+    const safeFilename = normalizeBrowserDownloadFilename(filename)
     const downloadsPath = this.downloadsPath()
 
     for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {
@@ -67,10 +65,7 @@ export class BrowserDownloadDestinationReservations {
   }
 
   async reserveIncoming(filename: string): Promise<BrowserDownloadDestination> {
-    const visibleName = normalizeBrowserDownloadFilename(filename, this.platform).replace(
-      /^[.\s]+/u,
-      ''
-    )
+    const visibleName = normalizeBrowserDownloadFilename(filename).replace(/^[.\s]+/u, '')
     const safeFilename = clampUtf8TextPrefix(visibleName || 'download', 255)
     const downloadsPath = this.downloadsPath()
     for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {

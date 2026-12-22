@@ -11,7 +11,7 @@ import {
   repoBelongsToQuirkydSource
 } from './quirkyd-source-ownership'
 
-const TARGET = 'ssh-win'
+const TARGET = 'ssh-box'
 
 function repo(overrides: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Repo {
   return { displayName: overrides.id, badgeColor: '#000', addedAt: 0, ...overrides }
@@ -23,7 +23,7 @@ function folder(
   return {
     projectGroupId: 'group-folders',
     name: overrides.id,
-    folderPath: 'C:\\Users\\Ann\\work',
+    folderPath: '/home/ann/work',
     linkedTask: null,
     comment: '',
     isArchived: false,
@@ -50,28 +50,27 @@ const group: ProjectGroup = {
   updatedAt: 0
 }
 
-/** A Windows relay host: drive-letter paths whose case differs between rows. */
-function windowsCatalog() {
+function relayHostCatalog() {
   return {
     repos: [
-      repo({ id: 'repo-app', path: 'C:\\Users\\Ann\\work\\app', connectionId: TARGET }),
-      repo({ id: 'repo-unified', path: 'D:/src/tool', executionHostId: `ssh:${TARGET}` }),
-      repo({ id: 'repo-local', path: 'C:\\Users\\Ann\\local' })
+      repo({ id: 'repo-app', path: '/home/ann/work/app', connectionId: TARGET }),
+      repo({ id: 'repo-unified', path: '/srv/src/tool', executionHostId: `ssh:${TARGET}` }),
+      repo({ id: 'repo-local', path: '/home/ann/local' })
     ],
     projectGroups: [group],
     folderWorkspaces: [
-      // No connection of its own: the repo inside it, matched case-insensitively, places it.
-      folder({ id: 'fw-inferred', folderPath: 'c:/users/ann/WORK' }),
-      folder({ id: 'fw-explicit', folderPath: 'C:\\elsewhere', connectionId: TARGET }),
-      folder({ id: 'fw-local', folderPath: 'C:\\Users\\Ann\\local' }),
-      folder({ id: 'fw-other', folderPath: 'C:\\Users\\Ann\\work', connectionId: 'ssh-other' })
+      // No connection of its own: the repo inside it places it.
+      folder({ id: 'fw-inferred', folderPath: '/home/ann/work' }),
+      folder({ id: 'fw-explicit', folderPath: '/elsewhere', connectionId: TARGET }),
+      folder({ id: 'fw-local', folderPath: '/home/ann/local' }),
+      folder({ id: 'fw-other', folderPath: '/home/ann/work', connectionId: 'ssh-other' })
     ]
   }
 }
 
-describe('quirkyd migration source ownership on a Windows SSH host', () => {
+describe('quirkyd migration source ownership on an SSH host', () => {
   it('owns repos by either host spelling and folders the way the app attributes them', () => {
-    const catalog = windowsCatalog()
+    const catalog = relayHostCatalog()
     expect(
       catalog.repos.filter((entry) => repoBelongsToQuirkydSource(entry, TARGET)).map(({ id }) => id)
     ).toEqual(['repo-app', 'repo-unified'])
@@ -82,7 +81,7 @@ describe('quirkyd migration source ownership on a Windows SSH host', () => {
   })
 
   it('exports exactly those rows', () => {
-    const catalog = windowsCatalog()
+    const catalog = relayHostCatalog()
     const exported = collectQuirkydMigrationSourceCatalog(
       {
         getRepos: () => catalog.repos,
@@ -99,8 +98,8 @@ describe('quirkyd migration source ownership on a Windows SSH host', () => {
   })
 
   it('retires a folder owned through its repo even though the repo goes first', () => {
-    const catalog = windowsCatalog()
-    const state = { ...getDefaultPersistedState('C:/Users/Ann'), ...catalog }
+    const catalog = relayHostCatalog()
+    const state = { ...getDefaultPersistedState('/home/ann'), ...catalog }
     const fixture = quirkydMigrationCutoverFixture('migration-1', TARGET)
     subtractQuirkydSourceCatalogState(state, {
       ...fixture.manifest,

@@ -140,8 +140,7 @@ describe('observing a run with agent evidence', () => {
     ['bash', 'bash: goose: command not found'],
     ['zsh', 'zsh: command not found: goose'],
     ['dash', 'sh: 1: goose: not found'],
-    ['fish', 'fish: Unknown command: goose'],
-    ['PowerShell', "goose: The term 'goose' is not recognized as the name of a cmdlet"]
+    ['fish', 'fish: Unknown command: goose']
   ])('fails, never completes, a run whose agent %s cannot find', async (_shell, refusal) => {
     const run = observe(createPane({ idle: true, tail: ['$ goose run', refusal, '$'] }))
     await run.promise

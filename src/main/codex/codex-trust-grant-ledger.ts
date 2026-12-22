@@ -1,19 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { resolveQuirkyManagedCodexHomePath } from './codex-home-paths'
-import { normalizeCodexProjectPathForLookup } from './config-toml-trust'
 
-// Why: a grant session blocks launch prep, so it may not run on every pane
-// launch. This ledger
-// records what a *verified* codex-side grant left behind (per runtime home):
-// the hook identity that was granted, the Codex-computed hash, and the codex
-// binary that computed it. Install skips the RPC while all three still hold;
-// any drift (hook edit, config wipe, codex upgrade) re-triggers a grant.
-
-export type CodexTrustGrantBinaryStamp =
-  | { kind: 'native'; path: string; size: number; mtimeMs: number }
-  | { kind: 'wsl'; distro: string; path: string; version: string }
+// This ledger records, per runtime home, the hook identity Quirky was granted
+// trust for and the Codex-computed hash, so cleanup can prove which records are
+// its own.
 
 export type CodexTrustGrantLedgerEntry = {
   /** getCodexHookTrustSignature() of the granted hook identity. */
@@ -23,7 +14,6 @@ export type CodexTrustGrantLedgerEntry = {
 }
 
 export type CodexTrustGrantLedgerHome = {
-  binary: CodexTrustGrantBinaryStamp | null
   /** Keyed by normalizeHookTrustKeyForLookup(trust key). */
   entries: Record<string, CodexTrustGrantLedgerEntry>
 }
@@ -33,31 +23,19 @@ type CodexTrustGrantLedgerFile = {
   homes: Record<string, CodexTrustGrantLedgerHome>
 }
 
-// Why resolved, not created: a read for ~/.codex must not make Quirky's own home; a write makes the folder.
+// Why resolved, not created: a read for ~/.codex must not make Quirky's own home.
 export function getCodexTrustGrantLedgerPath(): string {
   return join(dirname(resolveQuirkyManagedCodexHomePath()), 'trust-grant-ledger.json')
 }
 
-export function getCodexTrustGrantHomeKey(runtimeHomePath: string): string {
-  return normalizeCodexProjectPathForLookup(runtimeHomePath)
-}
-
 /**
- * `null` means the ledger could not be READ, which is different from an absent
- * or corrupt one. A write derived from `empty` persists a file containing only
- * the home being written, destroying every other home's grants — so the write
- * paths refuse on `null` while the read path keeps degrading.
+ * An unreadable, absent or corrupt ledger degrades to empty. The only write path
+ * skips a home it cannot find, so a failed read never drops other homes' grants.
  */
-function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | null {
+function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
   const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
-  let rawLedger: string
   try {
-    rawLedger = readFileSync(ledgerPath, 'utf-8')
-  } catch (error) {
-    return isDefinitiveAbsence(error) ? empty : null
-  }
-  try {
-    const parsed: unknown = JSON.parse(rawLedger)
+    const parsed: unknown = JSON.parse(readFileSync(ledgerPath, 'utf-8'))
     if (
       !parsed ||
       typeof parsed !== 'object' ||
@@ -72,15 +50,8 @@ function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | n
     }
     return { version: 1, homes }
   } catch {
-    // Why: a corrupt ledger only costs one extra grant session; never let it
-    // block hook install.
     return empty
   }
-}
-
-/** Corrupt or absent still degrades to empty — rebuilding those IS the intent. */
-function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
-  return readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} }
 }
 
 function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile): void {
@@ -95,7 +66,7 @@ export function readCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): CodexTrustGrantLedgerHome | null {
-  const home = readLedgerFile(ledgerPath).homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
+  const home = readLedgerFile(ledgerPath).homes[runtimeHomePath]
   if (!home || typeof home !== 'object' || Array.isArray(home)) {
     return null
   }
@@ -105,56 +76,14 @@ export function readCodexTrustGrantLedgerHome(
   return home
 }
 
-export function writeCodexTrustGrantLedgerHome(
-  runtimeHomePath: string,
-  home: CodexTrustGrantLedgerHome,
-  ledgerPath = getCodexTrustGrantLedgerPath()
-): void {
-  const file = readLedgerFileOrNull(ledgerPath)
-  if (!file) {
-    // Why: writing a file derived from `empty` would drop every other home's
-    // grants, and those homes would then be re-prompted for trust they had
-    // already granted. Skip this write; the next grant retries.
-    return
-  }
-  file.homes[getCodexTrustGrantHomeKey(runtimeHomePath)] = home
-  persistLedgerFile(ledgerPath, file)
-}
-
 export function removeCodexTrustGrantLedgerHome(
   runtimeHomePath: string,
   ledgerPath = getCodexTrustGrantLedgerPath()
 ): void {
   const file = readLedgerFile(ledgerPath)
-  const homeKey = getCodexTrustGrantHomeKey(runtimeHomePath)
-  if (!(homeKey in file.homes)) {
+  if (!(runtimeHomePath in file.homes)) {
     return
   }
-  delete file.homes[homeKey]
+  delete file.homes[runtimeHomePath]
   persistLedgerFile(ledgerPath, file)
-}
-
-export function binaryStampsMatch(
-  recorded: CodexTrustGrantBinaryStamp | null,
-  current: CodexTrustGrantBinaryStamp | null
-): boolean {
-  if (recorded === null || current === null) {
-    // Why: an unresolvable binary stamp must not wedge installs into
-    // re-granting forever; the config/signature checks still gate the skip.
-    return recorded === null && current === null
-  }
-  if (recorded.kind === 'wsl' || current.kind === 'wsl') {
-    return (
-      recorded.kind === 'wsl' &&
-      current.kind === 'wsl' &&
-      recorded.distro === current.distro &&
-      recorded.path === current.path &&
-      recorded.version === current.version
-    )
-  }
-  return (
-    recorded.path === current.path &&
-    recorded.size === current.size &&
-    recorded.mtimeMs === current.mtimeMs
-  )
 }

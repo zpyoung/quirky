@@ -146,7 +146,6 @@ export function testLocalNetworkConnection(
       {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
         timeout: CHILD_TIMEOUT_MS,
-        windowsHide: true,
         maxBuffer: 1024
       },
       (error, _stdout, stderr) => {

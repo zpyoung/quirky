@@ -204,7 +204,7 @@ export async function openPlainSshTerminal(
     if (slots.get(target.id) === slot) {
       slots.delete(target.id)
     }
-    destroyPtyProcess(proc, { alreadyKilled: true })
+    destroyPtyProcess(proc)
     markExited()
     sink({
       kind: 'exit',

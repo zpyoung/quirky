@@ -5,7 +5,6 @@ import {
   cancelTerminalWriteStallWatch,
   isTerminalWritePipelineCertifiedDead
 } from './terminal-write-pipeline-health'
-import { removeTransientCursorShowSequences } from './pane-terminal-cursor-sequencing'
 import { takeQueuedChunk } from './pane-terminal-output-queue-chunks'
 import {
   exposeTerminalOutputSchedulerDebugApi as exposeDebugApi,
@@ -19,7 +18,6 @@ import {
   writeBackgroundTerminalChunk
 } from './pane-terminal-output-pipeline'
 import { discardDetachedQueueEntry, hasQueuedChunks } from './pane-terminal-output-queue-backlog'
-import { clearForegroundRelease, isEntryDrainable } from './pane-terminal-foreground-queue-state'
 import {
   BACKGROUND_CHUNK_CHARS,
   discardTerminalOutput,
@@ -45,17 +43,12 @@ export function flushTerminalOutputImpl(
     discardTerminalOutput(terminal)
     return
   }
-  if (!isEntryDrainable(entry)) {
-    queuedByTerminal.set(terminal, entry)
-    return
-  }
   if (entry.backgroundBacklogDropped && requestRegisteredTerminalBacklogRecovery(terminal)) {
     fireQueuedAckCredits(entry)
     entry.chunks.length = 0
     entry.chunkIndex = 0
     entry.queuedChars = 0
     entry.highPriority = false
-    clearForegroundRelease(entry)
     recordQueueDebugPressure()
     return
   }
@@ -74,25 +67,18 @@ export function flushTerminalOutputImpl(
     try {
       queuedWrite.beforeWrite?.(queuedWrite.data)
       const writeAccepted = queuedWrite.foreground
-        ? writeForegroundTerminalChunk(
-            terminal,
-            queuedWrite.stripTransientCursorShows
-              ? removeTransientCursorShowSequences(queuedWrite.data)
-              : queuedWrite.data,
-            {
-              forceViewportRefresh: queuedWrite.forceForegroundRefresh,
-              followupViewportRefresh: queuedWrite.followupForegroundRefresh,
-              shouldRefreshViewportSynchronously: queuedWrite.shouldRefreshForegroundSynchronously,
-              onParsed: composeParsedCallback(
-                terminal,
-                queuedWrite.onParsed,
-                ackCreditsParsed,
-                undefined,
-                queuedWrite.data
-              ),
-              onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
-            }
-          )
+        ? writeForegroundTerminalChunk(terminal, queuedWrite.data, {
+            forceViewportRefresh: queuedWrite.forceForegroundRefresh,
+            shouldRefreshViewportSynchronously: queuedWrite.shouldRefreshForegroundSynchronously,
+            onParsed: composeParsedCallback(
+              terminal,
+              queuedWrite.onParsed,
+              ackCreditsParsed,
+              undefined,
+              queuedWrite.data
+            ),
+            onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
+          })
         : writeBackgroundTerminalChunk(
             terminal,
             queuedWrite.data,
@@ -107,7 +93,6 @@ export function flushTerminalOutputImpl(
           )
       if (!writeAccepted) {
         fireQueuedAckCredits(entry)
-        clearForegroundRelease(entry)
         recordQueueDebugPressure()
         return
       }
@@ -116,7 +101,6 @@ export function flushTerminalOutputImpl(
       cancelTerminalWriteStallWatch(terminal)
       ackCreditsParsed?.()
       fireQueuedAckCredits(entry)
-      clearForegroundRelease(entry)
       recordQueueDebugPressure()
       return
     }
@@ -131,7 +115,6 @@ export function flushTerminalOutputImpl(
     scheduleDrain(0)
   } else {
     entry.highPriority = false
-    clearForegroundRelease(entry)
   }
   recordQueueDebugPressure()
 }

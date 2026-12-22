@@ -62,8 +62,7 @@ try {
     QUIRKY_AGENT_HOOK_PORT: String(server.address().port),
     QUIRKY_AGENT_HOOK_TOKEN: 'isolated-proof-token',
     QUIRKY_AGENT_HOOK_ENDPOINT: '',
-    QUIRKY_PI_STATUS_OWNED: '',
-    WSL_DISTRO_NAME: ''
+    QUIRKY_PI_STATUS_OWNED: ''
   })
   const handlers = new Map()
   require(extension).default({ on: (event, handler) => handlers.set(event, handler) })

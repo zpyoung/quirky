@@ -163,7 +163,6 @@ it('recovers from a killed shared host without overwriting a buffered verified e
         shellPath: '/bin/sh',
         spawnCwd: options.cwd,
         env: options.env,
-        startupCommandDeliveredInShellArgs: false,
         reportsChildExitStatus: true,
         startupAgentRecognition: null
       })

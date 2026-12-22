@@ -1,6 +1,5 @@
 import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service'
-import type { RateLimitRuntimeTarget } from '../../shared/rate-limit-types'
 import type { CodexAccountService } from '../codex-accounts/service'
 
 export function registerRateLimitHandlers(
@@ -9,16 +8,12 @@ export function registerRateLimitHandlers(
 ): void {
   ipcMain.handle('rateLimits:get', () => rateLimits.getState())
   ipcMain.handle('rateLimits:refresh', () => rateLimits.refresh())
-  ipcMain.handle('rateLimits:refreshCodexForTarget', (_event, target: RateLimitRuntimeTarget) =>
-    rateLimits.refreshCodexForTarget(target)
-  )
+  ipcMain.handle('rateLimits:refreshCodexForTarget', () => rateLimits.refreshCodexForTarget())
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipcMain.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
   )
-  ipcMain.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
-    rateLimits.refreshClaudeForTarget(target)
-  )
+  ipcMain.handle('rateLimits:refreshClaudeForTarget', () => rateLimits.refreshClaudeForTarget())
   ipcMain.handle('rateLimits:setPollingInterval', (_event, ms: number) =>
     rateLimits.setPollingInterval(ms)
   )

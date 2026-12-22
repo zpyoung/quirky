@@ -232,8 +232,7 @@ for (const scenario of cases) {
         openFiles,
         closeFile: close,
         refreshDir: vi.fn().mockResolvedValue(undefined),
-        setSelectedPaths: vi.fn(),
-        isWindows: false
+        setSelectedPaths: vi.fn()
       })
     )
     await act(async () =>

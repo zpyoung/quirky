@@ -10,11 +10,10 @@ const local: AgentSessionExecutionLocation = {
 }
 
 describe('Pi execution host support', () => {
-  it('refuses another execution host and WSL without probing local process identity', () => {
+  it('refuses another execution host without probing local process identity', () => {
     const registration = structuredAgentRuntimeRegistration('pi')
     expect(registration?.supportsLocation({ ...local, executionHostId: 'runtime:remote' })).toBe(
       false
     )
-    expect(registration?.supportsLocation({ ...local, wslDistro: 'Ubuntu' })).toBe(false)
   })
 })

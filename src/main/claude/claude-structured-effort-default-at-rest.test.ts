@@ -149,7 +149,7 @@ function restingRecord(
     provider: 'claude',
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: ACCOUNT_HOME },
     providerHandleChain,
-    location: { executionHostId: 'local', wslDistro: null },
+    location: { executionHostId: 'local' },
     // Why released: a chat at rest has no live claim, so its next start reads the current account.
     lease: { claimStatus: 'released' },
     options
@@ -317,7 +317,7 @@ describe('Claude effort default at rest', () => {
       provider: 'codex',
       accountHome: { variable: 'CODEX_HOME', path: '/accounts/codex' },
       providerHandleChain: [],
-      location: { executionHostId: 'local', wslDistro: null },
+      location: { executionHostId: 'local' },
       options: { model: 'gpt-unlisted', effort: 'high' }
     } as unknown as AgentSessionRecord
     const listing = {
@@ -400,7 +400,7 @@ describe('Claude effort default at rest', () => {
       provider: 'codex',
       accountHome: { variable: 'CODEX_HOME', path: '/accounts/codex' },
       providerHandleChain: [],
-      location: { executionHostId: 'local', wslDistro: null },
+      location: { executionHostId: 'local' },
       options: { model: 'gpt-5.5', effort: 'high' }
     } as unknown as AgentSessionRecord
 
@@ -418,7 +418,7 @@ describe('Claude effort default at rest', () => {
       provider: 'codex',
       accountHome: { variable: 'CODEX_HOME', path: '/accounts/codex' },
       providerHandleChain: [],
-      location: { executionHostId: 'local', wslDistro: null },
+      location: { executionHostId: 'local' },
       options: { model: 'gpt-5.5' }
     } as unknown as AgentSessionRecord
     store.recordSuccess(

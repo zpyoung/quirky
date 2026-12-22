@@ -1,18 +1,12 @@
 import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { GitRuntimeOptions } from './git-runtime-options'
 import { resolveGitDir } from './status'
 
-export async function detectSparseCheckout(
-  worktreePath: string,
-  // Why: git in a WSL distro reports the worktree, and writes its gitdir pointer, in the guest
-  // namespace; without the distro this stats a path Win32 fabricates and reads "not sparse".
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<boolean> {
+export async function detectSparseCheckout(worktreePath: string): Promise<boolean> {
   // Why: fs.stat the per-worktree gitdir's sparse-checkout pattern file instead of a per-poll `git sparse-checkout list` subprocess that regressed responsiveness (PR #1290);
   // this is the cheap fast-path gate before the enabled check below.
   try {
-    const gitDir = await resolveGitDir(worktreePath, options)
+    const gitDir = await resolveGitDir(worktreePath)
     const stats = await stat(join(gitDir, 'info', 'sparse-checkout'))
     if (!stats.isFile() || stats.size === 0) {
       return false
@@ -25,7 +19,7 @@ export async function detectSparseCheckout(
     // sparse and show a misleading "files are not on disk" badge. This runs only for the rare
     // worktree that still has a non-empty pattern file, so it does not reintroduce the per-poll
     // subprocess fan-out PR #1290 removed, and it reads git's config files directly (no
-    // subprocess) so it stays cheap and needs no exec options.
+    // subprocess) so it stays cheap.
     return await isSparseCheckoutEnabled(gitDir)
   } catch {
     return false
@@ -53,12 +47,9 @@ export async function resolveGitCommonDir(gitDir: string): Promise<string> {
  * for every worktree sharing that common directory. Returns `false` (do not skip) on any missing
  * or unreadable config so callers fall back to per-worktree probing.
  */
-export async function isRepoSparseCheckoutDisabled(
-  repoPath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<boolean> {
+export async function isRepoSparseCheckoutDisabled(repoPath: string): Promise<boolean> {
   try {
-    const gitDir = await resolveGitDir(repoPath, options)
+    const gitDir = await resolveGitDir(repoPath)
     const commonDir = await resolveGitCommonDir(gitDir)
     const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
     if (sharedConfig.length === 0) {

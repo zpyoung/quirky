@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, rename, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -8,59 +7,10 @@ export type SpeechModelCacheDir = {
   migrationSourceDir: string | null
 }
 
-const WINDOWS_SAFE_CACHE_HASH_LENGTH = 16
-
-function hasNonAsciiCharacters(value: string): boolean {
-  for (const character of value) {
-    if (character.charCodeAt(0) > 0x7f) {
-      return true
-    }
-  }
-  return false
-}
-
-function getWindowsAsciiSharedDataRoots(): string[] {
-  const publicDir = process.env.PUBLIC
-  const systemDriveProgramData = process.env.SystemDrive
-    ? `${process.env.SystemDrive}\\ProgramData`
-    : undefined
-  const candidates = [
-    process.env.PROGRAMDATA,
-    process.env.ProgramData,
-    process.env.ALLUSERSPROFILE,
-    process.env.PUBLIC ? join(process.env.PUBLIC, 'Documents') : undefined,
-    publicDir,
-    systemDriveProgramData,
-    'C:\\ProgramData'
-  ]
-  const roots: string[] = []
-  for (const candidate of candidates) {
-    if (!candidate || hasNonAsciiCharacters(candidate) || roots.includes(candidate)) {
-      continue
-    }
-    roots.push(candidate)
-  }
-  return roots
-}
-
 export function getSpeechModelCacheDirCandidates(
   requestedModelsDir: string
 ): SpeechModelCacheDir[] {
-  if (process.platform !== 'win32' || !hasNonAsciiCharacters(requestedModelsDir)) {
-    return [{ modelsDir: requestedModelsDir, migrationSourceDir: null }]
-  }
-
-  const requestedModelsDirHash = createHash('sha256')
-    .update(resolve(requestedModelsDir))
-    .digest('hex')
-    .slice(0, WINDOWS_SAFE_CACHE_HASH_LENGTH)
-  const candidates = getWindowsAsciiSharedDataRoots()
-    .map((root) => join(root, 'Quirky', 'speech-models', requestedModelsDirHash))
-    .filter((modelsDir) => !hasNonAsciiCharacters(modelsDir))
-    .map((modelsDir) => ({ modelsDir, migrationSourceDir: requestedModelsDir }))
-
-  // Native speech libraries may open paths with ANSI Windows APIs; retain the requested path if shared caches fail.
-  return [...candidates, { modelsDir: requestedModelsDir, migrationSourceDir: null }]
+  return [{ modelsDir: requestedModelsDir, migrationSourceDir: null }]
 }
 
 async function copyMissingCacheEntry(sourcePath: string, targetPath: string): Promise<void> {

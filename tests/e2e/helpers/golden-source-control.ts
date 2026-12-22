@@ -27,26 +27,16 @@ function existingNativeRealpath(value: string): string {
 }
 
 /** Slash-fold, strip macOS /private, and expand 8.3 aliases so Git listings match. */
-export function canonicalizeGoldenWorktreePath(
-  value: string,
-  platform: NodeJS.Platform = process.platform
-): string {
+export function canonicalizeGoldenWorktreePath(value: string): string {
   const normalized = existingNativeRealpath(value)
     .replace(/\\/g, '/')
     .replace(/^\/private(?=\/var\/)/, '')
     .replace(/\/+$/, '')
-  return platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
-export function goldenWorktreePathsMatch(
-  left: string,
-  right: string,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  return (
-    canonicalizeGoldenWorktreePath(left, platform) ===
-    canonicalizeGoldenWorktreePath(right, platform)
-  )
+export function goldenWorktreePathsMatch(left: string, right: string): boolean {
+  return canonicalizeGoldenWorktreePath(left) === canonicalizeGoldenWorktreePath(right)
 }
 
 export function createGoldenWorktree(repoPath: string, label: string): GoldenWorktree {

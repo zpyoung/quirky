@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 import type { AiVaultAgent } from '../../shared/ai-vault-types'
 import type { ForkHandoffTranscriptProbeFailure } from '../../shared/fork-session-handoff/session-transcript-probe-types'
 import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
-import { getAiVaultWslHomeDirs } from '../ai-vault/cached-session-list'
 import {
   AI_VAULT_AGENT_SOURCES,
   isDiscoverableSessionFile
@@ -30,7 +29,6 @@ export type ForkTranscriptHost = {
 export type ForkTranscriptStat = { isFile: boolean; modifiedAt: number }
 
 export type ResolveForkTranscriptHostDeps = {
-  wslHomeDirs?: () => Promise<readonly string[]>
   rootOptions?: AiVaultScanOptions
   statPath?: typeof stat
   readLocalDirectory?: (dirPath: string) => Promise<string[]>
@@ -57,9 +55,8 @@ async function resolveLocalHost(
   if (!source) {
     return { failure: 'unsupported-agent' }
   }
-  const wslHomeDirs = await (deps.wslHomeDirs ?? getAiVaultWslHomeDirs)()
   const roots = source
-    .rootDirs(deps.rootOptions ?? {}, wslHomeDirs)
+    .rootDirs(deps.rootOptions ?? {})
     .filter((rootDir) => rootDir.trim().length > 0)
     .map((rootDir) => resolve(rootDir))
   const statPath = deps.statPath ?? stat

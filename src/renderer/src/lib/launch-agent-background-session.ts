@@ -25,7 +25,6 @@ import { createRuntimeAgentBackgroundSession } from '@/lib/fork-automation-launc
 import { subscribeToRuntimeTerminalData } from '@/runtime/runtime-terminal-stream'
 import { isMainTerminalSideEffectAuthorityForPty } from '@/components/terminal-pane/terminal-side-effect-facts-handler'
 import { hasExtraAgentArgs } from '../../../shared/automation-extra-agent-args'
-import { resolveStartupShell } from '../../../shared/tui-agent-startup-shell'
 import { runBestEffortAgentBackgroundCleanups } from '@/lib/agent-background-session-cleanup'
 import type { bindAutomationTerminal } from '@/lib/automation-terminal-ownership'
 import {
@@ -33,7 +32,6 @@ import {
   reserveAgentBackgroundSessionIdentity
 } from '@/lib/adopt-agent-background-session-tab'
 import { createBackgroundAgentStatusConsumer } from '@/lib/background-agent-status-consumer'
-import { isWslUncPath } from '../../../shared/wsl-paths'
 import { runtimeWaitExitCode, settleTabPtyBinding } from '@/lib/agent-background-session-exit'
 import { tuiAgentToAgentKind } from '../../../shared/agent-kind'
 
@@ -62,10 +60,9 @@ export async function launchAgentBackgroundSession(
   const launchHost = resolveAgentBackgroundLaunchHost({
     store,
     worktreeId,
-    worktreePath: worktree.path,
     repo
   })
-  const { platform: launchPlatform, isRemote, isLocalHost } = launchHost
+  const { platform: launchPlatform, isRemote } = launchHost
   // Route by the worktree's owner host, not the focused runtime.
   const runtimeTarget = runtimeTargetForOwnerEnvironment(
     runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(store, worktreeId)
@@ -78,18 +75,14 @@ export async function launchAgentBackgroundSession(
   // Why before any tab or PTY: an invalid launch must fail the run without creating a terminal.
   const planInputs = resolveAgentStartupPlanInputs({
     agent,
-    // Why: the client's Windows shell setting describes this machine, not a remote host.
-    settings: isLocalHost
-      ? (store.settings ?? {})
-      : { ...store.settings, terminalWindowsShell: undefined },
+    settings: store.settings ?? {},
     platform: launchPlatform,
     isRemote,
-    // The window quotes by its Settings shell, which its pane's spawn also reads.
     shell: undefined,
     extraAgentArgs: args.extraAgentArgs,
     sessionOptions
   })
-  const startupShell = resolveStartupShell(launchPlatform, planInputs.shell)
+  const startupShell = planInputs.shell ?? 'posix'
   const trimmedPrompt = prompt?.trim() ?? ''
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath = requireTuiAgentConfig(agent).promptInjectionMode === 'stdin-after-start'
@@ -186,7 +179,6 @@ export async function launchAgentBackgroundSession(
         rows: 40,
         cwd: worktree.path,
         command: startupPlan.launchCommand,
-        ...(!sshConnectionId && isWslUncPath(worktree.path) ? { shellOverride: 'wsl.exe' } : {}),
         // Why: the relay types, waits for the shell and stages long lines on the host that owns the PTY.
         ...(sshConnectionId
           ? { commandDelivery: 'provider' as const, startupCommandDelivery: 'shell-ready' as const }

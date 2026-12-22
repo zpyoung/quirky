@@ -57,7 +57,8 @@ export function isQuirkydFenceLost(error: unknown): boolean {
   if (!isSshCommandExitError(error)) {
     return false
   }
-  // `powershell -Command` reports any nonzero native exit as 1.
-  const exited = error.exitCode === QUIRKYD_FENCE_LOST_EXIT || error.exitCode === 1
-  return exited && error.stdout.trim().split(/\r?\n/u).at(-1) === QUIRKYD_FENCE_LOST_MARKER
+  return (
+    error.exitCode === QUIRKYD_FENCE_LOST_EXIT &&
+    error.stdout.trim().split(/\r?\n/u).at(-1) === QUIRKYD_FENCE_LOST_MARKER
+  )
 }

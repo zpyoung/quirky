@@ -77,12 +77,6 @@ describe('isDurableDaemonScopeSupported', () => {
         platform: 'darwin'
       })
     ).toBe(false)
-    expect(
-      isDurableDaemonScopeSupported({
-        env: { XDG_RUNTIME_DIR: '/run/user/1000' },
-        platform: 'win32'
-      })
-    ).toBe(false)
   })
 
   it('is false when not booted under systemd, even with a reachable bus and a working binary', () => {
@@ -289,7 +283,6 @@ describe('detectOwnCgroupScopeUnit', () => {
 
   it('is null on non-Linux platforms without reading any file', () => {
     expect(detectOwnCgroupScopeUnit('darwin', '/nonexistent')).toBeNull()
-    expect(detectOwnCgroupScopeUnit('win32', '/nonexistent')).toBeNull()
   })
 
   it('is null when the cgroup file cannot be read', () => {

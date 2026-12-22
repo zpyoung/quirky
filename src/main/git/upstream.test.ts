@@ -23,7 +23,7 @@ describe('getUpstreamStatus', () => {
     invalidateGitUpstreamStatusReads()
   })
 
-  // Why: the CI-enforced guard that the native/WSL path actually coalesces rather than fanning out.
+  // Why: the CI-enforced guard that the local path actually coalesces rather than fanning out.
   it('shares one physical read across ten identical native callers', async () => {
     let resolveSymbolicRef = (): void => {}
     const symbolicRefGate = new Promise<void>((resolve) => {
@@ -58,7 +58,7 @@ describe('getUpstreamStatus', () => {
     ).toHaveLength(2)
   })
 
-  it('isolates physical reads by worktree, native or WSL host, and every target field', async () => {
+  it('isolates physical reads by worktree and every target field', async () => {
     gitExecFileAsyncMock.mockImplementation((args: string[]) => {
       if (args[0] === 'symbolic-ref') {
         return Promise.resolve({ stdout: 'refs/heads/main\n' })
@@ -82,8 +82,7 @@ describe('getUpstreamStatus', () => {
     await Promise.all([
       getUpstreamStatus('/repo-a'),
       getUpstreamStatus('/repo-b'),
-      getUpstreamStatus('/repo-a', undefined, { wslDistro: 'Ubuntu' }),
-      getUpstreamStatus('/repo-a', undefined, { wslDistro: 'Debian' }),
+      getUpstreamStatus('/repo-a'),
       getUpstreamStatus('/repo-a', baseTarget),
       getUpstreamStatus('/repo-a', { ...baseTarget, remoteName: 'origin' }),
       getUpstreamStatus('/repo-a', { ...baseTarget, branchName: 'other' }),
@@ -97,7 +96,7 @@ describe('getUpstreamStatus', () => {
 
     expect(
       gitExecFileAsyncMock.mock.calls.filter(([args]) => args[0] === 'symbolic-ref')
-    ).toHaveLength(4)
+    ).toHaveLength(2)
     expect(
       gitExecFileAsyncMock.mock.calls.filter(([args]) => args[0] === 'check-ref-format')
     ).toHaveLength(6)
@@ -618,40 +617,6 @@ describe('getUpstreamStatus', () => {
           '--'
         ],
         { cwd: '/repo' }
-      ]
-    ])
-  })
-
-  it('routes explicit publish-target probes through the selected WSL distro', async () => {
-    gitExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: '', stderr: '' })
-      .mockResolvedValueOnce({ stdout: 'abc123\n', stderr: '' })
-      .mockResolvedValueOnce({ stdout: '0\t0\n', stderr: '' })
-
-    await expect(
-      getUpstreamStatus(
-        '/repo',
-        {
-          remoteName: 'fork',
-          branchName: 'feature/fix'
-        },
-        { wslDistro: 'Ubuntu' }
-      )
-    ).resolves.toEqual({
-      hasUpstream: true,
-      upstreamName: 'fork/feature/fix',
-      ahead: 0,
-      behind: 0
-    })
-    expect(gitExecFileAsyncMock.mock.calls).toEqual([
-      [['check-ref-format', '--branch', 'feature/fix'], { cwd: '/repo', wslDistro: 'Ubuntu' }],
-      [
-        ['rev-parse', '--verify', '--quiet', 'refs/remotes/fork/feature/fix'],
-        { cwd: '/repo', wslDistro: 'Ubuntu' }
-      ],
-      [
-        ['rev-list', '--left-right', '--count', 'HEAD...refs/remotes/fork/feature/fix'],
-        { cwd: '/repo', wslDistro: 'Ubuntu' }
       ]
     ])
   })

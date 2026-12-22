@@ -81,6 +81,8 @@ export type MobileStructuredAgentSessionArgs = {
   client: RpcClient | null
   queueSettingsClient?: RpcClient
   sessionId: string | null
+  /** The key the chat's host keeps its agents under, for their names and permission modes. */
+  agentHostId?: string | null
   /** Host/workspace scope used to keep same provider ids isolated. */
   sourceIdentity?: string
   draftKey?: string | null

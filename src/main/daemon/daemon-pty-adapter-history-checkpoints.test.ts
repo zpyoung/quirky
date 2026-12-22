@@ -27,7 +27,7 @@ const { getMacDaemonSystemResolverHealthMock, getMacDaemonTccAttributionHealthMo
   })
 )
 
-const itOnPosix = process.platform === 'win32' ? it.skip : it
+const itOnPosix = it
 
 vi.mock('./daemon-health', async (importOriginal) => {
   const actual = await importOriginal<typeof DaemonHealthModule>()

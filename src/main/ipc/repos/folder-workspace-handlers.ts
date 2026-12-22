@@ -22,10 +22,6 @@ import {
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
 import { visibleFolderWorkspaces } from '../../ssh/quirkyd-retained-source'
-import {
-  isLocalWslMoveRow,
-  shouldDropWslMoveProjectUpdate
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
@@ -109,14 +105,6 @@ export function registerFolderWorkspaceHandlers(
         'invalid_folder_workspace_update_args'
       )
       const existing = store.getFolderWorkspace(args.folderWorkspaceId)
-      const ref = { folderWorkspaceId: args.folderWorkspaceId }
-      if (
-        existing &&
-        isLocalWslMoveRow(existing) &&
-        shouldDropWslMoveProjectUpdate(store, ref, args.updates)
-      ) {
-        return existing
-      }
       if (
         typeof args.updates.folderPath === 'string' &&
         args.updates.folderPath.trim().length > 0

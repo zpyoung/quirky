@@ -168,7 +168,7 @@ describe('resolveMobileNativeChat', () => {
     })
   })
 
-  it.each(['grok', 'opencode', 'omp', 'pi'])(
+  it.each(['grok', 'opencode', 'omp', 'pi', 'pi-bolt-p0123456789'])(
     'resolves %s structured agent-session tabs on the same journal path',
     (agent) => {
       expect(

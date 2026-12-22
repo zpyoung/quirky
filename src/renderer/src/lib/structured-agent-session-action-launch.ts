@@ -19,6 +19,7 @@ import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/native-chat-pending-attachment-cache'
 import { StructuredAgentSessionCreateRefusalError } from '@/lib/structured-agent-session-launch-errors'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 
 export function openDeclinedTerminal(
   args: ProvisionalLaunchArgs,
@@ -87,6 +88,7 @@ export async function openTerminalForDeclinedChat(
     return settlement
   }
   const state = useAppStore.getState()
+  const executionHostId = executionHostIdForStructuredTarget(target)
   const current = source()
   const replacement = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
     (candidate) => candidate.id === completed.tabId
@@ -108,12 +110,12 @@ export async function openTerminalForDeclinedChat(
         ? translate(
             'components.native-chat.structuredSessionHostDeclinedDescription',
             "This workspace can't run a {{value0}} chat.",
-            { value0: structuredAgentLabel(args.plan.agent) }
+            { value0: structuredAgentLabel(args.plan.agent, executionHostId) }
           )
         : translate(
             'components.native-chat.structuredSessionTerminalNotVisible',
             "Quirky opened {{value0}} in a terminal, but couldn't show it here when the launch finished. Your chat draft was kept.",
-            { value0: structuredAgentLabel(args.plan.agent) }
+            { value0: structuredAgentLabel(args.plan.agent, executionHostId) }
           )
     }
     notifyStructuredLaunchListeners()
@@ -122,7 +124,7 @@ export async function openTerminalForDeclinedChat(
     return settlement
   }
   if (!current || args.hooks.signal?.aborted || (launchState && !ownsFailure)) {
-    notifyHostDeclined(args.plan.agent)
+    notifyHostDeclined(args.plan.agent, executionHostId)
     return settlement
   }
   state.moveUnifiedTabToGroup(replacement.id, current.groupId, {
@@ -142,7 +144,7 @@ export async function openTerminalForDeclinedChat(
     typed ||
     nativeChatComposerHasUserContent(scopeKey)
   ) {
-    notifyHostDeclined(args.plan.agent, false)
+    notifyHostDeclined(args.plan.agent, executionHostId, false)
     return settlement
   }
   const foreground =
@@ -164,6 +166,6 @@ export async function openTerminalForDeclinedChat(
     useAppStore.getState().setActiveTabType('terminal', worktreeId)
     focusTerminalTabSurface(replacement.id)
   }
-  notifyHostDeclined(args.plan.agent)
+  notifyHostDeclined(args.plan.agent, executionHostId)
   return { kind: 'terminal' }
 }

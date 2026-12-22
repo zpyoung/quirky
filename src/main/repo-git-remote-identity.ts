@@ -5,7 +5,7 @@ import { gitExecFileAsync } from './git/runner'
 import { resolveGitRouteForHost } from './providers/execution-host-provider-dispatch'
 
 // Why: the runner only arms its kill timer when a timeout is passed, so an unbounded local probe
-// never settles on a hung NFS/SMB cwd (the path walk blocks) or a wedged `wsl.exe -d <distro>`.
+// never settles on a hung NFS/SMB cwd (the path walk blocks).
 // Matches the background local-git-read budget in git/git-username.ts; a probe cut off early just
 // reports `unavailable` and retries on the enrichment TTL.
 const LOCAL_PROBE_TIMEOUT_MS = 5000

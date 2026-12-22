@@ -11,11 +11,9 @@ import {
   type SessionConfigOption
 } from './generated/acp-protocol.generated'
 
-// OMP 17.3.8 on Windows; only the captured conversation id is replaced.
+// OMP 17.3.8; only the captured conversation id is replaced.
 const response = NewSessionResponseSchema.parse(
-  JSON.parse(
-    readFileSync(new URL('./fixtures/omp-v17-windows-new-no-model.json', import.meta.url), 'utf8')
-  )
+  JSON.parse(readFileSync(new URL('./fixtures/omp-v17-new-no-model.json', import.meta.url), 'utf8'))
 )
 const modelOption: SessionConfigOption = {
   id: 'model',
@@ -31,7 +29,7 @@ function writtenOptions(provider: string, reader: AcpStructuredOptions) {
   const record = {
     ...fixture,
     provider,
-    launchDirectory: 'C:/work/chat-folder',
+    launchDirectory: '/work/chat-folder',
     providerHandleChain: fixture.providerHandleChain.map((link) => ({
       ...link,
       handle: { transport: 'acp', agent: provider, nativeId: response.sessionId }
@@ -63,7 +61,7 @@ function writtenOptions(provider: string, reader: AcpStructuredOptions) {
 }
 
 describe('ACP sessions without a reported model', () => {
-  it('writes the captured Windows OMP startup through the provider reader', async () => {
+  it('writes the captured OMP startup through the provider reader', async () => {
     const reader = new AcpStructuredOptions()
     reader.adoptSession(response)
     expect(reader.read()).toEqual({

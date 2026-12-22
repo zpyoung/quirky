@@ -31,7 +31,7 @@ describe('CliInstaller', () => {
   })
 
   // Why: this test creates Unix symlinks and shell scripts that only apply on macOS.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'creates a dev launcher and installs a macOS symlink in the requested path',
     async () => {
       const fixture = await makeFixture()
@@ -65,7 +65,7 @@ describe('CliInstaller', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'invokes the injected privilegedRunner when install falls back to elevated permissions',
     async () => {
       const fixture = await makeFixture()

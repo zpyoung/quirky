@@ -82,7 +82,6 @@ describe('Inline visuals on the Chat settings page', () => {
       expect(screen.queryByRole('spinbutton', { name: 'Text size' })).toBeNull()
       const sections = buildSettingsNavigationMetadata({
         isMac: false,
-        isWindows: false,
         isWebClient: false,
         repos: []
       })

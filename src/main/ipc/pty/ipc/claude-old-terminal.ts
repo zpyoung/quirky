@@ -31,25 +31,18 @@ export function installPtyClaudeOldTerminalIpcHandler(deps: Deps): void {
         return false
       }
       // Why the pane's own runtime: claude there runs that runtime's System default.
-      const runsAnother =
-        target.runtime === 'wsl'
-          ? null
-          : getClaudeProfileRouter()?.systemDefaultRunsAnotherAccount()
+      const runsAnother = getClaudeProfileRouter()?.systemDefaultRunsAnotherAccount()
       return runsAnother === true
     }
   )
 }
 
-function paneTarget(
-  value: unknown
-): { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string } | null {
+function paneTarget(value: unknown): { runtime: 'host' } | null {
   if (typeof value !== 'object' || value === null || !('runtime' in value)) {
     return null
   }
   if (value.runtime === 'host') {
     return { runtime: 'host' }
   }
-  return value.runtime === 'wsl' && 'wslDistro' in value && typeof value.wslDistro === 'string'
-    ? { runtime: 'wsl', wslDistro: value.wslDistro }
-    : null
+  return null
 }

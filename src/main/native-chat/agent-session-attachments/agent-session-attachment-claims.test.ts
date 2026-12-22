@@ -39,8 +39,7 @@ describe('agentSessionAttachmentReferences', () => {
       message(
         { type: 'image-ref', path: `${root}/${UPLOAD_A}/shot.png` },
         { type: 'text', text: `read ${quoted} please` }
-      ),
-      'linux'
+      )
     )
     expect([...references].sort()).toEqual([UPLOAD_A, UPLOAD_B].sort())
   })
@@ -54,26 +53,10 @@ describe('agentSessionAttachmentReferences', () => {
       `/mnt${root}/${UPLOAD_A}/a.txt`
     ]
     for (const text of mentions) {
-      expect(
-        agentSessionAttachmentReferences(root, message({ type: 'text', text }), 'linux')
-      ).toEqual(new Set())
+      expect(agentSessionAttachmentReferences(root, message({ type: 'text', text }))).toEqual(
+        new Set()
+      )
     }
-  })
-
-  it('matches a Windows store with either separator and in any case', () => {
-    const windowsRoot = 'C:\\Users\\me\\AppData\\Roaming\\quirky\\agent-session-attachments'
-    const references = agentSessionAttachmentReferences(
-      windowsRoot,
-      message(
-        {
-          type: 'image-ref',
-          path: `c:/users/ME/appdata/roaming/quirky/agent-session-attachments/${UPLOAD_A}/s.png`
-        },
-        { type: 'text', text: `@"${windowsRoot}\\${UPLOAD_B.toUpperCase()}\\a b.txt"` }
-      ),
-      'win32'
-    )
-    expect([...references].sort()).toEqual([UPLOAD_A, UPLOAD_B].sort())
   })
 })
 

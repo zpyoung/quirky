@@ -199,21 +199,6 @@ it('keeps directories, denied files, missing files and replaced owners out of th
   expect(mocks.open).toHaveBeenCalledOnce()
 })
 
-it.each(['C:\\repo\\file.ts', '\\\\server\\share\\file.ts'])(
-  'preserves pasted Windows and UNC paths without probing on the client: %s',
-  async (path) => {
-    mocks.route.current.connectionId = 'ssh-windows'
-    await openQuickOpenFile(path, 'wt', 'C:\\repo', { pathQuery: path, line: 3, column: 4 })
-    expect(mocks.stat).toHaveBeenCalledWith(
-      expect.objectContaining({ connectionId: 'ssh-windows' }),
-      path,
-      { kind: 'user-file' }
-    )
-    expect(mocks.authorize).not.toHaveBeenCalled()
-    expect(mocks.reveal).toHaveBeenCalledWith(expect.any(Function), path, 3, 4, 'owner-file-id')
-  }
-)
-
 it('resolves literal colon names on a paired host before treating the suffix as navigation', async () => {
   mocks.route.current.target = { kind: 'environment', environmentId: 'env-a' }
   mocks.rpc.mockResolvedValueOnce({
@@ -233,33 +218,6 @@ it('resolves literal colon names on a paired host before treating the suffix as 
   expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({ filePath: '/repo/report:12' }))
   expect(mocks.reveal).not.toHaveBeenCalled()
   expect(mocks.stat).not.toHaveBeenCalled()
-})
-
-it('keeps a pasted POSIX file on the local workspace WSL distro before any filesystem operation', async () => {
-  vi.stubGlobal('window', {
-    api: {
-      fs: { authorizeExternalPath: mocks.authorize },
-      platform: { get: () => ({ platform: 'win32' }) }
-    }
-  })
-  await openQuickOpenFile('/home/repo/file.ts', 'wt', '\\\\wsl.localhost\\Ubuntu\\home\\repo', {
-    pathQuery: '/home/repo/file.ts',
-    line: 2
-  })
-  expect(mocks.stat).toHaveBeenCalledWith(
-    expect.anything(),
-    '\\\\wsl.localhost\\Ubuntu\\home\\repo\\file.ts'
-  )
-  expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({ relativePath: 'file.ts' }))
-  mocks.route.current.connectionId = 'ssh-a'
-  await openQuickOpenFile('/home/repo/file.ts', 'wt', '\\\\wsl.localhost\\Ubuntu\\home\\repo', {
-    pathQuery: '/home/repo/file.ts'
-  })
-  expect(mocks.stat).toHaveBeenLastCalledWith(
-    expect.objectContaining({ connectionId: 'ssh-a' }),
-    '/home/repo/file.ts',
-    { kind: 'user-file' }
-  )
 })
 
 it.each(['literal:12', 'nested/literal:12', 'literal:12:3'])(

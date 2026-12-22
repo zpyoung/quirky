@@ -39,8 +39,6 @@ function decide(
   args: Partial<Parameters<typeof resolveProtectedMultilinePasteOptionsForPane>[0]> = {}
 ): TerminalPasteTextOptions | undefined {
   return resolveProtectedMultilinePasteOptionsForPane({
-    isWindowsClient: false,
-    hostPlatform: 'linux',
     agentStatusByPaneKey: CODEX_ON_AGENT_LEAF,
     paneForegroundAgentByPaneKey: {},
     tabId: TAB_ID,
@@ -50,7 +48,7 @@ function decide(
 }
 
 describe('resolveProtectedMultilinePasteOptionsForPane', () => {
-  it('brackets an agent pane on a non-Windows host', () => {
+  it('brackets an agent pane', () => {
     expect(decide()).toEqual({ forceBracketedPasteForMultiline: true })
   })
 
@@ -60,12 +58,6 @@ describe('resolveProtectedMultilinePasteOptionsForPane', () => {
 
   it('gates per leaf, not per tab', () => {
     expect(decide({ tabId: 'other-tab' })).toBeUndefined()
-  })
-
-  it('keeps the existing Windows-client behaviour for non-agent panes', () => {
-    expect(decide({ isWindowsClient: true, agentStatusByPaneKey: {}, leafId: SHELL_LEAF })).toEqual(
-      { forceBracketedPasteForMultiline: true }
-    )
   })
 
   it('ignores a pane whose agentType is not a TUI agent', () => {
@@ -136,46 +128,27 @@ describe('resolveProtectedMultilinePasteOptionsForPane', () => {
       })
     ).toEqual({ forceBracketedPasteForMultiline: true })
   })
-
-  it('uses modified Enter for an agent that reads Windows input records', () => {
-    expect(decide({ hostPlatform: 'win32' })).toEqual({
-      windowsInputRecordNewline: 'alt-enter'
-    })
-  })
-
-  it('does not change unverified Windows agent paste protocols', () => {
-    expect(
-      decide({
-        hostPlatform: 'win32',
-        agentStatusByPaneKey: {
-          [AGENT_PANE_KEY]: agentEntry({ agentType: 'pi' })
-        }
-      })
-    ).toEqual({ forceBracketedPasteForMultiline: true })
-  })
 })
 
 describe('leading-newline paste into a remote agent pane', () => {
-  // Regression: a mac client on a remote Windows host pasted a block starting with "\n".
-  // ConPTY never forwarded DECSET 2004, so xterm rewrote the newline to CR and codex
-  // submitted the draft parked in its composer.
+  // Regression: a block starting with "\n" reached an agent whose DECSET 2004 was never seen, so
+  // xterm rewrote the newline to CR and submitted the draft parked in its composer.
   const PASTED = '\nRemember: At the end of the day, we want the best possible code.'
 
-  function remoteWindowsTarget(): TerminalPasteTarget {
+  function remoteTarget(): TerminalPasteTarget {
     return {
       kind: 'terminal',
       paneId: 1,
       leafId: AGENT_LEAF,
       ptyId: 'remote:host-abc/pty-1',
       runtime: resolveTerminalPasteRuntime({
-        platform: 'win32',
-        ptyId: 'remote:host-abc/pty-1',
-        isWindowsConpty: false
+        platform: 'darwin',
+        ptyId: 'remote:host-abc/pty-1'
       })
     }
   }
 
-  it('encodes the leading newline as modified Enter instead of submit', async () => {
+  it('frames the leading newline as pasted text instead of submit', async () => {
     const terminal = {
       modes: { bracketedPasteMode: false },
       options: { ignoreBracketedPasteMode: false },
@@ -185,18 +158,17 @@ describe('leading-newline paste into a remote agent pane', () => {
     const plan = await planTerminalPasteWithYield({
       text: PASTED,
       source: 'keyboard',
-      target: remoteWindowsTarget(),
+      target: remoteTarget(),
       terminalBracketedPasteMode: false,
-      ...decide({ hostPlatform: 'win32' })
+      ...decide()
     })
     await executeTerminalPastePlan(plan, {
       pasteText: (text, options) => pasteTerminalText(terminal, text, options)
     })
 
     expect(plan.payload.lineCount).toBe(2)
-    expect(plan.mode).toBe('windows-input-record')
-    expect(plan.bracketed).toBe(false)
-    expect(terminal.input).toHaveBeenCalledWith(`\x1b\r${PASTED.slice(1)}`)
+    expect(plan.mode).toBe('bracketed-terminal')
+    expect(terminal.input).toHaveBeenCalledWith(`\x1b[200~\r${PASTED.slice(1)}\x1b[201~`)
     expect(terminal.paste).not.toHaveBeenCalled()
   })
 
@@ -204,9 +176,9 @@ describe('leading-newline paste into a remote agent pane', () => {
     const plan = await planTerminalPasteWithYield({
       text: 'no newline here',
       source: 'keyboard',
-      target: remoteWindowsTarget(),
+      target: remoteTarget(),
       terminalBracketedPasteMode: false,
-      ...decide({ hostPlatform: 'win32' })
+      ...decide()
     })
 
     expect(plan.mode).toBe('direct')

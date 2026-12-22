@@ -24,7 +24,6 @@ describe('applyAgentWorkspaceTrust when the breadth guard fails', () => {
       applyAgentWorkspaceTrust('copilot', '/workspace/app', {
         env: {},
         claudeAuth: null,
-        wslDistro: null,
         connectionId: null
       })
     ).resolves.toEqual({})

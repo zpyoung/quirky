@@ -17,7 +17,7 @@ export type SkillProviderRootOverrides = Partial<Record<QuirkySkillProviderId, s
 
 function normalizedPath(path: string): string {
   const normalized = resolve(path)
-  return process.platform === 'win32' ? normalized.toLocaleLowerCase('en-US') : normalized
+  return normalized
 }
 
 export function resolveSkillProviderDestinations(input: {

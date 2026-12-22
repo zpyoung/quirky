@@ -64,18 +64,16 @@ export async function spawnLocalPty(
     const incarnationId = randomUUID()
     const plan = createLocalPtyLaunchPlan(args, getOptions)
     throwIfCanceled()
-    if (args.prevalidatedCwd !== plan.validationCwd) {
-      try {
-        await validateWorkingDirectory(plan.validationCwd, cancellation)
-      } catch (error) {
-        // Why: an abandoned probe keeps running for other waiters; report the spawn's own cancel.
-        if (error instanceof WorkingDirectoryValidationAbortedError) {
-          throwIfCanceled()
-        }
-        throw error
+    try {
+      await validateWorkingDirectory(plan.validationCwd)
+    } catch (error) {
+      // Why: an abandoned probe keeps running for other waiters; report the spawn's own cancel.
+      if (error instanceof WorkingDirectoryValidationAbortedError) {
+        throwIfCanceled()
       }
-      throwIfCanceled()
+      throw error
     }
+    throwIfCanceled()
     const envResult = buildLocalPtySpawnEnvironment({
       id,
       spawn: args,
@@ -138,17 +136,11 @@ export async function spawnLocalPty(
       }
       args.onPtySpawnCommitted?.()
       plan.shellPath = spawnResult.shellPath
-      // Why: a Windows fallback embeds its startup command in argv; honor the winning shell's delivery flag to avoid a double write.
-      if (spawnResult.startupCommandDeliveredInShellArgs !== undefined) {
-        plan.startupCommandDeliveredInShellArgs = spawnResult.startupCommandDeliveredInShellArgs
-      }
       if (args.command && plan.getFallbackShellReadyConfig) {
         plan.shellReadyLaunch = plan.getFallbackShellReadyConfig(plan.shellPath)
       }
 
-      if (process.platform !== 'win32') {
-        finalEnv.SHELL = plan.shellPath
-      }
+      finalEnv.SHELL = plan.shellPath
 
       const proc = spawnResult.process
       return activateLocalPtySession({

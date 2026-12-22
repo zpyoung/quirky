@@ -6,10 +6,7 @@ import {
   pruneCreatedWorktreeRoots
 } from './registered-worktree-root-probes'
 import { isDescendantOrEqual, normalizeExistingPath } from './filesystem-path-containment'
-import {
-  findOwnersListedThroughAnotherGit,
-  shouldRelistOwner
-} from './registered-worktree-root-relist-policy'
+import { shouldRelistOwner } from './registered-worktree-root-relist-policy'
 import {
   createRegisteredOwner,
   getLocalWorktreeRootOwners,
@@ -106,10 +103,7 @@ export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = fals
     // every registered repo. An owner with no listing yet (`listed === null`) is
     // always included, so a first rebuild is unchanged.
     .filter((entry) => shouldRelistOwner(entry.owner, onlyDirty))
-  const listings = await listWorktreeRootsWithConcurrency(
-    store,
-    pending.map((entry) => entry.repo)
-  )
+  const listings = await listWorktreeRootsWithConcurrency(pending.map((entry) => entry.repo))
   const results = pending.map((entry, index) => ({ ...entry, ...listings[index] }))
   const isCurrent = (entry: (typeof pending)[number]): boolean =>
     generation === invalidationGeneration &&
@@ -132,7 +126,6 @@ export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = fals
       continue
     }
     entry.owner.listed = entry.roots
-    entry.owner.listedWslDistro = entry.wslDistro
     entry.owner.dirty = false
     entry.owner.recovered = entry.recovered
     advanceOwner(entry.owner)
@@ -158,19 +151,16 @@ export function markAuthorizedRootsOwnerDirty(store: RepoSource, repo: Repo | st
   return true
 }
 
-/** `listing.wslDistro` is the distro whose Git produced `worktreeRoots`; omitted is host Git. */
 export function registerWorktreeRootsForRepo(
   store: Store,
   repo: Repo | string,
-  worktreeRoots: string[],
-  listing: { wslDistro?: string } = {}
+  worktreeRoots: string[]
 ): void {
   const owner = resolveOwnerForRepo(store, repo)
   if (!owner) {
     return
   }
   owner.listed = new Set(worktreeRoots.map((root) => resolve(root)))
-  owner.listedWslDistro = listing.wslDistro
   owner.dirty = false
   advanceOwner(owner)
   refreshRegisteredWorktreeRoots()
@@ -217,12 +207,6 @@ export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
   synchronizeOwners(store)
   // Follow one superseded refresh; continuous catalog churn must not pin authorization forever.
   for (let attempt = 0; attempt < 2; attempt++) {
-    // Why re-derived each attempt: nothing invalidates this cache when a project's runtime changes,
-    // and a refresh that began before the change commits a listing from the old Git.
-    const drifted = findOwnersListedThroughAnotherGit(store, currentOwners, registeredOwners)
-    if (drifted.length > 0) {
-      relistOwners(drifted)
-    }
     if (!registeredWorktreeRootsDirty) {
       break
     }

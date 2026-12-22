@@ -18,7 +18,7 @@ describe('parseLinuxProcStat', () => {
   })
 })
 
-describe.runIf(process.platform !== 'win32')('readPosixProcessRow', () => {
+describe.runIf(true)('readPosixProcessRow', () => {
   it('reads this process with the same start marker every time', async () => {
     const first = await readPosixProcessRow(process.pid)
     const second = await readPosixProcessRow(process.pid)

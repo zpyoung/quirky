@@ -34,7 +34,7 @@ const consumedPreHandlerPtyExits = new Map<string, true>()
 const discardedPreHandlerPtyStates = new Map<string, ReturnType<typeof setTimeout>>()
 const DISCARDED_PRE_HANDLER_PTY_STATE_TTL_MS = 60_000
 
-// Why: Windows startup commands can emit output before pty:spawn resolves and
+// Why: startup commands can emit output before pty:spawn resolves and
 // the pane registers its handler. Hold that tiny race window instead of ACKing
 // and dropping the first setup-script bytes.
 const PRE_HANDLER_PTY_DATA_MAX_BYTES = 512 * 1024

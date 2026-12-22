@@ -45,7 +45,7 @@ export function registerReviewBaseHandlers(context: WorktreeIpcContext): void {
       const connectionId = getRepoRoutingConnectionId(repo)
       const gitExec = async (args: string[]): Promise<{ stdout: string; stderr: string }> => {
         if (!connectionId) {
-          return gitExecFileAsync(args, getLocalProjectGitExecOptions(store, repo))
+          return gitExecFileAsync(args, getLocalProjectGitExecOptions(repo))
         }
         throw new SshHostNotServedError(connectionId, SSH_GIT_RECONNECT_MESSAGE)
       }
@@ -53,14 +53,14 @@ export function registerReviewBaseHandlers(context: WorktreeIpcContext): void {
         ? repo.ghAccount
           ? { ghAccount: repo.ghAccount }
           : undefined
-        : getLocalProjectGhExecOptions(store, repo)
+        : getLocalProjectGhExecOptions(repo)
       const fetchRemoteTrackingRef = (remote: string, branch: string): Promise<void> =>
         fetchPrHeadTrackingRef(repo, remote, branch, {
-          localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
+          localGitExecOptions: getLocalProjectGitExecOptions(repo)
         })
       const fetchPullRequestHeadRef = (remote: string, prNumber: number): Promise<string> =>
         fetchGitHubPullRequestHeadRef(repo, remote, prNumber, {
-          localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
+          localGitExecOptions: getLocalProjectGitExecOptions(repo)
         })
 
       return resolveGitHubPrStartPoint({
@@ -76,7 +76,7 @@ export function registerReviewBaseHandlers(context: WorktreeIpcContext): void {
         fetchRemoteTrackingRef,
         fetchPullRequestHeadRef,
         // Why: one resolver keeps source preference and hosting identity aligned
-        // across local, WSL, and SSH worktree creation.
+        // across local and SSH worktree creation.
         resolveRemote: () =>
           resolveGitHubReviewHeadRemote({
             repoPath: repo.path,

@@ -22,7 +22,7 @@ type PasteTextIntoTerminalPaneArgs = {
   canContinue: () => boolean
   planOptions?: Pick<
     TerminalPasteTextOptions,
-    'forceBracketedPaste' | 'forceBracketedPasteForMultiline' | 'windowsInputRecordNewline'
+    'forceBracketedPaste' | 'forceBracketedPasteForMultiline'
   >
 }
 
@@ -44,7 +44,6 @@ export async function pasteTextIntoTerminalPane({
     target: { kind: 'terminal', paneId: pane.id, leafId: pane.leafId, ptyId, runtime },
     forceBracketedPaste: planOptions?.forceBracketedPaste,
     forceBracketedPasteForMultiline: planOptions?.forceBracketedPasteForMultiline,
-    windowsInputRecordNewline: planOptions?.windowsInputRecordNewline,
     terminalBracketedPasteMode: pane.terminal.modes?.bracketedPasteMode === true
   })
   // a held terminal takes a paste only as one entry, like a typed key; chunks need a bound, live pty

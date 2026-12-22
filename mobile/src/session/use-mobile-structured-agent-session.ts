@@ -7,7 +7,9 @@ import {
 } from '../../../src/shared/structured-agent-question-projection'
 import { withNativeChatCutTurnNotices } from '../../../src/shared/native-chat-cut-turn-notice'
 import { agentSessionTranscriptRows } from '../../../src/shared/agent-session-context-clear'
-import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
+import { mobileChatAgentName } from './mobile-host-agent-directory'
+import { namePluginAgentsInSwitchItems } from './mobile-plugin-agent-transcript-names'
+import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../src/shared/structured-agent-session-main-agent-working'
 import { isFinalAgentSessionReadRefusal } from '../../../src/shared/structured-agent-session-read-refusal'
 import {
@@ -34,6 +36,7 @@ import { useMobileStructuredStopPress } from './use-mobile-structured-stop-press
 import { useMobileStructuredSessionHostStopping } from './use-mobile-structured-session-host-stopping'
 import { useMobileStructuredPromptResponses } from './use-mobile-structured-prompt-responses'
 import { useMobileStructuredAgentOptions } from './use-mobile-structured-agent-options'
+import { useMobileRelayedHostName } from './mobile-chat-host-name'
 import { useMobileStructuredSessionOptionStamp } from './use-mobile-structured-session-option-stamp'
 import { useMobileStructuredAgentTurnTiming } from './use-mobile-structured-agent-turn-timing'
 import {
@@ -67,6 +70,7 @@ export function useMobileStructuredAgentSession(
 ): StructuredMobileSession {
   const {
     agent,
+    agentHostId,
     appendComposerText,
     client,
     queueSettingsClient,
@@ -118,7 +122,7 @@ export function useMobileStructuredAgentSession(
     enabled,
     stateRef,
     onSendError,
-    ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {})
+    ...(agent ? { agentName: mobileChatAgentName(agent, agentHostId) } : {})
   })
 
   const optionStamp = useMobileStructuredSessionOptionStamp({
@@ -128,6 +132,7 @@ export function useMobileStructuredAgentSession(
   })
   const options = useMobileStructuredAgentOptions({
     agent,
+    agentHostId,
     client,
     sessionId,
     enabled,
@@ -160,14 +165,15 @@ export function useMobileStructuredAgentSession(
     onSendError
   })
 
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   // What the transcript reads, as desktop does: the journal since the latest /clear, plus the one
   // notice a cut turn with no row gets.
   const transcriptItems = useMemo(
     () =>
       withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items), {
-        agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
+        agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined
       }),
-    [agent, state.items]
+    [agent, agentHostId, state.items, hostAgentsVersion]
   )
   const sends = useMobileStructuredSends({
     sessionKey,
@@ -180,12 +186,12 @@ export function useMobileStructuredAgentSession(
     // A message the host recorded and then rejected stays where it was sent, as not sent.
     () =>
       projectStructuredAgentSessionMessages(
-        transcriptItems,
+        namePluginAgentsInSwitchItems(transcriptItems, agentHostId),
         sends.optimistic,
         state.submissions,
         projectStructuredQuestionMessages
       ),
-    [transcriptItems, sends.optimistic, state.submissions]
+    [transcriptItems, agentHostId, sends.optimistic, state.submissions, hostAgentsVersion]
   )
   const turnId = runningStructuredAgentSessionTurnId(state)
   const turnTiming = useMobileStructuredAgentTurnTiming(
@@ -374,7 +380,8 @@ export function useMobileStructuredAgentSession(
   const queued = useMobileStructuredQueuedMessageControls({
     agent: agent ?? undefined,
     sessionKey,
-    agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
+    agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined,
+    agentHostId,
     journalItems: state.items,
     queuedMessages,
     queuePause,
@@ -420,6 +427,7 @@ export function useMobileStructuredAgentSession(
     ]
   )
 
+  const relayedHostName = useMobileRelayedHostName()
   const switchHarness = useCallback(
     (target: string, mode: MobileHarnessSwitchMode, hostName: string) =>
       requestMobileHarnessSwitch({
@@ -429,9 +437,11 @@ export function useMobileStructuredAgentSession(
         agent: target,
         currentAgent: agent,
         hostName,
+        relayedHostName,
+        agentHostId,
         mode
       }),
-    [agent, client, sessionId, stateRef]
+    [agent, agentHostId, client, relayedHostName, sessionId, stateRef]
   )
 
   const visualSource = useMemo<MobileNativeChatVisualSource | null>(

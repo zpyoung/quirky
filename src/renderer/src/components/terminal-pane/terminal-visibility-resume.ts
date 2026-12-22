@@ -253,8 +253,8 @@ function resumeTerminalVisibilityHeavy(
   }
   // Intent was latched by the caller before queued writes can expose transient geometry.
   // Resume WebGL immediately so the terminal shows its last-known state
-  // on the first painted frame. macOS context creation is ~5 ms; on
-  // Windows (ANGLE -> D3D11) it can be 100-500 ms but a deferred resume
+  // on the first painted frame. macOS context creation is ~5 ms; elsewhere
+  // it can be far slower, but a deferred resume
   // would paint a stretched DOM-fallback flash, which is worse UX.
   manager.resumeRendering()
   // Why: unchanged grid geometry can skip the reveal fit, but a retained WebGL

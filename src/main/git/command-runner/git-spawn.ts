@@ -15,28 +15,21 @@ import { buildNetworkSshPolicyEnv } from './git-ssh-policy-env'
  */
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
-export async function gitSpawnAfterWindowsEnvironmentReady(
+export async function gitSpawnWithNetworkPolicy(
   args: string[],
   options: GitSpawnOptions
 ): Promise<ChildProcess> {
   if (options.signal?.aborted) {
     throw createAbortError()
   }
-  const env = options.env
-  if (options.signal?.aborted) {
-    throw createAbortError()
-  }
-  const policyEnv =
-    classifyGitCommand(args) === 'network'
-      ? (await buildNetworkSshPolicyEnv({ ...options, env }, args)).env
-      : env
   return withGitAdmission(
     args,
-    policyEnv === options.env ? options : { ...options, env: policyEnv }
+    classifyGitCommand(args) === 'network'
+      ? { ...options, env: (await buildNetworkSshPolicyEnv(options, args)).env }
+      : options
   )
 }
 
@@ -51,7 +44,6 @@ export async function withGitAdmission(
     grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
-      wslDistro: options.wslDistro,
       tier: options.admissionTier,
       signal: options.signal
     })
@@ -104,13 +96,12 @@ export async function withGitAdmission(
 }
 
 export function gitSpawn(args: string[], options: GitSpawnOptions): ChildProcess {
-  const { wslDistro: _wslDistro, admissionTier: _admissionTier, ...spawnOptions } = options
+  const { admissionTier: _admissionTier, ...spawnOptions } = options
   const resolved = resolveGitCommand(args, { cwd: options.cwd })
   const spawnStartedAt = performance.now()
   const child = spawn(resolved.binary, resolved.args, {
     ...spawnOptions,
     env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env),
-    windowsHide: true,
     cwd: resolved.cwd
   })
   recordSubprocessSpawn(resolved.binary, resolved.args, performance.now() - spawnStartedAt)

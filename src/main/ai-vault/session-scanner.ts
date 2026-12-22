@@ -14,12 +14,11 @@ import {
 import { sessionCandidatesFromDiscoveries } from './session-scanner-candidates'
 import { parseSessionCandidates } from './session-scanner-candidate-parse'
 import { createSessionParseStats } from './session-scanner-parse-cache'
-import { recordSessionScanIssue } from './session-scan-issues'
 import { aiVaultScanWorkload, noteAiVaultScanReading } from './ai-vault-scan-progress'
 import { yieldScanInventory } from './session-scanner-scope-inventory'
 import { prepareScopeScan, scanInScopeSessions } from './session-scanner-scope-walk'
 import { discoverAiVaultSessionSources } from './session-scanner-source-discovery'
-import { cursorChatMetaRefusals, withCursorChatMetaScan } from './session-scanner-cursor-chat-meta'
+import { withCursorChatMetaScan } from './session-scanner-cursor-chat-meta'
 import type { AiVaultScanOptions } from './session-scanner-types'
 import { clampPositiveInteger } from './session-scanner-values'
 import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
@@ -119,14 +118,6 @@ async function scanAiVaultSessionStores(options: AiVaultScanOptions): Promise<Ai
         // Scope discovery can return without parsing anything, so an abort landing
         // here would otherwise persist and return a cancelled scan as complete.
         throwIfAiVaultScanCancelled(options.signal)
-        for (const refusal of cursorChatMetaRefusals()) {
-          // One issue per refused chats root, not one per Cursor transcript.
-          recordSessionScanIssue(issues, {
-            agent: 'cursor',
-            path: refusal.chatsRoot,
-            message: refusal.message
-          })
-        }
 
         span.setAttribute('candidates', candidates.length)
         span.setAttribute('reused', parseStats.reused)

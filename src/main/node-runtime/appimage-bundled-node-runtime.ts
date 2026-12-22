@@ -16,7 +16,7 @@ export type AppImageNodeRuntime = {
   executableSha256: string
 }
 
-/** Null for every package that carries none: deb, rpm, macOS, Windows and dev builds. */
+/** Null for every package that carries none: deb, rpm, macOS and dev builds. */
 export function findAppImageNodeRuntime(
   resourcesPath: string | undefined,
   arch: string = process.arch,

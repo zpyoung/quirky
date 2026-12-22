@@ -166,19 +166,6 @@ describe('execution-host OpenCode model startup', () => {
     })
   })
 
-  it('refuses remote and WSL execution before touching the local binary', async () => {
-    const options = scope()
-    options.inputs.isRemote = true
-    await expect(buildExecutionHostAgentStartupPlan(options)).rejects.toMatchObject({
-      code: 'capability_unsupported'
-    })
-    options.inputs.isRemote = false
-    await expect(
-      buildExecutionHostAgentStartupPlan({ ...options, isWsl: true })
-    ).rejects.toMatchObject({ code: 'capability_unsupported' })
-    expect(resolveOpenCodeDirectModelExecutable).not.toHaveBeenCalled()
-  })
-
   it.each(['1.18.31', '1.18.33', '2.0.17'])(
     'refuses unverified version %s before model probing',
     async (version) => {

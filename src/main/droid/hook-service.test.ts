@@ -24,8 +24,6 @@ vi.mock('os', async () => {
 
 import { DroidHookService } from './hook-service'
 
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
-
 describe('DroidHookService', () => {
   let homeDir: string
   let userDataDir: string
@@ -72,32 +70,9 @@ describe('DroidHookService', () => {
     expect(config.hooks.PreToolUse[0].matcher).toBe('*')
     expect(config.hooks.PermissionRequest[0].matcher).toBe('*')
     expect(config.hooks.UserPromptSubmit[0].matcher).toBeUndefined()
-    expect(config.hooks.PreToolUse[0].hooks[0].command).toMatch(
-      process.platform === 'win32'
-        ? wrapWindowsBatchHookCommand(join(homeDir, '.quirky', 'agent-hooks', 'droid-hook.cmd'))
-        : /droid-hook/
-    )
-    if (process.platform !== 'win32') {
-      expect(config.hooks.PreToolUse[0].hooks[0].command).toContain(join(homeDir, '.quirky'))
-    }
+    expect(config.hooks.PreToolUse[0].hooks[0].command).toMatch(/droid-hook/)
+    expect(config.hooks.PreToolUse[0].hooks[0].command).toContain(join(homeDir, '.quirky'))
     expect(config.hooks.PreToolUse[0].hooks[0].command).not.toContain(userDataDir)
-  })
-
-  // Why: runs on every OS; windows-hook-payload-delivery.test.ts runs each form under Droid's shell.
-  it('registers the Windows batch hook command for every event', () => {
-    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    try {
-      expect(new DroidHookService().install().state).toBe('installed')
-      const command = wrapWindowsBatchHookCommand(
-        join(homeDir, '.quirky', 'agent-hooks', 'droid-hook.cmd')
-      )
-      const config = JSON.parse(readFileSync(join(homeDir, '.factory', 'settings.json'), 'utf8'))
-      for (const eventName of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop']) {
-        expect(config.hooks[eventName][0].hooks[0].command).toBe(command)
-      }
-    } finally {
-      platform.mockRestore()
-    }
   })
 
   it('reports partial when Factory has hooks disabled globally', () => {

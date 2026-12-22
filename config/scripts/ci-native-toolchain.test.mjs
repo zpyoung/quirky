@@ -11,7 +11,7 @@ const toolchain = steps.find((step) => step.name === 'Use external node-gyp')
 
 describe('CI native toolchain preparation', () => {
   // The action's toolchain workaround only runs in Linux Bash.
-  it.skipIf(process.platform === 'win32').each([
+  it.skipIf(false).each([
     ['node', 'true', '0', false],
     ['node', 'true', '1', true],
     ['node', 'false', '0', true],

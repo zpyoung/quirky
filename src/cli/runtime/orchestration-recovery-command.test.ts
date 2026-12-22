@@ -7,11 +7,10 @@ import {
 describe('orchestration recovery command identity', () => {
   it.each([
     ['configured dev', { QUIRKY_CLI_COMMAND: 'quirky-dev' }, 'darwin', 'quirky-dev'],
-    ['configured WSL', { QUIRKY_CLI_COMMAND: 'quirky-ide' }, 'linux', 'quirky-ide'],
+    ['configured Linux', { QUIRKY_CLI_COMMAND: 'quirky-ide' }, 'linux', 'quirky-ide'],
     ['dev checkout', { QUIRKY_DEV_REPO_ROOT: '/repo' }, 'darwin', 'quirky-dev'],
     ['packaged Linux', {}, 'linux', 'quirky-ide'],
-    ['local macOS', {}, 'darwin', 'quirky'],
-    ['local Windows', {}, 'win32', 'quirky']
+    ['local macOS', {}, 'darwin', 'quirky']
   ] as const)('resolves the %s CLI identity', (_name, env, platform, expected) => {
     expect(resolveOrchestrationCliExecutable(env, platform)).toBe(expected)
   })

@@ -272,7 +272,7 @@ describe('AndroidEmulatorBackend', () => {
     expect(spawn).toHaveBeenCalledWith(
       SDK.emulator,
       ['-avd', 'Pixel_Tablet', '-no-window'],
-      expect.objectContaining({ windowsHide: true })
+      expect.objectContaining({})
     )
   })
 

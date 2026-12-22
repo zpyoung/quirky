@@ -66,9 +66,7 @@ describe('PluginSecretsStore', () => {
     expect(second.get('token')).toEqual({ ok: true, value: null })
     const persisted = await readFile(join(root, 'acme.first', 'secrets.json.enc'), 'utf8')
     expect(persisted).not.toContain('top-secret')
-    if (process.platform !== 'win32') {
-      expect((await stat(join(root, 'acme.first', 'secrets.json.enc'))).mode & 0o077).toBe(0)
-    }
+    expect((await stat(join(root, 'acme.first', 'secrets.json.enc'))).mode & 0o077).toBe(0)
 
     first.delete('token')
     expect(first.get('token')).toEqual({ ok: true, value: null })

@@ -253,19 +253,17 @@ describe('automation run command output', () => {
     )
   })
 
-  it.each([
-    'dispatching',
-    'dispatched',
-    'dispatch_failed',
-    'skipped_unavailable'
-  ] as const)('adds a JSON runId while retaining the %s run and RPC metadata', async (status) => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const result = run({ status })
-    queueRun(result)
-    await main(['automations', 'run', AUTOMATION_ID, '--json'], '/tmp/repo')
-    const output = String(log.mock.calls[0]?.[0])
-    expect(JSON.parse(output)).toEqual(okFixture('req_run', { run: result, runId: RUN_ID }))
-  })
+  it.each(['dispatching', 'dispatched', 'dispatch_failed', 'skipped_unavailable'] as const)(
+    'adds a JSON runId while retaining the %s run and RPC metadata',
+    async (status) => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      const result = run({ status })
+      queueRun(result)
+      await main(['automations', 'run', AUTOMATION_ID, '--json'], '/tmp/repo')
+      const output = String(log.mock.calls[0]?.[0])
+      expect(JSON.parse(output)).toEqual(okFixture('req_run', { run: result, runId: RUN_ID }))
+    }
+  )
 
   it('prints no acknowledgment until the host returns a delayed result', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -338,27 +336,13 @@ describe('automation run command output', () => {
       process.env.QUIRKY_ENVIRONMENT = selection === 'explicit' ? 'wrong-host' : 'Build server'
       queueRun(run())
       await main(['automations', 'run', AUTOMATION_ID, ...flags], '/tmp/repo')
-      const quotedEnvironment = process.platform === 'win32' ? '"Build server"' : "'Build server'"
+      const quotedEnvironment = "'Build server'"
       const output = String(log.mock.calls[0]?.[0])
       expect(output.split('\n').at(-1)).toBe(
         `Follow up: quirky automations runs --id ${AUTOMATION_ID} --environment ${quotedEnvironment}`
       )
       expect(output).not.toContain('wrong-host')
       expect(callMock).toHaveBeenNthCalledWith(2, 'automation.runNow', { id: AUTOMATION_ID })
-    }
-  )
-
-  it.each(['$box', '%box%', 'a`b', 'a"b', 'has!bang', 'back\\slash'])(
-    'requires same-target guidance for the Windows shell-sensitive label %s',
-    async (environment) => {
-      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      pairRuntimeEnvironment(listEnvironmentsMock, 'env-build', environment)
-      queueRun(run())
-      await main(['automations', 'run', AUTOMATION_ID, '--environment', environment], '/tmp/repo')
-      expect(String(log.mock.calls[0]?.[0]).split('\n').at(-1)).toBe(
-        `Follow up on the same host and profile (preserve your connection/profile settings): quirky automations runs --id ${AUTOMATION_ID}`
-      )
     }
   )
 

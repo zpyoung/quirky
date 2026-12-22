@@ -36,6 +36,7 @@ it('publishes queued chats separately from the chat holding the start slot', asy
       sessionId,
       workspaceId: 'folder',
       executionHostId: 'local',
+      wslDistro: null,
       workspaceKind: 'folder',
       agent: 'codex',
       work: { kind: 'turn', id: 'turn' },

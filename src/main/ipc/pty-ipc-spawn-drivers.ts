@@ -27,7 +27,7 @@ export function createPtyIpcSpawnDrivers(ctx: {
     argsEnv?: Record<string, string>,
     processEnvOverrides?: Record<string, string | undefined>,
     getSelectedCodexHomePath?: (
-      target?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null },
+      target?: { runtime?: 'host' | 'wsl' },
       launchEnv?: NodeJS.ProcessEnv,
       launchContext?: { unavailableManagedHomePath?: string }
     ) => string | null,

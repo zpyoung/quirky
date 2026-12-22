@@ -53,14 +53,13 @@ export async function resolveBoundGhExecEnv(
       throw createGhBoundAccountHostMismatchError(normalized, host)
     }
   }
-  const target = { cwd: options.cwd, wslDistro: options.wslDistro }
+  const target = { cwd: options.cwd }
   const token = hooks
     ? await resolveGhAccountToken(normalized, target, undefined, hooks)
     : await resolveGhAccountToken(normalized, target)
   return buildBoundGhChildEnv({
     baseEnv: options.env ?? process.env,
     binding: normalized,
-    token,
-    forWsl: false
+    token
   })
 }

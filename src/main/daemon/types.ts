@@ -87,20 +87,11 @@ export type CreateOrAttachRequest = {
     launchAgent?: TuiAgent
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
-    /** Explicit Windows shell override selected by the user (e.g. 'wsl.exe').
-     *  The daemon forwards this to its subprocess spawner so each tab honors
-     *  the shell picked in the "+" menu or the persisted default-shell setting,
-     *  instead of defaulting to COMSPEC (which is always cmd.exe on Windows)
-     *  or the hard-coded powershell.exe fallback. */
+    /** Explicit shell override. The daemon forwards this to its subprocess spawner
+     *  so the pane runs that shell instead of the login shell. */
     shellOverride?: string
     terminalShellArgs?: string[]
-    /** Preferred WSL distro for generic `wsl.exe` launches. */
-    terminalWindowsWslDistro?: string | null
-    /** Why: the UI keeps PowerShell as one shell family, but the runtime may
-     *  need to substitute pwsh.exe for powershell.exe when the user selected
-     *  PowerShell 7+. Forward the persisted implementation choice so the daemon
-     *  PTY path resolves the same effective executable as LocalPtyProvider. */
-    terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
+
     shellReadySupported?: boolean
     shellReadyTimeoutMs?: number
     /** Server-side fence that prevents a client timeout from publishing an orphan PTY. */
@@ -388,7 +379,6 @@ export type SessionInfo = {
   terminalHandle?: string
   /** QUIRKY_PANE_KEY the session was spawned with; reattaching from another pane never changes it. */
   paneKey?: string
-  wslDistro?: string | null
   pid: number | null
   cwd: string | null
   cols: number

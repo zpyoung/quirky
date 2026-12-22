@@ -1,6 +1,6 @@
 // The probe is the one place an inspection becomes a verdict, so it is the one place that has to
 // know `hasChildProcesses` cannot hold the third answer. A host that could not read its own process
-// table spells that the same way as one that read it and found nothing; Windows relays spelled it
+// table spells that the same way as one that read it and found nothing; older relays spelled it
 // `false` unconditionally, which read here as `exited` -- an idle verdict for a pane nobody looked at.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -21,7 +21,7 @@ describe('probePtyRunningWork child-process evidence', () => {
 
   it('asks the host to pay for a scan, because these probes back destructive decisions', async () => {
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
-      foregroundProcess: 'cmd.exe',
+      foregroundProcess: 'zsh',
       hasChildProcesses: false,
       childProcessEvidence: 'no-children'
     })
@@ -35,7 +35,7 @@ describe('probePtyRunningWork child-process evidence', () => {
 
   it('reports a host that could not observe the pane as unverifiable, not exited', async () => {
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
-      foregroundProcess: 'cmd.exe',
+      foregroundProcess: 'zsh',
       hasChildProcesses: false,
       childProcessEvidence: 'unverifiable'
     })
@@ -51,7 +51,7 @@ describe('probePtyRunningWork child-process evidence', () => {
 
   it('reports an observed-empty pane as exited', async () => {
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
-      foregroundProcess: 'cmd.exe',
+      foregroundProcess: 'zsh',
       hasChildProcesses: false,
       childProcessEvidence: 'no-children'
     })
@@ -63,7 +63,7 @@ describe('probePtyRunningWork child-process evidence', () => {
 
   it('reports an observed child as live', async () => {
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
-      foregroundProcess: 'PING.EXE',
+      foregroundProcess: 'ping',
       hasChildProcesses: true,
       childProcessEvidence: 'children'
     })

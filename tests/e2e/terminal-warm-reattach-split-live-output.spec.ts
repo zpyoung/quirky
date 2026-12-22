@@ -155,7 +155,6 @@ test.describe.configure({ mode: 'serial' })
 test('restored hidden split drains live alternate-screen output without a click @headful', async (// oxlint-disable-next-line no-empty-pattern -- This restart test owns both app launches.
 {}, testInfo) => {
   test.setTimeout(300_000)
-  test.skip(process.platform === 'win32', 'The streaming fixture uses a POSIX shell command')
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'Global setup did not produce a seeded test repo')
 

@@ -2,20 +2,10 @@ const { chmodSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
 
 // Why every relay platform in every artifact: SSH deploys upload the remote host's rg from the
-// local bundle, and WSL runs the Linux build from the Windows install directory.
-const BUNDLED_RIPGREP_PLATFORMS = [
-  'linux-x64',
-  'linux-arm64',
-  'darwin-arm64',
-  'win32-x64',
-  'win32-arm64'
-]
+// local bundle.
+const BUNDLED_RIPGREP_PLATFORMS = ['linux-x64', 'linux-arm64', 'darwin-arm64']
 const RIPGREP_PACKAGE_BIN_DIR = 'node_modules/@vscode/ripgrep-universal/bin'
 const RIPGREP_RESOURCE_DIR = 'ripgrep'
-
-function ripgrepBinaryName(platform) {
-  return platform.startsWith('win32-') ? 'rg.exe' : 'rg'
-}
 
 const bundledRipgrepExtraResources = [
   {
@@ -28,14 +18,13 @@ const bundledRipgrepExtraResources = [
   { from: 'resources/licenses/ripgrep', to: `${RIPGREP_RESOURCE_DIR}/licenses` }
 ]
 
-// Why: codesign would try to sign the Linux/Windows builds; they are inert data on macOS.
-const bundledRipgrepMacSignIgnore = ['/ripgrep/(linux|win32)-']
+// Why: codesign would try to sign the Linux builds; they are inert data on macOS.
+const bundledRipgrepMacSignIgnore = ['/ripgrep/linux-']
 
 // Why: electron-builder only warns on a missing extraResources source.
 function assertBundledRipgrepInstalled(projectDir = join(__dirname, '..')) {
   const missing = BUNDLED_RIPGREP_PLATFORMS.filter(
-    (platform) =>
-      !existsSync(join(projectDir, RIPGREP_PACKAGE_BIN_DIR, platform, ripgrepBinaryName(platform)))
+    (platform) => !existsSync(join(projectDir, RIPGREP_PACKAGE_BIN_DIR, platform, 'rg'))
   )
   if (missing.length > 0) {
     throw new Error(
@@ -46,12 +35,7 @@ function assertBundledRipgrepInstalled(projectDir = join(__dirname, '..')) {
 
 function finalizePackagedRipgrep(resourcesDir) {
   for (const platform of BUNDLED_RIPGREP_PLATFORMS) {
-    const binaryPath = join(
-      resourcesDir,
-      RIPGREP_RESOURCE_DIR,
-      platform,
-      ripgrepBinaryName(platform)
-    )
+    const binaryPath = join(resourcesDir, RIPGREP_RESOURCE_DIR, platform, 'rg')
     if (!existsSync(binaryPath)) {
       throw new Error(`Packaged app is missing bundled ripgrep: ${binaryPath}`)
     }
@@ -64,7 +48,6 @@ module.exports = {
   BUNDLED_RIPGREP_PLATFORMS,
   RIPGREP_PACKAGE_BIN_DIR,
   RIPGREP_RESOURCE_DIR,
-  ripgrepBinaryName,
   assertBundledRipgrepInstalled,
   bundledRipgrepExtraResources,
   bundledRipgrepMacSignIgnore,

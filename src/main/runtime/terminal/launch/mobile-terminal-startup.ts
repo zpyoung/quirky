@@ -16,10 +16,7 @@ import {
 } from '../../../../shared/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/tui-agent-launch-defaults'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-startup-plan-inputs'
-import {
-  agentLaunchQuotingShell,
-  type AgentLaunchRuntime
-} from '../../../../shared/agent-launch-runtime'
+import type { AgentLaunchRuntime } from '../../../../shared/agent-launch-runtime'
 
 export type MobileTerminalCommandOptions = {
   command?: string
@@ -74,7 +71,7 @@ export abstract class QuirkyRuntimeWithResolveMobileSessionTerminalCommand exten
     if (!isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)) {
       return null
     }
-    const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
+    const launchRuntime = this.resolveAgentLaunchRuntime(workspace)
     const { launchConfig } = record
     const startupPlan = buildAgentResumeStartupPlan({
       agent: record.agent,
@@ -82,7 +79,7 @@ export abstract class QuirkyRuntimeWithResolveMobileSessionTerminalCommand exten
       cmdOverrides: settings.agentCmdOverrides ?? {},
       ...resolveResumeLaunchRecipe(launchConfig),
       platform: launchRuntime.platform,
-      shell: agentLaunchQuotingShell(launchRuntime),
+      shell: 'posix',
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path
     })
@@ -121,14 +118,14 @@ export abstract class QuirkyRuntimeWithResolveMobileSessionTerminalCommand exten
     if (!isTuiAgentEnabled(opts.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
-    const launchRuntime = this.resolveAgentLaunchRuntime(workspace, opts.agent)
+    const launchRuntime = this.resolveAgentLaunchRuntime(workspace)
     const startupPlan = buildAgentStartupPlan({
       ...resolveAgentStartupPlanInputs({
         agent: opts.agent,
         settings,
-        // Why: mobile may be iOS while the shell host is Windows/macOS/Linux or SSH Linux; quote for the host shell.
+        // Why: mobile may be iOS while the shell host is macOS/Linux or SSH Linux; quote for the host shell.
         platform: launchRuntime.platform,
-        shell: agentLaunchQuotingShell(launchRuntime),
+        shell: 'posix',
         // Why: SSH runs the CLI through the relay shim (plain `quirky`), so the Linux-only `quirky-ide` rename must not apply.
         isRemote: Boolean(workspace.connectionId)
       }),

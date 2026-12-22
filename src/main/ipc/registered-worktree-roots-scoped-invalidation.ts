@@ -16,7 +16,7 @@ import {
  *
  * Falls back to the global form rather than silently skipping an invalidation, which
  * would leave a stale allowlist. Callers whose change can alter the owner SET rather
- * than one repo's roots (store swap, execution-host/WSL re-routing, nested-repo
+ * than one repo's roots (store swap, execution-host re-routing, nested-repo
  * import, folder->git upgrade) must keep using the global form.
  */
 export function invalidateAuthorizedRootsCacheForRepo(

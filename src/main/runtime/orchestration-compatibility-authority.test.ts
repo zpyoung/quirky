@@ -89,37 +89,6 @@ describe('orchestration compatibility runtime authority', () => {
     ).toBeNull()
   })
 
-  it('keeps local and WSL authority stable across app runtime generations', () => {
-    const firstLocal = createRuntime({ kind: 'local', hostId: 'local' })
-    const secondLocal = createRuntime({ kind: 'local', hostId: 'local' })
-    const wsl = createRuntime({ kind: 'wsl', hostId: 'local', distro: 'Ubuntu' })
-    const localEvidence = {
-      terminalHandle: 'term-1',
-      paneKey: PANE_KEY,
-      launchToken: TOKEN
-    }
-    const wslEvidence = {
-      ...localEvidence,
-      host: { kind: 'wsl', hostId: 'local', distro: 'Ubuntu' }
-    } as const
-
-    expect(firstLocal.verifyOrchestrationCompatibilityCaller(localEvidence)?.hostScope).toEqual(
-      secondLocal.verifyOrchestrationCompatibilityCaller(localEvidence)?.hostScope
-    )
-    expect(wsl.verifyOrchestrationCompatibilityCaller(wslEvidence)?.hostScope).toEqual({
-      kind: 'wsl',
-      hostId: 'local',
-      distro: 'Ubuntu'
-    })
-    expect(wsl.verifyOrchestrationCompatibilityCaller(localEvidence)).toBeNull()
-    expect(
-      wsl.verifyOrchestrationCompatibilityCaller({
-        ...wslEvidence,
-        host: { kind: 'wsl', hostId: 'runtime-before-restart', distro: 'Ubuntu' }
-      })
-    ).toBeNull()
-  })
-
   it('requires a live exact terminal even when the hook proof is hydrated', () => {
     const runtime = createRuntime({ kind: 'local', hostId: 'local' })
     ;(runtime as unknown as TerminalAuthorityResolver).getOrchestrationDispatchAuthority = () =>
@@ -187,41 +156,6 @@ describe('orchestration compatibility runtime authority', () => {
         terminalHandle: 'term-1',
         paneKey: PANE_KEY,
         launchToken: TOKEN
-      })
-    ).toBeNull()
-  })
-
-  it('rejects restored receipts from a different WSL distro or SSH target', () => {
-    const wsl = createRuntime({ kind: 'wsl', hostId: 'local', distro: 'Ubuntu' }, null)
-    const wslInternals = wsl as unknown as TerminalAuthorityResolver
-    const wslReceipt = wslInternals.restoredOrchestrationAuthorityByPtyId.get('pty-1')!
-    wslInternals.restoredOrchestrationAuthorityByPtyId.set('pty-1', {
-      ...wslReceipt,
-      hostScope: { kind: 'wsl', hostId: 'local', distro: 'Debian' }
-    })
-    expect(
-      wsl.verifyOrchestrationCompatibilityCaller({
-        terminalHandle: 'term-1',
-        paneKey: PANE_KEY,
-        launchToken: TOKEN,
-        host: { kind: 'wsl', hostId: 'local', distro: 'Ubuntu' }
-      })
-    ).toBeNull()
-
-    const ssh = createRuntime({ kind: 'ssh', targetId: 'saved-target' }, null)
-    const sshInternals = ssh as unknown as TerminalAuthorityResolver
-    const sshReceipt = sshInternals.restoredOrchestrationAuthorityByPtyId.get('pty-1')!
-    sshInternals.restoredOrchestrationAuthorityByPtyId.set('pty-1', {
-      ...sshReceipt,
-      hostScope: { kind: 'ssh', targetId: 'other-target' }
-    })
-    const host = ssh.registerOrchestrationCompatibilitySshAttachment('saved-target', 'connection-1')
-    expect(
-      ssh.verifyOrchestrationCompatibilityCaller({
-        terminalHandle: 'term-1',
-        paneKey: PANE_KEY,
-        launchToken: TOKEN,
-        host
       })
     ).toBeNull()
   })

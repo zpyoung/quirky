@@ -12,7 +12,7 @@ import { getShellLaunchConfig } from './local-pty-shell-ready'
 import { setTestUserDataPath } from './local-pty-shell-ready-test-harness'
 
 const SHELLS = ['bash', 'zsh', 'fish'].filter(
-  (shell) => process.platform !== 'win32' && spawnSync(shell, ['--version']).status === 0
+  (shell) => spawnSync(shell, ['--version']).status === 0
 )
 const STARTUP_COMMAND = `bash -c 'read -r line; printf "__STARTUP_INPUT__:%s\\n" "$line"'`
 const BLACK: TerminalViewRgb = [0, 0, 0]

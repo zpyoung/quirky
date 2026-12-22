@@ -14,11 +14,7 @@ import {
   type NodeRuntimeTarget
 } from '../../../shared/node-runtime-pin'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import { configuredNodeDistMirror } from '../../node-runtime/node-dist-mirror-setting'
 import { DesktopDownloadUnreachableError } from '../../node-runtime/pinned-runtime-materializer'
 import { remoteSha256Command } from './remote-sha256-command'
@@ -48,12 +44,13 @@ export function hostNodeRuntimeUrl(target: NodeRuntimeTarget): string {
  * curl or else wget. Only URLs Quirky validated are used, so no host secret can reach the report.
  * Keeps the file only if it hashes to the pin, and always exits 0 with a marker.
  */
-export function hostDownloadNodeRuntimeCommand(
-  host: RemoteHostPlatform,
-  args: { stageDir: string; target: NodeRuntimeTarget; mirror?: string | null }
-): string {
+export function hostDownloadNodeRuntimeCommand(args: {
+  stageDir: string
+  target: NodeRuntimeTarget
+  mirror?: string | null
+}): string {
   const asset = pinnedNodeRuntimeAsset(args.target)
-  const file = quotePosixShell(joinRemotePath(host, args.stageDir, asset.archive))
+  const file = quotePosixShell(joinRemotePath(args.stageDir, asset.archive))
   // Mirrors carry the official tree only; unofficial builds live at one address.
   const official = asset.source === 'official'
   const desktopMirror =
@@ -175,7 +172,7 @@ export async function downloadNodeRuntimeOnHost(args: {
 }): Promise<string> {
   const mirror = configuredNodeDistMirror()
   const output = await args.exec(
-    hostDownloadNodeRuntimeCommand(args.host, {
+    hostDownloadNodeRuntimeCommand({
       stageDir: args.stageDir,
       target: args.target,
       mirror
@@ -223,7 +220,7 @@ export async function stageNodeRuntimeArchive(args: {
     archivePath = await args.archivePath()
   } catch (desktopError) {
     // Why any failure: a proxy's block page fails the hash just as a refused connect fails.
-    if (isWindowsRemoteHost(args.host) || args.signal?.aborted) {
+    if (args.signal?.aborted) {
       throw desktopError
     }
     return {

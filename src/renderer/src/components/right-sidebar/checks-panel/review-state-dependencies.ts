@@ -27,7 +27,6 @@ export type ChecksPanelReviewStateInput = Pick<
     | 'gitStatusSnapshot'
     | 'hardRefreshError'
     | 'hostedReviewCreationSnapshot'
-    | 'localExecutionScope'
     | 'panelContextKey'
     | 'prGenerationRecords'
     | 'remoteStatusInvalidation'

@@ -7,6 +7,8 @@ import { shouldApplyWorkspaceSourceAutoName } from '../../../../shared/new-works
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import {
   agentLaunchOverridesToSessionOptionValues,
   type AgentLaunchOverrides,
@@ -30,7 +32,6 @@ import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/structured-agent-session-provisional-tab'
 import { getNewWorkspaceProjectGroupHostId } from '@/lib/new-workspace-project-options'
 import { useAppStore } from '@/store'
-import { resolveExecutionHostAgentStartupShell } from '@/lib/execution-host-facts'
 import {
   buildFolderWorkspaceLinkedStartupPlan,
   getFolderWorkspaceAgentLaunchFact,
@@ -61,7 +62,7 @@ type SubmitFolderWorkspaceCreateParams = {
   linkedWorkItem: LinkedWorkItemSummary | null
   linkedTaskSourceContext?: TaskSourceContext | null
   note: string
-  quickAgent: TuiAgent | null
+  quickAgent: StructuredAgentId | null
   requestedSurface?: 'chat'
   launchOverrides?: AgentLaunchOverrides
   launchDefault?: AgentLaunchOptionSelection
@@ -69,7 +70,6 @@ type SubmitFolderWorkspaceCreateParams = {
   agentCmdOverrides: Record<string, string> | undefined
   agentArgs?: string | null
   agentEnv?: Record<string, string>
-  terminalWindowsShell?: string | null
   isRemote?: boolean
   launchSource?: LaunchSource
   runtimeEnvironmentId?: string | null
@@ -92,12 +92,13 @@ export async function submitFolderWorkspaceCreate({
   agentCmdOverrides,
   agentArgs: configuredAgentArgs,
   agentEnv,
-  terminalWindowsShell,
   launchSource = 'sidebar',
   runtimeEnvironmentId = null,
   createFolderWorkspace,
   onOpenChange
 }: SubmitFolderWorkspaceCreateParams): Promise<boolean> {
+  // Terminal startup and saved workspace metadata take a built-in agent; a plugin's is chat only.
+  const terminalAgent = isTuiAgent(quickAgent) ? quickAgent : null
   const linkedName = linkedWorkItem ? getLinkedItemDisplayName(linkedWorkItem) : null
   const nameIsAutoManaged = shouldApplyWorkspaceSourceAutoName({
     currentName: name,
@@ -109,14 +110,13 @@ export async function submitFolderWorkspaceCreate({
       ? linkedName
       : name.trim() || linkedName || `${projectGroup.name} workspace`
   const launchHost = getFolderWorkspaceAgentLaunchFact(useAppStore.getState(), projectGroup)
-  if (quickAgent && launchHost.kind === 'withheld') {
+  if (terminalAgent && launchHost.kind === 'withheld') {
     throw new Error(launchHost.reason)
   }
   const launchPlatform = launchHost.kind === 'known' ? launchHost.platform : null
   // Why: an SSH folder group runs the plain `quirky` relay shim, so the Linux-only
   // `quirky-ide` rename must not be applied for remote launches.
   const launchIsRemote = Boolean(projectGroup.connectionId)
-  const launchShell = resolveExecutionHostAgentStartupShell(launchHost, terminalWindowsShell)
   const terminalOptions =
     requestedSurface === 'chat' || launchIsRemote
       ? undefined
@@ -124,9 +124,9 @@ export async function submitFolderWorkspaceCreate({
   const sessionOptions = agentLaunchOverridesToSessionOptionValues(terminalOptions)
   const agentArgs = configuredAgentArgs
   const startupPlan =
-    quickAgent && launchPlatform && linkedWorkItem
+    terminalAgent && launchPlatform && linkedWorkItem
       ? buildFolderWorkspaceLinkedStartupPlan({
-          agent: quickAgent,
+          agent: terminalAgent,
           linkedWorkItem,
           note,
           agentCmdOverrides,
@@ -134,12 +134,12 @@ export async function submitFolderWorkspaceCreate({
           agentEnv,
           sessionOptions,
           platform: launchPlatform,
-          shell: launchShell,
+          shell: undefined,
           isRemote: launchIsRemote
         })
-      : quickAgent && launchPlatform
+      : terminalAgent && launchPlatform
         ? buildAgentStartupPlan({
-            agent: quickAgent,
+            agent: terminalAgent,
             prompt: note,
             cmdOverrides: agentCmdOverrides ?? {},
             agentArgs,
@@ -147,7 +147,7 @@ export async function submitFolderWorkspaceCreate({
             sessionOptions,
             ...(terminalOptions ? { includeSessionOptionCatalogDefaults: false } : {}),
             platform: launchPlatform,
-            shell: launchShell,
+            shell: undefined,
             isRemote: launchIsRemote,
             allowEmptyPromptLaunch: true
           })
@@ -180,7 +180,7 @@ export async function submitFolderWorkspaceCreate({
     autoRenameBranchFromWork === true &&
     !name.trim() &&
     !linkedWorkItem &&
-    Boolean(quickAgent) &&
+    Boolean(terminalAgent) &&
     note.trim().length > 0
 
   const workspace = await createFolderWorkspace({
@@ -191,7 +191,7 @@ export async function submitFolderWorkspaceCreate({
     connectionId: projectGroup.connectionId ?? null,
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
-    ...(quickAgent ? { createdWithAgent: quickAgent } : {}),
+    ...(terminalAgent ? { createdWithAgent: terminalAgent } : {}),
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!workspace) {
@@ -204,19 +204,19 @@ export async function submitFolderWorkspaceCreate({
   }
 
   const startup =
-    quickAgent && startupPlan
+    terminalAgent && startupPlan
       ? {
           command: startupPlan.launchCommand,
           ...(startupPlan.env ? { env: startupPlan.env } : {}),
           launchConfig: startupPlan.launchConfig,
           ...(startupPlan.launchToken ? { launchToken: startupPlan.launchToken } : {}),
-          launchAgent: quickAgent,
+          launchAgent: terminalAgent,
           ...(startupPlan.draftPrompt ? { draftPrompt: startupPlan.draftPrompt } : {}),
           ...(startupPlan.startupCommandDelivery
             ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
             : {}),
           telemetry: {
-            agent_kind: tuiAgentToAgentKind(quickAgent),
+            agent_kind: tuiAgentToAgentKind(terminalAgent),
             launch_source: launchSource,
             request_kind: 'new' as const
           }
@@ -229,7 +229,7 @@ export async function submitFolderWorkspaceCreate({
     } = { value: false }
     const revealWorkspace = (): boolean => {
       activationHolder.value = activateAndRevealFolderWorkspace(workspace.id, {
-        agent: quickAgent,
+        agent: terminalAgent,
         ...(!structuredLaunch && startup ? { startup } : {}),
         ...(structuredLaunch ? { providesInitialSurface: true } : {}),
         runtimeEnvironmentId
@@ -263,7 +263,7 @@ export async function submitFolderWorkspaceCreate({
     const activation = activationHolder.value
     if (
       !structuredLaunchAccepted &&
-      quickAgent &&
+      terminalAgent &&
       startupPlan &&
       launchDraftPrompt &&
       activation !== false &&
@@ -273,7 +273,7 @@ export async function submitFolderWorkspaceCreate({
       // chat-composer copy so it isn't invisible in the chat view.
       seedNativeChatLaunchDraftForAgentTab({
         tabId: activation.primaryTabId,
-        agent: quickAgent,
+        agent: terminalAgent,
         text: launchDraftPrompt
       })
     }

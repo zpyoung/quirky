@@ -1,8 +1,13 @@
 import { useWorkflowCatalog } from '../chat/workflows/use-workflow'
 import React, { useCallback } from 'react'
 import { toast } from 'sonner'
-import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
-import { launchChatInNewTab, type LaunchChatInNewTabArgs } from '@/lib/launch-chat-in-new-tab'
+import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import {
+  launchChatInNewTab,
+  type ChatTabLaunch,
+  type LaunchChatInNewTabArgs
+} from '@/lib/launch-chat-in-new-tab'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { reportChatLaunchRefusal } from '../chat-plugin/chat-unavailable-dialog-store'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
@@ -75,7 +80,7 @@ export function useTabAgentMenuLaunch({
   onFocusChat?: (tabId: string) => void
 }) {
   const handleLaunched = useCallback(
-    (result: LaunchAgentInNewTabResult, label: string, workflow?: string) => {
+    (result: ChatTabLaunch | null, label: string, workflow?: string) => {
       if (!result) {
         toast.error(
           translate(
@@ -226,7 +231,7 @@ export function NewWorkflowMenuItems({
   if (!served || target === null || !row || row.engine === null) {
     return null
   }
-  const label = getAgentCatalog().find((entry) => entry.id === row.engine)?.label ?? row.engine
+  const label = structuredAgentLabel(row.engine, row.executionHostId)
   return (
     <>
       <DropdownMenuSeparator />
@@ -237,7 +242,7 @@ export function NewWorkflowMenuItems({
           disabled={disabled}
           onSelect={() => runLaunch({ ...row, workflowCommand: workflow.slashCommand })}
         >
-          <ChatProviderIcon engine={row.engine!} size={14} />
+          <ChatProviderIcon engine={row.engine!} executionHostId={row.executionHostId} size={14} />
           <span className="flex-1">
             {workflow.title} · {label}
           </span>

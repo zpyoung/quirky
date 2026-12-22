@@ -12,16 +12,12 @@ export function clearExpectedRendererReload(webContentsId?: number): void {
   state.expectedRendererReload.clear(webContentsId)
 }
 
-export function getExpectedTeardownScope(
-  webContentsId?: number,
-  includeSystemSessionEnd = true
-): ExpectedTeardownScope {
+export function getExpectedTeardownScope(webContentsId?: number): ExpectedTeardownScope {
   return resolveExpectedTeardownScope({
     isQuitting: state.isQuitting,
     isQuittingForUpdate: isQuittingForUpdate(),
     isExpectedRendererReload:
-      webContentsId !== undefined && state.expectedRendererReload.matches(webContentsId),
-    includeSystemSessionEnd
+      webContentsId !== undefined && state.expectedRendererReload.matches(webContentsId)
   })
 }
 

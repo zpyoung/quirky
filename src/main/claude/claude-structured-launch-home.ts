@@ -23,7 +23,6 @@ export async function resolveClaudeStructuredLaunchHome(
     preparation.provenance === 'system'
       ? resolveStructuredClaudeAccountHomePath({
           launchEnv: env,
-          wslDistro: null,
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir

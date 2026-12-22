@@ -16,19 +16,6 @@ describe('encodeClaudeProjectPath', () => {
     )
   })
 
-  it('encodes a Windows drive path', () => {
-    expect(encodeClaudeProjectPath('C:\\Users\\ada\\quirky\\workspaces')).toBe(
-      'C--Users-ada-quirky-workspaces'
-    )
-    expect(encodeClaudeProjectPath('C:\\')).toBe('C--')
-  })
-
-  it('encodes a WSL UNC path', () => {
-    expect(encodeClaudeProjectPath('\\\\wsl$\\Ubuntu\\home\\ada\\quirky\\workspaces')).toBe(
-      '--wsl--Ubuntu-home-ada-quirky-workspaces'
-    )
-  })
-
   it('drops trailing separators but keeps a bare root', () => {
     expect(encodeClaudeProjectPath('/Users/ada/quirky/')).toBe('-Users-ada-quirky')
     expect(encodeClaudeProjectPath('/')).toBe('-')

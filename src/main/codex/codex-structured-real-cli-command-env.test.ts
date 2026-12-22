@@ -12,7 +12,7 @@ import { openCodexThread } from './codex-structured-thread-open'
 import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 
 // The probe is a POSIX shell command.
-const enabled = process.env.QUIRKY_REAL_CODEX_CLI_TEST === '1' && process.platform !== 'win32'
+const enabled = process.env.QUIRKY_REAL_CODEX_CLI_TEST === '1'
 const SESSION_ID = 'codex_real_command_env'
 const PROBE = 'printf "probe[%s]" "$QUIRKY_AGENT_SESSION_ID"'
 

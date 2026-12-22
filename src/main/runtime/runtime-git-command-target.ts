@@ -1,6 +1,6 @@
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../shared/source-control-ai'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
+import type { ExecutionHostId } from '../../shared/execution-host'
 import type { Repo } from '../../shared/repo-types'
 import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../shared/worktree/types'
 import type { GitRuntimeOptions } from '../git/git-runtime-options'
@@ -33,8 +33,6 @@ export type RuntimeGitTarget = {
    * silently-local target.
    */
   executionHostId: ExecutionHostId
-  /** Only consulted when `executionHostId` is `local`; see `localGitOptionsForTarget`. */
-  localGitOptions?: GitRuntimeOptions
 }
 
 export type RuntimeGitCommandHost = {
@@ -98,15 +96,9 @@ export function requireRuntimeGitProvider(
   options?: Pick<GitRuntimeOptions, 'legacyDiffEncoding'>
 ): LocalGitProvider {
   return requireLocalRuntimeGitRoute(target).createProvider({
-    ...localGitOptionsForTarget(target),
     ...options,
     getSharedLinkPaths: () => (target.repo ? getWorktreeSharedLinkPaths(target.repo) : [])
   })
-}
-
-export function localGitOptionsForTarget(target: RuntimeGitTarget): GitRuntimeOptions {
-  // WSL routing describes *this* machine; no remote host may inherit it.
-  return target.executionHostId === LOCAL_EXECUTION_HOST_ID ? (target.localGitOptions ?? {}) : {}
 }
 
 export function normalizeRuntimeGitRelativePath(filePath: string): string {

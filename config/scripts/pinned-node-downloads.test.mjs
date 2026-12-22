@@ -40,9 +40,7 @@ it('copies only the exact pinned executable and makes the cached copy runnable o
   const { source, destination, bytes, hash } = fixture()
   expect(await copyPinnedNodeExecutable(source, destination, hash)).toBe(true)
   expect(readFileSync(destination)).toEqual(bytes)
-  if (process.platform !== 'win32') {
-    expect(statSync(destination).mode & 0o777).toBe(0o755)
-  }
+  expect(statSync(destination).mode & 0o777).toBe(0o755)
 })
 
 it('falls back when the host executable differs from the pin without staging it', async () => {

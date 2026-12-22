@@ -1,3 +1,4 @@
+import { removeTree } from '../../shared/tree-removal'
 import {
   BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
@@ -19,7 +20,6 @@ import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../shared/runtime-types'
 import { readRuntimeMetadata } from '../runtime/runtime-metadata'
 import { spawnProcess } from '@quirky/process-host'
 import { isProcessAlive } from '../../shared/serve-bundle-coordination'
-import { removeTree } from '../../shared/windows-transient-lock-removal'
 import {
   BROWSER_SIDECAR_IDENTITY_CAPABILITY,
   BROWSER_SIDECAR_IDENTITY_RECORD_ENV,
@@ -194,7 +194,7 @@ export class ElectronServeBrowserProcess {
       await stopElectronSidecar(sidecarPid)
     }
     if (sidecarDataPath) {
-      // Why best-effort: on Windows the killed sidecar's helpers hold this throwaway profile for a
+      // Why best-effort: the killed sidecar's helpers can hold this throwaway profile for a
       // moment, and a leftover temp dir must not fail quirkyd's stop and strand its instance lock.
       await removeTree(sidecarDataPath).catch((error: unknown) =>
         console.warn('[quirkyd] Electron browser sidecar data was not removed:', error)

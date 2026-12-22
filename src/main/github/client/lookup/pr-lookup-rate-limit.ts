@@ -6,7 +6,6 @@ import {
   spendsSharedGitHubComQuota,
   type RateLimitBucketKind
 } from '../../rate-limit'
-import type { GhExecOptions } from './../github-exec-scope'
 // Why: a branch lookup prefers REST but can fall back to `gh pr list` and
 // `gh pr view`, so both buckets are guarded and charged. Mirrors the PR refresh
 // coordinator's own estimate.
@@ -40,7 +39,7 @@ export async function getGitHubPRLookupRateLimitBlock(
   if (repository === null) {
     return null
   }
-  if (spendsSharedGitHubComQuota(repository, executionOptions)) {
+  if (spendsSharedGitHubComQuota(repository)) {
     // Why: the probe only warms the snapshot and is exempt from limits, so a
     // failure must fail open rather than block the lookup (#7553).
     await getRateLimit().catch(() => undefined)
@@ -48,20 +47,19 @@ export async function getGitHubPRLookupRateLimitBlock(
   // Why: retrying at the earlier reset would fail again on the bucket that has
   // not reset yet, so the latest blocked reset is the only honest retry time.
   const resets = PR_BRANCH_LOOKUP_BUCKETS.map((bucket) =>
-    repositoryRateLimitGuard(repository, bucket, executionOptions)
+    repositoryRateLimitGuard(repository, bucket)
   ).flatMap((guard) => (guard.blocked ? [guard.resetAt] : []))
   return resets.length > 0 ? { resetAt: Math.max(...resets) } : null
 }
 
 export async function assertRateLimitBudget(
   bucket: RateLimitBucketKind,
-  repository?: GitHubApiRepository | null,
-  executionOptions?: Pick<GhExecOptions, 'cwd' | 'wslDistro'>
+  repository?: GitHubApiRepository | null
 ): Promise<void> {
-  if (spendsSharedGitHubComQuota(repository, executionOptions)) {
+  if (spendsSharedGitHubComQuota(repository)) {
     await getRateLimit()
   }
-  const guard = repositoryRateLimitGuard(repository, bucket, executionOptions)
+  const guard = repositoryRateLimitGuard(repository, bucket)
   if (guard.blocked) {
     throw new Error(
       `GitHub ${bucket} rate limit is low; retry after ${new Date(guard.resetAt * 1000).toLocaleTimeString()}`

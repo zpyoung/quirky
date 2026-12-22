@@ -12,7 +12,6 @@ import {
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
-import { validateLoopCheckHost, type LoopCheckTarget } from './loop-check'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
 import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
@@ -151,7 +150,7 @@ export class LoopService {
       fail('loop_runtime_unavailable', 'The runtime cannot launch an agent terminal')
     }
     const targets = await driverDeps.targets(input.worktreeId)
-    this.validateConfig(input.agent, input.config, targets.check)
+    this.validateConfig(input.agent, input.config)
     const warnings = store
       .listLoops({ worktreeId: input.worktreeId })
       .some((loop) => loop.state === 'running' || loop.state === 'needs-you')
@@ -269,11 +268,7 @@ export class LoopService {
     const { name, ...configPatch } = patch
     const config = LoopConfigSchema.parse({ ...loop.config, ...configPatch })
     if (configPatch.done) {
-      this.validateConfig(
-        loop.agent,
-        config,
-        (await this.deps.driverDeps.targets(loop.worktreeId)).check
-      )
+      this.validateConfig(loop.agent, config)
     }
     this.deps.store.updateLoop(loopId, { config, ...(name ? { name } : {}) })
     return this.publish(loopId)
@@ -351,17 +346,7 @@ export class LoopService {
       : loop
   }
 
-  private validateConfig(
-    agent: LoopCreateInput['agent'],
-    config: LoopConfig,
-    checkTarget: LoopCheckTarget
-  ): void {
-    if (config.done.check) {
-      const verdict = validateLoopCheckHost(checkTarget)
-      if (!verdict.ok) {
-        fail(verdict.code, verdict.message)
-      }
-    }
+  private validateConfig(agent: LoopCreateInput['agent'], config: LoopConfig): void {
     const available = this.deps.isEvaluatorAvailable ?? isLoopEvaluatorAvailable
     if (config.done.evaluator && !available(agent)) {
       fail('loop_evaluator_unavailable', `No evaluator CLI is installed for ${agent}`)

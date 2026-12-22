@@ -437,12 +437,12 @@ describe('Windows command overrides keep native path separators (#11375)', () =>
 
   it('still splits on whitespace and honours quotes in literal mode', () => {
     const quoted = tokenizeCustomCommandTemplate(
-      '"C:\\Program Files\\Git\\bin\\bash.exe" --login -i',
+      '"/Applications/Git Tools/bin/bash" --login -i',
       'literal'
     )
 
     expect(quoted.ok && quoted.tokens).toEqual([
-      'C:\\Program Files\\Git\\bin\\bash.exe',
+      '/Applications/Git Tools/bin/bash',
       '--login',
       '-i'
     ])

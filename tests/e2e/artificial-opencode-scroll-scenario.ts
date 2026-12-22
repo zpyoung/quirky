@@ -51,7 +51,7 @@ export async function seedActiveTerminalScrollback(
     `for (let i = 0; i < 420; i++) console.log('OPENCODE_SCROLL_${runId}_' + i)`,
     `console.log('${marker}')`
   ].join(';')
-  // Why: delivered via a temp file — `node -e` quoting is not PowerShell-safe (#8521).
+  // Why: delivered via a temp file, which sidesteps `node -e` shell quoting.
   const staged = await runNodeScriptInTerminal(page, ptyId, script, {
     prefix: 'quirky-opencode-scroll-seed'
   })

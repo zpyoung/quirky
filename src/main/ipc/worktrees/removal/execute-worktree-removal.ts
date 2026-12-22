@@ -4,8 +4,6 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktree'
 import {
   SshHostNotServedError,
@@ -59,19 +57,14 @@ export async function executeWorktreeRemoval(
   if (repo.connectionId) {
     throw new SshHostNotServedError(repo.connectionId, SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
   }
-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-  const registeredWorktrees = hasLocalWorktreeGitOptions
-    ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
-    : await listGitWorktreesStrict(repo.path)
+  const registeredWorktrees = await listGitWorktreesStrict(repo.path)
   const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
   const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
     repo.path,
     worktreePath,
     registeredWorktrees,
-    resolveWorktreeRemovalHomeForHost(removalHostId),
-    localWorktreeGitOptions
+    resolveWorktreeRemovalHomeForHost(removalHostId)
   )
   if (args.expectedCheckout) {
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
@@ -98,8 +91,7 @@ export async function executeWorktreeRemoval(
       removalHostId,
       registeredWorktrees,
       removedMeta,
-      removedPushTarget,
-      localWorktreeGitOptions
+      removedPushTarget
     )
   }
   const canonicalWorktreePath = registeredWorktree.path
@@ -114,18 +106,13 @@ export async function executeWorktreeRemoval(
 
   // Missing checkouts have nothing to archive; malformed rows must not touch the parent checkout.
   if (
-    (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-    ((registeredWorktree.prunable === true ||
-      (args.force === true &&
-        process.platform === 'win32' &&
-        (isWindowsAbsolutePathLike(canonicalWorktreePath) || !!localWorktreeGitOptions.wslDistro) &&
-        removedMeta)) &&
-      (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))
+    (await isPrunableGitFileWorktree(registeredWorktree)) ||
+    (registeredWorktree.prunable === true &&
+      (await isAlreadyRemovedWorktreePath(canonicalWorktreePath)))
   ) {
     const removalResult = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath,
       repoPath: repo.path,
-      localWorktreeGitOptions,
       registeredWorktree,
       deleteBranch
     })
@@ -133,8 +120,7 @@ export async function executeWorktreeRemoval(
       repo.path,
       args.worktreeId,
       removedPushTarget,
-      store,
-      localWorktreeGitOptions
+      store
     )
     rememberPreservedBranchCleanupTarget(
       args.worktreeId,
@@ -177,13 +163,7 @@ export async function executeWorktreeRemoval(
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
         const result = captured
           ? await runResolvedHook('archive', canonicalWorktreePath, repo, archiveScript)
-          : await runHook(
-              'archive',
-              canonicalWorktreePath,
-              repo,
-              undefined,
-              localWorktreeGitOptions
-            )
+          : await runHook('archive', canonicalWorktreePath, repo)
         archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
           worktreePath: canonicalWorktreePath,
           result,
@@ -202,8 +182,6 @@ export async function executeWorktreeRemoval(
     registeredWorktree,
     removalHostId,
     removedPushTarget,
-    localWorktreeGitOptions,
-    hasLocalWorktreeGitOptions,
     deleteBranch,
     {
       ...(archiveHookOverride ? { archiveHookOverride } : {}),

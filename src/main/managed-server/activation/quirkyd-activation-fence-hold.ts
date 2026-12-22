@@ -4,6 +4,7 @@
  * Only a stale lock over a journal, or a journal no fence guards, needs Recover: a live run
  * journals under a fresh fence too, and Recover cannot take a fresh fence anyway.
  */
+import { quirkydRemoteBaseDir } from '../install/quirkyd-remote-base-dir'
 import {
   quirkydActivationFenceExists,
   withStaleQuirkydActivationRecoveryLock,
@@ -13,7 +14,6 @@ import { readQuirkydActivationTransaction } from './quirkyd-activation-transacti
 import { quirkydActivationFenceLockDir } from './quirkyd-activation-transaction'
 import { isRelayInstallLockStale } from '../install/remote-install-lock'
 import { findExitedOwnLockToken } from '../../ssh/quirkyd-exited-own-lock'
-import { quirkydRemoteBaseDir } from '../install/quirkyd-remote-windows-node'
 
 export const QUIRKYD_ACTIVATION_FENCE_BUSY_CODE = 'quirkyd_activation_fence_busy'
 const QUIRKYD_ACTIVATION_RECOVERY_REQUIRED_CODE = 'quirkyd_activation_recovery_required'
@@ -29,13 +29,13 @@ export async function quirkydActivationFenceRefusal(
   options: QuirkydActivationLockOptions,
   attempt: string
 ): Promise<QuirkydActivationFenceRefusal> {
-  const lockDir = quirkydActivationFenceLockDir(options.host, options.remoteHome)
+  const lockDir = quirkydActivationFenceLockDir(options.remoteHome)
   // An unreadable answer reads as busy: retrying later is never wrong, a sticky failure can be.
   const journal = (await readQuirkydActivationTransaction(options).catch(() => null)) !== null
-  const baseDir = quirkydRemoteBaseDir(options.host, options.remoteHome)
+  const baseDir = quirkydRemoteBaseDir(options.remoteHome)
   const stale =
     (await findExitedOwnLockToken(options, lockDir, { baseDir, guardsStateMutation: true })) !==
-      null || (await isRelayInstallLockStale(options.conn, lockDir, options.host))
+      null || (await isRelayInstallLockStale(options.conn, lockDir))
   if (stale && !journal && (await clearAbandonedFence(options))) {
     // A wake or release cut short leaves a bare fence; Recover would only drop it (BUG-21).
     return {

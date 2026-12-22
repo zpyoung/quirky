@@ -126,7 +126,7 @@ require('node:fs').writeFileSync(process.env.ARGV_CAPTURE, JSON.stringify(proces
 }
 
 // The production lane runs Bash on Linux; the stubs never start Docker, Electron, or Xvfb.
-describe.skipIf(process.platform === 'win32')('managed SSH workflow command', () => {
+describe.skipIf(false)('managed SSH workflow command', () => {
   it('passes only the selected SSH files to Playwright, with literal file matching', async () => {
     const { result, args } = await execute(
       JSON.stringify([...small, 'tests/e2e/other.spec.ts', small[0]])

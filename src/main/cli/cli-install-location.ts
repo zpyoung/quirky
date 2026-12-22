@@ -107,7 +107,7 @@ export abstract class CliInstallLocation {
   ): Promise<string | null> {
     let reachedDefaultCommandPath = false
     for (const commandPath of this.getPathCommandCandidates(defaultCommandPath)) {
-      const isDefaultCommandPath = samePathEntry(this.platform, commandPath, defaultCommandPath)
+      const isDefaultCommandPath = samePathEntry(commandPath, defaultCommandPath)
       reachedDefaultCommandPath ||= isDefaultCommandPath
 
       if (!(await isExecutableFile(commandPath))) {
@@ -132,10 +132,10 @@ export abstract class CliInstallLocation {
 
   protected getPathCommandCandidates(defaultCommandPath: string): string[] {
     const commandName = basename(defaultCommandPath)
-    const pathCandidates = splitPathEntries(this.platform, this.processPathEnv ?? '').map((entry) =>
+    const pathCandidates = splitPathEntries(this.processPathEnv ?? '').map((entry) =>
       join(entry, commandName)
     )
-    return uniquePathEntries(this.platform, pathCandidates)
+    return uniquePathEntries(pathCandidates)
   }
 
   protected resolveCommandPath(): string | null {

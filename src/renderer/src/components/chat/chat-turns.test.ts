@@ -893,3 +893,111 @@ describe('projectChatTurns with consults', () => {
     expect(dismissed?.blocks.map(chatBlockRowKind)).toEqual([{ kind: 'card' }])
   })
 })
+
+describe('a turn the agent started', () => {
+  beforeEach(() => {
+    sequence = 0
+  })
+
+  const inTurn = (turnItemId: string) => ({
+    turnScope: { kind: 'turn' as const, turnItemId }
+  })
+  const selfStarted = () =>
+    row('t2', {
+      kind: 'turn',
+      turnId: 't2',
+      state: 'completed',
+      userItemId: 't2',
+      startedBy: 'agent'
+    })
+
+  it('is drawn as its own turn instead of merging into the one before', () => {
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        row('t1', { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'u1' }),
+        reply('a1', 'Done.'),
+        selfStarted(),
+        row('a2', reply('tmp', 'I fixed a dead link.').body, inTurn('t2'))
+      ],
+      options
+    )
+
+    expect(turns.map((turn) => turn.startedByAgent === true)).toEqual([false, true])
+    expect(turns[1]?.user).toBeNull()
+    expect(turns[1]?.turnId).toBe('t2')
+    expect(turns[0]?.blocks).toHaveLength(1)
+    expect(turns[1]?.blocks).toMatchObject([{ type: 'prose', itemId: 'a2' }])
+  })
+
+  it("draws a waiting message's answer after the turn it waited behind", () => {
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        selfStarted(),
+        row('a2', reply('tmp', 'Still checking.').body, inTurn('t2')),
+        row('t3', { kind: 'turn', turnId: 't3', state: 'running', userItemId: 'u1' }),
+        row('a3', reply('tmp', 'Here is your answer.').body, inTurn('t3'))
+      ],
+      options
+    )
+
+    expect(turns.map((turn) => turn.turnId)).toEqual(['t2', 't3'])
+    expect(turns[1]?.user?.itemId).toBe('u1')
+    expect(turns[1]?.blocks).toMatchObject([{ type: 'prose', itemId: 'a3' }])
+  })
+
+  it('keeps its own rows when a message is sent while it runs', () => {
+    const turns = projectChatTurns(
+      [selfStarted(), user('u1'), row('a2', reply('tmp', 'Still checking.').body, inTurn('t2'))],
+      options
+    )
+
+    expect(turns).toHaveLength(2)
+    expect(turns[0]?.blocks).toMatchObject([{ type: 'prose', itemId: 'a2' }])
+    expect(turns[1]?.user?.itemId).toBe('u1')
+    expect(turns[1]?.blocks).toEqual([])
+  })
+})
+
+describe('rows only a view draws', () => {
+  beforeEach(() => {
+    sequence = 0
+  })
+
+  const view = { unlisted: (item: AgentJournalRenderItem) => item.itemId.startsWith('extra') }
+  const extra = (itemId: string, turnItemId: string) =>
+    row(
+      itemId,
+      {
+        kind: 'agent-data',
+        key: 'build',
+        format: 'text',
+        payload: { head: 'ok', byteLength: 2, digest: 'd'.repeat(64), truncated: false }
+      },
+      { turnScope: { kind: 'turn', turnItemId } }
+    )
+  const unlistedIds = (items: AgentJournalRenderItem[]) =>
+    projectChatTurns(items, { ...options, view }).map(
+      (turn) => turn.unlisted?.map((item) => item.itemId) ?? []
+    )
+
+  it('goes to the earlier turn its scope names, a person’s turn included', () => {
+    expect(
+      unlistedIds([
+        user('u1'),
+        row('t1', { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'u1' }),
+        user('u2'),
+        row('t2', { kind: 'turn', turnId: 't2', state: 'running', userItemId: 'u2' }),
+        extra('extra-late', 't1')
+      ])
+    ).toEqual([['extra-late'], []])
+  })
+
+  it('stays in the newest turn when the turn it names is not loaded', () => {
+    expect(unlistedIds([user('u1'), user('u2'), extra('extra-old', 'gone')])).toEqual([
+      [],
+      ['extra-old']
+    ])
+  })
+})

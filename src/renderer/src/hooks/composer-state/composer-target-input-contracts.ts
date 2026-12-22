@@ -3,7 +3,6 @@ import type { ComposerModel } from './composer-model'
 export type ComposerRuntimeTargetSelectionInput = Pick<
   ComposerModel,
   | 'actionableHostIds'
-  | 'activeRepoId'
   | 'eligibleRepos'
   | 'hostOptions'
   | 'initialEphemeralVmRecipeId'
@@ -19,7 +18,6 @@ export type ComposerRuntimeTargetSelectionInput = Pick<
   | 'settings'
   | 'sshConnectionStates'
   | 'workspaceHostScope'
-  | 'worktreesByRepo'
 >
 
 export type DerivedComposerStateInput = Pick<

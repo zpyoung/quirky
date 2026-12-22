@@ -16,12 +16,7 @@ import {
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
 import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
-import { removeRemoteTreeCommand } from '../../ssh/ssh-remote-commands'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 export const RUNTIME_STORE_LOCK_NAME = '.store-lock'
 /** Names the holder, so a release never removes a lock someone else took after it. */
@@ -37,38 +32,27 @@ export type HeldRuntimeStoreLock = {
   releasedByHostOnExit(command: string): string
 }
 
-export function remoteNodeRuntimeStoreDir(host: RemoteHostPlatform, remoteHome: string): string {
-  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, QUIRKYD_RUNTIMES_DIRNAME)
+export function remoteNodeRuntimeStoreDir(remoteHome: string): string {
+  return joinRemotePath(remoteHome, RELAY_REMOTE_DIR, QUIRKYD_RUNTIMES_DIRNAME)
 }
 
-function lockDir(host: RemoteHostPlatform, storeDir: string): string {
-  return joinRemotePath(host, storeDir, RUNTIME_STORE_LOCK_NAME)
+function lockDir(storeDir: string): string {
+  return joinRemotePath(storeDir, RUNTIME_STORE_LOCK_NAME)
 }
 
-export function posixReleaseOwnedLockCommand(
-  host: RemoteHostPlatform,
-  lock: string,
-  owner: InstallLockOwnerFile
-): string {
-  const ownerPath = quotePosixShell(joinRemotePath(host, lock, owner.fileName))
+export function posixReleaseOwnedLockCommand(lock: string, owner: InstallLockOwnerFile): string {
+  const ownerPath = quotePosixShell(joinRemotePath(lock, owner.fileName))
   return `[ "$(cat ${ownerPath} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] && rm -rf ${quotePosixShell(lock)}`
 }
 
-function heldLock(
-  host: RemoteHostPlatform,
-  storeDir: string,
-  owner: InstallLockOwnerFile
-): HeldRuntimeStoreLock {
+function heldLock(storeDir: string, owner: InstallLockOwnerFile): HeldRuntimeStoreLock {
   return {
     releasedByHostOnExit: (command) => {
-      if (isWindowsRemoteHost(host)) {
-        throw new Error('The runtime store lock is released by the host only on POSIX hosts.')
-      }
       // Why ignore HUP/PIPE: a client that hung up must not stop the release, and capturing the
       // output keeps the release ahead of the first write to a closed channel.
       return (
         `trap '' HUP PIPE; quirky_store_out=$(${command}); quirky_store_status=$?; ` +
-        `${posixReleaseOwnedLockCommand(host, lockDir(host, storeDir), owner)}; ` +
+        `${posixReleaseOwnedLockCommand(lockDir(storeDir), owner)}; ` +
         `printf '%s\\n' "$quirky_store_out"; exit $quirky_store_status`
       )
     }
@@ -77,17 +61,13 @@ function heldLock(
 
 async function releaseRuntimeStoreLock(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   storeDir: string,
   owner: InstallLockOwnerFile
 ): Promise<void> {
-  const windows = isWindowsRemoteHost(host)
-  const lock = lockDir(host, storeDir)
+  const lock = lockDir(storeDir)
   // Why owner-checked on POSIX: the host may already have released it and another holder taken it.
-  const command = windows
-    ? removeRemoteTreeCommand(host, lock)
-    : `${posixReleaseOwnedLockCommand(host, lock, owner)} || true`
-  await execHostCommand(conn, host, command).catch((error) => {
+  const command = `${posixReleaseOwnedLockCommand(lock, owner)} || true`
+  await execHostCommand(conn, command).catch((error) => {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
@@ -102,22 +82,16 @@ async function tryAcquireRuntimeStoreLock(
   owner: InstallLockOwnerFile,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const lock = lockDir(host, storeDir)
+  const lock = lockDir(storeDir)
   try {
-    const created = await execHostCommand(
-      conn,
-      host,
-      tryCreateInstallLockCommand(host, lock, owner),
-      {
-        signal
-      }
-    )
+    const created = await execHostCommand(conn, tryCreateInstallLockCommand(host, lock, owner), {
+      signal
+    })
     if (created.trim().endsWith('OK')) {
       return true
     }
     const stolen = await execHostCommand(
       conn,
-      host,
       tryStealInstallLockCommand(host, lock, INSTALL_LOCK_STALE_SECONDS, owner),
       { signal }
     )
@@ -137,22 +111,21 @@ function newOwner(): InstallLockOwnerFile {
 
 async function runHoldingLock<T>(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   storeDir: string,
   owner: InstallLockOwnerFile,
   task: (held: HeldRuntimeStoreLock) => Promise<T>
 ): Promise<T> {
   let value: T
   try {
-    value = await task(heldLock(host, storeDir, owner))
+    value = await task(heldLock(storeDir, owner))
   } catch (error) {
     // Why keep it on an unconfirmed termination: the remote step may still be running.
     if (!isUnconfirmedSshCommandTermination(error)) {
-      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
+      await releaseRuntimeStoreLock(conn, storeDir, owner)
     }
     throw error
   }
-  await releaseRuntimeStoreLock(conn, host, storeDir, owner)
+  await releaseRuntimeStoreLock(conn, storeDir, owner)
   return value
 }
 
@@ -171,7 +144,7 @@ export async function withRuntimeStoreLock<T>(
     relayGcClaim: false,
     owner
   })
-  return runHoldingLock(conn, host, storeDir, owner, task)
+  return runHoldingLock(conn, storeDir, owner, task)
 }
 
 /** Runs `task` only when the lock is free now; null when another holder has it. */
@@ -186,5 +159,5 @@ export async function tryWithRuntimeStoreLock<T>(
   if (!(await tryAcquireRuntimeStoreLock(conn, host, storeDir, owner, signal))) {
     return null
   }
-  return { value: await runHoldingLock(conn, host, storeDir, owner, task) }
+  return { value: await runHoldingLock(conn, storeDir, owner, task) }
 }

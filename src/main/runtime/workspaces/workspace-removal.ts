@@ -29,17 +29,12 @@ import { findRegisteredWorktreeReleasingDiedAddLock } from '../../died-worktree-
 import { removeRuntimeUnregisteredWorktree } from '../runtime-unregistered-worktree-removal'
 import { assertWorktreeUnlockedForRemoval } from '../../../shared/worktree/removal'
 import { formatWorktreeRemovalError } from '../../ipc/worktree-logic'
-import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
 import { isLocalRuntimeWorktreePathMissing } from '../runtime-worktree-filesystem'
 import { removeStaleLocalWorktreeRegistration } from '../../local-worktree-removal-recovery'
 import { getEffectiveHooks } from '../../hooks'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../ipc/worktree-remote'
 import { removeRuntimeRegisteredLocalWorktree } from '../runtime-registered-local-worktree-removal'
 import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
-import {
-  assertWslMoveWorkspaceWritable,
-  isWslMoveSourceHost
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRuntimeWithCreateManagedRemoteWorktree {
   abstract removeWorktreeMetadataAndHistory(
@@ -86,13 +81,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const store = this.store
     const cleanupHostId = parseExecutionHostId(hostId)?.id
     const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
-    // The repo row names the host; a caller may omit hostId for a worktree on another host.
-    const fenceOwner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, cleanupHostId)
-    const fenceHostId =
-      fenceOwner.kind === 'resolved' ? getRepoExecutionHostId(fenceOwner.repo) : cleanupHostId
-    if (isWslMoveSourceHost(fenceHostId)) {
-      assertWslMoveWorkspaceWritable(store, removalTarget.id)
-    }
+
     // Why: a retry or a second client asking while Git still deletes joins that removal.
     const pending = this.joinPendingWorktreeRemoval(removalTarget.id, options)
     if (pending) {
@@ -162,11 +151,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         // deleted here; the route refuses rather than falling back to this machine.
         // The helper returns for missing/folder repos; this path has a tracked repo and its host.
         const route = resolveWorktreeRemovalRoute(removalHostId!)
-        const { localWorktreeGitOptions, registeredWorktrees } = await listWorktreesOnRemovalRoute(
-          route,
-          repo!,
-          this.requireStore()
-        )
+        const registeredWorktrees = await listWorktreesOnRemovalRoute(route, repo!)
         const removedMeta = resolveWorktreeRemovalMetadata(
           store,
           removalTarget.repoId,
@@ -178,8 +163,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           repo!.path,
           removalTarget.path,
           registeredWorktrees,
-          resolveWorktreeRemovalHome(route),
-          localWorktreeGitOptions
+          resolveWorktreeRemovalHome(route)
         )
         if (await this.retryFailedRemoval(route, removalTarget, registeredWorktrees, options)) {
           return { removing: true }
@@ -194,7 +178,6 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
             force,
             allowUnverifiedPtyStop,
             route,
-            localOptions: localWorktreeGitOptions,
             store,
             acquireWatcherRemoval: this.acquireFileWatcherRemoval,
             stopPtys: (worktreeId, allowUnverifiedPtyStop) =>
@@ -216,22 +199,13 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
         }
         if (
-          (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
-          ((registeredWorktree.prunable === true ||
-            (force === true &&
-              process.platform === 'win32' &&
-              (isWindowsAbsolutePathLike(canonicalWorktreePath) ||
-                !!localWorktreeGitOptions.wslDistro) &&
-              removedMeta)) &&
-            (await isLocalRuntimeWorktreePathMissing(
-              canonicalWorktreePath,
-              localWorktreeGitOptions
-            )))
+          (await isPrunableGitFileWorktree(registeredWorktree)) ||
+          (registeredWorktree.prunable === true &&
+            (await isLocalRuntimeWorktreePathMissing(canonicalWorktreePath)))
         ) {
           const removalResult = await removeStaleLocalWorktreeRegistration({
             canonicalWorktreePath,
             repoPath: repo!.path,
-            localWorktreeGitOptions,
             registeredWorktree,
             deleteBranch
           })
@@ -239,8 +213,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
             repo!.path,
             removalTarget.id,
             removedPushTarget,
-            store,
-            localWorktreeGitOptions
+            store
           )
           this.preservedBranchCleanup.remember(
             removalTarget.id,
@@ -261,8 +234,6 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           registeredWorktree,
           removedPushTarget,
           store,
-          localOptions: localWorktreeGitOptions,
-          hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           force,
           mobileRemovalReview: options.mobileRemovalReview,
           runHooks,

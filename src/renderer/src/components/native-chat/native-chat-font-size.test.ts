@@ -53,8 +53,8 @@ describe('chatFontSizeActionForEvent', () => {
     ).toBe('reset')
   })
 
-  it('maps Ctrl+= to increase on Windows/Linux', () => {
-    expect(chatFontSizeActionForEvent(combo({ ctrlKey: true }), 'win32')).toBe('increase')
+  it('maps Ctrl+= to increase on Linux', () => {
+    expect(chatFontSizeActionForEvent(combo({ ctrlKey: true }), 'linux')).toBe('increase')
   })
 
   it('ignores the wrong primary modifier on Mac', () => {

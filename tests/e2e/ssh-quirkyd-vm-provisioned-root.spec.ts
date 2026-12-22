@@ -18,7 +18,6 @@ import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 
 /** A recipe VM's SSH root, served by a managed quirkyd the first connect deploys. */
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'The recipe scripts are POSIX shell')
 test.use({
   seedTestRepo: false,
   quirkyAppExtraEnv: { QUIRKY_QUIRKYD_TEMPLATE_PATH: QUIRKYD_TEMPLATE ?? '' }

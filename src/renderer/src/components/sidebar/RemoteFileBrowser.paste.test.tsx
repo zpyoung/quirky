@@ -18,8 +18,7 @@ let browseEntries = [
 
 const browseDir = vi.fn(async ({ dirPath }: BrowseDirArgs) => ({
   entries: browseEntries,
-  resolvedPath:
-    dirPath === '~' ? (browsePathFlavor === 'win32' ? 'C:/Users/alice' : '/home/alice') : dirPath,
+  resolvedPath: dirPath === '~' ? '/home/alice' : dirPath,
   pathFlavor: browsePathFlavor
 }))
 
@@ -102,28 +101,6 @@ describe('RemoteFileBrowser paste-sized input', () => {
     await advancePathResolveDebounce()
 
     expect(browseDir).toHaveBeenCalledWith({ targetId: 'target-1', dirPath: '/home/alice/src' })
-
-    await act(async () => {
-      root.unmount()
-    })
-  })
-
-  it('navigates a typed Windows drive root and renders its breadcrumb', async () => {
-    browsePathFlavor = 'win32'
-    const { container, input, root } = await renderRemoteFileBrowser()
-    browseDir.mockClear()
-
-    await changeInput(input, 'M:\\')
-    await advancePathResolveDebounce()
-
-    expect(browseDir).toHaveBeenCalledWith({ targetId: 'target-1', dirPath: 'M:\\' })
-    await act(async () => {
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      await flushPromises()
-    })
-    expect(
-      [...container.querySelectorAll('button')].some((button) => button.textContent === 'M:')
-    ).toBe(true)
 
     await act(async () => {
       root.unmount()

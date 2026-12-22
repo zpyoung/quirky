@@ -102,18 +102,6 @@ describe('partitionOmpSubagentTranscriptPaths', () => {
       [`${workspace}/${SESSION_STEM}/${nested}.jsonl`, 1]
     ])
   })
-
-  it('handles Windows separators', () => {
-    const workspace = `C:\\Users\\u\\.omp\\agent\\sessions\\home-app-85dfa2f0`
-    const parent = `${workspace}\\${SESSION_STEM}.jsonl`
-    const partition = partitionOmpSubagentTranscriptPaths([
-      parent,
-      `${workspace}\\${SESSION_STEM}\\AuthAndPreflight.jsonl`
-    ])
-
-    expect(partition.sessionFilePaths).toEqual([parent])
-    expect(partition.subagentTranscriptCounts.get(parent)).toBe(1)
-  })
 })
 
 describe('withOmpSubagentTranscriptCount host gating', () => {

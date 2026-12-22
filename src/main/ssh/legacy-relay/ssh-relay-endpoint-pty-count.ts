@@ -46,18 +46,15 @@ export function relayBridgeConnectCommand(nodePath: string, sockPath: string): s
   )
 }
 
-/** The same question over an already-built bridge command, such as a Windows relay's PowerShell. */
-export async function countRelayPtysOverBridge(
+/** The same question over an already-built bridge command. */
+async function countRelayPtysOverBridge(
   conn: SshConnection,
   connectCommand: string,
-  signal?: AbortSignal,
-  execOptions?: { wrapCommand: boolean }
+  signal?: AbortSignal
 ): Promise<number | null> {
   let mux: SshChannelMultiplexer | null = null
   try {
-    mux = new SshChannelMultiplexer(
-      await waitForSentinel(await conn.exec(connectCommand, execOptions), signal)
-    )
+    mux = new SshChannelMultiplexer(await waitForSentinel(await conn.exec(connectCommand), signal))
     const rows = await mux.request(
       'pty.listProcesses',
       { includeForegroundProcessEvidence: false },

@@ -1,4 +1,3 @@
-import { win32 as pathWin32 } from 'node:path'
 import { isTerminalScopeWrapper } from '../terminal-scopes-runtime'
 
 function normalizeForegroundProcessName(processName: string | null | undefined): string | null {
@@ -11,7 +10,7 @@ function normalizeForegroundProcessName(processName: string | null | undefined):
 
 /**
  * node-pty's reported foreground name, normalized to a bare executable.
- * Windows ConPTY can report nothing useful; fall back to the spawned shell.
+ * Falls back to the spawned shell when node-pty reports nothing useful.
  */
 export function resolveFallbackForegroundProcess(
   processName: string | null | undefined,
@@ -22,8 +21,5 @@ export function resolveFallbackForegroundProcess(
   const normalized = normalizeForegroundProcessName(
     processName && isTerminalScopeWrapper(processName.trim()) ? shellPath : processName
   )
-  if (normalized || process.platform !== 'win32') {
-    return normalized
-  }
-  return normalizeForegroundProcessName(pathWin32.basename(shellPath))
+  return normalized
 }

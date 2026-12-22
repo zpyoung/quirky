@@ -27,7 +27,7 @@ import {
   storeCachedSummary
 } from './conflict-summary-cache'
 
-type LocalGitExecOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
+type LocalGitExecOptions = Pick<GitRuntimeOptions, 'admissionTier'>
 type BaseRefreshController = Pick<
   RuntimeRemoteFetchController,
   'refreshRemoteTrackingBaseForPreview'
@@ -75,7 +75,7 @@ export async function getPRConflictSummary(
   )
   // Why: the summary is a pure function of the two commit OIDs, so a key hit
   // can skip the whole merge-base/rev-list/merge-tree subprocess chain.
-  const runtimeKey = getConflictSummaryGitRuntimeKey(localGitOptions.wslDistro)
+  const runtimeKey = getConflictSummaryGitRuntimeKey()
   const summaryKey = buildConflictSummaryCacheKey(
     runtimeKey,
     repoPath,
@@ -144,7 +144,7 @@ async function resolveLatestBaseOidThrottled(
   fallbackBaseOid: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
-  const runtimeKey = getConflictSummaryGitRuntimeKey(localGitOptions.wslDistro)
+  const runtimeKey = getConflictSummaryGitRuntimeKey()
   const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, baseRefName)
   const cachedResolution = readFreshBaseTipResolution(baseKey)
   if (cachedResolution) {
@@ -262,54 +262,51 @@ async function loadConflictingFiles(
   // Why: only the file list is read; the merged tree it writes would pile up as loose objects.
   const quarantine = createLocalGitObjectQuarantine(repoPath, localGitOptions)
 
-  return withLocalGitCapabilityCacheForExecution(
-    { cwd: repoPath, wslDistro: localGitOptions.wslDistro },
-    (capabilities) => {
-      const runMergeTree = (args: string[]): Promise<{ stdout: string }> => {
-        const run = (env: NodeJS.ProcessEnv) =>
-          gitExecFileAsync(args, {
-            ...gitOptionsForWorktree(repoPath, localGitOptions),
-            env
-          })
-        // Why only once supported: an old Git still gets the folder, and Git < 2.35 can't prune a leftover.
-        return capabilities.isKnownSupported('merge-tree-write-tree')
-          ? quarantine.run(run)
-          : run(offlineGitEnv())
-      }
-      return capabilities.runWithFallback(
-        'merge-tree-write-tree',
-        () =>
-          capabilities.runWithFallback(
-            'merge-tree-merge-base',
-            async () => {
-              try {
-                const result = await runMergeTree(modernArgs)
-                return parseMergeTreeNameOnlyOutput(result.stdout)
-              } catch (error) {
-                if (isUnsupportedMergeTreeWriteTreeError(error)) {
-                  throw error
-                }
-                // Why: `git merge-tree --write-tree` exits 1 for conflicts but still
-                // writes the useful file list; only option rejection reaches fallback.
-                const conflictOutput = conflictListOutput(error)
-                if (conflictOutput) {
-                  return parseMergeTreeNameOnlyOutput(conflictOutput)
-                }
+  return withLocalGitCapabilityCacheForExecution((capabilities) => {
+    const runMergeTree = (args: string[]): Promise<{ stdout: string }> => {
+      const run = (env: NodeJS.ProcessEnv) =>
+        gitExecFileAsync(args, {
+          ...gitOptionsForWorktree(repoPath, localGitOptions),
+          env
+        })
+      // Why only once supported: an old Git still gets the folder, and Git < 2.35 can't prune a leftover.
+      return capabilities.isKnownSupported('merge-tree-write-tree')
+        ? quarantine.run(run)
+        : run(offlineGitEnv())
+    }
+    return capabilities.runWithFallback(
+      'merge-tree-write-tree',
+      () =>
+        capabilities.runWithFallback(
+          'merge-tree-merge-base',
+          async () => {
+            try {
+              const result = await runMergeTree(modernArgs)
+              return parseMergeTreeNameOnlyOutput(result.stdout)
+            } catch (error) {
+              if (isUnsupportedMergeTreeWriteTreeError(error)) {
                 throw error
               }
-            },
-            () => loadConflictingFilesWithLegacyMergeTree(runMergeTree, legacyArgs),
-            isUnsupportedMergeTreeMergeBaseError
-          ),
-        async () => {
-          // Why: Git before 2.38 cannot derive a reliable real-merge conflict list;
-          // fail closed without respawning the same rejected command every refresh.
-          throw new Error('Git merge-tree --write-tree is unavailable on this execution host.')
-        },
-        isUnsupportedMergeTreeWriteTreeError
-      )
-    }
-  )
+              // Why: `git merge-tree --write-tree` exits 1 for conflicts but still
+              // writes the useful file list; only option rejection reaches fallback.
+              const conflictOutput = conflictListOutput(error)
+              if (conflictOutput) {
+                return parseMergeTreeNameOnlyOutput(conflictOutput)
+              }
+              throw error
+            }
+          },
+          () => loadConflictingFilesWithLegacyMergeTree(runMergeTree, legacyArgs),
+          isUnsupportedMergeTreeMergeBaseError
+        ),
+      async () => {
+        // Why: Git before 2.38 cannot derive a reliable real-merge conflict list;
+        // fail closed without respawning the same rejected command every refresh.
+        throw new Error('Git merge-tree --write-tree is unavailable on this execution host.')
+      },
+      isUnsupportedMergeTreeWriteTreeError
+    )
+  })
 }
 
 async function loadConflictingFilesWithLegacyMergeTree(

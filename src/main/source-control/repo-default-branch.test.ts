@@ -41,18 +41,6 @@ describe('getRepoDefaultBranchName', () => {
     )
   })
 
-  it('forwards the WSL distro to the local git exec options', async () => {
-    primeLocalGitExec('refs/remotes/origin/main')
-
-    await expect(getRepoDefaultBranchName('/repo', null, { wslDistro: 'Ubuntu' })).resolves.toBe(
-      'main'
-    )
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      expect.arrayContaining(['for-each-ref', '--format=%(refname)%00%(symref)']),
-      { cwd: '/repo', wslDistro: 'Ubuntu', timeout: expect.any(Number) }
-    )
-  })
-
   it('shares one wall-clock timeout budget across all fallback probes', async () => {
     let now = 1_000
     const dateNow = vi.spyOn(Date, 'now').mockImplementation(() => now)
@@ -120,17 +108,6 @@ describe('getRepoDefaultBranchName', () => {
 
     await expect(Promise.all([first, second])).resolves.toEqual(['main', 'main'])
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('scopes the cache per runtime so WSL and host resolutions do not collide', async () => {
-    primeLocalGitExec('refs/remotes/origin/master')
-    await expect(getRepoDefaultBranchName('/repo')).resolves.toBe('master')
-
-    primeLocalGitExec('refs/remotes/origin/main')
-    // Same repoPath, different runtime key → fresh resolution, not the host's.
-    await expect(getRepoDefaultBranchName('/repo', null, { wslDistro: 'Ubuntu' })).resolves.toBe(
-      'main'
-    )
   })
 })
 

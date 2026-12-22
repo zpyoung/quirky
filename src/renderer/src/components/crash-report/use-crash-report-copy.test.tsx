@@ -26,7 +26,7 @@ function report(id = 'crash-1'): CrashReportRecord {
     reason: 'crashed',
     exitCode: 5,
     appVersion: '1.0.0',
-    platform: 'win32',
+    platform: 'linux',
     osRelease: 'test',
     arch: 'x64',
     electronVersion: '41',

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Handler = (event: unknown, args: { id: string }) => Promise<unknown>
-type Session = { id: string; rootProcessId?: number; wslDistro?: string }
+type Session = { id: string; rootProcessId?: number }
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(),
@@ -86,7 +86,6 @@ describe('Codex shared-server IPC', () => {
     ['fish on a v37 daemon', 'fish', [ownedBy(37)], true],
     ['fish on a v38 daemon', 'fish', [ownedBy(38)], true],
     ['fish on a v39 daemon', 'fish', [ownedBy(39)], false],
-    ['cmd.exe, which never gets the codex function', 'cmd', [ownedBy(36)], false],
     ['an unknown shell', null, [ownedBy(36)], false],
     ['zsh where the older daemon does not hold this pane', 'zsh', [ownedBy(36, 'other')], false]
   ])('tells whether a new terminal would fix %s', async (_label, shell, adapters, old) => {
@@ -121,11 +120,6 @@ describe('Codex shared-server IPC', () => {
       'a pane routed to an SSH connection',
       'local-1',
       () => ptyOwnership.set('local-1', 'ssh:conn-1')
-    ],
-    [
-      'a WSL pane',
-      'local-1',
-      () => (mocks.sessions = [{ id: 'local-1', rootProcessId: 100, wslDistro: 'Ubuntu' }])
     ],
     ['a pane with no root pid', 'local-1', () => (mocks.sessions = [{ id: 'local-1' }])],
     ['a pane no provider holds', 'local-1', () => mocks.hasProvider.mockReturnValue(false)]

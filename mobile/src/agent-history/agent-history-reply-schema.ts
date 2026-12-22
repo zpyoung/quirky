@@ -15,9 +15,8 @@ import { salvagedOptional } from '../../../src/shared/zod-salvage'
  * every read is an `includes` against one known token.
  *
  * The status payload itself is otherwise passed through: the panel hands the whole record to
- * readMobileRuntimeHostPlatform and readMobileRuntimeTerminalWindowsShell, both total guards over
- * `unknown`, so re-declaring what they read here would narrow two members this screen never
- * destructures.
+ * readMobileRuntimeHostPlatform, a total guard over `unknown`, so re-declaring what it reads
+ * here would narrow a member this screen never destructures.
  */
 export const agentHistoryHostStatusSchema = z.looseObject({
   capabilities: salvagedOptional('capabilities', z.array(z.string()))

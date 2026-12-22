@@ -99,7 +99,7 @@ export class PortScanCommandClient {
 
   /**
    * Run one probe command on the worker.
-   * @param command - Executable name (lsof, ps, netstat, powershell.exe).
+   * @param command - Executable name (lsof, ps, netstat).
    * @param args - Argument vector passed verbatim to execFile.
    * @returns The command's stdout plus its measured process-creation latency.
    */
@@ -152,7 +152,7 @@ let sharedClient: PortScanCommandClient | null = null
 
 /**
  * Run a port-scan probe command through the process-wide worker client.
- * @param command - Executable name (lsof, ps, netstat, powershell.exe).
+ * @param command - Executable name (lsof, ps, netstat).
  * @param args - Argument vector passed verbatim to execFile.
  * @returns The command's stdout plus its measured process-creation latency.
  */

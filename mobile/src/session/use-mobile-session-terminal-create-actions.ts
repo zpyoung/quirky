@@ -3,7 +3,9 @@ import { sessionTabCreateTerminal } from './mobile-session-write-operations'
 import { triggerSuccess, triggerError } from '../platform/haptics'
 import { buildTerminalSendParams } from '../terminal/terminal-send-request'
 import { terminalRecordsEqual } from './mobile-terminal-records'
-import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
+import { mobilePluginAgentName } from './mobile-host-agent-directory'
+import { useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
+import { isTuiAgent } from '../../../src/shared/tui-agent-config'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
 import {
   hostSupportsMobileChatFork,
@@ -52,6 +54,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     fetchSessionTabs
   } = scope
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
+  const agentHostId = useMobileScreenAgentHostId()
 
   type CreateOutcome =
     | 'created'
@@ -61,7 +64,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     | 'reported-failure'
     | 'unknown'
   async function handleCreateTerminal(
-    agent?: MobileNewTabAgentOption['agent'],
+    /** A terminal agent, or for a chat launch a plugin agent's id. */
+    agent?: string,
     options?: NewTabAgentLaunchOptions & {
       errorToast?: string
       sourceChatFork?: { sessionId: string; agent: string }
@@ -72,7 +76,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     const pickerLaunch = options?.terminalSessionOptions !== undefined
     const sourceOutcome = (value: CreateOutcome): CreateOutcome | undefined =>
       sourceFork || chatLaunch || pickerLaunch ? value : undefined
-    const agentName = sourceFork ? formatAgentTypeLabel(sourceFork.agent) : ''
+    const agentName = sourceFork
+      ? (mobilePluginAgentName(sourceFork.agent, agentHostId) ??
+        formatAgentTypeLabel(sourceFork.agent))
+      : ''
     const { isRouteCurrent, isCurrent } = captureCreateOwner(sourceFork?.sessionId)
     const reportFork = (message: string): void => {
       if (!sourceFork || !isCurrent()) {
@@ -149,7 +156,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           return sourceOutcome(launchFailureReported ? 'reported-failure' : 'accepted')
         }
       }
-      if (chatLaunch || pickerLaunch) {
+      // Past here only a terminal opens, which a plugin agent never does.
+      if (chatLaunch || pickerLaunch || (agent !== undefined && !isTuiAgent(agent))) {
         reportCreateFailure(AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE)
         return 'unavailable'
       }

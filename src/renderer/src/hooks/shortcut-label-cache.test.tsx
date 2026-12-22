@@ -107,10 +107,10 @@ describe('shortcut label memoization', () => {
     expect(formatShortcutLabel('tab.rename', overrides)).not.toBe('⌘⇧K')
   })
 
-  it('keys the cache by platform so Mac and Windows glyphs never cross', () => {
+  it('keys the cache by platform so Mac and Linux glyphs never cross', () => {
     const overrides = overridesFor('Mod+Shift+K')
     expect(formatShortcutLabel('tab.close', overrides)).toBe('⌘⇧K')
-    platformRef.current = 'win32'
+    platformRef.current = 'linux'
     expect(formatShortcutLabel('tab.close', overrides)).toBe('Ctrl+Shift+K')
     platformRef.current = 'darwin'
     expect(formatShortcutLabel('tab.close', overrides)).toBe('⌘⇧K')

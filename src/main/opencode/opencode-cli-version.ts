@@ -62,7 +62,7 @@ export function probeOpenCodeCliVersion(
 
 async function runVersionProbe(options: OpenCodeCliVersionProbe): Promise<OpenCodeCliCapabilities> {
   try {
-    const pathKey = process.platform === 'win32' && options.env.Path !== undefined ? 'Path' : 'PATH'
+    const pathKey = 'PATH'
     const executableDir = path.dirname(options.executablePath)
     const inheritedPath = options.env[pathKey]
     const result = options.execute

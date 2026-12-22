@@ -1,9 +1,5 @@
 import type { FsChangeEvent } from '../../shared/filesystem-entry-types'
 import { watchBatchFlushDelayMs } from '../../shared/filesystem-watch-batch-window'
-import {
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathForComparison
-} from '../../shared/cross-platform-path'
 
 export type RemoteWatcherEventBatchOptions = {
   rootPath: string
@@ -23,11 +19,10 @@ function posixEventIdentity(absolutePath: string): string {
   return normalized === '/' ? normalized : normalized.replace(/\/+$/, '')
 }
 
-function coalesceRemoteEvents(raw: FsChangeEvent[], rootPath: string): FsChangeEvent[] {
+function coalesceRemoteEvents(raw: FsChangeEvent[]): FsChangeEvent[] {
   const lastByKey = new Map<string, FsChangeEvent>()
   const deleteBeforeCreate = new Map<string, FsChangeEvent>()
   const passthrough: FsChangeEvent[] = []
-  const windowsPaths = isWindowsAbsolutePathLike(rootPath)
 
   for (const event of raw) {
     if (event.kind !== 'create' && event.kind !== 'update' && event.kind !== 'delete') {
@@ -35,10 +30,8 @@ function coalesceRemoteEvents(raw: FsChangeEvent[], rootPath: string): FsChangeE
       passthrough.push(event)
       continue
     }
-    // POSIX event identity keeps byte-distinct names; Windows still folds separators and casing.
-    const key = windowsPaths
-      ? normalizeRuntimePathForComparison(event.absolutePath)
-      : posixEventIdentity(event.absolutePath)
+    // POSIX event identity keeps byte-distinct names;
+    const key = posixEventIdentity(event.absolutePath)
     const prev = lastByKey.get(key)
 
     if (prev) {
@@ -93,7 +86,7 @@ export function createRemoteWatcherEventBatch({
       deliver([{ kind: 'overflow', absolutePath: rootPath }])
       return
     }
-    const coalesced = coalesceRemoteEvents(pending, rootPath)
+    const coalesced = coalesceRemoteEvents(pending)
     if (coalesced.length > 0) {
       lastFlushAt = Date.now()
       deliver(coalesced)

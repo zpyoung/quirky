@@ -147,7 +147,6 @@ export abstract class CodexRuntimeHomeState {
   protected abstract legacyActiveHomeLinkIsReplaceable(activeHomePath: string): boolean
   protected abstract legacyActiveHomePathExists(activeHomePath: string): boolean
   protected abstract removeLegacyActiveHomeLinkIfOwned(activeHomePath: string): void
-  protected abstract isWindowsReadableLink(targetPath: string): boolean
   protected abstract migrateLegacyManagedStateIfNeeded(): void
   protected abstract getLegacyManagedHomes(): string[]
   protected abstract migrateLegacyHistory(managedHomePath: string): void

@@ -146,7 +146,7 @@ it('detects alias retargeting between roots with unknown identity', async () => 
   const next = join(fixture.base, 'next')
   await mkdir(next)
   await rm(fixture.aliasRoot, { recursive: true })
-  await symlink(next, fixture.aliasRoot, originalPlatform === 'win32' ? 'junction' : 'dir')
+  await symlink(next, fixture.aliasRoot, 'dir')
   expect(await watcher.checkRootBindings()).toBe(true)
   expect(await watcher.checkRootBindings()).toBe(false)
 })

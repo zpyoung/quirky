@@ -250,7 +250,7 @@ export async function probeCodexVersion(codexCommand: string): Promise<string | 
       args: ['--version'],
       env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: scratchHome }),
       timeoutMs: VERSION_TIMEOUT_MS,
-      // Why the tree: a hung Windows wrapper's codex child would outlive a root-only kill.
+      // Why the tree: a hung wrapper's codex child would outlive a root-only kill.
       terminationBarrier: true
     })
     return (result.code === 0 && result.stdout.trim()) || null

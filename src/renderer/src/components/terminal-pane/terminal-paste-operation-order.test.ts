@@ -10,7 +10,7 @@ import { executeTerminalPastePlan } from './terminal-paste-executor'
 import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import { runTerminalPtyInputTransaction } from './terminal-pty-input-transaction'
 
-function chunkedWindowsPaste() {
+function chunkedPaste() {
   return planTerminalPasteWithYield({
     text: 'user-line-1\nuser-line-2',
     source: 'keyboard',
@@ -20,10 +20,9 @@ function chunkedWindowsPaste() {
       leafId: 'leaf-1',
       ptyId: 'pty-1',
       runtime: {
-        platform: 'win32',
-        runtimeKey: 'local:win32',
-        kind: 'local',
-        isWindowsConpty: true
+        platform: 'darwin',
+        runtimeKey: 'local:darwin',
+        kind: 'local'
       }
     },
     terminalBracketedPasteMode: true,
@@ -51,7 +50,7 @@ describe('terminal paste operation ordering', () => {
       return true
     }
 
-    const userPasteResult = await executeTerminalPastePlan(await chunkedWindowsPaste(), {
+    const userPasteResult = await executeTerminalPastePlan(await chunkedPaste(), {
       pasteText: () => {},
       writePty,
       yieldToEventLoop: async () => {
@@ -99,7 +98,7 @@ describe('terminal paste operation ordering', () => {
     )
     await opened
 
-    const user = executeTerminalPastePlan(await chunkedWindowsPaste(), {
+    const user = executeTerminalPastePlan(await chunkedPaste(), {
       pasteText: () => {},
       writePty: async (data) => {
         writes.push({ owner: 'user', data })

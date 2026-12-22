@@ -8,10 +8,10 @@ import {
   realpathSync,
   statSync,
   unlinkSync,
-  writeFileSync
+  writeFileSync,
+  renameSync
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { renameFileWithWindowsRetry } from './windows-retry-file-operations'
 
 function isEnoentError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -82,7 +82,7 @@ function writeAtomicFile(targetPath: string, content: string): void {
     if (existingMode !== undefined) {
       chmodSync(tmpPath, existingMode)
     }
-    renameFileWithWindowsRetry(tmpPath, targetPath)
+    renameSync(tmpPath, targetPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

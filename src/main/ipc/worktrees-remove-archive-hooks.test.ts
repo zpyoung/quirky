@@ -155,9 +155,7 @@ describe('registerWorktreeHandlers', () => {
     expect(runHookMock).toHaveBeenCalledWith(
       'archive',
       '/workspace/feature-wt',
-      expect.objectContaining({ id: 'repo-1' }),
-      undefined,
-      {}
+      expect.objectContaining({ id: 'repo-1' })
     )
     expect(removeWorktreeMock).toHaveBeenCalledWith(
       '/workspace/repo',
@@ -195,7 +193,7 @@ describe('registerWorktreeHandlers', () => {
       'node_modules'
     ])
     // Why order matters: linked-path deletion is destructive, so PTYs must release every handle
-    // before Windows or WSL filesystem cleanup starts (mirrors the runtime removal path).
+    // before filesystem cleanup starts (mirrors the runtime removal path).
     expect(killAllProcessesForWorktreeMock).toHaveBeenCalled()
     // Latest PTY sweep vs earliest deletion: a later sweep would mean handles were still open.
     expect(Math.max(...killAllProcessesForWorktreeMock.mock.invocationCallOrder)).toBeLessThan(

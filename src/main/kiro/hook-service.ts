@@ -4,12 +4,7 @@ import type { SFTPWrapper } from 'ssh2'
 
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import {
-  buildWindowsAgentHookCurlPostCommand,
-  isPlainObject,
-  writeHooksJson,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
+import { isPlainObject, writeHooksJson, writeManagedScript } from '../agent-hooks/installer-utils'
 import {
   listRemoteDirectory,
   readTextFileRemote,
@@ -19,9 +14,7 @@ import {
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
 import {
@@ -50,20 +43,7 @@ import {
 
 // Why: hook stdout from agentSpawn/userPromptSubmit is injected into Kiro's model context,
 // so every path below must stay silent.
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('kiro'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),
@@ -229,7 +209,7 @@ export class KiroHookService {
     const scriptPath = `${remoteHome.replace(/\/$/, '')}/.quirky/agent-hooks/kiro-hook.sh`
     try {
       // Write the script first so no hooks file ever points at a missing file.
-      await writeManagedScriptRemote(sftp, scriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, scriptPath, getManagedScript())
       const command = getKiroRemoteManagedCommand(scriptPath)
       const standalone = await installKiroStandaloneHooksRemote(
         sftp,

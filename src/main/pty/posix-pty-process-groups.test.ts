@@ -476,19 +476,6 @@ describe('POSIX PTY process-group termination', () => {
     expect(signalProcessGroup).not.toHaveBeenCalled()
     expect(fallback).not.toHaveBeenCalled()
   })
-
-  it('uses the existing fallback on Windows without reading ps', async () => {
-    const fallback = vi.fn()
-    const readProcessTable = vi.fn(async () => TABLE)
-
-    await forceKillPosixPtyProcessGroups(100, fallback, {
-      platform: 'win32',
-      readProcessTable
-    })
-
-    expect(fallback).toHaveBeenCalledOnce()
-    expect(readProcessTable).not.toHaveBeenCalled()
-  })
 })
 
 describe('Linux terminal session identity (#27337)', () => {

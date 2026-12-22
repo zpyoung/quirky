@@ -10,7 +10,6 @@ import type {
 import { HostedReviewEnrollmentCandidateSchema } from '../../shared/fork-hosted-review-sitter/enrollment-candidate'
 import type { Store } from '../persistence'
 import { getAutomationSchedulerOwner } from '../persistence/scheduling-automations/automation-context-migration'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { getHostedReviewForBranch } from '../source-control/hosted-review'
 import { parseHostedReviewEnrollmentPayload } from './definition-store'
@@ -111,7 +110,6 @@ export async function authorizeHostedReviewSitterDefinition(
     currentHeadOid: worktree.head || null,
     active: true,
     localGitExecOptions: {
-      ...getLocalProjectWorktreeGitOptions(store, repo),
       admissionTier: 'interactive'
     }
   })

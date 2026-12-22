@@ -1,18 +1,14 @@
 // addWorktree: checkout creation, branch-base/push.autoSetupRemote config writes, ref qualification.
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, gitExecFileSyncMock, translateWslOutputPathsMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    gitExecFileSyncMock: vi.fn(),
-    translateWslOutputPathsMock: vi.fn((output: string) => output)
-  })
-)
+const { gitExecFileAsyncMock, gitExecFileSyncMock } = vi.hoisted(() => ({
+  gitExecFileAsyncMock: vi.fn(),
+  gitExecFileSyncMock: vi.fn()
+}))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 // Keep the ordered runner queues; worktree-checkout-progress-real-git covers the checkout.workers read.
@@ -32,19 +28,9 @@ describe('addWorktree', () => {
     gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // config --local --replace-all branch.<branch>.base
   }
 
-  // Why: argv now depends on the host OS, so pin a non-Windows default or every
-  // exact-argv assertion below would fail for a maintainer running vitest on Windows.
-  let platformSpy: MockInstance<() => NodeJS.Platform>
-
   beforeEach(() => {
     gitExecFileAsyncMock.mockReset()
     gitExecFileSyncMock.mockReset()
-    translateWslOutputPathsMock.mockClear()
-    platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  })
-
-  afterEach(() => {
-    platformSpy.mockRestore()
   })
 
   it('creates the worktree without touching the local base ref by default', async () => {
@@ -99,96 +85,6 @@ describe('addWorktree', () => {
       ]
     ])
   })
-
-  it('enables long paths for native Windows worktree creation', async () => {
-    platformSpy.mockReturnValue('win32')
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree add
-
-    await addWorktree(
-      'C:\\repo',
-      'C:\\repo-feature',
-      'feature/test',
-      'feature/test',
-      false,
-      false,
-      { checkoutExistingBranch: true }
-    )
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['-c', 'core.longpaths=true', 'worktree', 'add', 'C:\\repo-feature', 'feature/test'],
-      { cwd: 'C:\\repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
-    )
-  })
-
-  it('still enables long paths for a Windows-path repo that has a WSL distro configured', async () => {
-    // Why: a C:\ cwd can be served by host git.exe even with wslDistro set, and that
-    // is exactly the MAX_PATH-prone case; Linux git parses and ignores the key.
-    platformSpy.mockReturnValue('win32')
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree add
-
-    await addWorktree(
-      'C:\\repo',
-      'C:\\repo-feature',
-      'feature/test',
-      'feature/test',
-      false,
-      false,
-      { checkoutExistingBranch: true, wslDistro: 'Ubuntu' }
-    )
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['-c', 'core.longpaths=true', 'worktree', 'add', 'C:\\repo-feature', 'feature/test'],
-      {
-        cwd: 'C:\\repo',
-        wslDistro: 'Ubuntu',
-        admissionClass: 'checkout',
-        timeout: WORKTREE_ADD_TIMEOUT_MS
-      }
-    )
-  })
-
-  it('does not pass the Windows-only long-path option for a WSL UNC repo path', async () => {
-    platformSpy.mockReturnValue('win32')
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree add
-
-    const repoPath = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo'
-    await addWorktree(
-      repoPath,
-      '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-feature',
-      'feature/test',
-      'feature/test',
-      false,
-      false,
-      { checkoutExistingBranch: true, wslDistro: 'Ubuntu' }
-    )
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['worktree', 'add', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-feature', 'feature/test'],
-      {
-        cwd: repoPath,
-        wslDistro: 'Ubuntu',
-        admissionClass: 'checkout',
-        timeout: WORKTREE_ADD_TIMEOUT_MS
-      }
-    )
-  })
-
-  it.each(['darwin', 'linux'] as const)(
-    'does not pass the long-path option on %s',
-    async (platform) => {
-      platformSpy.mockReturnValue(platform)
-      gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' }) // worktree add
-
-      await addWorktree('/repo', '/repo-feature', 'feature/test', 'feature/test', false, false, {
-        checkoutExistingBranch: true
-      })
-
-      expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-        ['worktree', 'add', '/repo-feature', 'feature/test'],
-        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
-      )
-    }
-  )
 
   it('bounds the worktree add call with a positive timeout (STA-1292 OneDrive stall guard)', async () => {
     // Why: without a timeout, a OneDrive cloud-placeholder checkout can stall

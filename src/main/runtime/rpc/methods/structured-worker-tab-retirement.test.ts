@@ -53,7 +53,7 @@ function installHost(options: { closeThrows?: boolean; lease?: Record<string, un
     deps: {
       store: {
         getRecord: () => ({
-          location: { executionHostId: 'local', wslDistro: null },
+          location: { executionHostId: 'local' },
           lease: options.lease ?? {
             runtimeKind: 'native',
             claimStatus: attached ? 'live' : 'released',

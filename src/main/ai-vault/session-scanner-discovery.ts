@@ -1,13 +1,12 @@
+import { stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { extname, join } from 'node:path'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import { PrioritySemaphore } from '../../shared/priority-semaphore'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { SessionNewestFiles } from './session-newest-files'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
 import type { AiVaultAgent, AiVaultScanIssue } from '../../shared/ai-vault-types'
-import { wslGatedReaddir, wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import { recordSessionScanIssue } from './session-scan-issues'
 import type { FileWithMtime, SessionFileDiscovery } from './session-scanner-types'
 import { errorMessage } from './session-scanner-values'
@@ -53,7 +52,6 @@ export async function discoverFiles(args: {
   let refusedSidecar = false
   let paths: string[] = []
   let pending: Promise<SessionFileObservation[]> | null = null
-  const native = !isWslUncPath(args.rootDir)
   const source = { close: (): void => undefined }
 
   function consume(observations: readonly SessionFileObservation[]): void {
@@ -135,7 +133,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(await observeSessionFile(path, args.contentDependencyPath, args.signal))
+          files.push(await observeSessionFile(path, args.contentDependencyPath))
         }
         return files
       })
@@ -144,9 +142,7 @@ export async function discoverFiles(args: {
   }
 
   async function readDirectory(path: string): Promise<Dirent[]> {
-    const entries = native
-      ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
-      : await wslGatedReaddir(path, 'scan', args.signal)
+    const entries = await withNativeDiscoverySlot(() => readdir(path, { withFileTypes: true }))
     // A listed root is a history folder being walked; a missing one never shows.
     if (path === args.rootDir) {
       source.close = openAiVaultScanSource(args.signal, args.agent)
@@ -167,10 +163,7 @@ export async function discoverFiles(args: {
           signal: args.signal,
           readDirectory
         },
-        native
-          ? queueNativeFile
-          : async (path) =>
-              consume([await observeSessionFile(path, args.contentDependencyPath, args.signal)])
+        queueNativeFile
       )
     } finally {
       // One read batch overlaps directory traversal; commit in traversal order.
@@ -184,15 +177,7 @@ export async function discoverFiles(args: {
     // Why: discoverAiVaultSessionSources fans out with Promise.all, so one
     // stalled distro would otherwise reject the whole vault scan — including
     // every healthy local agent. Contain it to this root.
-    if (!(err instanceof WslTranscriptFsError)) {
-      throw err
-    }
-    recordSessionScanIssue(args.issues, {
-      agent: args.agent,
-      path: args.rootDir,
-      message: err.message
-    })
-    return { agent: args.agent, rootDir: args.rootDir, files: [] }
+    throw err
   } finally {
     source.close()
   }
@@ -201,13 +186,12 @@ export async function discoverFiles(args: {
 
 async function observeSessionFile(
   path: string,
-  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>,
-  signal?: AbortSignal
+  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
 ): Promise<SessionFileObservation> {
   try {
-    const fileStat = await wslGatedStat(path, 'scan', signal)
+    const fileStat = await stat(path)
     const sidecarPath = contentDependencyPath ? await contentDependencyPath(path) : undefined
-    const sidecar = sidecarPath ? await observeSessionSidecar(sidecarPath, signal) : 'none'
+    const sidecar = sidecarPath ? await observeSessionSidecar(sidecarPath) : 'none'
     return {
       file: {
         path,
@@ -230,17 +214,16 @@ async function observeSessionFile(
  * transcript down with it, and it must not read as absent either, or the parse
  * cache would treat a session enriched from a file nobody can see as current
  * forever. Only a genuinely missing path is `'none'`; every other failure —
- * a stalled WSL distro, EACCES, EIO — is `'unknown'`.
+ * a stalled mount, EACCES, EIO — is `'unknown'`.
  */
 async function observeSessionSidecar(
-  filePath: string | undefined,
-  signal?: AbortSignal
+  filePath: string | undefined
 ): Promise<SessionSidecarObservation> {
   if (!filePath) {
     return 'none'
   }
   try {
-    const fileStat = await wslGatedStat(filePath, 'scan', signal)
+    const fileStat = await stat(filePath)
     return {
       path: filePath,
       mtimeMs: fileStat.mtimeMs,
@@ -252,9 +235,6 @@ async function observeSessionSidecar(
 }
 
 function isMissingSidecarError(error: unknown): boolean {
-  if (error instanceof WslTranscriptFsError) {
-    return false
-  }
   const code =
     error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
       ? error.code
@@ -301,15 +281,12 @@ export async function forEachSessionFile(
   try {
     entries = options.readDirectory
       ? await options.readDirectory(dirPath)
-      : await wslGatedReaddir(dirPath, 'scan', options.signal)
+      : await readdir(dirPath, { withFileTypes: true })
   } catch (error) {
     options.signal?.throwIfAborted()
-    // Why: a gate refusal means the scan could not run, not that the tree is
-    // empty — swallowing it would misreport a stalled distro as "no transcript".
-    if (
-      error instanceof WslTranscriptFsError ||
-      (options.strictErrors && !isMissingSidecarError(error))
-    ) {
+    // Why: an unreadable tree means the scan could not run, not that the tree is
+    // empty — swallowing it would misreport it as "no transcript".
+    if (options.strictErrors && !isMissingSidecarError(error)) {
       throw error
     }
     return

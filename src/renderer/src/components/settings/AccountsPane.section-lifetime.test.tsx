@@ -125,67 +125,6 @@ afterEach(() => {
   cleanup()
   Reflect.deleteProperty(window, 'api')
 })
-
-it.each([false, true])(
-  'retains Grok status reads with Windows account support %s',
-  async (wslSupportedPlatform) => {
-    const props = {
-      settings: getDefaultSettings('/synthetic'),
-      updateSettings: fake.write,
-      hostScope: LOCAL_SETTINGS_HOST_SCOPE,
-      wslSupportedPlatform
-    }
-    const view = render(<AccountsPane {...props} />)
-    await act(async () => {})
-    // The invariant is identity, not a magic number: the matched section keeps the same DOM
-    // node across every query edit, so editing the query cannot cost an extra read or watcher.
-    const mountedHeading = screen.getByText('Grok (xAI)', { exact: true })
-    const watchersAfterMount = fake.watcher.mock.calls.length
-    const statusReadsAfterMount = fake.status.mock.calls.length
-    for (const query of ['g', 'gr', 'gro', 'grok', '', 'g', 'gr', 'gro', 'grok']) {
-      fake.query = query
-      await act(async () => view.rerender(<AccountsPane {...props} />))
-      expect(screen.getByText('Grok (xAI)', { exact: true })).toBe(mountedHeading)
-    }
-    expect(fake.watcher.mock.calls.length).toBe(watchersAfterMount)
-    expect(fake.status.mock.calls.length).toBe(statusReadsAfterMount)
-  }
-)
-it.each([false, true])(
-  'retains Codex login reads with Windows account support %s',
-  async (wslSupportedPlatform) => {
-    const props = {
-      settings: getDefaultSettings('/synthetic'),
-      updateSettings: fake.write,
-      hostScope: LOCAL_SETTINGS_HOST_SCOPE,
-      wslSupportedPlatform
-    }
-    const view = render(<AccountsPane {...props} />)
-    await act(async () => {})
-    const mountedHeading = screen.getByText('Codex', { exact: true })
-    const pendingReadsAfterMount = fake.pending.mock.calls.length
-    const subscriptionsAfterMount = fake.subscribe.mock.calls.length
-    for (const query of [
-      'c',
-      'co',
-      'cod',
-      'code',
-      'codex',
-      '',
-      'c',
-      'co',
-      'cod',
-      'code',
-      'codex'
-    ]) {
-      fake.query = query
-      await act(async () => view.rerender(<AccountsPane {...props} />))
-      expect(screen.getByText('Codex', { exact: true })).toBe(mountedHeading)
-    }
-    expect(fake.pending.mock.calls.length).toBe(pendingReadsAfterMount)
-    expect(fake.subscribe.mock.calls.length).toBe(subscriptionsAfterMount)
-  }
-)
 it('preserves explicit Grok refresh and real hide/reopen status reads', async () => {
   fake.query = 'grok'
   const props = {
@@ -249,29 +188,6 @@ it('keeps the login subscription until Codex genuinely hides', async () => {
   view.unmount()
   expect(fake.subscribe.mock.results[1].value).toHaveBeenCalledTimes(1)
 })
-
-it.each([false, true])(
-  'retains Cursor status reads with Windows account support %s',
-  async (wslSupportedPlatform) => {
-    const props = {
-      settings: getDefaultSettings('/synthetic'),
-      updateSettings: fake.write,
-      hostScope: LOCAL_SETTINGS_HOST_SCOPE,
-      wslSupportedPlatform
-    }
-    const view = render(<AccountsPane {...props} />)
-    await act(async () => {})
-    const mountedHeading = screen.getByText('Cursor', { exact: true })
-    const statusReadsAfterMount = fake.cursorStatus.mock.calls.length
-    for (const query of ['c', 'cu', 'cur', 'curs', 'curso', 'cursor', '', 'c', 'cu', 'cursor']) {
-      fake.query = query
-      await act(async () => view.rerender(<AccountsPane {...props} />))
-      expect(screen.getByText('Cursor', { exact: true })).toBe(mountedHeading)
-    }
-    expect(fake.cursorStatus.mock.calls.length).toBe(statusReadsAfterMount)
-    expect(fake.write).not.toHaveBeenCalled()
-  }
-)
 
 it('keeps Cursor refresh driven by usage updates and genuine reopen', async () => {
   fake.query = 'cursor'

@@ -184,7 +184,6 @@ function makePostRevealWorkerRecoveryHarness(
       title: string
       cwd: string
       worktreeId: string
-      wslDistro: null
     }[]
   >
 ): {
@@ -262,8 +261,7 @@ function makePostRevealWorkerRecoveryHarness(
           terminalHandle: 'term_post_reveal',
           title: 'Post-reveal worker',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ])
   })

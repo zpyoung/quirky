@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { getAgentCatalog } from '@/lib/agent-catalog'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { ChatUnavailableReason, NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 
 export function chatUnavailableLabel(reason: ChatUnavailableReason): string {
@@ -24,13 +24,7 @@ export function chatUnavailableLabel(reason: ChatUnavailableReason): string {
         'auto.components.tab.bar.QuickLaunchButton.chatNotOnHost',
         'No chat on this host'
       )
-    case 'wsl':
-      return translate('auto.components.tab.bar.QuickLaunchButton.chatNotInWsl', 'No chat in WSL')
   }
-}
-
-function agentLabel(agent: string): string {
-  return getAgentCatalog().find((entry) => entry.id === agent)?.label ?? agent
 }
 
 export function rowTitle(row: NewTabAgentMenuRow): string {
@@ -38,14 +32,14 @@ export function rowTitle(row: NewTabAgentMenuRow): string {
     ? translate(
         'auto.components.tab.bar.QuickLaunchButton.ec2adf093e',
         'Launch {{value0}} in a new terminal',
-        { value0: agentLabel(row.agent) }
+        { value0: structuredAgentLabel(row.agent, row.executionHostId) }
       )
     : translate('auto.components.tab.bar.QuickLaunchButton.startNewChat', 'Start a new chat')
 }
 
 export function rowLabel(row: NewTabAgentMenuRow): string {
   return row.kind === 'terminal'
-    ? agentLabel(row.agent)
+    ? structuredAgentLabel(row.agent, row.executionHostId)
     : translate('auto.components.tab.bar.QuickLaunchButton.chatRow', 'Chat')
 }
 
@@ -57,7 +51,7 @@ export function chatRowHint(row: Extract<NewTabAgentMenuRow, { kind: 'chat' }>):
       'No engine installed'
     )
   }
-  const engine = agentLabel(row.engine)
+  const engine = structuredAgentLabel(row.engine, row.executionHostId)
   return row.model ? `${engine} · ${row.model}` : engine
 }
 

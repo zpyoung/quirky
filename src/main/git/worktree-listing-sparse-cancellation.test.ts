@@ -53,8 +53,7 @@ describe('sparse worktree listing cancellation', () => {
     )
     const outcome = vi.fn<(result: unknown) => void>()
     const observed = annotateSparseCheckoutStatus('/repo', rows, {
-      signal: controller.signal,
-      wslDistro: 'Ubuntu'
+      signal: controller.signal
     }).then(
       (result) => outcome(result),
       (error: unknown) => outcome(error)
@@ -65,8 +64,7 @@ describe('sparse worktree listing cancellation', () => {
         expect(sparseProbe).toHaveBeenCalledTimes(BACKGROUND_WORKTREE_FS_CONCURRENCY)
       )
       expect(sparseProbe).toHaveBeenCalledWith('/repo', rows[0]?.path, {
-        signal: controller.signal,
-        wslDistro: 'Ubuntu'
+        signal: controller.signal
       })
       controller.abort(reason)
       await nextTurn()

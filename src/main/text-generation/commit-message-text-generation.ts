@@ -2,7 +2,6 @@ import type { BranchNameWorkContext } from '../../shared/branch-name-from-work'
 import type { ConversationNameContext } from '../../shared/conversation-name-generation'
 import type { CommitMessageDraftContext } from '../../shared/commit-message-generation'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../shared/commit-message-host-key'
-import type { CommandTemplateBackslash } from '../../shared/commit-message-prompt'
 import { materializeSourceControlTextGenerationParams } from '../../shared/fork-automation-launch-settings/source-control-text-launch-args'
 import type {
   GeneratedPullRequestFields,
@@ -23,7 +22,6 @@ import { spawnSourceControlAgent } from './source-control-agent-launch'
 import { generateConversationName } from './conversation-name-generation-request'
 import { cancelLocalGeneration } from './source-control-generation-lanes'
 import {
-  commandBackslashMode as resolveCommandBackslashMode,
   generateBranchName,
   generateCommitMessage,
   generatePullRequestFields,
@@ -89,13 +87,6 @@ export function resolveTextGenerationParams(
     : resolved
 }
 
-export function commandBackslashMode(
-  target: CommitMessageGenerationTarget,
-  platform: NodeJS.Platform = process.platform
-): CommandTemplateBackslash {
-  return resolveCommandBackslashMode(target, platform)
-}
-
 export async function discoverCommitMessageModelsLocal(
   agentId: TuiAgent,
   env: NodeJS.ProcessEnv | undefined,
@@ -107,11 +98,6 @@ export async function discoverCommitMessageModelsLocal(
     env,
     agentCommandOverride,
     options,
-    backslash: commandBackslashMode({
-      kind: 'local',
-      cwd: options.cwd ?? '',
-      wslDistro: options.wslDistro
-    }),
     spawnAgent: spawnSourceControlAgent
   })
 }

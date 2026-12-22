@@ -28,11 +28,7 @@ export function runLocalPlanForAgent(input: {
 }): Promise<InternalTextGenerationResult> {
   const target = {
     ...input.target,
-    env: mergeCommandEnvironment(
-      input.target.env,
-      input.plan.env,
-      input.target.wslDistro ? 'linux' : process.platform
-    )
+    env: mergeCommandEnvironment(input.target.env, input.plan.env)
   }
   const start = (
     holdHomeLockUntilExit = false
@@ -40,10 +36,9 @@ export function runLocalPlanForAgent(input: {
     runLocalSourceControlPlan({
       plan: input.plan,
       cwd: input.target.cwd,
-      env: input.target.wslDistro ? input.target.env : target.env,
+      env: target.env,
       emptyResultName: input.emptyResultName,
       operation: input.operation,
-      wslDistro: input.target.wslDistro,
       laneId: input.target.laneId,
       holdHomeLockUntilExit,
       spawnAgent: input.spawnAgent
@@ -51,14 +46,13 @@ export function runLocalPlanForAgent(input: {
   if (input.agentId !== 'codex') {
     return start().result
   }
-  return runCodexLocalPlanUnderHomeLock(start, target, input.operation, input.plan.env)
+  return runCodexLocalPlanUnderHomeLock(start, target, input.operation)
 }
 
 function runCodexLocalPlanUnderHomeLock(
   start: (holdHomeLockUntilExit: boolean) => LocalProcessExecution<InternalTextGenerationResult>,
   target: LocalGenerationTarget,
-  operation: TextGenerationOperation,
-  commandEnv?: Record<string, string>
+  operation: TextGenerationOperation
 ): Promise<InternalTextGenerationResult> {
   const laneKey = localGenerationLaneKey(operation, target.cwd, target.laneId)
   let canceledWhileQueued = false
@@ -79,25 +73,22 @@ function runCodexLocalPlanUnderHomeLock(
     publishResult({ success: false, error: 'Generation canceled.', canceled: true })
   }
   setLocalGenerationCancelToken(laneKey, queuedCancel)
-  void withCodexHomeProcessLock(
-    resolveCodexHomeProcessLockKeyForSpawnEnv(target.env, target.wslDistro, commandEnv),
-    async () => {
-      if (canceledWhileQueued) {
-        publishResult({ success: false, error: 'Generation canceled.', canceled: true })
-        return
-      }
-      const execution = start(true)
-      try {
-        publishResult(await execution.result)
-      } catch (error) {
-        if (!resultPublished) {
-          rejectResult(error)
-        }
-      } finally {
-        await execution.processClosed
-      }
+  void withCodexHomeProcessLock(resolveCodexHomeProcessLockKeyForSpawnEnv(target.env), async () => {
+    if (canceledWhileQueued) {
+      publishResult({ success: false, error: 'Generation canceled.', canceled: true })
+      return
     }
-  )
+    const execution = start(true)
+    try {
+      publishResult(await execution.result)
+    } catch (error) {
+      if (!resultPublished) {
+        rejectResult(error)
+      }
+    } finally {
+      await execution.processClosed
+    }
+  })
     .catch((error: unknown) => {
       if (!resultPublished) {
         rejectResult(error)

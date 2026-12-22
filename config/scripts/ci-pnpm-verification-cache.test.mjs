@@ -81,7 +81,7 @@ describe('pnpm-owned verification record', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'shares the exact key and archive path with containers without invoking host pnpm',
     () => {
       const host = resolveRecord()
@@ -100,8 +100,7 @@ describe('pnpm-owned verification record', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32').each([
-    { container: true, os: 'Windows' },
+  it.each([
     { container: true, os: 'macOS' },
     { container: true, packageManager: 'npm@12.14.0' }
   ])('rejects an unsupported container identity: %j', (options) => {

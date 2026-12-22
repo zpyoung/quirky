@@ -10,7 +10,6 @@ import {
   readPersistedStateJson,
   testState,
   createStore,
-  withPlatform,
   dataFile,
   writeDataFile,
   readDataFile,
@@ -262,7 +261,6 @@ describe('Store', () => {
     const sshKey = `ssh-repo::/home/alice/gone`
     const remoteHostKey = `r1::${missing('remote-host')}`
     const orphanKey = `removed-repo::${missing('orphan')}`
-    const wslKey = `r1::\\\\wsl$\\Ubuntu\\home\\gone`
 
     writeDataFile({
       repos: [
@@ -275,8 +273,7 @@ describe('Store', () => {
         [recentKey]: meta(RECENT),
         [sshKey]: meta(OLD),
         [remoteHostKey]: meta(OLD, { hostId: 'ssh:conn-1' }),
-        [orphanKey]: meta(OLD),
-        [wslKey]: meta(OLD)
+        [orphanKey]: meta(OLD)
       },
       worktreeLineageById: { [deadKey]: { parentWorktreeId: liveKey } }
     })
@@ -288,7 +285,6 @@ describe('Store', () => {
     expect(kept).toContain(recentKey) // inside the grace window
     expect(kept).toContain(sshKey) // SSH repo: remote paths never checked locally
     expect(kept).toContain(remoteHostKey) // remote hostId on the meta itself
-    expect(kept).toContain(wslKey) // WSL UNC path
     expect(kept).not.toContain(deadKey)
     expect(kept).not.toContain(orphanKey)
     expect(store.getWorktreeLineage(deadKey)).toBeUndefined()
@@ -306,22 +302,6 @@ describe('Store', () => {
 
     const store = await createStore()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(folderInstanceKey)
-  })
-
-  it('never GCs Linux-style WSL worktree paths on Windows', async () => {
-    const OLD = Date.now() - 40 * 24 * 60 * 60 * 1000
-    const wslLinkedKey = 'r1::/home/user/gone-worktree'
-    writeDataFile({
-      repos: [makeRepo()],
-      worktreeMeta: {
-        [wslLinkedKey]: { displayName: '', comment: '', lastActivityAt: OLD }
-      }
-    })
-
-    await withPlatform('win32', async () => {
-      const store = await createStore()
-      expect(Object.keys(store.getAllWorktreeMeta())).toContain(wslLinkedKey)
-    })
   })
 
   it.each([null, [], 5])('repairs a corrupt worktreeMeta map (%#)', async (worktreeMeta) => {

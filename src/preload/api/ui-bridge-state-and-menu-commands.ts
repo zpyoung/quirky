@@ -1,6 +1,7 @@
 import type { MarkdownDocument } from '../../shared/filesystem-entry-types'
 import type { BrowserTabCreateRequest } from '../../shared/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
+import type { PluginApprovalDecision } from '../../shared/plugins/plugin-approval'
 import type { PersistedUIState } from '../../shared/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../shared/keybindings'
 import type { PreloadApi } from '../api-types'
@@ -30,6 +31,15 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
+  onOpenPluginApproval: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      request: Pick<PluginApprovalDecision, 'pluginKey' | 'subject'>
+    ) => callback(request)
+    ipcRenderer.on('ui:openPluginApproval', listener)
+    return () => ipcRenderer.removeListener('ui:openPluginApproval', listener)
+  },
+  consumePendingPluginApproval: () => ipcRenderer.invoke('ui:consumePendingPluginApproval'),
   onOpenMarkdownFiles: (callback: (documents: MarkdownDocument[]) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, documents: MarkdownDocument[]): void =>
       callback(documents)

@@ -58,13 +58,6 @@ export function getProcessStartedAtMs(pid: number): number | null {
     return getLinuxProcessStartedAtMs(pid)
   }
 
-  if (process.platform === 'win32') {
-    // Why: Windows pid files carry the daemon's self-reported start time from
-    // its ready message, and inspectDaemonProcessIdentity verifies it against
-    // the process table's creation time asynchronously.
-    return null
-  }
-
   return getPsProcessIdentity(pid)?.startedAtMs ?? null
 }
 

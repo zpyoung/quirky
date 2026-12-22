@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, posix, win32 } from 'node:path'
+import { join, posix } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildSkillDiscoverySources, discoverSkills } from './discovery'
 
@@ -32,12 +32,7 @@ describe('Antigravity global skill discovery', () => {
   })
 
   it.each([
-    { pathApi: posix, home: '/home/remote', expected: '/home/remote/.gemini/config/skills' },
-    {
-      pathApi: win32,
-      home: 'C:\\Users\\remote',
-      expected: 'C:\\Users\\remote\\.gemini\\config\\skills'
-    }
+    { pathApi: posix, home: '/home/remote', expected: '/home/remote/.gemini/config/skills' }
   ])('uses the execution host path format: $expected', ({ pathApi, home, expected }) => {
     const roots = buildSkillDiscoverySources({ homeDir: home, pathApi, includeCwd: false })
     expect(roots.find((root) => root.id === 'home-antigravity')).toMatchObject({

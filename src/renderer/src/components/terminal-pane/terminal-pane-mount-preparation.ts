@@ -4,13 +4,11 @@ import {
   terminalUsesAppThemeBackground,
   useAppThemeBackgroundStore
 } from '@/lib/app-theme-background'
-import { getConnectionId } from '@/lib/connection-context'
 import { httpLinkActionDestinationsFor } from '@/lib/http-link-destinations'
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
   canOpenWorkspaceBrowserTabOnSsh
 } from '@/lib/workspace-browser-tab-open'
-import { resolvePaneWslDistro } from './terminal-pane-wsl-distro'
 import {
   resolveTerminalHttpLinkSourceOwner,
   resolveTerminalLinkRuntimeEnvironmentId,
@@ -42,8 +40,7 @@ import type { DeferredSplitPaneHandoffHandle } from './deferred-split-pane-hando
 import {
   resolvePaneLinkCwd,
   resolveQueuedInitialCwd,
-  resolveTerminalHomePathFromEnv,
-  extractUncHost
+  resolveTerminalHomePathFromEnv
 } from './terminal-pane-lifecycle-primitives'
 import { paneFocusOwnershipArgs } from './fork-terminal-dock/pane-focus-ownership-args'
 
@@ -56,7 +53,6 @@ export type TerminalPaneMountPreparation = {
   defaultTabCwd: string
   startupCwd: string
   terminalHomePath: string | null
-  wslDistro: string | null
   ptyDeps: PtyConnectionDeps
   deferredSplitHandoffs: Map<number, DeferredSplitPaneHandoffHandle>
   unregisterRuntimeTab: () => void
@@ -79,7 +75,6 @@ export type TerminalPaneMountPreparation = {
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
   inlineScrollback: Record<string, string> | undefined
-  osc7UncHost: string | null
   applyAppearance: (manager: PaneManager) => void
 }
 
@@ -115,9 +110,6 @@ export function prepareTerminalPaneMount(
   refs.queuedInitialCwdRef.current = initialCwdResolution.queuedInitialCwd
   const startupCwd = initialCwdResolution.startupCwd
   const terminalHomePath = resolveTerminalHomePathFromEnv(deps.startup?.env)
-  const wslDistro = getConnectionId(deps.worktreeId)
-    ? null
-    : resolvePaneWslDistro(useAppStore.getState(), deps.worktreeId, worktreePath)
   const getPaneLinkCwd = (paneId: number): string =>
     resolvePaneLinkCwd(deps.paneCwdRef.current, paneId, startupCwd)
   const getHttpLinkSourceOwnerForPane = (
@@ -184,7 +176,6 @@ export function prepareTerminalPaneMount(
     startupCwd,
     getPaneLinkCwd,
     terminalHomePath,
-    wslDistro,
     managerRef: deps.managerRef,
     linkProviderDisposablesRef: refs.linkProviderDisposablesRef,
     pathExistsCache,
@@ -280,7 +271,6 @@ export function prepareTerminalPaneMount(
     defaultTabCwd,
     startupCwd,
     terminalHomePath,
-    wslDistro,
     ptyDeps,
     deferredSplitHandoffs,
     unregisterRuntimeTab,
@@ -297,7 +287,6 @@ export function prepareTerminalPaneMount(
     syncPaneCount,
     syncPaneLayoutRevision,
     inlineScrollback,
-    osc7UncHost: extractUncHost(startupCwd),
     applyAppearance: (manager) => {
       const currentSettings = deps.settingsRef.current
       if (!currentSettings) {

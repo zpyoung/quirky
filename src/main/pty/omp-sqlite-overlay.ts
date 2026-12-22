@@ -31,18 +31,6 @@ function mirrorOmpSqliteFile(
   mirrorWritableFileEntry(sourcePath, overlayPath)
   const mirroredEntries = [databaseName]
 
-  if (process.platform === 'win32') {
-    // Why: Windows hardlinks do not redirect SQLite's derived WAL filenames.
-    // Link sidecars too so lazy WAL writes still land in ~/.omp/agent.
-    for (const sidecarSuffix of SQLITE_SIDECAR_SUFFIXES) {
-      const sourceSidecar = `${sourcePath}${sidecarSuffix}`
-      const sidecarName = `${mirroredEntries[0]}${sidecarSuffix}`
-      ensureEmptyFile(sourceSidecar)
-      mirrorWritableFileEntry(sourceSidecar, `${overlayPath}${sidecarSuffix}`)
-      mirroredEntries.push(sidecarName)
-    }
-  }
-
   return mirroredEntries
 }
 

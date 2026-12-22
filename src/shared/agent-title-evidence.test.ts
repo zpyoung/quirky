@@ -189,20 +189,14 @@ describe('collectAgentTitleEvidence', () => {
     }
   )
 
-  it.each([
-    '~/codex',
-    '/grok',
-    '.\\openclaude',
-    'C:\\codex',
-    'C:/codex',
-    '~/Codex ready',
-    '.\\Cursor ready'
-  ])('does not treat the cwd path %s as identity', (title) => {
-    expect(agentFor(title)).toBeNull()
-  })
+  it.each(['~/codex', '/grok', '.\\openclaude', '~/Codex ready', '.\\Cursor ready'])(
+    'does not treat the cwd path %s as identity',
+    (title) => {
+      expect(agentFor(title)).toBeNull()
+    }
+  )
 
   it('does not duplicate an anchored token as free text', () => {
-    expect(collectAgentTitleEvidence('codex.exe').freeTextNames).toEqual([])
     expect(collectAgentTitleEvidence('Claude Agent Teams').freeTextNames).toEqual([])
   })
 
@@ -281,20 +275,6 @@ describe('collectAgentTitleEvidence', () => {
     expect(agentFor(`${wrappers} | ⠋ Cursor Agent`)).toBe('cursor')
     expect(agentFor(`${wrappers} | OC | review the parser`)).toBe('opencode')
     expect(agentFor(`outer-a | outer-b | OC | ${wrappers} | Cursor Agent`)).toBe('cursor')
-  })
-
-  it.each([
-    ['codex.exe', 'codex'],
-    ['openclaude.cmd', 'openclaude'],
-    ['gemini.ps1', 'gemini'],
-    ['droid.cmd', 'droid'],
-    ['hermes.exe', 'hermes'],
-    ['agy.bat', 'antigravity'],
-    ['CODEX.EXE', 'codex'],
-    ['DROID.CMD', 'droid']
-  ] as const)('recognizes the bare Windows launcher %s', (title, agent) => {
-    expect(agentFor(title)).toBe(agent)
-    expect(reasonFor(title)).toBe('anchored')
   })
 
   it('produces no name evidence for an agent outside the token set', () => {

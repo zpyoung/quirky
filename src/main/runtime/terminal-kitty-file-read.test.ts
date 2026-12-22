@@ -11,7 +11,6 @@ import { TerminalReadKittyFile } from '../../shared/rpc-contract/terminal-unary-
 const roots: string[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  vi.unstubAllGlobals()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -22,7 +21,7 @@ async function fixture() {
   await mkdir(workspacePath)
   const path = join(workspacePath, 'image')
   await writeFile(path, 'prefix-IMAGE-suffix')
-  return { root, path, owner: { workspacePath, wslDistro: null } }
+  return { root, path, owner: { workspacePath } }
 }
 
 describe('PTY-owned Kitty file reads', () => {
@@ -52,7 +51,7 @@ describe('PTY-owned Kitty file reads', () => {
     ])
     const image = join(temporary, 'image')
     await writeFile(image, 'IMAGE')
-    const owner = { workspacePath: null, wslDistro: null }
+    const owner = { workspacePath: null }
     expect(await readTerminalKittyFile({ path: image }, owner)).toEqual({ base64: 'SU1BR0U=' })
     await expect(readTerminalKittyFile({ path }, owner)).rejects.toThrow('outside this terminal')
   })
@@ -66,26 +65,20 @@ describe('PTY-owned Kitty file reads', () => {
     await expect(readTerminalKittyFile({ path }, owner)).rejects.toThrow('hard links')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not read a temporary symlink pointing outside the allowed roots',
-    async () => {
-      const { root, owner } = await fixture()
-      const path = join(root, 'escape')
-      await symlink(process.execPath, path, process.platform === 'win32' ? 'file' : undefined)
-      await expect(readTerminalKittyFile({ path }, owner)).rejects.toThrow('outside this terminal')
-    }
-  )
+  it('does not read a temporary symlink pointing outside the allowed roots', async () => {
+    const { root, owner } = await fixture()
+    const path = join(root, 'escape')
+    await symlink(process.execPath, path)
+    await expect(readTerminalKittyFile({ path }, owner)).rejects.toThrow('outside this terminal')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects a FIFO without waiting for a writer',
-    async () => {
-      const { root, owner } = await fixture()
-      const path = join(root, 'fifo')
-      const result = await runProcess({ program: 'mkfifo', args: [path], timeoutMs: 2000 })
-      expect(result.code).toBe(0)
-      await expect(readTerminalKittyFile({ path }, owner)).rejects.toThrow('regular file')
-    }
-  )
+  it('rejects a FIFO without waiting for a writer', async () => {
+    const { root, owner } = await fixture()
+    const path = join(root, 'fifo')
+    const result = await runProcess({ program: 'mkfifo', args: [path], timeoutMs: 2000 })
+    expect(result.code).toBe(0)
+    await expect(readTerminalKittyFile({ path }, owner)).rejects.toThrow('regular file')
+  })
 
   it('rejects oversize, truncated extents, and cancelled reads', async () => {
     const { path, owner } = await fixture()
@@ -100,37 +93,7 @@ describe('PTY-owned Kitty file reads', () => {
   })
 
   it.each(['relative.png', '', 'bad\0path'])('rejects malformed path %j', (path) => {
-    expect(() => resolveKittyFilePath(path, null)).toThrow()
-  })
-
-  it('rejects native Windows network, device and alternate-stream paths', () => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' })
-    for (const path of [
-      '\\\\server\\share\\image',
-      '\\\\?\\C:\\image',
-      'C:\\tmp\\NUL',
-      'C:\\tmp\\image:stream'
-    ]) {
-      expect(() => resolveKittyFilePath(path, null)).toThrow()
-    }
-  })
-
-  it('maps only an absolute POSIX path into the authoritative WSL distro', () => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' })
-    expect(resolveKittyFilePath('/tmp/image', 'Ubuntu')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\tmp\\image'
-    )
-    expect(resolveKittyFilePath('/mnt/c/tmp/image', 'Ubuntu')).toBe('C:\\tmp\\image')
-    for (const path of [
-      'C:\\image',
-      '//server/image',
-      'relative',
-      '/tmp\\image',
-      '/mnt/c/tmp/image:stream',
-      '/mnt/c/tmp/NUL'
-    ]) {
-      expect(() => resolveKittyFilePath(path, 'Ubuntu')).toThrow()
-    }
+    expect(() => resolveKittyFilePath(path)).toThrow()
   })
 
   it.each([

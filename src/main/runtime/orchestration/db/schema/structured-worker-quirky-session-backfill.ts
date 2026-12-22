@@ -29,7 +29,7 @@ const RECORDED_WORKER_SESSIONS_SQL = `
  * recorded against such an incarnation. Every other row stays NULL, PTY rows included, and evidence
  * naming more than one session proves none. Pane keys are never read: a pane outlives the agent in it.
  *
- * Both markers are minted only for a local, non-WSL session (`structuredWorkerHostScope`), so the
+ * Both markers are minted only for a local session (`structuredWorkerHostScope`), so the
  * rows carrying them were written by this host.
  *
  * Runs after migrate on every open, not only once at v42: a binary rolled back past v42 keeps

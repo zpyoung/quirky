@@ -4,10 +4,8 @@ import {
   AGENT_HOOK_NOTIFICATION_METHOD,
   AGENT_HOOK_REQUEST_REPLAY_METHOD,
   AGENT_HOOK_SHED_FIELDS_KEY,
-  QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV,
   createShedSubagentsField,
   isAgentHookSource,
-  isWslAgentHookRelayEnabled,
   restoreShedStatusFields
 } from './agent-hook-relay'
 import type { ParsedAgentStatusPayload } from './agent-status-types'
@@ -26,31 +24,6 @@ describe('agent-hook-relay wire shape', () => {
     expect(isAgentHookSource('claude\0codex')).toBe(false)
     expect(isAgentHookSource('unknown')).toBe(false)
     expect(isAgentHookSource({ source: 'claude' })).toBe(false)
-  })
-})
-
-describe('isWslAgentHookRelayEnabled', () => {
-  it('is on when the env var is absent', () => {
-    expect(isWslAgentHookRelayEnabled({})).toBe(true)
-  })
-
-  it('is off for empty / "0"', () => {
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: '' })).toBe(false)
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: '0' })).toBe(false)
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: '   ' })).toBe(
-      false
-    )
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: ' 0 ' })).toBe(
-      false
-    )
-  })
-
-  it('is on for any other non-empty value', () => {
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: '1' })).toBe(true)
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: 'on' })).toBe(true)
-    expect(isWslAgentHookRelayEnabled({ [QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]: 'true' })).toBe(
-      true
-    )
   })
 })
 

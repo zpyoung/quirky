@@ -1,15 +1,8 @@
 import { quotePosixShellUnlessPlainNoAt } from './shell-argument-quoting'
-import { encodePowerShellCommand } from './powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from './codex-shell-function'
 import { getPosixClaudeShellFunction } from './claude-shell-function'
-import {
-  nativeWindowsPathToPosixShellPath,
-  resolveSetupRunnerCommand,
-  type SetupRunnerCommandPlatform,
-  type SetupRunnerShell
-} from './setup-runner-command'
+import { buildSetupRunnerCommand } from './setup-runner-command'
 import { createNonSecureContextUuid } from './non-secure-context-uuid'
-import { quotePowerShellLiteral } from './powershell-native-argument'
 
 const DEFAULT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
 // Exported so the gate and its tests share one definition.
@@ -40,39 +33,14 @@ export function createSetupAgentSequenceNonce(): string {
 export function createSequencedSetupAgentCommands(args: {
   runnerScriptPath: string
   startupCommand: string
-  platform: SetupRunnerCommandPlatform
-  shell?: SetupRunnerShell
   nonce?: string
   waitTimeoutSeconds?: number
 }): SequencedSetupAgentCommands {
   const nonce = args.nonce ?? createSetupAgentSequenceNonce()
-  const resolution = resolveSetupRunnerCommand(args.runnerScriptPath, args.platform, args.shell)
-  // Why: the gate is typed into the terminal pane and `startupCommand` is already quoted for that
-  // pane, so a batch runner launched from a Git Bash pane still needs the bash gate — PowerShell's
-  // `Invoke-Expression` cannot parse the POSIX `'\''` escaping the pane's quoting produces. The
-  // runner itself still launches through `resolution.command`, never through bash.
-  const posixGateForWindowsRunner = resolution.shell === 'windows' && args.shell?.family === 'posix'
-  const markerBasePath = posixGateForWindowsRunner
-    ? nativeWindowsPathToPosixShellPath(resolution.runnerScriptPathForShell)
-    : resolution.runnerScriptPathForShell
   // Why: overlapping gated launches of the same setup runner must not race on
   // a shared completion marker.
-  const markerPath = `${markerBasePath}.${nonce}.done`
+  const markerPath = `${args.runnerScriptPath}.${nonce}.done`
   const waitTimeoutSeconds = args.waitTimeoutSeconds ?? DEFAULT_WAIT_TIMEOUT_SECONDS
-
-  if (resolution.shell === 'windows' && !posixGateForWindowsRunner) {
-    return {
-      setupCommand: buildWindowsSetupCommand(
-        resolution.runnerScriptPathForShell,
-        markerPath,
-        nonce
-      ),
-      startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
-      startupEnv: {
-        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand
-      }
-    }
-  }
 
   const startupScript = buildPosixStartupScript(
     args.startupCommand,
@@ -86,7 +54,7 @@ export function createSequencedSetupAgentCommands(args: {
     setupCommand: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`,
     setupEnv: {
       [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: buildPosixSetupScript(
-        resolution.command,
+        buildSetupRunnerCommand(args.runnerScriptPath),
         markerPath,
         nonce
       )
@@ -197,112 +165,4 @@ function hasUnquotedPosixCommandSeparator(command: string): boolean {
     }
   }
   return false
-}
-
-function buildWindowsSetupCommand(
-  runnerScriptPath: string,
-  markerPath: string,
-  nonce: string
-): string {
-  // Why: delayed expansion keeps path metacharacters as data when cmd invokes the batch runner.
-  const script = [
-    `$runner = ${quotePowerShellLiteral(runnerScriptPath)}`,
-    `$marker = ${quotePowerShellLiteral(markerPath)}`,
-    '$tmp = $marker + ".tmp"',
-    `$nonce = ${quotePowerShellLiteral(nonce)}`,
-    'Remove-Item -LiteralPath $marker, $tmp -Force -ErrorAction SilentlyContinue',
-    '$processInfo = [System.Diagnostics.ProcessStartInfo]::new()',
-    '$processInfo.FileName = $env:ComSpec',
-    '$processInfo.Arguments = \'/d /s /v:on /c ""!QUIRKY_SETUP_RUNNER!""\'',
-    '$processInfo.UseShellExecute = $false',
-    '$processInfo.EnvironmentVariables["QUIRKY_SETUP_RUNNER"] = $runner',
-    '$process = [System.Diagnostics.Process]::Start($processInfo)',
-    '$process.WaitForExit()',
-    '$setupStatus = $process.ExitCode',
-    '$utf8 = [System.Text.UTF8Encoding]::new($false)',
-    '[System.IO.File]::WriteAllText($tmp, ($nonce + ":" + $setupStatus + [Environment]::NewLine), $utf8)',
-    'Move-Item -LiteralPath $tmp -Destination $marker -Force',
-    'exit $setupStatus'
-  ].join('; ')
-
-  return encodePowerShellInvocation(script)
-}
-
-function buildWindowsStartupCommand(
-  markerPath: string,
-  nonce: string,
-  waitTimeoutSeconds: number
-): string {
-  const timeout = Math.max(1, Math.floor(waitTimeoutSeconds))
-  // Why: native Windows setup runners launch through cmd.exe, but PowerShell
-  // gives us safe bounded file polling/parsing without a fragile batch label loop.
-  const script = [
-    // Why: the startup command is user-authored and may invoke a `.ps1`, which IS
-    // execution-policy gated even though `-EncodedCommand` is not. This is the in-payload
-    // stand-in for the `-ExecutionPolicy Bypass` switch dropped from the command line
-    // (same trade as the agent-hooks launcher). Progress must be silenced first and
-    // restored after: Set-ExecutionPolicy autoloads a module whose "Preparing modules for
-    // first use." record would otherwise land on the stderr this gate writes to.
-    //
-    // The failure is reported rather than swallowed. Autoload can fail for reasons that
-    // have nothing to do with policy -- a 5.1 install with duplicate extended type data
-    // fails every cmdlet in Microsoft.PowerShell.Security -- and the old
-    // `-ErrorAction SilentlyContinue` plus empty `catch` hid that completely, leaving the
-    // user with an execution-policy refusal from their own script and no trace that the
-    // relief had been attempted. `-ErrorAction Stop` is what routes a non-terminating
-    // failure into the catch at all. Still never throws: a diagnostic is worth a line of
-    // stderr, but not the startup this gate exists to run.
-    "$quirkyProgress = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'",
-    'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop } ' +
-      'catch { [Console]::Error.WriteLine("Quirky: could not relax the execution policy for this " + ' +
-      '"session (" + $_.FullyQualifiedErrorId + "). A startup command that runs a .ps1 " + ' +
-      '"may be blocked.") }',
-    '$ProgressPreference = $quirkyProgress',
-    `$marker = ${quotePowerShellLiteral(markerPath)}`,
-    'if ([string]::IsNullOrWhiteSpace($marker)) {',
-    '  [Console]::Error.WriteLine("Missing setup marker path.")',
-    '  exit 1',
-    '}',
-    '$tmp = $marker + ".tmp"',
-    `$nonce = ${quotePowerShellLiteral(nonce)}`,
-    `$deadline = (Get-Date).AddSeconds(${timeout})`,
-    '[Console]::Error.WriteLine("Waiting for setup to finish before starting agent...")',
-    'while ($true) {',
-    '  if (Test-Path -LiteralPath $marker) {',
-    '    $content = Get-Content -LiteralPath $marker -TotalCount 1',
-    '    if ($content -match "^([0-9A-Za-z_-]+):([0-9]+)$" -and $Matches[1] -eq $nonce) {',
-    '      $setupStatus = [int]$Matches[2]',
-    '      Remove-Item -LiteralPath $marker, $tmp -Force -ErrorAction SilentlyContinue',
-    '      if ($setupStatus -ne 0) {',
-    '        [Console]::Error.WriteLine("Setup failed; skipping agent startup.")',
-    '        exit $setupStatus',
-    '      }',
-    `      $startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`,
-    '      if ([string]::IsNullOrWhiteSpace($startup)) {',
-    '        [Console]::Error.WriteLine("Missing sequenced startup command.")',
-    '        exit 1',
-    '      }',
-    `      [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_COMPLETE_MESSAGE)})`,
-    '      Invoke-Expression $startup',
-    '      if ($global:LASTEXITCODE -ne $null) { exit $global:LASTEXITCODE }',
-    '      if (-not $?) { exit 1 }',
-    '      exit 0',
-    '    }',
-    '  }',
-    '  if ((Get-Date) -ge $deadline) {',
-    '    [Console]::Error.WriteLine("Timed out waiting for setup before starting agent.")',
-    '    exit 124',
-    '  }',
-    '  Start-Sleep -Seconds 1',
-    '}'
-  ].join('; ')
-
-  return encodePowerShellInvocation(script)
-}
-
-// Why: `-EncodedCommand` is not execution-policy gated (only `-File` is), so `-ExecutionPolicy
-// Bypass` was a no-op — and it is one of the most heavily EDR-flagged PowerShell tokens. The
-// base64 stays: these strings are typed into a terminal pane and re-parsed by its shell.
-function encodePowerShellInvocation(script: string): string {
-  return `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(script)}`
 }

@@ -12,8 +12,6 @@ import { browserCertificateTrustController, browserManager } from '../browser/br
 import { browserSiteDisplayController } from '../browser/browser-site-display-controller'
 import { ensureActiveQuirkyProfile } from '../quirky-profiles/profile-index-store'
 import { getCanonicalUserDataPath } from '../persistence'
-import { getAppEnvironment } from '../../shared/app-environment'
-import { loadWslMoveFence } from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { createProfileStateStoreForStartup } from '../persistence/profile-state/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/browser-client-host-id'
@@ -40,6 +38,7 @@ import { registerAppThemeBackgroundHandlers } from '../ipc/app-theme-background'
 import { registerChatReleaseHandlers } from '../ipc/chat-release'
 import { startLocalModules } from '../local-modules/desktop'
 import { installChatReleaseProtocolHandler } from '../chat-plugin/chat-release-protocol'
+import { installPluginViewProtocolHandler } from '../ipc/plugin-chat-views'
 import { startChatReleaseService } from '../chat-plugin/chat-release-service'
 import { chatReleaseRoot } from '../chat-plugin/chat-release-store'
 import { recordCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-store'
@@ -139,8 +138,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     preloadSsh2()
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
-  // Why before any handler or runtime: a project a WSL move is taking must never get a new terminal.
-  loadWslMoveFence(getAppEnvironment().getPath('userData'))
+
   // Why: create pending readiness before the guard can observe the default session.
   // Why parked on state instead of awaited here: Dock/Launchpad launches don't inherit shell
   // proxy env vars, so the persisted proxy must land before any app-owned network fetcher runs —
@@ -218,6 +216,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     recordBreadcrumb: recordCrashBreadcrumb
   })
   installChatReleaseProtocolHandler(chatReleaseDir)
+  installPluginViewProtocolHandler(() => state.pluginService)
   registerDocPreviewGrantHandlers()
   if (!state.isServeMode) {
     registerLocalArtifactsHandlers(profile.profileDirectory)

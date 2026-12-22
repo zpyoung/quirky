@@ -17,8 +17,7 @@ const {
   fstatSyncMock,
   closeSyncMock,
   getPathMock,
-  rmAsyncMock,
-  deleteWslFishHistoryFileMock
+  rmAsyncMock
 } = vi.hoisted(() => ({
   existsSyncMock: vi.fn(),
   mkdirSyncMock: vi.fn(),
@@ -39,8 +38,7 @@ const {
   })),
   closeSyncMock: vi.fn(),
   getPathMock: vi.fn(),
-  rmAsyncMock: vi.fn(async () => undefined),
-  deleteWslFishHistoryFileMock: vi.fn(async () => undefined)
+  rmAsyncMock: vi.fn(async () => undefined)
 }))
 
 vi.mock('fs', () => ({
@@ -67,25 +65,10 @@ vi.mock('node:fs/promises', async () => ({
   readdir: async (path: string) => readdirSyncMock(path) ?? []
 }))
 
-const { parseWslPathMock, toLinuxPathMock } = vi.hoisted(() => ({
-  parseWslPathMock: vi.fn((_path: string) => null as { distro: string; linuxPath: string } | null),
-  toLinuxPathMock: vi.fn((p: string) => p)
-}))
-
-vi.mock('./wsl', () => ({
-  parseWslPath: parseWslPathMock,
-  toLinuxPath: toLinuxPathMock
-}))
-
-vi.mock('./wsl-fish-history-cleanup', () => ({
-  deleteWslFishHistoryFile: deleteWslFishHistoryFileMock
-}))
-
 import {
   resolveShellKind,
   ensureHistoryDir,
   injectHistoryEnv,
-  injectWslFishHistoryEnv,
   MAX_HISTORY_META_BYTES,
   updateHistoryEnvForFallback,
   type HistoryInjectionResult
@@ -150,11 +133,6 @@ describe('terminal-history', () => {
     it('detects nix-store zsh path', () => {
       expect(resolveShellKind('/nix/store/abc123/bin/zsh')).toBe('zsh')
     })
-
-    it('detects pwsh', () => {
-      expect(resolveShellKind('pwsh')).toBe('pwsh')
-      expect(resolveShellKind('pwsh.exe')).toBe('pwsh')
-    })
   })
 
   describe('hashWorktreeId', () => {
@@ -199,7 +177,7 @@ describe('terminal-history', () => {
       mkdirSyncMock.mockReturnValue(undefined)
 
       const env: Record<string, string> = {}
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(result.shell).toBe('zsh')
       expect(result.histFile).toContain('terminal-history')
@@ -211,7 +189,7 @@ describe('terminal-history', () => {
       mkdirSyncMock.mockReturnValue(undefined)
 
       const env: Record<string, string> = {}
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/bash', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/bash')
 
       expect(result.shell).toBe('bash')
       expect(result.histFile).toContain('bash_history')
@@ -223,17 +201,17 @@ describe('terminal-history', () => {
       existsSyncMock.mockReturnValue(true)
 
       const envA: Record<string, string> = {}
-      injectHistoryEnv(envA, 'repo-1::/path/wt-a', '/bin/zsh', '/path/wt-a')
+      injectHistoryEnv(envA, 'repo-1::/path/wt-a', '/bin/zsh')
 
       const envB: Record<string, string> = {}
-      injectHistoryEnv(envB, 'repo-1::/path/wt-b', '/bin/zsh', '/path/wt-b')
+      injectHistoryEnv(envB, 'repo-1::/path/wt-b', '/bin/zsh')
 
       expect(envA.HISTFILE).not.toBe(envB.HISTFILE)
     })
 
     it('preserves caller-provided HISTFILE (check-before-set)', () => {
       const env: Record<string, string> = { HISTFILE: '/my/custom/histfile' }
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(env.HISTFILE).toBe('/my/custom/histfile')
       expect(result.histFile).toBeNull()
@@ -241,25 +219,16 @@ describe('terminal-history', () => {
 
     it('does not inject HISTFILE for unknown shells', () => {
       const env: Record<string, string> = {}
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/tcsh', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/tcsh')
 
       expect(env.HISTFILE).toBeUndefined()
       expect(result.shell).toBe('unknown')
       expect(result.histFile).toBeNull()
     })
 
-    it('does not inject HISTFILE for cmd.exe', () => {
-      const env: Record<string, string> = {}
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', 'cmd.exe', '/path/wt')
-
-      expect(env.HISTFILE).toBeUndefined()
-      expect(result.shell).toBe('cmd')
-      expect(result.histFile).toBeNull()
-    })
-
     it('scopes fish by session name instead of HISTFILE, which fish ignores', () => {
       const env: Record<string, string> = {}
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish')
 
       expect(env.HISTFILE).toBeUndefined()
       expect(result.shell).toBe('fish')
@@ -281,7 +250,7 @@ describe('terminal-history', () => {
       process.env.XDG_DATA_HOME = ['', 'main', 'process', 'data'].join(sep)
       try {
         const env: Record<string, string> = { XDG_DATA_HOME: ['', 'spawn', 'data'].join(sep) }
-        injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish', '/path/wt')
+        injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish')
         const meta = JSON.parse(writeFileSyncMock.mock.calls.at(-1)?.[1] as string) as Record<
           string,
           string
@@ -301,7 +270,7 @@ describe('terminal-history', () => {
       statSyncMock.mockReturnValue({ isDirectory: () => true, size: MAX_HISTORY_META_BYTES + 1 })
       const env = { XDG_DATA_HOME: ['', 'active'].join(sep) }
 
-      injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish', '/path/wt')
+      injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish')
 
       expect(readFileSyncMock).not.toHaveBeenCalled()
       const meta = JSON.parse(writeFileSyncMock.mock.calls.at(-1)?.[1] as string) as Record<
@@ -313,9 +282,9 @@ describe('terminal-history', () => {
 
     it('gives two fish worktrees different history sessions', () => {
       const envA: Record<string, string> = {}
-      injectHistoryEnv(envA, 'repo-1::/path/wt-a', '/usr/bin/fish', '/path/wt-a')
+      injectHistoryEnv(envA, 'repo-1::/path/wt-a', '/usr/bin/fish')
       const envB: Record<string, string> = {}
-      injectHistoryEnv(envB, 'repo-1::/path/wt-b', '/usr/bin/fish', '/path/wt-b')
+      injectHistoryEnv(envB, 'repo-1::/path/wt-b', '/usr/bin/fish')
 
       expect(envA.fish_history).not.toBe(envB.fish_history)
     })
@@ -328,7 +297,7 @@ describe('terminal-history', () => {
         QUIRKY_HISTFILE: ['', 'other', 'wt', 'zsh_history'].join(sep)
       }
 
-      injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(env.QUIRKY_HISTFILE).toBe(env.HISTFILE)
       expect(env.QUIRKY_HISTFILE).not.toContain('other')
@@ -342,7 +311,7 @@ describe('terminal-history', () => {
         QUIRKY_HISTFILE: ['', 'other', 'wt', 'zsh_history'].join(sep)
       }
 
-      injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(env.HISTFILE).toBe(['', 'mine', 'zsh_history'].join(sep))
       expect(env.QUIRKY_HISTFILE).toBeUndefined()
@@ -370,7 +339,7 @@ describe('terminal-history', () => {
       // early return in EVERY pane and append into that one worktree's file.
       const env: Record<string, string> = { HISTFILE: inherited }
 
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(result.histFile).toBe(env.HISTFILE)
       expect(env.HISTFILE).toContain(hashWorktreeId('repo-1::/path/wt'))
@@ -389,7 +358,7 @@ describe('terminal-history', () => {
       // Only a path Quirky minted is droppable; everything else is the user's.
       const env: Record<string, string> = { HISTFILE: histFile }
 
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(env.HISTFILE).toBe(histFile)
       expect(result.histFile).toBeNull()
@@ -397,7 +366,7 @@ describe('terminal-history', () => {
 
     it('preserves a caller-supplied fish_history', () => {
       const env: Record<string, string> = { fish_history: 'mine' }
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish')
 
       expect(env.fish_history).toBe('mine')
       expect(result.fishSession).toBeNull()
@@ -412,7 +381,7 @@ describe('terminal-history', () => {
       // worktree included, which would all then write one worktree's history file.
       const env: Record<string, string> = { fish_history: inherited }
 
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/usr/bin/fish')
 
       expect(result.fishSession).toBe(fishHistorySessionName(hashWorktreeId('repo-1::/path/wt')))
       expect(env.fish_history).toBe(result.fishSession)
@@ -424,7 +393,7 @@ describe('terminal-history', () => {
         fish_history: fishHistorySessionName(hashWorktreeId('repo-1::/path/other-wt'))
       }
 
-      injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(env.fish_history).toBeUndefined()
     })
@@ -435,30 +404,10 @@ describe('terminal-history', () => {
       })
 
       const env: Record<string, string> = {}
-      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh', '/path/wt')
+      const result = injectHistoryEnv(env, 'repo-1::/path/wt', '/bin/zsh')
 
       expect(env.HISTFILE).toBeUndefined()
       expect(result.histFile).toBeNull()
-    })
-  })
-
-  describe('injectWslFishHistoryEnv', () => {
-    it('replaces an inherited Quirky fish_history with this worktree session', () => {
-      const env: Record<string, string> = {
-        fish_history: fishHistorySessionName(hashWorktreeId('repo-1::/path/other-wt'))
-      }
-
-      const session = injectWslFishHistoryEnv(env, 'repo-1::/path/wt', 'Ubuntu')
-
-      expect(session).toBe(fishHistorySessionName(hashWorktreeId('repo-1::/path/wt')))
-      expect(env.fish_history).toBe(session)
-    })
-
-    it('preserves a caller-supplied fish_history', () => {
-      const env: Record<string, string> = { fish_history: 'mine' }
-
-      expect(injectWslFishHistoryEnv(env, 'repo-1::/path/wt', 'Ubuntu')).toBeNull()
-      expect(env.fish_history).toBe('mine')
     })
   })
 
@@ -646,91 +595,6 @@ describe('terminal-history', () => {
         expect.stringContaining('leftover-tombstone'),
         expect.objectContaining({ recursive: true, force: true })
       )
-    })
-  })
-
-  describe('WSL path conversion', () => {
-    it('converts HISTFILE to Linux path for WSL cwd', () => {
-      const originalPlatform = process.platform
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-
-      try {
-        parseWslPathMock.mockReturnValue({ distro: 'Ubuntu', linuxPath: '/home/user/project' })
-        toLinuxPathMock.mockReturnValue(
-          '/mnt/c/Users/user/AppData/Roaming/Quirky/terminal-history-wsl/Ubuntu/abc123/bash_history'
-        )
-        mkdirSyncMock.mockReturnValue(undefined)
-        existsSyncMock.mockReturnValue(true)
-
-        const env: Record<string, string> = {}
-        const result = injectHistoryEnv(
-          env,
-          'repo-1::/wsl/path',
-          '/bin/bash',
-          '\\\\wsl.localhost\\Ubuntu\\home\\user\\project'
-        )
-
-        expect(toLinuxPathMock).toHaveBeenCalled()
-        expect(result.histFile).toContain('/mnt/')
-        expect(env.HISTFILE).toBe(result.histFile)
-      } finally {
-        Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-      }
-    })
-
-    it('stores WSL history under terminal-history-wsl/<distro>/', () => {
-      const originalPlatform = process.platform
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-
-      try {
-        parseWslPathMock.mockReturnValue({ distro: 'Ubuntu', linuxPath: '/home/user' })
-        toLinuxPathMock.mockImplementation((p: string) => p)
-        mkdirSyncMock.mockReturnValue(undefined)
-        existsSyncMock.mockReturnValue(true)
-
-        const env: Record<string, string> = {}
-        injectHistoryEnv(
-          env,
-          'repo-1::/wsl/path',
-          '/bin/bash',
-          '\\\\wsl.localhost\\Ubuntu\\home\\user'
-        )
-
-        expect(mkdirSyncMock).toHaveBeenCalledWith(
-          expect.stringMatching(/[\\/]terminal-history-wsl[\\/]Ubuntu[\\/]/),
-          expect.any(Object)
-        )
-      } finally {
-        Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-      }
-    })
-
-    it('uses the project WSL distro hint when cwd is a Windows path', () => {
-      const originalPlatform = process.platform
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-
-      try {
-        parseWslPathMock.mockReturnValue(null)
-        toLinuxPathMock.mockImplementation((p: string) => p.replace(/^C:\\/i, '/mnt/c/'))
-        mkdirSyncMock.mockReturnValue(undefined)
-        existsSyncMock.mockReturnValue(true)
-        getPathMock.mockReturnValue('C:\\Users\\alice\\AppData\\Roaming\\Quirky')
-
-        const env: Record<string, string> = {}
-        const result = injectHistoryEnv(env, 'repo-1::C:\\repo', '/bin/bash', 'C:\\repo', {
-          wslDistro: 'Ubuntu'
-        })
-
-        expect(mkdirSyncMock).toHaveBeenCalledWith(
-          expect.stringMatching(/[\\/]terminal-history-wsl[\\/]Ubuntu[\\/]/),
-          expect.any(Object)
-        )
-        expect(toLinuxPathMock).toHaveBeenCalled()
-        expect(result.histFile).toMatch(/^\/mnt\/c\//)
-        expect(env.HISTFILE).toBe(result.histFile)
-      } finally {
-        Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-      }
     })
   })
 })

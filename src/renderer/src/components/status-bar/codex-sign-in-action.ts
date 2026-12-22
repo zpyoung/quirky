@@ -8,7 +8,6 @@ import {
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/codex-session-restart'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
-import type { CodexStatusRuntimeTarget } from './status-bar-runtime-targets'
 
 type CodexSignInActionDependencies = {
   accountState: CodexRateLimitAccountsState
@@ -26,7 +25,6 @@ type CodexSignInActionDependencies = {
 
 export async function signInCodexAccount(
   accountId: string,
-  target: CodexStatusRuntimeTarget,
   dependencies: CodexSignInActionDependencies
 ): Promise<void> {
   const {
@@ -45,7 +43,7 @@ export async function signInCodexAccount(
   if (isSwitching || reauthenticatingAccountId !== null) {
     return
   }
-  const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
+  const previousActiveAccountId = getCodexStatusActiveId(accountState)
   setReauthenticatingAccountId(accountId)
   try {
     const next = await window.api.codexAccounts.reauthenticate({
@@ -59,7 +57,7 @@ export async function signInCodexAccount(
       setAccounts(next)
     }
     await fetchSettings()
-    const nextActiveAccountId = getCodexStatusActiveId(next, target)
+    const nextActiveAccountId = getCodexStatusActiveId(next)
     if (previousActiveAccountId !== nextActiveAccountId) {
       // Why: sign-in that lands on a new active account changes pane credentials
       // exactly like an explicit switch, so it owes the same restart prompt.
@@ -73,7 +71,7 @@ export async function signInCodexAccount(
         nextAccountId: nextActiveAccountId ?? null,
         // Why: reauthenticate is local IPC, so only this computer's panes changed.
         owner: { kind: 'local' },
-        target
+        target: { runtime: 'host' }
       })
       if (mountedRef.current) {
         setAccountsExpanded(false)

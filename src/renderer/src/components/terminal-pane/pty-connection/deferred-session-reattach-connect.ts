@@ -5,7 +5,6 @@ import { armPaneOwnerRetry } from './pane-owner-recovery'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { warnTerminalLifecycleAnomaly } from '../terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError, recordPtyConnectDiagnostic } from './pty-connect-limits'
-import { toProcessExitStartup } from './process-exit-startup'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import type { HeldPaneReopenOutcome } from '../newer-daemon-hold-state'
 import { holdForNewerDaemon } from './newer-daemon-hold-pane'
@@ -94,27 +93,24 @@ function connectDeferredSessionReattach(
   const visibleAtSpawn = session.deps.isVisibleRef.current === true
   const intent = retry?.intent ?? (visibleAtSpawn ? 'user-resume' : 'automatic-restore')
   session.pendingSpawnDeferral = null
-  const outputCallbacks = session.captureTransportOutputCallbacks(
-    (message) => {
-      if (isSshSessionGoneError(message)) {
-        expiredReattachError = true
-        return
-      }
-      // Why local only: a paired host refuses for its own daemon, which this window cannot stop.
-      if (!session.runtimeEnvironmentId && message.includes(NEWER_DAEMON_HOLD_ERROR)) {
-        heldByNewerDaemon = true
-        return
-      }
-      if (message.includes(PANE_OWNER_UNVERIFIED_ERROR)) {
-        paneOwnerUnverified = true
-      }
-      if (message.includes(PANE_OWNER_CHANGED_ERROR)) {
-        paneOwnerChanged = true
-      }
-      session.reportError(message)
-    },
-    toProcessExitStartup(coldRestoreStartup ?? session.paneStartup)
-  )
+  const outputCallbacks = session.captureTransportOutputCallbacks((message) => {
+    if (isSshSessionGoneError(message)) {
+      expiredReattachError = true
+      return
+    }
+    // Why local only: a paired host refuses for its own daemon, which this window cannot stop.
+    if (!session.runtimeEnvironmentId && message.includes(NEWER_DAEMON_HOLD_ERROR)) {
+      heldByNewerDaemon = true
+      return
+    }
+    if (message.includes(PANE_OWNER_UNVERIFIED_ERROR)) {
+      paneOwnerUnverified = true
+    }
+    if (message.includes(PANE_OWNER_CHANGED_ERROR)) {
+      paneOwnerChanged = true
+    }
+    session.reportError(message)
+  })
   const isCurrentReattach = (): boolean =>
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&

@@ -1,10 +1,6 @@
 import { hasControllingTty } from '../../shared/posix-controlling-terminal'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-process-recognition'
-import type {
-  PosixFence,
-  RemoteForegroundEvidence,
-  WindowsFence
-} from '../../shared/foreground-process-evidence'
+import type { PosixFence, RemoteForegroundEvidence } from '../../shared/foreground-process-evidence'
 import { buildProcessTableIndex, type ProcessTableIndex } from '../../shared/process-table-index'
 import type { ProcessTableRow } from '../../shared/process-table-snapshot'
 import type {
@@ -34,26 +30,6 @@ export function resolveRemoteForegroundEvidenceFromRows(
   }
   if (!options.ptyIncarnationId || !options.ptyId || rows.length === 0) {
     return { ...metadata, verdict: 'unverifiable', reason: 'process_table_unreadable' }
-  }
-  if (options.platform === 'win32') {
-    // Why SSH-to-Windows is always unverifiable: POSIX has a real foreground primitive
-    // (the controlling terminal's foreground process group, tpgid/pgid), so the host can
-    // read which process is in front. Windows has no equivalent. Local Windows approximates
-    // it by reading the native process table and walking descendants of the PTY root pid
-    // (windows-foreground-process-rows.ts), but the relay has neither piece: it does not
-    // import windows-process-table, its getForegroundProcessName is POSIX-shaped
-    // (/proc, pgrep, lsof), and relay hosts run stock node-pty, so no ConPTY job/console
-    // association is available. Returning a descendant name without a creation-time and
-    // session fence would be a guess. Lifting this requires teaching the relay the Windows
-    // process table plus a measured creation-time/session fence - a separate change.
-    const fence: WindowsFence = {
-      platform: 'windows',
-      rootProcessId: request.rootPid,
-      rootCreationTime: 'unavailable',
-      sessionId: 'unavailable'
-    }
-    void fence
-    return { ...metadata, verdict: 'unverifiable', reason: 'windows_ssh_foreground_unavailable' }
   }
   const root = rows.find((row) => row.pid === request.rootPid)
   if (!root || root.pgid === undefined || root.tpgid === undefined) {

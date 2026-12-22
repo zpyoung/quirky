@@ -4,7 +4,6 @@
  */
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/powershell-native-argument'
 import {
   posixStateMutationGroupRecord,
   posixStateMutationPidRecord
@@ -34,21 +33,6 @@ export function posixCheck(
   return (
     `${variableName}=0; if [ "$(cat ${ownerPath} 2>/dev/null)" = ${quotePosixShell(exitedOwner.token)} ] && ` +
     `[ "\${${ageVariable}:-0}" -gt ${exitedOwner.quietSeconds} ] 2>/dev/null; then ${variableName}=1; fi;`
-  )
-}
-
-export function windowsCheck(
-  exitedOwner: InstallLockExitedOwner | undefined,
-  ageExpression: string,
-  variableName: string
-): string {
-  if (!exitedOwner) {
-    return `${variableName} = $false`
-  }
-  const ownerPath = `(Join-Path $lock ${powerShellLiteral(exitedOwner.fileName)})`
-  return (
-    `${variableName} = $false; try { ${variableName} = (${ageExpression} -gt ${exitedOwner.quietSeconds}) -and ` +
-    `([System.IO.File]::ReadAllText(${ownerPath}) -ceq ${powerShellLiteral(exitedOwner.token)}) } catch {}`
   )
 }
 
@@ -86,42 +70,6 @@ export function posixRelease(exitedOwner: InstallLockExitedOwner | undefined): s
     : ''
 }
 
-/**
- * The Windows admission: the host script's mutation lock is owned by whoever creates its
- * `owner.json` exclusively. This moves a written record into place, so the file never exists
- * empty; its live pid without a creation time reads as unverifiable, as a host-script holder's
- * would, and only the pid's absence frees it.
- */
-function windowsMutationAdmission(exitedOwner: InstallLockExitedOwner | undefined): string[] {
-  if (!exitedOwner?.mutationLock) {
-    return []
-  }
-  const mutation = powerShellLiteral(exitedOwner.mutationLock)
-  const ownerPath = `(Join-Path $lock ${powerShellLiteral(exitedOwner.fileName)})`
-  return [
-    '$heldMutation = $null',
-    'if ($currentExited) { $currentExited = $false; try {',
-    `$null = New-Item -ItemType Directory -Force -Path ${mutation} -ErrorAction Stop`,
-    `$mutationOwnerTemp = Join-Path ${mutation} "owner.json.$PID.tmp"`,
-    "[System.IO.File]::WriteAllText($mutationOwnerTemp, '{\"pid\":' + $PID + '}')",
-    `[System.IO.File]::Move($mutationOwnerTemp, (Join-Path ${mutation} 'owner.json'))`,
-    `$heldMutation = ${mutation}`,
-    `$ownerNow = [System.IO.File]::ReadAllText(${ownerPath})`,
-    '$again = Get-Item -LiteralPath $lock -ErrorAction Stop',
-    '$againIdentity = "$(([DateTimeOffset]$again.LastWriteTimeUtc).ToUnixTimeSeconds()):$($again.CreationTimeUtc.Ticks)"',
-    `$currentExited = ($ownerNow -ceq ${powerShellLiteral(exitedOwner.token)}) -and ($againIdentity -eq $lockIdentity)`,
-    '} catch {} }'
-  ]
-}
-
-export function windowsRelease(exitedOwner: InstallLockExitedOwner | undefined): string[] {
-  return exitedOwner?.mutationLock
-    ? [
-        "if ($null -ne $heldMutation) { try { if (([System.IO.File]::ReadAllText((Join-Path $heldMutation 'owner.json')) | ConvertFrom-Json).pid -eq $PID) { Remove-Item -LiteralPath $heldMutation -Recurse -Force -ErrorAction SilentlyContinue } } catch {} }"
-      ]
-    : []
-}
-
 export function posixClaimCheck(
   lockDir: string,
   exitedOwner: InstallLockExitedOwner | undefined,
@@ -131,11 +79,4 @@ export function posixClaimCheck(
     posixCheck(lockDir, exitedOwner, 'current_age', 'current_exited'),
     posixMutationAdmission(lockDir, exitedOwner, identityAssignment)
   ].join(' ')
-}
-
-export function windowsClaimCheck(exitedOwner: InstallLockExitedOwner | undefined): string[] {
-  return [
-    windowsCheck(exitedOwner, '($currentNow - $currentMtime)', '$currentExited'),
-    ...windowsMutationAdmission(exitedOwner)
-  ]
 }

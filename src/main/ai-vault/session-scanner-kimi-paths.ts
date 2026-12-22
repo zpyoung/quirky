@@ -1,9 +1,9 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { resolveAbsoluteDirOverride } from '../../shared/absolute-dir-override'
-import { openTranscriptReadStream, wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import { asRecord, extractString } from './session-scanner-values'
 import {
   KimiSessionIndexCache,
@@ -66,7 +66,7 @@ export function kimiPrimaryAgentWirePath(
 // Why: every session under one Kimi home shares a single session_index.jsonl.
 // Re-reading it once per session would be O(n^2); memoize by path + file
 // identity so a scan reads the index at most once. Bound and expire entries
-// because host/WSL/runtime roots can change during one main-process lifetime.
+// because host and runtime roots can change during one main-process lifetime.
 const workDirCacheByIndexPath = new KimiSessionIndexCache()
 
 export function clearKimiSessionIndexCache(): void {
@@ -79,9 +79,9 @@ export function hasKimiSessionIndexCacheEntryForTests(indexPath: string): boolea
 
 export async function readKimiWorkDirBySessionId(indexPath: string): Promise<Map<string, string>> {
   const generation = workDirCacheByIndexPath.beginRead()
-  let identity: Awaited<ReturnType<typeof wslGatedStat>>
+  let identity: Awaited<ReturnType<typeof stat>>
   try {
-    identity = await wslGatedStat(indexPath, 'scan')
+    identity = await stat(indexPath)
   } catch {
     // Missing index (e.g. user deleted it): sessions still list, just without cwd.
     workDirCacheByIndexPath.delete(indexPath, generation)
@@ -96,30 +96,18 @@ export async function readKimiWorkDirBySessionId(indexPath: string): Promise<Map
       sizeBytes: identity.size
     },
     generation,
-    () =>
-      parseKimiSessionIndex(indexPath).then(({ map, refused }) => {
-        // Why: a gate refusal is a stalled distro, not a cwd-less index — evict
-        // so the partial map is not served until the index's identity changes.
-        // Inside the loader, not at the call site: only the caller that missed
-        // runs this, so a concurrent hit would otherwise serve and keep it.
-        if (refused) {
-          workDirCacheByIndexPath.delete(indexPath, generation)
-        }
-        return map
-      })
+    () => parseKimiSessionIndex(indexPath)
   )
 }
 
-async function parseKimiSessionIndex(
-  indexPath: string
-): Promise<{ map: Map<string, string>; refused: boolean }> {
+async function parseKimiSessionIndex(indexPath: string): Promise<Map<string, string>> {
   const map = new Map<string, string>()
   // Why: never reject. This promise is memoized and shared by every session
   // under one Kimi home; a mid-read failure (file deleted after stat, EACCES)
   // must degrade to whatever was parsed so the other sessions still list.
   try {
     const lines = createInterface({
-      input: openTranscriptReadStream(indexPath, { encoding: 'utf-8' }, 'scan'),
+      input: openTranscriptReadStream(indexPath, { encoding: 'utf-8' }),
       crlfDelay: Infinity
     })
     for await (const line of lines) {
@@ -139,9 +127,8 @@ async function parseKimiSessionIndex(
         map.set(sessionId, workDir)
       }
     }
-  } catch (error) {
+  } catch {
     // Return the partial map gathered before the read error.
-    return { map, refused: error instanceof WslTranscriptFsError }
   }
-  return { map, refused: false }
+  return map
 }

@@ -94,7 +94,7 @@ describe('preparing a chat for visuals', () => {
     const prepared = await prepare('chat-1')
     expect(prepared).toEqual({ folder: nativeChatScratchFolderFor(state, 'chat-1'), skill: SKILL })
     const mode = statSync(prepared!.folder).mode & 0o777
-    expect(process.platform === 'win32' || mode === 0o700).toBe(true)
+    expect(mode === 0o700).toBe(true)
     // A second launch of the same chat reuses it.
     await expect(prepare('chat-1')).resolves.toEqual(prepared)
   })
@@ -129,14 +129,10 @@ describe('preparing a chat for visuals', () => {
   it("never hands a chat another chat's folder that Quirky itself inherited", async () => {
     const inherited = { PATH: '/bin', [NATIVE_CHAT_SCRATCH_DIR_ENV]: '/parent-chat' }
     const visuals = { folder: '/mine', skill: SKILL }
-    for (const platform of ['darwin', 'win32'] as const) {
-      const claude = (configured: Record<string, string>) =>
-        buildClaudeChildProcessEnv(configured, { inheritedEnv: inherited, platform })
-      expect(claude({})).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
-      expect(claude(withNativeChatVisualsEnv({}, visuals))[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(
-        '/mine'
-      )
-    }
+    const claude = (configured: Record<string, string>) =>
+      buildClaudeChildProcessEnv(configured, { inheritedEnv: inherited })
+    expect(claude({})).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+    expect(claude(withNativeChatVisualsEnv({}, visuals))[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe('/mine')
     const record = agentSessionRecordFixture({
       sessionId: 'chat-1',
       provider: 'codex',

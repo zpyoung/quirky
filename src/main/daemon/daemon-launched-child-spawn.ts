@@ -23,8 +23,6 @@ export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
 
 export type DaemonChildSpawnOptions = {
   entryPath: string
-  forkEntryPath: string
-  relocatedExecPath?: string
   userDataPath: string
   socketPath: string
   tokenPath: string
@@ -32,12 +30,12 @@ export type DaemonChildSpawnOptions = {
   launchNonce: string
   macosLoginSessionWatch: boolean
   spawnAdmission?: 'observe' | 'enforce'
-  /** Defaults to 10 s; a cold first exec on Windows can need longer. */
+  /** Defaults to 10 s. */
   startupTimeoutMs?: number
 }
 
 export function buildDaemonScriptArgs(
-  options: Omit<DaemonChildSpawnOptions, 'forkEntryPath' | 'relocatedExecPath'>,
+  options: DaemonChildSpawnOptions,
   spawnerExecPath = process.execPath
 ): string[] {
   const { socketPath, tokenPath, pidPath, launchNonce, entryPath, macosLoginSessionWatch } = options
@@ -79,7 +77,7 @@ export function spawnDaemonChildProcess(
   options: DaemonChildSpawnOptions,
   useDurableScope: boolean
 ): SpawnedProcess {
-  const { forkEntryPath, relocatedExecPath, userDataPath, launchNonce } = options
+  const { entryPath, userDataPath, launchNonce } = options
   const scriptArgs = buildDaemonScriptArgs(options)
   const standalone = isBunCompiledExecutable()
   const daemonEnv: NodeJS.ProcessEnv = {
@@ -110,10 +108,8 @@ export function spawnDaemonChildProcess(
   if (!useDurableScope) {
     return forkProcess({
       ...childOptions,
-      modulePath: forkEntryPath,
+      modulePath: entryPath,
       args: scriptArgs,
-      // Why: run the byte-identical relocated Quirky.exe so the image path sits outside the updater's kill zone.
-      ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
       execArgv: standalone
         ? BUN_STANDALONE_INTERPRETER_ARGS
         : [...process.execArgv, ...DAEMON_V8_FLAGS],
@@ -122,8 +118,8 @@ export function spawnDaemonChildProcess(
   }
   const scopeArgs = ['--fresh-daemon-scope']
   const direct = {
-    command: relocatedExecPath ?? process.execPath,
-    args: [forkEntryPath, ...scriptArgs, ...scopeArgs],
+    command: process.execPath,
+    args: [entryPath, ...scriptArgs, ...scopeArgs],
     env: daemonEnv
   }
   const scoped = buildDurableDaemonScopeCommand(

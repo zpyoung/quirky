@@ -33,6 +33,7 @@ import type {
 } from './mobile-structured-queued-message-feed'
 import type { MobileStructuredAgentMutate } from './use-mobile-structured-agent-mutation'
 import type { RpcClient } from '../transport/rpc-client'
+import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import {
   useMobileStructuredQueuedEdit,
   type MobileQueuedMessageInlineEditor
@@ -75,6 +76,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   canSendAll?: boolean
   agentName?: string
   agent?: string
+  /** The chat's host, whose names a card's agent carries. */
+  agentHostId?: string | null
   journalItems?: readonly AgentJournalRenderItem[]
   queuedMessages: MobileQueuedMessageFeed
   queuePause: MobileQueuePause
@@ -100,17 +103,28 @@ export function useMobileStructuredQueuedMessageControls(args: {
     submissions
   } = args
   const agentWorking = args.agentWorking === true
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const cards = useMemo(
     () =>
       mobileQueuedMessageCards(queuedMessages, submissions, {
         agentWorking,
         agentName: args.agentName,
         agent: args.agent,
+        agentHostId: args.agentHostId,
         statedFailures: queuedMessages?.some((draft) => draft.state === 'returned')
           ? agentSessionVisibleFailureFacts(args.journalItems ?? [])
           : []
       }),
-    [agentWorking, args.agent, args.agentName, args.journalItems, queuedMessages, submissions]
+    [
+      agentWorking,
+      args.agent,
+      args.agentHostId,
+      args.agentName,
+      args.journalItems,
+      hostAgentsVersion,
+      queuedMessages,
+      submissions
+    ]
   )
   const { begin: beginInlineEdit, editor } = useMobileStructuredQueuedEdit({
     ...args,

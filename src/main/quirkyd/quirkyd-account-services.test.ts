@@ -65,7 +65,7 @@ function createRuntime(): { runtime: QuirkyRuntimeService; store: Store } {
 
 const CLIENT_HOME = '/home/user/.local/share/quirky/codex-accounts/client-account/home'
 
-function create(store: Store, isWslHost: boolean): ReturnType<typeof createQuirkydAccountServices> {
+function create(store: Store): ReturnType<typeof createQuirkydAccountServices> {
   // Stands in for quirkydCodexAccountHomes: only CLIENT_HOME is a client-owned account home.
   const clientHome = (launchEnv?: NodeJS.ProcessEnv): string | null =>
     launchEnv?.CODEX_HOME === CLIENT_HOME ? CLIENT_HOME : null
@@ -76,18 +76,16 @@ function create(store: Store, isWslHost: boolean): ReturnType<typeof createQuirk
     clientCodexHomes: {
       selectLaunchHome: async (_target, launchEnv) => clientHome(launchEnv),
       readLaunchHome: clientHome
-    },
-    isWslHost: () => isWslHost
+    }
   })
 }
 
 function install(
   runtime: QuirkyRuntimeService,
-  store: Store,
-  isWslHost: boolean
+  store: Store
 ): ReturnType<typeof createQuirkydAccountServices> {
-  const services = create(store, isWslHost)
-  services?.attachToRuntime(runtime)
+  const services = create(store)
+  services.attachToRuntime(runtime)
   return services
 }
 
@@ -106,7 +104,7 @@ async function call(
 describe('quirkyd account services', () => {
   it('serves accounts.* from this host', async () => {
     const { runtime, store } = createRuntime()
-    expect(install(runtime, store, false)).not.toBeNull()
+    install(runtime, store)
     // Saved MiniMax/GLM keys refresh this host's own usage poller.
     expect(runtime.getUsageRateLimits()).not.toBeNull()
     expect(runtime.getStatus().capabilities).toContain(USAGE_CREDENTIALS_RUNTIME_CAPABILITY)
@@ -128,10 +126,7 @@ describe('quirkyd account services', () => {
 
   it("resolves structured Codex launches to a client-sent home, else this host's selection", async () => {
     const { store } = createRuntime()
-    const services = create(store, false)
-    if (!services) {
-      throw new Error('expected account services on a non-WSL host')
-    }
+    const services = create(store)
     const { prepareCodexStructuredLaunch, resolveCodexStructuredLaunchHome } = services.runtimeDeps
     const clientEnv = { CODEX_HOME: CLIENT_HOME }
 
@@ -145,10 +140,7 @@ describe('quirkyd account services', () => {
 
   it('prepares automatic Codex resumes on this host, but not for a client-sent home', async () => {
     const { store } = createRuntime()
-    const services = create(store, false)
-    if (!services) {
-      throw new Error('expected account services on a non-WSL host')
-    }
+    const services = create(store)
     const resume = (launchEnv: NodeJS.ProcessEnv) =>
       services.prepareCodexSessionResume({
         providerSession: { key: 'session_id', id: '019a0000-0000-7000-8000-000000000000' },
@@ -159,21 +151,5 @@ describe('quirkyd account services', () => {
     await expect(resume({ CODEX_HOME: CLIENT_HOME })).resolves.toBeNull()
     // No trusted home records the session, so the pane starts fresh instead of resuming blind.
     await expect(resume({})).resolves.toMatchObject({ outcome: 'fresh' })
-  })
-
-  it('leaves a WSL host to the desktop that owns its accounts', async () => {
-    const { runtime, store } = createRuntime()
-    expect(install(runtime, store, true)).toBeNull()
-    expect(runtime.getUsageRateLimits()).toBeNull()
-    // No poller here reads a saved key, so clients are not offered the methods that save one.
-    expect(runtime.getStatus().capabilities).not.toContain(USAGE_CREDENTIALS_RUNTIME_CAPABILITY)
-
-    await expect(call(runtime, 'accounts.list', { refreshUsage: false })).rejects.toThrow(
-      'Account services are not configured on this runtime'
-    )
-    // The desktop's push must still land.
-    expect(() =>
-      runtime.setHostAccountLaunchEnv({ wslDistro: 'Ubuntu', claude: {}, terminal: {} })
-    ).not.toThrow()
   })
 })

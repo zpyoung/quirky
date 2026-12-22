@@ -58,7 +58,7 @@ export function assertProfileStateMaintenance(
 }
 
 function samePath(left: string, right: string): boolean {
-  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+  return left === right
 }
 
 /** Admit before any profile read, and retain until every Store and worker has stopped. */

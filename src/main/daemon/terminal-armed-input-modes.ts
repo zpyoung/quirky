@@ -2,7 +2,7 @@
 // are left out because bash, zsh and PowerShell arm them at their own prompts.
 // `?66` is DECNKM, not `ESC =`: zle's smkx (`ESC[?1h ESC=`) stays untracked.
 const TRACKED_PRIVATE_MODES = new Set([9, 1000, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 66])
-// The one mode a terminal host arms for itself: ConPTY sends ?1004h at pane start and after RIS.
+// The one mode a terminal host arms for itself: focus reporting.
 const HOST_ARMABLE_MODE = 1004
 // Why one key per screen: kitty flags are per screen, so ownership must be too.
 type ModeKey = number | 'kitty-main' | 'kitty-alt' | 'modify-other-keys'
@@ -126,7 +126,7 @@ export class TerminalArmedInputModes {
     return left
   }
 
-  /** `ESC c`: modes go off but host focus ownership stands (ConPTY re-sends ?1004h). */
+  /** `ESC c`: modes go off but host focus ownership stands. */
   reset(): void {
     for (const [key, owner] of this.owners) {
       if (owner !== 'host') {

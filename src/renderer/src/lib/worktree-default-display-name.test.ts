@@ -67,16 +67,6 @@ describe('resolveWorktreeDisplayName', () => {
     ).toBe('design-review')
   })
 
-  it('resolves the folder name from a Windows path', () => {
-    expect(
-      resolveWorktreeDisplayName({
-        displayName: '',
-        branch: '',
-        path: 'C:\\Users\\alice\\repos\\design-review'
-      })
-    ).toBe('design-review')
-  })
-
   it('keeps emoji and non-ASCII names intact', () => {
     expect(
       resolveWorktreeDisplayName({ displayName: '🚀 Läufer', branch: '', path: '/repos/x' })

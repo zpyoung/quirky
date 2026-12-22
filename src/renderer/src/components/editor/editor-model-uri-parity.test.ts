@@ -68,16 +68,7 @@ const PATHS = [
   '/repo/a%20b.ts',
   '/repo/a#b.ts',
   'file:///repo/a.ts',
-  'C:/repo/a.ts',
-  'c:/repo/a.ts',
-  'C:\\repo\\a.ts',
-  'file:///C:/repo/a.ts',
-  '\\\\server\\share\\a.ts',
-  '//server/share/a.ts',
-  '\\\\wsl$\\Ubuntu\\home\\a.ts',
-  '\\\\wsl.localhost\\Ubuntu\\home\\a.ts',
-  '//wsl$/Ubuntu/home/a.ts',
-  '//wsl.localhost/ubuntu/home/a.ts'
+  '//server/share/a.ts'
 ]
 const ROUTES = [LOCAL, SSH, RUNTIME, SSH_IN_RUNTIME, SSH_IN_OTHER_RUNTIME, null]
 

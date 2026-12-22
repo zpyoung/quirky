@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { remoteQuirkydBuildHashCommand } from './quirkyd-remote-build-hash'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 let directory = ''
 beforeEach(() => {
@@ -15,7 +14,7 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-it.skipIf(process.platform === 'win32').each([false, true])(
+it.skipIf(false).each([false, true])(
   'reads the installed build identity for split entry %s through a real POSIX shell',
   (splitEntry) => {
     const launcher = join(directory, 'quirkyd.js')
@@ -23,7 +22,7 @@ it.skipIf(process.platform === 'win32').each([false, true])(
     if (splitEntry) {
       writeFileSync(join(directory, 'quirkyd-server.js'), 'server\n')
     }
-    const command = remoteQuirkydBuildHashCommand(getRemoteHostPlatform('linux-x64'), directory)
+    const command = remoteQuirkydBuildHashCommand(directory)
     const run = (prefix = ''): string =>
       execFileSync('/bin/sh', ['-c', prefix + command], { encoding: 'utf8' }).trim()
     const legacyHash = createHash('sha256').update('launcher\n').digest('hex').slice(0, 16)
@@ -33,10 +32,7 @@ it.skipIf(process.platform === 'win32').each([false, true])(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
-  'refuses an absent launcher without publishing an empty-file hash',
-  () => {
-    const command = remoteQuirkydBuildHashCommand(getRemoteHostPlatform('linux-x64'), directory)
-    expect(() => execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })).toThrow()
-  }
-)
+it.skipIf(false)('refuses an absent launcher without publishing an empty-file hash', () => {
+  const command = remoteQuirkydBuildHashCommand(directory)
+  expect(() => execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })).toThrow()
+})

@@ -18,7 +18,7 @@ import {
   buildAgentLaunchRouteInput,
   workspaceKindForWorktreeId
 } from '@/lib/agent-launch-route-input'
-import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
+import { isChatEngineId, useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
 import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-session-owner'
 import {
   readHostStructuredAgents,
@@ -60,7 +60,6 @@ function hostChatAnswer(input: AgentLaunchRoutingInput): HostChatAnswer {
     case 'remote-execution-host':
       return 'ssh'
     case 'project-runtime':
-      return 'wsl'
     case 'runtime-capability':
     case 'client-capability':
       return 'no-chats'
@@ -175,7 +174,7 @@ export function useNewTabAgentMenuRows(
         .filter(isTuiAgent)
         .filter((agent) => settings?.nativeChatProviders?.[agent] === true)
     ])
-  ].filter(isTuiAgent)
+  ].filter(isChatEngineId)
   const inventoryFailed =
     detection.detectedIds === null && (detection.detectionFailed || detection.needsServerUpdate)
   const localAcquiring =

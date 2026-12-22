@@ -48,7 +48,7 @@ describe('floating terminal panel bounds', () => {
   })
 
   it('keeps dragged panels below the renderer titlebar on other platforms', () => {
-    stubViewport(1200, 800, 'Windows NT')
+    stubViewport(1200, 800, 'Linux')
 
     const bounds = clampFloatingTerminalBounds({
       left: 32,
@@ -61,7 +61,7 @@ describe('floating terminal panel bounds', () => {
   })
 
   it('maximizes below the renderer titlebar on non-mac platforms', () => {
-    stubViewport(1200, 800, 'Windows NT')
+    stubViewport(1200, 800, 'Linux')
 
     expect(getMaximizedFloatingTerminalBounds()).toEqual(
       expect.objectContaining({

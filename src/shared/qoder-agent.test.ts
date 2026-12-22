@@ -156,24 +156,19 @@ it('replays captured unauthenticated startup, prompt, idle and resume hooks', ()
   expect(events[4]?.providerSession?.id).toBe(events[0]?.providerSession?.id)
 })
 
-it.each(['darwin', 'linux', 'win32'] as const)(
-  'launches a Qoder prompt safely on %s',
-  (platform) => {
-    const plan = buildAgentStartupPlan({
-      agent: 'qoder',
-      prompt: "fix Bob's branch; echo $HOME",
-      cmdOverrides: {},
-      platform
-    })
-    expect(plan?.expectedProcess).toBe('qodercli')
-    expect(plan?.followupPrompt).toBeNull()
-    expect(plan?.launchCommand).toBe(
-      platform === 'win32'
-        ? "qodercli --prompt-interactive 'fix Bob''s branch; echo $HOME'"
-        : `qodercli --prompt-interactive 'fix Bob'"'"'s branch; echo $HOME'`
-    )
-  }
-)
+it.each(['darwin', 'linux'] as const)('launches a Qoder prompt safely on %s', (platform) => {
+  const plan = buildAgentStartupPlan({
+    agent: 'qoder',
+    prompt: "fix Bob's branch; echo $HOME",
+    cmdOverrides: {},
+    platform
+  })
+  expect(plan?.expectedProcess).toBe('qodercli')
+  expect(plan?.followupPrompt).toBeNull()
+  expect(plan?.launchCommand).toBe(
+    `qodercli --prompt-interactive 'fix Bob'"'"'s branch; echo $HOME'`
+  )
+})
 
 it('does not rewrite DSH titles containing a pipe as Qoder', () => {
   const title = '✦ 🐋 refactor parser | run tests'
@@ -182,7 +177,7 @@ it('does not rewrite DSH titles containing a pipe as Qoder', () => {
   expect(detectAgentStatusFromTitle(title)).not.toBe('working')
 })
 
-it.each(['darwin', 'linux', 'win32'] as const)(
+it.each(['darwin', 'linux'] as const)(
   'starts and resumes a configured modern Qoder entry on %s',
   (platform) => {
     const plan = buildAgentStartupPlan({

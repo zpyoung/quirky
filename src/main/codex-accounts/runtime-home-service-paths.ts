@@ -1,12 +1,4 @@
-import {
-  lstatSync,
-  mkdirSync,
-  readlinkSync,
-  renameSync,
-  rmdirSync,
-  symlinkSync,
-  unlinkSync
-} from 'node:fs'
+import { lstatSync, readlinkSync, mkdirSync, renameSync, symlinkSync, unlinkSync } from 'node:fs'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { getQuirkyManagedCodexHomePath, getQuirkyUserDataPath } from '../codex/codex-home-paths'
@@ -99,13 +91,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     const nextLinkPath = `${activeHomePath}.next-${process.pid}-${Date.now()}`
     this.removeLegacyActiveHomeLinkIfOwned(nextLinkPath)
     try {
-      symlinkSync(
-        runtimeHomePath,
-        nextLinkPath,
-        process.platform === 'win32' && lstatSync(runtimeHomePath).isDirectory()
-          ? 'junction'
-          : undefined
-      )
+      symlinkSync(runtimeHomePath, nextLinkPath)
       try {
         renameSync(nextLinkPath, activeHomePath)
       } catch (error) {
@@ -145,7 +131,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
   protected legacyActiveHomeLinkIsReplaceable(activeHomePath: string): boolean {
     try {
       const stat = lstatSync(activeHomePath)
-      return stat.isSymbolicLink() || this.isWindowsReadableLink(activeHomePath)
+      return stat.isSymbolicLink()
     } catch {
       return true
     }
@@ -165,23 +151,9 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
       const stat = lstatSync(activeHomePath)
       if (stat.isSymbolicLink()) {
         unlinkSync(activeHomePath)
-      } else if (this.isWindowsReadableLink(activeHomePath)) {
-        rmdirSync(activeHomePath)
       }
     } catch {
       // Missing or inaccessible temporary links are handled by the caller.
-    }
-  }
-
-  protected isWindowsReadableLink(targetPath: string): boolean {
-    if (process.platform !== 'win32') {
-      return false
-    }
-    try {
-      readlinkSync(targetPath)
-      return true
-    } catch {
-      return false
     }
   }
 }

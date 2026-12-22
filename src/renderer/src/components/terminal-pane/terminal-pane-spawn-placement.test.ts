@@ -12,7 +12,7 @@ const TAB = {
   color: '#f97316',
   sortOrder: 1,
   createdAt: 42,
-  shellOverride: 'wsl.exe',
+  shellOverride: '/bin/zsh',
   isPinned: true
 }
 
@@ -52,7 +52,7 @@ describe('completePaneSpawnPlacement', () => {
         customTitle: 'Build',
         color: '#f97316',
         createdAt: 42,
-        shellOverride: 'wsl.exe'
+        shellOverride: '/bin/zsh'
       }
     })
   })

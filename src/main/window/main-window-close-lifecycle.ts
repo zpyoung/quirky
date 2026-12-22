@@ -1,6 +1,5 @@
-import { ipcMain, Menu, Notification, type BrowserWindow } from 'electron'
+import { ipcMain, Menu, type BrowserWindow } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../shared/quit-teardown-deadline'
-import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence'
 import { resolveWindowCloseAction } from './window-close-decision'
 import type { CreateMainWindowOptions } from './main-window-contracts'
@@ -19,7 +18,7 @@ export function installMainWindowCloseLifecycle(args: {
   state: MainWindowStateLifecycle
   store: Store | null
 }): { dispose: () => void } {
-  const { focus, mainWindow, opts, rendererWebContentsId, state, store } = args
+  const { focus, mainWindow, opts, rendererWebContentsId, state } = args
   // Intercept close so the renderer can confirm killing running-process terminals (replies window:confirm-close to proceed).
   let windowCloseConfirmed = false
   const confirmCloseChannel = 'window:confirm-close'
@@ -59,44 +58,9 @@ export function installMainWindowCloseLifecycle(args: {
     }
   }
 
-  // Windows minimize-to-tray: hide instead of close when enabled; returns true when it hid so callers skip their close path.
-  const hideToTrayIfEnabled = (): boolean => {
-    const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
-    if (
-      process.platform !== 'win32' ||
-      focus.isRendererProcessGone() ||
-      isRendererCrashed ||
-      opts?.getIsQuitting?.() === true ||
-      store?.getSettings().minimizeToTrayOnClose !== true
-    ) {
-      return false
-    }
-    mainWindow.hide()
-    // Why: notify once that closing only hid the window; the persisted flag stops it repeating on every later minimize.
-    if (store.getUI().trayMinimizeNoticeShown !== true) {
-      try {
-        new Notification({
-          title: 'Quirky',
-          body: translateMain(
-            'tray.minimizeNotice.body',
-            'Quirky is still running in the system tray'
-          )
-        }).show()
-      } catch {
-        // Notification is best-effort — never block hiding the window.
-      }
-      store.updateUI({ trayMinimizeNoticeShown: true })
-    }
-    return true
-  }
-
   mainWindow.on('close', (e) => {
     const userQuitClose = consumeUserQuitWindowClose(mainWindow)
-    // Why: Alt+F4/programmatic closes hit the native event; apply the same minimize-to-tray guard the renderer-drawn X uses.
-    if (!windowCloseConfirmed && !userQuitClose && hideToTrayIfEnabled()) {
-      e.preventDefault()
-      return
-    }
+
     const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
     // Why: only a gone/crashed renderer (can't answer) may bypass close confirmation; a hung-but-alive one still must (#5787).
     const closeAction = resolveWindowCloseAction({
@@ -148,7 +112,7 @@ export function installMainWindowCloseLifecycle(args: {
   }
   ipcMain.on(trafficLightChannel, onSyncTrafficLights)
 
-  // Why: renderer-drawn window controls on Windows/Linux replicate the native title-bar buttons hidden by custom chrome.
+  // Why: renderer-drawn window controls on Linux replicate the native title-bar buttons hidden by custom chrome.
   const minimizeChannel = 'window:minimize'
   const onMinimize = (): void => {
     if (!mainWindow.isDestroyed()) {
@@ -166,19 +130,14 @@ export function installMainWindowCloseLifecycle(args: {
       mainWindow.maximize()
     }
   }
-  // Why: mainWindow.close() from an IPC handler on Windows can make 'close' misfire, so send window:close-requested directly.
   const requestCloseChannel = 'window:request-close'
   const onRequestClose = (): void => {
     if (mainWindow.isDestroyed()) {
       return
     }
-    // Why: renderer-drawn X routes here (not the native close event), so the minimize-to-tray guard must also run here.
-    if (hideToTrayIfEnabled()) {
-      return
-    }
     mainWindow.webContents.send('window:close-requested', { isQuitting: false })
   }
-  // Why: renderer-drawn title-bar ··· menu button replicates the Alt-key reveal autoHideMenuBar provides (Windows/Linux).
+  // Why: renderer-drawn title-bar ··· menu button replicates the Alt-key reveal autoHideMenuBar provides (Linux).
   const popupMenuChannel = 'menu:popup'
   const onPopupMenu = (): void => {
     Menu.getApplicationMenu()?.popup({ window: mainWindow })

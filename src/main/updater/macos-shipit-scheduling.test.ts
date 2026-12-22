@@ -88,7 +88,7 @@ describe('macOS installer scheduling', () => {
   })
 
   it('does not load native code on other platforms', async () => {
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
     const { configureMacShipItScheduling } = await import('./macos-shipit-scheduling')
     configureMacShipItScheduling()
     expect(loadNative).not.toHaveBeenCalled()

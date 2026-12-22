@@ -52,20 +52,15 @@ function selected(db: SyncDatabase, filters: SessionSearchFilters = {}): number[
 
 describe('a cwd scope is the sidebar key, or anything below it', () => {
   it.each([
-    ['C:\\Work\\App', 'c:/work/app', true],
-    ['C:\\Work\\App\\src', 'c:/work/app', true],
     ['/work/APP/src', '/work/app', false],
     ['/work/caf\u00e9', '/work/cafe\u0301', true],
     ['/work/app-other', '/work/app', false],
     ['/work/a_b/src', '/work/a_b', true],
     ['/work/axb/src', '/work/a_b', false],
     // Roots: `/` is the one key that is already a separator, which is where a
-    // range bound is easiest to get wrong. A Windows key is not under POSIX `/`.
+    // range bound is easiest to get wrong.
     ['/', '/', true],
-    ['/work/app', '/', true],
-    ['C:\\Work\\App', '/', false],
-    ['C:\\', 'C:\\', true],
-    ['C:\\Work\\App', 'C:\\', true]
+    ['/work/app', '/', true]
   ])('scopes %s under %s: %s', async (cwd, scope, expected) => {
     const db = await openIndex()
     addSession(db, 1, cwd)
@@ -87,18 +82,6 @@ describe('a cwd scope is the sidebar key, or anything below it', () => {
     addSession(db, 2, '/elsewhere')
     expect(selected(db, { scopePaths: [''] })).toEqual([])
     expect(selected(db, { scopePaths: ['', '/work/app'] })).toEqual([1])
-  })
-
-  it('keeps a WSL UNC workspace distinct from the bare Linux spelling', async () => {
-    // PR 2 decided cwd_key does not qualify a Linux path with its distro: the
-    // collision is real but every SSH host has it too, and the fix is a column
-    // naming the execution host, not a key only some hosts spell differently.
-    const db = await openIndex()
-    addSession(db, 1, '\\\\wsl.localhost\\Ubuntu\\home\\ada\\app')
-    addSession(db, 2, '/home/ada/app')
-    expect(selected(db, { scopePaths: ['\\\\wsl$\\Ubuntu\\home\\ada'] })).toEqual([1])
-    expect(selected(db, { scopePaths: ['/home/ada/app'] })).toEqual([2])
-    expect(selected(db, { scopePaths: ['\\\\wsl$\\Debian\\home\\ada\\app'] })).toEqual([])
   })
 })
 

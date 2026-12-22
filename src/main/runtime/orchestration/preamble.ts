@@ -12,7 +12,7 @@ export type PreambleParams = {
   coordinatorHandle: string
   workerHandle: string
   devMode?: boolean
-  // Why: packaged WSL panes install the scoped launcher as `quirky-ide`;
+  // Why: Linux installs the scoped launcher as `quirky-ide`;
   // other execution hosts keep their existing bare `quirky` bridge.
   cliCommand?: OrchestrationCliCommand
   // Why: populated by the coordinator's dispatch pre-flight (§3.1) only

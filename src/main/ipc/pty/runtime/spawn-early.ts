@@ -46,9 +46,6 @@ export function adoptMaterializedRuntimePtySpawn(
     ...(ctx.preAdoptedStablePane.result.incarnationId
       ? { incarnationId: ctx.preAdoptedStablePane.result.incarnationId }
       : {}),
-    ...(typeof ctx.preAdoptedStablePane.result.wslDistro === 'string'
-      ? { wslDistro: ctx.preAdoptedStablePane.result.wslDistro }
-      : {}),
     stablePaneOwner: {
       handle,
       tabId: ctx.preAdoptedStablePane.owner.tabId,

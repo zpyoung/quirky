@@ -1,18 +1,14 @@
 // removeWorktree: branch deletion safety after the checkout is removed.
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, gitExecFileSyncMock, translateWslOutputPathsMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    gitExecFileSyncMock: vi.fn(),
-    translateWslOutputPathsMock: vi.fn((output: string) => output)
-  })
-)
+const { gitExecFileAsyncMock, gitExecFileSyncMock } = vi.hoisted(() => ({
+  gitExecFileAsyncMock: vi.fn(),
+  gitExecFileSyncMock: vi.fn()
+}))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 import { removeWorktree } from './worktree'
@@ -34,18 +30,9 @@ describe('removeWorktree', () => {
     'git merge-base abc123 def456': { stdout: 'def456\n' }
   }
 
-  // Why: removal argv carries core.longpaths on Windows; pin a non-Windows default for exact argv.
-  let platformSpy: MockInstance<() => NodeJS.Platform>
-
   beforeEach(() => {
     gitExecFileAsyncMock.mockReset()
     gitExecFileSyncMock.mockReset()
-    translateWslOutputPathsMock.mockClear()
-    platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  })
-
-  afterEach(() => {
-    platformSpy.mockRestore()
   })
 
   it('preserves a branch whose commits are pushed but not merged into its base', async () => {

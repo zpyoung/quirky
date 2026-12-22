@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { isLayoutOracleSource } from './pr-layout-oracle-route.mjs'
-import { LINUX_PACKAGE_TESTS, WINDOWS_PACKAGE_TESTS } from './pr-package-test-paths.mjs'
+import { LINUX_PACKAGE_TESTS } from './pr-package-test-paths.mjs'
 
 const DOCS_ONLY_FILES = new Set([
   'README.md',
@@ -33,7 +33,6 @@ export const PR_CHECK_JOBS = [
   'rust_native',
   'managed_hook_node18',
   'package',
-  'package_windows',
   'layout_oracle',
   'dependency_isolation'
 ]
@@ -125,8 +124,7 @@ const CODEX_INDEX_HEAL_CONTRACT_PREFIXES = [
   'src/main/codex/codex-session-backfill',
   'src/main/codex/codex-session-index-heal-state',
   'src/main/codex-cli/command',
-  'src/shared/node-cli-command-resolution',
-  'src/shared/windows-batch-spawn'
+  'src/shared/node-cli-command-resolution'
 ]
 
 const XTERM_PREFIXES = [
@@ -159,8 +157,7 @@ const SHELL_PREFIXES = [
   'src/shared/startup-shell-portability',
   'src/shared/posix-command-path-lookup',
   'config/patches/node-pty@',
-  'config/scripts/ensure-native-runtime',
-  'config/scripts/node-pty-job-ownership'
+  'config/scripts/ensure-native-runtime'
 ]
 
 const QUIRKYD_BROWSER_PREFIXES = [
@@ -290,27 +287,19 @@ const MANAGED_HOOK_PREFIXES = [
   'config/scripts/smoke-process-host-node18',
   'config/scripts/packaged-process-host-fixture',
   'src/packages/process-host/',
-  'config/scripts/build-wsl-guest',
   'src/shared/agent-hook',
   'src/main/agent-hooks/'
 ]
 
 const NATIVE_RUNTIME_PREFIXES = [
   'config/scripts/ensure-native-runtime',
-  'config/scripts/initialize-windows-native-toolchain',
-  'config/scripts/capture-windows-native-environment',
   'config/scripts/rebuild-native-deps',
-  'config/scripts/node-pty-job-ownership',
-  'config/scripts/windows-pe-machine',
-  'config/scripts/windows-pe-image-fixture',
+  'config/scripts/node-gyp-rebuild',
   'config/scripts/script-module-dependencies',
-  'config/scripts/windows-process-tree-creation-time',
-  'config/scripts/windows-process-tree-gyp-rebuild',
   'config/scripts/electron-builder-native-rebuild',
   'config/scripts/native-build-entry',
   'config/scripts/shared-native-build',
-  'config/patches/node-pty@',
-  'config/patches/@vscode__windows-process-tree'
+  'config/patches/node-pty@'
 ]
 
 const NATIVE_CACHE_FILES = new Set([
@@ -322,13 +311,8 @@ const NATIVE_CACHE_FILES = new Set([
   '.npmrc',
   'config/pnpmfile.cjs',
   'config/scripts/ensure-native-runtime.mjs',
-  'config/scripts/initialize-windows-native-toolchain.mjs',
-  'config/scripts/capture-windows-native-environment.cmd',
   'config/scripts/rebuild-native-deps.mjs',
-  'config/scripts/node-pty-job-ownership.cjs',
-  'config/scripts/windows-pe-machine.cjs',
-  'config/scripts/windows-process-tree-gyp-rebuild.mjs',
-  'config/scripts/windows-process-tree-creation-time.cjs',
+  'config/scripts/node-gyp-rebuild.mjs',
   'config/scripts/install-electron-package-binary.mjs',
   'config/scripts/electron-platform-path.mjs',
   'config/scripts/zip-extractor-command.mjs',
@@ -341,10 +325,7 @@ const NATIVE_CACHE_FILES = new Set([
   'config/scripts/shared-native-build.mjs'
 ])
 
-const NATIVE_CACHE_PREFIXES = [
-  'config/patches/node-pty@',
-  'config/patches/@vscode__windows-process-tree'
-]
+const NATIVE_CACHE_PREFIXES = ['config/patches/node-pty@']
 
 const SHARED_PACKAGE_PREFIXES = [
   'electron.vite.config.ts',
@@ -387,19 +368,6 @@ const LINUX_PACKAGE_PREFIXES = [
   'native/wayland-clipboard/',
   'resources/linux/',
   'config/scripts/run-headless-serve'
-]
-
-const WINDOWS_PACKAGE_PREFIXES = [
-  ...SHARED_PACKAGE_PREFIXES,
-  'native/windows-cli-launcher/',
-  'native/windows-agent-hook/',
-  'resources/win32/',
-  'config/scripts/build-windows-cli-launcher',
-  'config/scripts/build-windows-agent-hook',
-  'config/scripts/windows-rust-executable-build',
-  'config/scripts/verify-packaged-windows-agent-hook',
-  'config/scripts/windows-pty-native-capability',
-  'tests/tools/windows-pty-native-capability-smoke/'
 ]
 
 const DESKTOP_IRRELEVANT_PREFIXES = [
@@ -540,9 +508,7 @@ export function classifyPrJobs(
       shouldRun &&
         (forceAll ||
           ALWAYS_ON_CODE_JOBS.has(job) ||
-          jobDetector(job)(
-            ['package', 'package_windows'].includes(job) ? bundleFiles : changedFiles
-          ))
+          jobDetector(job)(job === 'package' ? bundleFiles : changedFiles))
     ])
   )
   // Why outside should_run: a mobile-only diff is desktop-irrelevant and skips every job above,
@@ -604,8 +570,6 @@ function jobDetector(job) {
       return (files) => files.some((file) => matchesPrefix(file, MANAGED_HOOK_PREFIXES))
     case 'package':
       return (files) => files.some(isLinuxPackagePath)
-    case 'package_windows':
-      return (files) => files.some(isWindowsPackagePath)
     case 'layout_oracle':
       return (files) => files.some(isLayoutOracleSource)
     case 'dependency_isolation':
@@ -617,10 +581,6 @@ function jobDetector(job) {
 
 function isLinuxPackagePath(file) {
   return LINUX_PACKAGE_TESTS.includes(file) || isProductBundlePath(file, LINUX_PACKAGE_PREFIXES)
-}
-
-function isWindowsPackagePath(file) {
-  return WINDOWS_PACKAGE_TESTS.includes(file) || isProductBundlePath(file, WINDOWS_PACKAGE_PREFIXES)
 }
 
 function isProductBundlePath(file, extraPrefixes) {

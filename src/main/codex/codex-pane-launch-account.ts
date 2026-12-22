@@ -1,9 +1,7 @@
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import {
   getCodexSelectionLaneKey,
-  getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
   type CodexAccountSelectionTarget
 } from '../codex-accounts/runtime-selection'
@@ -37,12 +35,12 @@ export function resolveCodexPaneLaunchAccount(args: {
   const accountId =
     args.pinnedByResume || args.codexAutoFromAccountId
       ? resolveCodexHomeOwnerAccountId(args)
-      : getSelectedCodexAccountIdForTarget(args.settings, args.target)
+      : getSelectedCodexAccountIdForTarget(args.settings)
   if (accountId === undefined) {
     return null
   }
   return {
-    selectionKey: getCodexSelectionLaneKey(args.target),
+    selectionKey: getCodexSelectionLaneKey(),
     accountId,
     ...(args.codexAutoFromAccountId
       ? { autoRoutedFromAccountId: args.codexAutoFromAccountId }
@@ -66,15 +64,10 @@ function resolveCodexPaneHomeRoute(args: {
   }
   const launchHomePath = args.launchCodexHomePath
   const accountOwnsHome = args.settings.codexManagedAccounts?.some((account) =>
-    accountOwnsCodexHome(account, args.target, launchHomePath)
+    accountOwnsCodexHome(account, launchHomePath)
   )
   if (accountOwnsHome) {
     return 'account-home'
-  }
-  if (args.target.runtime === 'wsl') {
-    return parseWslUncPath(args.launchCodexHomePath)?.linuxPath.endsWith('/.codex')
-      ? 'real-home'
-      : 'wsl-home'
   }
   return 'shared-home'
 }
@@ -98,7 +91,7 @@ function resolveCodexHomeOwnerAccountId(args: {
   }
   const launchHomePath = args.launchCodexHomePath
   const owner = args.settings.codexManagedAccounts?.find((account) =>
-    accountOwnsCodexHome(account, args.target, launchHomePath)
+    accountOwnsCodexHome(account, launchHomePath)
   )
   // Why: an unowned home cannot be named, and naming the account a pane is stuck
   // on is the prompt's whole job — so decline rather than guess. A wrong notice
@@ -111,31 +104,10 @@ function resolveCodexHomeOwnerAccountId(args: {
 
 function accountOwnsCodexHome(
   account: NonNullable<CodexPaneLaunchAccountSettings['codexManagedAccounts']>[number],
-  target: CodexAccountSelectionTarget,
   launchHomePath: string
 ): boolean {
-  // Why: a WSL pane resolves its account from its own per-distro lane, so a
-  // host account's home must never answer for it (and vice versa).
-  if (
-    getCodexSelectionLaneKey(getCodexSelectionTargetForAccount(account)) !==
-    getCodexSelectionLaneKey(target)
-  ) {
-    return false
-  }
-  if (
+  return (
     normalizeRuntimePathForComparison(account.managedHomePath) ===
     normalizeRuntimePathForComparison(launchHomePath)
-  ) {
-    return true
-  }
-  const launchWslHome = target.runtime === 'wsl' ? parseWslUncPath(launchHomePath) : null
-  const accountDistro = account.wslDistro?.trim()
-  const accountLinuxHome = account.wslLinuxHomePath?.trim()
-  return Boolean(
-    launchWslHome &&
-    accountDistro &&
-    accountLinuxHome &&
-    launchWslHome.distro.toLowerCase() === accountDistro.toLowerCase() &&
-    launchWslHome.linuxPath === accountLinuxHome
   )
 }

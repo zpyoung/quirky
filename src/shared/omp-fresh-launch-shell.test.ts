@@ -12,12 +12,8 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
-const shells = ['bash', 'zsh', 'fish'].filter(
-  (shell) =>
-    process.platform !== 'win32' &&
-    (process.env.PATH ?? '')
-      .split(delimiter)
-      .some((directory) => existsSync(join(directory, shell)))
+const shells = ['bash', 'zsh', 'fish'].filter((shell) =>
+  (process.env.PATH ?? '').split(delimiter).some((directory) => existsSync(join(directory, shell)))
 )
 it.each(shells)(
   'preserves same-shell function argv, one launch and exit status in %s',

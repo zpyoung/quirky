@@ -14,10 +14,7 @@ import {
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
-import {
-  resolveLocalWorkspaceRuntime,
-  type ProjectRuntimeResolutionStore
-} from '../local-project-runtime-resolution'
+import type { ProjectRuntimeResolutionStore } from '../local-project-runtime-resolution'
 import type { PreflightRuntimeContext } from '../ipc/preflight-runtime-target'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
@@ -68,10 +65,7 @@ export function resolveWorkspaceAgentDetectionHost(
   if (resolved.kind === 'ssh') {
     return resolved
   }
-  const projectRuntime = resolveLocalWorkspaceRuntime(store, resolved.repo, resolved.path)
-  return projectRuntime
-    ? { kind: 'local', context: { projectRuntime } }
-    : HOST_DEFAULT_AGENT_DETECTION
+  return HOST_DEFAULT_AGENT_DETECTION
 }
 
 function resolveWorktree(

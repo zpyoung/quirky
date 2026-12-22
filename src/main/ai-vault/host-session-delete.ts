@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import { getAiVaultWslHomeDirs, invalidateAiVaultSessionListCache } from './cached-session-list'
+import { invalidateAiVaultSessionListCache } from './cached-session-list'
 import { deleteAiVaultSessionFile, type AiVaultSessionPathRemover } from './session-delete'
 import { invalidateSessionParseCacheEntry } from './session-scanner-parse-cache'
 import { invalidateAiVaultBackgroundCache } from './session-scanner-background'
@@ -61,8 +61,6 @@ export async function deleteHostAiVaultSession(
   args: AiVaultDeleteSessionArgs | undefined,
   deps: HostAiVaultSessionDeleteDeps
 ): Promise<AiVaultDeleteSessionResult> {
-  // Default absent payload fields because the validator destructures its input.
-  const wslHomeDirs = await getAiVaultWslHomeDirs()
   const result = await deleteAiVaultSessionFile(
     {
       // SAFETY: the validator rejects any agent outside the deletable list.
@@ -70,7 +68,6 @@ export async function deleteHostAiVaultSession(
       sessionId: args?.sessionId,
       filePath: args?.filePath ?? '',
       executionHostId: args?.executionHostId,
-      wslHomeDirs,
       rootOptions: deps.rootOptions
     },
     deps.removePath

@@ -14,12 +14,12 @@ export const AGENT_START_GRACE_MS = 2 * 60 * 1000
 /** Only output after the prompt: a refusal further up predates this turn. */
 const MISSING_COMMAND_TAIL_LINES = 6
 
-// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist.
+// bash, zsh, dash/sh, fish and pwsh refusing a command that does not exist.
 const MISSING_COMMAND_PATTERNS = [
   /command not found/i,
   /^\S+: \d+: \S+: not found$/i,
   /unknown command/i,
-  /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
+  /is not recognized as the name of a cmdlet/i
 ]
 
 export type AgentTurnStatusRow = Pick<

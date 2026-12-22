@@ -19,7 +19,7 @@ export function publishClipboardText(text: unknown): Promise<void> {
   if (text.length > CLIPBOARD_TEXT_WRITE_MAX_BYTES) {
     return Promise.reject(new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR))
   }
-  // No read-back: it only guarded a Windows silent-write bug, and on macOS readText can block main on a promised pasteboard item.
+  // No read-back: on macOS readText can block main on a promised pasteboard item.
   const next = pendingWrite
     .then(() => assertClipboardTextWriteWithinLimitWithYield(text))
     .then((safeText) => clipboard.writeText(safeText))

@@ -1,5 +1,6 @@
 // Real-binary coverage for finishing a removal a quit or crash interrupted: what is left has to
 // come from Git and disk, whatever point the earlier run reached.
+import { removeTree } from '../../shared/tree-removal'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
@@ -8,7 +9,6 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
-import { removeTree } from '../../shared/windows-transient-lock-removal'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import type { Store } from '../persistence'
 import type * as HostTreeRemoval from '../host-tree-removal'

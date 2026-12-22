@@ -184,17 +184,17 @@ describe('CommitArea', () => {
     expect(markupMac).toContain('Enter')
   })
 
-  it('renders the Commit shortcut key indicator (Ctrl+Enter) in primary button tooltip on Windows/Linux', () => {
+  it('renders the Commit shortcut key indicator (Ctrl+Enter) in primary button tooltip on Linux', () => {
     const props = baseProps()
-    setUserAgent('Windows NT')
-    const markupWin = renderCommitArea({
+    setUserAgent('Linux')
+    const markupLinux = renderCommitArea({
       ...props,
       primaryAction: { kind: 'commit', disabled: false, label: 'Commit', title: 'Commit changes' }
     })
-    expect(markupWin).toContain('Commit changes')
-    expect(markupWin).toContain('Ctrl')
-    expect(markupWin).toContain('+')
-    expect(markupWin).toContain('Enter')
+    expect(markupLinux).toContain('Commit changes')
+    expect(markupLinux).toContain('Ctrl')
+    expect(markupLinux).toContain('+')
+    expect(markupLinux).toContain('Enter')
   })
 
   it('renders no tooltip on enabled Stage All — the label already states the action', () => {
@@ -262,7 +262,7 @@ describe('CommitArea', () => {
     expect(onPrimaryAction).toHaveBeenCalledTimes(1)
   })
 
-  it('handles Ctrl+Enter, but not Cmd+Enter, inside the sidebar on Windows/Linux', () => {
+  it('handles Ctrl+Enter, but not Cmd+Enter, inside the sidebar on Linux', () => {
     setUserAgent('Linux')
     const onPrimaryAction = vi.fn()
     const primaryAction = {

@@ -61,18 +61,14 @@ describe('filesystem watcher native ignores', () => {
     await writeUntilSeen([join(root, 'ready.ts'), join(nestedSource, 'ready.ts')])
 
     const generatedNames = Array.from({ length: 20 }, (_, index) => `generated-${index}.js`)
-    // Windows forbids control characters in filenames.
-    if (process.platform !== 'win32') {
-      generatedNames.push('generated\nnewline.js')
-    }
+
+    generatedNames.push('generated\nnewline.js')
     const generatedFiles = [rootModules, nestedModules].flatMap((directory) =>
       generatedNames.map((name) => join(directory, name))
     )
     await Promise.all(generatedFiles.map((file) => writeFile(file, 'generated')))
     const sourceFiles = [join(root, 'source.ts'), join(nestedSource, 'source.ts')]
-    if (process.platform !== 'win32') {
-      sourceFiles.push(join(root, 'source\nnewline.ts'), join(nestedSource, 'source\nnewline.ts'))
-    }
+    sourceFiles.push(join(root, 'source\nnewline.ts'), join(nestedSource, 'source\nnewline.ts'))
     await writeUntilSeen(sourceFiles)
     // Why: events arrive in order, so once a file written after the storm is seen at both levels, any
     // unignored generated event is already recorded. Replaces a fixed debounce sleep.

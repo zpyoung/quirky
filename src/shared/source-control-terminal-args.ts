@@ -39,7 +39,7 @@ export function resolveSourceControlTerminalArgs(
     rawArgs === undefined
       ? resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs)
       : (rawArgs ?? '')
-  const parsed = tokenizeStartupCommand(raw ?? '', 'posix')
+  const parsed = tokenizeStartupCommand(raw ?? '')
   if (!parsed.ok) {
     // Let the launch planner reject malformed arguments rather than discard them or their mode.
     return raw
@@ -52,7 +52,7 @@ export function resolveSourceControlTerminalArgs(
   const launchRaw =
     launchTokens.length === parsed.tokens.length
       ? raw
-      : launchTokens.map((arg) => quoteStartupArg(arg, 'posix')).join(' ')
+      : launchTokens.map((arg) => quoteStartupArg(arg)).join(' ')
   const args = values
     ? resolveAgentSessionOptionLaunch(agent, values, launchTokens, false).args
     : []
@@ -74,9 +74,7 @@ export function resolveSourceControlTerminalArgs(
       ? launchRaw
       : applyAgentLaunchPermissionArgs(agent, permission, launchRaw)
   return args.length > 0
-    ? [args.map((arg) => quoteStartupArg(arg, 'posix')).join(' '), modeArgs]
-        .filter(Boolean)
-        .join(' ')
+    ? [args.map((arg) => quoteStartupArg(arg)).join(' '), modeArgs].filter(Boolean).join(' ')
     : permission === undefined
       ? rawArgs
       : modeArgs

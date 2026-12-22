@@ -1,10 +1,9 @@
 import '../runtime/rpc/unused-default-rpc-methods.test-fixture'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { PREFLIGHT_METHODS } from '../runtime/rpc/methods/preflight'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
-import type { GlobalWindowsRuntimeDefault } from '../../shared/project-execution-runtime'
 import type { Project } from '../../shared/project-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
@@ -28,12 +27,8 @@ const { detectInstalledMock, refreshMock } = vi.hoisted(() => ({
 vi.mock('./agent-detection', () => ({
   detectInstalledAgentsWithShellPathHydration: detectInstalledMock,
   refreshShellPathAndDetectAgents: refreshMock,
-  detectRemoteWindowsTerminalCapabilities: vi.fn(),
   runPreflightCheck: vi.fn()
 }))
-
-const WSL_REPO_PATH = '\\\\wsl.localhost\\Ubuntu-24.04\\home\\me\\project\\repo'
-const originalPlatform = process.platform
 
 function repo(overrides: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Repo {
   return { displayName: overrides.id, badgeColor: 'blue', addedAt: 1, ...overrides }
@@ -57,7 +52,7 @@ const FOLDER: FolderWorkspace = {
   id: 'f1',
   projectGroupId: 'g1',
   name: 'f1',
-  folderPath: WSL_REPO_PATH,
+  folderPath: '/srv',
   linkedTask: null,
   comment: '',
   isArchived: false,
@@ -72,7 +67,6 @@ const FOLDER: FolderWorkspace = {
 function store(args: {
   repos: Repo[]
   projects?: Project[]
-  globalDefault?: GlobalWindowsRuntimeDefault
   folderWorkspaces?: FolderWorkspace[]
   projectGroups?: ProjectGroup[]
 }): WorkspaceAgentDetectionStore {
@@ -80,7 +74,7 @@ function store(args: {
     getRepos: () => args.repos,
     getRepo: (id: string) => args.repos.find((entry) => entry.id === id),
     getProjects: () => args.projects ?? [],
-    getSettings: () => ({ localWindowsRuntimeDefault: args.globalDefault }),
+    getSettings: () => ({}),
     getFolderWorkspaces: () => args.folderWorkspaces ?? [],
     getProjectGroups: () => args.projectGroups ?? []
   }
@@ -107,36 +101,21 @@ function resolveFor(s: WorkspaceAgentDetectionStore, workspaceId: string, hostId
   })
 }
 
-describe('resolveWorkspaceAgentDetectionHost on a Windows host', () => {
-  beforeEach(() => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-  })
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { value: originalPlatform })
-  })
-
+describe('resolveWorkspaceAgentDetectionHost', () => {
   it('keeps the host default for a workspace no repo row owns', () => {
-    const s = store({ repos: [repo({ id: 'r1', path: 'C:\\r1' })] })
-    expect(resolveFor(s, 'missing::C:\\x')).toEqual({ kind: 'local' })
+    const s = store({ repos: [repo({ id: 'r1', path: '/r1' })] })
+    expect(resolveFor(s, 'missing::/x')).toEqual({ kind: 'local' })
   })
 
   it('routes by the worktree owner, not the first row sharing its repo id', () => {
     const sshRow = repo({ id: 'r1', path: '/srv/r1', executionHostId: 'ssh:build-host' })
-    const localRow = repo({ id: 'r1', path: 'C:\\src\\r1', executionHostId: 'local' })
+    const localRow = repo({ id: 'r1', path: '/src/r1', executionHostId: 'local' })
     for (const repos of [
       [sshRow, localRow],
       [localRow, sshRow]
     ]) {
       const s = store({ repos })
-      expect(resolveFor(s, 'r1::C:\\src\\r1', 'local')).toEqual({
-        kind: 'local',
-        context: {
-          projectRuntime: {
-            status: 'resolved',
-            runtime: expect.objectContaining({ kind: 'windows-host' })
-          }
-        }
-      })
+      expect(resolveFor(s, 'r1::/src/r1', 'local')).toEqual({ kind: 'local' })
       expect(resolveFor(s, 'r1::/srv/r1', 'ssh:build-host')).toEqual({
         kind: 'ssh',
         connectionId: 'build-host'
@@ -145,8 +124,6 @@ describe('resolveWorkspaceAgentDetectionHost on a Windows host', () => {
       expect(() => resolveFor(s, 'r1::/srv/r1')).toThrow('worktree_execution_host_unresolved')
     }
   })
-
-  // A `\\wsl$` path proves its distro exists, and the cached list can be stale.
 
   it('routes an SSH workspace to its target, under either ownership spelling', () => {
     const s = store({
@@ -173,7 +150,7 @@ describe('resolveWorkspaceAgentDetectionHost on a Windows host', () => {
         repo({ id: 'b', path: '/srv/b', executionHostId: 'ssh:two', projectGroupId: 'g1' })
       ],
       projectGroups: [GROUP],
-      folderWorkspaces: [{ ...FOLDER, folderPath: '/srv' }]
+      folderWorkspaces: [FOLDER]
     })
     expect(() => resolveFor(s, folderWorkspaceKey('f1'))).toThrow(
       'worktree_execution_host_unresolved'
@@ -192,7 +169,7 @@ describe('resolveWorkspaceAgentDetectionHost on a Windows host', () => {
         })
       ],
       projectGroups: [GROUP],
-      folderWorkspaces: [{ ...FOLDER, folderPath: '/srv', executionHostId: 'runtime:env-b' }]
+      folderWorkspaces: [{ ...FOLDER, executionHostId: 'runtime:env-b' }]
     })
     expect(() => resolveFor(s, 'r1::/srv/r1')).toThrow(WORKSPACE_ON_OTHER_RUNTIME)
     expect(() => resolveFor(s, 'r2::/srv/r2')).toThrow(WORKSPACE_ON_OTHER_RUNTIME)
@@ -202,11 +179,7 @@ describe('resolveWorkspaceAgentDetectionHost on a Windows host', () => {
 
 describe('preflight.detectAgents resolves the workspace on the host', () => {
   beforeEach(() => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
     detectInstalledMock.mockReset().mockResolvedValue(['claude', 'codex'])
-  })
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { value: originalPlatform })
   })
 
   function dispatcherFor(s: WorkspaceAgentDetectionStore) {

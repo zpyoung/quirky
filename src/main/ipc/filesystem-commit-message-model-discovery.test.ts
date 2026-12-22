@@ -3,9 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   handlers,
   store,
-  withPlatform,
   WORKSPACE_DIR,
-  WORKTREE_FEATURE_PATH,
   discoverCommitMessageModelsLocalMock,
   resetFilesystemIpcMocks
 } from './filesystem-test-harness'
@@ -146,111 +144,6 @@ describe('registerFilesystemHandlers', () => {
       })
     ).rejects.toThrow('Access denied')
     expect(discoverCommitMessageModelsLocalMock).not.toHaveBeenCalled()
-  })
-
-  it('routes a repo-less WSL folder workspace discovery through its distro', async () => {
-    await withPlatform('win32', async () => {
-      const folderPath = '\\\\wsl.localhost\\Ubuntu\\home\\tester\\folder-project'
-      const prepareForClaudeLaunch = vi.fn().mockResolvedValue({
-        configDir: '\\\\wsl.localhost\\Ubuntu\\home\\tester\\.claude',
-        envPatch: { CLAUDE_CONFIG_DIR: '/home/tester/.claude' },
-        provenance: 'managed:account-1'
-      })
-      const folderStore = {
-        ...store,
-        getFolderWorkspaces: () => [
-          {
-            id: 'folder-1',
-            projectGroupId: 'group-1',
-            folderPath,
-            connectionId: null
-          }
-        ]
-      }
-      discoverCommitMessageModelsLocalMock.mockResolvedValue({
-        success: true,
-        models: [{ id: 'sonnet', label: 'Sonnet' }],
-        defaultModelId: 'sonnet'
-      })
-
-      registerFilesystemHandlers(folderStore as never, { prepareForClaudeLaunch })
-
-      await handlers.get('git:discoverCommitMessageModels')!(null, {
-        agentId: 'claude',
-        worktreePath: folderPath
-      })
-
-      expect(prepareForClaudeLaunch).toHaveBeenCalledWith({
-        runtime: 'wsl',
-        wslDistro: 'Ubuntu'
-      })
-      expect(discoverCommitMessageModelsLocalMock).toHaveBeenCalledWith(
-        'claude',
-        expect.objectContaining({ CLAUDE_CONFIG_DIR: '/home/tester/.claude' }),
-        undefined,
-        { cwd: path.resolve(folderPath), wslDistro: 'Ubuntu' }
-      )
-    })
-  })
-
-  it('routes local WSL project model discovery through the project runtime target', async () => {
-    await withPlatform('win32', async () => {
-      discoverCommitMessageModelsLocalMock.mockResolvedValue({
-        success: true,
-        capability: {
-          id: 'codex',
-          label: 'Codex',
-          modelSource: 'dynamic',
-          defaultModelId: 'gpt-5.5',
-          models: [{ id: 'gpt-5.5', label: 'GPT-5.5' }]
-        },
-        models: [{ id: 'gpt-5.5', label: 'GPT-5.5' }],
-        defaultModelId: 'gpt-5.5'
-      })
-      const prepareForCodexLaunch = vi.fn(() => '\\\\wsl.localhost\\Ubuntu\\home\\tester\\.codex')
-      const wslStore = {
-        ...store,
-        getRepos: () => [
-          {
-            id: 'repo-1',
-            path: WORKTREE_FEATURE_PATH,
-            displayName: 'repo',
-            badgeColor: '#000',
-            addedAt: 0
-          }
-        ],
-        getProjects: () => [
-          {
-            id: 'project-1',
-            sourceRepoIds: ['repo-1'],
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-          }
-        ],
-        getSettings: () => ({
-          workspaceDir: WORKSPACE_DIR,
-          agentCmdOverrides: { codex: 'npx codex' },
-          localWindowsRuntimeDefault: { kind: 'windows-host' }
-        })
-      }
-
-      registerFilesystemHandlers(wslStore as never, { prepareForCodexLaunch })
-
-      await handlers.get('git:discoverCommitMessageModels')!(null, {
-        agentId: 'codex',
-        worktreePath: WORKTREE_FEATURE_PATH
-      })
-
-      expect(prepareForCodexLaunch).toHaveBeenCalledWith({
-        runtime: 'wsl',
-        wslDistro: 'Ubuntu'
-      })
-      expect(discoverCommitMessageModelsLocalMock).toHaveBeenCalledWith(
-        'codex',
-        expect.objectContaining({ CODEX_HOME: '/home/tester/.codex' }),
-        'npx codex',
-        { cwd: WORKTREE_FEATURE_PATH, wslDistro: 'Ubuntu' }
-      )
-    })
   })
 
   it('reports no git provider for SSH model discovery and never discovers locally', async () => {

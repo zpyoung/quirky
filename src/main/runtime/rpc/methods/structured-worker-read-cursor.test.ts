@@ -62,7 +62,7 @@ function approval(itemId: string, resolved: boolean, revision = 1): AgentJournal
 function installJournal(items: AgentJournalRenderItem[]): void {
   hostRef.current = {
     deps: {
-      store: { getRecord: () => ({ location: { executionHostId: 'local', wslDistro: null } }) }
+      store: { getRecord: () => ({ location: { executionHostId: 'local' } }) }
     },
     hasSession: () => true,
     history: () => ({ page: { items, hasOlder: false } })

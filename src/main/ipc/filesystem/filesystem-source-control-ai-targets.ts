@@ -1,9 +1,5 @@
 import type { Repo } from '../../../shared/repo-types'
 import type { Store } from '../../persistence'
-import {
-  getLocalProjectWorktreeGitOptions,
-  type LocalProjectWorktreeGitOptions
-} from '../../project-runtime-git-options'
 import type { CommitMessageAgentRuntimeTarget } from '../../text-generation/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../../text-generation/commit-message-text-generation'
 import { resolve } from 'node:path'
@@ -14,7 +10,7 @@ import { splitWorktreeId } from '../../../shared/worktree/id'
 
 function comparableLocalPath(value: string): string {
   const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
 function getCandidateLocalWorktreePaths(
@@ -79,11 +75,7 @@ async function localRepoOwnsWorktree(
     return true
   }
   try {
-    // Why the project runtime: WSL Git names a drive worktree differently than host Git does.
-    const worktrees = await listRepoWorktreeGraph(
-      repo,
-      getLocalProjectWorktreeGitOptions(store, repo)
-    )
+    const worktrees = await listRepoWorktreeGraph(repo)
     return worktrees.some((worktree) => candidatePaths.has(comparableLocalPath(worktree.path)))
   } catch {
     return false
@@ -122,12 +114,8 @@ export async function getRepoForSourceControlAi(
   return (await localRepoOwnsWorktree(store, repo, args.worktreePath)) ? repo : null
 }
 
-export function getLocalAgentRuntimeTarget(
-  gitOptions: LocalProjectWorktreeGitOptions
-): CommitMessageAgentRuntimeTarget {
-  return gitOptions.wslDistro
-    ? { runtime: 'wsl', wslDistro: gitOptions.wslDistro }
-    : { runtime: 'host' }
+export function getLocalAgentRuntimeTarget(): CommitMessageAgentRuntimeTarget {
+  return { runtime: 'host' }
 }
 
 export async function resolveModelDiscoveryLocalPath(
@@ -152,13 +140,11 @@ export async function resolveModelDiscoveryLocalPath(
 
 export function getLocalTextGenerationTarget(
   worktreePath: string,
-  gitOptions: LocalProjectWorktreeGitOptions,
   env?: NodeJS.ProcessEnv
 ): Extract<CommitMessageGenerationTarget, { kind: 'local' }> {
   return {
     kind: 'local',
     cwd: worktreePath,
-    ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {}),
     ...(env ? { env } : {})
   }
 }

@@ -59,8 +59,7 @@ export async function createOrAttachTerminalSession(
     }
     // A create can wait teardown out instead, and must: a pane respawning onto its own stable id
     // reaches this a beat after the attach that retired it, and refusing surfaced the raw
-    // SessionNotFoundError to the user. Windows makes it the common case, where the plain-shell
-    // sweep holds the claim across an OS identity probe and taskkill (#18046).
+    // SessionNotFoundError to the user (#18046).
     await waitForTerminalAttachOperation(
       deps.sessionTeardown.settle(opts.sessionId),
       opts.cancelSignal,
@@ -168,8 +167,6 @@ async function spawnAndPublishSession(
     ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
     shellOverride: opts.shellOverride,
     terminalShellArgs: opts.terminalShellArgs,
-    terminalWindowsWslDistro: opts.terminalWindowsWslDistro,
-    terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
     isCanceled: opts.isCanceled,
     ...(opts.cancelSignal ? { cancelSignal: opts.cancelSignal } : {})
   })
@@ -187,10 +184,7 @@ async function spawnAndPublishSession(
     terminalHandle: opts.env?.QUIRKY_TERMINAL_HANDLE,
     launchAgent: opts.launchAgent,
     subprocess,
-    ownerBackend: resolvePtyOwnerBackend({
-      platform: process.platform,
-      shellPath: subprocess.shellPath
-    }),
+    ownerBackend: resolvePtyOwnerBackend(),
     shellReadySupported,
     scrollback: resolveDaemonSessionScrollbackRows(),
     historySeedChunks: opts.historySeedChunks,
@@ -233,8 +227,7 @@ async function spawnAndPublishSession(
   const token = session.attachClient(opts.streamClient)
   attachSessionInputViewer(session, opts.streamClient)
 
-  const startupCommandWritten =
-    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
+  const startupCommandWritten = Boolean(opts.command)
   // Why: without this, a missing command and a lost one log identically.
   // Length, never the text -- launches can carry credentials.
   try {
@@ -243,7 +236,6 @@ async function spawnAndPublishSession(
       written: startupCommandWritten,
       hasCommand: Boolean(opts.command),
       commandLength: opts.command?.length ?? 0,
-      viaShellArgs: subprocess.startupCommandDeliveredInShellArgs === true,
       queuedByShellReadyBarrier: shellReadySupported
     })
   } catch {

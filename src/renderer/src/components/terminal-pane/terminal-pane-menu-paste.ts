@@ -17,7 +17,6 @@ import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { scheduleImagePasteWebglAtlasRecovery } from './terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store'
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
-import { resolveTerminalInputHostPlatform } from './terminal-input-host-platform'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 
 export type TerminalPaneMenuPasteContext = {
@@ -26,7 +25,6 @@ export type TerminalPaneMenuPasteContext = {
   tabId: string
   worktreeId: string
   cwd?: string
-  forceBracketedMultilineTextPaste: boolean
   onPasteError: (message: string) => void
 }
 
@@ -63,9 +61,7 @@ export const executeTerminalPaneMenuPasteText = async (
     ptyId,
     runtime: resolveTerminalPasteRuntime({
       platform: getShortcutPlatform(),
-      ptyId,
-      transport,
-      isWindowsConpty: context.forceBracketedMultilineTextPaste
+      ptyId
     }),
     transport,
     inputKind: 'driving',
@@ -97,7 +93,7 @@ export const pasteTerminalPaneMenuClipboard = async (
   if (requestNativeChatCoverPaste(pane)) {
     return
   }
-  const { tabId, worktreeId, forceBracketedMultilineTextPaste, onPasteError } = context
+  const { tabId, worktreeId, onPasteError } = context
   const connectionId = getConnectionId(worktreeId) ?? null
   const state = useAppStore.getState()
   const transport = context.paneTransportsRef.current.get(pane.id) ?? null
@@ -121,13 +117,6 @@ export const pasteTerminalPaneMenuClipboard = async (
     runtimeEnvironmentId,
     onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
     protectedMultilineTextPasteOptions: resolveProtectedMultilinePasteOptionsForPane({
-      isWindowsClient: forceBracketedMultilineTextPaste,
-      hostPlatform: resolveTerminalInputHostPlatform({
-        clientPlatform: getShortcutPlatform(),
-        state,
-        worktreeId,
-        transport
-      }),
       agentStatusByPaneKey: state.agentStatusByPaneKey,
       paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
       tabId,

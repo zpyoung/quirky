@@ -36,6 +36,10 @@ describe('mobile chat identity', () => {
     expect(identity && mobileChatIdentityText(identity)).toBe('Chat')
   })
 
+  it.each(['pi', 'unknown'])('shows a plugin agent named %s by that name', (name) => {
+    expect(mobileChatIdentityText({ engine: 'helper-p0123456789' }, name)).toBe(`Chat · ${name}`)
+  })
+
   it('words a chat the way every surface does', () => {
     expect(mobileChatIdentityText({ engine: 'claude', model: 'Opus 5.5' })).toBe(
       'Chat · Claude Opus 5.5'

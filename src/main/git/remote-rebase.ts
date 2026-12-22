@@ -30,8 +30,7 @@ async function gitPullRebaseFromBaseUnlocked(
   await runWithGitReadCacheInvalidation(async () => {
     const operationOptions = {
       ...gitOptionsForWorktree(worktreePath, options),
-      terminationBarrier: true,
-      captureWslLoginShellOutput: true
+      terminationBarrier: true
     }
     let rebaseRef: string | null = null
     try {
@@ -62,23 +61,21 @@ async function gitPullRebaseFromBaseUnlocked(
         `+refs/heads/${source.branchName}:${rebaseRef}`,
         `+refs/heads/${source.branchName}:refs/remotes/${source.displayName}`
       ]
-      await withLocalGitCapabilityCacheForExecution(
-        { cwd: worktreePath, ...options },
-        (capabilities) =>
-          capabilities.runWithFallback(
-            'fetch-no-write-fetch-head',
-            () =>
-              gitExecFileAsync(['fetch', '--no-write-fetch-head', ...fetchArgs], {
-                ...operationOptions,
-                timeout: REBASE_SOURCE_FETCH_TIMEOUT_MS
-              }),
-            () =>
-              gitExecFileAsync(['fetch', ...fetchArgs], {
-                ...operationOptions,
-                timeout: REBASE_SOURCE_FETCH_TIMEOUT_MS
-              }),
-            isNoWriteFetchHeadUnsupportedError
-          )
+      await withLocalGitCapabilityCacheForExecution((capabilities) =>
+        capabilities.runWithFallback(
+          'fetch-no-write-fetch-head',
+          () =>
+            gitExecFileAsync(['fetch', '--no-write-fetch-head', ...fetchArgs], {
+              ...operationOptions,
+              timeout: REBASE_SOURCE_FETCH_TIMEOUT_MS
+            }),
+          () =>
+            gitExecFileAsync(['fetch', ...fetchArgs], {
+              ...operationOptions,
+              timeout: REBASE_SOURCE_FETCH_TIMEOUT_MS
+            }),
+          isNoWriteFetchHeadUnsupportedError
+        )
       )
       await gitExecFileAsync(
         hasHead

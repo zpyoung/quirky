@@ -241,58 +241,7 @@ export function registerPtyConnectionFreshSpawnGuardsTests(): void {
       expect(deps.onPtyErrorRef.current).toHaveBeenCalledWith(1, 'shell exited with code 1')
     })
 
-    it('threads the resolved local project runtime into IPC terminal transport options', async () => {
-      const { connectPanePty } = await import('./pty-connection')
-      const transport = createMockTransport()
-      transportFactoryQueue.push(transport)
-      mockStoreState = {
-        ...mockStoreState,
-        settings: {
-          ...mockStoreState.settings,
-          terminalWindowsShell: 'wsl.exe',
-          terminalWindowsWslDistro: 'Debian',
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Debian' }
-        },
-        projects: [{ id: 'repo1', localWindowsRuntimePreference: { kind: 'windows-host' } }]
-      }
-
-      connectPanePty(createPane(1) as never, createManager(1) as never, createDeps() as never)
-      await flushAsyncTicks()
-
-      expect(createdTransportOptions[0]?.projectRuntime).toEqual({
-        status: 'resolved',
-        runtime: {
-          kind: 'windows-host',
-          hostPlatform: 'win32',
-          projectId: 'repo1',
-          reason: 'project-override',
-          cacheKey: 'repo1:windows-host'
-        }
-      })
-    })
-
-    it('keeps an explicit host fallback out of the project runtime', async () => {
-      const { connectPanePty } = await import('./pty-connection')
-      const transport = createMockTransport()
-      transportFactoryQueue.push(transport)
-      mockStoreState = {
-        ...mockStoreState,
-        tabsByWorktree: {
-          'wt-1': [{ id: 'tab-1', ptyId: null, forceHostRuntime: true }]
-        },
-        settings: {
-          ...mockStoreState.settings,
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-        }
-      }
-
-      connectPanePty(createPane(1) as never, createManager(1) as never, createDeps() as never)
-      await flushAsyncTicks()
-
-      expect(createdTransportOptions[0]?.projectRuntime).toBeUndefined()
-    })
-
-    it('spawns a Floating agent on native Windows beside an active WSL project', async () => {
+    it('spawns a Floating agent on the local host', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const { createIpcPtyTransport } = await import('./pty-transport')
       const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
@@ -307,14 +256,9 @@ export function registerPtyConnectionFreshSpawnGuardsTests(): void {
             { id: 'tab-floating-agent', ptyId: null, launchAgent: 'codex' }
           ]
         },
-        projects: [
-          { id: 'repo1', localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' } }
-        ],
+        projects: [{ id: 'repo1' }],
         settings: {
-          ...mockStoreState.settings,
-          terminalWindowsShell: 'wsl.exe',
-          terminalWindowsWslDistro: 'Ubuntu',
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
+          ...mockStoreState.settings
         }
       }
 
@@ -324,7 +268,7 @@ export function registerPtyConnectionFreshSpawnGuardsTests(): void {
         createDeps({
           tabId: 'tab-floating-agent',
           worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-          cwd: 'C:\\Users\\alice',
+          cwd: '/Users/alice',
           startup: { launchAgent: 'codex' }
         }) as never
       )
@@ -337,7 +281,6 @@ export function registerPtyConnectionFreshSpawnGuardsTests(): void {
         executionHostId: 'local',
         launchAgent: 'codex'
       })
-      expect(createdTransportOptions[0]?.projectRuntime).toBeUndefined()
     })
 
     it('observes live terminal GitHub PR URLs before agent completion', async () => {
@@ -391,9 +334,7 @@ export function registerPtyConnectionFreshSpawnGuardsTests(): void {
 
       expect(deps.onPtyErrorRef.current).toHaveBeenCalledWith(
         1,
-        expect.stringContaining(
-          'Quirky attempts background recovery for managed local and WSL homes'
-        )
+        expect.stringContaining('Quirky attempts background recovery for managed local homes')
       )
     })
 

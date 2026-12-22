@@ -59,7 +59,6 @@ const row = (id: string, extra: Partial<ClaudeManagedAccountSummary> = {}) => ({
   id,
   email: `${id}@example.com`,
   managedAuthRuntime: 'host' as const,
-  wslDistro: null,
   authMethod: 'subscription-oauth' as const,
   createdAt: 1,
   updatedAt: 1,
@@ -268,7 +267,7 @@ describe('switching from a saved account that runs on System default, as the sta
     activeClaudeManagedAccountId: accountId,
     activeClaudeManagedAccountIdsByRuntime: { host: accountId, wsl: {} }
   })
-  const hostTarget = { runtime: 'host', wslDistro: null } as const
+  const hostTarget = { runtime: 'host' } as const
   const before = resolveClaudeStatusAccountState(settingsSelecting('account-a'), host, null)
 
   beforeEach(() => {
@@ -284,8 +283,8 @@ describe('switching from a saved account that runs on System default, as the sta
     await handleRunningClaudeSessionsAfterSwitch({
       owner: { kind: 'local' },
       target: hostTarget,
-      before: { state: before, accountId: getClaudeStatusActiveId(before, hostTarget) },
-      after: { state: after, accountId: getClaudeStatusActiveId(after, hostTarget) }
+      before: { state: before, accountId: getClaudeStatusActiveId(before) },
+      after: { state: after, accountId: getClaudeStatusActiveId(after) }
     })
 
     expect(findMovableClaudeSessions).toHaveBeenCalledWith(
@@ -300,8 +299,8 @@ describe('switching from a saved account that runs on System default, as the sta
       await handleRunningClaudeSessionsAfterSwitch({
         owner: { kind: 'local' },
         target: hostTarget,
-        before: { state: before, accountId: getClaudeStatusActiveId(before, hostTarget) },
-        after: { state: after, accountId: getClaudeStatusActiveId(after, hostTarget) }
+        before: { state: before, accountId: getClaudeStatusActiveId(before) },
+        after: { state: after, accountId: getClaudeStatusActiveId(after) }
       })
     ).toBe('show-confirmation')
     expect(findMovableClaudeSessions).not.toHaveBeenCalled()

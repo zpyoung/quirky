@@ -135,7 +135,7 @@ export function ingestRgJsonLine(
     return 'continue'
   }
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
-  const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
+  const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath))
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const lineNumber = data.line_number ?? 0
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
@@ -261,7 +261,7 @@ export function ingestGitGrepLine(
   if (nullIdx === -1) {
     return 'continue'
   }
-  const relPath = normalizeRelativePath(line.substring(0, nullIdx), rootPath)
+  const relPath = normalizeRelativePath(line.substring(0, nullIdx))
   const rest = line.substring(nullIdx + 1)
   const secondNullIdx = rest.indexOf('\0')
   let lineNumberText: string

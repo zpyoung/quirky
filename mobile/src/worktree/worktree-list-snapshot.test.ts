@@ -122,7 +122,7 @@ describe('areWorktreeListsEqual', () => {
     expect(areWorktreeListsEqual([worktree()], [worktree({ hostId: 'ssh:box' })])).toBe(false)
     expect(
       areWorktreeListsEqual(
-        [worktree({ terminalPlatform: 'win32' })],
+        [worktree({ terminalPlatform: 'darwin' })],
         [worktree({ terminalPlatform: 'linux' })]
       )
     ).toBe(false)

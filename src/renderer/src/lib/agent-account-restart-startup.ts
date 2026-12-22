@@ -2,11 +2,10 @@ import { useAppStore } from '@/store'
 import { buildAgentResumeStartupPlan } from '@/lib/tui-agent-startup'
 import {
   resolveSshHostReportedPlatform,
-  resolveAgentResumeLaunchTarget
+  resolveAgentResumeLaunchPlatform
 } from '@/lib/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/resolve-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import { normalizeAgentProviderSession } from '../../../shared/agent-session-resume'
 import {
@@ -33,7 +32,6 @@ type AccountRestartPane = {
   tabId: string
   leafId: string
   worktreeId: string
-  shellOverride?: string
 }
 
 /**
@@ -60,23 +58,15 @@ export function resolveAgentAccountRestartResumeStartup(
   if (!providerSession) {
     return null
   }
-  const projectRuntime = getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
-  if (projectRuntime?.status === 'resolved' && projectRuntime.runtime.kind === 'wsl') {
-    return null
-  }
   const worktree = state.getKnownWorktreeById(args.worktreeId)
   const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : null
   const launchConfig =
     (entry ? state.getAgentLaunchConfigForStatusEntry(entry) : undefined) ??
     (sleeping?.agent === agent ? sleeping.launchConfig : undefined)
   const executionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
-  const resumeTarget = resolveAgentResumeLaunchTarget({
-    projectRuntime,
+  const resumePlatform = resolveAgentResumeLaunchPlatform({
     connectionId: repo?.connectionId,
     executionHostId,
-    worktreePath: worktree?.path,
-    terminalWindowsShell: state.settings?.terminalWindowsShell,
-    tabShellOverride: args.shellOverride,
     remotePlatform: resolveSshHostReportedPlatform(
       state,
       executionHostId,
@@ -103,8 +93,7 @@ export function resolveAgentAccountRestartResumeStartup(
     ...(launchConfig?.ompResumeFilePath
       ? { ompResumeFilePath: launchConfig.ompResumeFilePath }
       : {}),
-    platform: resumeTarget.platform,
-    shell: resumeTarget.shell
+    platform: resumePlatform
   })
   if (!startupPlan) {
     return null

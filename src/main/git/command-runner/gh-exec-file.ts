@@ -35,7 +35,6 @@ import {
 // `idempotent?` gates transient-error retry (auto-detected from argv); retrying a write that already reached GitHub would duplicate it.
 export type GhExecOptions = Omit<GitExecOptions, 'cwd'> & {
   cwd?: string
-  wslDistro?: string
   idempotent?: boolean
   // Why: `gh api` and `--repo OWNER/REPO` shorthand resolve against gh's
   // default host, not the repo's remote. Carrying the host here lets the

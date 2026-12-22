@@ -5,8 +5,7 @@ import { diagnoseGhAuth } from './auth-diagnose'
 import {
   getGhMultiAccountCapability,
   invalidateGhMultiAccountCapability,
-  normalizeGhCapabilityTarget,
-  type GhCapabilityTarget
+  normalizeGhCapabilityTarget
 } from './gh-capability-state'
 import { invalidateGhAccountTokenCache, resolveGhAccountToken } from './gh-account-token'
 import { normalizeGhAccountBinding } from '../../shared/github/account-binding'
@@ -14,22 +13,12 @@ import type {
   GhAccountBindingInventory,
   GhAccountBindingValidationResult
 } from '../../shared/github/auth-types'
-import type { LocalGitExecOptions } from './github-repository-identity'
-
-function capabilityTargetFromLocalGitOptions(
-  localGitOptions: LocalGitExecOptions = {}
-): GhCapabilityTarget {
-  return normalizeGhCapabilityTarget(
-    localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}
-  )
-}
 
 /** Lists keyring logins on the repo's execution host, filtered to `requiredHost` when the repo pins one. */
 export async function listGhAccountBindingInventory(
-  localGitOptions: LocalGitExecOptions = {},
   options: { refreshCapability?: boolean; requiredHost?: string } = {}
 ): Promise<GhAccountBindingInventory> {
-  const target = capabilityTargetFromLocalGitOptions(localGitOptions)
+  const target = normalizeGhCapabilityTarget({})
   if (options.refreshCapability) {
     invalidateGhMultiAccountCapability(target)
     invalidateGhAccountTokenCache()
@@ -38,8 +27,7 @@ export async function listGhAccountBindingInventory(
   const [capability, diagnostic] = await Promise.all([
     getGhMultiAccountCapability(target),
     diagnoseGhAuth(requiredHost, {
-      cwd: target.cwd,
-      wslDistro: target.wslDistro
+      cwd: target.cwd
     })
   ])
   const accounts = requiredHost
@@ -54,7 +42,6 @@ export async function listGhAccountBindingInventory(
 /** Fails closed: a binding is only `ok` when the CLI supports multi-account and the login exists on this host. */
 export async function validateGhAccountBinding(
   bindingInput: { host: string; user: string },
-  localGitOptions: LocalGitExecOptions = {},
   options: { requiredHost?: string } = {}
 ): Promise<GhAccountBindingValidationResult> {
   const binding = normalizeGhAccountBinding(bindingInput)
@@ -67,7 +54,7 @@ export async function validateGhAccountBinding(
     return { ok: false, error: 'gh_bound_account_unavailable' }
   }
 
-  const inventory = await listGhAccountBindingInventory(localGitOptions, { requiredHost })
+  const inventory = await listGhAccountBindingInventory({ requiredHost })
   if (inventory.capability === 'unsupported') {
     return { ok: false, error: 'gh_multi_account_unsupported' }
   }
@@ -88,7 +75,7 @@ export async function validateGhAccountBinding(
   }
 
   try {
-    await resolveGhAccountToken(binding, capabilityTargetFromLocalGitOptions(localGitOptions))
+    await resolveGhAccountToken(binding, normalizeGhCapabilityTarget({}))
     return { ok: true, binding }
   } catch (error) {
     if (

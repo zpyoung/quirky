@@ -48,8 +48,7 @@ export function spawnSystemSsh(
 
   const args = buildSshArgs(target, options)
   const proc = spawn(sshPath, args, {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    stdio: ['pipe', 'pipe', 'pipe']
   })
 
   return wrapChildProcess(proc)
@@ -72,8 +71,7 @@ export function spawnSystemSshCommand(
       ? command
       : wrapRemoteCommandForPosixShell(command, { compress: options?.compressCommand === true })
   const proc = spawn(sshPath, [...buildSshArgs(target, options), remoteCommand], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    stdio: ['pipe', 'pipe', 'pipe']
   })
   const channel = wrapCommandProcess(proc)
   if (options?.closeStdin) {

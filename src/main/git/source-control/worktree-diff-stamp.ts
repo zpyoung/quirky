@@ -1,7 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
-import type { GitRuntimeOptions } from '../git-runtime-options'
 import { resolveGitCommonDir, resolveGitDir } from './resolve-git-dir'
 
 /**
@@ -11,8 +9,8 @@ import { resolveGitCommonDir, resolveGitDir } from './resolve-git-dir'
  *
  * Two equal stamps mean `git show HEAD:<path>`, `git show :<path>` and the
  * working-tree bytes would still return what they returned when the stamp was
- * taken, so a caller may reuse a settled diff instead of respawning Git — on a
- * WSL/UNC worktree that trades two `wsl.exe` spawns for a handful of 9p stats.
+ * taken, so a caller may reuse a settled diff instead of respawning Git, trading two
+ * spawns for a handful of stats.
  *
  * `null` means "cannot prove unchanged" — not a repo, an unreadable layout, or a
  * filesystem that reports no usable mtime — and callers must not cache.
@@ -45,8 +43,8 @@ type StampComponent = { text: string; timestampMs: number }
  * only a stamp taken a full bucket after its newest component can be trusted.
  *
  * The margin compares two clocks: `capturedAtMs` is this host's, while the mtimes
- * come from whatever wrote the files. On a `\\wsl.localhost` worktree the guest
- * sets them, and a guest running ahead pushes every recently-touched file past the
+ * come from whatever wrote the files. On a network mount the server
+ * sets them, and a server running ahead pushes every recently-touched file past the
  * margin — silently, and for as long as the skew lasts. `isDiffStampClockSkewed`
  * separates that from an honestly-too-fresh file so the caller can count it.
  */
@@ -70,20 +68,18 @@ export function isDiffStampClockSkewed(stamp: WorktreeDiffStamp): boolean {
 export async function readWorktreeDiffStamp(
   worktreePath: string,
   filePath: string,
-  includeWorkingTree: boolean,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+  includeWorkingTree: boolean
 ): Promise<WorktreeDiffStamp | null> {
-  return readStamp(worktreePath, filePath, includeWorkingTree ? [filePath] : [], options)
+  return readStamp(worktreePath, filePath, includeWorkingTree ? [filePath] : [])
 }
 
 /** Stamp one read spanning several working files, such as a whole-worktree numstat; host paths stamp settings files. */
 export async function readWorktreePathsDiffStamp(
   worktreePath: string,
   filePaths: readonly string[],
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {},
   hostFilePaths: readonly string[] = []
 ): Promise<WorktreeDiffStamp | null> {
-  return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, options, hostFilePaths)
+  return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, hostFilePaths)
 }
 
 /** Stamp files by absolute host path (for example Git config); null when any cannot be stamped. */
@@ -110,20 +106,15 @@ async function readStamp(
   worktreePath: string,
   readIdentity: unknown,
   workingTreePaths: readonly string[],
-  options: Pick<GitRuntimeOptions, 'wslDistro'>,
   hostFilePaths: readonly string[] = []
 ): Promise<WorktreeDiffStamp | null> {
+  // Why: an empty worktree path joins into cwd-relative reads, so nothing about it is provable.
+  if (!worktreePath) {
+    return null
+  }
   const capturedAtMs = Date.now()
   try {
-    // Git can run in the distro against a raw Linux worktree path while Node stats it through Win32.
-    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-    if (!hostWorktreePath) {
-      // Only an empty worktree path lands here, and nothing about it is provably unchanged.
-      return null
-    }
-    // Why still pass options: the host spelling above only encodes the distro when it lands on a
-    // UNC share, so a drvfs-spelled worktree needs it again to resolve a non-drvfs gitdir pointer.
-    const gitDir = await resolveGitDir(hostWorktreePath, options)
+    const gitDir = await resolveGitDir(worktreePath)
     const [head, index, gitmodules, ...workingTree] = await Promise.all([
       readHeadComponent(gitDir),
       // Over-invalidates on purpose: git run outside Quirky (a terminal `git status`/`git add`)
@@ -132,10 +123,10 @@ async function readStamp(
       // index from the stamp, because `git add` then becomes invisible and the cache serves a
       // pre-staging diff.
       readFileStampComponent(path.join(gitDir, 'index')),
-      readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
+      readFileStampComponent(path.join(worktreePath, '.gitmodules')),
       ...(workingTreePaths.length > 0
         ? workingTreePaths.map((filePath) =>
-            readWorkingTreeComponent(path.join(hostWorktreePath, filePath))
+            readWorkingTreeComponent(path.join(worktreePath, filePath))
           )
         : [Promise.resolve(ABSENT)]),
       ...hostFilePaths.map(readWorkingTreeComponent)
@@ -248,10 +239,7 @@ async function readWorkingTreeComponent(filePath: string): Promise<StampComponen
   try {
     const stats = await stat(filePath)
     // Why ino is optional: an atomic-rename save can keep both the size and the mtime bucket,
-    // so a changed inode is extra proof — but Windows reports 0 for it on the network
-    // redirector behind `\\wsl.localhost`, and requiring an unstable 0 to match would make
-    // the stamp never hit on exactly the host this cache exists for. Fold it in only when
-    // the filesystem gives a real one.
+    // so a changed inode is extra proof. Fold it in only when the filesystem gives a real one.
     const inode = isUsableInode(stats.ino) ? String(stats.ino) : MISSING
     const mtimeMs = requireTimestampMs(stats.mtimeMs)
     // An in-place rewrite can preserve mtime, size and inode while changing ctime.

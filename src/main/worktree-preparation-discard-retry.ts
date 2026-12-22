@@ -1,4 +1,3 @@
-import type { AddWorktreeOptions } from './git/worktree'
 import { discardPreparedWorktree } from './git/worktree-create-preparation'
 import { WorktreePreparationLockOwnershipError } from './git/worktree-preparation-lock'
 import { isOrphanedWorktreeError } from './ipc/worktree-logic'
@@ -15,16 +14,10 @@ export type PreparationDiscardTarget = {
   repoPath: string
   preparedPath: string
   lockReason: string
-  options: AddWorktreeOptions
 }
 
 const pendingDiscards = new Map<string, PreparationDiscardTarget & { attempts: number }>()
 const inFlightDiscards = new Set<Promise<unknown>>()
-
-/** One repository on one Git host owns preparation cleanup and its retries. */
-export function preparationHostKey(repoPathKey: string, wslDistro: string): string {
-  return `${repoPathKey}\0${wslDistro}`
-}
 
 export async function discardPreparationEntry(entry: PreparationEntry): Promise<void> {
   await entry.ready.catch(() => {})
@@ -34,11 +27,10 @@ export async function discardPreparationEntry(entry: PreparationEntry): Promise<
   // Claim cleanup before yielding so queued refresh failures cannot discard the same checkout.
   entry.checkoutStarted = false
   await discardPreparationWithRetry({
-    hostKey: preparationHostKey(entry.repoPathKey, entry.wslDistro),
+    hostKey: entry.repoPathKey,
     repoPath: entry.repoPath,
     preparedPath: entry.preparedPath,
-    lockReason: entry.lockReason,
-    options: entry.options
+    lockReason: entry.lockReason
   })
 }
 
@@ -55,12 +47,7 @@ function pendingKey(target: PreparationDiscardTarget): string {
 
 async function runDiscard(target: PreparationDiscardTarget, attempts: number): Promise<void> {
   try {
-    await discardPreparedWorktree(
-      target.repoPath,
-      target.preparedPath,
-      target.options,
-      target.lockReason
-    )
+    await discardPreparedWorktree(target.repoPath, target.preparedPath, {}, target.lockReason)
   } catch (error) {
     // An aborted or failed checkout self-discards first, so the registration is usually already
     // gone by the time the pool discards; retrying that would only spawn Git to fail again.

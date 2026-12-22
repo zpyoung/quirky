@@ -73,15 +73,6 @@ function readPosixDescendants(rootPid) {
 export async function cleanupIsolatedDaemons(userDataPath) {
   const trackedPids = new Set()
   for (const pid of readDaemonPids(userDataPath)) {
-    if (process.platform === 'win32') {
-      trackedPids.add(pid)
-      try {
-        execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-      } catch {
-        // The isolated daemon may already have exited.
-      }
-      continue
-    }
     const pids = [...readPosixDescendants(pid), pid].toReversed()
     pids.forEach((targetPid) => trackedPids.add(targetPid))
     for (const targetPid of pids) {
@@ -95,9 +86,6 @@ export async function cleanupIsolatedDaemons(userDataPath) {
 
   let survivors = await waitForProcessExit([...trackedPids], 1_000)
   for (const targetPid of survivors) {
-    if (process.platform === 'win32') {
-      continue
-    }
     try {
       process.kill(targetPid, 'SIGKILL')
     } catch {

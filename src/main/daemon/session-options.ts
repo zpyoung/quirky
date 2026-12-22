@@ -18,7 +18,6 @@ export type SessionOptions = {
   historySeedChunks?: readonly string[]
   historySeedAfterContent?: true
   scrollback?: number
-  wslDistro?: string
   // Fired once the session reaches a terminal state so the owner (TerminalHost) can reap it; without
   // a reaper, dead sessions and their scrollback emulators accumulate for the daemon's lifetime.
   onExit?: (code: number) => void

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { probeFolderAccessForFreshDaemon } from './daemon-folder-access-probe'
 
 // chmod cannot lock root out of a directory, and does not withhold reads on Windows.
-const CAN_MAKE_A_DIRECTORY_UNREADABLE = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_MAKE_A_DIRECTORY_UNREADABLE = process.getuid?.() !== 0
 
 let root: string
 

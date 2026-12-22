@@ -1,58 +1,14 @@
-import { posix, win32 } from 'node:path'
-import { foldDarwinPrivateTmp, isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
-import { foldWslUncPathCaseInsensitiveParts } from '../../shared/wsl-paths'
+import { posix } from 'node:path'
+import { foldDarwinPrivateTmp } from '../../shared/cross-platform-path'
 
 /**
- * Normalize a worktree path for cross-platform comparison/keying: resolved, and case-folded on
- * Windows syntax.
- *
- * Why the path's own syntax outranks `platform`: whose filesystem a path names is a property of the
- * path, not of the desktop reading it, and folding a case-sensitive filesystem merges two real
- * checkouts into one row — enough for `removeWorktree` to pick the twin and delete its branch.
- *
- * Two syntaxes name a case-sensitive filesystem. A POSIX-absolute path is one. The other is the WSL
- * UNC alias, which is the shape that actually reaches removal: `listWorktreesStrict` runs every
- * listed path through `translateWorktreePath`, so git-in-the-distro's `/home/alice/Feature` arrives
- * as `\\wsl.localhost\Ubuntu\home\alice\Feature` and a plain `toLowerCase` folded the ext4 tail.
- * `foldWslUncPathCaseInsensitiveParts` already draws that line — Windows folds the share, the distro
- * and a drvfs `/mnt/<letter>` tail, and nothing else — and `git-fetch-head-lock` already relies on
- * it.
+ * Normalize a worktree path for comparison/keying. Case is preserved: folding a case-sensitive
+ * filesystem merges two real checkouts into one row — enough for `removeWorktree` to pick the twin
+ * and delete its branch.
  */
 export function canonicalWorktreePath(pathValue: string, platform = process.platform): string {
-  if (looksLikePosixAbsolutePath(pathValue)) {
-    return canonicalPosixPath(pathValue, platform)
-  }
-  const wslKey = wslUncComparisonKey(pathValue)
-  if (wslKey) {
-    return wslKey
-  }
-  return platform === 'win32' || looksLikeWindowsPath(pathValue)
-    ? win32.normalize(win32.resolve(pathValue)).toLowerCase()
-    : canonicalPosixPath(pathValue, platform)
-}
-
-// Why: macOS git reports a `/tmp` checkout as `/private/tmp`, the same directory.
-function canonicalPosixPath(pathValue: string, platform: NodeJS.Platform): string {
+  // Why: macOS git reports a `/tmp` checkout as `/private/tmp`, the same directory.
   return foldDarwinPrivateTmp(posix.normalize(posix.resolve(pathValue)), platform)
-}
-
-/**
- * The comparison key for a WSL UNC path, or null when it is not one.
- *
- * Normalized through `win32` first so `..`/`.` segments and slash style collapse, then folded only
- * where Windows really folds. The fold is unconditional on platform: a `\\wsl.localhost\...` string
- * names the same distro filesystem whichever desktop is reading it.
- */
-function wslUncComparisonKey(pathValue: string): string | null {
-  const folded = foldWslUncPathCaseInsensitiveParts(pathValue)
-  if (!folded) {
-    return null
-  }
-  // A trailing separator names the same directory, as `resolve` already treats it elsewhere.
-  return (foldWslUncPathCaseInsensitiveParts(win32.normalize(pathValue)) ?? folded).replace(
-    /\/+$/,
-    ''
-  )
 }
 
 export function areWorktreePathsEqual(
@@ -60,24 +16,11 @@ export function areWorktreePathsEqual(
   rightPath: string,
   platform = process.platform
 ): boolean {
-  const leftIsPosix = looksLikePosixAbsolutePath(leftPath)
-  if (leftIsPosix || looksLikePosixAbsolutePath(rightPath)) {
-    // Why not fall through: `win32.resolve` gives a POSIX path a drive root, manufacturing an
-    // equality with a Windows path that names a different filesystem.
-    return (
-      leftIsPosix &&
-      looksLikePosixAbsolutePath(rightPath) &&
-      canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
-    )
-  }
-  if (
-    platform === 'win32' ||
-    isWindowsAbsolutePathLike(leftPath) ||
-    isWindowsAbsolutePathLike(rightPath)
-  ) {
-    return canonicalWorktreePath(leftPath, 'win32') === canonicalWorktreePath(rightPath, 'win32')
-  }
-  return canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
+  // Why: resolving would give a relative row the cwd and match it to an unrelated absolute path.
+  return (
+    looksLikePosixAbsolutePath(leftPath) === looksLikePosixAbsolutePath(rightPath) &&
+    canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
+  )
 }
 
 export function dedupeWorktreesByPath<T extends { path: string }>(
@@ -88,8 +31,6 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
   // `areWorktreePathsEqual`; only relative rows, whose flavor depends on the peer, compare pairwise.
   const unique: T[] = []
   const posixKeys = new Set<string>()
-  const windowsKeys = new Set<string>()
-  const windowsPaths: string[] = []
   const relativePaths: string[] = []
   const matchesAny = (paths: string[], pathValue: string): boolean =>
     paths.some((existing) => areWorktreePathsEqual(existing, pathValue, platform))
@@ -104,16 +45,7 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
       }
       continue
     }
-    if (platform === 'win32' || isWindowsAbsolutePathLike(pathValue)) {
-      const key = canonicalWorktreePath(pathValue, 'win32')
-      if (!windowsKeys.has(key) && !matchesAny(relativePaths, pathValue)) {
-        windowsKeys.add(key)
-        windowsPaths.push(pathValue)
-        unique.push(worktree)
-      }
-      continue
-    }
-    if (!matchesAny(relativePaths, pathValue) && !matchesAny(windowsPaths, pathValue)) {
+    if (!matchesAny(relativePaths, pathValue)) {
       relativePaths.push(pathValue)
       unique.push(worktree)
     }
@@ -121,23 +53,17 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
   return unique
 }
 
-function looksLikeWindowsPath(pathValue: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(pathValue) || pathValue.startsWith('\\\\')
-}
-
-// One leading slash only: `//server/share` and WSL UNC aliases are Windows roots, not POSIX paths.
+// One leading slash only: `//server/share` is a network root, not a local path.
 export function looksLikePosixAbsolutePath(pathValue: string): boolean {
   return pathValue.startsWith('/') && !pathValue.startsWith('//')
 }
 
 export function resolveRevParsePath(repoPath: string, value: string): string {
-  if (posix.isAbsolute(value) || win32.isAbsolute(value)) {
+  if (posix.isAbsolute(value)) {
     return value
   }
   // Old git ignores `--path-format=absolute`, so resolve a relative toplevel/git-dir against the scanned repo path.
-  return looksLikeWindowsPath(repoPath)
-    ? win32.resolve(repoPath, value)
-    : posix.resolve(repoPath, value)
+  return posix.resolve(repoPath, value)
 }
 
 /** Prefer the backlink spelling `git worktree list` keys rows by, only when it differs from --show-toplevel by case. */
@@ -148,6 +74,6 @@ export function resolveRegisteredWorktreePath(
 ): string {
   const backlink = backlinkFile.trimEnd().replace(/\/\.git$/, '')
   // Skip fs.realpath: it would restore the on-disk case; the case-only check below rejects any other divergence from Git.
-  const candidate = win32.isAbsolute(backlink) ? backlink : posix.normalize(`${gitDir}/${backlink}`)
+  const candidate = posix.isAbsolute(backlink) ? backlink : posix.normalize(`${gitDir}/${backlink}`)
   return candidate.toLowerCase() === topLevel.toLowerCase() ? candidate : topLevel
 }

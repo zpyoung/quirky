@@ -163,7 +163,7 @@ export async function acpDispatchPrompt(
   if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
       surface: 'rejection',
-      agentName: acpAgentName(session.spec.agent)
+      agentName: acpAgentName(session.spec)
     })
   }
   try {
@@ -172,7 +172,7 @@ export async function acpDispatchPrompt(
     if (error instanceof AcpPromptContentError) {
       return agentSessionFailureWords(error.failure, {
         surface: 'rejection',
-        agentName: acpAgentName(session.spec.agent)
+        agentName: acpAgentName(session.spec)
       })
     }
     throw error

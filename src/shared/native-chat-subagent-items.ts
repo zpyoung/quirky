@@ -36,6 +36,7 @@ export function subagentEntryOf(
 ): NativeChatSubagentEntry {
   return {
     id: block.id,
+    ...(block.runId !== undefined ? { runId: block.runId } : {}),
     label,
     state: block.state,
     ...(block.tokens !== undefined ? { tokens: block.tokens } : {}),

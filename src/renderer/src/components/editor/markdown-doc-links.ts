@@ -203,7 +203,7 @@ export function resolveMarkdownDocLink(
   }
 
   // Why: compare composed only when nothing matches exactly, so a composed and a decomposed file
-  // that coexist (possible on Linux and Windows) keep resolving to the spelling that was typed.
+  // that coexist (possible on Linux) keep resolving to the spelling that was typed.
   return resolveDocLinkKey(composeQuickOpenText(normalizedTarget), (map, key) => {
     const matches = index[map].get(key)
     const composedMatches = index.composed[map].get(key)

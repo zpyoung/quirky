@@ -51,7 +51,7 @@ import type {
 } from '../runtime/quirky-runtime'
 import { getProjectHostSetupWorktreeMeta } from '../../shared/project-host-setup-lookup'
 import { getEffectiveHooks, loadHooks } from '../hooks'
-import { createSetupRunnerScript, resolveSetupRunnerShell } from '../worktree-runner-script'
+import { createSetupRunnerScript } from '../worktree-runner-script'
 import {
   getDefaultTabsLaunch,
   getEffectiveHooksFromConfig,
@@ -127,21 +127,14 @@ import { resolveWorktreeIncludePaths } from '../git/worktree-include-file'
 import { resolveWorktreeSharedDirectories } from '../git/worktree-shared-directories'
 import { normalizeSparseDirectories } from './sparse-checkout-directories'
 import { attributedSparsePresetId } from './sparse-preset-attribution'
-import {
-  buildSetupRunnerCommand,
-  getSetupRunnerCommandPlatformForPath
-} from '../../shared/setup-runner-command'
+import { buildSetupRunnerCommand } from '../../shared/setup-runner-command'
 import { createSequencedSetupAgentCommands } from '../../shared/setup-agent-sequencing'
 import {
   createWorktreeCreateTimingRecorder,
   localWorktreeCreateExecutionHost,
   type WorktreeCreateTimingRecorder
 } from '../worktree-create-timing'
-import {
-  getLocalProjectGitExecOptions,
-  getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
-} from '../project-runtime-git-options'
+import { getLocalProjectGitExecOptions } from '../project-runtime-git-options'
 import {
   getBranchNameOverrideCandidate,
   getGeneratedWorktreeCreateCandidate,
@@ -168,7 +161,6 @@ import {
   ensureWorktreePortBlock,
   isPortRangeExhausted
 } from '../ports/workspace-port-block-assignment'
-import { isWslMoveWorktreeBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
@@ -179,7 +171,7 @@ import {
   readWorktreeMetaForHost,
   worktreeRowTarget
 } from '../persistence/host-qualified-worktree-meta'
-// Why: bound the fallback `git fetch origin` so a Windows credential-manager GUI hang (STA-1292) can't wedge worktree creation forever.
+// Why: bound the fallback `git fetch origin` so a credential-manager GUI hang (STA-1292) can't wedge worktree creation forever.
 const CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS = 60_000
 // Why (#17828 CodeRabbit follow-up): the deferred materialize fetch runs off the main
 // create path (terminal spawn, mid-session sync) with nothing else bounding it -- same
@@ -203,13 +195,6 @@ type StagedStartupResult = {
 
 function appendWorktreeCreateWarning(current: string | undefined, next: string): string {
   return current ? `${current} Also ${next[0]?.toLowerCase() ?? ''}${next.slice(1)}` : next
-}
-
-function getSetupRunnerCommandPlatformForLaunch(
-  setup: CreateWorktreeResult['setup'],
-  fallbackPlatform: 'windows' | 'posix'
-): 'windows' | 'posix' {
-  return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallbackPlatform)
 }
 
 /** Why not throw on a missing parent: nesting is optional decoration, and the pick can go stale
@@ -358,15 +343,9 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   let sequencedStartup = startup
   let wrappedSetupCommandStr: string | undefined
   if (startup && setup?.waitForAgentStartup === true) {
-    const platform = getSetupRunnerCommandPlatformForLaunch(
-      setup,
-      process.platform === 'win32' ? 'windows' : 'posix'
-    )
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
-      startupCommand: startup.command,
-      platform,
-      shell: setup.shell
+      startupCommand: startup.command
     })
     sequencedStartup = {
       ...startup,
@@ -410,16 +389,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
   let didSpawnSetup = false
   if (setup) {
     try {
-      const setupCommand =
-        wrappedSetupCommandStr ??
-        buildSetupRunnerCommand(
-          setup.runnerScriptPath,
-          getSetupRunnerCommandPlatformForLaunch(
-            setup,
-            process.platform === 'win32' ? 'windows' : 'posix'
-          ),
-          setup.shell
-        )
+      const setupCommand = wrappedSetupCommandStr ?? buildSetupRunnerCommand(setup.runnerScriptPath)
       await runtime.createTerminal(
         `id:${worktree.id}`,
         {
@@ -462,8 +432,7 @@ async function resolveCreateBranchName(
   branchNameOverride: string | undefined,
   sanitizedName: string,
   settings: BranchPrefixSettings,
-  username: string | null,
-  gitOptions: { wslDistro?: string } = {}
+  username: string | null
 ): Promise<string> {
   if (!branchNameOverride) {
     return computeValidatedBranchName(sanitizedName, settings, username)
@@ -472,8 +441,7 @@ async function resolveCreateBranchName(
     throw new Error('Branch name must not start with "-"')
   }
   await gitExecFileAsync(['check-ref-format', '--branch', branchNameOverride], {
-    cwd: repoPath,
-    ...gitOptions
+    cwd: repoPath
   })
   return branchNameOverride
 }
@@ -485,16 +453,14 @@ function normalizeLocalBranchName(branchName: string | undefined): string {
 async function canCheckoutExistingLocalBranch(
   repoPath: string,
   branchName: string,
-  baseBranch: string,
-  gitOptions: { wslDistro?: string } = {}
+  baseBranch: string
 ): Promise<boolean> {
   let localHead = ''
   try {
     const { stdout } = await gitExecFileAsync(
       ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}^{commit}`],
       {
-        cwd: repoPath,
-        ...gitOptions
+        cwd: repoPath
       }
     )
     localHead = stdout.trim()
@@ -508,7 +474,7 @@ async function canCheckoutExistingLocalBranch(
     try {
       const { stdout } = await gitExecFileAsync(
         ['rev-parse', '--verify', '--quiet', `${baseBranch}^{commit}`],
-        { cwd: repoPath, ...gitOptions }
+        { cwd: repoPath }
       )
       if (stdout.trim() !== localHead) {
         return false
@@ -517,22 +483,15 @@ async function canCheckoutExistingLocalBranch(
       return false
     }
   }
-  const worktrees = await listWorktrees(repoPath, gitOptions)
+  const worktrees = await listWorktrees(repoPath)
   return !worktrees.some((worktree) => normalizeLocalBranchName(worktree.branch) === branchName)
-}
-
-function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
 }
 
 function getLocalGitHubPrForBranch(
   repoPath: string,
-  branchName: string,
-  gitOptions: { wslDistro?: string }
+  branchName: string
 ): ReturnType<typeof getPRForBranch> {
-  return hasLocalGitOptions(gitOptions)
-    ? getPRForBranch(repoPath, branchName, null, null, null, { localGitExecOptions: gitOptions })
-    : getPRForBranch(repoPath, branchName)
+  return getPRForBranch(repoPath, branchName)
 }
 
 type SelectedReviewBranchInput = Pick<
@@ -633,11 +592,10 @@ export async function prepareWorktreePushTarget(
   target: GitPushTarget,
   store?: WorktreePushTargetStore | null,
   repoId?: string,
-  gitOptions: { wslDistro?: string } = {},
   // Ownership evidence comes only from the host this git runs on.
   hostId?: ExecutionHostId
 ): Promise<GitPushTarget> {
-  await validateGitPushTarget(repoPath, target, gitOptions)
+  await validateGitPushTarget(repoPath, target)
   const prepared = await prepareWorktreePushTargetWithExec(
     // Why: this is only ever reached via the deferred materialize path (#17828) -- bound
     // just the network fetch so it can't hang indefinitely (see the timeout constant's
@@ -646,7 +604,6 @@ export async function prepareWorktreePushTarget(
     (args, cwd) =>
       gitExecFileAsync(args, {
         cwd,
-        ...gitOptions,
         ...(args[0] === 'fetch' ? { timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS } : {})
       }),
     repoPath,
@@ -665,7 +622,7 @@ export async function prepareWorktreePushTarget(
   // wide refspec (pre-#17828 mint, or reused before this fix). Rate-limited and
   // fire-and-forget so a large leaked-remote backlog never slows down this create.
   if (store && repoId) {
-    void migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions)
+    void migrateForkRemoteRefspecs(repoPath, repoId, store)
   }
   return prepared
 }
@@ -694,25 +651,16 @@ export async function materializeWorktreePushTargetRemote(
   target: GitPushTarget,
   store?: WorktreePushTargetStore | null,
   repoId?: string,
-  gitOptions: { wslDistro?: string } = {},
   // The copy whose git ran here: an id alone cannot name one of two hosts' twins.
   worktree?: HostWorktreeTarget
 ): Promise<GitPushTarget> {
   if (!target.remoteUrl || target.remoteCreated) {
     return target
   }
-  const execGit: GitRemoteExec = (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
+  const execGit: GitRemoteExec = (args, cwd) => gitExecFileAsync(args, { cwd })
   if (await remoteAlreadyMatchesUrl(execGit, repoPath, target.remoteName, target.remoteUrl)) {
     return runForkRemoteAdoption(repoPath, target, () =>
-      adoptExistingForkRemoteForBranch(
-        execGit,
-        repoPath,
-        target,
-        gitOptions,
-        store,
-        repoId,
-        worktree
-      )
+      adoptExistingForkRemoteForBranch(execGit, repoPath, target, store, repoId, worktree)
     )
   }
   const key = worktreePushTargetMaterializeKey(repoPath, target.remoteName)
@@ -729,25 +677,10 @@ export async function materializeWorktreePushTargetRemote(
     // `git remote remove`. Propagate instead; the map is already cleared, so a retry re-mints.
     await existing
     return runForkRemoteAdoption(repoPath, target, () =>
-      adoptExistingForkRemoteForBranch(
-        execGit,
-        repoPath,
-        target,
-        gitOptions,
-        store,
-        repoId,
-        worktree
-      )
+      adoptExistingForkRemoteForBranch(execGit, repoPath, target, store, repoId, worktree)
     )
   }
-  const promise = prepareWorktreePushTarget(
-    repoPath,
-    target,
-    store,
-    repoId,
-    gitOptions,
-    worktree?.hostId
-  )
+  const promise = prepareWorktreePushTarget(repoPath, target, store, repoId, worktree?.hostId)
     .then((prepared) => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
     .then((prepared) => {
       persistMaterializedPushTargetIfCreated(store, worktree, prepared)
@@ -770,7 +703,6 @@ async function adoptExistingForkRemoteForBranch(
   execGit: GitRemoteExec,
   repoPath: string,
   target: GitPushTarget,
-  gitOptions: { wslDistro?: string },
   store: WorktreePushTargetStore | null | undefined,
   repoId: string | undefined,
   worktree: HostWorktreeTarget | undefined
@@ -792,7 +724,7 @@ async function adoptExistingForkRemoteForBranch(
         target.remoteName,
         buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
       ],
-      { cwd: repoPath, ...gitOptions, timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS }
+      { cwd: repoPath, timeout: DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS }
     )
   }
   const restored = await restoreUpstreamAfterMaterialize(execGit, repoPath, target)
@@ -862,10 +794,7 @@ function persistMaterializedPushTargetIfCreated(
   ) {
     return
   }
-  // Bookkeeping incidental to the push: a project a WSL move is taking skips it, not the push.
-  if (isWslMoveWorktreeBlocked(worktree.id, worktree.hostId)) {
-    return
-  }
+
   store.setWorktreeMeta(worktree, { pushTarget: target })
 }
 
@@ -899,8 +828,7 @@ export async function cleanupUnusedWorktreePushTargetRemote(
   repoPath: string,
   removedWorktreeId: string,
   target: GitPushTarget | undefined,
-  store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  store: WorktreePushTargetStore
 ): Promise<void> {
   try {
     await cleanupUnusedWorktreePushTargetRemoteWithExec(
@@ -908,7 +836,7 @@ export async function cleanupUnusedWorktreePushTargetRemote(
       removedWorktreeId,
       target,
       store,
-      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
+      (args, cwd) => gitExecFileAsync(args, { cwd })
     )
   } catch (error) {
     console.warn(`[worktrees] Failed to clean up fork PR remote for ${removedWorktreeId}`, error)
@@ -919,19 +847,14 @@ export async function cleanupUnusedWorktreePushTargetRemote(
   // Not awaited: a repo with a large backlog (the scenario this exists for) can have dozens of
   // candidate remotes, each probed with a couple of git subprocesses -- that must never add
   // latency to the worktree-removal call the user is waiting on. It catches its own errors.
-  void reconcileOrphanedPrRemotes(
-    repoPath,
-    getRepoIdFromWorktreeId(removedWorktreeId),
-    store,
-    gitOptions
-  )
+  void reconcileOrphanedPrRemotes(repoPath, getRepoIdFromWorktreeId(removedWorktreeId), store)
 }
 
 export async function configureCreatedWorktreePushTarget(
   worktreePath: string,
   branchName: string,
   target: GitPushTarget,
-  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  gitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<GitPushTarget> {
   return configureCreatedWorktreePushTargetWithExec(
     (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
@@ -1042,23 +965,13 @@ async function performLocalWorktreeCreate(
   onWorkspaceCreated?: (worktreeId: string) => void
 ): Promise<CreateWorktreeResult> {
   const settings = store.getSettings()
-  const worktreePathSettings = getWorktreePathSettings(
-    repo,
-    settings,
-    getWorktreeMirrorDistro(store, repo)
-  )
-  const localGitExecOptions = getLocalProjectGitExecOptions(store, repo)
-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const worktreePathSettings = getWorktreePathSettings(repo, settings)
+  const localGitExecOptions = getLocalProjectGitExecOptions(repo)
   timing.recordExecutionHost(localWorktreeCreateExecutionHost())
-  const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-  const localWorktreeGitOptionArgs: [] | [{ wslDistro?: string }] = hasLocalWorktreeGitOptions
-    ? [localWorktreeGitOptions]
-    : []
   const creationId = args.creationId
   // Why: only `git worktree add` reads onCheckoutProgress; a prepared-checkout claim never reports.
   const addProjectGitOptions = (options?: AddWorktreeOptions): AddWorktreeOptions => ({
     ...options,
-    ...localWorktreeGitOptions,
     ...(creationId
       ? {
           onCheckoutProgress: (checkout: WorktreeCheckoutProgress | null) =>
@@ -1092,23 +1005,16 @@ async function performLocalWorktreeCreate(
       if (runtime) {
         const remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
           repo.path,
-          baseBranchCandidate,
-          ...localWorktreeGitOptionArgs
+          baseBranchCandidate
         )
         if (remoteTrackingBase) {
-          if (
-            await runtime.hasRemoteTrackingRef(
-              repo.path,
-              remoteTrackingBase,
-              ...localWorktreeGitOptionArgs
-            )
-          ) {
+          if (await runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase)) {
             return true
           }
-          return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, localGitExecOptions)
+          return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate)
         }
       }
-      return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, localGitExecOptions)
+      return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate)
     }
   })
   const [username, resolvedBaseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
@@ -1130,19 +1036,15 @@ async function performLocalWorktreeCreate(
   let legacyFetchPromise: Promise<void> | null = null
 
   if (runtime) {
-    remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
-      repo.path,
-      baseBranch,
-      ...localWorktreeGitOptionArgs
-    )
+    remoteTrackingBase = await runtime.resolveRemoteTrackingBase(repo.path, baseBranch)
     if (remoteTrackingBase) {
       const [hasRemoteTrackingBaseRef, hasNamedLocalBaseRef] = await Promise.all([
-        runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase, ...localWorktreeGitOptionArgs),
-        hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions)
+        runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase),
+        hasLocalWorktreeBaseRef(repo.path, baseBranch)
       ])
       const hasFallbackLocalBaseRef =
         !hasNamedLocalBaseRef &&
-        (await hasLocalWorktreeBaseRef(repo.path, remoteTrackingBase.branch, localGitExecOptions))
+        (await hasLocalWorktreeBaseRef(repo.path, remoteTrackingBase.branch))
       const hasLocalBaseRef =
         hasRemoteTrackingBaseRef || hasNamedLocalBaseRef || hasFallbackLocalBaseRef
       if (!hasRemoteTrackingBaseRef && hasLocalBaseRef) {
@@ -1160,23 +1062,19 @@ async function performLocalWorktreeCreate(
         remoteTrackingRefresh = {
           base: remoteTrackingBase,
           hadLocalBaseRef: hasRemoteTrackingBaseRef,
-          promise: runtime.getOrStartRemoteTrackingBaseRefresh(
-            repo.path,
-            remoteTrackingBase,
-            ...localWorktreeGitOptionArgs
-          )
+          promise: runtime.getOrStartRemoteTrackingBaseRefresh(repo.path, remoteTrackingBase)
         }
       }
-    } else if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
+    } else if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch))) {
       // Why: non-remote-prefix bases (plain main/master/local) keep the legacy best-effort fetch; verified PR SHA bases already have the object.
       legacyFetchPromise = runtime
-        .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+        .fetchRemoteWithCache(repo.path, 'origin')
         .then(() => undefined)
         .catch(() => undefined)
       emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
     }
   } else {
-    if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
+    if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch))) {
       legacyFetchPromise = gitExecFileAsync(['fetch', 'origin'], {
         ...localGitExecOptions,
         timeout: CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS
@@ -1222,12 +1120,7 @@ async function performLocalWorktreeCreate(
     args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
   const explicitReuse =
     args.branchIntent === 'reuse'
-      ? await resolveWorktreeBranchReuse(
-          repo.path,
-          args.branchNameOverride,
-          remoteTrackingBase,
-          localWorktreeGitOptions
-        )
+      ? await resolveWorktreeBranchReuse(repo.path, args.branchNameOverride, remoteTrackingBase)
       : undefined
   const allowImplicitReuse = args.branchIntent !== 'create-new'
   await timing.time('resolve_name', async () => {
@@ -1268,15 +1161,13 @@ async function performLocalWorktreeCreate(
             : getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
           sanitizeWorktreeBranchName(effectiveRequestedName, effectiveSanitizedName),
           settings,
-          username,
-          localWorktreeGitOptions
+          username
         ))
       const tryExistingBranch = async (candidate = branchName): Promise<boolean> => {
         checkoutExistingBranch = await canCheckoutExistingLocalBranch(
           repo.path,
           candidate,
-          baseBranch,
-          localWorktreeGitOptions
+          baseBranch
         )
         return checkoutExistingBranch
       }
@@ -1295,7 +1186,7 @@ async function performLocalWorktreeCreate(
             repo.path,
             candidate,
             allowImplicitReuse ? baseBranch : undefined,
-            localWorktreeGitOptions,
+            {},
             !allowImplicitReuse || (preferExistingBranch && candidate === branchName)
               ? undefined
               : () => tryExistingBranch(candidate),
@@ -1319,11 +1210,7 @@ async function performLocalWorktreeCreate(
           const selectedReview = getSelectedReviewBranch(args)
           if (selectedReview?.provider === 'github') {
             try {
-              lastExistingPR = await getLocalGitHubPrForBranch(
-                repo.path,
-                branchName,
-                localWorktreeGitOptions
-              )
+              lastExistingPR = await getLocalGitHubPrForBranch(repo.path, branchName)
             } catch {
               lookupFailed = true
             }
@@ -1355,11 +1242,7 @@ async function performLocalWorktreeCreate(
       if (suffix > 1 && !checkoutExistingBranch && !explicitReuse) {
         lastExistingPR = null
         try {
-          lastExistingPR = await getLocalGitHubPrForBranch(
-            repo.path,
-            branchName,
-            localWorktreeGitOptions
-          )
+          lastExistingPR = await getLocalGitHubPrForBranch(repo.path, branchName)
         } catch {
           // GitHub API may be unreachable, rate-limited, or token missing
         }
@@ -1431,11 +1314,7 @@ async function performLocalWorktreeCreate(
       )
       if (
         !remoteTrackingRefresh.hadLocalBaseRef &&
-        !(await runtime?.hasRemoteTrackingRef(
-          repo.path,
-          remoteTrackingRefresh.base,
-          ...localWorktreeGitOptionArgs
-        ))
+        !(await runtime?.hasRemoteTrackingRef(repo.path, remoteTrackingRefresh.base))
       ) {
         throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
       }
@@ -1598,8 +1477,7 @@ async function performLocalWorktreeCreate(
     configuredPushTarget = await configureCreatedWorktreePushTarget(
       worktreePath,
       branchName,
-      preparedPushTarget,
-      localWorktreeGitOptions
+      preparedPushTarget
     )
   }
 
@@ -1609,7 +1487,7 @@ async function performLocalWorktreeCreate(
     worktrees: gitWorktrees,
     listingComplete
   } = await timing.time('list_created_worktree', async () =>
-    resolveCreatedWorktree(repo.path, worktreePath, branchName, localWorktreeGitOptions)
+    resolveCreatedWorktree(repo.path, worktreePath, branchName)
   )
   if (listingComplete) {
     timing.recordWorktreeCount(gitWorktrees.length)
@@ -1697,12 +1575,10 @@ async function performLocalWorktreeCreate(
   // Why gated: registration replaces the repo's root set, so registering a create recovered without
   // a listing would revoke filesystem access to every worktree that listing would have named.
   if (listingComplete) {
-    registerWorktreeRootsForRepo(
-      store,
-      repo,
-      [repo.path, ...gitWorktrees.map((worktree) => worktree.path)],
-      localWorktreeGitOptions
-    )
+    registerWorktreeRootsForRepo(store, repo, [
+      repo.path,
+      ...gitWorktrees.map((worktree) => worktree.path)
+    ])
   } else {
     // Recovered without a listing: authorize just the new root, or the create the user just made
     // is rejected by filesystem/git-status IPC until a full scan repopulates the cache.
@@ -1720,12 +1596,8 @@ async function performLocalWorktreeCreate(
   // Why: project-level `quirky.yaml` shared directories add to (never replace) the per-user
   // setting, so a repo's shared dirs reach every teammate (issue #10451).
   const [sharedDirectories, includePaths] = await Promise.all([
-    timing.time('resolve_shared_directories', () =>
-      resolveWorktreeSharedDirectories(repo.path, localWorktreeGitOptions)
-    ),
-    timing.time('resolve_worktreeinclude', () =>
-      resolveWorktreeIncludePaths(repo.path, localWorktreeGitOptions)
-    )
+    timing.time('resolve_shared_directories', () => resolveWorktreeSharedDirectories(repo.path)),
+    timing.time('resolve_worktreeinclude', () => resolveWorktreeIncludePaths(repo.path))
   ])
   if (sharedDirectories.length > 0) {
     await timing.time('create_shared_directories', async () => {
@@ -1810,8 +1682,6 @@ async function performLocalWorktreeCreate(
           repo,
           worktreePath,
           setupScript,
-          localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
           createdYamlHooks?.setupAgentStartupPolicy,
           portBlock
         )
@@ -1845,7 +1715,6 @@ async function performLocalWorktreeCreate(
         ...(setup ? { setup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),
         hasStartupTerminal: false,
-        setupCommandPlatform: getSetupRunnerCommandPlatformForLaunch(setup, 'posix'),
         surfaceOwner: false
       },
       worktree

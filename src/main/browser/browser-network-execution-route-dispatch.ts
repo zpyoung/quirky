@@ -17,10 +17,6 @@ export const resolveBrowserNetworkExecutionRoute: BrowserNetworkExecutionRouteRe
   if (context.executionHost.kind === 'native') {
     return resolveNativeBrowserNetworkExecutionRoute(context)
   }
-  if (context.executionHost.kind === 'wsl') {
-    const wslRoute = await import('./wsl-browser-network-execution-route')
-    return wslRoute.resolveWslBrowserNetworkExecutionRoute(context)
-  }
   const [{ getSshConnectionManager }, authority, sshRoute] = await Promise.all([
     import('../ssh/targets/ssh-target-registry'),
     import('../ssh/ssh-provider-authority'),

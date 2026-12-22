@@ -3,7 +3,7 @@ import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatStopButton } from './helpers/native-chat-view'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 async function openSource(page: Page, command: string) {
   await waitForSessionReady(page)
@@ -42,8 +42,6 @@ async function send(page: Page, text: string): Promise<void> {
 }
 
 test.describe('forks and side chats', () => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
-
   test('forks at a chosen reply and skips an in-flight reply for /fork', async ({
     quirkyPage: page,
     claudeStub

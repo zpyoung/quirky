@@ -21,7 +21,7 @@ export async function readQuirkydActivationTransaction(
 ): Promise<QuirkydActivationTransaction | null> {
   const read = await readBoundedQuirkydRemoteRecord(
     options,
-    quirkydActivationTransactionPath(options.host, options.remoteHome),
+    quirkydActivationTransactionPath(options.remoteHome),
     QUIRKYD_ACTIVATION_TRANSACTION_MAX_BYTES
   )
   const parsed = parseQuirkydActivationTransaction(read.state === 'present' ? read.raw : null)
@@ -42,7 +42,7 @@ export function writeQuirkydActivationTransaction(
   const fenceToken = currentQuirkydFence()?.token
   return writeAtomicQuirkydRemoteRecord(
     options,
-    quirkydActivationTransactionPath(options.host, options.remoteHome),
+    quirkydActivationTransactionPath(options.remoteHome),
     serializeQuirkydActivationTransaction(fenceToken ? { ...transaction, fenceToken } : transaction)
   )
 }

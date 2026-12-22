@@ -9,7 +9,7 @@ import {
 } from '../../../shared/quirkyd-artifacts'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 
 /** A version dir names a runtime it needs with an empty file of this prefix + sha (design D5). */
 export const RUNTIME_REF_NODE_PREFIX = '.runtime-ref-node-'
@@ -24,9 +24,8 @@ export const RUNTIME_STORE_ENTRY_NAME = new RegExp(
 export const RUNTIME_STORE_TOMBSTONE_NAME = new RegExp(
   `^${RUNTIME_STORE_TOMBSTONE_PREFIX.replace(/\./g, '\\.')}${QUIRKYD_NODE_RUNTIME_DIR_PREFIX}([0-9a-f]{64})\\.[0-9]+\\.([0-9]+)$`
 )
-// Why `[/\\]`: Windows process paths use backslashes (see remote-node-runtime-store-windows.ts).
 const HELD_PATH = new RegExp(
-  `[/\\\\]${QUIRKYD_RUNTIMES_DIRNAME}[/\\\\](?:${RUNTIME_STORE_TOMBSTONE_PREFIX.replace(/\./g, '\\.')})?${QUIRKYD_NODE_RUNTIME_DIR_PREFIX}([0-9a-f]{64})[./\\\\]`,
+  `/${QUIRKYD_RUNTIMES_DIRNAME}/(?:${RUNTIME_STORE_TOMBSTONE_PREFIX.replace(/\./g, '\\.')})?${QUIRKYD_NODE_RUNTIME_DIR_PREFIX}([0-9a-f]{64})[./]`,
   'i'
 )
 
@@ -43,8 +42,8 @@ export type RuntimeStoreInventory = {
   dirNames: string[]
 }
 
-export function runtimeStoreInventoryCommand(host: RemoteHostPlatform, remoteHome: string): string {
-  const root = joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR)
+export function runtimeStoreInventoryCommand(remoteHome: string): string {
+  const root = joinRemotePath(remoteHome, RELAY_REMOTE_DIR)
 
   const refPrefix = RUNTIME_REF_NODE_PREFIX
   return [

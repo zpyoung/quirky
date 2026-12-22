@@ -1,7 +1,6 @@
 /**
  * node-pty's unix terminal exposes the slave device path (`/dev/ttys003`,
- * `/dev/pts/3`) but does not declare it on IPty, and the Windows terminal has no
- * equivalent. Read it defensively so callers get `undefined` rather than a throw
+ * `/dev/pts/3`) but does not declare it on IPty. Read it defensively so callers get `undefined` rather than a throw
  * on a platform or version that lacks it.
  */
 export function readPtsName(proc: unknown): string | undefined {

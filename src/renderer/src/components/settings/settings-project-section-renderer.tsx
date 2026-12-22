@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { getRepoHostIdentity } from '../../store/slices/repo-host-identity'
 import { RepositoryPane } from './RepositoryPane'
 import { SettingsGroup } from './SettingsGroup'
@@ -12,7 +12,7 @@ import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
 
 export function renderProjectSettingsSections(context: SettingsRenderContext): React.ReactNode {
-  const { model, navigation, terminal, view } = context
+  const { model, navigation, view } = context
   return model.settingsProjectList.map((settingsProject) => {
     const repoSectionId = `repo-${settingsProject.representativeRepoId}`
     // Why: use the switcher-selected host's repo so identity/host-specific edits follow "Available Hosts".
@@ -67,13 +67,6 @@ export function renderProjectSettingsSections(context: SettingsRenderContext): R
               }
               removalScope={getSettingsProjectRemovalScope(settingsProject)}
               removalSetups={settingsProject.setups}
-              isLocalWindowsProject={
-                getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                terminal.isWindowsTerminalHost
-              }
-              wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-              wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-              wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
               updateProject={(projectId, updates) =>
                 model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
               }

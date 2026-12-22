@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { readNativeChatComposerDraft } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
 import { useComposerDictation } from './use-composer-dictation'
@@ -327,7 +328,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     : trigger.kind === '@@'
       ? [
           ...(mentions
-            ? agentMentionSuggestions(agentsMatchingMention(mentions.agents, trigger.query))
+            ? agentMentionSuggestions(
+                agentsMatchingMention(mentions.agents, trigger.query),
+                queueMove && executionHostIdForStructuredTarget(queueMove.target)
+              )
             : []),
           ...peerItems
         ]

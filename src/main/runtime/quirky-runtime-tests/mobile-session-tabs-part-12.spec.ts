@@ -38,8 +38,8 @@ describe('QuirkyRuntimeService', () => {
     expect(spawn).not.toHaveBeenCalled()
   })
 
-  it('uses portable Unix quoting for mobile agent launch commands in WSL project runtimes', async () => {
-    await withPlatform('win32', async () => {
+  it('uses portable Unix quoting for mobile agent launch commands', async () => {
+    await withPlatform('linux', async () => {
       const spawn = vi.fn().mockResolvedValue({ id: 'pty-agent' })
       const runtime = new QuirkyRuntimeService({
         ...store,
@@ -49,7 +49,6 @@ describe('QuirkyRuntimeService', () => {
             displayName: 'repo',
             badgeColor: 'blue',
             sourceRepoIds: [TEST_REPO_ID],
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
             createdAt: 0,
             updatedAt: 0
           }
@@ -58,8 +57,7 @@ describe('QuirkyRuntimeService', () => {
           ...store.getSettings(),
           disabledTuiAgents: [],
           agentCmdOverrides: { 'command-code': 'command-code --profile mobile' },
-          agentDefaultArgs: { 'command-code': '--note "can\'t"' },
-          localWindowsRuntimeDefault: { kind: 'windows-host' }
+          agentDefaultArgs: { 'command-code': '--note "can\'t"' }
         })
       } as never)
       runtime.setPtyController({
@@ -77,99 +75,6 @@ describe('QuirkyRuntimeService', () => {
       expect(spawn).toHaveBeenCalledWith(
         expect.objectContaining({
           command: `command-code --profile mobile '--note' 'can'"'"'t'`,
-          cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID
-        })
-      )
-    })
-  })
-
-  it('keeps PowerShell quoting for mobile agent launch commands in Windows host runtimes', async () => {
-    await withPlatform('win32', async () => {
-      const spawn = vi.fn().mockResolvedValue({ id: 'pty-agent' })
-      const runtime = new QuirkyRuntimeService({
-        ...store,
-        getProjects: () => [
-          {
-            id: 'project-1',
-            displayName: 'repo',
-            badgeColor: 'blue',
-            sourceRepoIds: [TEST_REPO_ID],
-            localWindowsRuntimePreference: { kind: 'windows-host' },
-            createdAt: 0,
-            updatedAt: 0
-          }
-        ],
-        getSettings: () => ({
-          ...store.getSettings(),
-          disabledTuiAgents: [],
-          agentCmdOverrides: { 'command-code': 'command-code --profile mobile' },
-          agentDefaultArgs: { 'command-code': '--note "can\'t"' },
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-        })
-      } as never)
-      runtime.setPtyController({
-        spawn,
-        write: () => true,
-        kill: () => true,
-        getForegroundProcess: async () => null
-      })
-      runtime.syncWindowGraph(0, { tabs: [], leaves: [] })
-
-      await runtime.createMobileSessionTerminal(`id:${TEST_WORKTREE_ID}`, {
-        agent: 'command-code'
-      })
-
-      expect(spawn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          command: "command-code --profile mobile '--note' 'can''t'",
-          cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID
-        })
-      )
-    })
-  })
-
-  it('uses cmd.exe quoting for mobile agent launch commands in local Windows host runtimes', async () => {
-    await withPlatform('win32', async () => {
-      const spawn = vi.fn().mockResolvedValue({ id: 'pty-agent-cmd' })
-      const runtime = new QuirkyRuntimeService({
-        ...store,
-        getProjects: () => [
-          {
-            id: 'project-1',
-            displayName: 'repo',
-            badgeColor: 'blue',
-            sourceRepoIds: [TEST_REPO_ID],
-            localWindowsRuntimePreference: { kind: 'windows-host' },
-            createdAt: 0,
-            updatedAt: 0
-          }
-        ],
-        getSettings: () => ({
-          ...store.getSettings(),
-          disabledTuiAgents: [],
-          agentCmdOverrides: { 'command-code': 'command-code --profile mobile' },
-          agentDefaultArgs: { 'command-code': '--note "can\'t"' },
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' },
-          terminalWindowsShell: 'cmd.exe'
-        })
-      } as never)
-      runtime.setPtyController({
-        spawn,
-        write: () => true,
-        kill: () => true,
-        getForegroundProcess: async () => null
-      })
-      runtime.syncWindowGraph(0, { tabs: [], leaves: [] })
-
-      await runtime.createMobileSessionTerminal(`id:${TEST_WORKTREE_ID}`, {
-        agent: 'command-code'
-      })
-
-      expect(spawn).toHaveBeenCalledWith(
-        expect.objectContaining({
-          command: 'command-code --profile mobile "--note" "can\'t"',
           cwd: TEST_WORKTREE_PATH,
           worktreeId: TEST_WORKTREE_ID
         })

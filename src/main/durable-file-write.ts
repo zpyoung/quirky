@@ -3,18 +3,14 @@
 // empty-file symptom as issue #1158, from a different cause. The .bak ring recovers it at up to an
 // hour's loss; fsync stops it from happening.
 
-import { closeSync, fsyncSync, openSync, rmSync, writeFileSync } from 'node:fs'
-import { open, readdir, rm, stat } from 'node:fs/promises'
+import { closeSync, fsyncSync, openSync, rmSync, writeFileSync, renameSync } from 'node:fs'
+import { open, readdir, rm, stat, rename } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import {
-  publishFileWithoutOverwrite,
-  renameFileWithWindowsRetry,
-  renameFileWithWindowsRetryAsync
-} from './codex-accounts/fs-utils'
+import { publishFileWithoutOverwrite } from './codex-accounts/fs-utils'
 
 /**
- * fsync a directory so a rename within it is durable. Best-effort by design: Windows cannot open a
- * directory for fsync, and some filesystems reject it. The file fsync above it is the load-bearing
+ * fsync a directory so a rename within it is durable. Best-effort by design: some filesystems
+ * reject it. The file fsync above it is the load-bearing
  * part; this closes the "rename recorded but not persisted" window where the platform allows it.
  */
 async function syncDirectory(directory: string): Promise<void> {
@@ -23,7 +19,7 @@ async function syncDirectory(directory: string): Promise<void> {
     handle = await open(directory, 'r')
     await handle.sync()
   } catch {
-    // Expected on Windows and on filesystems without directory fsync.
+    // Expected on filesystems without directory fsync.
   } finally {
     await handle?.close().catch(() => {})
   }
@@ -50,7 +46,7 @@ export function syncDirectoryDurablySync(directory: string): void {
 
 /** Rename an already-fsynced file and make the containing directory durable. */
 export function renameDurableSync(tmpPath: string, finalPath: string): void {
-  renameFileWithWindowsRetry(tmpPath, finalPath)
+  renameSync(tmpPath, finalPath)
   syncDirectoryDurablySync(dirname(finalPath))
 }
 
@@ -69,7 +65,7 @@ export function publishFileDurableSync(tmpPath: string, finalPath: string): bool
  * themselves and need the rename made durable.
  */
 export async function renameDurable(tmpPath: string, finalPath: string): Promise<void> {
-  await renameFileWithWindowsRetryAsync(tmpPath, finalPath)
+  await rename(tmpPath, finalPath)
   await syncDirectory(dirname(finalPath))
 }
 
@@ -120,9 +116,10 @@ export async function writeFileDurableIfCurrent(
   try {
     // Why: fsync BEFORE rename. A rename that lands first can expose a zero-length file.
     await writeTempFileDurable(tmpPath, payload, mode)
-    if (!(await renameFileWithWindowsRetryAsync(tmpPath, finalPath, isCurrent))) {
+    if (!isCurrent()) {
       return false
     }
+    await rename(tmpPath, finalPath)
     renamed = true
     await syncDirectory(dirname(finalPath))
     return true

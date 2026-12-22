@@ -331,7 +331,7 @@ describe('streamExternalFileToRuntime', () => {
   })
 
   // symlink() needs privileges or Developer Mode on Windows.
-  it.skipIf(process.platform === 'win32')('refuses a symlinked source', async () => {
+  it('refuses a symlinked source', async () => {
     const targetPath = join(workDir, 'secret.txt')
     await writeFile(targetPath, 'secret')
     const linkPath = join(workDir, 'link.txt')
@@ -343,24 +343,21 @@ describe('streamExternalFileToRuntime', () => {
     expect(chunkCalls()).toHaveLength(0)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses a regular file reached through a symlinked directory inside the root',
-    async () => {
-      // Why: the symlink guard only lstats the entry itself, which sees a plain
-      // file here — realpath containment is the only thing that catches this.
-      const outsideDir = join(workDir, 'outside')
-      await mkdir(outsideDir)
-      await writeFile(join(outsideDir, 'secret.txt'), 'secret')
-      const rootPath = join(workDir, 'root')
-      await mkdir(rootPath)
-      await symlink(outsideDir, join(rootPath, 'sub'))
+  it('refuses a regular file reached through a symlinked directory inside the root', async () => {
+    // Why: the symlink guard only lstats the entry itself, which sees a plain
+    // file here — realpath containment is the only thing that catches this.
+    const outsideDir = join(workDir, 'outside')
+    await mkdir(outsideDir)
+    await writeFile(join(outsideDir, 'secret.txt'), 'secret')
+    const rootPath = join(workDir, 'root')
+    await mkdir(rootPath)
+    await symlink(outsideDir, join(rootPath, 'sub'))
 
-      await expect(
-        streamExternalFileToRuntime(unstagedArgs(rootPath, 'sub/secret.txt'))
-      ).rejects.toThrow('Path escaped upload root during upload')
-      expect(chunkCalls()).toHaveLength(0)
-    }
-  )
+    await expect(
+      streamExternalFileToRuntime(unstagedArgs(rootPath, 'sub/secret.txt'))
+    ).rejects.toThrow('Path escaped upload root during upload')
+    expect(chunkCalls()).toHaveLength(0)
+  })
 
   it('forwards the host ownership expectations into every chunk', async () => {
     const filePath = join(workDir, 'owned.bin')
@@ -386,21 +383,18 @@ describe('streamExternalFileToRuntime', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses a symlinked directory entry before it reaches the containment check',
-    async () => {
-      const outsidePath = join(workDir, 'outside.txt')
-      await writeFile(outsidePath, 'outside')
-      const rootPath = join(workDir, 'root')
-      await mkdir(rootPath)
-      await symlink(outsidePath, join(rootPath, 'escape.txt'))
+  it('refuses a symlinked directory entry before it reaches the containment check', async () => {
+    const outsidePath = join(workDir, 'outside.txt')
+    await writeFile(outsidePath, 'outside')
+    const rootPath = join(workDir, 'root')
+    await mkdir(rootPath)
+    await symlink(outsidePath, join(rootPath, 'escape.txt'))
 
-      await expect(
-        streamExternalFileToRuntime(unstagedArgs(rootPath, 'escape.txt'))
-      ).rejects.toThrow('Symlink not allowed')
-      expect(chunkCalls()).toHaveLength(0)
-    }
-  )
+    await expect(streamExternalFileToRuntime(unstagedArgs(rootPath, 'escape.txt'))).rejects.toThrow(
+      'Symlink not allowed'
+    )
+    expect(chunkCalls()).toHaveLength(0)
+  })
 })
 
 describe('manual disconnect during a transfer', () => {

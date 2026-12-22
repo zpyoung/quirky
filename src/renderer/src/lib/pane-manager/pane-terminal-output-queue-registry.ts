@@ -38,11 +38,7 @@ export type WriteTerminalOutputOptions = {
   onBacklogReplaced?: TerminalBacklogReplaced
   latencySensitive?: boolean
   forceForegroundRefresh?: boolean
-  followupForegroundRefresh?: boolean
   shouldRefreshForegroundSynchronously?: ForegroundRefreshSyncResolver
-  stripTransientCursorShows?: boolean
-  coalesceForeground?: boolean
-  holdForeground?: boolean
 }
 
 type QueueChunk = {
@@ -51,9 +47,7 @@ type QueueChunk = {
   retainedChars: number
   foreground: boolean
   forceForegroundRefresh: boolean
-  followupForegroundRefresh: boolean
   shouldRefreshForegroundSynchronously: ForegroundRefreshSyncResolver
-  stripTransientCursorShows: boolean
   beforeWrite?: TerminalOutputBeforeWrite
   onParsed?: TerminalOutputParsedCallback
   ackCredit?: () => void
@@ -63,9 +57,7 @@ export type QueuedWrite = {
   data: string
   foreground: boolean
   forceForegroundRefresh: boolean
-  followupForegroundRefresh: boolean
   shouldRefreshForegroundSynchronously: ForegroundRefreshSyncResolver
-  stripTransientCursorShows: boolean
   beforeWrite?: TerminalOutputBeforeWrite
   onParsed?: TerminalOutputParsedCallback
   ackCredits: (() => void)[]
@@ -79,18 +71,6 @@ export type QueueEntry = {
   onBacklogReplaced?: TerminalBacklogReplaced
   backgroundBacklogDropped: boolean
   highPriority: boolean
-  foregroundHold: boolean
-  foregroundHoldSafetyDelayMs: number
-  foregroundCoalesce: boolean
-  foregroundCoalesceDelayMs: number
-  foregroundHoldSafetyTimer: ReturnType<typeof setTimeout> | null
-  foregroundCoalesceTimer: ReturnType<typeof setTimeout> | null
-  // Why: hold and coalesce cancel each other's fallback timer, so an alternating DEC 2026 stream could re-arm both forever and freeze a visible pane (#8754). This caps one non-drainable episode.
-  foregroundReleaseDeadlineAt: number | null
-  // Why: an open frame's own hold chunks may still push the deadline out, but once coalesce has taken the entry over the deadline stops moving so the two mechanisms can't re-arm each other.
-  foregroundReleaseDeadlineFixed: boolean
-  // Why: continuous tool output may re-arm hold chunks indefinitely; allow one split-frame extension, then force the safety flush.
-  foregroundHoldSafetyExtended: boolean
 }
 
 export const BACKGROUND_FLUSH_DELAY_MS = 50
@@ -125,6 +105,21 @@ export const FOREGROUND_BACKLOG_WARNING =
 export const ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY = (): boolean => true
 
 export const queuedByTerminal = new Map<TerminalOutputTarget, QueueEntry>()
+
+export function createQueueEntry(
+  terminal: TerminalOutputTarget,
+  options: WriteTerminalOutputOptions
+): QueueEntry {
+  return {
+    terminal,
+    chunks: [],
+    chunkIndex: 0,
+    queuedChars: 0,
+    onBacklogReplaced: options.onBacklogReplaced,
+    backgroundBacklogDropped: false,
+    highPriority: true
+  }
+}
 setTerminalOutputDebugQueueReader(() => queuedByTerminal.values())
 const backlogRecoveryByTerminal = new WeakMap<
   TerminalOutputTarget,

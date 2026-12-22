@@ -12,7 +12,6 @@ import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/git-identity-display'
 import { resolveRepoWorktreeLaunchPlatform } from '@/lib/execution-host-facts'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../shared/project-execution-runtime'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
 import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { PRRefreshErrorType } from '../../../../../shared/github/pull-request-refresh-types'
@@ -208,14 +207,6 @@ export function useChecksPanelControllerState() {
   // Why: git calls route by the worktree's owner rows, never the focused server.
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId)
   const repoConnectionId = repo?.connectionId?.trim() || null
-  // Local execution host variant (wsl:{distro} vs host); applies only when local — remote contexts are scoped by runtimeEnvironmentId/connectionId.
-  const localExecutionScope = useMemo<string | null>(() => {
-    if (runtimeEnvironmentId != null || repoConnectionId != null) {
-      return null
-    }
-    const localRuntime = normalizeGlobalWindowsRuntimeDefault(settings?.localWindowsRuntimeDefault)
-    return localRuntime.kind === 'wsl' ? `wsl:${localRuntime.distro ?? ''}` : 'host'
-  }, [runtimeEnvironmentId, repoConnectionId, settings?.localWindowsRuntimeDefault])
   const sshConnectionStatus = useAppStore((s) =>
     repoConnectionId ? s.sshConnectionStates.get(repoConnectionId)?.status : undefined
   )
@@ -228,7 +219,6 @@ export function useChecksPanelControllerState() {
     linkedGitLabMR: activeWorktree?.linkedGitLabMR ?? null,
     runtimeEnvironmentId,
     repoConnectionId,
-    localExecutionScope,
     pushTarget: activeWorktreePushTarget
   })
   const panelContextKeyRef = useRef(panelContextKey)
@@ -360,7 +350,6 @@ export function useChecksPanelControllerState() {
     ownerSettings,
     ownerTarget,
     repoConnectionId,
-    localExecutionScope,
     sshConnectionStatus,
     panelContextKey,
     panelContextKeyRef

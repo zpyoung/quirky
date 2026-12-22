@@ -20,8 +20,6 @@ function isProcessAlive(pid: number): boolean {
 // agent; tab close → pty.kill routing is already covered by
 // terminal-parked-close-retirement.spec.ts, so this spec drives pty.kill.
 test('killing an agent PTY terminates its detached-pgid descendants', async ({ quirkyPage }) => {
-  test.skip(process.platform === 'win32', 'descendant tree-kill is POSIX-only for now')
-
   const stage = mkdtempSync(join(tmpdir(), 'quirky-agent-descendant-'))
   const markerPath = join(stage, 'detached-child.pid')
   const spawnerPath = join(stage, 'spawn-detached.cjs')

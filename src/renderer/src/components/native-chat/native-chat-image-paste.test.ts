@@ -20,8 +20,6 @@ describe('isNativeChatPastedImagePath', () => {
         '/var/folders/x/quirky-paste-1782775228480-c9a3c86b-1234-5678-9abc-def012345678.png'
       )
     ).toBe(true)
-    // Windows-style separators resolve to the same basename.
-    expect(isNativeChatPastedImagePath('C:\\Temp\\quirky-paste-1-2.png')).toBe(true)
   })
 
   it('leaves picked/dropped files showing their real name', () => {

@@ -83,8 +83,7 @@ function sources(overrides: {
       })
     },
     sshTargets: [],
-    sshStateOf: () => undefined,
-    wslStatuses: []
+    sshStateOf: () => undefined
   }
 }
 
@@ -171,7 +170,7 @@ describe('readDesktopSidebarFacts', () => {
     ])
   })
 
-  it('publishes the saved host order and each SSH and WSL host connection state', () => {
+  it('publishes the saved host order and each SSH host connection state', () => {
     const base = sources({ ui: { workspaceHostOrder: ['ssh:box', 'local', 'ssh:box'] } })
     const facts = readDesktopSidebarFacts({
       ...base,
@@ -179,14 +178,13 @@ describe('readDesktopSidebarFacts', () => {
         { id: 'box', label: 'Build box' },
         { id: 'idle', label: 'Idle' }
       ],
-      sshStateOf: (targetId) => (targetId === 'box' ? { status: 'connected' } : undefined),
-      wslStatuses: [{ environmentId: 'env-1', distro: 'Ubuntu', state: 'unverifiable' }]
+      sshStateOf: (targetId) => (targetId === 'box' ? { status: 'connected' } : undefined)
     })
     expect(facts.workspaceHostOrder).toEqual(['ssh:box', 'local'])
     expect(facts.sshHosts).toEqual({
       'ssh:box': { label: 'Build box', status: 'connected' },
       'ssh:idle': { label: 'Idle', status: null }
     })
-    expect(facts.wslHosts).toEqual({ 'runtime:env-1': { distro: 'Ubuntu', state: 'unverifiable' } })
+    expect(facts.wslHosts).toEqual({})
   })
 })

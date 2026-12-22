@@ -41,7 +41,8 @@ export class PiRpcMessages {
 
   constructor(
     private readonly generation: string,
-    private readonly context: PiRpcContextUsage
+    private readonly context: PiRpcContextUsage,
+    private readonly name = 'Pi'
   ) {}
 
   reset(): void {
@@ -54,7 +55,7 @@ export class PiRpcMessages {
   message(value: unknown, at: number): ProviderTimelineEvent[] {
     const parsed = piRpcMessageEventSchema.safeParse(value)
     if (!parsed.success) {
-      throw new Error('Invalid Pi message event')
+      throw new Error(`Invalid ${this.name} message event`)
     }
     const event = parsed.data
     const message = event.message ?? event.assistantMessageEvent?.partial
@@ -78,7 +79,7 @@ export class PiRpcMessages {
       const index = update.contentIndex ?? 0
       const item = this.key(index, channel)
       if (this.text.size >= 128 && !this.text.has(item)) {
-        throw new Error('Pi message stream capacity exceeded')
+        throw new Error(`${this.name} message stream capacity exceeded`)
       }
       this.text.set(item, { index, channel })
       events.push({ type: 'text.delta', item: { id: item }, channel, text: update.delta })
@@ -117,7 +118,7 @@ export class PiRpcMessages {
   tool(value: unknown): ProviderTimelineEvent[] {
     const parsed = piRpcToolEventSchema.safeParse(value)
     if (!parsed.success) {
-      throw new Error('Invalid Pi tool event')
+      throw new Error(`Invalid ${this.name} tool event`)
     }
     const event = parsed.data
     const previous = this.tools.get(event.toolCallId)
@@ -161,11 +162,11 @@ export class PiRpcMessages {
     }
     if (state === 'running') {
       if (this.tools.size >= 128 && !previous) {
-        throw new Error('Pi tool stream capacity exceeded')
+        throw new Error(`${this.name} tool stream capacity exceeded`)
       }
       this.tools.set(event.toolCallId, body)
       if (!held && this.whole.size >= MAX_PROVIDER_TIMELINE_OPEN_ENTRIES) {
-        throw new Error('Pi tool stream capacity exceeded')
+        throw new Error(`${this.name} tool stream capacity exceeded`)
       }
       if (
         !this.whole.set(event.toolCallId, {
@@ -181,7 +182,7 @@ export class PiRpcMessages {
               : Buffer.byteLength(JSON.stringify(output) ?? '')
         })
       ) {
-        throw new Error('Pi tool snapshot could not be retained')
+        throw new Error(`${this.name} tool snapshot could not be retained`)
       }
       if (
         [...this.tools.values()].reduce(
@@ -190,7 +191,7 @@ export class PiRpcMessages {
         ) >
         1024 * 1024
       ) {
-        throw new Error('Pi tool stream byte capacity exceeded')
+        throw new Error(`${this.name} tool stream byte capacity exceeded`)
       }
     } else {
       this.tools.delete(event.toolCallId)

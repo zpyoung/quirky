@@ -8,11 +8,7 @@
 import { existsSync, type Dirent } from 'node:fs'
 import { chmod, readdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import {
-  PRIVATE_DIR_MODE,
-  PRIVATE_FILE_MODE,
-  supportsPosixFileModes
-} from './daemon-private-file-modes'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './daemon-private-file-modes'
 import { isTerminalHistorySessionDirRecoveryProtected } from './terminal-history-recovery-quarantine'
 
 const REPAIR_MARKER_NAME = '.permissions-repaired-v1'
@@ -84,7 +80,7 @@ async function tightenTree(root: string): Promise<void> {
 /** Resolves `true` when the sweep ran. The marker is written even if some paths resisted chmod, so a
  *  permanently unfixable file cannot make every launch re-walk the tree. */
 export async function repairTerminalHistoryPermissions(basePath: string): Promise<boolean> {
-  if (!supportsPosixFileModes() || !existsSync(basePath)) {
+  if (!existsSync(basePath)) {
     return false
   }
   const markerPath = join(basePath, REPAIR_MARKER_NAME)

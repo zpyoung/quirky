@@ -14,7 +14,6 @@ import {
 
 const MAX_REPORTS = 5
 const RELATED_CRASH_WINDOW_MS = 5_000
-const WINDOWS_FILE_OPERATION_RETRY_DELAYS_MS = [50, 100, 150, 200, 250]
 
 type CrashReportFile = {
   reports: CrashReportRecord[]
@@ -36,34 +35,6 @@ function isRelatedCrashEvent(anchor: CrashReportRecord, candidate: CrashReportRe
     anchor.appVersion === candidate.appVersion &&
     anchor.platform === candidate.platform
   )
-}
-
-function isRetryableWindowsFileOperationError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code
-  return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY'
-}
-
-async function wait(delayMs: number): Promise<void> {
-  await new Promise<void>((resolve) => setTimeout(resolve, delayMs))
-}
-
-async function runCrashReportFileOperationWithWindowsRecovery<T>(
-  operation: () => Promise<T>
-): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await operation()
-    } catch (error) {
-      if (
-        process.platform !== 'win32' ||
-        !isRetryableWindowsFileOperationError(error) ||
-        attempt >= WINDOWS_FILE_OPERATION_RETRY_DELAYS_MS.length
-      ) {
-        throw error
-      }
-      await wait(WINDOWS_FILE_OPERATION_RETRY_DELAYS_MS[attempt])
-    }
-  }
 }
 
 export class CrashReportStore {
@@ -214,9 +185,7 @@ export class CrashReportStore {
 
   private async readReportsFromDisk(): Promise<CrashReportRecord[]> {
     try {
-      const raw = await runCrashReportFileOperationWithWindowsRecovery(() =>
-        fs.readFile(this.filePath, 'utf8')
-      )
+      const raw = await fs.readFile(this.filePath, 'utf8')
       const parsed = JSON.parse(raw) as Partial<CrashReportFile>
       return Array.isArray(parsed.reports) ? parsed.reports.slice(0, MAX_REPORTS) : []
     } catch (error) {
@@ -231,11 +200,9 @@ export class CrashReportStore {
     const directory = path.dirname(this.filePath)
     const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.${crypto.randomUUID()}.tmp`
     try {
-      await runCrashReportFileOperationWithWindowsRecovery(async () => {
-        await fs.mkdir(directory, { recursive: true })
-        await fs.writeFile(tmpPath, `${JSON.stringify({ reports }, null, 2)}${os.EOL}`, 'utf8')
-        await fs.rename(tmpPath, this.filePath)
-      })
+      await fs.mkdir(directory, { recursive: true })
+      await fs.writeFile(tmpPath, `${JSON.stringify({ reports }, null, 2)}${os.EOL}`, 'utf8')
+      await fs.rename(tmpPath, this.filePath)
     } finally {
       // Why: disk-full and terminal rename failures must not accumulate a new
       // orphaned multi-report temp file after every crash.

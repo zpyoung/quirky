@@ -4,11 +4,7 @@ import type { Repo } from '../../shared/repo-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { SleepingAgentLaunchConfig } from '../../shared/agent-session-resume'
 import type { ClaudeAgentTeamsMode } from '../../shared/claude-agent-teams-tmux-compat'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/project-execution-runtime'
-import {
-  executionRuntimePlatform,
-  remoteExecutionPlatform
-} from '../../shared/agent-launch-runtime'
+import { remoteExecutionPlatform } from '../../shared/agent-launch-runtime'
 import {
   getTuiAgentLaunchCommand,
   isTuiAgent,
@@ -118,10 +114,7 @@ export function inferCapturedClaudeAgentTeamsMode(
 }
 
 export function getAgentLaunchPlatformForRepo(
-  repo: Pick<Repo, 'connectionId' | 'executionHostId' | 'path'>,
-  projectRuntime?: ProjectExecutionRuntimeResolution
+  repo: Pick<Repo, 'connectionId' | 'executionHostId' | 'path'>
 ): NodeJS.Platform {
-  return getRepoRoutingConnectionId(repo)
-    ? remoteExecutionPlatform(repo.path)
-    : executionRuntimePlatform(projectRuntime, undefined, process.platform)
+  return getRepoRoutingConnectionId(repo) ? remoteExecutionPlatform() : process.platform
 }

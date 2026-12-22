@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { isBuiltin } from 'node:module'
 import { join } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 
@@ -54,7 +53,6 @@ const PLAIN_NODE_ENTRY_NAMES = [
   'session-scanner-service-entry',
   'usage-service-entry',
   'computer-sidecar',
-  'wsl-transcript-fs-process-entry',
   'quirkyd/quirkyd-local-serve-selection-entry',
   ...CLI_MAIN_ENTRY_NAMES
 ] as const
@@ -156,43 +154,6 @@ function assertNoElectronRequire(
       )
     }
     electronFreeChunkCode.set(chunk, code)
-  }
-}
-
-// Why: on packaged Windows the daemon runs from a relocated daemon-host copy that mirrors only
-// these packages (src/main/daemon/daemon-host-manifest.ts). Any other bare require in its graph
-// resolves in the install dir but throws MODULE_NOT_FOUND in the copy, and the desktop silently
-// falls back to an unrelocated daemon that the next update kills.
-const DAEMON_HOST_MIRRORED_PACKAGES = [
-  '@quirky/process-host',
-  'node-pty',
-  '@vscode/windows-process-tree'
-]
-const BARE_REQUIRE_RE = /require\(\s*["'`]([^"'`./][^"'`]*)["'`]\s*\)/g
-
-function packageOfSpecifier(specifier: string): string {
-  const parts = specifier.split('/')
-  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!
-}
-
-function assertDaemonExternalsAreMirrored(
-  entry: OutputChunk,
-  byFileName: Map<string, OutputChunk>
-): void {
-  for (const chunk of collectReachableChunks(entry, byFileName)) {
-    for (const match of chunk.code.matchAll(BARE_REQUIRE_RE)) {
-      const specifier = match[1]!
-      if (specifier.startsWith('node:') || isBuiltin(specifier)) {
-        continue
-      }
-      if (!DAEMON_HOST_MIRRORED_PACKAGES.includes(packageOfSpecifier(specifier))) {
-        throw new Error(
-          `[plain-node-entry-guard] "daemon-entry" reaches chunk "${chunk.fileName}" that ` +
-            `requires "${specifier}", which the relocated Windows daemon-host does not mirror ` +
-            `(daemon-host-manifest.ts). Keep it out of the daemon graph, or mirror it there.`
-        )
-      }
-    }
   }
 }
 
@@ -357,11 +318,6 @@ export function createPlainNodeEntryGuardPlugin(
             'worker thread'
           )
         }
-      }
-
-      const daemonEntry = entryByName.get('daemon-entry')
-      if (daemonEntry) {
-        assertDaemonExternalsAreMirrored(daemonEntry, byFileName)
       }
 
       if (entryByName.has('daemon-entry') && options.dir) {

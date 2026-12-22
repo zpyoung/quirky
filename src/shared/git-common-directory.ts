@@ -1,10 +1,10 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from './abort-signal-reason'
-import { resolveGitMetadataPath, type GitMetadataPathOptions } from './git-metadata-path'
+import { resolveGitMetadataPath } from './git-metadata-path'
 import { parseGitdirMarkerPayload } from './gitdir-marker-payload'
 
-export type GitAdminReadOptions = GitMetadataPathOptions & { signal?: AbortSignal }
+export type GitAdminReadOptions = { signal?: AbortSignal }
 
 export function isMissingGitAdminEntry(error: unknown): boolean {
   return (
@@ -45,7 +45,7 @@ export async function resolveGitCommonDirectory(
         (await readGitAdminFile(dotGit, options.signal)) ?? ''
       )
       if (marker) {
-        gitDir = resolveGitMetadataPath(repoPath, marker, options)
+        gitDir = resolveGitMetadataPath(repoPath, marker)
       }
     }
   } catch (error) {
@@ -60,5 +60,5 @@ export async function resolveGitCommonDirectory(
     return null
   }
   const commonDir = (await readGitAdminFile(path.join(gitDir, 'commondir'), options.signal))?.trim()
-  return commonDir ? resolveGitMetadataPath(gitDir, commonDir, options) : gitDir
+  return commonDir ? resolveGitMetadataPath(gitDir, commonDir) : gitDir
 }

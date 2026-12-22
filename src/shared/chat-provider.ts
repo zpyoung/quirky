@@ -20,13 +20,14 @@ export function chatIdentity(engine: StructuredAgentId, model?: string): ChatIde
 /**
  * The only producer of the "Chat · …" string, so every surface words a chat the same way. A caller
  * that knows the model's catalog display name passes it as `modelLabel`; the raw model id is the
- * fallback.
+ * fallback. `engineName`, such as a plugin agent's own name, is shown as written.
  */
 export function chatIdentityLabel(
   identity: Pick<ChatIdentity, 'engine' | 'model'>,
-  modelLabel?: string
+  modelLabel?: string,
+  engineName?: string | null
 ): string {
-  const engine = formatAgentTypeLabel(identity.engine)
+  const engine = engineName ?? formatAgentTypeLabel(identity.engine)
   const model = modelLabel || identity.model
   return model ? `Chat · ${engine} ${model}` : `Chat · ${engine}`
 }

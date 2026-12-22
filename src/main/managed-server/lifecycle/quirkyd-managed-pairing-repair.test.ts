@@ -60,7 +60,6 @@ function readiness(published: PairingOffer | null): ServeReadiness {
     runtimeId: 'runtime-now',
     boundEndpoint: 'ws://127.0.0.1:6768',
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: published
       ? {
           available: true,

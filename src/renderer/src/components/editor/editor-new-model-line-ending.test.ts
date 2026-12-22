@@ -13,8 +13,8 @@ import {
 const CRLF = monaco.editor.EndOfLineSequence.CRLF
 const models: monaco.editor.ITextModel[] = []
 
-/** An empty model on a Windows client, where the editor defaults to CRLF. */
-function windowsModel(text = ''): monaco.editor.ITextModel {
+/** An empty model in an editor that defaults to CRLF. */
+function crlfModel(text = ''): monaco.editor.ITextModel {
   const model = monaco.editor.createModel(text, 'plaintext')
   model.setEOL(CRLF)
   models.push(model)
@@ -62,7 +62,7 @@ afterEach(() => {
 
 describe('line ending of a new model', () => {
   it('switches a one-line model without registering as a user edit', () => {
-    const model = windowsModel()
+    const model = crlfModel()
     let echoed = false
     model.onDidChangeContent(() => {
       echoed = !isProgrammaticContentSyncInFlight('key')
@@ -73,14 +73,14 @@ describe('line ending of a new model', () => {
   })
 
   it('keeps the ending of a file loaded with line breaks', () => {
-    const model = windowsModel('a\r\nb\r\n')
+    const model = crlfModel('a\r\nb\r\n')
     const tracker = trackNewModelLineEnding(model, '\n', 'key')
     expect(model.getValue()).toBe('a\r\nb\r\n')
     tracker.dispose()
   })
 
   it('restores the chosen ending when Undo returns to one line', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     type(model, 'typed')
     const tracker = trackNewModelLineEnding(model, '\n', 'key')
     model.undo()
@@ -92,7 +92,7 @@ describe('line ending of a new model', () => {
   })
 
   it('leaves lines typed before a late host report untouched and clean of edits', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     trackNewModelLineEnding(model, null, 'key').dispose()
     // Typed while an in-flight save of `one\ntwo` is still writing.
     type(model, 'one\ntwo')
@@ -112,7 +112,7 @@ describe('line ending of a new model', () => {
   })
 
   it('never converts saved lines when End of Line changes', () => {
-    const model = windowsModel()
+    const model = crlfModel()
     trackNewModelLineEnding(model, '\r\n', 'key').dispose()
     type(model, 'one\ntwo')
     const changed = trackNewModelLineEnding(model, '\n', 'key')
@@ -121,7 +121,7 @@ describe('line ending of a new model', () => {
   })
 
   it('adopts the ending of external text written into a new file', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     const tracker = trackNewModelLineEnding(model, '\n', 'key')
     writeExternally(model, 'a\r\nb', 'update')
     await settle()
@@ -130,7 +130,7 @@ describe('line ending of a new model', () => {
   })
 
   it('keeps external text written while no editor was mounted', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     trackNewModelLineEnding(model, null, 'key').dispose()
     let userEdits = 0
     model.onDidChangeContent(() => {
@@ -144,7 +144,7 @@ describe('line ending of a new model', () => {
     remount.dispose()
   })
   it('keeps an LF file on LF after it is emptied and retyped', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     model.setValue('a\nb\n')
     model.setEOL(monaco.editor.EndOfLineSequence.LF)
     const tracker = trackNewModelLineEnding(model, '\r\n', 'key')
@@ -156,7 +156,7 @@ describe('line ending of a new model', () => {
   })
 
   it('keeps a CRLF file on CRLF after it is emptied and retyped', async () => {
-    const model = windowsModel('a\r\nb\r\n')
+    const model = crlfModel('a\r\nb\r\n')
     const tracker = trackNewModelLineEnding(model, '\n', 'key')
     type(model, '')
     await settle()
@@ -166,7 +166,7 @@ describe('line ending of a new model', () => {
   })
 
   it('still re-applies the choice when Undo empties lines typed into a new file', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     type(model, 'x')
     const tracker = trackNewModelLineEnding(model, '\n', 'key')
     type(model, 'one\ntwo')
@@ -180,7 +180,7 @@ describe('line ending of a new model', () => {
   })
 
   it('keeps the ending of text written while hidden after the file is emptied', async () => {
-    const model = windowsModel()
+    const model = crlfModel()
     trackNewModelLineEnding(model, null, 'key').dispose()
     writeExternally(model, 'a\nb', 'mount')
     const remount = trackNewModelLineEnding(model, '\r\n', 'key')

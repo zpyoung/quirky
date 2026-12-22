@@ -13,8 +13,6 @@ export type LocalPtyProviderOptions = {
       codexHomePathOverride?: PtySpawnOptions['codexHomePathOverride']
       cwd?: string
       shellPath?: string
-      isWsl?: boolean
-      wslDistro?: string | null
     }
     // Why (#16441): Codex launch prep grants hook trust through a codex
     // app-server session. `spawn` already awaits, so returning a promise keeps
@@ -22,11 +20,7 @@ export type LocalPtyProviderOptions = {
   ) => Record<string, string> | Promise<Record<string, string>>
   /** Whether worktree-scoped shell history is enabled; when true (or absent) with a worktreeId, HISTFILE is scoped per-worktree. */
   isHistoryEnabled?: () => boolean
-  /** Why: COMSPEC is always cmd.exe, so this callback injects the user's persisted shell preference. Undefined when none set. */
-  getWindowsShell?: () => string | undefined
   getDefaultShell?: () => string | undefined
-  getWindowsPowerShellImplementation?: () => 'auto' | 'powershell.exe' | 'pwsh.exe' | undefined
-  pwshAvailable?: () => boolean | Promise<boolean>
   onSpawned?: (id: string, incarnationId: string) => void
   onExit?: (id: string, code: number, incarnationId: string, cause?: TerminalExitCause) => void
   onData?: (

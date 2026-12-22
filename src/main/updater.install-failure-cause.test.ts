@@ -112,10 +112,6 @@ vi.mock('./linux-update-package-type', () => ({
 const DEB_ELEVATION_ERROR =
   'Error: Command failed: /usr/bin/pkexec --disable-internal-agent "/bin/bash" "-c" "dpkg -i \'/home/u/.cache/quirky-updater/pending/quirky-ide_1.4.163_amd64.deb\'"\npkexec must be setuid root'
 
-// electron-updater's ERR_UPDATER_INVALID_SIGNATURE text, which drives its own card in UpdateCard.
-const WINDOWS_SIGNATURE_MISMATCH_ERROR =
-  'New version 1.4.163 is not signed by the application owner: publisherNames: Quirky, Inc.'
-
 type CapturedSpan = {
   readonly name: string
   readonly exit: { readonly _tag: string; readonly cause?: string }
@@ -283,28 +279,6 @@ describe('quitAndInstall failure carries the updater cause', () => {
     })
 
     expect(installSpan()?.exit._tag).toBe('Success')
-  })
-
-  it('keeps a Windows signature verdict unprefixed so its own card still renders', async () => {
-    Object.defineProperty(process, 'platform', {
-      value: 'win32',
-      configurable: true
-    })
-    const { quitAndInstall, getUpdateStatus } = await reachDownloaded()
-
-    autoUpdaterMock.quitAndInstall.mockImplementation(() => {
-      autoUpdaterMock.emit('error', new Error(WINDOWS_SIGNATURE_MISMATCH_ERROR))
-    })
-
-    quitAndInstall()
-    await vi.advanceTimersByTimeAsync(100)
-    await vi.waitFor(() => {
-      expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1)
-    })
-
-    const status = getUpdateStatus()
-    // Prefixing this would put two contradictory instructions on one card.
-    expect(status.state === 'error' ? status.message : '').toBe(WINDOWS_SIGNATURE_MISMATCH_ERROR)
   })
 
   it('carries the cause when quitAndInstall throws instead of dispatching an error event', async () => {

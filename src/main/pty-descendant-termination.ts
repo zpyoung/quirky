@@ -195,16 +195,14 @@ type SnapshotDeps = {
 /**
  * Snapshots a PTY root's live descendant tree. Must run BEFORE the root is
  * signalled: once the root dies, surviving descendants reparent to pid 1 and
- * can no longer be found by a ppid walk. Resolves null (never rejects) on
- * Windows, ps failure, or timeout — callers then degrade to shell-only kill
- * on POSIX, or identity-gated Windows `taskkill /T` via killWithDescendantSweep.
+ * can no longer be found by a ppid walk. Resolves null (never rejects) on ps
+ * failure or timeout — callers then degrade to shell-only kill.
  */
 export async function captureDescendantSnapshot(
   rootPid: number,
   deps: SnapshotDeps = {}
 ): Promise<DescendantSnapshot | null> {
-  const platform = deps.platform ?? process.platform
-  if (platform === 'win32' || !Number.isInteger(rootPid) || rootPid <= 0) {
+  if (!Number.isInteger(rootPid) || rootPid <= 0) {
     return null
   }
   const readTable = deps.readTable ?? readProcessTable

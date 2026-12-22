@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installNetRequestFetchAdapter } from './updater-net-request.fixture'
 import { publishingIncident } from './updater-prerelease-feed-reproduction.fixture'
 
-const ORIGINAL_PLATFORM = process.platform
-
-const { netFetchMock, netRequestMock } = vi.hoisted(() => ({
-  netFetchMock: vi.fn(),
-  netRequestMock: vi.fn()
+const { netFetchMock } = vi.hoisted(() => ({
+  netFetchMock: vi.fn()
 }))
 
 vi.mock('electron', () => ({
-  net: { fetch: netFetchMock, request: netRequestMock }
+  net: { fetch: netFetchMock }
 }))
 
 function buildAtomFeed(tags: string[]): string {
@@ -35,20 +31,6 @@ function buildManifest(tag: string): string {
 
 function isPlatformManifestRequest(url: string): boolean {
   return /\/latest(?:-[a-z]+)?\.yml$/.test(url)
-}
-
-function setPlatformForTest(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, 'platform', { value: platform })
-}
-
-function buildWindowsManifest(version: string): string {
-  return [
-    `version: ${version}`,
-    'files:',
-    '  - url: quirky-windows-setup.exe',
-    '    sha512: test',
-    'path: quirky-windows-setup.exe'
-  ].join('\n')
 }
 
 function respondWithAtom(
@@ -104,55 +86,14 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
   beforeEach(() => {
     vi.resetModules()
     netFetchMock.mockReset()
-    netRequestMock.mockReset()
-    installNetRequestFetchAdapter(netRequestMock, netFetchMock)
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
-    setPlatformForTest(ORIGINAL_PLATFORM)
   })
 
-  it("offers a Windows release from GitHub's asset redirect without probing Azure", async () => {
-    setPlatformForTest('win32')
-    const assetRequestInits: { method?: string; redirect?: string }[] = []
-
-    netFetchMock.mockImplementation(
-      (url: string, init?: { method?: string; redirect?: string }) => {
-        if (url === 'https://github.com/zpyoung/quirky/releases.atom') {
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            text: () => Promise.resolve(buildAtomFeed(['v1.4.190']))
-          })
-        }
-        if (isPlatformManifestRequest(url)) {
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            text: () => Promise.resolve(buildWindowsManifest('1.4.190'))
-          })
-        }
-        if (init?.method === 'HEAD') {
-          assetRequestInits.push(init)
-          return Promise.resolve({ ok: false, status: 302, text: () => Promise.resolve('') })
-        }
-        return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('') })
-      }
-    )
-
-    const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
-
-    await expect(fetchNewerReleaseTagsWithReadiness('1.4.189', 1)).resolves.toEqual({
-      tags: ['v1.4.190'],
-      state: 'ready'
-    })
-    expect(assetRequestInits).toEqual([expect.objectContaining({ redirect: 'manual' })])
-  })
-
-  it.each([301, 307, 308])('accepts a GitHub %s asset redirect as ready', async (status) => {
-    setPlatformForTest('win32')
+  it('reports an asset request error as unavailable', async () => {
     netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
       if (url === 'https://github.com/zpyoung/quirky/releases.atom') {
         return Promise.resolve({
@@ -165,38 +106,7 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
         return Promise.resolve({
           ok: true,
           status: 200,
-          text: () => Promise.resolve(buildWindowsManifest('1.4.190'))
-        })
-      }
-      if (init?.method === 'HEAD') {
-        return Promise.resolve({ ok: false, status, text: () => Promise.resolve('') })
-      }
-      return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('') })
-    })
-
-    const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
-
-    await expect(fetchNewerReleaseTagsWithReadiness('1.4.189', 1)).resolves.toEqual({
-      tags: ['v1.4.190'],
-      state: 'ready'
-    })
-  })
-
-  it('reports a GitHub asset request error as unavailable', async () => {
-    setPlatformForTest('win32')
-    netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
-      if (url === 'https://github.com/zpyoung/quirky/releases.atom') {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: () => Promise.resolve(buildAtomFeed(['v1.4.190']))
-        })
-      }
-      if (isPlatformManifestRequest(url)) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: () => Promise.resolve(buildWindowsManifest('1.4.190'))
+          text: () => Promise.resolve(buildManifest('v1.4.190'))
         })
       }
       if (init?.method === 'HEAD') {
@@ -212,48 +122,6 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
       state: 'unavailable',
       unavailableReason: 'manifest'
     })
-  })
-
-  it('aborts a GitHub asset request that exceeds the timeout', async () => {
-    vi.useFakeTimers()
-    setPlatformForTest('win32')
-    let resolveAsset: (() => void) | undefined
-    const pendingAsset = new Promise<{ ok: boolean; status: number }>((resolve) => {
-      resolveAsset = () => resolve({ ok: false, status: 503 })
-    })
-    netFetchMock.mockImplementation((url: string, init?: { method?: string }) => {
-      if (url === 'https://github.com/zpyoung/quirky/releases.atom') {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: () => Promise.resolve(buildAtomFeed(['v1.4.190']))
-        })
-      }
-      if (isPlatformManifestRequest(url)) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          text: () => Promise.resolve(buildWindowsManifest('1.4.190'))
-        })
-      }
-      if (init?.method === 'HEAD') {
-        return pendingAsset
-      }
-      return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('') })
-    })
-
-    const { fetchNewerReleaseTagsWithReadiness } = await import('./updater-prerelease-feed')
-    const readiness = fetchNewerReleaseTagsWithReadiness('1.4.189', 1)
-    await vi.advanceTimersByTimeAsync(5000)
-
-    await expect(readiness).resolves.toEqual({
-      tags: [],
-      state: 'unavailable',
-      unavailableReason: 'manifest'
-    })
-    const request = netRequestMock.mock.results[0]?.value as { abort: ReturnType<typeof vi.fn> }
-    expect(request.abort).toHaveBeenCalledOnce()
-    resolveAsset?.()
   })
 
   it('reports not-ready with a verified last-good tag when the newest assets are unavailable', async () => {
@@ -382,7 +250,7 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
               [
                 `version: ${version}`,
                 'files:',
-                '  - url: quirky-windows-setup.exe',
+                '  - url: quirky-linux.AppImage',
                 '    sha512: test',
                 `  - url: Quirky-${version}-mac.zip`,
                 '    sha512: test',
@@ -395,10 +263,10 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
       if (init?.method === 'HEAD') {
         const latest = url.includes('/v1.4.28/')
         const unavailable = latest && url.endsWith('/Quirky-1.4.28-mac.zip')
-        const missing = latest && url.endsWith('/quirky-windows-setup.exe')
+        const missing = latest && url.endsWith('/quirky-linux.AppImage')
         return Promise.resolve({
           ok: !missing && !unavailable,
-          status: missing ? publishingIncident.missingWindowsAssetStatus : unavailable ? 503 : 200,
+          status: missing ? publishingIncident.missingAssetStatus : unavailable ? 503 : 200,
           text: () => Promise.resolve('')
         })
       }
@@ -435,7 +303,7 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
               [
                 'version: 1.4.28',
                 'files:',
-                '  - url: quirky-windows-setup.exe',
+                '  - url: quirky-linux.AppImage',
                 '    sha512: test',
                 '  - url: Quirky-1.4.28-mac.zip',
                 '    sha512: test'
@@ -444,10 +312,10 @@ describe('fetchNewerReleaseTagsWithReadiness', () => {
         })
       }
       if (init?.method === 'HEAD') {
-        const isWindowsAsset = url.endsWith('/quirky-windows-setup.exe')
+        const isLinuxAsset = url.endsWith('/quirky-linux.AppImage')
         return Promise.resolve({
           ok: false,
-          status: isWindowsAsset ? publishingIncident.missingWindowsAssetStatus : 503,
+          status: isLinuxAsset ? publishingIncident.missingAssetStatus : 503,
           text: () => Promise.resolve('')
         })
       }

@@ -1,46 +1,30 @@
 // Where a new PTY starts and in which shell/runtime, for both the window and the host spawn lane.
 
-import type { LocalWindowsTerminalRuntimeOptions } from '../../../shared/local-windows-terminal-runtime'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
+import type { LocalPtyShellOptions } from '../../../shared/agent-launch-runtime'
 import type { StartupCwdFallback } from '../../../shared/startup-cwd-fallback'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/terminal-startup-cwd'
 import type { CodexAccountSelectionTarget } from '../../codex-accounts/runtime-selection'
-import {
-  resolveLocalProjectRuntimeForWorktreeId,
-  resolveLocalPtyOptions,
-  type ProjectRuntimeResolutionStore
-} from '../../local-project-runtime-resolution'
+import { resolveLocalPtyOptions } from '../../local-project-runtime-resolution'
 import type { PtySpawnResult } from '../../providers/pty-provider-contract'
 import { getCodexSelectionTargetForPty } from './host-env/codex-home'
 import { probeLocalStartupCwdDirectory } from './host-env/startup-cwd-directory-exists'
 
-// TEMPORARY (row 13b removes it): the window uses the renderer's runtime; the host reads the store.
-export type PtySpawnProjectRuntimeSource =
-  | { kind: 'sent'; projectRuntime: ProjectExecutionRuntimeResolution | undefined }
-  | { kind: 'store'; store: ProjectRuntimeResolutionStore | undefined }
-
 export type PtySpawnStartupTarget = {
   cwd: string | undefined
-  /** Already proven to exist by the WSL probe. */
-  prevalidatedCwd?: string
   startupCwdFallback?: StartupCwdFallback
   correctStartupCwd?: string
   /** The cwd before any fallback; a reattach keeps it as the saved start folder. */
   requestedCwd: string | undefined
-  terminalRuntimeOptions: LocalWindowsTerminalRuntimeOptions
-  expectedWslDistro: string | null
+  terminalRuntimeOptions: LocalPtyShellOptions
   codexSelectionTarget: CodexAccountSelectionTarget
 }
 
 type PtySpawnStartupArgs = {
   worktreeId: string | undefined
   cwd: string | undefined
-  /** Its worktree can imply the WSL distro. */
-  sessionId: string | undefined
   shellOverride: string | undefined
   /** The PTY an agent launch's command was quoted for. */
-  plannedPty?: LocalWindowsTerminalRuntimeOptions
-  projectRuntimeSource: PtySpawnProjectRuntimeSource
+  plannedPty?: LocalPtyShellOptions
   /** A known live pane never uses the cwd, so it skips the existence probe. */
   preAdopted: boolean
   getSettings: (() => Parameters<typeof resolveLocalPtyOptions>[0]) | undefined
@@ -54,17 +38,8 @@ type PtySpawnStartupArgs = {
 export async function resolvePtySpawnStartupTarget(
   args: PtySpawnStartupArgs
 ): Promise<PtySpawnStartupTarget> {
-  const source = args.projectRuntimeSource
   const terminalRuntimeOptions =
-    args.plannedPty ??
-    resolveLocalPtyOptions(
-      args.getSettings?.(),
-      source.kind === 'sent'
-        ? source.projectRuntime
-        : resolveLocalProjectRuntimeForWorktreeId(source.store, args.worktreeId),
-      args.shellOverride,
-      process.env.COMSPEC || 'powershell.exe'
-    )
+    args.plannedPty ?? resolveLocalPtyOptions(args.getSettings?.(), args.shellOverride)
   const startup = args.preAdopted
     ? {
         cwd: args.resolveStartupCwd(args.worktreeId, args.cwd),
@@ -72,19 +47,13 @@ export async function resolvePtySpawnStartupTarget(
         correctStartupCwd: undefined
       }
     : await resolveStartupCwdWithFallback(args)
-  const expectedWslDistro = null
   return {
     ...startup,
     requestedCwd: startup.startupCwdFallback
       ? args.resolveStartupCwd(args.worktreeId, args.cwd)
       : startup.cwd,
     terminalRuntimeOptions,
-    expectedWslDistro,
-    codexSelectionTarget: getCodexSelectionTargetForPty(
-      terminalRuntimeOptions.shellOverride,
-      startup.cwd,
-      expectedWslDistro
-    )
+    codexSelectionTarget: getCodexSelectionTargetForPty()
   }
 }
 

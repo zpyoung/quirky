@@ -29,7 +29,7 @@ vi.mock('node:os', async () => {
 describe('CodexAccountService config sync', () => {
   registerCodexAccountsTestHomes()
 
-  it('removes managed homes with bounded rm retries for transient Windows locks', async () => {
+  it('removes managed homes with bounded rm retries', async () => {
     vi.resetModules()
     const actualFs = await vi.importActual<typeof import('node:fs')>('node:fs') // eslint-disable-line @typescript-eslint/consistent-type-imports -- vi.importActual requires inline import()
     const rmSyncSpy = vi.fn(actualFs.rmSync)

@@ -47,7 +47,7 @@ function controllerAnswering(inspect: () => Promise<RemoteForegroundEvidence>) {
   }
 }
 
-const POSIX_SSH = { remote: true, windows: false }
+const REMOTE = true
 
 describe('the relay’s foreground group as proof of a launched agent', () => {
   beforeEach(() => {
@@ -65,17 +65,17 @@ describe('the relay’s foreground group as proof of a launched agent', () => {
       return claudeInGroup(1_800)
     })
 
-    await expect(
-      readLaunchedAgentForeground(controller, POSIX_SSH, 'pty-1', 'claude')
-    ).resolves.toBe('agent')
+    await expect(readLaunchedAgentForeground(controller, REMOTE, 'pty-1', 'claude')).resolves.toBe(
+      'agent'
+    )
   })
 
   it('takes the relay’s name over a capture reused from before the read was asked for', async () => {
     const controller = controllerAnswering(async () => claudeInGroup(1_500))
 
-    await expect(
-      readLaunchedAgentForeground(controller, POSIX_SSH, 'pty-1', 'claude')
-    ).resolves.toBe('shell')
+    await expect(readLaunchedAgentForeground(controller, REMOTE, 'pty-1', 'claude')).resolves.toBe(
+      'shell'
+    )
   })
 })
 
@@ -100,15 +100,7 @@ describe('a local pane’s foreground read', () => {
     )
 
     await expect(
-      Promise.race([
-        readLaunchedAgentForeground(
-          controller,
-          { remote: false, windows: false },
-          'pty-1',
-          'claude'
-        ),
-        settled
-      ])
+      Promise.race([readLaunchedAgentForeground(controller, false, 'pty-1', 'claude'), settled])
     ).resolves.toBe('agent')
   })
 })
