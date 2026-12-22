@@ -15,7 +15,6 @@ export type LocalPtyLaunchPlan = {
   shellArgs: string[]
   effectiveCwd: string
   validationCwd: string
-  startupCommandDeliveredInShellArgs: boolean
   shellReadyLaunch: ReturnType<typeof getShellLaunchConfig> | null
   getFallbackShellReadyConfig:
     | ((shell: string) => ReturnType<typeof getShellLaunchConfig>)
@@ -58,7 +57,6 @@ export function createLocalPtyLaunchPlan(
         : ['-l'],
     effectiveCwd: cwd,
     validationCwd: cwd,
-    startupCommandDeliveredInShellArgs: false,
     shellReadyLaunch: null,
     getFallbackShellReadyConfig: undefined,
     primaryPreLaunchEnv: {}

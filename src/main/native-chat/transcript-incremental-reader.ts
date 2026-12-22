@@ -1,3 +1,4 @@
+import { openTranscriptReadStream, transcriptFileStat } from './transcript-fs-access'
 import type { NativeChatMessage } from '../../shared/native-chat-types'
 import type { NativeChatTranscriptCompanion } from '../../shared/fork-native-chat-session-options/native-chat-transcript-companion'
 import type { NativeChatTranscriptCompanionDecoder } from './fork-native-chat-session-options/transcript-companion-decoder'
@@ -8,7 +9,6 @@ import {
   MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES,
   type NativeChatLineDecoder
 } from './transcript-tail-reader'
-import { openTranscriptReadStream, transcriptFileStat } from './wsl-transcript-fs-access'
 
 const APPEND_BATCH_MESSAGE_LIMIT = 40
 
@@ -54,17 +54,12 @@ export async function readIncrementalTranscriptMessages(
   onCompanion?: (companion: NativeChatTranscriptCompanion) => void,
   signal?: AbortSignal
 ): Promise<NativeChatMessage[]> {
-  const end = (await transcriptFileStat(filePath, 'exact', signal)).size
+  const end = (await transcriptFileStat(filePath)).size
   if (end <= state.offset) {
     return []
   }
   const messages: NativeChatMessage[] = []
-  const stream = openTranscriptReadStream(
-    filePath,
-    { start: state.offset, end: end - 1 },
-    'exact',
-    signal
-  )
+  const stream = openTranscriptReadStream(filePath, { start: state.offset, end: end - 1 }, signal)
   try {
     let absoluteOffset = state.offset
     for await (const rawChunk of stream) {
@@ -89,8 +84,8 @@ export async function readIncrementalTranscriptMessages(
     }
     return messages
   } finally {
-    // Early exits (throw/oversized-record bail) must not leak the fd or, on
-    // UNC, the gated handle the generator's finally closes.
+    // Early exits (throw/oversized-record bail) must not leak the fd or the
+    // handle the generator's finally closes.
     stream.destroy()
   }
 

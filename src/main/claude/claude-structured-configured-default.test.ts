@@ -111,7 +111,7 @@ function record(): AgentSessionRecord {
     sessionId: SESSION,
     provider: 'claude',
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: ACCOUNT_HOME },
-    location: { executionHostId: 'local', wslDistro: null, workspaceId: 'ws-1' },
+    location: { executionHostId: 'local', workspaceId: 'ws-1' },
     launchDirectory: '/work/repo'
   } as unknown as AgentSessionRecord
 }

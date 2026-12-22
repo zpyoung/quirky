@@ -43,16 +43,12 @@ describe('isImageDropPath', () => {
 
 describe('canPasteImageDropPathRaw', () => {
   it('pastes plain names raw', () => {
-    expect(canPasteImageDropPathRaw('/tmp/quirky-paste-1-abc.png', 'posix')).toBe(true)
-    expect(canPasteImageDropPathRaw('C:\\Temp\\quirky-paste-1-abc.png', 'windows')).toBe(true)
+    expect(canPasteImageDropPathRaw('/tmp/quirky-paste-1-abc.png')).toBe(true)
   })
 
   it('treats an ASCII space as unsafe but leaves U+202F alone', () => {
-    expect(
-      canPasteImageDropPathRaw('/t/Screenshot 2026-09-28 at 4.03.11\u202fPM.png', 'posix')
-    ).toBe(false)
-    expect(canPasteImageDropPathRaw('C:\\My Pictures\\shot.png', 'windows')).toBe(false)
-    expect(canPasteImageDropPathRaw('/t/4.03.11\u202fPM.png', 'posix')).toBe(true)
+    expect(canPasteImageDropPathRaw('/t/Screenshot 2026-09-28 at 4.03.11\u202fPM.png')).toBe(false)
+    expect(canPasteImageDropPathRaw('/t/4.03.11\u202fPM.png')).toBe(true)
   })
 })
 
@@ -118,18 +114,15 @@ function codexRecoverPath(pasted: string): string | null {
 }
 
 describe('formatImageDropPasteText', () => {
-  it('backslash-escapes unsafe POSIX characters and double-quotes on Windows', () => {
-    expect(formatImageDropPasteText('/t/shot.png', 'posix')).toBe('/t/shot.png')
-    expect(formatImageDropPasteText("/t/it's (1).png", 'posix')).toBe("/t/it\\'s\\ \\(1\\).png")
-    expect(formatImageDropPasteText('C:\\My Pictures\\shot.png', 'windows')).toBe(
-      '"C:\\My Pictures\\shot.png"'
-    )
+  it('backslash-escapes unsafe POSIX characters', () => {
+    expect(formatImageDropPasteText('/t/shot.png')).toBe('/t/shot.png')
+    expect(formatImageDropPasteText("/t/it's (1).png")).toBe("/t/it\\'s\\ \\(1\\).png")
   })
 
   it('refuses paths a paste frame would alter', () => {
-    expect(formatImageDropPasteText('/t/a\nb.png', 'posix')).toBeNull()
-    expect(formatImageDropPasteText('/t/a\u001bb.png', 'posix')).toBeNull()
-    expect(formatImageDropPasteText('C:\\t\\a\u0007b.png', 'windows')).toBeNull()
+    expect(formatImageDropPasteText('/t/a\nb.png')).toBeNull()
+    expect(formatImageDropPasteText('/t/a\u001bb.png')).toBeNull()
+    expect(formatImageDropPasteText('/t/a\u0007b.png')).toBeNull()
   })
 })
 
@@ -182,7 +175,7 @@ describe('agent recovery of pasted image paths', () => {
     '/t/a.png; touch /tmp/pwned #.png',
     '/t/"q" $HOME `x` \\ [1] {2} *?!&|<>~.png'
   ])('recovers %j in Claude Code, Codex and Pi', (path) => {
-    const pasted = formatImageDropPasteText(path, 'posix') ?? ''
+    const pasted = formatImageDropPasteText(path) ?? ''
     expect(claudeCodeRecoverPath(pasted)).toBe(path)
     expect(codexRecoverPath(pasted)).toBe(path)
     expect(piImagePasteRecoverPath(pasted, (candidate) => candidate === path)).toBe(path)
@@ -190,11 +183,6 @@ describe('agent recovery of pasted image paths', () => {
 
   it("shows why the quoted `'\\''` form was not used: Claude Code corrupts it", () => {
     expect(claudeCodeRecoverPath("'/t/it'\\''s.png'")).toBe("/t/it'''s.png")
-  })
-
-  it('recovers a double-quoted spaced Windows path in Codex', () => {
-    const path = 'C:\\Users\\me\\My Pictures\\shot.png'
-    expect(codexRecoverPath(formatImageDropPasteText(path, 'windows') ?? '')).toBe(path)
   })
 
   it('shows why a raw spaced path is not enough for Codex', () => {

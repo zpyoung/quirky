@@ -3,7 +3,7 @@ import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { assertWorktreeUnlockedForRemoval } from '../shared/worktree/removal'
 import { areWorktreePathsEqual } from './git/worktree-path-comparison'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from './ipc/worktree-logic'
-import { listWorktreesStrict, type GitWorktreeExecOptions } from './git/worktree'
+import { listWorktreesStrict } from './git/worktree'
 import { normalizeLocalBranchRef } from './git/worktree-operation-options'
 import {
   deleteBranchOfUnregisteredWorktree,
@@ -20,7 +20,6 @@ type LocalPartialRemovalRecoveryArgs = {
   force: boolean
   canonicalWorktreePath: string
   repoPath: string
-  localWorktreeGitOptions: GitWorktreeExecOptions
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'>
   deleteBranch: boolean
   closeWatcher: (worktreePath: string) => Promise<void>
@@ -63,14 +62,10 @@ function staleRegistrationRecoveryError(error: unknown, canonicalWorktreePath: s
 
 async function verifyGitWorktreeRegistrationRemoved(
   repoPath: string,
-  localWorktreeGitOptions: GitWorktreeExecOptions,
   canonicalWorktreePath: string
 ): Promise<void> {
   try {
-    const remainingWorktrees = await listWorktreesStrict(repoPath, {
-      ...localWorktreeGitOptions,
-      skipSparseDetection: true
-    })
+    const remainingWorktrees = await listWorktreesStrict(repoPath, { skipSparseDetection: true })
     if (
       remainingWorktrees.some((worktree) =>
         areWorktreePathsEqual(worktree.path, canonicalWorktreePath)
@@ -98,11 +93,7 @@ export async function removeStaleLocalWorktreeRegistration(
   let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
-    await removeMissingWorktreeRegistration(
-      args.repoPath,
-      args.canonicalWorktreePath,
-      args.localWorktreeGitOptions
-    )
+    await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath)
     result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     removalError = error
@@ -110,11 +101,7 @@ export async function removeStaleLocalWorktreeRegistration(
 
   // the targeted removal respects locks taken after listing, so verify the row is gone
   try {
-    await verifyGitWorktreeRegistrationRemoved(
-      args.repoPath,
-      args.localWorktreeGitOptions,
-      args.canonicalWorktreePath
-    )
+    await verifyGitWorktreeRegistrationRemoved(args.repoPath, args.canonicalWorktreePath)
   } catch (verificationError) {
     throw removalError
       ? staleRegistrationRecoveryError(removalError, args.canonicalWorktreePath)
@@ -140,7 +127,7 @@ export async function recoverPartialLocalWorktreeRemoval(
   // The watcher must close first: recovery recursively deletes what Git left behind.
   await args.closeWatcher(args.canonicalWorktreePath)
   try {
-    await removeLocalWorktreePath(args.canonicalWorktreePath, args.localWorktreeGitOptions)
+    await removeLocalWorktreePath(args.canonicalWorktreePath)
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, args.canonicalWorktreePath, args.force))
   }
@@ -151,7 +138,7 @@ export async function recoverPartialLocalWorktreeRemoval(
     args.repoPath,
     args.canonicalWorktreePath,
     branchName ? { name: branchName, head } : null,
-    { ...args.localWorktreeGitOptions, deleteBranch: args.deleteBranch }
+    { deleteBranch: args.deleteBranch }
   )
 }
 
@@ -169,10 +156,7 @@ async function isRecoverablePartialRemovalFailure(
 
   let worktrees: GitWorktreeInfo[]
   try {
-    worktrees = await listWorktreesStrict(args.repoPath, {
-      ...args.localWorktreeGitOptions,
-      skipSparseDetection: true
-    })
+    worktrees = await listWorktreesStrict(args.repoPath, { skipSparseDetection: true })
   } catch {
     return false
   }

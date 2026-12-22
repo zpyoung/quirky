@@ -107,7 +107,7 @@ Options:
   --iterations=N           Terminal tab create/close iterations. Default: ${defaultIterations}.
   --switches=N             Tab switch alternations. Default: ${defaultSwitches}.
   --cycles=N               Workspace switch cycles. Default: ${defaultCycles}.
-  --shell=PATH             Shell override for created tabs (e.g. cmd.exe). Default: app default.
+  --shell=PATH             Shell override for created tabs (e.g. /bin/bash). Default: app default.
   --scenarios=a,b          Subset of tab-create,tab-switch,workspace-switch.
   --report=PATH            Report JSON path. Default: tests/tools/benchmarks/results/terminal-perf-<label>-<ts>.json.
   --keep                   Keep the temp fixture and user data dir.`)
@@ -127,7 +127,7 @@ function git(cwd, ...cmd) {
 
 /** Local (native-path) git repo with two external worktrees — three workspace
  *  cards total. Native paths keep the benchmark portable and representative of
- *  the default local workflow, unlike the WSL-specific apphang fixture. */
+ *  the default local workflow. */
 function createLocalRepoFixture() {
   const baseDir = mkdtempSync(path.join(os.tmpdir(), 'quirky-termperf-'))
   const repoPath = path.join(baseDir, 'repo')

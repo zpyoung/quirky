@@ -34,9 +34,7 @@ describe('detectLocalManagedAgentCliPresence', () => {
       { agentCmdOverrides: {} },
       {
         pathEnv: ['/bin', '/bin', '/usr/bin'].join(':'),
-        pathDelimiter: ':',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'linux'
+        fileProbe: { isExecutableFile: probe }
       }
     )
 
@@ -50,23 +48,6 @@ describe('detectLocalManagedAgentCliPresence', () => {
     ])
   })
 
-  it('skips Windows drive dirs on a WSL guest, so a /mnt/c npm shim is not the Linux CLI', async () => {
-    const probe = vi.fn(async (filePath: string) => filePath.startsWith('/mnt/c/'))
-    const result = await detectLocalManagedAgentCliPresence(
-      [codexTarget],
-      { agentCmdOverrides: {} },
-      {
-        pathEnv: '/home/u/.local/bin:/mnt/c/Users/u/AppData/Roaming/npm',
-        pathDelimiter: ':',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'linux',
-        guestWindowsDriveMounts: ['/mnt/c']
-      }
-    )
-    expect(result.codex).toEqual({ state: 'missing' })
-    expect(probe.mock.calls.map(([filePath]) => filePath)).toEqual(['/home/u/.local/bin/codex'])
-  })
-
   it('uses executable override paths as positive evidence', async () => {
     const probe = vi.fn(async (filePath: string) => filePath === '/custom/bin/codex')
     const result = await detectLocalManagedAgentCliPresence(
@@ -74,52 +55,13 @@ describe('detectLocalManagedAgentCliPresence', () => {
       { agentCmdOverrides: { codex: '/custom/bin/codex --profile work' } },
       {
         pathEnv: '',
-        pathDelimiter: ':',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'linux'
+        fileProbe: { isExecutableFile: probe }
       }
     )
 
     expect(result.codex?.state).toBe('found')
     expect(result.codex).toEqual({ state: 'found', executablePath: '/custom/bin/codex' })
     expect(probe).toHaveBeenCalledWith('/custom/bin/codex')
-  })
-
-  it('preserves Windows override separators', async () => {
-    const overridePath = 'C:\\My Tools\\claude.cmd'
-    const probe = vi.fn(async (filePath: string) => filePath === overridePath)
-    const result = await detectLocalManagedAgentCliPresence(
-      [claudeTarget],
-      { agentCmdOverrides: { claude: `"${overridePath}" --flag` } },
-      {
-        pathEnv: '',
-        pathDelimiter: ';',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'win32'
-      }
-    )
-
-    expect(result.claude?.state).toBe('found')
-    expect(result.claude).toEqual({ state: 'found', executablePath: overridePath })
-    expect(probe).toHaveBeenCalledWith(overridePath)
-  })
-
-  it('expands Windows home-relative override paths with Windows separators', async () => {
-    const overridePath = 'C:\\Users\\quirky\\bin\\claude.cmd'
-    const probe = vi.fn(async (filePath: string) => filePath === overridePath)
-    const result = await detectLocalManagedAgentCliPresence(
-      [claudeTarget],
-      { agentCmdOverrides: { claude: '~\\bin\\claude.cmd --flag' } },
-      {
-        pathEnv: '',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'win32',
-        homeDir: 'C:\\Users\\quirky'
-      }
-    )
-
-    expect(result.claude?.state).toBe('found')
-    expect(probe).toHaveBeenCalledWith(overridePath)
   })
 
   it('expands home-relative override paths', async () => {
@@ -129,9 +71,7 @@ describe('detectLocalManagedAgentCliPresence', () => {
       { agentCmdOverrides: { codex: '~/bin/codex --profile work' } },
       {
         pathEnv: '',
-        pathDelimiter: ':',
         fileProbe: { isExecutableFile: probe },
-        platform: 'linux',
         homeDir: '/home/quirky'
       }
     )
@@ -147,36 +87,12 @@ describe('detectLocalManagedAgentCliPresence', () => {
       { agentCmdOverrides: { codex: 'bin/codex --profile work' } },
       {
         pathEnv: '',
-        pathDelimiter: ':',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'linux'
+        fileProbe: { isExecutableFile: probe }
       }
     )
 
     expect(result.codex).toEqual({ state: 'unknown' })
     expect(probe).not.toHaveBeenCalled()
-  })
-
-  it('honors PATHEXT for Windows PATH candidates', async () => {
-    const probe = vi.fn(async (filePath: string) => filePath === 'C:\\Tools\\codex.CMD')
-    const result = await detectLocalManagedAgentCliPresence(
-      [codexTarget],
-      { agentCmdOverrides: {} },
-      {
-        pathEnv: 'C:\\Other;C:\\Tools',
-        pathExt: '.EXE;.CMD',
-        fileProbe: { isExecutableFile: probe },
-        platform: 'win32'
-      }
-    )
-
-    expect(result.codex?.state).toBe('found')
-    expect(probe.mock.calls.map(([filePath]) => filePath)).toEqual([
-      'C:\\Other\\codex.EXE',
-      'C:\\Other\\codex.CMD',
-      'C:\\Tools\\codex.EXE',
-      'C:\\Tools\\codex.CMD'
-    ])
   })
 
   it('warns and uses the inherited PATH when shell hydration throws', async () => {
@@ -187,9 +103,7 @@ describe('detectLocalManagedAgentCliPresence', () => {
         { agentCmdOverrides: {} },
         {
           pathEnv: '',
-          pathDelimiter: ':',
           fileProbe: { isExecutableFile: vi.fn(async () => false) },
-          platform: 'linux',
           shouldHydrateShellPath: true,
           hydratePath: vi.fn(async () => {
             throw new Error('shell unavailable')
@@ -207,26 +121,23 @@ describe('detectLocalManagedAgentCliPresence', () => {
     }
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'accepts executable symlinks and rejects broken symlinks',
-    async () => {
-      tmpDir = mkdtempSync(join(tmpdir(), 'quirky-cli-presence-'))
-      const binDir = join(tmpDir, 'bin')
-      mkdirSync(binDir)
-      const targetPath = join(tmpDir, 'codex-real')
-      writeFileSync(targetPath, '#!/bin/sh\n')
-      chmodSync(targetPath, 0o755)
-      symlinkSync(targetPath, join(binDir, 'codex'))
-      symlinkSync(join(tmpDir, 'missing'), join(binDir, 'claude'))
+  it.runIf(true)('accepts executable symlinks and rejects broken symlinks', async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'quirky-cli-presence-'))
+    const binDir = join(tmpDir, 'bin')
+    mkdirSync(binDir)
+    const targetPath = join(tmpDir, 'codex-real')
+    writeFileSync(targetPath, '#!/bin/sh\n')
+    chmodSync(targetPath, 0o755)
+    symlinkSync(targetPath, join(binDir, 'codex'))
+    symlinkSync(join(tmpDir, 'missing'), join(binDir, 'claude'))
 
-      const result = await detectLocalManagedAgentCliPresence(
-        [codexTarget, claudeTarget],
-        { agentCmdOverrides: {} },
-        { pathEnv: binDir, pathDelimiter: ':', platform: process.platform }
-      )
+    const result = await detectLocalManagedAgentCliPresence(
+      [codexTarget, claudeTarget],
+      { agentCmdOverrides: {} },
+      { pathEnv: binDir }
+    )
 
-      expect(result.codex?.state).toBe('found')
-      expect(result.claude?.state).toBe('missing')
-    }
-  )
+    expect(result.codex?.state).toBe('found')
+    expect(result.claude?.state).toBe('missing')
+  })
 })

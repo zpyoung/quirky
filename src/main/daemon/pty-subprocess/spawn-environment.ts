@@ -11,7 +11,6 @@ import { stripPiProcessOwnerEnv } from '../../pty/pi-process-owner-env'
 import { dropIncoherentCondaActivationEnv } from '../../pty/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../../pty/legacy-terminal-shim-dir'
 import { removeInheritedNoColor } from '../../pty/terminal-color-env'
-import { resolvePathEnvKey } from '../../pty/windows-path-segment-merge'
 import { dropInheritedQuirkyHistFile } from '../../worktree-history-file-path'
 import {
   gitCredentialPromptGuardEnv,
@@ -22,10 +21,6 @@ import {
   QUIRKY_IMAGE_PROTOCOL_ENV,
   QUIRKY_IMAGE_PROTOCOL_VALUE
 } from '../../../shared/terminal-image-protocol'
-import {
-  expandWindowsEnvironmentVariables,
-  expandWindowsPathEnvironmentVariables
-} from '../../../shared/windows-environment-expansion'
 import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-scrub-safe-env'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { stripDaemonLaunchEnvironment } from '../daemon-child-environment'
@@ -39,14 +34,12 @@ const PANE_IDENTITY_ENV_KEYS = [
   'QUIRKY_WORKTREE_ID',
   'QUIRKY_AGENT_LAUNCH_TOKEN',
   // Not identity but equally per-spawn: an inherited copy names another launch's CLI.
-  'QUIRKY_WSL_CLI_DIR',
   'JCODE_RUNTIME_DIR',
   // A server's own launch marker; a user's `quirkyd` in this shell is not client-managed.
   // Per-viewer: a Quirky started from a remote viewer's pane must not mark its own local panes.
   REMOTE_VIEWER_CLIPBOARD_ENV,
   QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV
 ] as const
-const WINDOWS_PATH_ENV_KEY_RE = /^path$/i
 
 function composeGuardedDaemonGitConfigEnv(
   env: Record<string, string>,
@@ -59,7 +52,7 @@ function composeGuardedDaemonGitConfigEnv(
     return
   }
   // Why: the daemon can outlive Electron, so its process.env is the authoritative inherited config; append only the guard.
-  Object.assign(env, gitCredentialPromptGuardEnv(env, process.platform))
+  Object.assign(env, gitCredentialPromptGuardEnv(env))
 }
 
 function deleteRequestedDaemonEnvKeys(
@@ -112,36 +105,6 @@ function removeUnspecifiedPaneIdentityEnv(
   }
 }
 
-/** Removes the second PATH key only when the daemon's env merge created it. */
-function collapseWindowsPathEnvKeys(
-  env: Record<string, string>,
-  requestedEnv: Record<string, string> | undefined
-): void {
-  if (process.platform !== 'win32') {
-    return
-  }
-  const pathKeys = Object.keys(env).filter((key) => WINDOWS_PATH_ENV_KEY_RE.test(key))
-  if (pathKeys.length < 2) {
-    return
-  }
-  // Why: a one-key main patch is authoritative; zero or two keys came from inherited state.
-  const requestedKeys = requestedEnv
-    ? Object.keys(requestedEnv).filter((key) => WINDOWS_PATH_ENV_KEY_RE.test(key))
-    : []
-  if (requestedKeys.length !== 1) {
-    return
-  }
-  const survivingKey = requestedKeys[0]
-  if (!survivingKey || env[survivingKey] === undefined) {
-    return
-  }
-  for (const key of pathKeys) {
-    if (key !== survivingKey) {
-      delete env[key]
-    }
-  }
-}
-
 /** Promotes the agent-teams shim path ahead of inherited PATH entries. */
 function promoteAgentTeamsShimPath(
   env: Record<string, string>,
@@ -150,16 +113,13 @@ function promoteAgentTeamsShimPath(
   if (!env.QUIRKY_AGENT_TEAMS_TEAM_ID || !requestedPath) {
     return
   }
-  const normalizedRequestedPath =
-    process.platform === 'win32'
-      ? expandWindowsEnvironmentVariables(requestedPath, env)
-      : requestedPath
-  const pathDelimiter = process.platform === 'win32' ? ';' : delimiter
+  const normalizedRequestedPath = requestedPath
+  const pathDelimiter = delimiter
   const shimDir = normalizedRequestedPath.split(pathDelimiter)[0]
   if (!shimDir) {
     return
   }
-  const pathKey = resolvePathEnvKey(env, process.platform)
+  const pathKey = 'PATH'
   const currentParts = env[pathKey]?.split(pathDelimiter).filter(Boolean) ?? []
   env[pathKey] = [shimDir, ...currentParts.filter((part) => part !== shimDir)].join(pathDelimiter)
 }
@@ -191,7 +151,7 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
     FORCE_HYPERLINK: '1',
     [QUIRKY_IMAGE_PROTOCOL_ENV]: QUIRKY_IMAGE_PROTOCOL_VALUE
   } satisfies Record<string, string>
-  stripLegacyTerminalShimEnv(env, process.platform)
+  stripLegacyTerminalShimEnv(env)
   composeGuardedDaemonGitConfigEnv(env, opts.env, opts.launchAgent)
   deleteRequestedDaemonEnvKeys(env, opts.envToDelete)
   if (opts.env?.TERM) {
@@ -240,14 +200,10 @@ export function finalizeDaemonPtyEnvironment(
   env: Record<string, string>,
   requestedEnv: Record<string, string> | undefined
 ): void {
-  expandWindowsPathEnvironmentVariables(env)
-  collapseWindowsPathEnvKeys(env, requestedEnv)
-  const requestedPath = requestedEnv
-    ? requestedEnv[resolvePathEnvKey(requestedEnv, process.platform)]
-    : undefined
+  const requestedPath = requestedEnv ? requestedEnv['PATH'] : undefined
   promoteAgentTeamsShimPath(env, requestedPath)
-  stripLegacyTerminalShimEnv(env, process.platform)
-  dropIncoherentCondaActivationEnv(env, process.platform)
+  stripLegacyTerminalShimEnv(env)
+  dropIncoherentCondaActivationEnv(env)
   stripPiProcessOwnerEnv(env)
   stripDaemonLaunchEnvironment(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.
@@ -255,8 +211,5 @@ export function finalizeDaemonPtyEnvironment(
     if (key.toUpperCase() === 'QUIRKY_AGENT_HOOK_NODE') {
       delete env[key]
     }
-  }
-  if (process.platform === 'win32') {
-    env.QUIRKY_AGENT_HOOK_NODE = process.execPath
   }
 }

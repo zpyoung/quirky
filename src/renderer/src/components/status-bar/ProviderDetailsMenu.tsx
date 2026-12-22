@@ -20,7 +20,6 @@ export function ProviderDetailsMenu({
   compact,
   iconOnly,
   ariaLabel,
-  topContent,
   hidePanelResetCredits = false,
   open,
   onOpenChange,
@@ -32,7 +31,6 @@ export function ProviderDetailsMenu({
   compact: boolean
   iconOnly: boolean
   ariaLabel: string
-  topContent?: React.ReactNode
   hidePanelResetCredits?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -58,7 +56,6 @@ export function ProviderDetailsMenu({
 
   const panelBody = (
     <>
-      {topContent}
       <div className="p-2">
         {/* Why: provider-specific action sections may render richer reset-credit UI. */}
         <ProviderPanel

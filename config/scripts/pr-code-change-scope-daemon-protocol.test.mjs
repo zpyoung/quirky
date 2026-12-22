@@ -6,8 +6,7 @@ describe('daemon protocol crossing gate routing', () => {
     expect(classifyPrJobs(['src/main/daemon/daemon-protocol-version.ts'])).toMatchObject({
       should_run: true,
       'cross-version-wire': true,
-      package: true,
-      package_windows: true
+      package: true
     })
   })
 

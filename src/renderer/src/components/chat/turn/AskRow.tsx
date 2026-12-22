@@ -32,7 +32,8 @@ function resolvedWords(item: AskItem): string {
   return chosen ? chosen.label : translate('components.chat.turn.askAnswered', 'Answered')
 }
 
-function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.Element {
+/** The card a pending approval is answered on. */
+export function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.Element {
   const { respond, cancelAsk, markdown } = useChatTurnEnv()
   const [submitting, setSubmitting] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -154,7 +155,8 @@ function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.E
   )
 }
 
-function ChatQuestionCard({ item }: { item: RenderItemOf<'question'> }): React.JSX.Element {
+/** The card a pending question is answered on. */
+export function ChatQuestionCard({ item }: { item: RenderItemOf<'question'> }): React.JSX.Element {
   const { respond, cancelAsk, markdown } = useChatTurnEnv()
   const [submitting, setSubmitting] = useState(false)
   return (

@@ -7,7 +7,6 @@ import { isMissingRuntimePathError } from '@/runtime/runtime-file-metadata-clien
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
 import type { RuntimeTerminalPathResolution } from '../../../shared/runtime-file-contracts'
-import { resolveWslRepoWorktreeBasePath } from '../../../shared/wsl-paths'
 import {
   isQuickOpenAbsolutePath,
   type QuickOpenQueryTarget
@@ -39,12 +38,7 @@ export async function openQuickOpenFile(
   assertCurrent()
   const route = guard.route
   const target = route.target
-  const resolvePastedPath = (path: string): string =>
-    target.kind !== 'environment' &&
-    !route.connectionId &&
-    window.api.platform?.get().platform === 'win32'
-      ? resolveWslRepoWorktreeBasePath(root, path)
-      : path
+  const resolvePastedPath = (path: string): string => path
   const isAbsolute = isQuickOpenAbsolutePath(selectedPath)
   let filePath = isAbsolute ? resolvePastedPath(selectedPath) : joinPath(root, selectedPath)
   let relativePath = getRelativePathInsideRoot(filePath, root) ?? filePath

@@ -22,7 +22,6 @@ export type ProviderAccountsSnapshot = {
 type ProviderAccountSelection = {
   accountId: string | null
   runtime: 'host' | 'wsl'
-  wslDistro?: string | null
 }
 
 type ProviderAccountsSubscriptionMessage = {

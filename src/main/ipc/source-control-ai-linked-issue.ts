@@ -17,7 +17,7 @@ function trimTrailingSeparators(value: string): string {
 
 function comparableLocalPath(value: string): string {
   const normalized = resolve(value)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
 function matchesRequestPath(
@@ -27,7 +27,7 @@ function matchesRequestPath(
 ): boolean {
   if (args.connectionId) {
     // Why: the SSH branch never resolves the path, so it is a remote POSIX string.
-    // resolve()/case-folding it from a Windows host would rewrite it and never match.
+    // resolve()/case-folding it on this host would rewrite it and never match.
     return trimTrailingSeparators(idWorktreePath) === trimTrailingSeparators(args.worktreePath)
   }
   const candidates = new Set(

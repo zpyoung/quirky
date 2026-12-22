@@ -156,7 +156,7 @@ export function renderOpenCodeAccountsSection(model: AccountsPaneSectionModel): 
           </code>
           {translate(
             'auto.components.settings.AccountsPane.d5267cce63',
-            '). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across Windows and WSL terminals.'
+            '). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across terminals.'
           )}
         </p>
       </SearchableSetting>

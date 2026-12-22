@@ -9,43 +9,23 @@ import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 export const WORKER_ENV_ALLOWLIST = [
   'PATH',
   'HOME',
-  'USERPROFILE',
   'LANG',
   'LC_ALL',
   'LC_CTYPE',
   'TZ',
   'TMPDIR',
   'TEMP',
-  'TMP',
-  // Why: Windows Node/libuv need these to resolve DLLs and the machine root.
-  'SYSTEMROOT',
-  'SYSTEMDRIVE',
-  'WINDIR',
-  'COMSPEC',
-  'PATHEXT',
-  'PROCESSOR_ARCHITECTURE',
-  'NUMBER_OF_PROCESSORS'
+  'TMP'
 ] as const
 
 export function buildPluginWorkerEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  baseEnv: NodeJS.ProcessEnv = process.env
 ): Record<string, string> {
   const env: Record<string, string> = {}
-  const windowsLookup = new Map<string, string>()
-  if (platform === 'win32') {
-    // Why: Windows environment keys are case-insensitive, while POSIX keys
-    // are not; folding on every platform could promote an attacker-set `path`.
-    for (const [key, value] of Object.entries(baseEnv)) {
-      if (typeof value === 'string') {
-        windowsLookup.set(key.toUpperCase(), value)
-      }
-    }
-  }
   for (const key of WORKER_ENV_ALLOWLIST) {
-    const value = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
+    const value = baseEnv[key]
     if (value !== undefined) {
-      env[key === 'SYSTEMROOT' ? 'SystemRoot' : key] = value
+      env[key] = value
     }
   }
   if (isBunCompiledExecutable()) {

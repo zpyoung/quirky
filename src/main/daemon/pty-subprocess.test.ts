@@ -7,13 +7,11 @@ import type * as LocalPtyUtils from '../providers/local-pty-utils'
 
 const {
   spawnMock,
-  isPwshAvailableMock,
   validateWorkingDirectoryMock,
   resolveUnixShellPathMock,
   resolveAgentForegroundProcessMock
 } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
-  isPwshAvailableMock: vi.fn(),
   resolveUnixShellPathMock: vi.fn((shellPath: string) => shellPath),
   resolveAgentForegroundProcessMock: vi.fn(),
   validateWorkingDirectoryMock: vi.fn((cwd: string) => {
@@ -57,12 +55,10 @@ import {
 } from './pty-subprocess-test-harness'
 
 const itOnMacHost = process.platform === 'darwin' ? it : it.skip
-const itOnPosixHost = process.platform === 'win32' ? it.skip : it
 
 describe('createPtySubprocess', () => {
   const ptyEnv = useDaemonPtySubprocessEnv({
     spawnMock,
-    isPwshAvailableMock,
     resolveUnixShellPathMock,
     resolveAgentForegroundProcessMock,
     validateWorkingDirectoryMock
@@ -321,7 +317,7 @@ describe('createPtySubprocess', () => {
     )
   })
 
-  itOnPosixHost('repairs a deleted POSIX daemon cwd before Linux node-pty spawn', async () => {
+  it('repairs a deleted POSIX daemon cwd before Linux node-pty spawn', async () => {
     const proc = mockPtyProcess()
     spawnMock.mockReturnValue(proc)
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -353,7 +349,7 @@ describe('createPtySubprocess', () => {
     )
   })
 
-  it('uses SHELL env or defaults to /bin/zsh on non-Windows', async () => {
+  it('uses SHELL env or defaults to /bin/zsh', async () => {
     const proc = mockPtyProcess()
     spawnMock.mockReturnValue(proc)
 
@@ -470,49 +466,6 @@ describe('createPtySubprocess', () => {
 
     expect(spawnMock).not.toHaveBeenCalled()
   })
-
-  it('combines HOMEDRIVE and HOMEPATH for Windows default cwd', async () => {
-    const proc = mockPtyProcess()
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    const originalUserProfile = process.env.USERPROFILE
-    const originalHomeDrive = process.env.HOMEDRIVE
-    const originalHomePath = process.env.HOMEPATH
-
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    delete process.env.USERPROFILE
-    process.env.HOMEDRIVE = 'D:'
-    process.env.HOMEPATH = '\\Users\\quirky'
-
-    try {
-      await createPtySubprocess({ sessionId: 'test', cols: 80, rows: 24 })
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-      if (originalUserProfile === undefined) {
-        delete process.env.USERPROFILE
-      } else {
-        process.env.USERPROFILE = originalUserProfile
-      }
-      if (originalHomeDrive === undefined) {
-        delete process.env.HOMEDRIVE
-      } else {
-        process.env.HOMEDRIVE = originalHomeDrive
-      }
-      if (originalHomePath === undefined) {
-        delete process.env.HOMEPATH
-      } else {
-        process.env.HOMEPATH = originalHomePath
-      }
-    }
-
-    expect(spawnMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.any(Array),
-      expect.objectContaining({ cwd: 'D:\\Users\\quirky' })
-    )
-  })
 })
 
 describe('checkPtySpawnHealth (retry on transient failure)', () => {
@@ -536,32 +489,28 @@ describe('checkPtySpawnHealth (retry on transient failure)', () => {
   })
 
   // Why: a busy machine right after an upgrade can make one probe fail; the
-  // retry must keep a genuinely healthy daemon out of degraded mode. Windows
-  // short-circuits checkPtySpawnHealth, so this is a POSIX-only behavior.
-  itOnPosixHost(
-    'retries once and resolves when the first probe fails but the second succeeds',
-    async () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      spawnMock
-        .mockImplementationOnce(() => {
-          const proc = mockPtyProcess()
-          queueMicrotask(() => proc._simulateExit(1))
-          return proc
-        })
-        .mockImplementationOnce(() => {
-          const proc = mockPtyProcess()
-          queueMicrotask(() => proc._simulateExit(0))
-          return proc
-        })
+  // retry must keep a genuinely healthy daemon out of degraded mode.
+  it('retries once and resolves when the first probe fails but the second succeeds', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    spawnMock
+      .mockImplementationOnce(() => {
+        const proc = mockPtyProcess()
+        queueMicrotask(() => proc._simulateExit(1))
+        return proc
+      })
+      .mockImplementationOnce(() => {
+        const proc = mockPtyProcess()
+        queueMicrotask(() => proc._simulateExit(0))
+        return proc
+      })
 
-      await expect(checkPtySpawnHealth()).resolves.toBeUndefined()
-      expect(spawnMock).toHaveBeenCalledTimes(2)
-      expect(warn).toHaveBeenCalled()
-      warn.mockRestore()
-    }
-  )
+    await expect(checkPtySpawnHealth()).resolves.toBeUndefined()
+    expect(spawnMock).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
 
-  itOnPosixHost('rejects after exhausting retries when every probe fails', async () => {
+  it('rejects after exhausting retries when every probe fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     spawnMock.mockImplementation(() => {
       const proc = mockPtyProcess()

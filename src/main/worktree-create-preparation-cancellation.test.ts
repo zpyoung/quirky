@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   finalize: vi.fn(),
   discard: vi.fn(),
   unlock: vi.fn(),
-  getWorktreeOptions: vi.fn(),
   computeWorkspaceRoot: vi.fn(),
   computeWorkspaceRootAsync: vi.fn(),
   resolveBaseRef: vi.fn(),
@@ -33,16 +32,12 @@ vi.mock('./git/worktree-base-ref-probe', () => ({
 vi.mock('./git/worktree-base-divergence', () => ({
   measureRetargetDivergence: mocks.measureDivergence
 }))
-vi.mock('./project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: mocks.getWorktreeOptions,
-  getWorktreeMirrorDistro: () => undefined
-}))
 vi.mock('./ipc/worktree-logic', async (importOriginal) => ({
   isOrphanedWorktreeError: (await importOriginal<typeof WorktreeLogic>()).isOrphanedWorktreeError,
   computeWorkspaceRoot: mocks.computeWorkspaceRoot,
   computeWorkspaceRootAsync: mocks.computeWorkspaceRootAsync,
   getWorktreePathSettings: () => ({
-    workspaceDir: process.platform === 'win32' ? 'C:\\workspace' : '/workspace',
+    workspaceDir: '/workspace',
     nestWorkspaces: false
   })
 }))
@@ -73,7 +68,6 @@ beforeEach(() => {
   mocks.finalize.mockReset().mockResolvedValue({})
   mocks.discard.mockReset().mockResolvedValue(undefined)
   mocks.unlock.mockReset().mockResolvedValue(undefined)
-  mocks.getWorktreeOptions.mockReset().mockReturnValue({})
   mocks.measureDivergence.mockReset().mockResolvedValue('within')
   mocks.resolveBaseRef
     .mockReset()
@@ -83,13 +77,7 @@ beforeEach(() => {
   mocks.computeWorkspaceRoot.mockReset().mockImplementation(() => {
     throw new Error('synchronous workspace-root lookup must not run on the main thread')
   })
-  mocks.computeWorkspaceRootAsync
-    .mockReset()
-    .mockImplementation(async (repoPath: string) =>
-      process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(repoPath)
-        ? 'C:\\workspace'
-        : '/workspace'
-    )
+  mocks.computeWorkspaceRootAsync.mockReset().mockImplementation(async () => '/workspace')
 })
 
 afterEach(async () => {
@@ -234,26 +222,5 @@ describe('worktree create preparation cancellation', () => {
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  it('preserves caller cancellation without mutating its options', async () => {
-    const controller = new AbortController()
-    const options = { signal: controller.signal }
-    mocks.getWorktreeOptions.mockReturnValue(options)
-    let signal: AbortSignal | undefined
-    mocks.prepareCheckout.mockImplementationOnce((_repo, _path, _base, _lock, executionOptions) => {
-      signal = executionOptions.signal
-      return new Promise<void>((_resolve, reject) => {
-        signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })
-      })
-    })
-    const preparation = prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-    const settled = Promise.allSettled([preparation])
-    await flushBackgroundWork()
-    controller.abort()
-    expect(signal?.aborted).toBe(true)
-    expect((await settled)[0].status).toBe('rejected')
-    expect(options.signal).toBe(controller.signal)
-    expect(signal).not.toBe(controller.signal)
   })
 })

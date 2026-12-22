@@ -1,17 +1,15 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE } from '../../shared/fork-heimdall/objective-git-exec-shapes'
 import { isObjectiveMetadataPath, type ObjectiveGitCommand } from './content-identity'
 
-function assertSafeReportedPath(filePath: string, caseInsensitivePaths: boolean): void {
+function assertSafeReportedPath(filePath: string): void {
   const invalid =
     !filePath ||
     filePath.includes('\0') ||
     posix.isAbsolute(filePath) ||
-    win32.isAbsolute(filePath) ||
-    /^[A-Za-z]:/u.test(filePath) ||
-    /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/u.test(filePath) ||
-    /[\\/]{2}|[\\/]$/u.test(filePath) ||
-    isObjectiveMetadataPath(filePath.replaceAll('\\', '/'), caseInsensitivePaths)
+    /(?:^|\/)\.{1,2}(?:\/|$)/u.test(filePath) ||
+    /\/{2}|\/$/u.test(filePath) ||
+    isObjectiveMetadataPath(filePath)
   if (invalid) {
     throw new Error(`Reported objective path is not a safe repository file: ${filePath}`)
   }
@@ -21,11 +19,10 @@ function assertSafeReportedPath(filePath: string, caseInsensitivePaths: boolean)
 export async function findReportedIgnoredPaths(args: {
   runGit: ObjectiveGitCommand
   reportedPaths: readonly string[]
-  caseInsensitivePaths: boolean
 }): Promise<string[]> {
   const reported = new Set<string>()
   for (const filePath of args.reportedPaths) {
-    assertSafeReportedPath(filePath, args.caseInsensitivePaths)
+    assertSafeReportedPath(filePath)
     reported.add(filePath)
   }
   const candidates = [...reported].sort()
@@ -42,10 +39,7 @@ export async function findReportedIgnoredPaths(args: {
       ...batch.map((filePath) => `:(literal)${filePath}`)
     ])
     for (const filePath of stdout.split('\0')) {
-      if (
-        reported.has(filePath) &&
-        !isObjectiveMetadataPath(filePath.replaceAll('\\', '/'), args.caseInsensitivePaths)
-      ) {
+      if (reported.has(filePath) && !isObjectiveMetadataPath(filePath)) {
         ignored.add(filePath)
       }
     }

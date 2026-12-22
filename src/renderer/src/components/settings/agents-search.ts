@@ -75,14 +75,12 @@ function expandAgentSearchText(value: string): string[] {
 
 type AgentsPaneSearchOptions = {
   includeAgentAwake?: boolean
-  includeAgentRuntime?: boolean
   includeAgentWorkspaceTrust?: boolean
   includeCodexTerminalServerIsolation?: boolean
 }
 
 const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
 const AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID = 'agent-workspace-trust'
-const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
 const CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID = 'codex-terminal-server-isolation'
 
 const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
@@ -94,27 +92,6 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     keywords: buildAgentSettingsKeywords()
   },
-  catalogEntry('auto.components.settings.agents.search.', {
-    title: ['agentRuntime', 'Agent Runtime'],
-    id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
-    description: [
-      'agentRuntimeDescription',
-      'Choose whether agents are detected and launched on Windows or in WSL by default.'
-    ],
-    keywords: {
-      '96ba2373b6': 'agent',
-      runtime: 'runtime',
-      d2952dfd74: 'location',
-      agentLocation: 'agent location',
-      '77c02fa3c3': 'windows',
-      d608654c03: 'wsl',
-      f622b8eb2a: 'linux',
-      '839e82c81f': 'detect',
-      '2814401339': 'installed',
-      installedAgentsWsl: 'installed agents in wsl',
-      '719f53350c': 'path'
-    }
-  }),
   {
     title: getAgentStatusHooksTitle(),
     description: getAgentStatusHooksDescription(),
@@ -180,16 +157,12 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
 
 export function getAgentsPaneSearchEntries({
   includeAgentAwake = true,
-  includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
   includeCodexTerminalServerIsolation = true
 }: AgentsPaneSearchOptions = {}) {
   const hiddenIds = new Set<string>()
   if (!includeAgentAwake) {
     hiddenIds.add(AGENT_AWAKE_SEARCH_ENTRY_ID)
-  }
-  if (!includeAgentRuntime) {
-    hiddenIds.add(AGENT_RUNTIME_SEARCH_ENTRY_ID)
   }
   if (!includeAgentWorkspaceTrust) {
     hiddenIds.add(AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID)

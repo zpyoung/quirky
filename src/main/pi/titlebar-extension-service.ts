@@ -21,7 +21,7 @@ import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../shared/pi-agent-kind'
 
 // Why: the Pi test suite imports `isSafeDescendCandidate` from this module's
-// public surface to lock in the Windows-junction ordering invariant against
+// public surface to lock in the symlink-before-directory ordering invariant against
 // future refactors. Re-export the shared implementation so the test contract
 // keeps holding after the helper moved to src/main/pty/overlay-mirror.ts.
 export const isSafeDescendCandidate = sharedIsSafeDescendCandidate
@@ -96,7 +96,7 @@ export class PiTitlebarExtensionService {
   }
 
   // Why: overlay teardown must use the shared safeRemoveOverlay so the
-  // Windows-junction guard from issue #1083 stays in lock-step across all
+  // symlink guard from issue #1083 stays in lock-step across all
   // overlay consumers (Pi here, OpenCode in src/main/opencode/hook-service.ts).
   private safeRemoveOverlay(overlayDir: string, kind: LegacyOverlayAgentKind): void {
     safeRemoveOverlay(overlayDir, this.getOverlayRoot(kind))
@@ -247,10 +247,8 @@ export class PiTitlebarExtensionService {
         this.safeRemoveOverlay(this.getPtyOverlayDir(ptyId, kind), kind)
         this.safeRemoveOverlay(this.getLegacyOverlayDir(ptyId, kind), kind)
       } catch {
-        // Why: on Windows the overlay dir can be locked (EPERM/EBUSY) by
-        // antivirus or indexers. Overlay cleanup is best-effort - a stale
-        // old PTY-scoped directory in userData is harmless and will be
-        // retried on the next PTY spawn/teardown.
+        // Why: overlay cleanup is best-effort - a stale old PTY-scoped directory
+        // in userData is harmless and will be retried on the next spawn/teardown.
       }
     }
   }

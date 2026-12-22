@@ -1,13 +1,8 @@
 import { QuirkyRuntimeWithApplyTrackedPtyTitle } from './terminal-title-observation'
-import type {
-  RuntimePtyTitleTrackerEntry,
-  RuntimePtyWorktreeRecord
-} from '../../runtime-terminal-state-records'
+import type { RuntimePtyTitleTrackerEntry } from '../../runtime-terminal-state-records'
 import { createCommandCodeOutputStatusDetector } from '../../../../shared/command-code-output-status'
 import { extractLastOsc7Uri, extractOscScanTail } from '../../../daemon/osc7-uri-extraction'
 import { parseFileUriPathParts } from '../../../daemon/osc7-file-uri'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status-osc'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../runtime-worktree-status-projection'
 import type { RuntimeTerminalAgentStatusEvent } from '../../runtime-terminal-contracts'
@@ -68,17 +63,7 @@ export abstract class QuirkyRuntimeWithCreateTerminalSideEffectCommandCodeDetect
       this.osc7ScanTailByPtyId.delete(ptyId)
     }
     const uri = extractLastOsc7Uri(input)
-    const pty = this.ptysById.get(ptyId)
-    const pathFlavor = this.pathFlavorForPty(pty)
-    return uri
-      ? parseFileUriPathParts(uri, {
-          pathFlavor,
-          remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
-          wslDistro: pty?.connectionId
-            ? undefined
-            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined)
-        })
-      : null
+    return uri ? parseFileUriPathParts(uri) : null
   }
 
   protected recordOsc7MetadataForPty(
@@ -100,14 +85,6 @@ export abstract class QuirkyRuntimeWithCreateTerminalSideEffectCommandCodeDetect
       }
     }
     return { cwd, cwdChanged }
-  }
-
-  protected pathFlavorForPty(pty?: RuntimePtyWorktreeRecord | null): 'posix' | 'win32' {
-    if (!pty?.connectionId) {
-      return process.platform === 'win32' ? 'win32' : 'posix'
-    }
-    const worktreePath = splitWorktreeIdForFilesystem(pty.worktreeId)?.worktreePath
-    return worktreePath && isWindowsAbsolutePathLike(worktreePath) ? 'win32' : 'posix'
   }
 
   protected emitTerminalAgentStatusEvents(

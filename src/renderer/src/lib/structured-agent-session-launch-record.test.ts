@@ -33,3 +33,10 @@ describe('a persisted create opening message', () => {
     expect(validRecord({ ...record, firstMessage: { ...record.firstMessage, body } })).toBe(false)
   })
 })
+
+describe("a persisted launch of a plugin's agent", () => {
+  it('survives a reload', () => {
+    expect(validRecord({ ...record, agent: 'pi-bolt-p0123456789' })).toBe(true)
+    expect(validRecord({ ...record, agent: 'no-such-agent' })).toBe(false)
+  })
+})

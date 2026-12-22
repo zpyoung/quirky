@@ -49,29 +49,6 @@ describe('ensureWorktreeHasInitialTerminal', () => {
     })
   })
 
-  it('queues setup through returned POSIX shell metadata on native Windows paths', () => {
-    let createdIndex = 0
-    const createTab = vi.fn(() => ({ id: `tab-${++createdIndex}` }))
-    const store = createMockStore({ createTab })
-
-    ensureWorktreeHasInitialTerminal(store, 'wt-1', undefined, {
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix' },
-      envVars: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\worktrees\\wt-1'
-      }
-    })
-
-    expect(createdTabStartups(store)['tab-2']).toEqual({
-      command: 'bash /c/repo/.git/quirky/setup-runner.sh',
-      env: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\worktrees\\wt-1'
-      }
-    })
-  })
-
   it('queues returned setup on an existing terminal tab when startup was already adopted', () => {
     let createdIndex = 1
     const createTab = vi.fn(() => ({ id: `tab-${++createdIndex}` }))
@@ -127,29 +104,6 @@ describe('ensureWorktreeHasInitialTerminal', () => {
         'bash /tmp/repo/.git/quirky/setup-runner.sh'
       )
     )
-  })
-
-  it('queues WSL setup launch commands with WSL path conversion on native Windows paths', () => {
-    let createdIndex = 0
-    const createTab = vi.fn(() => ({ id: `tab-${++createdIndex}` }))
-    const store = createMockStore({ createTab })
-
-    ensureWorktreeHasInitialTerminal(store, 'wt-1', undefined, {
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
-      envVars: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\worktrees\\wt-1'
-      }
-    })
-
-    expect(createdTabStartups(store)['tab-2']).toEqual({
-      command: 'bash /mnt/c/repo/.git/quirky/setup-runner.sh',
-      env: {
-        QUIRKY_ROOT_PATH: 'C:\\repo',
-        QUIRKY_WORKTREE_PATH: 'C:\\worktrees\\wt-1'
-      }
-    })
   })
 
   it('gates startup behind setup completion when both are provided in new-tab mode', () => {
@@ -244,39 +198,6 @@ describe('ensureWorktreeHasInitialTerminal', () => {
       sequencedSetup(
         { QUIRKY_ROOT_PATH: '/tmp/repo' },
         'bash /tmp/repo/.git/quirky/setup-runner.sh'
-      )
-    )
-  })
-
-  it('keeps WSL setup shell metadata when gating startup behind setup completion', () => {
-    setLegacySetupScriptLaunchMode('split-vertical')
-    const store = createMockStore()
-
-    ensureWorktreeHasInitialTerminal(
-      store,
-      'wt-1',
-      { command: 'claude' },
-      {
-        runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
-        shell: { family: 'posix', executable: 'wsl.exe' },
-        envVars: { QUIRKY_ROOT_PATH: 'C:\\repo' },
-        waitForAgentStartup: true
-      }
-    )
-
-    expect(createdTabStartups(store)['tab-1']).toEqual(
-      expect.objectContaining({
-        env: expect.objectContaining({
-          [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: expect.stringContaining(
-            '/mnt/c/repo/.git/quirky/setup-runner.sh'
-          )
-        })
-      })
-    )
-    expect(createdTabStartups(store)['tab-2']).toEqual(
-      sequencedSetup(
-        { QUIRKY_ROOT_PATH: 'C:\\repo' },
-        'bash /mnt/c/repo/.git/quirky/setup-runner.sh'
       )
     )
   })

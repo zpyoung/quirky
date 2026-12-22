@@ -37,10 +37,6 @@ export class HydrationRuntime extends QuirkyRuntimeService {
     this.providerSnapshotPreferredPtys.add(PTY_ID)
   }
 
-  replaceExecutionContext() {
-    this.replaceHeadlessTerminalAfterExecutionContextChange(PTY_ID)
-  }
-
   captureProvider() {
     return this.captureProviderTerminalBuffer(PTY_ID, {}, this.getPtyLifecycleGeneration(PTY_ID))
   }

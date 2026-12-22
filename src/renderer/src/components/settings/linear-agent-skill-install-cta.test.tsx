@@ -28,10 +28,6 @@ vi.mock('@/hooks/useInstalledAgentSkills', async (importOriginal) => ({
   useInstalledAgentSkillNames: mocks.useInstalledAgentSkillNames
 }))
 
-vi.mock('./CliSkillRuntimeSetup', () => ({
-  buildSkillCommandForRuntime: (command: string) => command
-}))
-
 vi.mock('sonner', () => ({
   toast: { success: mocks.toastSuccess, error: mocks.toastError }
 }))
@@ -65,10 +61,7 @@ async function renderCta(
   await act(async () => {
     root?.render(
       <TooltipProvider>
-        <LinearAgentSkillInstallCta
-          settings={{ activeRuntimeEnvironmentId: null, terminalWindowsShell: '' }}
-          {...props}
-        />
+        <LinearAgentSkillInstallCta settings={{ activeRuntimeEnvironmentId: null }} {...props} />
       </TooltipProvider>
     )
   })
@@ -170,7 +163,7 @@ describe('LinearAgentSkillInstallCta', () => {
 
   it('notes that remote agent environments need their own setup', async () => {
     const rendered = await renderCta({
-      settings: { activeRuntimeEnvironmentId: 'runtime-1', terminalWindowsShell: '' }
+      settings: { activeRuntimeEnvironmentId: 'runtime-1' }
     })
 
     expect(rendered.textContent).toContain(

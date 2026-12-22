@@ -33,7 +33,7 @@ function installRecord(
         deps: {
           store: {
             getRecord: () => ({
-              location: { executionHostId: 'local', wslDistro: null },
+              location: { executionHostId: 'local' },
               lease: { ...lease, runtimeFence: 1, deathEvidence: null }
             })
           }

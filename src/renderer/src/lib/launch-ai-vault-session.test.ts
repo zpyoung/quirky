@@ -133,7 +133,7 @@ describe('launchAiVaultSessionInNewTab', () => {
       agent: 'claude',
       worktreeId: 'wt-1',
       command: "claude '--dangerously-skip-permissions' '--effort' 'max' '--resume' 'session-1'",
-      cwd: 'C:\\Users\\alice\\repo',
+      cwd: '/Users/alice/repo',
       env: { ANTHROPIC_BASE_URL: 'https://claude.example.test' },
       envToDelete: ['CODEX_HOME'],
       launchConfig: {
@@ -145,7 +145,7 @@ describe('launchAiVaultSessionInNewTab', () => {
     })
 
     expect(mockCreateTab).toHaveBeenCalledWith('wt-1', undefined, undefined, {
-      startupCwd: 'C:\\Users\\alice\\repo',
+      startupCwd: '/Users/alice/repo',
       pendingStartup: expect.anything()
     })
     expect(queuedStartups()).toContainEqual({

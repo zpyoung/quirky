@@ -21,8 +21,7 @@ export type PtyProcessInfo = {
   paneKey?: string
   /** Trusted QUIRKY_TERMINAL_HANDLE exported into this PTY, when known. */
   terminalHandle?: string
-  /** Exact WSL owner reported by the PTY provider; null means native Windows. */
-  wslDistro?: string | null
+
   /** Optional host-side process evidence attached to an inventory seed. */
   foregroundProcessEvidence?: ForegroundProcessEvidence
   agentSessionOwners?: AgentSessionOwnerBinding[]

@@ -1207,7 +1207,7 @@
           "566d9a99ab": "_token=…; minimax_group_id_v2=…",
           "5e08b0fe57": "Stored locally and sent only to platform.minimax.io for usage refreshes.",
           "79418c782a": "Open platform.minimax.io/console/usage in your browser, sign in, then copy the Cookie request header from DevTools (Network → any remains request → Cookie).",
-          "7ce0e1907c": "). Find it in your browser's DevTools → Network → any opencode.ai request → Cookie header. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
+          "7ce0e1907c": "). Find it in your browser's DevTools → Network → any opencode.ai request → Cookie header. OpenCode Go auth is web-based and shared across terminals.",
           "8951c5309f": "auth=Fe26.2**…",
           "9107406589": "Could not load Claude accounts.",
           "922b51e02d": "Fe26.2**…",
@@ -1538,8 +1538,6 @@
           "applyRuntimeChange": "Apply runtime change",
           "cancel": "Cancel",
           "defaultRuntime": "Default ({{value0}})",
-          "distroMissing": "{{value0}} is not installed in WSL. Choose an installed distro or switch this project to Windows.",
-          "distroRequired": "Choose a WSL distro or switch this project to Windows.",
           "inheritedWindows": "No project override. General settings select Windows.",
           "inheritedWsl": "No project override. General settings select {{value0}} via WSL.",
           "liveTerminalPlural": "{{count}} live terminals",
@@ -1553,8 +1551,7 @@
           "runtimeSessionWarning": "{{value0}} will keep running in the current runtime. Let tasks finish or restart terminals before continuing.",
           "selectDistro": "Select distro",
           "windows": "Windows",
-          "wsl": "WSL",
-          "wslUnavailable": "WSL is not available. Switch this project to Windows or repair WSL."
+          "wsl": "WSL"
         },
         "QuickCommandsPane": {
           "44923dd982": "destructive",
@@ -1901,7 +1898,6 @@
           "e5995ce268": "Keep computer awake while agents are working",
           "modeDescriptionDefault": "Choose On, Agent, or Off. Agent mode stays awake while agents are working. Quirky also asks this device to stay awake when the lid is closed, subject to its power policy.",
           "modeDescriptionMac": "Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.",
-          "modeDescriptionWindows": "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings.",
           "modeTitle": "Keep computer awake"
         },
         "agent-generated-tab-title-copy": {
@@ -1939,6 +1935,7 @@
             "87fffe6c20": "show",
             "8a17fd6026": "stable",
             "966890236d": "name",
+            "96ba2373b6": "agent",
             "9a84e65118": "agents overview",
             "9f3becc4e8": "shared",
             "a6d594c17d": "install",
@@ -1960,6 +1957,7 @@
             "ef804b7337": "Agent Location",
             "f2932bf22b": "detected",
             "f412abbba5": "claude",
+            "f622b8eb2a": "linux",
             "ff457e1e7b": "daemon",
             "ff8de8a2ad": "display"
           }
@@ -2870,7 +2868,9 @@
             "af80ed83c1": "Split Down"
           },
           "TabBar": {
-            "ab589350e5": "Could not build launch command for {{value0}}."
+            "2148f65e04": "PowerShell",
+            "ab589350e5": "Could not build launch command for {{value0}}.",
+            "efb33546ff": "Git Bash"
           },
           "TabBarQuickCommandsButton": {
             "c781f992e4": "destructive"

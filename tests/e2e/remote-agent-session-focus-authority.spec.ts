@@ -48,9 +48,7 @@ test.afterAll(() => {
 
 function fixtureCommand(scriptPath: string, ...args: string[]): string {
   const command = [process.execPath, scriptPath, ...args]
-  return process.platform === 'win32'
-    ? command.map((value) => `"${value.replaceAll('"', '""')}"`).join(' ')
-    : command.map(quotePosixShell).join(' ')
+  return command.map(quotePosixShell).join(' ')
 }
 
 function countAgentSpawns(): number {

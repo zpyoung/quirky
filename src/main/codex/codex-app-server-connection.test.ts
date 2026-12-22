@@ -20,7 +20,7 @@ import { providerRequestTimeoutOf } from '../provider-process/provider-request-t
 import { isCodexAppServerHandshakeExitUnprovenError } from './codex-app-server-handshake-exit-proof'
 
 // close() waits out the supervisor's own stop before forcing the tree.
-const GRACEFUL_EXIT_MS = process.platform === 'win32' ? 1_500 : PROVIDER_SUPERVISOR_MAX_STOP_MS
+const GRACEFUL_EXIT_MS = PROVIDER_SUPERVISOR_MAX_STOP_MS
 
 const originalCodexHome = process.env.CODEX_HOME
 
@@ -159,30 +159,27 @@ function responseLine(targetBytes: number, id: number): string {
 }
 
 describe('openCodexAppServerConnection', () => {
-  it.runIf(process.platform !== 'win32')(
-    'has its supervisor close Codex by its stdin end, the way its own close does',
-    async () => {
-      const { child, spawnImpl } = stubChild()
-      const specs: ProcessSpec[] = []
-      answerInitialize(child)
+  it('has its supervisor close Codex by its stdin end, the way its own close does', async () => {
+    const { child, spawnImpl } = stubChild()
+    const specs: ProcessSpec[] = []
+    answerInitialize(child)
 
-      const connection = await openCodexAppServerConnection(
-        { command: 'codex', args: ['app-server'] },
-        {},
-        (spec) => {
-          specs.push(spec)
-          return spawnImpl(spec)
-        }
+    const connection = await openCodexAppServerConnection(
+      { command: 'codex', args: ['app-server'] },
+      {},
+      (spec) => {
+        specs.push(spec)
+        return spawnImpl(spec)
+      }
+    )
+
+    expect(
+      JSON.parse(
+        Buffer.from(String(specs[0]?.env?.QUIRKY_PROVIDER_SUPERVISOR_SPEC), 'base64').toString()
       )
-
-      expect(
-        JSON.parse(
-          Buffer.from(String(specs[0]?.env?.QUIRKY_PROVIDER_SUPERVISOR_SPEC), 'base64').toString()
-        )
-      ).toMatchObject({ closeRequest: 'stdin-end' })
-      await connection.close()
-    }
-  )
+    ).toMatchObject({ closeRequest: 'stdin-end' })
+    await connection.close()
+  })
 
   it('advertises the experimental API required for rollout-path resume', async () => {
     const { child, spawnImpl, written } = stubChild()

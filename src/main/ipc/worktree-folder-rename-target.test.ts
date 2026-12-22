@@ -35,17 +35,6 @@ describe('planWorktreeFolderRename', () => {
     ).toBeNull()
   })
 
-  it('skips on Windows (the OS locks the running agent cwd)', () => {
-    expect(
-      planWorktreeFolderRename({
-        ...base,
-        platform: 'win32',
-        oldWorktreePath: '/ws/cunner',
-        newLeaf: 'fix-auth'
-      })
-    ).toBeNull()
-  })
-
   it('skips when the folder name already matches the leaf', () => {
     expect(
       planWorktreeFolderRename({

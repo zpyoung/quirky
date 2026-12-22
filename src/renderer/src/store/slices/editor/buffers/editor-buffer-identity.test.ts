@@ -109,16 +109,6 @@ describe('editorBufferIdentityOf', () => {
     expect(nested).toBe(nestedElsewhere)
   })
 
-  it('keeps a remote forward-slash UNC path apart from its backslash form', () => {
-    const route: WorktreeOperationRoute = {
-      executionHostId: 'runtime:env',
-      runtimeEnvironmentId: 'env'
-    }
-    const slash = file({ filePath: '//SERVER/share/a.ts' }, route)
-    const backslash = file({ id: 'b', filePath: '\\\\SERVER\\share\\a.ts' }, route)
-    expect(keyOf(slash)).not.toBe(keyOf(backslash))
-  })
-
   it('keeps a runtime host and the local machine apart for one path', () => {
     expect(keyOf(file({}, LOCAL))).not.toBe(keyOf(runtimeTab('b')))
   })

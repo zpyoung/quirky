@@ -36,13 +36,6 @@ function refreshCommandForHost(host: string | null | undefined): string {
   return ghAuthRefreshCommand(enterpriseHost(host))
 }
 
-// AGENTS.md requires platform-specific shell guidance. The env-shadow
-// remediation needs different commands per host shell — bash/zsh on
-// macOS/Linux vs PowerShell on Windows.
-function isWindowsHost(): boolean {
-  return typeof navigator !== 'undefined' && /Win(dows|32|64)/i.test(navigator.userAgent)
-}
-
 export function reloadQuirkyRenderer(): void {
   void window.api.app.reload().catch((error) => {
     console.error(
@@ -53,15 +46,6 @@ export function reloadQuirkyRenderer(): void {
 }
 
 function findEnvVarCommand(varName: string): { label: string; command: string } {
-  if (isWindowsHost()) {
-    return {
-      label: translate(
-        'auto.components.github.project.GhAuthErrorHelp.df636f5886',
-        'Check if it’s set (PowerShell)'
-      ),
-      command: `Get-ChildItem Env:${varName}`
-    }
-  }
   return {
     label: translate(
       'auto.components.github.project.GhAuthErrorHelp.ae43542893',
@@ -72,17 +56,6 @@ function findEnvVarCommand(varName: string): { label: string; command: string } 
 }
 
 function unsetEnvVarCommand(varName: string): { label: string; command: string } {
-  if (isWindowsHost()) {
-    // Persistent removal at the user scope; the user still needs a fresh
-    // shell/Quirky relaunch for the change to take effect.
-    return {
-      label: translate(
-        'auto.components.github.project.GhAuthErrorHelp.fd17b3019f',
-        'Unset (PowerShell, persistent)'
-      ),
-      command: `Remove-Item Env:${varName}; [Environment]::SetEnvironmentVariable('${varName}', $null, 'User')`
-    }
-  }
   return {
     label: translate(
       'auto.components.github.project.GhAuthErrorHelp.891a7d4616',
@@ -196,9 +169,7 @@ export function buildRemediation(
       : ' After unsetting it, run `gh auth login` to sign in normally, then retry.'
     return {
       summary: `\`${varName}\` is set in your environment, so \`gh\` is using that token instead of your keyring login. \`gh auth refresh\` cannot modify env-supplied tokens — that's why running it didn't help.`,
-      detail: isWindowsHost()
-        ? `Find where \`${varName}\` is set (System or User environment variables, or your PowerShell profile), remove it, then restart Quirky so the new environment is picked up.${fallback}`
-        : `Find where \`${varName}\` is exported (commonly \`~/.zshrc\`, \`~/.zshenv\`, \`~/.bashrc\`, \`~/.profile\`, or your shell's secrets manager), remove it, then restart Quirky so the new environment is picked up.${fallback}`,
+      detail: `Find where \`${varName}\` is exported (commonly \`~/.zshrc\`, \`~/.zshenv\`, \`~/.bashrc\`, \`~/.profile\`, or your shell's secrets manager), remove it, then restart Quirky so the new environment is picked up.${fallback}`,
       commands: [findEnvVarCommand(varName), unsetEnvVarCommand(varName)],
       docsUrl: 'https://cli.github.com/manual/gh_help_environment'
     }
@@ -211,9 +182,7 @@ export function buildRemediation(
     const varName = diag.envTokenInProcess
     return {
       summary: `Quirky inherited \`${varName}\` from your shell, and \`gh\` is using that token. \`gh auth refresh\` doesn't apply to env-supplied tokens.`,
-      detail: `Unset \`${varName}\` in the shell that launches Quirky${
-        isWindowsHost() ? ' (or in your user environment variables)' : ' (or in your shell rc file)'
-      }, then restart Quirky.`,
+      detail: `Unset \`${varName}\` in the shell that launches Quirky (or in your shell rc file), then restart Quirky.`,
       commands: [findEnvVarCommand(varName), unsetEnvVarCommand(varName)],
       docsUrl: 'https://cli.github.com/manual/gh_help_environment'
     }

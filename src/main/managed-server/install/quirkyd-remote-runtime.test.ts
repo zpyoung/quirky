@@ -61,7 +61,7 @@ function launch(directory: string, nodePath: string) {
   return runSelected(selectQuirkydSlotRuntimeCommand(host, directory, nodePath))
 }
 
-describe.skipIf(process.platform === 'win32')('POSIX slot runtime selection', () => {
+describe.skipIf(false)('POSIX slot runtime selection', () => {
   it('returns an unverifiable stop result when a bundled runtime cannot execute', () => {
     const directory = fixture()
     writeFileSync(join(directory, '.build-target'), 'linux-x64-glibc')

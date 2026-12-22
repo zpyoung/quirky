@@ -76,7 +76,7 @@ function makeDataDir(name) {
 }
 
 function runOracle(label, targetRoot, operation, userDataPath, options = {}) {
-  const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+  const pnpm = 'pnpm'
   const result = spawnSync(pnpm, ['exec', 'vitest', 'run', driver, '--config', config], {
     cwd: root,
     encoding: 'utf8',

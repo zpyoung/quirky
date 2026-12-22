@@ -6,10 +6,7 @@ import { fetchCompareBaseRefWithLocalFallback } from '../git/compare-base-ref-fe
 import { gitExecFileAsync } from '../git/runner'
 import { getProjectRefForRemote, getWorkItemByProjectRef } from '../gitlab/client'
 import { getGlabKnownHosts } from '../gitlab/gl-utils'
-import {
-  getLocalProjectGitExecOptions,
-  getLocalProjectWorktreeGitOptions
-} from '../project-runtime-git-options'
+import { getLocalProjectGitExecOptions } from '../project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../local-project-runtime-resolution'
 import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
@@ -47,8 +44,7 @@ export async function resolveRuntimeGitLabWorktreeBase(
   }
   // Why the shared gate: a row may name its SSH host only as `executionHostId`.
   requireRepoLocalGitRoute(repo)
-  const localGitExecOptions = getLocalProjectGitExecOptions(deps.store, repo)
-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(deps.store, repo)
+  const localGitExecOptions = getLocalProjectGitExecOptions(repo)
   const gitExec = (gitArgs: string[]) => gitExecFileAsync(gitArgs, localGitExecOptions)
   let sourceBranch = args.sourceBranch?.trim() ?? ''
   let targetBranch = args.targetBranch?.trim() ?? ''
@@ -58,31 +54,17 @@ export async function resolveRuntimeGitLabWorktreeBase(
     try {
       discoveryRemote = await resolveRuntimeGitLabIssueSourceRemote(
         repo.path,
-        repo.issueSourcePreference,
-        localWorktreeGitOptions
+        repo.issueSourcePreference
       )
     } catch (error) {
       return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
     }
-    const knownHosts = await getGlabKnownHosts(null, localWorktreeGitOptions)
-    const projectRef = await getProjectRefForRemote(
-      repo.path,
-      discoveryRemote,
-      knownHosts,
-      null,
-      localWorktreeGitOptions
-    )
+    const knownHosts = await getGlabKnownHosts(null)
+    const projectRef = await getProjectRefForRemote(repo.path, discoveryRemote, knownHosts, null)
     if (!projectRef) {
       return { error: 'No GitLab project found for this repository.' }
     }
-    const item = await getWorkItemByProjectRef(
-      repo.path,
-      projectRef,
-      args.mrIid,
-      'mr',
-      null,
-      localWorktreeGitOptions
-    )
+    const item = await getWorkItemByProjectRef(repo.path, projectRef, args.mrIid, 'mr', null)
     if (!item || item.type !== 'mr') {
       return { error: `MR !${args.mrIid} not found.` }
     }
@@ -97,11 +79,7 @@ export async function resolveRuntimeGitLabWorktreeBase(
   }
   let remote: string
   try {
-    remote = await resolveRuntimeGitLabIssueSourceRemote(
-      repo.path,
-      repo.issueSourcePreference,
-      localWorktreeGitOptions
-    )
+    remote = await resolveRuntimeGitLabIssueSourceRemote(repo.path, repo.issueSourcePreference)
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TERMINAL_USE_THROTTLE_MS, TerminalUseProducer } from './terminal-use-producer'
 import type { AgentPaneWorkspace } from '../../agent-hooks/agent-transition-detector'
 
-function harness(workspace: AgentPaneWorkspace | null, fenced = false) {
+function harness(workspace: AgentPaneWorkspace | null) {
   const writes: string[] = []
   const records = new Set(['repo::/w', 'ssh:box|repo::/w', 'f1'])
   const producer = new TerminalUseProducer({
@@ -16,8 +16,7 @@ function harness(workspace: AgentPaneWorkspace | null, fenced = false) {
       getFolderWorkspace: (id) => (records.has(id) ? {} : undefined),
       updateFolderWorkspace: (id, u) => writes.push(`folder ${id} ${u.lastTerminalUseAt}`)
     }),
-    workspaceOfPty: () => workspace,
-    isWriteFenced: () => fenced
+    workspaceOfPty: () => workspace
   })
   return { producer, writes }
 }
@@ -35,7 +34,7 @@ describe('TerminalUseProducer', () => {
     }
   })
 
-  it('throttles per workspace, and writes nothing for an unknown PTY, a stale id or a fenced move', () => {
+  it('throttles per workspace, and writes nothing for an unknown PTY or a stale id', () => {
     const { producer, writes } = harness({ worktreeId: 'repo::/w', sshHostId: null })
     producer.noteTerminalUse('pty', 0)
     producer.noteTerminalUse('pty', TERMINAL_USE_THROTTLE_MS - 1)
@@ -45,8 +44,6 @@ describe('TerminalUseProducer', () => {
     unknown.producer.noteTerminalUse('pty', 0)
     const stale = harness({ worktreeId: 'repo::/gone', sshHostId: null })
     stale.producer.noteTerminalUse('pty', 0)
-    const fenced = harness({ worktreeId: 'repo::/w', sshHostId: null }, true)
-    fenced.producer.noteTerminalUse('pty', 0)
-    expect([...unknown.writes, ...stale.writes, ...fenced.writes]).toEqual([])
+    expect([...unknown.writes, ...stale.writes]).toEqual([])
   })
 })

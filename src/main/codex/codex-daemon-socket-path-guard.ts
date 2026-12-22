@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { parseWslUncPath } from '../../shared/wsl-paths'
+import { join } from 'node:path'
 import { unixSocketPathFits } from '../../shared/unix-socket-path-limit'
 import { upsertTableSettingsInContent } from './codex-config-settings-upsert'
 import {
@@ -22,31 +22,24 @@ const DAEMON_SOCKET_SEGMENTS = ['app-server-control', 'app-server-control.sock']
 export const CODEX_DAEMON_OVERRIDE_MARKER = '# quirky: CODEX_HOME too long for the daemon socket'
 const DAEMON_OVERRIDE_RAW = `false ${CODEX_DAEMON_OVERRIDE_MARKER}`
 
-export function codexDaemonSocketPath(homePath: string, platform = process.platform): string {
-  const wsl = parseWslUncPath(homePath)
-  if (wsl) {
-    return [wsl.linuxPath.replace(/\/+$/, ''), ...DAEMON_SOCKET_SEGMENTS].join('/')
-  }
+export function codexDaemonSocketPath(homePath: string): string {
   // Why: Codex canonicalizes CODEX_HOME before building the socket path, so a
-  // short symlinked alias still resolves to the long real path. Its
-  // AbsolutePathBuf strips the Windows \\?\ prefix, so none is counted here.
+  // short symlinked alias still resolves to the long real path.
   let canonical = homePath
   try {
     canonical = realpathSync.native(homePath)
   } catch {
     // Unresolvable homes are measured as spelled.
   }
-  const separator = platform === 'win32' ? '\\' : '/'
-  return [canonical.replace(/[\\/]+$/, ''), ...DAEMON_SOCKET_SEGMENTS].join(separator)
+  return join(canonical, ...DAEMON_SOCKET_SEGMENTS)
 }
 
 export function codexDaemonSocketPathExceedsLimit(
   homePath: string,
   platform = process.platform
 ): boolean {
-  // Why: WSL homes run Linux Codex; Windows Codex's uds_windows also uses a 108-byte sun_path.
-  const os = platform === 'darwin' && !parseWslUncPath(homePath) ? 'darwin' : 'linux'
-  return !unixSocketPathFits(codexDaemonSocketPath(homePath, platform), os)
+  const os = platform === 'darwin' ? 'darwin' : 'linux'
+  return !unixSocketPathFits(codexDaemonSocketPath(homePath), os)
 }
 
 const unguardableHomesWarned = new Set<string>()

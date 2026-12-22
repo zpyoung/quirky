@@ -40,61 +40,6 @@ describe('AccountsPane', () => {
     useAppStore.setState({ settingsSearchQuery: '', runtimeEnvironments: [] })
   })
 
-  it('hides the WSL account location controls on platforms without WSL support', () => {
-    const markup = renderPane({
-      ...getDefaultSettings('/tmp'),
-      localAccountRuntime: 'wsl'
-    })
-
-    expect(markup).not.toContain('Account location')
-    expect(markup).not.toContain('aria-label="Account location"')
-    expect(markup).not.toContain('WSL is not available on this machine.')
-  })
-
-  it('keeps the WSL account location controls on Windows-class hosts', () => {
-    const markup = renderPane(
-      {
-        ...getDefaultSettings('/tmp'),
-        localAccountRuntime: 'wsl'
-      },
-      { wslSupportedPlatform: true, wslCapabilitiesLoading: true }
-    )
-
-    expect(markup).toContain('Account location')
-    expect(markup).toContain('aria-label="Account location"')
-    expect(markup).toContain('role="radio" aria-checked="true" aria-disabled="true"')
-  })
-
-  it('selects the WSL account location under auto when the global project runtime is WSL', () => {
-    // Why: navigator.userAgent is a read-only prototype getter, so shadow it with
-    // a configurable own property and remove that shadow afterward to restore it.
-    const originalOwnUserAgent = Object.getOwnPropertyDescriptor(globalThis.navigator, 'userAgent')
-    Object.defineProperty(globalThis.navigator, 'userAgent', {
-      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-      configurable: true
-    })
-    try {
-      const markup = renderPane(
-        {
-          ...getDefaultSettings('/tmp'),
-          localAccountRuntime: 'auto',
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-        },
-        { wslSupportedPlatform: true, wslCapabilitiesLoading: true }
-      )
-
-      expect(markup).toContain('aria-label="Account location"')
-      // The resolved WSL radio is the checked option (unavailable while capabilities load).
-      expect(markup).toContain('role="radio" aria-checked="true" aria-disabled="true"')
-    } finally {
-      if (originalOwnUserAgent) {
-        Object.defineProperty(globalThis.navigator, 'userAgent', originalOwnUserAgent)
-      } else {
-        delete (globalThis.navigator as { userAgent?: string }).userAgent
-      }
-    }
-  })
-
   it('keeps the runtime label inside the localized account copy', () => {
     const markup = renderPane(getDefaultSettings('/tmp'))
 
@@ -124,7 +69,7 @@ describe('AccountsPane', () => {
         ...getDefaultSettings('/tmp'),
         activeRuntimeEnvironmentId: 'env-1'
       },
-      { wslSupportedPlatform: true }
+      {}
     )
 
     expect(markup).toContain(
@@ -138,8 +83,6 @@ describe('AccountsPane', () => {
     // scope label must stay bare instead of stuttering the prose fallback.
     expect(markup).toContain('Account scope: Remote server<')
     expect(markup).not.toContain('Remote server: the remote server')
-    // The WSL account-location toggle is a local concern; a remote owner hides it.
-    expect(markup).not.toContain('aria-label="Account location"')
     const addAccountIndex = markup.indexOf('Add Account')
     expect(addAccountIndex).toBeGreaterThan(0)
     expect(markup.slice(markup.lastIndexOf('<button', addAccountIndex), addAccountIndex)).toContain(
@@ -201,7 +144,6 @@ function account(
     id,
     email,
     managedAuthRuntime: 'host',
-    wslDistro: null,
     authMethod: 'subscription-oauth',
     organizationUuid: null,
     organizationName: null,
@@ -221,7 +163,6 @@ function render(
     activeAccountId: null,
     ...state
   }
-  const accountRuntime = { runtime: 'host' as const, wslDistro: null, label: 'This device' }
   const model: AccountsPaneSectionModel = {
     // Unused by the Claude section; present only so the model is the real type.
     updateSettings: vi.fn(),
@@ -230,15 +171,10 @@ function render(
     accountUsage: null,
     searchQuery: '',
     recordFeatureInteraction: vi.fn(),
-    wslSupportedPlatform: false,
-    wslAvailable: false,
-    wslDistros: [],
-    localAccountRuntime: accountRuntime,
     localAccountRuntimeSentenceLabel: 'this device',
     remoteServerName: null,
     codexAccounts: { accounts: [], activeAccountId: null },
     codexAction: 'idle',
-    visibleCodexAccounts: [],
     systemCodexActive: true,
     systemCodexNeedsSignIn: false,
     systemCodexMissingSignIn: false,
@@ -249,23 +185,19 @@ function render(
     codexConfigSyncWarning: null,
     codexRateLimits: null,
     codexRateLimitTarget: { runtime: 'host', wslDistro: null },
-    setRemoveCodexTarget: vi.fn(),
+    setRemoveCodexAccountId: vi.fn(),
     runCodexAccountAction: vi.fn(async () => {}),
     recordOpenCodeSettingEdit: vi.fn(),
-    accountRuntime,
+    accountRuntimeLabel: 'This device',
     accountRuntimeSentenceLabel: 'this device',
-    accountRuntimeUnavailable: false,
-    accountVisibilityOptions: { remoteOwner: false, ownerPlatform: 'darwin' },
     claudeAccounts,
     claudeAction: 'idle',
     isRemoteAccountScope: false,
     remoteAccountScopeNotice: null,
     runClaudeAccountAction: vi.fn(async () => {}),
-    setRemoveClaudeTarget: vi.fn(),
+    setRemoveClaudeAccountId: vi.fn(),
     settings: { ...getDefaultSettings('/tmp'), ...settings },
-    systemClaudeActive: claudeAccounts.activeAccountId === null,
-    visibleClaudeAccounts: claudeAccounts.accounts,
-    wslCapabilitiesLoading: false
+    systemClaudeActive: claudeAccounts.activeAccountId === null
   }
   return renderToStaticMarkup(React.createElement(() => renderClaudeAccountsSection(model)))
 }

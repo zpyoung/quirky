@@ -151,7 +151,7 @@ describe('macOS Notification Center removal', () => {
     expect(notificationRemoveMock).toHaveBeenCalledExactlyOnceWith(['agent-attention:A'])
   })
 
-  it.each(['win32', 'linux'] as const)('leaves %s on the close() path', async (platform) => {
+  it.each(['linux'] as const)('leaves %s on the close() path', async (platform) => {
     setPlatform(platform)
     register()
     await getDispatchHandler()(

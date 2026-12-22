@@ -1,4 +1,4 @@
-export const PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS = 4096
+const PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS = 4096
 
 // Why: process output can be multi-MB; callers should not materialize every line up front.
 export function* iterateProcessOutputLines(output: string): Generator<string> {

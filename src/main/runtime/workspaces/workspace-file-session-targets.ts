@@ -17,7 +17,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host'
-import { getLocalProjectWorktreeGitOptions } from '../../project-runtime-git-options'
 import { resolveWorktreeHostRouting } from '../worktree-launch-host-repo'
 import { isFloatingWorkspaceSelector } from '../../../shared/floating-workspace-worktree'
 import {
@@ -36,10 +35,8 @@ import type {
 } from '../../../shared/git-graph-types'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
-import { isLocalHookConnectionId } from '../../../shared/wsl-hook-relay-contract'
 import { createLocalGitProvider } from '../../providers/local-git-provider'
 import {
-  localGitOptionsForTarget,
   normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider
 } from '../runtime-git-command-target'
@@ -294,7 +291,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       (row) =>
         row.worktreeId === workspaceId &&
         row.structuredHost !== undefined &&
-        isLocalHookConnectionId(row.connectionId) &&
+        row.connectionId === null &&
         !row.restoredUnconfirmed &&
         !row.providerSessionOnly &&
         row.workingMode !== 'monitoring' &&
@@ -327,7 +324,6 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
         requireRuntimeGitProvider(target, legacyOptions),
         command,
         {
-          ...localGitOptionsForTarget(target),
           signal,
           ...(command.kind === 'switch' || command.kind === 'commit-action'
             ? { assertCheckoutIdle: () => this.assertRuntimeCheckoutIdle(target.worktree.id) }
@@ -435,7 +431,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     const gitDir = await resolveGitDir(path)
     return runWithGitOperationLock(gitDir, signal, async () => {
       const [operation, conflicts] = await Promise.all([
-        readGitPausedOperation(path, { signal }),
+        readGitPausedOperation(path),
         gitExecFileAsync(['diff', '--name-only', '--diff-filter=U', '-z'], { cwd: path, signal })
       ])
       if (operation || conflicts.stdout) {
@@ -453,7 +449,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
-    localGitOptions?: { wslDistro?: string }
+    localGitOptions?: {}
   }> {
     const store = this.requireStore()
     const worktree = await this.resolveWorktreeSelector(worktreeSelector)
@@ -465,11 +461,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     // Metadata only (shared-link paths, source-control AI defaults); routing is `executionHostId`.
     const repo =
       (routing.kind === 'resolved' ? routing.repo : null) ?? store.getRepo(worktree.repoId)
-    const localGitOptions =
-      repo && executionHostId === LOCAL_EXECUTION_HOST_ID
-        ? getLocalProjectWorktreeGitOptions(store, repo)
-        : {}
-    return { worktree, repo, executionHostId, localGitOptions }
+    return { worktree, repo, executionHostId }
   }
 
   // Why: same defect as `resolveRuntimeGitTarget` above, in ~30 filesystem dispatches. `getRepo(id)`

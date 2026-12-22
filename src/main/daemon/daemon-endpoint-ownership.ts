@@ -65,10 +65,6 @@ export async function publishDaemonEndpoint(
   canonicalPath: string,
   probeEndpoint: (path: string) => Promise<SocketProbeOutcome>
 ): Promise<DaemonEndpointPublishOutcome> {
-  if (process.platform === 'win32') {
-    // Named pipes are exclusive by name and vanish with the process; listen is the whole protocol.
-    return { status: 'published', identity: null }
-  }
   // Stat the bound name, not the canonical one: the link shares the inode, so nothing racing the
   // canonical name can corrupt this reading. Failing here is cheap; startup protects nothing yet.
   const identity = readDaemonSocketIdentity(boundPath)
@@ -218,9 +214,6 @@ function confirmPublishedEndpoint(
  * the name but `stat` follows it, fails, and reports absent — which reads as "changed hands".
  */
 function readDaemonEndpointEntryIdentity(socketPath: string): DaemonSocketIdentity | null {
-  if (process.platform === 'win32') {
-    return null
-  }
   try {
     const stats = lstatSync(socketPath, { bigint: true })
     return { dev: stats.dev, ino: stats.ino }
@@ -246,9 +239,6 @@ function isFileExistsError(error: unknown): boolean {
 }
 
 export function readDaemonSocketIdentity(socketPath: string): DaemonSocketIdentity | null {
-  if (process.platform === 'win32') {
-    return null
-  }
   try {
     const stats = statSync(socketPath, { bigint: true })
     return { dev: stats.dev, ino: stats.ino }
@@ -264,7 +254,7 @@ export function readDaemonEndpointOwnershipState(
   socketPath: string,
   owned: DaemonSocketIdentity | null
 ): DaemonEndpointOwnershipState {
-  if (process.platform === 'win32' || !owned) {
+  if (!owned) {
     return 'indeterminate'
   }
   try {

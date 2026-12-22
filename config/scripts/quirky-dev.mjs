@@ -46,9 +46,6 @@ if (result.signal) {
 process.exit(result.status ?? (result.error ? 1 : 0))
 
 function getElectronExecutable() {
-  if (process.platform === 'win32') {
-    return path.join(repoRoot, 'node_modules', 'electron', 'dist', 'electron.exe')
-  }
   return path.join(repoRoot, 'node_modules', '.bin', 'electron')
 }
 
@@ -57,9 +54,6 @@ function isRunnableFile(candidate) {
     const stats = statSync(candidate)
     if (!stats.isFile()) {
       return false
-    }
-    if (process.platform === 'win32') {
-      return true
     }
     accessSync(candidate, constants.X_OK)
     return true

@@ -576,7 +576,6 @@ async function attachReport(testInfo: TestInfo, report: Record<string, unknown>)
 
 test.describe('Terminal split activation latency benchmark @headful', () => {
   test.skip(!BENCH_ENABLED, 'One-off benchmark: set QUIRKY_TERMINAL_SPLIT_LATENCY_BENCH=1')
-  test.skip(process.platform === 'win32', 'Deterministic echo-shell fixture is POSIX-only')
   test.setTimeout(BENCH_TIMEOUT_MS)
 
   test('records attributed CWD, spawn, bind, fixture-ready, input, and echo phases', async ({

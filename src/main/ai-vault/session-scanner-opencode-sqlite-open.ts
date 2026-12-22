@@ -1,6 +1,5 @@
 import { basename } from 'node:path'
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import SyncDatabase from '../sqlite/sync-database'
 import { classifySqliteReadFailure } from '../sqlite/sqlite-read-failure'
 import { errorMessage } from './session-scanner-values'
@@ -19,27 +18,11 @@ const OPENCODE_SQLITE_BUSY_TIMEOUT_MS = 1_500
  * @param dbPath - Absolute path to an opencode.db file.
  * @returns An open handle the caller must close.
  */
-/**
- * Busy timeout for one database.
- *
- * Zero over the WSL share because waiting there is provably useless: Windows
- * cannot take SQLite's locks over \\wsl.localhost at all, so the open fails
- * whatever the timeout. Measured on a real host, the wait is not even bounded
- * by the value — timeout 1500 took ~2400 ms and timeout 5000 took ~7250 ms,
- * while 0 failed in ~21 ms. Paying that per database, per scan, buys nothing
- * and enough such databases would spend the list worker's whole 30 s deadline.
- * @param dbPath - Absolute path to an opencode.db file.
- * @returns Milliseconds to let SQLite's busy handler wait.
- */
-export function openCodeBusyTimeoutMs(dbPath: string): number {
-  return isWslUncPath(dbPath) ? 0 : OPENCODE_SQLITE_BUSY_TIMEOUT_MS
-}
-
 export function openOpenCodeDatabaseReadonly(dbPath: string): SyncDatabase {
   const db = new SyncDatabase(dbPath, {
     readonly: true,
     fileMustExist: true,
-    timeout: openCodeBusyTimeoutMs(dbPath)
+    timeout: OPENCODE_SQLITE_BUSY_TIMEOUT_MS
   })
   try {
     db.pragma('query_only = ON')
@@ -89,30 +72,17 @@ export function openCodeDatabaseScanIssue(
 ): AiVaultScanIssue {
   const name = basename(dbPath)
   const label = agent === 'zcode' ? 'ZCode' : 'OpenCode'
-  // `fileMustExist` already proved the database file is there before SQLite ran,
-  // so this needs no fs probe of its own — an extra sync stat on a 9p share is
-  // exactly the hang the WSL transcript gate exists to prevent.
+  // `fileMustExist` already proved the database file is there before SQLite ran.
   const kind = classifySqliteReadFailure({ error, databaseFileExists: true })
-  // Why: measured against a real distro. Windows cannot take SQLite's file locks
-  // over \\wsl.localhost at all — an idle, never-WAL, nothing-attached database
-  // answers SQLITE_BUSY just the same, and a 5 s busy timeout does not change it,
-  // while the identical bytes copied to local disk open fine. So on this share a
-  // lock-family error never means "a writer holds it", and no timeout can help.
-  const overWslShare = isWslUncPath(dbPath)
   const detail =
-    kind === 'contended' && !overWslShare
+    kind === 'contended'
       ? `${label} is writing to ${name} right now, so its history was skipped. It is read again on the next refresh.`
       : kind === 'unreadable'
         ? `${label} history in ${name} could not be read: ${errorMessage(error)}`
-        : unreadableShareDetail(dbPath, name, label)
+        : unopenableWalDetail(name, label)
   return { agent, kind: 'scope', path: dbPath, message: detail }
 }
 
-function unreadableShareDetail(dbPath: string, name: string, label: string): string {
-  // A known limitation, not a failure the user can act on: nothing they do on
-  // the Windows side makes the share hand out SQLite's locks. Deliberately not
-  // "flush the write-ahead log" either — checkpointing changes nothing here.
-  return isWslUncPath(dbPath)
-    ? `${label} sessions inside WSL can't be searched from Windows yet.`
-    : `${label} history in ${name} could not be read. Its write-ahead log cannot be opened read-only on this filesystem. Exit ${label} cleanly to flush the log.`
+function unopenableWalDetail(name: string, label: string): string {
+  return `${label} history in ${name} could not be read. Its write-ahead log cannot be opened read-only on this filesystem. Exit ${label} cleanly to flush the log.`
 }

@@ -8,7 +8,6 @@ import {
 import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '../../shared/claimed-agent-pty-owner'
 import { cloneAgentSessionOwnerBinding } from '../../shared/claimed-agent-pty-owner-snapshot'
 import { recordAuthenticatedInventory } from './daemon-audit-classifier'
-import { isMissingWindowsNamedPipeError } from './daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
 import { parsePtySessionId } from '../../shared/pty-session-id-format'
@@ -64,7 +63,6 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             ...(worktreeId ? { worktreeId } : {}),
             ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
             ...(session.paneKey ? { paneKey: session.paneKey } : {}),
-            ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
             ...(session.state === 'exiting' ? { exiting: true as const } : {}),
             ...this.validatedAgentSessionOwners(session.agentSessionOwners)
           })
@@ -84,17 +82,12 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
       return processes
     } catch (error) {
       const missingAuthenticatedToken = this.isRetiredEndpointTokenMissing()
-      const missingNamedPipe = isMissingWindowsNamedPipeError(error)
       this.observeAuditFailure(
         missingAuthenticatedToken
           ? 'token_missing_after_authenticated_disconnect'
           : 'inventory_failed',
         this.exactDaemonIncarnation,
-        [
-          ...(missingAuthenticatedToken ? (['token_file'] as const) : []),
-          ...(missingNamedPipe ? (['windows_named_pipe'] as const) : [])
-        ],
-        missingNamedPipe ? 'windows_named_pipe_missing' : undefined
+        missingAuthenticatedToken ? ['token_file'] : []
       )
       throw error
     }
@@ -181,19 +174,10 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   }
 
   async getDefaultShell(): Promise<string> {
-    if (process.platform === 'win32') {
-      return process.env.COMSPEC || 'powershell.exe'
-    }
     return process.env.SHELL || '/bin/zsh'
   }
 
   async getProfiles(): Promise<{ name: string; path: string }[]> {
-    if (process.platform === 'win32') {
-      return [
-        { name: 'PowerShell', path: 'powershell.exe' },
-        { name: 'Command Prompt', path: 'cmd.exe' }
-      ]
-    }
     const shells = ['/bin/zsh', '/bin/bash', '/bin/sh']
     return shells.filter((s) => existsSync(s)).map((s) => ({ name: basename(s), path: s }))
   }

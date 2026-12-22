@@ -27,24 +27,6 @@ it('asks the host reader for the full prompt instead of opening SQLite in the ca
   })
 })
 
-it('keeps a WSL database address intact for host routing', async () => {
-  const dbPath = '\\\\wsl.localhost\\Ubuntu\\home\\me\\opencode.db'
-  expect(
-    await readAiVaultFirstUserPrompt({
-      agent: 'opencode',
-      filePath: dbPath,
-      sessionId: 'session-1'
-    })
-  ).toEqual({ prompt: 'full first prompt' })
-  expect(reader.v1).toHaveBeenCalledWith(
-    expect.objectContaining({
-      dbPath,
-      sessionId: 'session-1',
-      fullFirstUserPrompt: true
-    })
-  )
-})
-
 it('supports the v2 schema through the same full-prompt worker contract', async () => {
   expect(
     await readAiVaultFirstUserPrompt({

@@ -10,15 +10,15 @@ import {
 
 export type TappedFilePath = ParsedFileLinkLocation
 
-// Separator-anchored path tokens (absolute, relative, ~/, drive-letter, UNC) OR
+// Separator-anchored path tokens (absolute, relative, ~/) OR
 // a bare filename with an extension (README.md, index.ts), optionally suffixed
 // with :line or :line:col. Like desktop, we propose candidates and let the host
 // existence-check reject non-files — agents often print a bare filename, so
 // requiring a slash would miss the common case.
 const LOCAL_PATH_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/]|(?=[A-Za-z0-9._-]*\.[A-Za-z0-9]))[A-Za-z0-9._~\-/%+@\\()[\]]*(?::\d+)?(?::\d+)?/g
+  /(?:~\/|\/|\.{1,2}\/|[A-Za-z0-9._-]+\/|(?=[A-Za-z0-9._-]*\.[A-Za-z0-9]))[A-Za-z0-9._~\-/%+@\\()[\]]*(?::\d+)?(?::\d+)?/g
 const SPACED_PATH_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^()[\]{}'",;<>|`\r\n]+(?::\d+)?(?::\d+)?/g
+  /(?:~\/|\/|\.{1,2}\/|[A-Za-z0-9._-]+\/)[^()[\]{}'",;<>|`\r\n]+(?::\d+)?(?::\d+)?/g
 
 const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'"])
 const TRAILING_TRIM_CHARS = new Set([')', ']', '}', '"', "'", ',', ';', '.'])
@@ -53,8 +53,8 @@ export function parsePathWithOptionalLineColumn(value: string): TappedFilePath |
     return null
   }
   const { pathText, line, column } = parsed
-  // Reject a directory-only token (trailing separator) for either slash style.
-  if (pathText.endsWith('/') || pathText.endsWith('\\')) {
+  // Reject a directory-only token (trailing separator).
+  if (pathText.endsWith('/')) {
     return null
   }
   return { pathText, line, column }
@@ -67,7 +67,7 @@ function hasSeparatorAfterWhitespace(text: string): boolean {
       sawWhitespace = true
       continue
     }
-    if (sawWhitespace && (char === '/' || char === '\\')) {
+    if (sawWhitespace && char === '/') {
       return true
     }
   }
@@ -93,7 +93,7 @@ function trimSpacedPathTrailingProse(
     if (
       end < range.text.length ||
       selected === null ||
-      /[\\/]/.test(range.text.slice(selected.length, end))
+      range.text.slice(selected.length, end).includes('/')
     ) {
       selected = text
     }
@@ -118,7 +118,7 @@ function trimSpacedPathTrailingProse(
 
 function countPathStarts(text: string): number {
   let count = 0
-  for (const match of text.matchAll(/(?:^|\s)(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/g)) {
+  for (const match of text.matchAll(/(?:^|\s)(?:~\/|\/|\.{1,2}\/)/g)) {
     void match
     count += 1
   }

@@ -2,7 +2,7 @@ import { HEIMDALL_CHANNELS, type HeimdallFleetSnapshot } from '../../shared/fork
 import type { WatcherFleetEntry } from '../../shared/fork-heimdall/fleet-types'
 import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../../shared/execution-host'
 import type { RuntimeWorktreeRecord } from '../../shared/runtime-types'
-import { normalizeWorktreeSelectorForCaller, resolveCurrentWorktreeSelector } from '../selectors'
+import { normalizeWorktreeSelector, resolveCurrentWorktreeSelector } from '../selectors'
 import type { HandlerContext } from '../dispatch'
 import { getRequiredStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
@@ -38,7 +38,7 @@ export async function resolveHeimdallWorkspaceSelector(
   client: HandlerContext['client']
 ): Promise<string> {
   if (requested !== 'active' && requested !== 'current') {
-    return await normalizeWorktreeSelectorForCaller(requested, cwd, client)
+    return normalizeWorktreeSelector(requested, cwd)
   }
   const folderWorkspaceId = process.env.QUIRKY_WORKSPACE_ID?.trim()
   if (!client.isRemote && folderWorkspaceId?.startsWith('folder:')) {

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { resolveCli } from './runtime-serve-terminal-smoke.mjs'
-import { currentTarget } from './server-build-target.mjs'
 import {
   QUIRKYD_CLI_ENTRY_FILENAME,
   QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
@@ -36,7 +35,7 @@ it('uses the published slot’s CLI and Node even when the checkout pins another
   const marker = join(directory, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME)
   writeFileSync(marker, `${digest}\n`)
   expect(resolveCli('quirkyd', root)).toEqual({
-    command: join(directory, ...quirkydNodeRuntimeRelativePath(currentTarget(), digest)),
+    command: join(directory, ...quirkydNodeRuntimeRelativePath(digest)),
     prefix: [bundled]
   })
   writeFileSync(marker, '../another-slot')

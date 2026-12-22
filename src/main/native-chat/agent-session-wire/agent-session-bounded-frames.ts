@@ -2,10 +2,11 @@
 //
 // A history frame carries rows its reader already sized in bounded form, and metadata held to
 // `FRAME_METADATA_CEILING_BYTES`. The lists that ride beside history on other subscribers' frames
-// (the draft queue and the background-task roster) each ride an empty batch of their own, fitted to
-// the same content budget; the slash-command list is not sent, since a phone reads it from
-// `agentSession.options`.
+// (the draft queue, the background-task roster and the agent's data) each ride empty batches of
+// their own, fitted to the same content budget; the slash-command list is not sent, since a phone
+// reads it from `agentSession.options`.
 
+import type { AgentSessionAgentDataFields } from '../../../shared/agent-session-agent-data'
 import type { AgentJournalCursor } from '../../../shared/agent-session-journal-types'
 import type {
   AgentSessionBackgroundTaskState,
@@ -42,7 +43,12 @@ type HistoryFrame = Exclude<AgentSessionSubscribeEvent, { type: 'end' }>
 type BatchFrame = Extract<AgentSessionSubscribeEvent, { type: 'batch' }>
 type SideFields = Pick<
   BatchFrame,
-  'queuedMessages' | 'queuePause' | 'nextQueuedMessageId' | 'backgroundTasks'
+  | 'queuedMessages'
+  | 'queuePause'
+  | 'nextQueuedMessageId'
+  | 'backgroundTasks'
+  | 'agentData'
+  | 'agentDataChange'
 >
 
 function within(value: unknown, maxBytes: number): boolean {
@@ -54,6 +60,18 @@ function cursorAfter(event: HistoryFrame): AgentJournalCursor {
   return event.type === 'batch'
     ? event.batch.cursor
     : (event.page.liveCursor ?? event.page.window.nextCursor)
+}
+
+/** An empty batch at the position `event` leaves its reader, to carry what did not fit it. */
+export function sideFrame(event: HistoryFrame, fields: SideFields): BatchFrame {
+  return {
+    type: 'batch',
+    sessionId: event.sessionId,
+    batch: emptyAgentSessionBatch(cursorAfter(event)),
+    ...(event.fence === undefined ? {} : { fence: event.fence }),
+    ...(event.hostNow === undefined ? {} : { hostNow: event.hostNow }),
+    ...fields
+  }
 }
 
 /** `event` without the roster, which rides its own frame, and with metadata past its bound left
@@ -134,6 +152,8 @@ function boundedBackgroundTasks(
 type BoundedSideLists = {
   queued: QueuePublication | undefined
   backgroundTasks: AgentSessionBackgroundTaskState | null | undefined
+  /** Already split to the content budget. */
+  agentData: readonly AgentSessionAgentDataFields[]
 }
 
 /** One event as a bounded-frame subscriber receives it: the history frame, then an empty batch per
@@ -149,20 +169,13 @@ export function boundedFrames(
     ...(side.queued === undefined ? [] : [boundedQueuePublication(side.queued)]),
     ...(side.backgroundTasks === undefined
       ? []
-      : [{ backgroundTasks: boundedBackgroundTasks(side.backgroundTasks) }])
+      : [{ backgroundTasks: boundedBackgroundTasks(side.backgroundTasks) }]),
+    ...side.agentData
   ]
   const history = boundedHistoryFrame(event)
-  const carrier = (fields: SideFields): BatchFrame => ({
-    type: 'batch',
-    sessionId: event.sessionId,
-    batch: emptyAgentSessionBatch(cursorAfter(event)),
-    ...(event.fence === undefined ? {} : { fence: event.fence }),
-    ...(event.hostNow === undefined ? {} : { hostNow: event.hostNow }),
-    ...fields
-  })
   if (lists.length > 0 && isEmptyBatch(history)) {
     const [first, ...others] = lists
-    return [{ ...history, ...first }, ...others.map(carrier)]
+    return [{ ...history, ...first }, ...others.map((fields) => sideFrame(event, fields))]
   }
-  return [history, ...lists.map(carrier)]
+  return [history, ...lists.map((fields) => sideFrame(event, fields))]
 }

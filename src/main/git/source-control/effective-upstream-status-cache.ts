@@ -45,10 +45,9 @@ export function getEffectiveUpstreamStatusWriteGeneration(cacheKey: string): num
 export function getEffectiveUpstreamStatusCacheKey(
   worktreePath: string,
   branchName: string,
-  upstreamName: string | undefined,
-  options: GitRuntimeOptions = {}
+  upstreamName: string | undefined
 ): string {
-  return [worktreePath, options.wslDistro ?? 'host', branchName, upstreamName ?? ''].join('\0')
+  return [worktreePath, 'host', branchName, upstreamName ?? ''].join('\0')
 }
 
 export function clearEffectiveUpstreamNegativeStatusCache(identity: {
@@ -60,8 +59,7 @@ export function clearEffectiveUpstreamNegativeStatusCache(identity: {
   const cacheKey = getEffectiveUpstreamStatusCacheKey(
     identity.worktreePath,
     identity.branchName,
-    identity.upstreamName,
-    identity.options
+    identity.upstreamName
   )
   retireEffectiveUpstreamStatusProbe(cacheKey)
   effectiveUpstreamStatusCache.delete(cacheKey)

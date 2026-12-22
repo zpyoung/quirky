@@ -362,7 +362,7 @@ describe('workspace activation and metadata reentry', () => {
       return null
     })
     await expect(runtime.probeWorktreeDrift('selected')).resolves.toBeNull()
-    expect(calls).toEqual([{ receiver: runtime, args: [directory, 'main', {}] }])
+    expect(calls).toEqual([{ receiver: runtime, args: [directory, 'main'] }])
   })
 
   it('uses the runtime fetch replacement with its original receiver and arguments', async () => {
@@ -377,8 +377,8 @@ describe('workspace activation and metadata reentry', () => {
       throw failure
     })
     await expect(runtime.probeWorktreeDrift('selected')).rejects.toBe(failure)
-    expect(resolve).toHaveBeenCalledExactlyOnceWith(directory, 'main', {})
-    expect(calls).toEqual([{ receiver: runtime, args: [directory, 'origin', {}] }])
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(directory, 'main')
+    expect(calls).toEqual([{ receiver: runtime, args: [directory, 'origin'] }])
   })
 
   it('retains omitted notification options and explicit sort-order options', async () => {

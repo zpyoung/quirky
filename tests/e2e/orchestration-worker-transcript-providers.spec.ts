@@ -18,10 +18,7 @@ import type {
   RuntimeTerminalListResult,
   RuntimeTerminalSummary
 } from '../../src/shared/runtime-types'
-import {
-  buildFakeAgentCommandOverride,
-  FAKE_AGENT_WINDOWS_SHELL
-} from './helpers/fake-agent-command-override'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 
 type TranscriptProvider = 'claude' | 'grok' | 'omp'
 
@@ -150,14 +147,9 @@ process.stdin.on('data', (chunk) => {
 process.stdin.resume()
 setInterval(() => {}, 60_000)
 `
-  const executable = path.join(fakeCliDir, process.platform === 'win32' ? `${agent}.cmd` : agent)
-  if (process.platform === 'win32') {
-    writeFileSync(path.join(fakeCliDir, `${agent}.js`), source)
-    writeFileSync(executable, `@echo off\r\nnode "%~dp0\\${agent}.js" %*\r\n`)
-  } else {
-    writeFileSync(executable, `#!/usr/bin/env node\n${source}`)
-    chmodSync(executable, 0o755)
-  }
+  const executable = path.join(fakeCliDir, agent)
+  writeFileSync(executable, `#!/usr/bin/env node\n${source}`)
+  chmodSync(executable, 0o755)
   return buildFakeAgentCommandOverride(executable)
 }
 
@@ -213,15 +205,14 @@ test('worker-read uses provider transcripts across supported orchestration agent
   rmSync(preambleLedgerPath, { force: true })
   await waitForSessionReady(quirkyPage)
   await quirkyPage.evaluate(
-    async ({ commands, terminalWindowsShell }) => {
+    async ({ commands }) => {
       await window.__store?.getState().updateSettings({
         agentCmdOverrides: commands,
-        terminalWindowsShell,
         disabledTuiAgents: [],
         terminalHiddenViewParking: false
       })
     },
-    { commands: agentCommands, terminalWindowsShell: FAKE_AGENT_WINDOWS_SHELL }
+    { commands: agentCommands }
   )
   await waitForActiveWorktree(quirkyPage)
   await ensureTerminalVisible(quirkyPage)

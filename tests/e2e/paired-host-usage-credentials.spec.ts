@@ -11,7 +11,6 @@
  * Add QUIRKY_E2E_QUIRKYD_SERVE=1 (after `pnpm build:quirkyd`) for the headless quirkyd host.
  */
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { RuntimeClient } from '../../src/cli/runtime/client'
@@ -182,9 +181,7 @@ test('a paired desktop saves a MiniMax key on its headless quirkyd host', async 
     throw new Error('pnpm build:quirkyd must produce a packaged slot in out/quirkyd')
   }
   // Short root: macOS caps a unix socket path at 104 bytes, and the daemon's lives in userData.
-  const scratch = mkdtempSync(
-    path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'quirky-uc-')
-  )
+  const scratch = mkdtempSync(path.join('/tmp', 'quirky-uc-'))
   const profile = cliServeProfile(scratch)
   const serve = await spawnUntilReady<{ pairing?: { url?: string } }>({
     label: 'quirkyd serve',

@@ -446,7 +446,7 @@ describe('a committed paired close stays closed while its PTY lingers', () => {
     // lifecycle driven by an agent on the host. No closeMobileSessionTab runs,
     // so no post-relay cleanup exists. The renderer durably retires the tab and
     // publishes the pruned graph; the PTY it killed has not exited yet (or the
-    // kill failed — WSL/Windows), so its record is still connected and still
+    // kill failed — SSH), so its record is still connected and still
     // carries the paired-create ownership flags.
     harness.retirePersistedTab(TAB_A)
     harness.publishRendererSnapshot([TAB_B], 2)
@@ -510,7 +510,7 @@ describe('a durably closed split leaf stays closed while its sibling survives', 
 
     // The host closes the left pane only: the parent tab persists with the
     // surviving leaf, and the killed PTY has not exited yet (kill lag, or a
-    // failed kill on WSL/Windows), so it stays connected + paired-create owned.
+    // failed kill on SSH), so it stays connected + paired-create owned.
     harness.retirePersistedLeaf(LEAF_A)
     harness.publishSplitSnapshot([LEAF_B], 2)
 

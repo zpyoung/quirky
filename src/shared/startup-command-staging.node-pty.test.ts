@@ -29,9 +29,6 @@ import { quoteStartupArg } from './tui-agent-startup-shell'
 type LiveShell = { name: string; path: string; args: string[] }
 
 function discoverShells(): LiveShell[] {
-  if (process.platform === 'win32') {
-    return []
-  }
   const shells: LiveShell[] = []
   const add = (name: string, path: string, args: string[]): void => {
     if (existsSync(path) && !shells.some((shell) => shell.name === name)) {
@@ -85,7 +82,7 @@ type AgentRun = { argv: string; pgid: number; foregroundPgid: number; shellPid: 
 async function launchInRealShell(shell: LiveShell, prompt: string): Promise<AgentRun | null> {
   const caseDir = mkdtempSync(join(SANDBOX, `${shell.name}-`))
   const capture = join(caseDir, 'argv')
-  const command = `${quoteStartupArg(AGENT, 'posix')} ${quoteStartupArg(prompt, 'posix')}`
+  const command = `${quoteStartupArg(AGENT)} ${quoteStartupArg(prompt)}`
   const staging = stageStartupCommand({
     command,
     shellPath: shell.path,

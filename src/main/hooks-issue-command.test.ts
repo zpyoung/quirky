@@ -89,25 +89,6 @@ describe('readIssueCommand', () => {
 })
 
 describe('writeIssueCommand', () => {
-  it('checks file ignore rules in the selected WSL distro', async () => {
-    const { writeIssueCommand } = await import('./issue-command-file')
-    const { checkIgnoredPaths } = await import('./git/check-ignored-paths')
-    const fs = await import('node:fs')
-    vi.mocked(checkIgnoredPaths).mockResolvedValueOnce(['.quirky/issue-command'])
-    vi.mocked(fs.writeFileSync).mockClear()
-
-    await writeIssueCommand(TEST_REPO_PATH, 'local command', { wslDistro: 'Ubuntu' })
-
-    expect(checkIgnoredPaths).toHaveBeenLastCalledWith(TEST_REPO_PATH, ['.quirky/issue-command'], {
-      wslDistro: 'Ubuntu'
-    })
-    expect(fs.writeFileSync).toHaveBeenCalledExactlyOnceWith(
-      TEST_ISSUE_COMMAND_PATH,
-      'local command\n',
-      'utf-8'
-    )
-  })
-
   it('writes only the local override file and keeps .quirky ignored locally', async () => {
     const fs = await import('node:fs')
     vi.mocked(fs.existsSync).mockImplementation(
@@ -149,86 +130,33 @@ describe('writeIssueCommand', () => {
 describe('createIssueCommandRunnerScript', () => {
   const makeRepo = () => makeHookTestRepo({ mode: 'auto', scripts: { setup: '', archive: '' } })
 
-  it('writes a POSIX issue-command runner when a shebang declares bash and setup resolves to Git Bash', async () => {
+  it('writes a POSIX issue-command runner for a shebang script', async () => {
     gitExecFileSyncMock.mockReset()
-    gitExecFileSyncMock.mockReturnValue('C:\\repo\\.git\\quirky\\issue-command-runner.sh\n')
+    gitExecFileSyncMock.mockReturnValue('/test/repo/.git/quirky/issue-command-runner.sh\n')
     const fs = await import('node:fs')
     const writeFileSyncMock = vi.mocked(fs.writeFileSync)
     writeFileSyncMock.mockClear()
     const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
 
     try {
       const { createIssueCommandRunnerScript } = await import('./worktree-runner-script')
       const result = createIssueCommandRunnerScript(
         makeRepo(),
-        'C:\\repo-worktree',
-        '#!/usr/bin/env bash\ngh issue view 42',
-        undefined,
-        { family: 'posix' }
+        '/test/worktree',
+        '#!/usr/bin/env bash\ngh issue view 42'
       )
 
       expect(gitExecFileSyncMock).toHaveBeenCalledWith(
         ['rev-parse', '--git-path', 'quirky/issue-command-runner.sh'],
-        { cwd: 'C:\\repo-worktree' }
+        { cwd: '/test/worktree' }
       )
       expect(writeFileSyncMock).toHaveBeenCalledWith(
-        'C:\\repo\\.git\\quirky\\issue-command-runner.sh',
+        '/test/repo/.git/quirky/issue-command-runner.sh',
         '#!/usr/bin/env bash\nset -e\ngh issue view 42\n',
         'utf-8'
       )
-      expect(result.shell).toEqual({ family: 'posix' })
-    } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-    }
-  })
-
-  it('keeps a plain issue command on the cmd runner under a Git Bash terminal', async () => {
-    gitExecFileSyncMock.mockReset()
-    gitExecFileSyncMock.mockReturnValue('C:\\repo\\.git\\quirky\\issue-command-runner.cmd\n')
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-
-    try {
-      const { createIssueCommandRunnerScript } = await import('./worktree-runner-script')
-      const result = createIssueCommandRunnerScript(
-        makeRepo(),
-        'C:\\repo-worktree',
-        'gh issue view 42',
-        undefined,
-        { family: 'posix' }
-      )
-
-      expect(gitExecFileSyncMock).toHaveBeenCalledWith(
-        ['rev-parse', '--git-path', 'quirky/issue-command-runner.cmd'],
-        { cwd: 'C:\\repo-worktree' }
-      )
-      // Why: the runner file is batch (.cmd) while the pane that launches it is still Git Bash.
-      expect(result.shell).toEqual({ family: 'posix' })
-    } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-    }
-  })
-
-  it('keeps the cmd issue-command runner when no setup shell is resolved', async () => {
-    gitExecFileSyncMock.mockReset()
-    gitExecFileSyncMock.mockReturnValue('C:\\repo\\.git\\quirky\\issue-command-runner.cmd\n')
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-
-    try {
-      const { createIssueCommandRunnerScript } = await import('./worktree-runner-script')
-      const result = createIssueCommandRunnerScript(
-        makeRepo(),
-        'C:\\repo-worktree',
-        'gh issue view 42'
-      )
-
-      expect(gitExecFileSyncMock).toHaveBeenCalledWith(
-        ['rev-parse', '--git-path', 'quirky/issue-command-runner.cmd'],
-        { cwd: 'C:\\repo-worktree' }
-      )
-      expect(result.shell).toEqual({ family: 'cmd' })
+      expect(result.runnerScriptPath).toBe('/test/repo/.git/quirky/issue-command-runner.sh')
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
     }

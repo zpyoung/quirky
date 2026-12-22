@@ -8,7 +8,7 @@
  *
  * Each kind is its own variant so callers switch exhaustively:
  *   - `local` git and filesystem routes carry a per-call factory, because they need per-worktree
- *     options (WSL distro, shared links, admission tier) a shared provider would drop.
+ *     options (shared links, admission tier) a shared provider would drop.
  *   - `runtime:<env>` is forwarded to that server. Its repo's `connectionId` names the server's SSH
  *     target, so it must never reach this client's SSH table.
  *   - `ssh` names an SSH target this process does not serve; work on it throws
@@ -45,7 +45,7 @@ export class ExecutionHostNotDispatchableError extends Error {
 }
 
 type LocalRoute = { kind: 'local'; hostId: typeof LOCAL_EXECUTION_HOST_ID }
-/** Local git needs per-worktree options (WSL distro, shared links), so the route carries a factory. */
+/** Local git needs per-worktree options (shared links), so the route carries a factory. */
 type LocalGitRoute = LocalRoute & { createProvider: typeof createLocalGitProvider }
 /** Local file work authorizes against the caller's store, so the route carries a factory too. */
 type LocalFilesystemRoute = LocalRoute & { createProvider: typeof createLocalFilesystemProvider }

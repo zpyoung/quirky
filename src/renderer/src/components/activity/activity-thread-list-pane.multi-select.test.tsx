@@ -101,7 +101,7 @@ function selectedTitles(): string[] {
 
 function setPlatform(isMac: boolean): void {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
-    isMac ? 'Mozilla/5.0 (Macintosh)' : 'Mozilla/5.0 (Windows NT 10.0)'
+    isMac ? 'Mozilla/5.0 (Macintosh)' : 'Mozilla/5.0 (X11; Linux x86_64)'
   )
 }
 
@@ -120,7 +120,7 @@ afterEach(() => {
 })
 
 describe('ActivityThreadListPane multi-select', () => {
-  it('toggles rows with Ctrl on Windows/Linux without opening them', () => {
+  it('toggles rows with Ctrl on Linux without opening them', () => {
     setPlatform(false)
     renderPane()
     click(a, { ctrlKey: true })

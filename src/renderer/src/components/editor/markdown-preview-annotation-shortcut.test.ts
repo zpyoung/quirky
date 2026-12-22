@@ -95,12 +95,6 @@ describe('isMarkdownPreviewAddReviewNoteShortcut', () => {
       )
     ).toBe(true)
     expect(
-      isMarkdownPreviewAddReviewNoteShortcut(
-        { ...defaultEvent, metaKey: false, ctrlKey: true },
-        'win32'
-      )
-    ).toBe(true)
-    expect(
       isMarkdownPreviewAddReviewNoteShortcut(defaultEvent, 'darwin', {
         'editor.addReviewNote': ['Mod+Shift+K']
       })

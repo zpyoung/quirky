@@ -6,7 +6,6 @@ import type {
 } from '../../../../shared/worktree/create-types'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal'
-import type { LocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import {
   assertWorktreeCleanForRemoval,
   listWorktreesStrict as listGitWorktreesStrict,
@@ -49,10 +48,7 @@ import {
   isWorktreeRemovedByArchiveHook
 } from '../../../already-removed-local-worktree'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/preserved-branch-cleanup'
-import {
-  removesInBackground,
-  startBackgroundWorktreeRemoval
-} from '../../../worktree-background-removal'
+import { startBackgroundWorktreeRemoval } from '../../../worktree-background-removal'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -62,16 +58,12 @@ export async function removeRegisteredLocalWorktree(
   registeredWorktree: GitWorktreeInfo,
   removalHostId: ExecutionHostId,
   removedPushTarget: GitPushTarget | undefined,
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
-  hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean,
   archiveHookOutcome: ArchiveHookRemovalFields = {}
 ): Promise<RemoveWorktreeResult> {
   const { runtime } = context
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees = hasLocalWorktreeGitOptions
-    ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
-    : await listGitWorktreesStrict(repo.path)
+  const refreshedWorktrees = await listGitWorktreesStrict(repo.path)
   const refreshedRegisteredWorktree = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -89,7 +81,6 @@ export async function removeRegisteredLocalWorktree(
       repoPath: repo.path,
       worktree: registeredWorktree,
       deleteBranch,
-      localOptions: localWorktreeGitOptions,
       acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
       teardown: () =>
         stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
@@ -100,8 +91,7 @@ export async function removeRegisteredLocalWorktree(
       repo.path,
       args.worktreeId,
       removedPushTarget,
-      context.store,
-      localWorktreeGitOptions
+      context.store
     )
     rememberPreservedBranchCleanupTarget(
       args.worktreeId,
@@ -144,16 +134,11 @@ export async function removeRegisteredLocalWorktree(
   try {
     await (markerMissing
       ? undefined
-      : hasLocalWorktreeGitOptions
+      : ignoredLinkedPaths.length > 0
         ? assertWorktreeCleanForRemoval(canonicalWorktreePath, args.force ?? false, {
-            ...localWorktreeGitOptions,
-            ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {})
+            ignoredUntrackedPaths: ignoredLinkedPaths
           })
-        : ignoredLinkedPaths.length > 0
-          ? assertWorktreeCleanForRemoval(canonicalWorktreePath, args.force ?? false, {
-              ignoredUntrackedPaths: ignoredLinkedPaths
-            })
-          : assertWorktreeCleanForRemoval(canonicalWorktreePath, args.force ?? false))
+        : assertWorktreeCleanForRemoval(canonicalWorktreePath, args.force ?? false))
   } catch (error) {
     if (!isOrphanCompatiblePreflightError(error)) {
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
@@ -167,7 +152,7 @@ export async function removeRegisteredLocalWorktree(
   let accepted = false
   try {
     // Why: hold the watcher/terminal gate through Git and any recursive fallback so no late spawn recreates a native handle.
-    // Linked-path deletion is destructive too, so PTYs must release every handle before Windows or WSL filesystem cleanup starts.
+    // Linked-path deletion is destructive too, so PTYs must release every handle before filesystem cleanup starts.
     await withWorktreeRemoveStageSpan('pty_sweep', 'local', async () => {
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
@@ -190,8 +175,7 @@ export async function removeRegisteredLocalWorktree(
       repo.path,
       args.worktreeId,
       removedPushTarget,
-      context.store,
-      localWorktreeGitOptions
+      context.store
     )
   const finish = (checkoutDeleteSignal?: AbortSignal): Promise<RemoveWorktreeResult> =>
     finishLocalWorktreeRemoval({
@@ -202,19 +186,12 @@ export async function removeRegisteredLocalWorktree(
       canonicalWorktreePath,
       removalHostId,
       removedPushTarget,
-      localWorktreeGitOptions,
-      hasLocalWorktreeGitOptions,
       deleteBranch,
       refreshedRegisteredWorktree,
       removalGate,
       checkoutDeleteSignal,
       cleanupPushTarget
     })
-  if (!removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)) {
-    const result = await finish()
-    runtime.publishWorktreeRemovalChange(repoId)
-    return { ...result, ...archiveHookOutcome }
-  }
   // Why detached: every refusal above already ran, and Git's 20-35 s delete must finish even when the
   // request that asked for it goes away; other views read the host's `removing` marker meanwhile.
   void startBackgroundWorktreeRemoval({
@@ -249,8 +226,6 @@ async function finishLocalWorktreeRemoval({
   canonicalWorktreePath,
   removalHostId,
   removedPushTarget,
-  localWorktreeGitOptions,
-  hasLocalWorktreeGitOptions,
   deleteBranch,
   refreshedRegisteredWorktree,
   removalGate,
@@ -264,8 +239,6 @@ async function finishLocalWorktreeRemoval({
   canonicalWorktreePath: string
   removalHostId: ExecutionHostId
   removedPushTarget: GitPushTarget | undefined
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
-  hasLocalWorktreeGitOptions: boolean
   deleteBranch: boolean
   refreshedRegisteredWorktree: GitWorktreeInfo
   removalGate: { finish: (removed: boolean) => Promise<void> }
@@ -281,7 +254,6 @@ async function finishLocalWorktreeRemoval({
         ...(!deleteBranch ? { deleteBranch } : {}),
         // Why: reuse the authoritative worktree list already computed here instead of rescanning siblings on the hot delete path.
         knownRemovedWorktree: refreshedRegisteredWorktree,
-        ...(hasLocalWorktreeGitOptions ? localWorktreeGitOptions : {}),
         checkoutDeleteSignal
       }
       removalResult = preserveBranchHeadFallback(
@@ -297,7 +269,6 @@ async function finishLocalWorktreeRemoval({
         force: args.force ?? false,
         canonicalWorktreePath,
         repoPath: repo.path,
-        localWorktreeGitOptions,
         registeredWorktree: refreshedRegisteredWorktree,
         deleteBranch,
         closeWatcher: (worktreePath) => runtime.closeFileWatchersForRemoval(worktreePath)
@@ -310,18 +281,11 @@ async function finishLocalWorktreeRemoval({
         console.warn(
           `[worktrees] Orphaned worktree detected at ${canonicalWorktreePath}, cleaning up`
         )
-        await cleanupLocalOrphanedWorktreeDirectory(
-          repo.path,
-          canonicalWorktreePath,
-          localWorktreeGitOptions,
-          (path) => runtime.closeFileWatchersForRemoval(path)
+        await cleanupLocalOrphanedWorktreeDirectory(repo.path, canonicalWorktreePath, (path) =>
+          runtime.closeFileWatchersForRemoval(path)
         )
         // the failed remove left Git's registration; drop only this one so its branch is free
-        await removeMissingWorktreeRegistration(
-          repo.path,
-          canonicalWorktreePath,
-          localWorktreeGitOptions
-        ).catch(() => {})
+        await removeMissingWorktreeRegistration(repo.path, canonicalWorktreePath).catch(() => {})
         await cleanupPushTarget()
         runtime.clearOptimisticReconcileToken(args.worktreeId)
         removeWorktreeMetadataAndTransientState(

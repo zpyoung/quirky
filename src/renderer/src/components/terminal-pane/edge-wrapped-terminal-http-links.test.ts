@@ -410,22 +410,6 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
-  it('does not glue a mid-row URL to a next-line Windows path', () => {
-    const firstRow = 'Repo: https://example.com/repo/'
-    const secondRow = 'C:\\Users\\demo\\project\\file.ts'
-    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
-    const buffer = { getLine: (y: number) => rows[y] }
-
-    expect(
-      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, COLS, {
-        worktreeId: 'wt-1',
-        modifierHeld: true
-      })
-    ).toBe(true)
-    expect(openUrlMock).toHaveBeenCalledOnce()
-    expect(openUrlMock).toHaveBeenCalledWith('https://example.com/repo/')
-  })
-
   it('does not create an edge candidate for a scheme embedded in a word', () => {
     const embeddedUrl = `abchttps://example.com/${'a'.repeat(
       COLS - 'abchttps://example.com/'.length

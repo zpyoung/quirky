@@ -47,7 +47,6 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     this.assertAgentPromptGeneration(ptyId, generation)
     const permissionBaseline = this.getAgentPromptActivity(handle, ptyId)
     this.assertAgentPromptPermissionSafe(permissionBaseline, permissionBaseline)
-    const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)
     // OMP treats a large bracketed paste as a menu unless submit arrives in the same PTY write.
     // Once a foreground agent is known, it is the process that will consume the bytes;
@@ -57,7 +56,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       pty?.foregroundAgent ?? pty?.launchAgent ?? pty?.launchedAgent
     )
     const pasteByteLength = Buffer.byteLength(pastePayload, 'utf8')
-    const pasteIngestMs = getTerminalPasteIngestMs(writeHostPlatform, pasteByteLength)
+    const pasteIngestMs = getTerminalPasteIngestMs(pasteByteLength)
     // Why no gate for a ready composer: a live Claude never settles it, so Enter always waited out
     // its 8 s cap, where the desktop's own paste submitted in about 2 s.
     const renderGate = options.composerReady
@@ -124,12 +123,8 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         } else {
           const agent = this.getPtyAgent(ptyId)
           const submitDelayMs = options.promptForSchedule
-            ? resolveAgentPromptSubmitDelayForAgent(
-                writeHostPlatform,
-                options.promptForSchedule,
-                agent
-              )
-            : getAgentPromptSubmitDelayMs(writeHostPlatform, pasteByteLength)
+            ? resolveAgentPromptSubmitDelayForAgent(options.promptForSchedule, agent)
+            : getAgentPromptSubmitDelayMs(pasteByteLength)
           await waitForAgentPromptDelay(submitDelayMs, deliverySignal)
         }
         try {

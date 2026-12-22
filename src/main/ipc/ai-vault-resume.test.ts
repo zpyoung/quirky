@@ -40,9 +40,4 @@ it('refuses the native owner while preserving forks and other execution hosts', 
   await expect(
     prepareAiVaultSessionResume({ ...local, executionHostId: 'ssh:server' }, options)
   ).resolves.toEqual({ useRealCodexHome: false })
-  const wsl = { ...local, filePath: String.raw`\\wsl.localhost\Ubuntu\home\qa\session.jsonl` }
-  await expect(prepareAiVaultSessionResume(wsl, options)).resolves.toEqual({
-    useRealCodexHome: false
-  })
-  expect(prepareSessionResume).toHaveBeenCalledWith(wsl)
 })

@@ -277,26 +277,6 @@ describe('importCookiesFromBrowser — undecryptable cookies', () => {
     }
   )
 
-  it('reports Windows app-bound (v20) cookies rather than an empty success', async () => {
-    // Why: Chrome/Edge 140+ v20 rows can only be unwrapped by the writing browser.
-    const sourceCookiesPath = seedProfile(
-      Buffer.concat([Buffer.from('v20'), Buffer.from([1, 2, 3, 4, 5, 6, 7, 8])])
-    )
-
-    const result = await importCookiesFromBrowser(chromeBrowser(sourceCookiesPath), 'persist:test')
-
-    expect(result.ok).toBe(true)
-    if (!result.ok) {
-      return
-    }
-    expect(result.summary.importedCookies).toBe(0)
-    expect(result.summary.warning).toEqual({
-      code: 'cookies-undecryptable',
-      failedCookies: 1,
-      reason: 'app-bound-encryption'
-    })
-  })
-
   it('still imports v10 cookies, which is what a keyring-less profile actually holds', async () => {
     const sourceCookiesPath = seedProfile(encryptLinuxChromiumCookie('v10-value', 'peanuts', 'v10'))
 
@@ -318,9 +298,9 @@ describe('importCookiesFromBrowser — undecryptable cookies', () => {
     expect(cookiesSetMock).not.toHaveBeenCalled()
   })
 
-  it('uses an unknown warning when app-bound and corrupt failures are tied', async () => {
+  it('uses an unknown warning when keyring and corrupt failures are tied', async () => {
     const sourceCookiesPath = seedProfile(
-      Buffer.concat([Buffer.from('v20'), Buffer.from([1, 2, 3, 4])]),
+      encryptLinuxChromiumCookie('wrong-key-garbage', 'peanuts', 'v11'),
       Buffer.from('v99-corrupt')
     )
 
@@ -337,11 +317,11 @@ describe('importCookiesFromBrowser — undecryptable cookies', () => {
     })
   })
 
-  it('reports a dominant app-bound cause with its exact count and the remainder', async () => {
-    const appBoundValues = Array.from({ length: 200 }, () =>
-      Buffer.concat([Buffer.from('v20'), Buffer.from([1, 2, 3, 4])])
+  it('reports a dominant keyring cause with its exact count and the remainder', async () => {
+    const keyringValues = Array.from({ length: 200 }, () =>
+      encryptLinuxChromiumCookie('wrong-key-garbage', 'peanuts', 'v11')
     )
-    const sourceCookiesPath = seedProfile(...appBoundValues, Buffer.from('v99-corrupt'))
+    const sourceCookiesPath = seedProfile(...keyringValues, Buffer.from('v99-corrupt'))
 
     const result = await importCookiesFromBrowser(chromeBrowser(sourceCookiesPath), 'persist:test')
 
@@ -353,7 +333,7 @@ describe('importCookiesFromBrowser — undecryptable cookies', () => {
       code: 'cookies-undecryptable',
       failedCookies: 200,
       otherFailedCookies: 1,
-      reason: 'app-bound-encryption'
+      reason: 'linux-keyring-unavailable'
     })
   })
 })

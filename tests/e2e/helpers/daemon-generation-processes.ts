@@ -8,8 +8,7 @@ const PROCESS_QUERY_MAX_BYTES = 8 * 1024 * 1024
 const processQueryOptions = {
   encoding: 'utf8' as const,
   timeout: PROCESS_QUERY_TIMEOUT_MS,
-  maxBuffer: PROCESS_QUERY_MAX_BYTES,
-  windowsHide: true
+  maxBuffer: PROCESS_QUERY_MAX_BYTES
 }
 
 export type RecordedProcessIdentity = {
@@ -36,37 +35,6 @@ export async function waitForCondition(
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-async function readWindowsProcessRows(): Promise<ProcessRow[]> {
-  const command = [
-    '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false);',
-    '$rows = Get-CimInstance Win32_Process | ForEach-Object {',
-    '  [PSCustomObject]@{',
-    '    pid = [int]$_.ProcessId;',
-    '    parentPid = [int]$_.ParentProcessId;',
-    "    startedAt = if ($null -eq $_.CreationDate) { $null } else { $_.CreationDate.ToUniversalTime().ToString('O', [System.Globalization.CultureInfo]::InvariantCulture) }",
-    '  }',
-    '};',
-    '$rows | ConvertTo-Json -Compress'
-  ].join(' ')
-  const { stdout } = await execFileAsync(
-    'powershell.exe',
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
-    processQueryOptions
-  )
-  const parsed = JSON.parse(stdout || '[]') as
-    | { pid?: unknown; parentPid?: unknown; startedAt?: unknown }
-    | { pid?: unknown; parentPid?: unknown; startedAt?: unknown }[]
-  const rows = Array.isArray(parsed) ? parsed : [parsed]
-  return rows.flatMap((row) => {
-    const pid = Number(row.pid)
-    const parentPid = Number(row.parentPid)
-    const startedAtMs = typeof row.startedAt === 'string' ? Date.parse(row.startedAt) : Number.NaN
-    return Number.isInteger(pid) && Number.isInteger(parentPid) && Number.isFinite(startedAtMs)
-      ? [{ pid, parentPid, startedAtMs }]
-      : []
-  })
-}
-
 async function readPosixProcessRows(): Promise<ProcessRow[]> {
   const { stdout } = await execFileAsync('ps', ['-axo', 'pid=,ppid=,lstart='], {
     ...processQueryOptions,
@@ -86,7 +54,7 @@ async function readPosixProcessRows(): Promise<ProcessRow[]> {
 }
 
 async function readProcessRows(): Promise<ProcessRow[]> {
-  return process.platform === 'win32' ? readWindowsProcessRows() : readPosixProcessRows()
+  return readPosixProcessRows()
 }
 
 export async function recordProcessIdentity(pid: number): Promise<RecordedProcessIdentity> {
@@ -147,11 +115,7 @@ export async function recordProcessTree(
 
 async function terminateRecordedProcess(identity: RecordedProcessIdentity): Promise<boolean> {
   try {
-    if (process.platform === 'win32') {
-      await execFileAsync('taskkill', ['/pid', String(identity.pid), '/f'], processQueryOptions)
-    } else {
-      process.kill(identity.pid, 'SIGKILL')
-    }
+    process.kill(identity.pid, 'SIGKILL')
     return true
   } catch {
     // The exact process incarnation may exit between validation and signalling.

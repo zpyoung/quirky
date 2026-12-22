@@ -99,7 +99,7 @@ function isExecTimeoutError(err: unknown): boolean {
     return false
   }
   const { code, killed, signal } = err as { code?: unknown; killed?: unknown; signal?: unknown }
-  // Why: on Windows a timeout kill surfaces as killed/SIGTERM with a null
+  // Why: a timeout kill can surface as killed/SIGTERM with a null
   // code, not ETIMEDOUT — the old ETIMEDOUT-only check let a stuck first
   // probe fall through to a second equally stuck probe (issue #7225).
   return code === 'ETIMEDOUT' || killed === true || signal === 'SIGTERM'

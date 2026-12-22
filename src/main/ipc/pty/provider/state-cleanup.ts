@@ -5,7 +5,6 @@ import { openCodeHookService } from '../../../opencode/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server'
 import { clearMigrationUnsupportedPty } from '../../../agent-hooks/migration-unsupported-pty-state'
-import { clearNativeWindowsConptyPty } from '../../../runtime/terminal-model-query-authority'
 import {
   clearHiddenRendererPtyDeliveryState,
   isHiddenRendererPty
@@ -66,8 +65,7 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   providerSnapshotRequiredPtys.delete(id)
-  // Why: the Phase-5 ConPTY DA1 spawn record must not leak onto a reused id.
-  clearNativeWindowsConptyPty(id)
+
   const paneKey = ptyPaneKey.get(id)
   const stillOwnsPaneKey = paneKey ? paneKeyPtyId.get(paneKey) === id : false
   // Why: drop the memory-collector registration so a dead PTY doesn't resolve its dead pid on every snapshot; no-op for never-registered (SSH-owned) PTYs.

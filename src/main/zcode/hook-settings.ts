@@ -10,7 +10,6 @@ import {
   wrapPosixHookCommand,
   type HookDefinition
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 
 const ZCODE_SCRIPT_BASE = 'zcode-hook'
 
@@ -76,7 +75,7 @@ export function getZCodeRemoteAppCliSettingsPath(remoteHome: string): string {
 }
 
 export function getZCodeManagedScriptFileName(): string {
-  return process.platform === 'win32' ? `${ZCODE_SCRIPT_BASE}.cmd` : `${ZCODE_SCRIPT_BASE}.sh`
+  return `${ZCODE_SCRIPT_BASE}.sh`
 }
 
 export function getZCodePosixManagedScriptFileName(): string {
@@ -88,9 +87,6 @@ export function getZCodeManagedScriptPath(): string {
 }
 
 export function getZCodeManagedCommand(scriptPath: string): string {
-  if (process.platform === 'win32') {
-    return wrapWindowsBatchHookCommand(scriptPath)
-  }
   return wrapPosixHookCommand(scriptPath)
 }
 

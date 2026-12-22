@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,7 +31,7 @@ function close(): Promise<void> {
 
 beforeEach(() => {
   // Why /tmp: a unix socket path must fit sun_path, which a macOS $TMPDIR can exceed.
-  home = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'cxh-'))
+  home = mkdtempSync(join('/tmp', 'cxh-'))
 })
 
 afterEach(async () => {
@@ -42,7 +41,7 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true })
 })
 
-describe.skipIf(process.platform === 'win32')('probeCodexSharedServer on POSIX', () => {
+describe('probeCodexSharedServer on POSIX', () => {
   beforeEach(() => setPlatform('darwin'))
 
   it('is live while the control socket accepts connections', async () => {

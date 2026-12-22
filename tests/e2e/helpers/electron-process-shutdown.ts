@@ -127,15 +127,6 @@ async function forceKillPidTree(pid: number): Promise<void> {
     return
   }
 
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-    } catch {
-      /* already dead or taskkill unavailable */
-    }
-    return
-  }
-
   // Why: CI showed orphaned Electron renderer and shell children after the
   // parent close path returned. Capture the tree before killing the root so
   // descendants do not get reparented out from under the cleanup.
@@ -189,14 +180,6 @@ export async function forceQuitElectronAppForE2E(
       const appPids = await app.evaluate(({ app }) => app.getAppMetrics().map(({ pid }) => pid))
       for (const targetPid of new Set([pid, ...appPids])) {
         killPid(targetPid, 'SIGKILL')
-      }
-    } else if (process.platform === 'win32') {
-      try {
-        execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
-          stdio: 'ignore'
-        })
-      } catch {
-        /* already dead or taskkill unavailable */
       }
     } else {
       // Capture the tree before the root dies, so descendants cannot be reparented out of reach.

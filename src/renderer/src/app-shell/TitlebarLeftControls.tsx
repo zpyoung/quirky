@@ -35,7 +35,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
 
   return (
     // Why: measure the ENTIRE row so TabGroupPanel's collapse spacer reserves enough width; measuring only the inner cluster left back/forward over the first tab.
-    // Why: collapsed mode floats in a w-0 wrapper; w-max stops Windows Chromium from shrinking the app name to one glyph.
+    // Why: collapsed mode floats in a w-0 wrapper; w-max stops Chromium from shrinking the app name to one glyph.
     <div
       ref={layout.titlebarLeftControlsRef}
       className={`flex h-full shrink-0 items-center${
@@ -46,7 +46,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         {hasMacTrafficLights && !layout.isFullScreen ? (
           <div className="titlebar-traffic-light-pad" />
         ) : hasCustomTitleBar ? (
-          /* Why: Windows/Linux remove the native title bar, so render the logo plus a ··· button that pops the application menu (as Alt does). */
+          /* Why: Linux removes the native title bar, so render the logo plus a ··· button that pops the application menu (as Alt does). */
           <>
             <img src={logo} alt="" aria-hidden className="titlebar-logo" />
             <Tooltip>

@@ -72,14 +72,11 @@ describe('gh-account-token', () => {
     const enterprise = buildBoundGhChildEnv({
       baseEnv: { PATH: '/bin' },
       binding: { host: 'github.acme.com', user: 'alice' },
-      token: 'ent-token',
-      forWsl: true
+      token: 'ent-token'
     })
     expect(enterprise.GH_ENTERPRISE_TOKEN).toBe('ent-token')
     expect(enterprise.GH_TOKEN).toBeUndefined()
-    expect(enterprise.WSLENV?.split(':')).toEqual(
-      expect.arrayContaining(['GH_ENTERPRISE_TOKEN', 'GH_PROMPT_DISABLED'])
-    )
+    expect(enterprise.GH_PROMPT_DISABLED).toBe('1')
   })
 
   it('resolves via gh auth token --user/--hostname and caches', async () => {

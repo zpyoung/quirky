@@ -41,26 +41,23 @@ afterEach(() => {
 })
 
 describe('profile state admission and maintenance', () => {
-  it.skipIf(process.platform === 'win32')(
-    'releases its published owner when directory sync fails',
-    () => {
-      const path = root()
-      const syncFile = fs.fsyncSync
-      let syncCount = 0
-      const sync = vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
-        if (++syncCount === 3) {
-          throw new Error('directory sync failed')
-        }
-        syncFile(fd)
-      })
-      expect(() => acquireProfileStateRuntimeAdmission(path)).toThrow('directory sync failed')
-      const paths = profileStateAccessPaths(path)
-      expect(fs.readdirSync(paths.participants)).toEqual([])
-      expect(fs.readdirSync(paths.candidates)).toEqual([])
-      sync.mockRestore()
-      acquireProfileStateMaintenance(path).release()
-    }
-  )
+  it.skipIf(false)('releases its published owner when directory sync fails', () => {
+    const path = root()
+    const syncFile = fs.fsyncSync
+    let syncCount = 0
+    const sync = vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+      if (++syncCount === 3) {
+        throw new Error('directory sync failed')
+      }
+      syncFile(fd)
+    })
+    expect(() => acquireProfileStateRuntimeAdmission(path)).toThrow('directory sync failed')
+    const paths = profileStateAccessPaths(path)
+    expect(fs.readdirSync(paths.participants)).toEqual([])
+    expect(fs.readdirSync(paths.candidates)).toEqual([])
+    sync.mockRestore()
+    acquireProfileStateMaintenance(path).release()
+  })
 
   it('does not publish an owner whose contents could not be synced', () => {
     const path = root()
@@ -146,24 +143,21 @@ describe('profile state admission and maintenance', () => {
     wrong.release()
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses symlinked profile directories outside the protected root',
-    () => {
-      const path = root()
-      const outside = root()
-      fs.mkdirSync(join(path, 'profiles'))
-      fs.symlinkSync(outside, join(path, 'profiles', 'escaped'))
-      const owner = acquireProfileStateMaintenance(path)
-      expect(() =>
-        assertProfileStateMaintenance(owner, {
-          profileId: 'escaped',
-          dataFile: join(outside, 'quirky-data.json'),
-          databasePath: join(outside, 'profile-state.db')
-        })
-      ).toThrow('paths')
-      owner.release()
-    }
-  )
+  it.skipIf(false)('refuses symlinked profile directories outside the protected root', () => {
+    const path = root()
+    const outside = root()
+    fs.mkdirSync(join(path, 'profiles'))
+    fs.symlinkSync(outside, join(path, 'profiles', 'escaped'))
+    const owner = acquireProfileStateMaintenance(path)
+    expect(() =>
+      assertProfileStateMaintenance(owner, {
+        profileId: 'escaped',
+        dataFile: join(outside, 'quirky-data.json'),
+        databasePath: join(outside, 'profile-state.db')
+      })
+    ).toThrow('paths')
+    owner.release()
+  })
 
   it.each(['', '../outside', 'x'.repeat(129)])(
     'rejects invalid recovery profile IDs: %s',
@@ -380,31 +374,7 @@ describe('profile state owner reclamation', () => {
     }
   })
 
-  it('retries a transient Windows owner publication lock', () => {
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    if (!platform) {
-      throw new Error('Missing platform descriptor')
-    }
-    const path = root()
-    const rename = fs.renameSync
-    const publish = vi
-      .spyOn(fs, 'renameSync')
-      .mockImplementationOnce(() => {
-        throw Object.assign(new Error('scanner holds directory'), { code: 'EPERM' })
-      })
-      .mockImplementation(rename)
-    try {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const admission = acquireProfileStateRuntimeAdmission(path)
-      expect(publish).toHaveBeenCalledTimes(2)
-      admission.release()
-      expect(fs.readdirSync(profileStateAccessPaths(path).participants)).toEqual([])
-    } finally {
-      Object.defineProperty(process, 'platform', platform)
-    }
-  })
-
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'recognizes an exited owner after a hostname change on the same kernel boot',
     () => {
       const path = root()
@@ -435,10 +405,7 @@ describe('profile state owner reclamation', () => {
     if (typeof record !== 'object' || record === null) {
       throw new Error('Owner fixture missing')
     }
-    fs.writeFileSync(
-      owner,
-      JSON.stringify({ ...record, platform: process.platform === 'win32' ? 'linux' : 'win32' })
-    )
+    fs.writeFileSync(owner, JSON.stringify({ ...record, platform: 'freebsd' }))
     const kill = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('absent here'), { code: 'ESRCH' })
     })

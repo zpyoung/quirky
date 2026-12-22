@@ -20,7 +20,7 @@ export function isImeOwnedKeyboardEvent<KeyEvent extends ImeKeyboardEvent>(
 }
 
 /** True when `code` is the physical Enter key or unknown, as IMEs report for processed keys. */
-export function isEnterOrUnknownCode(code: string | undefined): boolean {
+function isEnterOrUnknownCode(code: string | undefined): boolean {
   return !code || code === 'Unidentified' || code === 'Enter' || code === 'NumpadEnter'
 }
 
@@ -31,7 +31,7 @@ type ImeEnterGestureEvent = Pick<
 
 /**
  * Why: the confirming Enter of a CJK composition arrives as two keydowns, and the
- * two orderings differ by platform. Windows/Linux redispatch the unmarked
+ * two orderings differ by platform. Linux redispatches the unmarked
  * `Enter`/13 *before* keyup; macOS delivers keyup first and redispatches after.
  * A token that expires synchronously on keyup therefore regresses macOS, so the
  * carry survives until the next animation frame. Identity-scoped so an older

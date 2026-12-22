@@ -10,7 +10,6 @@ import {
 } from './ai-vault-session-filters'
 import { sessionPreviewSearchText } from './ai-vault-session-display'
 import { isPathInsideOrEqual } from './cross-platform-path'
-import { parseWslUncPath } from './wsl-paths'
 
 const baseSession: AiVaultSession = {
   id: 'claude:1',
@@ -117,30 +116,6 @@ describe('/shared ai-vault-session-filters (lifted core)', () => {
     expect(groups).toHaveLength(1)
     expect(groups[0].sessions).toHaveLength(2)
     expect(groups[0].label).toBe('Café/app'.normalize('NFC'))
-  })
-
-  it('folds separator and case variants of one Windows folder', () => {
-    const groups = groupAiVaultSessions(
-      [
-        { ...baseSession, cwd: 'C:\\Users\\Ada\\repo\\app' },
-        { ...baseSession, id: 'claude:2', cwd: 'c:/users/ada/repo/app/' }
-      ],
-      'folder'
-    )
-    expect(groups).toHaveLength(1)
-    expect(groups[0].sessions).toHaveLength(2)
-  })
-
-  it('folds the two WSL UNC aliases of one folder into a single group', () => {
-    const groups = groupAiVaultSessions(
-      [
-        { ...baseSession, cwd: '//wsl.localhost/Ubuntu/home/ada/repo/app' },
-        { ...baseSession, id: 'claude:2', cwd: '//wsl$/Ubuntu/home/ada/repo/app' }
-      ],
-      'folder'
-    )
-    expect(groups).toHaveLength(1)
-    expect(groups[0].sessions.map((session) => session.id)).toEqual(['claude:1', 'claude:2'])
   })
 
   it('keeps case-distinct POSIX folders in separate groups', () => {
@@ -317,11 +292,7 @@ describe('/shared ai-vault-session-filters (hoisted matchers and sort keys)', ()
       ['/', '/anywhere']
     ]
     for (const [workspace, cwd] of cases) {
-      const expected =
-        isPathInsideOrEqual(workspace, cwd) ||
-        (parseWslUncPath(workspace)
-          ? isPathInsideOrEqual(parseWslUncPath(workspace)!.linuxPath, cwd)
-          : false)
+      const expected = isPathInsideOrEqual(workspace, cwd)
       const actual = filterAiVaultSessions([{ ...baseSession, cwd }], {
         query: '',
         agents: ['claude'],

@@ -3,7 +3,6 @@ import type { Slice } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownImagePaste } from './rich-markdown-paste-image'
 import { handleRichMarkdownLargeTextPaste } from './rich-markdown-large-text-paste'
-import { handleRichMarkdownTerminalPathPaste } from './rich-markdown-terminal-path-paste'
 import { inspectRichMarkdownSourceOwningSlice } from './rich-markdown-source-owning-slice'
 import { getRichMarkdownVisibleText } from './rich-markdown-visible-text-map'
 
@@ -71,10 +70,6 @@ export function handleRichMarkdownPaste({
           .scrollIntoView()
       )
     }
-    return true
-  }
-
-  if (handleRichMarkdownTerminalPathPaste(editor, event)) {
     return true
   }
 

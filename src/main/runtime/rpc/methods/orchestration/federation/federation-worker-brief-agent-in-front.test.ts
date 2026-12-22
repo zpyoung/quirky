@@ -19,7 +19,7 @@ describe('a paired-server worker start writes its brief only into the agent it l
     vi.restoreAllMocks()
   })
 
-  function workerHost(foreground: LaunchedAgentForeground, provesAgent = true) {
+  function workerHost(foreground: LaunchedAgentForeground) {
     const db = new OrchestrationDb(':memory:')
     databases.push(db)
     const runtime = new QuirkyRuntimeService()
@@ -27,7 +27,6 @@ describe('a paired-server worker start writes its brief only into the agent it l
     configureFederationWorkerRuntime(runtime)
     const writes: string[] = []
     vi.spyOn(runtime, 'readLaunchedAgentForeground').mockResolvedValue(foreground)
-    vi.spyOn(runtime, 'launchedAgentHostProvesAgent').mockReturnValue(provesAgent)
     vi.spyOn(runtime, 'subscribeToTerminalData').mockReturnValue(() => {})
     vi.mocked(runtime.sendTerminalAgentPrompt).mockImplementation(async (handle, text, options) => {
       await options?.beforeWrite?.(PTY_ID)
@@ -52,7 +51,7 @@ describe('a paired-server worker start writes its brief only into the agent it l
         taskSpec: 'remote worker',
         protocolVersion: 3,
         worktree: 'new-top-level',
-        repo: 'windows-repo',
+        repo: 'linux-repo',
         name: 'remote-worker',
         agent: 'claude'
       }),
@@ -91,15 +90,5 @@ describe('a paired-server worker start writes its brief only into the agent it l
 
     await expect(attach(host.runtime)).resolves.toMatchObject({ state: 'ready' })
     expect(host.writes).toHaveLength(1)
-  })
-
-  it('on a host that cannot prove the agent (Windows), writes unless a shell is proven', async () => {
-    const unknown = workerHost('unknown', false)
-    await expect(attach(unknown.runtime)).resolves.toMatchObject({ state: 'ready' })
-    expect(unknown.writes).toHaveLength(1)
-
-    const shell = workerHost('shell', false)
-    await expect(attach(shell.runtime)).resolves.toMatchObject({ state: 'failed' })
-    expect(shell.writes).toEqual([])
   })
 })

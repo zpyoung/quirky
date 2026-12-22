@@ -38,17 +38,6 @@ describe('selectAutoAdvertisedPairingAddress', () => {
     expect(selectAutoAdvertisedPairingAddress([EXTERNAL_SWITCH])).toBe(EXTERNAL_SWITCH.address)
   })
 
-  it('selects a physical address while filtering Default Switch, WSL, and host-local bridges', () => {
-    expect(
-      selectAutoAdvertisedPairingAddress([
-        DEFAULT_SWITCH,
-        WSL_SWITCH,
-        HOST_LOCAL_BRIDGE,
-        PHYSICAL_LAN
-      ])
-    ).toBe(PHYSICAL_LAN.address)
-  })
-
   it('filters a vEthernet adapter when route reachability is ambiguous', () => {
     expect(selectAutoAdvertisedPairingAddress([AMBIGUOUS_SWITCH])).toBeUndefined()
   })

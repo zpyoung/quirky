@@ -4,10 +4,9 @@
  * evicted on proof. A live one is stopped by identity and evicted once
  * proven gone. One that outlives the stop, or whose identity cannot be verified, is released
  * anyway: its transport died with the runtime that held it, so nothing can drive it, and no signal
- * is sent to a pid that cannot be verified as the one recorded. Windows never signals a saved pid
- * at all: Quirky stops a Windows tree only through a child it still holds. Only a conflicted claim,
- * which is how a terminal owner an older build recorded now loads, is waited out and never
- * stopped: it is the user's own agent, and its exit is its way out.
+ * is sent to a pid that cannot be verified as the one recorded. Only a conflicted claim, which is
+ * how a terminal owner an older build recorded now loads, is waited out and never stopped: it is
+ * the user's own agent, and its exit is its way out.
  */
 
 import {
@@ -31,11 +30,10 @@ export type StructuredSessionRecoveryResolutionDeps = {
   /** The recorded owner serves other sessions too, so recovery releases this one and never signals it. */
   ownerShared?: (record: AgentSessionRecord) => boolean
   delay?: (ms: number) => Promise<void>
-  platform?: NodeJS.Platform
 }
 
 const STOP_PROBE_INTERVAL_MS = 250
-// POSIX only: Windows never signals a recorded owner. The owner is its provider supervisor, which
+// The owner is its provider supervisor, which
 // exits only after its provider group. A SIGKILL that lands first leaves the group running, so
 // SIGTERM outlasts its stop.
 const STOP_PROBES: Record<StructuredSessionRecoveryStopSignal, number> = {
@@ -81,7 +79,7 @@ export async function resolveStructuredSessionRecovery(
     if (owner.hostId !== deps.store.hostId) {
       return 'unresolved'
     }
-    if ((deps.platform ?? process.platform) !== 'win32' && deps.ownerShared?.(record) !== true) {
+    if (deps.ownerShared?.(record) !== true) {
       probe = await stopOwnerAndReprobe(deps, record, owner.pid)
     }
   }

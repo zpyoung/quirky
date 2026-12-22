@@ -29,9 +29,6 @@ import {
 } from './local-pty-shell-ready-test-harness'
 
 function findZsh(): string {
-  if (process.platform === 'win32') {
-    return ''
-  }
   return (spawnSync('sh', ['-c', 'command -v zsh'], { encoding: 'utf8' }).stdout ?? '').trim()
 }
 

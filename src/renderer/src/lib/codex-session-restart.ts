@@ -140,8 +140,6 @@ async function scanCodexPanes(
   return Promise.all(
     panes.map(async ({ tab, ptyId }) => {
       const lane = resolveCodexPaneSelectionLane({
-        state,
-        tab,
         ptyId,
         recordedLaneKey: recordedLanes[ptyId]
       })
@@ -183,9 +181,8 @@ async function scanCodexPanes(
 /**
  * Prompts the panes a just-applied account change stranded.
  *
- * `target` names the selection slot the change wrote. Panes outside that lane —
- * a WSL pane on a host switch, or anything running on a relay/SSH machine —
- * never had this account injected, so a notice there is pure damage: it mutes a
+ * `target` names the selection slot the change wrote. Panes outside that lane,
+ * such as anything running on a relay/SSH machine, never had this account injected, so a notice there is pure damage: it mutes a
  * terminal that is working correctly.
  */
 export async function markLiveCodexSessionsForRestart(args: {
@@ -199,17 +196,11 @@ export async function markLiveCodexSessionsForRestart(args: {
   target?: CodexAccountSelectionTarget | null
   /** Host whose roster the change wrote; never inferred from focus. */
   owner: RuntimeClientTarget
-  /** Set when the change cleared the selection rather than pointing it somewhere. */
-  clearsEveryWslDistro?: boolean
 }): Promise<void> {
   const state = useAppStore.getState()
   const scans = await scanCodexPanes(state, {
     ptyIdFilter: null,
-    isLaneInScope: getCodexAccountSwitchLaneMatcher({
-      owner: args.owner,
-      target: args.target,
-      clearsEveryWslDistro: args.clearsEveryWslDistro
-    })
+    isLaneInScope: getCodexAccountSwitchLaneMatcher({ owner: args.owner })
   })
   const liveCodexSessionPtyIds = scans.filter((scan) => scan.eligible).map((scan) => scan.ptyId)
   if (liveCodexSessionPtyIds.length === 0) {
@@ -282,10 +273,10 @@ export async function markLiveCodexSessionsForRestart(args: {
  * Returns one result per inspected pane so the bind-driven sweep can tell an
  * answered pane from one whose PTY has not reported a usable process yet.
  *
- * Scoped to the local host/WSL lanes because the pane-account registry only
+ * Scoped to the local lane because the pane-account registry only
  * records daemon host spawns: a relay or SSH pane can never be listed stale, so
- * inspecting one is a guaranteed-fruitless RPC. listStalePanes then does the
- * host-vs-WSL check itself, against each pane's own recorded lane.
+ * inspecting one is a guaranteed-fruitless RPC. listStalePanes then checks each
+ * pane against its own recorded lane.
  */
 export async function markRestoredStaleCodexSessionsForRestart(args?: {
   ptyIds?: readonly string[]

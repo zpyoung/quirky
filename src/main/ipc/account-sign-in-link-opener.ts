@@ -4,7 +4,7 @@ import { isCodexLoginAuthUrl } from '../codex-accounts/codex-login-auth-url'
 
 export type AccountSignInProvider = 'claude' | 'codex'
 
-/** A provider's own https sign-in page, the only thing a WSL login's link may open. */
+/** A provider's own https sign-in page, the only thing a login's link may open. */
 export function isOpenableAccountSignInLink(
   provider: AccountSignInProvider,
   signInLink: string
@@ -23,7 +23,7 @@ export function isOpenableAccountSignInLink(
     : isCodexLoginAuthUrl(signInLink)
 }
 
-/** Opens a WSL login's sign-in link in the user's browser; anything else is dropped. */
+/** Opens a login's sign-in link in the user's browser; anything else is dropped. */
 export function openAccountSignInLink(provider: AccountSignInProvider, signInLink: string): void {
   if (!isOpenableAccountSignInLink(provider, signInLink)) {
     // Why the host only: the query carries OAuth state; the host is what a provider change moves.

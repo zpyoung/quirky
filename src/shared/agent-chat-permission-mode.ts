@@ -5,6 +5,9 @@ import {
 } from './tui-agent-launch-defaults'
 import { AUTO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 import type { TuiAgent } from './tui-agent'
+import { isPluginAgentId } from './plugins/plugin-agent-id'
+import { LOCAL_EXECUTION_HOST_ID } from './execution-host'
+import type { PluginAgentDriver } from './plugins/plugin-agent-manifest'
 
 /** A chat's own permission choice. Saved in chat records and settings: never rename a value. */
 export type AgentChatPermissionMode = 'ask' | 'accept-edits' | 'auto' | 'full-access'
@@ -93,17 +96,48 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT = new Map<string, AgentChatPermission
   ['antigravity', ANTIGRAVITY_CHAT_PERMISSION_MODES]
 ])
 
-/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions. */
-export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
-  return AGENT_CHAT_PERMISSION_MODES_BY_AGENT.get(agent) ?? null
+// A plugin agent's modes follow its driver. Pi's protocol asks no permission, so it can't offer Ask.
+const PLUGIN_AGENT_PERMISSION_MODES: Record<PluginAgentDriver, AgentChatPermissionModeSupport> = {
+  acp: ACP_CHAT_PERMISSION_MODES,
+  'pi-rpc': { modes: ['full-access'] }
 }
 
-/** The saved choice if this agent offers it; anything else asks, never grants more access. */
+// One plugin agent id can run a different driver on each host.
+const pluginAgentDrivers = new Map<string, PluginAgentDriver>()
+
+/** Records which driver runs a plugin agent on a host, from whoever registers it or reads its row. */
+export function notePluginAgentPermissionDriver(
+  agent: string,
+  driver: PluginAgentDriver,
+  executionHostId: string = LOCAL_EXECUTION_HOST_ID
+): void {
+  pluginAgentDrivers.set(`${executionHostId}\u0000${agent}`, driver)
+}
+
+/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
+ *  A plugin agent whose driver is unrecorded for that host offers the generic ACP modes. */
+export function agentChatPermissionModes(
+  agent: string,
+  executionHostId: string = LOCAL_EXECUTION_HOST_ID
+): AgentChatPermissionModeSupport | null {
+  const listed = AGENT_CHAT_PERMISSION_MODES_BY_AGENT.get(agent)
+  if (listed || !isPluginAgentId(agent)) {
+    return listed ?? null
+  }
+  const driver = pluginAgentDrivers.get(`${executionHostId}\u0000${agent}`) ?? 'acp'
+  return PLUGIN_AGENT_PERMISSION_MODES[driver]
+}
+
+/** The saved choice if this agent offers it; anything else asks, never grants more access. An agent
+ *  that can't ask reads as the only access it has. */
 export function savedChatPermissionMode(
   support: AgentChatPermissionModeSupport,
   intent: unknown
 ): AgentChatPermissionMode {
-  return support.modes.find((mode) => mode === intent) ?? 'ask'
+  return (
+    support.modes.find((mode) => mode === intent) ??
+    (support.modes.includes('ask') ? 'ask' : (support.modes[0] ?? 'ask'))
+  )
 }
 
 /** The one rule for whether the chat's model runs `auto`: its listed row, or the listed CLI default
@@ -168,7 +202,7 @@ export function closestPermissionModeWithin(
       return candidate
     }
   }
-  return 'ask'
+  return savedChatPermissionMode(support, 'ask')
 }
 
 export function offeredChatPermissionModes(
@@ -183,9 +217,10 @@ export function offeredChatPermissionModes(
 /** The host's new-chat default as an agent's chat starts with it; null for an agent with none. */
 export function newChatPermissionMode(
   agent: string,
-  setting: unknown
+  setting: unknown,
+  executionHostId?: string
 ): AgentChatPermissionMode | null {
-  const support = agentChatPermissionModes(agent)
+  const support = agentChatPermissionModes(agent, executionHostId)
   if (!support) {
     return null
   }
@@ -199,11 +234,16 @@ export function newChatPermissionModeForSettings(
   settings:
     | Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'agentNativeChatPermissionModes'>>
     | null
-    | undefined
+    | undefined,
+  executionHostId?: string
 ): AgentChatPermissionMode | null {
   const overrides = settings?.agentNativeChatPermissionModes
   const override = overrides && Object.getOwnPropertyDescriptor(overrides, agent)?.value
-  return newChatPermissionMode(agent, override ?? settings?.nativeChatPermissionMode)
+  return newChatPermissionMode(
+    agent,
+    override ?? settings?.nativeChatPermissionMode,
+    executionHostId
+  )
 }
 
 export function normalizeAgentNativeChatPermissionModes(
@@ -212,9 +252,13 @@ export function normalizeAgentNativeChatPermissionModes(
   if (!value || typeof value !== 'object') {
     return {}
   }
+  // A plugin agent's choice may be for a host whose driver offers what this computer's doesn't.
+  const pluginModes = Object.values(PLUGIN_AGENT_PERMISSION_MODES).flatMap(({ modes }) => modes)
   return Object.fromEntries(
     Object.entries(value).filter(([agent, mode]) =>
-      agentChatPermissionModes(agent)?.modes.some((offered) => offered === mode)
+      (isPluginAgentId(agent) ? pluginModes : agentChatPermissionModes(agent)?.modes)?.some(
+        (offered) => offered === mode
+      )
     )
   )
 }
@@ -222,8 +266,7 @@ export function normalizeAgentNativeChatPermissionModes(
 /** Seeded once when absent, then stored; an unknown value asks. */
 export function loadedChatPermissionSetting(
   saved: unknown,
-  terminal: Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'terminalWindowsShell'>>,
-  platform: NodeJS.Platform
+  terminal: Partial<Pick<GlobalSettings, 'agentDefaultArgs'>>
 ): AgentChatPermissionMode {
   if (saved !== undefined) {
     return isAgentChatPermissionMode(saved) ? saved : 'ask'
@@ -236,7 +279,7 @@ export function loadedChatPermissionSetting(
   }
   // Seed from each agent's arguments; the all-agent summary can reflect unrelated overrides.
   const bypasses = (agent: 'claude' | 'codex'): boolean =>
-    resolvedTuiAgentArgsBypassPermissions(agent, terminal, platform)
+    resolvedTuiAgentArgsBypassPermissions(agent, terminal)
   return bypasses('claude') && bypasses('codex') ? 'full-access' : 'ask'
 }
 
@@ -245,12 +288,9 @@ export function loadedChatPermissionSetting(
  *  the new-chat setting. */
 export function preModeChatGetsFullAccess(
   agent: TuiAgent,
-  settings: Partial<
-    Pick<GlobalSettings, 'agentDefaultArgs' | 'terminalWindowsShell' | 'nativeChatPermissionMode'>
-  >,
-  platform: NodeJS.Platform
+  settings: Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'nativeChatPermissionMode'>>
 ): boolean {
   return agent in YOLO_TUI_AGENT_ARGS
-    ? resolvedTuiAgentArgsBypassPermissions(agent, settings, platform)
+    ? resolvedTuiAgentArgsBypassPermissions(agent, settings)
     : settings.nativeChatPermissionMode === 'full-access'
 }

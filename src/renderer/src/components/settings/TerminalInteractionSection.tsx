@@ -6,7 +6,7 @@ import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
 import { matchesSettingsSearch } from './settings-search'
-import { getTerminalRightClickToPasteSearchEntry } from './terminal-windows-search'
+import { getTerminalRightClickToPasteSearchEntry } from './terminal-right-click-paste-search'
 import { isMacPlatform } from '../terminal-pane/terminal-link-open-hints'
 import { translate } from '@/i18n/i18n'
 import {

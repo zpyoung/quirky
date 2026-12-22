@@ -14,7 +14,6 @@ import { getPiAgentStatusPostQueueSourceLines } from './agent-status-post-queue-
 import type { PiAgentKind } from '../../shared/pi-agent-kind'
 import { getPiAgentStatusHandlerSourceLines } from './agent-status-handler-source'
 import { getPiAgentStatusRuntimeDetectionSourceLines } from './agent-status-runtime-detection-source'
-import { getPiAgentStatusWslCurlSourceLines } from './agent-status-wsl-curl-source'
 import { getPiSubagentSnapshotSourceLines } from './agent-status-subagent-roster-source'
 
 export const QUIRKY_PI_AGENT_STATUS_EXTENSION_FILE = 'quirky-agent-status.ts'
@@ -168,11 +167,8 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     "      const contents: string = fs.readFileSync(path, 'utf8')",
     '      const out: Record<string, string> = {}',
     '      for (const line of contents.split(/\\r?\\n/)) {',
-    '        // Why: parse `KEY=VALUE` (POSIX endpoint.env) and `set KEY=VALUE`',
-    '        // (Windows endpoint.cmd) with one regex; strip a trailing CR so',
-    '        // mixed-EOL files do not leak \\r into the value.',
-    '        const m = line.match(/^(?:set\\s+)?([A-Z0-9_]+)=(.*)$/)',
-    "        if (m) out[m[1]] = m[2].replace(/\\r$/, '')",
+    '        const m = line.match(/^([A-Z0-9_]+)=(.*)$/)',
+    '        if (m) out[m[1]] = m[2]',
     '      }',
     '      cachedEndpointKey = cacheKey',
     '      cachedEndpointValues = out',
@@ -280,17 +276,11 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '      timeoutPromise,',
     '    ])',
     "    if (!response.ok) throw new Error('Quirky hook HTTP ' + response.status)",
-    '  } catch (error) {',
-    '    // Why: status reporting must never fail the pi run just because Quirky',
-    '    // is unavailable or the loopback request failed (e.g. Quirky restart).',
-    '    if (!isWslRuntime()) throw error',
-    '    await postViaWindowsCurl(body, ompRuntime)',
     '  } finally {',
     '    if (timeout) clearTimeout(timeout)',
     '  }',
     '}',
     '',
-    ...getPiAgentStatusWslCurlSourceLines(),
     ...getPiAgentStatusHandlerSourceLines(kind)
   ].join('\n')
 }

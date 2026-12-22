@@ -33,14 +33,14 @@ import {
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
 import { getCodexHookTrustMemoPath } from './codex-hook-trust-memo'
-import { getManagedCommand, getManagedScriptPath } from './codex-hook-definition'
+import { getManagedCommand } from './codex-hook-definition'
 
 // Why this file: finding Codex's hash spawns Codex, so the lookup must ask at
 // most once per binary at a time, hold a failure back for a while, and never
 // ask outside the app.
 
 let userData: string
-const command = (): string => getManagedCommand(getManagedScriptPath())
+const command = (): string => getManagedCommand()
 const HASHES = { stop: 'sha256:stop' }
 const hashesOf = (answer: CodexHookAnswer | null): CodexHookHashes | null =>
   answer?.kind === 'hashes' ? answer.hashes : null

@@ -154,6 +154,80 @@ the placeholder uses the CLI's stamped version.
   context. The [test helper](../../src/packages/plugin-sdk/test.d.ts) checks command
   and event registration and allows test contexts. It doesn't simulate host policy.
 
+## Add an agent
+
+A plugin can add a chat agent with no code at all: a manifest that names a program the user
+installs. This one is the [Pi-Bolt plugin](../../plugins/pi-bolt/README.md), shortened.
+
+```json
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "lab",
+  "id": "pi-bolt",
+  "name": "Pi-Bolt",
+  "version": "1.0.0",
+  "engines": { "quirky": ">=2026.1221.0" },
+  "requires": { "agentHarness": 1 },
+  "capabilities": [{ "kind": "agentHarness:run" }],
+  "contributes": {
+    "agentHarnesses": [
+      {
+        "id": "pi-bolt",
+        "title": "Pi-Bolt",
+        "driver": "pi-rpc",
+        "command": "pi-bolt",
+        "args": [],
+        "version": { "label": "Pi-Bolt", "supported": ">=1.5.0 <2.0.0" },
+        "install": "brew install opensec-git/tap/pi-bolt"
+      }
+    ]
+  }
+}
+```
+
+There is nothing to compile, so you can link the folder as it is. Write a real minimum in
+`engines.quirky` instead of the scaffold's placeholder, then `quirky plugin link .` the
+folder. To publish it, put the folder's files at the root of a Git repository and install that
+URL with a ref. `quirky plugin dev` and `quirky plugin pack` work for an agent-only plugin too.
+
+Open Settings → Plugins, choose **Review** on the agent and allow it. Then start a new chat
+and pick the agent. After you edit the command or arguments, Quirky asks you to allow it
+again. A program bundled with `./` is also asked about again after each installed update,
+because the update moves it. [Agent harnesses](plugin-sdk.md#agent-harnesses) covers each
+field, what else asks again, access, server approval and where the agent is offered.
+
+## Build a chat view
+
+The SDK carries a starter view that rebuilds the conversation from the view kit: header,
+timeline, questions, subagents and composer. Every project made with `quirky plugin create`
+has it in `sdk/examples/chat-view`. Copy it out with the SDK beside it, then build and link
+it:
+
+```sh
+quirky plugin create board --publisher lab
+cp -R board/sdk/examples/chat-view my-view
+cp -R board/sdk my-view/sdk
+cd my-view
+npm install --ignore-scripts
+quirky plugin dev
+```
+
+Leave that running. In Settings → Plugins, link the `my-view` folder, choose **Review** on
+the chat view and allow it. Then pick it in a chat's **View** menu, or for all of an
+agent's chats under **Chat views**. Edits to `src/chat-view/` rebuild and reload.
+
+Make it yours in `quirky-plugin.json` (publisher, id, name and the view's title) and in
+`src/chat-view/`. The source file is named after the view's `id`. To make it the default
+for an agent, declare that agent in the same plugin and list its id in `defaultFor`.
+`npm run typecheck` checks the source against the kit.
+
+[Pi-Bolt](../../plugins/pi-bolt/README.md) is the starter plus a strip of extension statuses.
+
+**A view runs as part of the Quirky app with full access**, so people approve it
+separately. [Chat views](plugin-sdk.md#chat-views) covers approval, what the kit has, how
+a view is chosen and what happens when it crashes.
+
 ## Run History example
 
 Create a new directory outside the Quirky tree. Set `EXAMPLE` to an absolute path to

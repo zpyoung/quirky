@@ -10,7 +10,7 @@ import { ensureDependencyBinaryExecutable } from './agent-browser-dependency-bin
 import { isAgentBrowserStaleRefError } from './agent-browser-batch-command'
 
 export function agentBrowserNativeName(): string {
-  const ext = process.platform === 'win32' ? '.exe' : ''
+  const ext = ''
   return `agent-browser-${platform()}-${arch()}${ext}`
 }
 

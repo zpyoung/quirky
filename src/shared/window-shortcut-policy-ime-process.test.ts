@@ -31,8 +31,8 @@ describe('window shortcuts pressed during IME composition (#28159)', () => {
     })
   })
 
-  it('uses the platform chords on Windows and Linux while composing', () => {
-    expect(resolveWindowShortcutAction(imeChord('Digit4', { alt: true }), 'win32')).toEqual({
+  it('uses the platform chords on Linux while composing', () => {
+    expect(resolveWindowShortcutAction(imeChord('Digit4', { alt: true }), 'linux')).toEqual({
       type: 'jumpToTabIndex',
       index: 3
     })
@@ -47,9 +47,9 @@ describe('window shortcuts pressed during IME composition (#28159)', () => {
     expect(resolveWindowShortcutAction(imeChord('Digit2', { shift: true }), 'darwin')).toBeNull()
   })
 
-  it('treats Ctrl+Alt during composition as AltGr text on Windows and Linux', () => {
+  it('treats Ctrl+Alt during composition as AltGr text on Linux', () => {
     expect(
-      resolveWindowShortcutAction(imeChord('Digit2', { control: true, alt: true }), 'win32')
+      resolveWindowShortcutAction(imeChord('Digit2', { control: true, alt: true }), 'linux')
     ).toBeNull()
   })
 

@@ -1,12 +1,9 @@
 import { FileInventoryBudget, FileInventoryCapacityError } from '../../shared/file-inventory-budget'
 import { quickOpenListingPathFilter } from '../../shared/quick-open-listing-path-filter'
 import { RipgrepFilenameDecoder, RipgrepFilenameError } from '../../shared/ripgrep-filename-decoder'
-import { sep } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import type { RuntimeStore as Store } from '../runtime/runtime-store-contract'
 import { resolveAuthorizedPath } from './filesystem-auth'
-import { resolveBundledRipgrepWslRouting } from '../ripgrep/bundled-ripgrep-wsl-routing'
-import { getLocalGitOptionsForRegisteredWorktree } from './local-worktree-runtime-options'
 import { buildExcludePathPrefixes, buildRgArgsForQuickOpen } from '../../shared/quick-open-filter'
 import {
   limitQuickOpenFilesBySerializedBytes,
@@ -18,7 +15,6 @@ import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isTransientRipgrepSpawnError,
   killSpawnedRipgrepProcess,
@@ -44,11 +40,6 @@ export async function listQuickOpenFiles(
   options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
 ): Promise<string[]> {
   const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
-  const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-    authorizedRootPath,
-    getLocalGitOptionsForRegisteredWorktree(store, rootPath, authorizedRootPath).wslDistro,
-    { followSymlinks: options.followSymlinks }
-  )
 
   // Why: when the main worktree sits at the repo root, linked worktrees are
   // nested subdirectories. Without excluding them, rg/git lists files from
@@ -72,8 +63,6 @@ export async function listQuickOpenFiles(
     isDone: () => boolean
     finish: (error?: Error) => void
   }[] = []
-  // Why: WSL-routed rg can emit Linux-native absolute paths. UNC repos carry
-  // their distro in the path; Windows-path repos carry it in project runtime.
   const { primary, ignoredPass } = buildRgArgsForQuickOpen({
     // Why: rg evaluates root-relative exclude globs against cwd only when the
     // search target is cwd-relative. With an absolute target, `!packages/app`
@@ -81,9 +70,7 @@ export async function listQuickOpenFiles(
     searchRoot: '.',
     followSymlinks: options.followSymlinks,
     excludePathPrefixes,
-    // On Windows, rg outputs '\\'-separated paths; force '/'. Also force on
-    // macOS/Linux for idempotence — it's a no-op there.
-    forceSlashSeparator: sep === '\\'
+    forceSlashSeparator: false
   })
 
   const runRg = (args: string[]): Promise<void> =>
@@ -91,7 +78,7 @@ export async function listQuickOpenFiles(
       const filenameDecoder = new RipgrepFilenameDecoder((error) => {
         killSpawnedRipgrepProcess(child)
         finish(error)
-      }, Boolean(wslDistroForOutput))
+      }, false)
       let done = false
       let parseablePathCount = 0
       let processErrorObserved = false
@@ -102,7 +89,7 @@ export async function listQuickOpenFiles(
         chunkIsLowercase = false,
         chunkIsComposed = false
       ): boolean => {
-        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath, wslDistroForOutput)
+        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath)
         if (relPath === null) {
           return false
         }
@@ -142,8 +129,6 @@ export async function listQuickOpenFiles(
       try {
         child = spawnBundledRipgrep(args, {
           cwd: authorizedRootPath,
-          wslDistro,
-          wslDistroForOutput,
           stdio: ['ignore', 'pipe', 'pipe']
         })
       } catch (error) {
@@ -190,12 +175,6 @@ export async function listQuickOpenFiles(
         finish(new Error('rg failed to start'))
       }
       const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-        // Why first: this code is above rg's own 0/1/2, so the unavailable check would otherwise
-        // read an unreachable workspace as a broken install and tell the user to reinstall Quirky.
-        if (isRipgrepMissingCwdExit(code)) {
-          finish(ripgrepMissingCwdError(authorizedRootPath))
-          return
-        }
         if (
           isRipgrepUnavailableExit(child, code, signal, {
             classifyNativeLauncherExit: true

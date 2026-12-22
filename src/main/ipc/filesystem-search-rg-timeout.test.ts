@@ -3,23 +3,14 @@ import type { ChildProcess } from 'node:child_process'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as BundledRipgrepPath from '../ripgrep/bundled-ripgrep-path'
 
-const {
-  handleMock,
-  resolveAuthorizedPathMock,
-  bundledRipgrepCommandMock,
-  getLocalGitOptionsForRegisteredWorktreeMock,
-  spawnMock,
-  parseWslPathMock,
-  toWindowsWslPathMock
-} = vi.hoisted(() => ({
-  handleMock: vi.fn(),
-  resolveAuthorizedPathMock: vi.fn(),
-  bundledRipgrepCommandMock: vi.fn(),
-  getLocalGitOptionsForRegisteredWorktreeMock: vi.fn(),
-  spawnMock: vi.fn(),
-  parseWslPathMock: vi.fn((_value: string): { distro: string } | null => null),
-  toWindowsWslPathMock: vi.fn((value: string) => value)
-}))
+const { handleMock, resolveAuthorizedPathMock, bundledRipgrepCommandMock, spawnMock } = vi.hoisted(
+  () => ({
+    handleMock: vi.fn(),
+    resolveAuthorizedPathMock: vi.fn(),
+    bundledRipgrepCommandMock: vi.fn(),
+    spawnMock: vi.fn()
+  })
+)
 
 const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
 
@@ -40,11 +31,6 @@ vi.mock('../git/runner', () => ({
 vi.mock('../ripgrep/bundled-ripgrep-spawn', () => ({
   spawnBundledRipgrep: (args: string[], options: unknown) =>
     spawnMock(bundledRipgrepCommandMock(), args, options)
-}))
-
-vi.mock('../wsl', () => ({
-  parseWslPath: parseWslPathMock,
-  toWindowsWslPath: toWindowsWslPathMock
 }))
 
 vi.mock('./filesystem-auth', () => ({
@@ -71,10 +57,6 @@ vi.mock('./filesystem-mutations', () => ({
 vi.mock('../ripgrep/bundled-ripgrep-path', async (importOriginal) => ({
   ...(await importOriginal<typeof BundledRipgrepPath>()),
   bundledRipgrepCommand: bundledRipgrepCommandMock
-}))
-
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: getLocalGitOptionsForRegisteredWorktreeMock
 }))
 
 vi.mock('./markdown-documents', () => ({
@@ -112,11 +94,7 @@ describe('filesystem rg search timeout', () => {
       handlers.set(channel, handler)
     })
     resolveAuthorizedPathMock.mockImplementation(async (value: string) => value)
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({})
-    parseWslPathMock.mockReturnValue(null)
-    bundledRipgrepCommandMock.mockImplementation((options?: { wsl?: boolean }) =>
-      options?.wsl ? '/bundled/linux/rg' : '/bundled/rg'
-    )
+    bundledRipgrepCommandMock.mockReturnValue('/bundled/rg')
   })
 
   it('rejects a synchronous launch failure without invoking child cleanup', async () => {
@@ -216,24 +194,6 @@ describe('filesystem rg search timeout', () => {
     child.emit('error', new Error('post-spawn failure'))
 
     await expect(promise).rejects.toThrow('post-spawn failure')
-  })
-
-  // Why close(97): the WSL wrapper's "cd failed" code. It is above rg's own 0/1/2, so a handler
-  // that checks it after the unavailable branch reports a broken install instead.
-  it('names the unreachable root when the WSL wrapper cannot enter it', async () => {
-    const child = createMockProcess()
-    Object.defineProperty(child, 'pid', { value: 1 })
-    spawnMock.mockReturnValue(child)
-    registerFilesystemHandlers({} as never)
-
-    const promise = handlers.get('fs:search')!(
-      { sender: { id: 7 } },
-      { rootPath: '/repo', query: 'ok' }
-    ) as Promise<unknown>
-    await flushMicrotasks()
-    child.emit('close', 97, null)
-
-    await expect(promise).rejects.toThrow('Search root is not reachable: /repo')
   })
 
   it("rejects when a native launcher exits outside ripgrep's contract", async () => {

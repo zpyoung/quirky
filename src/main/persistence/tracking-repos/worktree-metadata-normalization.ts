@@ -2,8 +2,6 @@ import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../shared/worktree/id'
-import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
-import { isWslUncPath } from '../../../shared/wsl-paths'
 import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
 import {
   areTaskSourceContextsEqual,
@@ -24,7 +22,7 @@ import { fillDefaultWorktreeMetaFields } from '../../../shared/worktree/meta-per
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments'
 
 // Why: worktrees deleted outside Quirky orphan their worktreeMeta, so the map grew monotonically (63% dead on a heavy install).
-// GC stays narrow: local-host entries only (a local existsSync would falsely condemn SSH/WSL remote paths) and only after a 30-day idle grace.
+// GC stays narrow: local-host entries only (a local existsSync would falsely condemn SSH remote paths) and only after a 30-day idle grace.
 export const WORKTREE_META_GC_GRACE_MS = 30 * 24 * 60 * 60 * 1000
 export const STALE_DURABLE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -63,13 +61,10 @@ export function gcStaleWorktreeMeta(state: PersistedState): number {
     if (meta?.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID) {
       continue
     }
-    if (!isAbsolute(worktreePath) || isWslUncPath(worktreePath)) {
+    if (!isAbsolute(worktreePath)) {
       continue
     }
-    // Why: WSL worktrees on Windows carry Linux-style paths that Windows existsSync can't probe and would falsely condemn.
-    if (process.platform === 'win32' && !isWindowsAbsolutePathLike(worktreePath)) {
-      continue
-    }
+
     // Why keep timestamp-less entries: without timestamps we can't prove the 30-day grace elapsed (measured dead entries all had them).
     // Grace is checked before existsSync so active entries skip the stat fan-out (and its slow-NFS tail).
     const newestTouch = Math.max(meta?.lastActivityAt ?? 0, meta?.createdAt ?? 0)

@@ -102,15 +102,6 @@ async function forceKillPidTree(pid) {
     return
   }
 
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-    } catch {
-      /* already dead or taskkill unavailable */
-    }
-    return
-  }
-
   // Why: a detached validation daemon can outlive Electron and retain access
   // to the disposable credential root unless the whole tree is captured first.
   const pids = [...readPosixDescendantPids(pid), pid]

@@ -13,7 +13,7 @@ export function openCodeStoredUserMessagesReader(
 ): AcpStoredUserMessagesReader {
   return async ({ env, providerSessionId, signal }) => {
     // The child's own home, which its account may name, not this process's.
-    const home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir()
+    const home = env.HOME || homedir()
     const dbPath = resolveOpenCodeDatabasePath(env, home)
     if (!dbPath) {
       return null

@@ -153,7 +153,7 @@ export type DictationModelRowAction =
   | 'downloading'
   | 'needs-api-key'
 
-// Windows and managed SSH hosts may offer only cloud models; those rows must remain selectable.
+// Managed SSH hosts may offer only cloud models; those rows must remain selectable.
 export function dictationModelRowAction(
   model: MobileSpeechModel,
   selectedModelId: string | undefined

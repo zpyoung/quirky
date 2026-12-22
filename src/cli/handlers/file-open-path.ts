@@ -1,25 +1,14 @@
 import { resolve as resolvePath } from 'node:path'
 import type { RuntimeWorktreeRecord } from '../../shared/runtime-types'
 import { isRuntimePathAbsolute, relativePathInsideRoot } from '../../shared/cross-platform-path'
-import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/wsl-paths'
 import { resolveRealPathSync } from '../../shared/real-path-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { getCallerExecutionHostId } from '../caller-host-worktree-selection'
 import type { HandlerContext } from '../dispatch'
 import { RuntimeClientError } from '../runtime/types'
 
-function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
-  const distro = process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
-  if (
-    !distro ||
-    !path.startsWith('/') ||
-    path.startsWith('//') ||
-    path.includes('\\') ||
-    !isWslUncPath(rootPath)
-  ) {
-    return path
-  }
-  return toWindowsWslPath(path, distro)
+function toWorktreeRootPathFlavor(path: string): string {
+  return path
 }
 
 function worktreeRootTargetError(): RuntimeClientError {
@@ -72,7 +61,7 @@ export async function resolveFilePath(
 
   const rootPath = result.result.worktree.path
   const relativePath =
-    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
+    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(path)) ??
     (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)
   if (relativePath === '') {
     throw worktreeRootTargetError()

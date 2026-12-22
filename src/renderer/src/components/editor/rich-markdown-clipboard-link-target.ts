@@ -1,8 +1,4 @@
-import {
-  isCaseInsensitiveRuntimeRoot,
-  isWindowsAbsolutePathLike,
-  relativePathInsideRoot
-} from '../../../../shared/cross-platform-path'
+import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import { fileUriToFilesystemPath, filesystemPathToFileUri } from '../../../../shared/file-uri-path'
 import { projectMarkdownHrefForClipboard } from './markdown-internal-links'
 import { resolveMarkdownPreviewHref } from './markdown-preview-links'
@@ -47,16 +43,10 @@ export function rebaseClipboardLink(
   canonicalTarget.search = target.search
   canonicalTarget.hash = target.hash
   const destination = new URL(filesystemPathToFileUri(destinationFilePath))
-  const windows = isWindowsAbsolutePathLike(targetPath)
-  const caseInsensitive = isCaseInsensitiveRuntimeRoot(targetPath)
   const targetSegments = canonicalTarget.pathname.split('/')
   const directorySegments = destination.pathname.split('/').slice(0, -1)
-  const equal = (left: string, right: string): boolean =>
-    caseInsensitive ? left.toLowerCase() === right.toLowerCase() : left === right
-  if (
-    canonicalTarget.host !== destination.host ||
-    windows !== isWindowsAbsolutePathLike(destinationFilePath)
-  ) {
+  const equal = (left: string, right: string): boolean => left === right
+  if (canonicalTarget.host !== destination.host) {
     return href
   }
   let common = 0

@@ -18,8 +18,8 @@ import { splitSearchGlobPatterns, toGitGlobPathspecs } from './text-search-glob-
 import { normalizeRelativePath } from './text-search-paths'
 
 describe('normalizeRelativePath', () => {
-  it('collapses mixed separators and strips leading slashes', () => {
-    expect(normalizeRelativePath('a\\b\\c')).toBe('a/b/c')
+  it('collapses slashes, strips leading ones and keeps backslashes as name characters', () => {
+    expect(normalizeRelativePath('a\\b/c')).toBe('a\\b/c')
     expect(normalizeRelativePath('/a/b')).toBe('a/b')
     expect(normalizeRelativePath('///a//b')).toBe('a/b')
   })
@@ -211,20 +211,6 @@ describe('ingestRgJsonLine', () => {
       displayColumn - 1 + displayMatchLength
     )
     expect(sliced).toBe('NEEDLE')
-  })
-
-  it('applies transformAbsPath (WSL translation)', () => {
-    const acc = createAccumulator()
-    ingestRgJsonLine(
-      makeMatch('/home/u/repo/a.ts', 1, [{ start: 0, end: 1 }]),
-      '\\\\wsl$\\Ubuntu\\home\\u\\repo',
-      acc,
-      100,
-      (p) => p.replace('/home/u/repo', '\\\\wsl$\\Ubuntu\\home\\u\\repo')
-    )
-    const files = Array.from(acc.fileMap.values())
-    // Transform replaces the root prefix; tail separators are as rg emitted them.
-    expect(files[0].filePath).toBe('\\\\wsl$\\Ubuntu\\home\\u\\repo/a.ts')
   })
 })
 

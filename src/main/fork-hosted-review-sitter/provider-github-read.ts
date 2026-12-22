@@ -170,7 +170,7 @@ export async function runGitHubApi(
   signal?: AbortSignal,
   onDispatch?: () => void
 ): Promise<string> {
-  await assertRateLimitBudget(bucket, ownerRepo, ghOptions)
+  await assertRateLimitBudget(bucket, ownerRepo)
   throwIfAborted(signal)
   await acquire()
   try {
@@ -181,7 +181,7 @@ export async function runGitHubApi(
       ...githubHostExecOptions(ownerRepo),
       ...(signal ? { signal } : {})
     })
-    noteRepositoryRateLimitSpend(ownerRepo, bucket, 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, bucket, 1)
     return stdout
   } finally {
     release()

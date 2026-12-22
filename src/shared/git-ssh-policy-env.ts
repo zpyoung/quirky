@@ -1,6 +1,3 @@
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
-import { quotePosixShell } from './shell-argument-quoting'
-
 export type GitSshPolicyMode =
   | 'default'
   | 'explicit-env'
@@ -76,40 +73,10 @@ function containsShellControlSyntax(command: string): boolean {
 function openSshExecutableEnd(command: string): number | null {
   const match = /^[ \t]*(?:'([^']*)'|"((?:\\.|[^"\\])*)"|([^ \t'"]+))(?=[ \t]|$)/.exec(command)
   const executable = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
-  if (
-    !match ||
-    (match[3]?.includes('\\') && !isWindowsAbsolutePathLike(executable)) ||
-    !isMergeableOpenSshCommand(executable)
-  ) {
+  if (!match || match[3]?.includes('\\') || !isMergeableOpenSshCommand(executable)) {
     return null
   }
   return match[0].length
-}
-
-function quoteBareWindowsPathWords(command: string): string {
-  return command.replace(
-    /'[^']*'|"(?:\\.|[^"\\])*"|(?:\\.|[^ \t'"\\])+/g,
-    (word: string, offset: number) => {
-      const end = offset + word.length
-      const windowsPath = /(?:^|=|^-[A-Za-z])([A-Za-z]:\\|\\\\)/.exec(word)
-      if (
-        word.startsWith("'") ||
-        word.startsWith('"') ||
-        (offset > 0 && !/[ \t]/.test(command[offset - 1])) ||
-        (end < command.length && !/[ \t]/.test(command[end])) ||
-        !windowsPath
-      ) {
-        return word
-      }
-      const uncPrefixOffset =
-        windowsPath[1] === '\\\\' ? windowsPath.index + windowsPath[0].length - 2 : -1
-      return quotePosixShell(
-        word.replace(/\\([ \t'"\\;&|<>()`])/g, (match, escaped: string, offset: number) =>
-          offset === uncPrefixOffset && word[offset + 2] !== '\\' ? match : escaped
-        )
-      )
-    }
-  )
 }
 
 function buildOpenSshBatchModeCommand(configuredCommand: string): string | null {
@@ -119,13 +86,12 @@ function buildOpenSshBatchModeCommand(configuredCommand: string): string | null 
   ) {
     return null
   }
-  const command = quoteBareWindowsPathWords(configuredCommand)
-  const end = openSshExecutableEnd(command)
+  const end = openSshExecutableEnd(configuredCommand)
   if (end === null) {
     return null
   }
   // OpenSSH keeps the first value; avoid rebuilding the configured argument list.
-  return `${command.slice(0, end)} -o BatchMode=yes${command.slice(end)}`
+  return `${configuredCommand.slice(0, end)} -o BatchMode=yes${configuredCommand.slice(end)}`
 }
 
 export function buildGitSshPolicyEnv(

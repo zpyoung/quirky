@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { escapeRegex } from '../../shared/string-utils'
 import {
   computeTrustedHash,
-  escapeTomlString,
   upsertHookTrustEntries,
   type CodexTrustEntry
 } from './config-toml-trust'
@@ -121,22 +120,19 @@ describe('upsertHookTrustEntries', () => {
   })
 
   it('collapses duplicate blocks for the same hook key while preserving unrelated hook state', () => {
-    const sourcePath =
-      'C:\\Users\\me\\AppData\\Roaming\\quirky\\codex-runtime-home\\home\\hooks.json'
+    const sourcePath = '/home/me/.config/quirky/codex-runtime-home/home/hooks.json'
     const key = `${sourcePath}:session_start:0:0`
-    const unrelatedSourcePath =
-      'C:\\Users\\me\\AppData\\Roaming\\quirky\\codex-runtime-home\\home\\hooks.json'
-    const unrelatedKey = `${unrelatedSourcePath}:stop:0:0`
+    const unrelatedKey = `${sourcePath}:stop:0:0`
     const original = [
-      `[hooks.state."${escapeTomlString(key)}"]`,
+      `[hooks.state."${key}"]`,
       'enabled = true',
       'trusted_hash = "sha256:STALE1"',
       '',
-      `[hooks.state."${escapeTomlString(unrelatedKey)}"]`,
+      `[hooks.state."${unrelatedKey}"]`,
       'enabled = true',
       'trusted_hash = "sha256:KEEP"',
       '',
-      `[hooks.state."${escapeTomlString(key)}"]`,
+      `[hooks.state."${key}"]`,
       'enabled = false',
       'trusted_hash = "sha256:STALE2"',
       ''
@@ -154,11 +150,11 @@ describe('upsertHookTrustEntries', () => {
 
     const written = readFileSync(configPath, 'utf-8')
     const duplicateKeyOccurrences = written.match(
-      new RegExp(`\\[hooks\\.state\\.'${escapeRegex(key)}'\\]`, 'g')
+      new RegExp(`\\[hooks\\.state\\."${escapeRegex(key)}"\\]`, 'g')
     )
     expect(duplicateKeyOccurrences).toHaveLength(1)
-    // The unrelated key was not upserted and stays in its original escaped form.
-    expect(written).toContain(`[hooks.state."${escapeTomlString(unrelatedKey)}"]`)
+    // The unrelated key was not upserted and stays as written.
+    expect(written).toContain(`[hooks.state."${unrelatedKey}"]`)
     expect(written).toContain('trusted_hash = "sha256:KEEP"')
     expect(written).toContain('enabled = false')
     expect(written).not.toContain('STALE1')
@@ -166,9 +162,8 @@ describe('upsertHookTrustEntries', () => {
     expect(written).toContain(`trusted_hash = "${computeTrustedHash(entry)}"`)
   })
 
-  it('collapses a literal-string hook table before writing the canonical Codex literal table', () => {
-    const sourcePath =
-      'C:\\Users\\me\\AppData\\Roaming\\quirky\\codex-runtime-home\\home\\hooks.json'
+  it('collapses a literal-string hook table before writing the canonical table', () => {
+    const sourcePath = '/home/me/.config/quirky/codex-runtime-home/home/hooks.json'
     const key = `${sourcePath}:session_start:0:0`
     const original = [
       `[hooks.state.'${key}']`,
@@ -188,9 +183,8 @@ describe('upsertHookTrustEntries', () => {
     upsertHookTrustEntries(configPath, [entry])
 
     const written = readFileSync(configPath, 'utf-8')
-    expect(written.match(/\[hooks\.state\./g)).toHaveLength(2)
-    expect(written).toContain(`[hooks.state.'${key}']`)
-    expect(written).toContain(`[hooks.state.'${key.replace(/\\/g, '/')}']`)
+    expect(written.match(/\[hooks\.state\./g)).toHaveLength(1)
+    expect(written).toContain(`[hooks.state."${key}"]`)
     expect(written).toContain('enabled = false')
     expect(written).toContain(`trusted_hash = "${computeTrustedHash(entry)}"`)
   })
@@ -210,7 +204,7 @@ describe('upsertHookTrustEntries', () => {
     expect(readFileSync(`${configPath}.bak`, 'utf-8')).toBe('model = "old"\n')
   })
 
-  it.skipIf(process.platform === 'win32')('does not follow an existing .bak symlink', () => {
+  it('does not follow an existing .bak symlink', () => {
     const original = 'model = "old"\n'
     const backupTarget = join(tmpDir, 'dotfiles-config-backup.toml')
     writeFileSync(configPath, original, 'utf-8')
@@ -511,7 +505,7 @@ describe('upsertHookTrustEntries', () => {
     expect(written).toContain('[hooks.state."/x/hooks.json:pre_tool_use:0:0"]')
   })
 
-  it('escapes literal `"` and `\\` in non-Windows source paths inside the trust block header', () => {
+  it('escapes literal `"` and `\\` in source paths inside the trust block header', () => {
     // Why: a backslash in a POSIX path is a literal filename char, so escape it instead of normalizing.
     const entry: CodexTrustEntry = {
       sourcePath: '/x/with"quote\\and\\back/hooks.json',
@@ -614,103 +608,8 @@ describe('upsertHookTrustEntries', () => {
     expect(headerCount).toBe(1)
     expect(written).not.toContain('sha256:OLD')
   })
-
-  it('finds and replaces a legacy forward-slash block when Quirky upserts with native backslash key', () => {
-    // Why: Codex 0.140 exposes Windows keys with either separator depending on cwd, so replace both.
-    const backslashPath = 'C:\\Users\\Rod\\AppData\\Roaming\\quirky\\hooks.json'
-    const legacyKey = `${backslashPath.replace(/\\/g, '/')}:session_start:0:0`
-    const original = [
-      `[hooks.state."${legacyKey}"]`,
-      'enabled = true',
-      'trusted_hash = "sha256:CODEX-WRITTEN"',
-      ''
-    ].join('\n')
-    writeFileSync(configPath, original, 'utf-8')
-
-    const entry: CodexTrustEntry = {
-      sourcePath: backslashPath,
-      eventLabel: 'session_start',
-      groupIndex: 0,
-      handlerIndex: 0,
-      command: 'echo session'
-    }
-    upsertHookTrustEntries(configPath, [entry])
-
-    const written = readFileSync(configPath, 'utf-8')
-    expect((written.match(/\[hooks\.state\./g) ?? []).length).toBe(2)
-    expect(written).toContain(`[hooks.state.'${backslashPath}:session_start:0:0']`)
-    expect(written).toContain(`[hooks.state.'${legacyKey}']`)
-    expect(written).not.toContain('sha256:CODEX-WRITTEN')
-    expect(written).toContain(`trusted_hash = "${computeTrustedHash(entry)}"`)
-  })
-
-  it('produces exactly one Windows separator pair after two consecutive upserts', () => {
-    // Why: idempotency guard — repeated auto-install must not accumulate duplicate blocks.
-    const entry: CodexTrustEntry = {
-      sourcePath: 'C:\\Users\\Rod\\AppData\\Roaming\\quirky\\hooks.json',
-      eventLabel: 'session_start',
-      groupIndex: 0,
-      handlerIndex: 0,
-      command: 'echo session'
-    }
-    upsertHookTrustEntries(configPath, [entry])
-    upsertHookTrustEntries(configPath, [entry])
-
-    const written = readFileSync(configPath, 'utf-8')
-    expect((written.match(/\[hooks\.state\./g) ?? []).length).toBe(2)
-    expect((written.match(/session_start:0:0/g) ?? []).length).toBe(2)
-  })
-
-  it('falls back to TOML basic-string headers when a Windows path contains an apostrophe', () => {
-    // Why: TOML literal-string keys can't hold apostrophes, but Windows profile paths can.
-    const entry: CodexTrustEntry = {
-      sourcePath: "C:\\Users\\O'Connor\\AppData\\Roaming\\quirky\\hooks.json",
-      eventLabel: 'session_start',
-      groupIndex: 0,
-      handlerIndex: 0,
-      command: 'echo session'
-    }
-    upsertHookTrustEntries(configPath, [entry])
-
-    const written = readFileSync(configPath, 'utf-8')
-    expect((written.match(/\[hooks\.state\."/g) ?? []).length).toBe(2)
-    expect(written).toContain(
-      `[hooks.state."C:\\\\Users\\\\O'Connor\\\\AppData\\\\Roaming\\\\quirky\\\\hooks.json:session_start:0:0"]`
-    )
-    expect(written).toContain(
-      `[hooks.state."C:/Users/O'Connor/AppData/Roaming/quirky/hooks.json:session_start:0:0"]`
-    )
-    expect(written).not.toContain(`[hooks.state.'C:\\Users\\O'Connor`)
-  })
-
-  it('finds a Codex-written block with lowercased username when Quirky key has mixed-case username', () => {
-    // Why: realpathSync.native casing can differ from what Codex wrote, so case-fold to replace not duplicate.
-    const lowercasePath = 'C:\\Users\\rod\\AppData\\Roaming\\quirky\\hooks.json'
-    const mixedCasePath = 'C:\\Users\\Rod\\AppData\\Roaming\\quirky\\hooks.json'
-    const literalKey = `${lowercasePath}:session_start:0:0`
-    const original = [
-      `[hooks.state.'${literalKey}']`,
-      'enabled = true',
-      'trusted_hash = "sha256:LOWERCASE"',
-      ''
-    ].join('\n')
-    writeFileSync(configPath, original, 'utf-8')
-
-    const entry: CodexTrustEntry = {
-      sourcePath: mixedCasePath,
-      eventLabel: 'session_start',
-      groupIndex: 0,
-      handlerIndex: 0,
-      command: 'echo session'
-    }
-    upsertHookTrustEntries(configPath, [entry])
-
-    const written = readFileSync(configPath, 'utf-8')
-    expect((written.match(/\[hooks\.state\./g) ?? []).length).toBe(2)
-    expect(written).not.toContain('sha256:LOWERCASE')
-    expect(written).toContain(`trusted_hash = "${computeTrustedHash(entry)}"`)
-  })
 })
+
 describe('upsertHookTrustEntries with array-of-tables boundaries', () => {
   // Why: [[array.of.tables]] must count as a block boundary, else upsert/remove eats past array entries.
   it('stops the replacement at a following [[array.of.tables]] header', () => {

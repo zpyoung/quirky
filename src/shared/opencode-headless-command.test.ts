@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { tokenizeCommandLine } from './agent-command-line-entrypoint'
 import { isOpenCodeRunCommand } from './opencode-headless-command'
 
@@ -33,19 +32,6 @@ describe('wrapped OpenCode run command position', () => {
     'CUSTOM_CONFIG=private /usr/bin/env -- EXTRA_CONFIG=kept opencode run --standalone'
   ])('recognizes only the executable behind supported POSIX prefixes: %s', (command) => {
     expect(matches(command)).toBe(true)
-  })
-
-  it('recognizes a PowerShell call operator before a quoted executable', () => {
-    const parsed = tokenizeStartupCommand(
-      '& "C:\\Program Files\\opencode\\opencode.exe" run --standalone',
-      'powershell'
-    )
-    expect(parsed.ok).toBe(true)
-    if (!parsed.ok) {
-      throw new Error(parsed.error)
-    }
-    expect(isOpenCodeRunCommand(parsed.tokens, 'powershell')).toBe(true)
-    expect(isOpenCodeRunCommand(parsed.tokens, 'cmd')).toBe(false)
   })
 
   it.each([

@@ -3,7 +3,7 @@ import { resolveBranchNamespace } from '../git/repo-branch-conflict'
 import type { Repo } from '../../shared/repo-types'
 import { WorktreeCreateCollisionError } from '../../shared/new-workspace/worktree-create-collision'
 import type { CreateWorktreeArgs } from '../../shared/worktree/create-types'
-import type { getPRForBranch } from '../github/client'
+import { getPRForBranch } from '../github/client'
 import {
   computeWorktreePath,
   ensurePathWithinWorkspace,
@@ -29,7 +29,6 @@ import {
 } from './selected-review-branch'
 import {
   canCheckoutExistingLocalBranch,
-  getLocalGitHubPrForBranch,
   getSelectedHostedReviewForBranch,
   resolveCreateBranchName
 } from './runtime-worktree-create-git'
@@ -64,7 +63,6 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   store?: RuntimeStore
   baseBranch: string
   remoteTrackingBase?: RemoteTrackingBase | null
-  localWorktreeGitOptions: { wslDistro?: string }
   hostedReviewExecutionContext?: HostedReviewExecutionOptions
   pathClaim: WorktreeCreatePathClaim
 }): Promise<RuntimeLocalWorktreeCreateCandidate> {
@@ -97,8 +95,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
       ? await resolveWorktreeBranchReuse(
           args.repo.path,
           args.request.branchNameOverride,
-          args.remoteTrackingBase,
-          args.localWorktreeGitOptions
+          args.remoteTrackingBase
         )
       : undefined
   const allowImplicitReuse = args.request.branchIntent !== 'create-new'
@@ -127,15 +124,13 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
           getBranchNameOverrideCandidate(args.request.branchNameOverride, suffix),
         sanitizeWorktreeBranchName(effectiveRequestedName, effectiveSanitizedName),
         args.settings,
-        args.username,
-        args.localWorktreeGitOptions
+        args.username
       ))
     const tryExistingBranch = async (candidate = branchName): Promise<boolean> => {
       checkoutExistingBranch = await canCheckoutExistingLocalBranch(
         args.repo.path,
         candidate,
-        args.baseBranch,
-        args.localWorktreeGitOptions
+        args.baseBranch
       )
       return checkoutExistingBranch
     }
@@ -153,7 +148,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
           args.repo.path,
           candidate,
           allowImplicitReuse ? args.baseBranch : undefined,
-          args.localWorktreeGitOptions,
+          {},
           !allowImplicitReuse || (preferExistingBranch && candidate === branchName)
             ? undefined
             : () => tryExistingBranch(candidate),
@@ -176,11 +171,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
         const selectedReview = getSelectedReviewBranch(args.request)
         if (selectedReview?.provider === 'github') {
           try {
-            existingPR = await getLocalGitHubPrForBranch(
-              args.repo.path,
-              branchName,
-              args.localWorktreeGitOptions
-            )
+            existingPR = await getPRForBranch(args.repo.path, branchName)
           } catch {}
           if (isMatchingSelectedGitHubPr(existingPR, args.request, branchName)) {
             branchConflictKind = null
@@ -206,11 +197,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     if (!explicitReuse && !checkoutExistingBranch && !selectedReviewConflictMatched) {
       let existingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
       try {
-        existingPR = await getLocalGitHubPrForBranch(
-          args.repo.path,
-          branchName,
-          args.localWorktreeGitOptions
-        )
+        existingPR = await getPRForBranch(args.repo.path, branchName)
       } catch {}
       if (existingPR && !isMatchingSelectedGitHubPr(existingPR, args.request, branchName)) {
         continue

@@ -7,13 +7,6 @@ import {
   type QuirkydReadinessParse
 } from './quirkyd-remote-launch'
 import {
-  readWindowsQuirkydLaunchReport,
-  readWindowsQuirkydSlotRuntime,
-  readWindowsQuirkydSlotEntry,
-  windowsQuirkydLaunchCommand,
-  windowsQuirkydLaunchRuntimeCommand
-} from './quirkyd-remote-launch-windows'
-import {
   QUIRKYD_READINESS_WAIT_MAX_SECONDS,
   quirkydLaunchExitedDuringWait,
   quirkydReadinessWaitCommand,
@@ -31,9 +24,7 @@ import {
   QuirkydFenceLostError,
   posixQuirkydFenceGuard
 } from '../activation/quirkyd-activation-fence-scope'
-import { quirkydWindowsHomeOpCommand } from './quirkyd-remote-windows-node'
-import { QUIRKYD_WINDOWS_FENCE_ARG } from '../host-state/quirkyd-windows-host-fence-ops'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 // Only between host-side waits, so a host that answers early cannot turn this into a tight loop.
 const READINESS_RETRY_PAUSE_MS = 1_000
@@ -42,8 +33,6 @@ export type QuirkydRemoteExecTarget = {
   conn: QuirkydHostTransport
   host: RemoteHostPlatform
   signal?: AbortSignal
-  /** Locates the runtime store for host-record scripts; required on Windows, unused elsewhere. */
-  remoteHome?: string
 }
 
 /** Under a held activation fence, the step runs only while the host still names this run its owner. */
@@ -55,21 +44,14 @@ export async function execQuirkydRemote(
   const fence = currentQuirkydFence()
   const run = (line: string): Promise<string> =>
     execCommand(target.conn, line, {
-      wrapCommand: target.host.commandDialect !== 'powershell',
+      wrapCommand: true,
       signal
     })
   try {
     if (!fence) {
       return await run(command)
     }
-    if (!isWindowsRemoteHost(target.host)) {
-      return await run(`${posixQuirkydFenceGuard(fence)} ${command}`)
-    }
-    // A host op checks inside the host script; anything else is checked by one op just before it.
-    if (!command.includes(QUIRKYD_WINDOWS_FENCE_ARG) && target.remoteHome) {
-      await run(quirkydWindowsHomeOpCommand(target.host, target.remoteHome, 'fence-check', []))
-    }
-    return await run(command)
+    return await run(`${posixQuirkydFenceGuard(fence)} ${command}`)
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
@@ -107,30 +89,7 @@ export async function launchQuirkydAndAwaitReadiness(
   },
   spec: QuirkydLaunchSpec
 ): Promise<QuirkydReadinessParse> {
-  if (isWindowsRemoteHost(target.host)) {
-    const slotAnswer = await execQuirkydRemote(
-      target,
-      windowsQuirkydLaunchRuntimeCommand(target.host, spec.remoteInstallDir)
-    )
-    const slotRuntime = readWindowsQuirkydSlotRuntime(slotAnswer)
-    const slotEntry = readWindowsQuirkydSlotEntry(slotAnswer, target.host, spec.remoteInstallDir)
-    readWindowsQuirkydLaunchReport(
-      await execQuirkydRemote(
-        target,
-        windowsQuirkydLaunchCommand(target.host, spec, slotRuntime, slotEntry)
-      )
-    )
-  } else {
-    await execQuirkydRemote(
-      target,
-      quirkydLaunchCommand(
-        target.host,
-        spec,
-        target.conn.quirkydLaunchDetach ?? 'nohup',
-        (await target.conn.quirkydLaunchEnv?.()) ?? []
-      )
-    )
-  }
+  await execQuirkydRemote(target, quirkydLaunchCommand(target.host, spec))
   const deadline = Date.now() + (target.readinessTimeoutMs ?? QUIRKYD_STARTUP_READINESS_TIMEOUT_MS)
   const sleep = target.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
   let last = parseQuirkydReadinessOutput('')
@@ -146,7 +105,7 @@ export async function launchQuirkydAndAwaitReadiness(
     try {
       output = await execQuirkydRemote(
         target,
-        quirkydReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
+        quirkydReadinessWaitCommand(spec.remoteInstallDir, waitSeconds)
       )
     } catch (error) {
       if (
@@ -165,9 +124,9 @@ export async function launchQuirkydAndAwaitReadiness(
     }
     target.signal?.throwIfAborted()
     lastWaitError = undefined
-    last = parseQuirkydReadinessWaitOutput(target.host, output)
+    last = parseQuirkydReadinessWaitOutput(output)
     // An exited launch answers as the deadline would, so callers attach the same log tail.
-    if (last.state !== 'pending' || quirkydLaunchExitedDuringWait(target.host, output)) {
+    if (last.state !== 'pending' || quirkydLaunchExitedDuringWait(output)) {
       return last
     }
     await sleep(READINESS_RETRY_PAUSE_MS)

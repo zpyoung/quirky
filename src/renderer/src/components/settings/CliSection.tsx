@@ -1,9 +1,8 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import type { CliInstallStatus } from '../../../../shared/cli-install-types'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import {
   QUIRKY_CLI_SKILL_INSTALL_COMMAND,
   QUIRKY_CLI_SKILL_NAME
@@ -19,30 +18,17 @@ import { Switch } from '../ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { AgentSkillSetupPanel } from './AgentSkillSetupPanel'
 import { CliRegistrationDialog } from './CliRegistrationDialog'
-import {
-  buildSkillCommandForRuntime,
-  getAgentSkillTerminalShellOverride,
-  getSelectedAgentRuntime,
-  getSkillDiscoveryTargetForRuntime
-} from './CliSkillRuntimeSetup'
 import { useCliRegistrationActions } from './use-cli-registration-actions'
 import { useLocalCliSkillFreshnessName } from './use-local-cli-skill-freshness-name'
 import { translate } from '@/i18n/i18n'
 
 type CliSectionProps = {
   currentPlatform: string
-  settings: GlobalSettings
-  wslSupportedPlatform?: boolean
-  wslAvailable?: boolean
-  wslCapabilitiesLoading?: boolean
 }
 
 function getRevealLabel(platform: string): string {
   if (platform === 'darwin') {
     return translate('auto.components.settings.CliSection.6f894ef9c2', 'Show in Finder')
-  }
-  if (platform === 'win32') {
-    return translate('auto.components.settings.CliSection.cbe55e4d48', 'Show in Explorer')
   }
   return translate('auto.components.settings.CliSection.9fd4023db0', 'Show in File Manager')
 }
@@ -54,9 +40,6 @@ function getInstallDescription(platform: string): string {
   if (platform === 'linux') {
     return 'Register `quirky-ide` in ~/.local/bin.'
   }
-  if (platform === 'win32') {
-    return 'Register `quirky` in your user PATH.'
-  }
   return 'CLI registration is not yet available on this platform.'
 }
 
@@ -64,45 +47,20 @@ function getFallbackCommandName(platform: string): string {
   return platform === 'linux' ? 'quirky-ide' : 'quirky'
 }
 
-export function CliSection({
-  currentPlatform,
-  settings,
-  wslSupportedPlatform = false,
-  wslAvailable = false,
-  wslCapabilitiesLoading = false
-}: CliSectionProps): React.JSX.Element {
+export function CliSection({ currentPlatform }: CliSectionProps): React.JSX.Element {
   const [status, setStatus] = useState<CliInstallStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const mountedRef = useMountedRef()
-  const agentRuntime = useMemo(
-    () =>
-      getSelectedAgentRuntime(settings, wslSupportedPlatform, wslAvailable, wslCapabilitiesLoading),
-    [settings, wslAvailable, wslCapabilitiesLoading, wslSupportedPlatform]
-  )
-  const cliSkillFreshnessName = useLocalCliSkillFreshnessName(agentRuntime)
-  const cliSkillDiscoveryTarget = useMemo(
-    () => getSkillDiscoveryTargetForRuntime(agentRuntime),
-    [agentRuntime]
-  )
+  const cliSkillFreshnessName = useLocalCliSkillFreshnessName()
   const {
     installed: cliSkillDetected,
     loading: cliSkillLoading,
     error: cliSkillError,
     refresh: refreshCliSkill
   } = useInstalledAgentSkill(QUIRKY_CLI_SKILL_NAME, {
-    discoveryTarget: cliSkillDiscoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
-  const cliSkillInstallCommand = buildSkillCommandForRuntime(
-    QUIRKY_CLI_SKILL_INSTALL_COMMAND,
-    agentRuntime
-  )
-  const cliSkillTerminalShellOverride = getAgentSkillTerminalShellOverride(
-    currentPlatform,
-    settings,
-    agentRuntime
-  )
   const handleStatusChange = useCallback(
     (nextStatus: CliInstallStatus): void => {
       if (mountedRef.current) {
@@ -148,9 +106,7 @@ export function CliSection({
   useEffect(() => {
     void refreshStatus()
   }, [refreshStatus])
-
-  const pathStatusUnknown = currentPlatform === 'win32' && status?.pathConfigured === null
-  const isEnabled = status?.state === 'installed' && !pathStatusUnknown
+  const isEnabled = status?.state === 'installed'
   const isSupported = status?.supported ?? false
   const isBrowserManaged = status?.unsupportedReason === 'launch_mode_unavailable'
   const revealLabel = getRevealLabel(currentPlatform)
@@ -177,9 +133,7 @@ export function CliSection({
             <Label>
               {translate('auto.components.settings.CliSection.38edbb5721', 'Shell command')}
             </Label>
-            <p
-              className={`text-xs ${pathStatusUnknown ? 'text-status-warning-foreground' : 'text-muted-foreground'}`}
-            >
+            <p className="text-xs text-muted-foreground">
               {loading
                 ? translate(
                     'auto.components.settings.CliSection.d363e5929b',
@@ -217,7 +171,7 @@ export function CliSection({
                   'Shell command'
                 )}
                 checked={isEnabled}
-                disabled={loading || !isSupported || pathStatusUnknown || busyAction !== null}
+                disabled={loading || !isSupported || busyAction !== null}
                 onCheckedChange={() => setDialogOpen(true)}
                 className="disabled:opacity-60"
               />
@@ -324,12 +278,10 @@ export function CliSection({
                 'auto.components.settings.CliSection.e8012c03a1',
                 'Enables agents to use Quirky workspace, terminal, and progress commands.'
               )}
-              command={cliSkillInstallCommand}
+              command={QUIRKY_CLI_SKILL_INSTALL_COMMAND}
               terminalTitle="CLI skill setup"
               terminalAriaLabel="CLI skill install terminal"
-              terminalWorktreeId={`settings-cli-skill-terminal-${agentRuntime.runtime}`}
-              terminalShellOverride={cliSkillTerminalShellOverride}
-              terminalRuntime={agentRuntime}
+              terminalWorktreeId="settings-cli-skill-terminal-host"
               installed={cliSkillDetected}
               loading={cliSkillLoading}
               error={cliSkillError}

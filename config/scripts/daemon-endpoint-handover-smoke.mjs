@@ -166,10 +166,6 @@ function killAndWait(child) {
 }
 
 async function main() {
-  if (process.platform === 'win32') {
-    log('SKIP: named pipes are not filesystem entries, so endpoint handover cannot occur')
-    return
-  }
   if (!existsSync(entryPath)) {
     throw new Error(`missing ${entryPath} — run \`pnpm build\` first`)
   }

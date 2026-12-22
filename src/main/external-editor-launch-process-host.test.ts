@@ -44,7 +44,7 @@ function remoteSpec(
   return result.launchSpec
 }
 
-const HIDDEN_FIELDS = { detached: true, stdio: 'ignore', windowsHide: true, shell: false }
+const HIDDEN_FIELDS = { detached: true, stdio: 'ignore', shell: false }
 const HIDDEN = expect.objectContaining(HIDDEN_FIELDS)
 
 describe('VS Code Remote-SSH launch through @quirky/process-host', () => {

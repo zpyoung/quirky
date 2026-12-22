@@ -73,13 +73,13 @@ describe('linked-directory watcher invalidation', () => {
   })
 
   it('keeps known regular content edits cheap and honors node directory/symlink flags', () => {
-    const f = fixture('C:\\Repo')
-    const target = 'C:\\Repo\\Target'
-    f.cache[target] = { children: [node(`${target}\\file.ts`), node(`${target}\\dir`, true)] }
-    f.process([{ kind: 'update', absolutePath: 'c:/repo/target/FILE.ts', isDirectory: false }])
+    const f = fixture()
+    const target = '/repo/Target'
+    f.cache[target] = { children: [node(`${target}/file.ts`), node(`${target}/dir`, true)] }
+    f.process([{ kind: 'update', absolutePath: `${target}/file.ts`, isDirectory: false }])
     expect(f.refreshTree).not.toHaveBeenCalled()
     expect(f.refreshDir).not.toHaveBeenCalled()
-    f.process([{ kind: 'update', absolutePath: 'c:/repo/target/DIR', isDirectory: false }])
+    f.process([{ kind: 'update', absolutePath: `${target}/dir`, isDirectory: false }])
     expect(f.refreshTree).toHaveBeenCalledOnce()
   })
 

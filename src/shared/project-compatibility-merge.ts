@@ -1,4 +1,4 @@
-import type { Project, ProjectHostSetup, ProjectUpdateArgs } from './project-types'
+import type { Project, ProjectHostSetup } from './project-types'
 import type { Repo } from './repo-types'
 import {
   mergeCatalogCreatedAt,
@@ -23,11 +23,7 @@ export function projectCompatibilityFromRepos(repos: readonly Repo[]): ProjectCa
 }
 
 export function mergeProjectCompatibilityProject(base: Project, overlay: Project): Project {
-  const localWindowsRuntimePreference =
-    'localWindowsRuntimePreference' in overlay
-      ? overlay.localWindowsRuntimePreference
-      : base.localWindowsRuntimePreference
-  const project: Project = {
+  return {
     ...base,
     ...overlay,
     // Why: all-host startup fetches hosts separately; one host's record must not erase repo ownership learned from another host with the same id.
@@ -37,12 +33,6 @@ export function mergeProjectCompatibilityProject(base: Project, overlay: Project
     createdAt: mergeCatalogCreatedAt(base.createdAt, overlay.createdAt),
     updatedAt: mergeCatalogUpdatedAt(base.updatedAt, overlay.updatedAt)
   }
-  if (localWindowsRuntimePreference === undefined) {
-    delete project.localWindowsRuntimePreference
-  } else {
-    project.localWindowsRuntimePreference = localWindowsRuntimePreference
-  }
-  return project
 }
 
 export function mergeProjectCompatibilityProjects(
@@ -61,27 +51,6 @@ export function mergeProjectCompatibilityProjects(
     }
   }
   return merged
-}
-
-export function mergeUpdatedProjectCompatibilityProject(
-  base: Project,
-  updated: Project,
-  updates: ProjectUpdateArgs['updates']
-): Project {
-  const project = mergeProjectCompatibilityProject(base, updated)
-  if ('localWindowsRuntimePreference' in updates) {
-    const localWindowsRuntimePreference =
-      'localWindowsRuntimePreference' in updated
-        ? updated.localWindowsRuntimePreference
-        : updates.localWindowsRuntimePreference
-    // Why: project.update returns one host's record, but preference clears must override the cross-host metadata-preservation merge.
-    if (localWindowsRuntimePreference === undefined) {
-      delete project.localWindowsRuntimePreference
-    } else {
-      project.localWindowsRuntimePreference = localWindowsRuntimePreference
-    }
-  }
-  return project
 }
 
 export function getCurrentSourceRepoIds(
@@ -168,21 +137,6 @@ export function mergePreviousProjectMetadata(
   if (localBadgeColor !== null) {
     // Why: badge color is per-host repo metadata; a remote host sharing the project must not repaint the color the user chose locally.
     project.badgeColor = localBadgeColor
-  }
-  if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    // Why: localWindowsRuntimePreference belongs to the local host; a local refresh that omits it is authoritative and clears stale renderer state.
-    if ('localWindowsRuntimePreference' in current) {
-      if (current.localWindowsRuntimePreference === undefined) {
-        delete project.localWindowsRuntimePreference
-      } else {
-        project.localWindowsRuntimePreference = current.localWindowsRuntimePreference
-      }
-    } else {
-      delete project.localWindowsRuntimePreference
-    }
-  } else if (previous.localWindowsRuntimePreference !== undefined) {
-    // Why: a remote runtime's local Windows preference must not overwrite the client-local project runtime setting.
-    project.localWindowsRuntimePreference = previous.localWindowsRuntimePreference
   }
   return {
     ...project,

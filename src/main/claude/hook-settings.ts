@@ -1,25 +1,20 @@
 import { homedir } from 'node:os'
-import { basename, extname, join, win32 } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import {
   buildManagedCommandHook,
   createManagedCommandMatcher,
   getSharedManagedScriptPath,
   isPlainObject,
-  isSafeUnicodeWindowsBatchHookPath,
   MANAGED_HOOK_TIMEOUT_SECONDS,
   removeManagedCommands,
-  wrapWindowsPowerShellEncodedCommand,
   type HookCommandConfig,
   type HookDefinition,
   type HooksConfig
 } from '../agent-hooks/installer-utils'
-import { quotePowerShellLiteral } from '../../shared/powershell-native-argument'
-import { getWindowsNativeHookAgent } from '../agent-hooks/windows-native-hook-executable'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
 } from '../agent-hooks/runtime-home-hook-command'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import type { ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import { CLAUDE_HOOK_PARENT_CAPTURE } from '../agent-hooks/hook-process-capture'
 import { CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS } from '../agent-hooks/server/claude-permission-hook-hold'
@@ -33,22 +28,18 @@ export type ClaudeCompatibleHookSettings = {
     | 'qoder-cn-hook'
     | 'qwen-code-hook'
     | 'codebuddy-hook'
-  usesWindowsCompatLauncher: boolean
-  windowsHookShell?: 'powershell'
   /** For agents whose CLI relocates its global settings away from ~/<configDirName>. */
   defaultConfigDir?: () => string
 }
 
 export const CLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   configDirName: '.claude',
-  scriptBaseName: 'claude-hook',
-  usesWindowsCompatLauncher: true
+  scriptBaseName: 'claude-hook'
 }
 
 export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   configDirName: '.openclaude',
-  scriptBaseName: 'openclaude-hook',
-  usesWindowsCompatLauncher: false
+  scriptBaseName: 'openclaude-hook'
 }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
@@ -63,12 +54,6 @@ export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): st
 }
 
 export function getStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
-  return process.platform === 'win32'
-    ? `${getStatusLineScriptBaseName(settings)}.cmd`
-    : getPosixStatusLineScriptFileName(settings)
-}
-
-export function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
   return `${getStatusLineScriptBaseName(settings)}.sh`
 }
 
@@ -77,12 +62,6 @@ export function getStatusLineScriptPath(settings = CLAUDE_HOOK_SETTINGS): string
 }
 
 export function getManagedScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
-  return process.platform === 'win32'
-    ? `${settings.scriptBaseName}.cmd`
-    : getPosixManagedScriptFileName(settings)
-}
-
-export function getPosixManagedScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
   return `${settings.scriptBaseName}.sh`
 }
 
@@ -107,15 +86,8 @@ export function getManagedCommand(
   return wrapRuntimeHomeHookCommand(getScriptBaseName(scriptPath), options)
 }
 
-export function getManagedEventHook(
-  eventName: string,
-  scriptPath: string,
-  settings = CLAUDE_HOOK_SETTINGS,
-  nativeHookPath: string | null = null
-): HookCommandConfig {
-  return process.platform === 'win32'
-    ? getManagedLifecycleHook(scriptPath, settings, nativeHookPath)
-    : buildManagedCommandHook(getRemoteManagedEventCommand(eventName, scriptPath))
+export function getManagedEventHook(eventName: string, scriptPath: string): HookCommandConfig {
+  return buildManagedCommandHook(getRemoteManagedEventCommand(eventName, scriptPath))
 }
 
 export const CLAUDE_WORKER_APPROVAL_SCRIPT = 'claude-worker-approval.sh'
@@ -139,60 +111,8 @@ export function getRemoteManagedEventCommand(eventName: string, scriptPath: stri
     : getRemoteManagedCommand(scriptPath)
 }
 
-/** `nativeHookPath` is the installed quirky-agent-hook.exe, or null to keep the `.cmd` form. */
-export function getManagedLifecycleHook(
-  scriptPath: string,
-  settings = CLAUDE_HOOK_SETTINGS,
-  nativeHookPath: string | null = null
-): HookCommandConfig {
-  if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
-    return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
-  }
-  // Why a bare exe path plus a plain word: Git Bash, PowerShell and CreateProcess all start
-  // `<exe> claude` the same way, without cmd.exe.
-  const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
-  if (nativeCommand) {
-    const agent = getWindowsNativeHookAgent(scriptPath)
-    return {
-      type: 'command',
-      command: `${nativeCommand} ${agent}`,
-      timeout: MANAGED_HOOK_TIMEOUT_SECONDS
-    }
-  }
-  if (settings.windowsHookShell === 'powershell') {
-    return {
-      type: 'command',
-      command: getWindowsPowerShellLifecycleCommand(scriptPath),
-      shell: 'powershell',
-      timeout: MANAGED_HOOK_TIMEOUT_SECONDS
-    }
-  }
-  return getWindowsManagedLifecycleHook(scriptPath)
-}
-
-// Some compatible consumers ignore args, so keep the invocation self-contained.
-export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandConfig {
-  const directCommand = wrapWindowsDirectCmdHookCommand(scriptPath)
-  if (directCommand) {
-    return { type: 'command', command: directCommand, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
-  }
-  return {
-    type: 'command',
-    command: wrapWindowsPowerShellEncodedCommand(getWindowsPowerShellLifecycleCommand(scriptPath), {
-      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath)
-    }),
-    timeout: MANAGED_HOOK_TIMEOUT_SECONDS
-  }
-}
-
-function getWindowsPowerShellLifecycleCommand(scriptPath: string): string {
-  const scriptFileName = win32.basename(scriptPath)
-  const quotedRelativePath = quotePowerShellLiteral(`.quirky\\agent-hooks\\${scriptFileName}`)
-  return (
-    `$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; ` +
-    'if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; ' +
-    "[Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0"
-  )
+export function getManagedLifecycleHook(scriptPath: string): HookCommandConfig {
+  return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
 }
 
 export function hasSameManagedHookInvocation(
@@ -207,29 +127,21 @@ export function hasSameManagedHookInvocation(
   )
 }
 
-/** Per planned event, the index of the first of `formsFor(event)` it carries; unmatched are missing. */
-export function findManagedEventHookForms(
+/** The planned events that carry none of `formsFor(event)`. */
+export function findMissingManagedEventHooks(
   config: HooksConfig,
   eventNames: string[],
   formsFor: (eventName: string) => HookCommandConfig[]
-): { missing: string[]; matchedForms: number[] } {
-  const missing: string[] = []
-  const matchedForms: number[] = []
-  for (const eventName of eventNames) {
+): string[] {
+  return eventNames.filter((eventName) => {
     const definitions = config.hooks?.[eventName]
     const hooks = Array.isArray(definitions)
       ? definitions.flatMap((definition) => definition.hooks ?? [])
       : []
-    const form = formsFor(eventName).findIndex((expected) =>
+    return !formsFor(eventName).some((expected) =>
       hooks.some((hook) => hasSameManagedHookInvocation(hook, expected))
     )
-    if (form === -1) {
-      missing.push(eventName)
-    } else {
-      matchedForms.push(form)
-    }
-  }
-  return { missing, matchedForms }
+  })
 }
 
 export function getRemoteManagedCommand(scriptPath: string): string {

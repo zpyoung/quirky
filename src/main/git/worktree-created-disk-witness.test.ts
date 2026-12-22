@@ -29,7 +29,7 @@ const readCheckedOutBranchRefMock = vi.mocked(readCheckedOutBranchRef)
 const readWorktreeHeadOidMock = vi.mocked(readWorktreeHeadOid)
 
 /** Repo convention: root bypasses the mode bits, so `chmod 000` denies nothing there. */
-const CAN_DENY_READ = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_DENY_READ = process.getuid?.() !== 0
 
 let scratchDir = ''
 let repoPath = ''

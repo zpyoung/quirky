@@ -31,7 +31,6 @@ vi.mock('node:os', async () => {
 
 import {
   prepareSystemConfigForFreshRuntimeMirror,
-  resolveCodexConfigMirrorSourceDirectory,
   syncSystemConfigIntoLegacySharedCodexHome,
   syncSystemConfigIntoManagedCodexHome
 } from './codex-config-mirror'
@@ -250,7 +249,7 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
       'model_catalog_json = "$CODEX_ASSETS/models.json"',
       'experimental_instructions_file = "%USERPROFILE%\\\\instructions.md"',
       'log_dir = "/var/log/codex"',
-      "sqlite_home = 'C:\\Users\\example\\state'",
+      "sqlite_home = '/home/example/state'",
       'experimental_compact_prompt_file = "file://server/prompts/compact.md"'
     ]
     writeFileSync(getSystemConfigPath(), `${passthroughLines.join('\n')}\n`, 'utf-8')
@@ -463,29 +462,9 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
     expect(runtimeConfig).not.toContain('enabled = true')
   })
 
-  it('deduplicates basic and literal project headers by decoded Windows path', () => {
-    mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
-    writeFileSync(
-      getRuntimeConfigPath(),
-      ["[projects.'c:\\gemini_etl']", 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-    writeFileSync(
-      getSystemConfigPath(),
-      ['[projects."c:\\\\gemini_etl"]', 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    syncSystemConfigIntoManagedCodexHome()
-
-    const runtimeConfig = readFileSync(getRuntimeConfigPath(), 'utf-8')
-    expect(runtimeConfig.match(/\[projects\./g)).toHaveLength(1)
-    expect(runtimeConfig).toContain("[projects.'c:\\gemini_etl']")
-  })
-
   it('deduplicates a CRLF system project header against an LF runtime header', () => {
     mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
-    const projectHeader = '[projects."C:/Users/jinwo/quirky/workspaces/quirky/repo"]'
+    const projectHeader = '[projects."/home/jinwo/quirky/workspaces/quirky/repo"]'
     writeFileSync(
       getRuntimeConfigPath(),
       [projectHeader, 'trust_level = "trusted"', ''].join('\n'),
@@ -506,7 +485,7 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
 
   it('self-heals duplicate project tables in a CRLF runtime config', () => {
     mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
-    const projectHeader = '[projects."C:/Users/jinwo/quirky/workspaces/quirky/repo"]'
+    const projectHeader = '[projects."/home/jinwo/quirky/workspaces/quirky/repo"]'
     writeFileSync(
       getRuntimeConfigPath(),
       [
@@ -532,12 +511,12 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
     mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
     writeFileSync(
       getRuntimeConfigPath(),
-      ["[projects.'c:\\repo']", 'trust_level = "trusted"', ''].join('\n'),
+      ["[projects.'/home/u/repo']", 'trust_level = "trusted"', ''].join('\n'),
       'utf-8'
     )
     writeFileSync(
       getSystemConfigPath(),
-      ['[projects."C:/repo"]', 'trust_level = "untrusted"', ''].join('\r\n'),
+      ['[projects."/home/u/repo"]', 'trust_level = "untrusted"', ''].join('\r\n'),
       'utf-8'
     )
 
@@ -553,12 +532,12 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
     mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
     writeFileSync(
       getRuntimeConfigPath(),
-      ["[projects.'c:\\gemini_etl']", 'trust_level = "trusted"', ''].join('\n'),
+      ["[projects.'/home/u/gemini_etl']", 'trust_level = "trusted"', ''].join('\n'),
       'utf-8'
     )
     writeFileSync(
       getSystemConfigPath(),
-      ['[projects."C:/gemini_etl"]', 'trust_level = "untrusted"', ''].join('\n'),
+      ['[projects."/home/u/gemini_etl"]', 'trust_level = "untrusted"', ''].join('\n'),
       'utf-8'
     )
 
@@ -566,62 +545,9 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
 
     const runtimeConfig = readFileSync(getRuntimeConfigPath(), 'utf-8')
     expect(runtimeConfig.match(/\[projects\./g)).toHaveLength(1)
-    expect(runtimeConfig).toContain('[projects."C:/gemini_etl"]')
+    expect(runtimeConfig).toContain('[projects."/home/u/gemini_etl"]')
     expect(runtimeConfig).toContain('trust_level = "untrusted"')
     expect(runtimeConfig).not.toContain('trust_level = "trusted"')
-  })
-
-  it('applies a case-drifted WSL system revocation to the runtime trusted block', () => {
-    // Why: configs written before WSL tails compared case-sensitively can hold
-    // the revocation under drifted casing; err toward revoked, not trusted.
-    mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
-    writeFileSync(
-      getRuntimeConfigPath(),
-      ["[projects.'\\\\wsl$\\Ubuntu\\home\\u\\Repo']", 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-    writeFileSync(
-      getSystemConfigPath(),
-      ["[projects.'\\\\wsl$\\Ubuntu\\home\\u\\repo']", 'trust_level = "untrusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    syncSystemConfigIntoManagedCodexHome()
-
-    const runtimeConfig = readFileSync(getRuntimeConfigPath(), 'utf-8')
-    expect(runtimeConfig).toContain('trust_level = "untrusted"')
-    expect(runtimeConfig).not.toContain('trust_level = "trusted"')
-  })
-
-  it('keeps runtime trust when the system config re-trusts the exact-cased WSL project', () => {
-    // Why: after a user re-grants trust, markCodexProjectTrusted appends an
-    // exact-cased trusted block beside a legacy drifted-case revocation; the
-    // loose revocation match must not revert that grant on every mirror pass.
-    mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
-    writeFileSync(
-      getRuntimeConfigPath(),
-      ["[projects.'\\\\wsl$\\Ubuntu\\home\\u\\Repo']", 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-    writeFileSync(
-      getSystemConfigPath(),
-      [
-        "[projects.'\\\\wsl$\\Ubuntu\\home\\u\\repo']",
-        'trust_level = "untrusted"',
-        '',
-        "[projects.'\\\\wsl$\\Ubuntu\\home\\u\\Repo']",
-        'trust_level = "trusted"',
-        ''
-      ].join('\n'),
-      'utf-8'
-    )
-
-    syncSystemConfigIntoManagedCodexHome()
-
-    const runtimeConfig = readFileSync(getRuntimeConfigPath(), 'utf-8')
-    expect(runtimeConfig).toContain("[projects.'\\\\wsl$\\Ubuntu\\home\\u\\Repo']")
-    expect(runtimeConfig).toContain('trust_level = "trusted"')
-    expect(runtimeConfig).toContain('trust_level = "untrusted"')
   })
 
   it('does not let a case-distinct POSIX system revocation clobber runtime trust', () => {
@@ -645,49 +571,15 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
     expect(runtimeConfig).toContain('trust_level = "trusted"')
   })
 
-  it.each([
-    {
-      name: 'drive-letter casing and separators',
-      runtimePath: 'c:\\work\\repo',
-      systemPath: 'C:/work/repo'
-    },
-    {
-      name: 'WSL UNC path',
-      runtimePath: '\\\\wsl$\\Ubuntu\\home\\u\\proj',
-      systemPath: '//WSL$/ubuntu/home/u/proj'
-    },
-    {
-      name: 'server UNC path',
-      runtimePath: '\\\\server\\share\\proj',
-      systemPath: '//SERVER/share/proj'
-    }
-  ])('deduplicates $name across mirror inputs', ({ runtimePath, systemPath }) => {
-    mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
-    writeFileSync(
-      getRuntimeConfigPath(),
-      [`[projects.'${runtimePath}']`, 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-    writeFileSync(
-      getSystemConfigPath(),
-      [`[projects."${systemPath}"]`, 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    syncSystemConfigIntoManagedCodexHome()
-
-    expect(readFileSync(getRuntimeConfigPath(), 'utf-8').match(/\[projects\./g)).toHaveLength(1)
-  })
-
   it('self-heals duplicate project tables already present in the runtime config', () => {
     mkdirSync(join(userDataDir, 'codex-runtime-home', 'home'), { recursive: true })
     writeFileSync(
       getRuntimeConfigPath(),
       [
-        '[projects."c:\\\\gemini_etl"]',
+        '[projects."/home/u/gemini_etl"]',
         'trust_level = "trusted"',
         '',
-        "[projects.'c:\\gemini_etl']",
+        "[projects.'/home/u/gemini_etl']",
         'trust_level = "trusted"',
         ''
       ].join('\n'),
@@ -699,7 +591,7 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
 
     const runtimeConfig = readFileSync(getRuntimeConfigPath(), 'utf-8')
     expect(runtimeConfig.match(/\[projects\./g)).toHaveLength(1)
-    expect(runtimeConfig).toContain('[projects."c:\\\\gemini_etl"]')
+    expect(runtimeConfig).toContain('[projects."/home/u/gemini_etl"]')
   })
 
   it('keeps untrusted when self-healing duplicate project tables', () => {
@@ -707,10 +599,10 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
     writeFileSync(
       getRuntimeConfigPath(),
       [
-        '[projects."c:\\\\gemini_etl"]',
+        '[projects."/home/u/gemini_etl"]',
         'trust_level = "trusted"',
         '',
-        "[projects.'C:\\gemini_etl']",
+        "[projects.'/home/u/gemini_etl']",
         'trust_level = "untrusted"',
         ''
       ].join('\n'),
@@ -730,10 +622,10 @@ describe('syncSystemConfigIntoManagedCodexHome', () => {
     writeFileSync(
       getSystemConfigPath(),
       [
-        '[projects."c:\\\\gemini_etl"]',
+        '[projects."/home/u/gemini_etl"]',
         'trust_level = "trusted"',
         '',
-        "[projects.'C:\\gemini_etl']",
+        "[projects.'/home/u/gemini_etl']",
         'trust_level = "untrusted"',
         ''
       ].join('\n'),
@@ -873,30 +765,7 @@ describe('syncSystemConfigIntoLegacySharedCodexHome', () => {
 })
 
 describe('prepareSystemConfigForFreshRuntimeMirror', () => {
-  it('allows WSL callers to retain Linux semantics for mounted-drive homes', () => {
-    expect(
-      resolveCodexConfigMirrorSourceDirectory(
-        'C:\\Users\\alice\\.codex',
-        '/mnt/c/Users/alice/.codex'
-      )
-    ).toBe('/mnt/c/Users/alice/.codex')
-  })
-
-  it('uses the Linux-side directory for WSL UNC source homes', () => {
-    const sourceDir = resolveCodexConfigMirrorSourceDirectory(
-      '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.codex'
-    )
-
-    expect(sourceDir).toBe('/home/alice/.codex')
-    expect(
-      prepareSystemConfigForFreshRuntimeMirror(
-        'model_instructions_file = "instructions.md"\n',
-        sourceDir
-      )
-    ).toContain("model_instructions_file = '/home/alice/.codex/instructions.md'")
-  })
-
-  it('rewrites relative paths against a Linux-side home and strips user-hook trust', () => {
+  it('rewrites relative paths against the source home and strips user-hook trust', () => {
     const prepared = prepareSystemConfigForFreshRuntimeMirror(
       [
         'model_instructions_file = "instructions.md"',

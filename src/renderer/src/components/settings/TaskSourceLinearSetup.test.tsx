@@ -19,12 +19,6 @@ vi.mock('./AgentSkillSetupPanel', () => ({
   }
 }))
 
-vi.mock('./CliSkillRuntimeSetup', () => ({
-  buildSkillCommandForRuntime: (command: string) => command,
-  ensureWslCliAvailableForAgentSkillTerminal: vi.fn(),
-  getWslCliDistroRequest: () => undefined
-}))
-
 vi.mock('@/lib/linear-agent-skill-update-command', () => ({
   getLinearAgentSkillUpdateTarget: () => ({
     command: 'npx skills update quirky-linear --global',
@@ -45,10 +39,6 @@ vi.mock('@/hooks/useInstalledAgentSkills', () => ({
 
 vi.mock('@/hooks/useActiveProjectSkillRuntime', () => ({
   useActiveProjectSkillRuntime: () => ({
-    discoveryTarget: undefined,
-    agentRuntime: { runtime: 'native' },
-    terminalShellOverride: undefined,
-    installDisabledReason: null,
     canUseLocalSkillFreshness: true
   })
 }))

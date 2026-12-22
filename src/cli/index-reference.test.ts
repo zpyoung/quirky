@@ -259,9 +259,9 @@ describe('reference CLI', () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('remote host'))
   })
 
-  it('forwards local caller path context so WSL selectors resolve without a scan', async () => {
+  it('forwards local caller path context so path selectors resolve without a scan', async () => {
     mockCalls()
-    const cwd = String.raw`\\wsl$\Ubuntu\home\me\repo`
+    const cwd = '/home/me/repo/src'
     await main(['reference', 'find', 'STA-1234', '--worktree', 'path:/home/me/repo'], cwd)
     expect(callMock).toHaveBeenCalledExactlyOnceWith(
       'reference.find',

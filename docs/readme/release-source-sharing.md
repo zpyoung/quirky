@@ -20,8 +20,7 @@ cause rebuilding or ordinary local extraction.
 
 macOS uses APFS clones. Linux tries reflinks, then read-only hardlinks. Copies preserve the
 seed's read-only permissions; these historical files are never edited by the harness.
-Windows uses independent copies because removing read-only hardlinks can change permissions
-on surviving links. Unsupported sharing falls back to a private copy. If the optional shared
+Unsupported sharing falls back to a private copy. If the optional shared
 cache fails, the harness extracts locally and continues the test.
 
 The current format retains at most eight seeds, ordered by recent use. A shared lock covers

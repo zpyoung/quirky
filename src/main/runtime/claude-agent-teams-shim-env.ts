@@ -9,7 +9,6 @@ import {
   type ClaudeAgentTeamsMode
 } from '../../shared/claude-agent-teams-tmux-compat'
 import { getQuirkyCliCommandNameForPlatform } from '../../shared/quirky-cli-command-name'
-import { resolvePathEnvKey } from '../pty/windows-path-segment-merge'
 
 export type ClaudeAgentTeamsLaunchPlan = {
   command: string
@@ -20,9 +19,6 @@ export type ClaudeAgentTeamsLaunchPlan = {
 export async function ensureClaudeAgentTeamsShimDir(root = defaultShimRoot()): Promise<string> {
   await mkdir(root, { recursive: true })
   await writeIfChanged(join(root, 'tmux'), unixShimScript())
-  if (process.platform === 'win32') {
-    await writeIfChanged(join(root, 'tmux.cmd'), windowsClaudeAgentTeamsShimScript())
-  }
   return root
 }
 
@@ -36,7 +32,7 @@ export async function buildClaudeAgentTeamsLaunchPlan(args: {
   if (!args.command || mode === 'off' || !isDirectClaudeCommand(args.command)) {
     return null
   }
-  if (mode === 'in-process' || process.platform === 'win32') {
+  if (mode === 'in-process') {
     return {
       command: addClaudeTeammateModeInProcess(args.command),
       env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' }
@@ -63,8 +59,7 @@ export async function buildClaudeAgentTeamsLaunchPlan(args: {
 export function resolveClaudeAgentTeamsShimBin(
   env: Record<string, string | undefined> = process.env
 ): string | null {
-  // Why: Windows callers pass an env spelt `Path`; reading only `PATH` there would find no CLI at all.
-  const pathValue = env[resolvePathEnvKey(env, process.platform)]
+  const pathValue = env['PATH']
   const override = env.QUIRKY_AGENT_TEAMS_SHIM_BIN
   if (override) {
     // Why: a bare override name would be resolved by the shim's shell against its cwd, so qualify it or ignore it.
@@ -78,10 +73,8 @@ export function resolveClaudeAgentTeamsShimBin(
     return bundled
   }
   return (
-    findExecutableOnPath(
-      process.platform === 'win32' ? 'quirky-dev.cmd' : 'quirky-dev',
-      pathValue
-    ) ?? findExecutableOnPath(getQuirkyCliCommandNameForPlatform(process.platform), pathValue)
+    findExecutableOnPath('quirky-dev', pathValue) ??
+    findExecutableOnPath(getQuirkyCliCommandNameForPlatform(process.platform), pathValue)
   )
 }
 
@@ -98,9 +91,6 @@ function bundledLauncherPath(): string | null {
   }
   if (process.platform === 'linux') {
     return join(process.resourcesPath, 'bin', 'quirky-ide')
-  }
-  if (process.platform === 'win32') {
-    return join(process.resourcesPath, 'bin', 'quirky.exe')
   }
   return null
 }
@@ -124,15 +114,15 @@ function isExecutableFile(candidate: string): boolean {
     if (!existsSync(candidate)) {
       return false
     }
-    accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
+    accessSync(candidate, constants.X_OK)
     return true
   } catch {
     return false
   }
 }
 
-// Why: an unqualified command name is resolved against the invoking pane's cwd (always on cmd.exe, and via `.`/empty
-// PATH entries on POSIX), so a stray `quirky` next to the agent's files would run with the team token. Demand a
+// Why: an unqualified command name is resolved against the invoking pane's cwd (via `.`/empty
+// PATH entries), so a stray `quirky` next to the agent's files would run with the team token. Demand a
 // fully-qualified binary instead of guessing one.
 function unixShimScript(): string {
   return [
@@ -140,7 +130,7 @@ function unixShimScript(): string {
     'set -eu',
     'quirky_bin=${QUIRKY_AGENT_TEAMS_SHIM_BIN:-}',
     'case $quirky_bin in',
-    '  /*|[A-Za-z]:[\\\\/]*) ;;',
+    '  /*) ;;',
     '  *)',
     '    echo "quirky agent-teams tmux shim: QUIRKY_AGENT_TEAMS_SHIM_BIN must be an absolute path" >&2',
     '    exit 127',
@@ -149,26 +139,6 @@ function unixShimScript(): string {
     'exec "$quirky_bin" agent-teams-tmux "$@"',
     ''
   ].join('\n')
-}
-
-export function windowsClaudeAgentTeamsShimScript(): string {
-  return [
-    '@echo off',
-    'setlocal',
-    'set "QUIRKY_SHIM_BIN=%QUIRKY_AGENT_TEAMS_SHIM_BIN%"',
-    'if not defined QUIRKY_SHIM_BIN goto :unqualified',
-    'if "%QUIRKY_SHIM_BIN:~1,1%"==":" goto :run',
-    'if "%QUIRKY_SHIM_BIN:~0,2%"=="\\\\" goto :run',
-    'goto :unqualified',
-    ':run',
-    // Why: no `call` — its extra percent-expansion pass would rewrite tmux pane args such as `%2` into batch parameters.
-    '"%QUIRKY_SHIM_BIN%" agent-teams-tmux %*',
-    'exit /b %ERRORLEVEL%',
-    ':unqualified',
-    'echo quirky agent-teams tmux shim: QUIRKY_AGENT_TEAMS_SHIM_BIN must be an absolute path 1>&2',
-    'exit /b 127',
-    ''
-  ].join('\r\n')
 }
 
 async function writeIfChanged(path: string, content: string): Promise<void> {
@@ -184,9 +154,7 @@ async function writeIfChanged(path: string, content: string): Promise<void> {
   let renamed = false
   try {
     await writeFile(tmp, content, 'utf8')
-    if (process.platform !== 'win32') {
-      await chmod(tmp, 0o755)
-    }
+    await chmod(tmp, 0o755)
     await rename(tmp, path)
     renamed = true
   } finally {

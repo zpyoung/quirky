@@ -1,5 +1,4 @@
 import { spawn, spawnSync } from 'node:child_process'
-import path from 'node:path'
 
 export const MAX_QUIRKY_RPC_OUTPUT_BYTES = 20 * 1024 * 1024
 
@@ -24,41 +23,9 @@ export function resolveQuirkyCliCommand({ env = process.env, platform = process.
 
 export function resolveQuirkyCliInvocation({
   env = process.env,
-  platform = process.platform,
-  nodeExecutable = process.execPath
+  platform = process.platform
 } = {}) {
   const command = resolveQuirkyCliCommand({ env, platform })
-  const commandName = platform === 'win32' ? path.win32.basename(command).toLowerCase() : command
-  if (
-    platform === 'win32' &&
-    env.QUIRKY_DEV_REPO_ROOT &&
-    (commandName === 'quirky-dev' || commandName === 'quirky-dev.cmd')
-  ) {
-    const defaultUserDataPath = path.win32.join(
-      env.APPDATA ?? path.win32.join(env.USERPROFILE ?? '', 'AppData', 'Roaming'),
-      'quirky-dev'
-    )
-    return {
-      command: nodeExecutable,
-      prefixArgs: [path.win32.join(env.QUIRKY_DEV_REPO_ROOT, 'out', 'cli', 'index.js')],
-      env: {
-        ...env,
-        QUIRKY_USER_DATA_PATH:
-          env.QUIRKY_USER_DATA_PATH ?? env.QUIRKY_DEV_USER_DATA_PATH ?? defaultUserDataPath,
-        QUIRKY_DEV_CLI_INVOCATION: '1',
-        QUIRKY_APP_EXECUTABLE:
-          env.QUIRKY_APP_EXECUTABLE ??
-          path.win32.join(
-            env.QUIRKY_DEV_REPO_ROOT,
-            'node_modules',
-            'electron',
-            'dist',
-            'electron.exe'
-          ),
-        QUIRKY_APP_EXECUTABLE_NEEDS_APP_ROOT: '1'
-      }
-    }
-  }
   return { command, prefixArgs: [] }
 }
 

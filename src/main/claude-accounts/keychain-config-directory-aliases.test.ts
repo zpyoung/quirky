@@ -21,7 +21,7 @@ beforeEach(() => {
   canonical = join(directory, 'canonical')
   linked = join(directory, 'linked')
   mkdirSync(canonical)
-  symlinkSync(canonical, linked, process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(canonical, linked, 'dir')
   canonical = realpathSync(canonical)
 })
 
@@ -56,7 +56,7 @@ describe('Claude config directory Keychain aliases', () => {
     const child = join(canonical, 'child')
     const childLink = join(directory, 'child-link')
     mkdirSync(child)
-    symlinkSync(child, childLink, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(child, childLink, 'dir')
     const configDir = [childLink, '..', '.claude'].join(sep)
 
     expect(claudeConfigDirKeychainAliases(configDir)).toEqual([configDir])
@@ -68,7 +68,7 @@ describe('Claude config directory Keychain aliases', () => {
     expect(claudeConfigDirKeychainAliases(configDir)).toEqual([configDir])
   })
 
-  it.skipIf(process.platform === 'win32')('does not invent an alias for a broken symlink', () => {
+  it('does not invent an alias for a broken symlink', () => {
     const configDir = join(linked, '.claude')
     symlinkSync(join(directory, 'missing-target'), configDir, 'dir')
     expect(claudeConfigDirKeychainAliases(configDir)).toEqual([configDir])

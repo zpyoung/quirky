@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 // Why: POSIX permission bits are what this guards; Windows ignores them.
-describe.skipIf(process.platform === 'win32')('Codex config.toml file modes', () => {
+describe('Codex config.toml file modes', () => {
   it('creates a fresh runtime mirror owner-only', () => {
     writeFileSync(join(systemHomePath, 'config.toml'), MCP_CONFIG)
 

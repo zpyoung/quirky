@@ -6,7 +6,7 @@ import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution
 vi.mock('../preflight/agent-detection', () => ({ detectAgentCommandsOnHost: vi.fn() }))
 
 describe('execution-host Qoder command selection', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'starts and resumes modern-only and legacy-only installs on %s',
     async (platform) => {
       const startup = buildAgentStartupPlan({
@@ -24,7 +24,7 @@ describe('execution-host Qoder command selection', () => {
       if (!startup || !resume) {
         throw new Error('Missing Qoder plans')
       }
-      const shell = platform === 'win32' ? 'powershell' : 'posix'
+      const shell = 'posix'
       for (const found of [
         new Set(['qoder']),
         new Set(['qodercli']),
@@ -44,8 +44,7 @@ describe('execution-host Qoder command selection', () => {
         const historyCommand = buildAiVaultResumeShellCommand({
           resumeCommand: resume.launchCommand,
           cwd: '/folder workspace',
-          platform,
-          shell
+          platform
         })
         const history = await resolveQoderTerminalCommand(
           { launchAgent: 'qoder', command: historyCommand, launchConfig: resume.launchConfig },
@@ -64,9 +63,9 @@ describe('execution-host Qoder command selection', () => {
       .mockResolvedValueOnce(new Set(['qoder']))
       .mockResolvedValueOnce(new Set(['qodercli']))
       .mockRejectedValueOnce(new Error('Host disconnected'))
-    const wsl = { shell: 'posix' as const, context: { wslDistro: 'Ubuntu' } }
+    const local = { shell: 'posix' as const, context: {} }
     const ssh = { shell: 'posix' as const, connectionId: 'ssh-host' }
-    expect((await resolveQoderTerminalCommand(options, wsl, detect)).command).toBe(
+    expect((await resolveQoderTerminalCommand(options, local, detect)).command).toBe(
       'qoder --resume existing-session'
     )
     expect((await resolveQoderTerminalCommand(options, ssh, detect)).command).toBe(options.command)
@@ -74,7 +73,7 @@ describe('execution-host Qoder command selection', () => {
       'Host disconnected'
     )
     expect(detect.mock.calls).toEqual([
-      [['qodercli', 'qoder'], wsl],
+      [['qodercli', 'qoder'], local],
       [['qodercli', 'qoder'], ssh],
       [['qodercli', 'qoder'], ssh]
     ])

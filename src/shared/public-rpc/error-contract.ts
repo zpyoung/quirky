@@ -45,6 +45,7 @@ function registerAliases(code: StableErrorCode, names: readonly string[], reason
 }
 
 registerAliases('invalid_argument', [
+  'plugin_agent_chat_only',
   MENTION.handleInvalid,
   MENTION.handleReserved,
   MENTION.self,
@@ -65,6 +66,7 @@ registerAliases('unavailable', [
   'runtime_unavailable',
   'no_active_terminal',
   'renderer_unavailable',
+  'plugin_approval_unavailable',
   MENTION.targetUnreachable,
   MENTION.targetUnsupported,
   MENTION.undelivered
@@ -78,6 +80,7 @@ registerAliases('timeout', ['runtime_timeout'])
 registerAliases('unauthorized', [
   'forbidden',
   'runtime_access_denied',
+  'scope_denied',
   // not conflict: its generic next step says retry, and these refusals tell the agent to stop and ask the user
   MENTION.loopGuard,
   MENTION.rateLimited
@@ -87,6 +90,8 @@ registerAliases('conflict', [
   'selector_ambiguous',
   'terminal_handle_stale',
   'stale_delivery',
+  'plugin_agent_busy',
+  'plugin_approval_stale',
   MENTION.handleTaken
 ])
 

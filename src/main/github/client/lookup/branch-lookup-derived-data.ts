@@ -11,7 +11,7 @@ export async function derivePRRefreshData(args: {
   dataRepo: OwnerRepo | null
   repoPath: string
   connectionId?: string | null
-  localGitOptions: { wslDistro?: string }
+  localGitOptions: {}
   ghOptions: ReturnType<typeof ghRepoExecOptions>
   executionScope: string
   usedExactNumberLookup: boolean

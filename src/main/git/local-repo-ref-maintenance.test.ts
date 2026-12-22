@@ -25,11 +25,10 @@ import {
 
 const NO_ABORT = new AbortController().signal
 
-function target(wslDistro?: string): ReturnType<typeof createLocalRepoRefMaintenanceTarget> {
+function target(): ReturnType<typeof createLocalRepoRefMaintenanceTarget> {
   return createLocalRepoRefMaintenanceTarget({
     key: 'local::/repo/.git',
-    repoPath: wslDistro ? '//wsl$/Ubuntu/home/dev/repo' : '/repo',
-    ...(wslDistro ? { wslDistro } : {})
+    repoPath: '/repo'
   })
 }
 
@@ -49,9 +48,8 @@ afterEach(() => {
 
 describe('local repo ref maintenance target', () => {
   it('never hands the pack child an abort signal', async () => {
-    // Killing a `pack-refs` strands a `refs/**` lock about one time in five, and
-    // on Windows a force-kill inside the rewrite strands `packed-refs.lock`
-    // every time. The child must always be allowed to finish.
+    // Killing a `pack-refs` strands a `refs/**` lock about one time in five.
+    // The child must always be allowed to finish.
     readRepoCommonDirFromGitMock.mockResolvedValue('/repo/.git')
     gitExecFileAsyncMock.mockResolvedValue({ stdout: '', stderr: '' })
 
@@ -114,15 +112,6 @@ describe('local repo ref maintenance target', () => {
     readRepoCommonDirFromGitMock.mockResolvedValue('/repo/.git')
 
     await expect(target().resolveRefsDirectory(NO_ABORT)).resolves.toBe('/repo/.git/refs')
-  })
-
-  it('translates a WSL repo answer back to the UNC path the main process can open', async () => {
-    // Git answers in its own execution space, which for WSL is a Linux path.
-    readRepoCommonDirFromGitMock.mockResolvedValue('/home/dev/repo/.git')
-
-    await expect(target('Ubuntu').resolveRefsDirectory(NO_ABORT)).resolves.toBe(
-      '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo\\.git\\refs'
-    )
   })
 
   it('reports an unresolvable repository rather than guessing a path', async () => {

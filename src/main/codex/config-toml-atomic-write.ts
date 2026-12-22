@@ -6,10 +6,10 @@ import {
   realpathSync,
   statSync,
   unlinkSync,
-  writeFileSync
+  writeFileSync,
+  renameSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { renameFileWithWindowsRetry } from '../codex-accounts/fs-utils'
 import { writeRollingFileBackup } from '../rolling-file-backup'
 
 export function writeTomlConfigAtomically(configPath: string, contents: string): void {
@@ -26,7 +26,7 @@ export function writeTomlConfigAtomically(configPath: string, contents: string):
     if (existsSync(writePath)) {
       writeRollingFileBackup(writePath, `${writePath}.bak`)
     }
-    renameFileWithWindowsRetry(temporaryPath, writePath)
+    renameSync(temporaryPath, writePath)
     renamed = true
   } finally {
     if (!renamed && existsSync(temporaryPath)) {

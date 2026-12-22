@@ -143,7 +143,7 @@ describe('resolveMarkdownDocLink', () => {
     expect(resolveMarkdownDocLink('docs/guide', index).status).toBe('ambiguous')
   })
 
-  it('normalizes Windows-style targets', () => {
+  it('normalizes backslash-separated targets', () => {
     const result = resolveMarkdownDocLink(
       'docs\\setup-guide.md',
       createMarkdownDocumentIndex(documents)

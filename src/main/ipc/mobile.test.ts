@@ -2,8 +2,7 @@ import '../runtime/rpc/unused-default-rpc-methods.test-fixture'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type * as NodeOs from 'node:os'
 
-const { defaultRouteInterfaceNamesMock, handleMock, networkInterfacesMock } = vi.hoisted(() => ({
-  defaultRouteInterfaceNamesMock: vi.fn(),
+const { handleMock, networkInterfacesMock } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   networkInterfacesMock: vi.fn()
 }))
@@ -26,10 +25,6 @@ vi.mock('qrcode', () => ({
 vi.mock('os', async (importOriginal) => ({
   ...(await importOriginal<typeof NodeOs>()),
   networkInterfaces: networkInterfacesMock
-}))
-
-vi.mock('../runtime/windows-default-route-interfaces', () => ({
-  getWindowsDefaultRouteInterfaceNames: defaultRouteInterfaceNamesMock
 }))
 
 import { mkdtempSync } from 'node:fs'
@@ -62,7 +57,6 @@ describe('registerMobileHandlers', () => {
     handleMock.mockReset()
     networkInterfacesMock.mockReset()
     networkInterfacesMock.mockReturnValue({})
-    defaultRouteInterfaceNamesMock.mockReset().mockResolvedValue(new Set())
     handleMock.mockImplementation((channel: string, handler: (...args: unknown[]) => unknown) => {
       handlers.set(channel, handler)
     })
@@ -89,7 +83,6 @@ describe('registerMobileHandlers', () => {
         { name: 'en0', address: '192.168.1.24' }
       ]
     })
-    expect(defaultRouteInterfaceNamesMock).not.toHaveBeenCalled()
   })
 
   it('excludes proxy fake-ip addresses so pairing defaults to LAN (#10404)', async () => {
@@ -187,57 +180,6 @@ describe('registerMobileHandlers', () => {
         { name: 'bridge0', address: '169.254.60.1' }
       ]
     })
-  })
-
-  it('auto-advertises a route-backed Hyper-V external-switch management address', async () => {
-    networkInterfacesMock.mockReturnValue({
-      'vEthernet (Production LAN)': [{ family: 'IPv4', internal: false, address: '192.168.50.24' }],
-      'vEthernet (Default Switch)': [{ family: 'IPv4', internal: false, address: '172.28.80.1' }],
-      'vEthernet (WSL (Hyper-V firewall))': [
-        { family: 'IPv4', internal: false, address: '172.20.96.1' }
-      ],
-      Ethernet: [{ family: 'IPv4', internal: false, address: '192.168.50.25' }]
-    })
-    defaultRouteInterfaceNamesMock.mockResolvedValue(
-      new Set([
-        'vEthernet (Production LAN)',
-        'vEthernet (Default Switch)',
-        'vEthernet (WSL (Hyper-V firewall))'
-      ])
-    )
-    const createMobilePairingOffer = vi.fn().mockResolvedValue({
-      available: true,
-      pairingUrl: 'quirky://pair#external-switch',
-      endpoint: 'ws://192.168.50.24:6768',
-      deviceId: 'mobile-external-switch'
-    })
-
-    registerWithListener({ createMobilePairingOffer })
-
-    await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
-      interfaces: [
-        {
-          name: 'vEthernet (Production LAN)',
-          address: '192.168.50.24',
-          hasDefaultRoute: true
-        },
-        { name: 'Ethernet', address: '192.168.50.25' },
-        {
-          name: 'vEthernet (Default Switch)',
-          address: '172.28.80.1',
-          hasDefaultRoute: true
-        },
-        {
-          name: 'vEthernet (WSL (Hyper-V firewall))',
-          address: '172.20.96.1',
-          hasDefaultRoute: true
-        }
-      ]
-    })
-    await handlers.get('mobile:getPairingQR')?.(null, {})
-    expect(createMobilePairingOffer).toHaveBeenCalledWith(
-      expect.objectContaining({ address: '192.168.50.24' })
-    )
   })
 
   it('keeps a real LAN address that merely overlaps a container subnet', async () => {
@@ -699,57 +641,6 @@ describe('registerMobileHandlers', () => {
       })
     ).toBe(false)
     expect(consumePendingUnpairedDeviceAuthFailure).toHaveBeenCalledOnce()
-  })
-
-  it('inspects and repairs the current packaged Windows websocket port', async () => {
-    const runPowerShell = vi
-      .fn()
-      .mockResolvedValueOnce(
-        JSON.stringify({
-          ruleAllowed: false,
-          privateFirewallEnabled: true,
-          networkCategory: 'Private'
-        })
-      )
-      .mockResolvedValueOnce('{"launched":true,"exitCode":0}')
-    const rpcServer = { getWebSocketEndpoint: () => 'ws://0.0.0.0:6768' }
-    registerWithListener(rpcServer, '0.0.0.0', {
-      firewallEnvironment: {
-        platform: 'win32',
-        isPackaged: true,
-        executablePath: 'C:\\Program Files\\Quirky\\Quirky.exe',
-        runPowerShell
-      }
-    })
-
-    await expect(
-      handlers.get('mobile:getWindowsFirewallStatus')?.(null, { address: '192.168.0.108' })
-    ).resolves.toMatchObject({ supported: true, port: 6768, ruleAllowed: false })
-    await expect(
-      handlers.get('mobile:repairWindowsFirewall')?.({
-        sender: { isDestroyed: () => false, getType: () => 'window' }
-      })
-    ).resolves.toEqual({ ok: true })
-  })
-
-  it('rejects firewall mutation from a non-window renderer', async () => {
-    const runPowerShell = vi.fn()
-    const rpcServer = { getWebSocketEndpoint: () => 'ws://0.0.0.0:6768' }
-    registerWithListener(rpcServer, '0.0.0.0', {
-      firewallEnvironment: {
-        platform: 'win32',
-        isPackaged: true,
-        executablePath: 'C:\\Program Files\\Quirky\\Quirky.exe',
-        runPowerShell
-      }
-    })
-
-    expect(
-      handlers.get('mobile:repairWindowsFirewall')?.({
-        sender: { isDestroyed: () => false, getType: () => 'webview' }
-      })
-    ).toEqual({ ok: false, reason: 'unsupported' })
-    expect(runPowerShell).not.toHaveBeenCalled()
   })
 })
 

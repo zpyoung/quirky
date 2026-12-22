@@ -121,10 +121,6 @@ function runScan(files, redact) {
 }
 
 function resolveSpawn(command) {
-  // node-pty cannot run a .cmd/.bat shim directly on Windows; those need cmd.exe.
-  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(command[0])) {
-    return { file: 'cmd.exe', args: ['/c', `"${command[0]}"`, ...command.slice(1)] }
-  }
   return { file: command[0], args: command.slice(1) }
 }
 

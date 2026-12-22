@@ -1,8 +1,7 @@
+import { removeTree } from './tree-removal'
 import { lstat, mkdtemp, readdir, rename, stat } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
+import { posix } from 'node:path'
 import { isDefinitiveAbsence } from './definitive-filesystem-absence'
-import { removeTree } from './windows-transient-lock-removal'
 
 /**
  * Runs a Git command whose object writes are throwaway (`merge-tree --write-tree`
@@ -19,7 +18,7 @@ export type GitObjectQuarantineEnv = {
 export type GitObjectsDirectory = {
   /** How this process spells `objects/` when creating and deleting the scratch dir. */
   hostPath: string
-  /** How the Git child spells the same directory (differs for WSL). */
+  /** How the Git child spells the same directory. */
   gitPath: string
   /** GIT_ALTERNATE_OBJECT_DIRECTORIES as Git would inherit it unquarantined. */
   inheritedAlternates?: string
@@ -43,19 +42,17 @@ export function exitedWithStatus(error: unknown): boolean {
 }
 
 // Why inside `objects/` with a `tmp_objdir` prefix: that is where Git puts its own
-// quarantine dirs, it is on the Git host for native, WSL and SSH alike, and
+// quarantine dirs, it is on the Git host for local and SSH alike, and
 // `git gc` (2.35+) expires stale `tmp_*` dirs too.
 export const GIT_OBJECT_QUARANTINE_DIR_PREFIX = 'tmp_objdir-quirky-merge-tree-'
 
-/** Decided by path syntax, not by platform: a Windows main process drives WSL Git. */
-export function pathApiForGitPath(value: string): typeof posix {
-  return isWindowsAbsolutePathLike(value) ? win32 : posix
+export function pathApiForGitPath(): typeof posix {
+  return posix
 }
 
-// Why: Git splits this variable on `:` (`;` for Git for Windows) and C-unquotes a leading `"`.
-function quoteAlternate(path: string, windowsGit: boolean): string {
-  const needsQuoting = windowsGit ? /[;"]/ : /[:"\\]/
-  if (!needsQuoting.test(path)) {
+// Why: Git splits this variable on `:` and C-unquotes a leading `"`.
+function quoteAlternate(path: string): string {
+  if (!/[:"\\]/.test(path)) {
     return path
   }
   return `"${path.replace(/[\\"]/g, (char) => `\\${char}`)}"`
@@ -81,11 +78,7 @@ export function inheritedObjectStore(
  * quarantined: as an alternate instead of the primary, its chain would link one level deeper.
  */
 async function quarantineAlternates(objects: GitObjectsDirectory): Promise<string | undefined> {
-  const alternatesFile = pathApiForGitPath(objects.hostPath).join(
-    objects.hostPath,
-    'info',
-    'alternates'
-  )
+  const alternatesFile = pathApiForGitPath().join(objects.hostPath, 'info', 'alternates')
   const hasAlternatesFile = await stat(alternatesFile).then(
     () => true,
     (error: unknown) => !isDefinitiveAbsence(error)
@@ -93,11 +86,8 @@ async function quarantineAlternates(objects: GitObjectsDirectory): Promise<strin
   if (hasAlternatesFile) {
     return undefined
   }
-  const windowsGit = isWindowsAbsolutePathLike(objects.gitPath)
-  const realStore = quoteAlternate(objects.gitPath, windowsGit)
-  return objects.inheritedAlternates
-    ? `${objects.inheritedAlternates}${windowsGit ? ';' : ':'}${realStore}`
-    : realStore
+  const realStore = quoteAlternate(objects.gitPath)
+  return objects.inheritedAlternates ? `${objects.inheritedAlternates}:${realStore}` : realStore
 }
 
 /**
@@ -106,7 +96,7 @@ async function quarantineAlternates(objects: GitObjectsDirectory): Promise<strin
  * download the same blobs again; merge-tree's own writes are loose objects.
  */
 async function keepFetchedPacks(scratchHostPath: string, objectsHostPath: string): Promise<void> {
-  const path = pathApiForGitPath(objectsHostPath)
+  const path = pathApiForGitPath()
   const scratchPackDir = path.join(scratchHostPath, 'pack')
   // Why `pack-` only: Git's in-progress `tmp_pack_*` files are not usable packs.
   const files = (await readdir(scratchPackDir).catch(() => [])).filter((file) =>
@@ -147,7 +137,7 @@ export function createGitObjectQuarantine(
       const alternates = objects ? await quarantineAlternates(objects) : undefined
       let scratchHostPath: string | undefined
       if (objects && alternates !== undefined) {
-        const path = pathApiForGitPath(objects.hostPath)
+        const path = pathApiForGitPath()
         scratchHostPath = await mkdtemp(
           path.join(objects.hostPath, GIT_OBJECT_QUARANTINE_DIR_PREFIX)
         ).catch(() => undefined)
@@ -158,9 +148,9 @@ export function createGitObjectQuarantine(
       }
       try {
         return await command({
-          GIT_OBJECT_DIRECTORY: pathApiForGitPath(objects.gitPath).join(
+          GIT_OBJECT_DIRECTORY: pathApiForGitPath().join(
             objects.gitPath,
-            pathApiForGitPath(scratchHostPath).basename(scratchHostPath)
+            pathApiForGitPath().basename(scratchHostPath)
           ),
           GIT_ALTERNATE_OBJECT_DIRECTORIES: alternates
         })

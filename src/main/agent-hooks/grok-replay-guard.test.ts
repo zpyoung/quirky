@@ -14,20 +14,9 @@ import { getManagedScript as getClaudeManagedScript } from '../claude/hook-servi
 import { getManagedScript as getCursorManagedScript } from '../cursor/hook-script'
 
 const POSIX_GROK_GUARD = 'if [ -n "$GROK_HOOK_EVENT" ]; then'
-const WINDOWS_GROK_GUARD = 'if not "%GROK_HOOK_EVENT%"=="" goto :quirky_agent_hook_drain_stdin'
 const CLAUDE_SCRIPT_OPTIONS = {
   skipWhenDevinImportsClaude: true,
   skipWhenGrokImportsClaude: true
-}
-
-function withPlatform<T>(platform: NodeJS.Platform, run: () => T): T {
-  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!
-  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
-  try {
-    return run()
-  } finally {
-    Object.defineProperty(process, 'platform', descriptor)
-  }
 }
 
 function expectGuardBeforeTransport(
@@ -89,44 +78,28 @@ function runPosixHook(
 
 describe('Grok vendor hook replay guard', () => {
   it('precedes spooling and HTTP in the generated POSIX Claude and Cursor scripts', () => {
-    const claude = getClaudeManagedScript('posix', CLAUDE_SCRIPT_OPTIONS)
-    const cursor = getCursorManagedScript('posix')
+    const claude = getClaudeManagedScript(CLAUDE_SCRIPT_OPTIONS)
+    const cursor = getCursorManagedScript()
 
     expectGuardBeforeTransport(claude, POSIX_GROK_GUARD, 'printf "{}\\n"', 'spool_hook_event')
     expectGuardBeforeTransport(cursor, POSIX_GROK_GUARD, 'printf "{}\\n"', 'spool_hook_event')
   })
 
-  it('precedes HTTP while preserving fail-open output in generated Windows scripts', () => {
-    const { claude, cursor } = withPlatform('win32', () => ({
-      claude: getClaudeManagedScript('local', CLAUDE_SCRIPT_OPTIONS),
-      cursor: getCursorManagedScript('local')
-    }))
-
-    expectGuardBeforeTransport(claude, WINDOWS_GROK_GUARD, 'echo {}')
-    expectGuardBeforeTransport(cursor, WINDOWS_GROK_GUARD, '(echo {})')
-    const backgroundWorkerGuardIndex = claude.indexOf('CLAUDE_JOB_DIR')
-    expect(backgroundWorkerGuardIndex).toBeGreaterThan(-1)
-    expect(backgroundWorkerGuardIndex).toBeLessThan(claude.indexOf(WINDOWS_GROK_GUARD))
+  it('drops Grok-replayed hooks without suppressing their protocol response', () => {
+    for (const script of [
+      getClaudeManagedScript(CLAUDE_SCRIPT_OPTIONS),
+      getCursorManagedScript()
+    ]) {
+      const result = runPosixHook(script, 'Stop')
+      expect(result.curlCalled).toBe(false)
+      expect(result.stdout).toBe('{}\n')
+    }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'drops Grok-replayed hooks without suppressing their protocol response',
-    () => {
-      for (const script of [
-        getClaudeManagedScript('posix', CLAUDE_SCRIPT_OPTIONS),
-        getCursorManagedScript('posix')
-      ]) {
-        const result = runPosixHook(script, 'Stop')
-        expect(result.curlCalled).toBe(false)
-        expect(result.stdout).toBe('{}\n')
-      }
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')('leaves non-Grok hook delivery unchanged', () => {
+  it('leaves non-Grok hook delivery unchanged', () => {
     for (const script of [
-      getClaudeManagedScript('posix', CLAUDE_SCRIPT_OPTIONS),
-      getCursorManagedScript('posix')
+      getClaudeManagedScript(CLAUDE_SCRIPT_OPTIONS),
+      getCursorManagedScript()
     ]) {
       const result = runPosixHook(script, '')
       expect(result.curlCalled).toBe(true)

@@ -1,5 +1,4 @@
 import { resolve } from 'node:path'
-import { getAiVaultWslHomeDirs } from '../ai-vault/cached-session-list'
 import { listAiVaultSubagentSessionsInBackground } from '../ai-vault/session-scanner-background'
 import { claudeProjectsRootDirs } from '../ai-vault/session-scanner-roots'
 import { sessionRowRootDirs } from '../ai-vault/session-scanner-agent-sources'
@@ -37,11 +36,7 @@ export async function listAiVaultSubagentSessions(
   // resolve() collapses `..` segments first — isPathInsideOrEqual compares
   // textually and would otherwise pass `<root>/../../etc/x.jsonl`.
   const parentFilePath = resolve(args.parentFilePath)
-  const wslHomeDirs = await getAiVaultWslHomeDirs()
-  const roots =
-    args.agent === 'claude'
-      ? claudeProjectsRootDirs({ wslHomeDirs })
-      : sessionRowRootDirs('omp', {}, wslHomeDirs)
+  const roots = args.agent === 'claude' ? claudeProjectsRootDirs({}) : sessionRowRootDirs('omp', {})
   if (!roots.some((root) => isPathInsideOrEqual(resolve(root), parentFilePath))) {
     return { sessions: [], issues: [] }
   }

@@ -98,21 +98,6 @@ describe('effective check log execution snapshot', () => {
     expect(a.executionScope).toBe(b.executionScope)
     expect(a.executionScope).not.toBe(c.executionScope)
   })
-  it.each([undefined, 'C:\\folder', String.raw`\\wsl.localhost\Ubuntu\home\repo`])(
-    'keeps Windows runtime proof conservative for %s',
-    (cwd) => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const scope = snapshotCheckJobLogExecution(repo, {
-        cwd,
-        env: { GH_TOKEN: 'a' }
-      }).executionScope
-      expect(scope === null).toBe(cwd !== 'C:\\folder')
-      expect(
-        snapshotCheckJobLogExecution(repo, { cwd, wslDistro: 'Ubuntu', env: { GH_TOKEN: 'a' } })
-          .executionScope
-      ).toBeNull()
-    }
-  )
   it('owns inherited and explicit environment before deferred actual API children', async () => {
     vi.stubEnv('GH_TOKEN', 'inherited-A')
     const inherited = snapshotCheckJobLogExecution(repo, {})

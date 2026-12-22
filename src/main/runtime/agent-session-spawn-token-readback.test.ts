@@ -30,7 +30,7 @@ describe('spawn token read-back', () => {
 
   it('answers null on platforms that hide process environments', async () => {
     await expect(readEchoedAgentSessionSpawnToken(IDENTITY, 'darwin')).resolves.toBeNull()
-    await expect(readEchoedAgentSessionSpawnToken(IDENTITY, 'win32')).resolves.toBeNull()
+    await expect(readEchoedAgentSessionSpawnToken(IDENTITY, 'darwin')).resolves.toBeNull()
   })
 
   it('answers null when the environ file is unreadable', async () => {

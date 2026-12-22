@@ -9,15 +9,12 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/ex
 import { isFolderRepo } from '../../shared/repo-kind'
 import {
   isRuntimePathAbsolute,
-  isWindowsAbsolutePathLike,
   getRuntimePathBasename,
   normalizeRuntimePathForComparison,
   resolveRuntimePath
 } from '../../shared/cross-platform-path'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import { getSshFilesystemProvider } from '../providers/ssh-filesystem-dispatch'
-import { getWorktreeMirrorDistro } from '../project-runtime-git-options'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings,
@@ -32,7 +29,6 @@ import type {
 } from './worktree-base-directory-event-filter'
 
 const missingRootWarnings = new Set<string>()
-const skippedWslWarnings = new Set<string>()
 
 // Why: match existing worktree probe caps while bounding aggregate SSH filesystem RPC pressure.
 export const WORKTREE_BASE_TARGET_RESOLUTION_CONCURRENCY = 8
@@ -97,12 +93,8 @@ function getRemoteProvider(connectionId: string | undefined): IFilesystemProvide
   return connectionId ? getSshFilesystemProvider(connectionId) : undefined
 }
 
-function isRuntimePathAbsoluteForRepo(repoPath: string, pathValue: string): boolean {
-  const pathFlavor =
-    isWindowsAbsolutePathLike(repoPath) || isWindowsAbsolutePathLike(pathValue)
-      ? 'windows'
-      : 'posix'
-  return isRuntimePathAbsolute(pathValue, pathFlavor)
+function isRuntimePathAbsoluteForRepo(pathValue: string): boolean {
+  return isRuntimePathAbsolute(pathValue)
 }
 
 function getBaseWatchLayout(
@@ -113,7 +105,7 @@ function getBaseWatchLayout(
   if (
     connectionId &&
     !hasRepoWorktreeBasePath(repo) &&
-    isRuntimePathAbsoluteForRepo(repo.path, pathSettings.workspaceDir)
+    isRuntimePathAbsoluteForRepo(pathSettings.workspaceDir)
   ) {
     // Why: SSH creates default worktrees beside the remote repo when the
     // global workspace dir is a desktop-local absolute path.
@@ -126,20 +118,13 @@ function getBaseWatchLayout(
   }
 }
 
-function warnSkippedWslRoot(repoId: string, workspaceRoot: string): void {
-  if (shouldEmitBoundedWarning(skippedWslWarnings, `${repoId}:${workspaceRoot}`)) {
-    console.warn(`[worktree-base-watcher] skipping WSL worktree root watcher for ${workspaceRoot}`)
-  }
-}
-
 async function maybeAddBaseTarget(
   targets: Map<string, WorktreeBaseWatchTarget>,
   repo: Repo,
   settings: GlobalSettings,
-  mirrorDistro: string | undefined,
   connectionId?: string
 ): Promise<void> {
-  const pathSettings = getWorktreePathSettings(repo, settings, mirrorDistro)
+  const pathSettings = getWorktreePathSettings(repo, settings)
   const { workspaceRoot, nestWorkspaces } = getBaseWatchLayout(repo, pathSettings, connectionId)
   const config = {
     repoId: repo.id,
@@ -150,28 +135,18 @@ async function maybeAddBaseTarget(
   if (connectionId && !remoteProvider) {
     return
   }
-  // Why: WSL UNC paths are unreliable for native watching. A repo inside the
-  // distro has nothing watchable at all; a Windows-drive repo whose worktrees
-  // are mirrored into the distro still has its gitdir on the Windows side.
-  if (isWslUncPath(repo.path)) {
-    warnSkippedWslRoot(repo.id, workspaceRoot)
-    return
-  }
-  if (isWslUncPath(workspaceRoot)) {
-    warnSkippedWslRoot(repo.id, workspaceRoot)
-  } else {
-    try {
-      const rootStat = remoteProvider
-        ? await remoteProvider.stat(workspaceRoot)
-        : await stat(workspaceRoot)
-      if (isDirectoryStat(rootStat)) {
-        await addTarget(targets, 'base', workspaceRoot, config, connectionId)
-      }
-    } catch {
-      const key = normalizeWatchKey(workspaceRoot)
-      if (shouldEmitBoundedWarning(missingRootWarnings, key)) {
-        console.warn(`[worktree-base-watcher] worktree root unavailable: ${workspaceRoot}`)
-      }
+
+  try {
+    const rootStat = remoteProvider
+      ? await remoteProvider.stat(workspaceRoot)
+      : await stat(workspaceRoot)
+    if (isDirectoryStat(rootStat)) {
+      await addTarget(targets, 'base', workspaceRoot, config, connectionId)
+    }
+  } catch {
+    const key = normalizeWatchKey(workspaceRoot)
+    if (shouldEmitBoundedWarning(missingRootWarnings, key)) {
+      console.warn(`[worktree-base-watcher] worktree root unavailable: ${workspaceRoot}`)
     }
   }
 
@@ -184,15 +159,14 @@ async function maybeAddBaseTarget(
         }
       : undefined
   )
-  if (commonDir && !isWslUncPath(commonDir)) {
+  if (commonDir) {
     await addTarget(targets, 'git-common', commonDir, config, connectionId)
   }
 }
 
 async function resolveRepoTargets(
   repo: Repo,
-  settings: GlobalSettings,
-  mirrorDistro: string | undefined
+  settings: GlobalSettings
 ): Promise<Map<string, WorktreeBaseWatchTarget>> {
   const targets = new Map<string, WorktreeBaseWatchTarget>()
   if (isFolderRepo(repo)) {
@@ -200,9 +174,9 @@ async function resolveRepoTargets(
   }
   const executionHostId = getRepoExecutionHostId(repo)
   if (executionHostId === LOCAL_EXECUTION_HOST_ID) {
-    await maybeAddBaseTarget(targets, repo, settings, mirrorDistro)
+    await maybeAddBaseTarget(targets, repo, settings)
   } else if (repo.connectionId) {
-    await maybeAddBaseTarget(targets, repo, settings, mirrorDistro, repo.connectionId)
+    await maybeAddBaseTarget(targets, repo, settings, repo.connectionId)
   }
   return targets
 }
@@ -230,7 +204,7 @@ export async function buildWorktreeBaseDirectoryWatchTargets(
   const resolvedRepoTargets = await mapWithConcurrency(
     store.getRepos(),
     WORKTREE_BASE_TARGET_RESOLUTION_CONCURRENCY,
-    (repo) => resolveRepoTargets(repo, settings, getWorktreeMirrorDistro(store, repo))
+    (repo) => resolveRepoTargets(repo, settings)
   )
   const targets = new Map<string, WorktreeBaseWatchTarget>()
   for (const repoTargets of resolvedRepoTargets) {
@@ -241,5 +215,4 @@ export async function buildWorktreeBaseDirectoryWatchTargets(
 
 export function clearWorktreeBaseDirectoryWatchTargetWarnings(): void {
   missingRootWarnings.clear()
-  skippedWslWarnings.clear()
 }

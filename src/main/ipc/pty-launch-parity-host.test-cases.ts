@@ -21,7 +21,6 @@ export type HostProviderFacts = {
   /** Default: the workspace path. */
   cwd?: string
   shellOverride?: string
-  terminalWindowsWslDistro?: string | null
   startupCommandDelivery?: 'shell-ready'
   /** The agent or caller env keys the case set, with their values; default none. */
   env?: Record<string, string>
@@ -95,10 +94,8 @@ const QUICK_COMMAND = { agent_kind: 'codex', launch_source: 'quick_command', req
 export const AGENT_PHONE = { title: 'Terminal', launchAgent: 'claude', isActive: true }
 const POSIX_CLAUDE = "claude '--dangerously-skip-permissions'"
 // A local POSIX host hands the provider the settings shell as stored, which settings load trims.
-export const ZSH = { shellOverride: '/bin/zsh', terminalWindowsWslDistro: null }
-export const CMD_EXE = { shellOverride: 'cmd.exe', terminalWindowsWslDistro: null }
-export const CMD = { terminalWindowsShell: 'cmd.exe' }
-// A saved default argument with an apostrophe: the byte that tells POSIX and PowerShell quoting apart.
+export const ZSH = { shellOverride: '/bin/zsh' }
+// A saved default argument with an apostrophe: the byte that exposes the shell quoting.
 const BOB_ARGS = {
   agentDefaultArgs: { claude: `--dangerously-skip-permissions --name "Bob's box"` }
 }
@@ -174,17 +171,14 @@ const FOLDER_ENV_KEYS = ['QUIRKY_WORKSPACE_ID', 'QUIRKY_PROJECT_GROUP_ID', 'QUIR
 
 /** What main hands the provider for a host-lane case. */
 export function expectedHostProvider(c: HostLaunchCase): Record<string, unknown> {
-  // Both lanes send the Windows shell facts only to a Windows main, the one that reads them.
-  const { terminalWindowsWslDistro, ...provider } = c.provider
   return {
-    cwd: c.workspace.path.replaceAll('\\', '/'),
+    cwd: c.workspace.path,
     cols: 120,
     rows: 40,
     commandDelivery: 'provider',
     hidden: true,
     env: {},
-    ...provider,
-    ...(c.os === 'win32' ? { terminalWindowsWslDistro } : {}),
+    ...c.provider,
     // like the window lane, the host lane stamps QUIRKY_WORKSPACE_ID for every workspace kind
     quirkyEnv:
       c.workspace.kind === 'folder'

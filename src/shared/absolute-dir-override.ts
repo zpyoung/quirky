@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 
 /**
  * An env-provided directory override, kept only when absolute (#13082).
@@ -10,10 +10,9 @@ import { posix, win32 } from 'node:path'
  */
 export function resolveAbsoluteDirOverride(
   value: string | undefined | null,
-  fallback: string,
-  platform: NodeJS.Platform = process.platform
+  fallback: string
 ): string {
   const trimmed = value?.trim() ?? ''
-  const isAbsolutePath = platform === 'win32' ? win32.isAbsolute : posix.isAbsolute
+  const isAbsolutePath = posix.isAbsolute
   return trimmed && isAbsolutePath(trimmed) ? trimmed : fallback
 }

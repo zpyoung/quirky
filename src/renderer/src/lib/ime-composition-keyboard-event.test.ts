@@ -53,7 +53,7 @@ describe('isImeCompositionKeyDown', () => {
     expect(isImeOwnedKeyboardEvent({ ...shift, key: 'Shift', keyCode: 16 })).toBe(false)
   })
 
-  it('owns the marked Windows palette chord without swallowing the ordinary chord', () => {
+  it('owns the marked Ctrl palette chord without swallowing the ordinary chord', () => {
     const chord = { key: 'J', code: 'KeyJ', ctrlKey: true, shiftKey: true, keyCode: 74 }
     expect(isImeOwnedKeyboardEvent({ ...chord, isComposing: true })).toBe(true)
     expect(isImeOwnedKeyboardEvent({ ...chord, isComposing: false })).toBe(false)

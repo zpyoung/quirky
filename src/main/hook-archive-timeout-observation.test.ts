@@ -16,7 +16,7 @@ async function runArchive(script: string, timeoutMs = 400) {
   const dir = mkdtempSync(join(tmpdir(), 'quirky-hook-deadline-'))
   writeFileSync(join(dir, 'quirky.yaml'), `scripts:\n  archive: |\n    ${script}\n`)
   try {
-    return await runHook('archive', dir, REPO, dir, undefined, timeoutMs)
+    return await runHook('archive', dir, REPO, dir, timeoutMs)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -25,7 +25,7 @@ async function runArchive(script: string, timeoutMs = 400) {
 // Why a real shell (#19334): this bug is invisible to a mock. Node's `exec({ timeout })` SIGTERMs
 // the child and reports whatever it chose to do, so a hook that traps SIGTERM and exits 0 came
 // back as a PASS — a hook cut off mid-archive, indistinguishable from one that finished its work.
-describe.skipIf(process.platform === 'win32')('archive hook deadline', () => {
+describe('archive hook deadline', () => {
   it('fails a hook that traps SIGTERM and exits zero, despite its zero exit', async () => {
     const result = await runArchive("trap 'exit 0' TERM; sleep 30")
     expect(result.success).toBe(false)

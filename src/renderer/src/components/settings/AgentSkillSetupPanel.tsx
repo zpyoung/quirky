@@ -5,7 +5,6 @@ import { IntegrationStatusPill } from '../integration-status-pill'
 import { SkillFreshnessStatusPill } from '../skills/SkillFreshnessStatusPill'
 import { OnboardingInlineCommandTerminal } from '../onboarding/OnboardingInlineCommandTerminal'
 import { AgentSkillSetupFailureNotice } from './AgentSkillSetupFailureNotice'
-import { createTerminalSnapshot, type SkillTerminalSnapshot } from './agent-skill-terminal-snapshot'
 import type { AgentSkillSetupPanelProps } from './agent-skill-setup-panel-props'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
@@ -29,10 +28,7 @@ export function AgentSkillSetupPanel({
   installed,
   loading,
   error,
-  installDisabled = false,
   terminalHeightPx,
-  terminalShellOverride: shellOverride,
-  terminalRuntime: runtime,
   leading,
   icon,
   variant = 'card',
@@ -60,7 +56,7 @@ export function AgentSkillSetupPanel({
     installedInstallLabel ??
     translate('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
   const [terminalOpen, setTerminalOpen] = useState(false)
-  const [terminalSnapshot, setTerminalSnapshot] = useState<SkillTerminalSnapshot | null>(null)
+  const [openedCommand, setOpenedCommand] = useState<string | null>(null)
   const [terminalAttempt, setTerminalAttempt] = useState(0)
   const [terminalOpening, setTerminalOpening] = useState(false)
   const [setupAttemptRunning, setSetupAttemptRunning] = useState(false)
@@ -77,13 +73,13 @@ export function AgentSkillSetupPanel({
   const activeCommand = installed ? (installedCommand ?? command) : command
   // Why: the inline terminal auto-inserts when its command changes, so keep the
   // already-open terminal pinned to the command and runtime selected at click.
-  const openTerminalCommand = terminalSnapshot?.copiedCommand ?? activeCommand
+  const openTerminalCommand = openedCommand ?? activeCommand
 
   const openSetupTerminal = (): void => {
     if (terminalOpening || setupAttemptRunning) {
       return
     }
-    const nextSnapshot = createTerminalSnapshot(activeCommand, shellOverride, runtime)
+    const nextCommand = activeCommand
     setTerminalOpening(true)
     if (setupCommandFailedCode !== null) {
       setTerminalOpen(false)
@@ -100,7 +96,7 @@ export function AgentSkillSetupPanel({
         if (mountedRef.current) {
           setTerminalOpening(false)
           if (shouldOpenTerminal) {
-            setTerminalSnapshot(nextSnapshot)
+            setOpenedCommand(nextCommand)
             setTerminalAttempt((attempt) => attempt + 1)
             setTerminalOpen(true)
             setupAttemptRunningRef.current = true
@@ -208,7 +204,7 @@ export function AgentSkillSetupPanel({
           variant={installVariant}
           size="sm"
           onClick={openSetupTerminal}
-          disabled={terminalOpen || installDisabled || terminalOpening}
+          disabled={terminalOpen || terminalOpening}
         >
           {terminalOpening ? (
             <Loader2 className="size-3.5 animate-spin" />
@@ -238,9 +234,7 @@ export function AgentSkillSetupPanel({
             })
           }}
           disabled={
-            setupCommandFailedCode !== null
-              ? installDisabled || terminalOpening || setupAttemptRunning
-              : loading
+            setupCommandFailedCode !== null ? terminalOpening || setupAttemptRunning : loading
           }
         >
           <RefreshCw className={cn('size-3.5', (loading || terminalOpening) && 'animate-spin')} />
@@ -352,7 +346,7 @@ export function AgentSkillSetupPanel({
           </div>
         ) : null}
       </div>
-      {terminalOpen && terminalSnapshot ? (
+      {terminalOpen && openedCommand !== null ? (
         <div
           className={cn(
             'min-w-0 max-w-full overflow-hidden',
@@ -391,7 +385,6 @@ export function AgentSkillSetupPanel({
             key={terminalAttempt}
             worktreeId={terminalWorktreeId}
             command={openTerminalCommand}
-            prepareCommandForShell={terminalSnapshot.prepareCommandForShell}
             title={terminalTitle}
             description={translate(
               'auto.components.settings.AgentSkillSetupPanel.runCommandDescription',
@@ -399,7 +392,6 @@ export function AgentSkillSetupPanel({
             )}
             ariaLabel={terminalAriaLabel}
             terminalHeightPx={terminalHeightPx}
-            shellOverride={terminalSnapshot.shellOverride}
             terminalTopMarginPx={8}
             descriptionPaddingClassName="px-4 py-2"
             autoScrollIntoView={false}

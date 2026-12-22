@@ -1,5 +1,3 @@
-import { win32 } from 'node:path'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import {
   isObjectiveMetadataPath,
   objectiveGitCommandForTarget,
@@ -22,8 +20,7 @@ function dirtyByPath(observation: GitWorkspaceObservation): Map<string, string> 
 async function committedCandidatePaths(
   runGit: ObjectiveGitCommand,
   before: GitWorkspaceObservation,
-  after: GitWorkspaceObservation,
-  caseInsensitivePaths: boolean
+  after: GitWorkspaceObservation
 ): Promise<string[]> {
   if (before.treeOid === 'unborn' || after.treeOid === 'unborn') {
     return []
@@ -45,7 +42,7 @@ async function committedCandidatePaths(
   if (fields.at(-1) === '') {
     fields.pop()
   }
-  return fields.filter((path) => path && !isObjectiveMetadataPath(path, caseInsensitivePaths))
+  return fields.filter((path) => path && !isObjectiveMetadataPath(path))
 }
 
 /**
@@ -64,13 +61,11 @@ export async function computeGitWorkspaceChangedPaths(
   after: GitWorkspaceObservation
 ): Promise<string[]> {
   const runGit = objectiveGitCommandForTarget(target)
-  const caseInsensitivePaths =
-    resolveLeasePathFlavor(target.executionHostId, target.workspacePath) === win32
   const beforeDirty = dirtyByPath(before)
   const afterDirty = dirtyByPath(after)
 
   const candidates = new Set<string>([
-    ...(await committedCandidatePaths(runGit, before, after, caseInsensitivePaths)),
+    ...(await committedCandidatePaths(runGit, before, after)),
     ...beforeDirty.keys(),
     ...afterDirty.keys()
   ])
@@ -83,7 +78,6 @@ export async function computeGitWorkspaceChangedPaths(
     runGit,
     treeOid,
     repositoryPrefix: '',
-    caseInsensitivePaths,
     gitlink: recordedGitlinkFingerprint
   })
   const needBefore = [...candidates].filter((path) => !beforeDirty.has(path))

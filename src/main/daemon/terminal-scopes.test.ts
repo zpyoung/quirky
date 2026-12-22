@@ -267,27 +267,6 @@ describe('resolveTerminalScopes', () => {
     expect(JSON.stringify(resolved.scopes)).not.toContain('TasksMax')
     expect(parsePtyProcessCeiling('0')).toEqual({ kind: 'off' })
   })
-
-  it('uses the per-terminal job limit on Windows only when the native build has it', () => {
-    const windows = (
-      setWindowsLimit: () => boolean,
-      env: NodeJS.ProcessEnv = { [PTY_PROCESS_CEILING_ENV]: '2048' }
-    ) =>
-      resolveTerminalScopes({
-        env,
-        platform: 'win32',
-        daemonScope: null,
-        setWindowsLimit
-      }).ceiling
-    expect(windows(() => true)).toEqual({
-      state: 'on',
-      limit: 2048,
-      mechanism: 'windows-job',
-      unit: null
-    })
-    expect(windows(() => false)).toEqual({ state: 'off', reason: 'native_unavailable' })
-    expect(windows(() => true, {})).toEqual({ state: 'off', reason: 'disabled' })
-  })
 })
 
 describe('terminal memory limits', () => {

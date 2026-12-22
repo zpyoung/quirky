@@ -78,7 +78,7 @@ export function registerGitHubPRRefreshHandlers(
                   pr.number,
                   pr.prRepo ?? null,
                   getGitHubRepoConnectionId(repo),
-                  ...getGitHubLocalGitOptionArgs(store, repo)
+                  ...getGitHubLocalGitOptionArgs(repo)
                 )
             }
           : {})
@@ -104,7 +104,7 @@ export function registerGitHubPRRefreshHandlers(
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
+      const localGitOptions = getGitHubLocalGitOptionArgs(repo)[0]
       const hostedReviewOptions = localGitOptions
         ? { localGitExecOptions: localGitOptions }
         : undefined
@@ -159,7 +159,7 @@ export function registerGitHubPRRefreshHandlers(
     ) => {
       const repo = assertRegisteredPRRefreshCandidateRepo(args.candidate, store)
       const outcome = await refreshPRNow(
-        applyRegisteredRepoToPRRefreshCandidate(store, repo, args.candidate),
+        applyRegisteredRepoToPRRefreshCandidate(repo, args.candidate),
         args.reason
       )
       recordPRIfNeeded(repo, outcome)

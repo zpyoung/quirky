@@ -21,7 +21,7 @@ import {
   getTerminalRenderingSearchEntries,
   getTerminalTypographySearchEntries
 } from './terminal-typography-search'
-import { getTerminalRightClickToPasteSearchEntry } from './terminal-windows-search'
+import { getTerminalRightClickToPasteSearchEntry } from './terminal-right-click-paste-search'
 import {
   getManageSessionsSearchEntries,
   getTerminalWindowSearchEntries
@@ -91,42 +91,33 @@ export function getTerminalAppearanceSearchEntries(
     : getTerminalAppearanceSearchEntriesWithoutImports()
 }
 
-export function getTerminalPaneSearchEntries(platform: {
-  isWindows: boolean
-  isWindowsTerminalHost?: boolean
-  isMac: boolean
-}): SettingsSearchEntry[] {
-  const isWindowsTerminalHost = platform.isWindowsTerminalHost ?? platform.isWindows
+export function getTerminalPaneSearchEntries(platform: { isMac: boolean }): SettingsSearchEntry[] {
   // Why: the settings search index must mirror the visible controls. Keeping
   // platform-only controls out of other platforms' search results prevents
   // users from landing on an option the UI intentionally hides.
   return [
     ...getTerminalRenderingSearchEntries(),
     ...getTerminalPaneInteractionSearchEntries(),
-    ...(!isWindowsTerminalHost
-      ? [
-          catalogEntry('auto.components.settings.terminal.search.', {
-            title: ['1733ccd3e9', 'Terminal shell'],
-            description: [
-              '3de504994c',
-              'Shell and arguments used for new local interactive terminal panes'
-            ],
-            keywords: {
-              ddd5efe113: 'shell',
-              f66a7cf715: 'terminal',
-              '454df22a5e': 'fish',
-              d26257a80d: 'zsh',
-              bf09070e31: 'bash',
-              '7c3ede6f12': 'nushell',
-              '5304b12d5c': 'arguments',
-              '36ba1a1357': 'args',
-              '50ba80b6dd': 'login',
-              d9e29543a1: 'wrapper',
-              d31ed1ac1c: 'rcfile'
-            }
-          })
-        ]
-      : []),
+    catalogEntry('auto.components.settings.terminal.search.', {
+      title: ['1733ccd3e9', 'Terminal shell'],
+      description: [
+        '3de504994c',
+        'Shell and arguments used for new local interactive terminal panes'
+      ],
+      keywords: {
+        ddd5efe113: 'shell',
+        f66a7cf715: 'terminal',
+        '454df22a5e': 'fish',
+        d26257a80d: 'zsh',
+        bf09070e31: 'bash',
+        '7c3ede6f12': 'nushell',
+        '5304b12d5c': 'arguments',
+        '36ba1a1357': 'args',
+        '50ba80b6dd': 'login',
+        d9e29543a1: 'wrapper',
+        d31ed1ac1c: 'rcfile'
+      }
+    }),
     ...getTerminalRightClickToPasteSearchEntry(),
     ...getManageSessionsSearchEntries(),
     ...getTerminalAdvancedSearchEntries(),

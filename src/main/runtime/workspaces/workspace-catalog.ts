@@ -6,10 +6,6 @@ import { isPathInsideOrEqual } from '../../../shared/cross-platform-path'
 import type { ResolvedWorktreeSnapshot } from '../runtime-resolved-worktree-cache'
 import { RESOLVED_WORKTREE_CACHE_TTL_MS } from '../quirky-runtime-postlude'
 import { getWorktreeScanMutationRevision } from '../../local-worktree-scan-generation'
-import {
-  resolveLocalProjectRuntimeForRepo,
-  resolveLocalProjectRuntimesForRepos
-} from '../../project-runtime-git-options'
 import { getAgentLaunchPlatformForRepo } from '../runtime-agent-launch-resolution'
 import {
   resolveRepoWorktreeRows,
@@ -20,7 +16,6 @@ import type { RepoWorktreeRowDeps } from '../repo-worktree-row-resolution'
 import { listRuntimeFolderWorkspaces } from '../runtime-worktree-filesystem'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { Repo } from '../../../shared/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import type { RuntimeWorktreeScanResult } from '../repo-worktree-resolution-scan'
 import {
   getRepoExecutionHostId,
@@ -113,18 +108,12 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
     }
     const metaById = this.store.getAllWorktreeMeta() ?? {}
     const repos = this.store.getRepos()
-    const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(this.requireStore(), repos)
     const platformByRepoId = new Map(
-      repos.map((repo) => [
-        repo.id,
-        getAgentLaunchPlatformForRepo(repo, projectRuntimeByRepoId.get(repo.id))
-      ])
+      repos.map((repo) => [repo.id, getAgentLaunchPlatformForRepo(repo)])
     )
     const deps = this.repoWorktreeRowDeps()
     const perRepoWorktrees = await Promise.all(
-      repos.map(
-        async (repo) => await resolveRepoWorktreeRows(deps, repo, metaById, projectRuntimeByRepoId)
-      )
+      repos.map(async (repo) => await resolveRepoWorktreeRows(deps, repo, metaById))
     )
     const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
@@ -136,8 +125,7 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
     const store = this.requireStore()
     return {
       store,
-      scanRepo: (repo, projectRuntimeByRepoId) =>
-        this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
+      scanRepo: (repo) => this.listRepoWorktreesForListing(repo),
       getCachedRows: (repo) =>
         this.worktreeScanCache.get(`${repo.id}\0${getRepoExecutionHostId(repo)}`)?.result.worktrees,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
@@ -156,11 +144,8 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
   }
 
   /** The resolution scan plus the checkouts this host's removals own that Git no longer lists. */
-  protected async listRepoWorktreesForListing(
-    repo: Repo,
-    projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>
-  ): Promise<RuntimeWorktreeScanResult> {
-    const cached = await this.listRepoWorktreesForResolution(repo, projectRuntimeByRepoId)
+  protected async listRepoWorktreesForListing(repo: Repo): Promise<RuntimeWorktreeScanResult> {
+    const cached = await this.listRepoWorktreesForResolution(repo)
     // Why here: paired clients list through this scan (`worktree.detectedList`), so a folder-upgraded
     // checkout must carry the folder's locator here or its id loses metadata and terminals (#30150).
     const scan = { ...cached, worktrees: preserveFolderUpgradeWorktreePath(repo, cached.worktrees) }
@@ -175,26 +160,12 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
       : scan
   }
 
-  protected async listRepoWorktreesForResolution(
-    repo: Repo,
-    projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>
-  ): Promise<RuntimeWorktreeScanResult> {
+  protected async listRepoWorktreesForResolution(repo: Repo): Promise<RuntimeWorktreeScanResult> {
     // Resolve the execution host, not the raw field: an `executionHostId: 'ssh:*'` row with no
-    // `connectionId` would otherwise get a local project runtime and a `local:default` cache key,
+    // `connectionId` would otherwise get a `local:default` cache key,
     // so its scan neither routes remotely nor re-runs when the SSH provider is replaced.
     const sshConnectionId = getRepoSshConnectionId(repo)
-    const projectRuntime = projectRuntimeByRepoId
-      ? projectRuntimeByRepoId.get(repo.id)
-      : !sshConnectionId
-        ? resolveLocalProjectRuntimeForRepo(this.requireStore(), repo)
-        : undefined
-    const runtimeKey = projectRuntime
-      ? projectRuntime.status === 'resolved'
-        ? projectRuntime.runtime.cacheKey
-        : projectRuntime.repair.cacheKey
-      : sshConnectionId
-        ? `ssh:${sshConnectionId}`
-        : 'local:default'
+    const runtimeKey = sshConnectionId ? `ssh:${sshConnectionId}` : 'local:default'
     const now = Date.now()
     const scanScopeKey = `${repo.id}\0${getRepoExecutionHostId(repo)}`
     const generation = this.worktreeScanGenerations.get(scanScopeKey) ?? 0
@@ -210,18 +181,18 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
     if (inFlight?.generation === generation && inFlight.runtimeKey === runtimeKey) {
       const refresh = await inFlight.promise
       if (generation !== (this.worktreeScanGenerations.get(scanScopeKey) ?? 0)) {
-        return this.listRepoWorktreesForResolution(repo, projectRuntimeByRepoId)
+        return this.listRepoWorktreesForResolution(repo)
       }
       return refresh.result
     }
     const reusableCached =
       cached?.generation === generation && cached.runtimeKey === runtimeKey ? cached : null
-    const promise = this.refreshRepoWorktreeScan(repo, projectRuntime, reusableCached)
+    const promise = this.refreshRepoWorktreeScan(repo, reusableCached)
     this.worktreeScanInFlight.set(scanScopeKey, { generation, runtimeKey, promise })
     try {
       const refresh = await promise
       if (generation !== (this.worktreeScanGenerations.get(scanScopeKey) ?? 0)) {
-        return this.listRepoWorktreesForResolution(repo, projectRuntimeByRepoId)
+        return this.listRepoWorktreesForResolution(repo)
       }
       if (
         (refresh.result.ok || !sshConnectionId) &&

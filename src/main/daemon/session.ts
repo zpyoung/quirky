@@ -5,7 +5,7 @@ import { SessionProducerPause, type StreamStallHandler } from './session-produce
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from './terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
-import type { ChildProcessVerdictRead, SubprocessHandle } from './session-subprocess-handle'
+import type { SubprocessHandle } from './session-subprocess-handle'
 import type { SessionOptions } from './session-options'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { randomUUID } from 'node:crypto'
@@ -25,7 +25,6 @@ export class Session {
   readonly incarnationId = randomUUID()
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
-  readonly wslDistro: string | null
   readonly processNameIsSpawnFile: boolean
   readonly shellIsRootChild: boolean
   private _state: SessionState = 'running'
@@ -45,7 +44,6 @@ export class Session {
     this.sessionId = opts.sessionId
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
-    this.wslDistro = opts.wslDistro ?? null
     this.subprocess = opts.subprocess
     this.processNameIsSpawnFile = opts.subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = opts.subprocess.shellIsRootChild === true
@@ -54,7 +52,6 @@ export class Session {
       cols: opts.cols,
       rows: opts.rows,
       scrollback: opts.scrollback,
-      wslDistro: opts.wslDistro,
       historySeedChunks: opts.historySeedChunks,
       historySeedAfterContent: opts.historySeedAfterContent,
       subprocess: this.subprocess,
@@ -252,10 +249,6 @@ export class Session {
     return this.output.getCwd()
   }
 
-  inspectChildProcesses(fresh?: boolean, ignoreDetached?: boolean): ChildProcessVerdictRead {
-    return this.subprocess.inspectChildProcesses?.(fresh, ignoreDetached) ?? 'unverifiable'
-  }
-
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null {
     return this.subprocess.getForegroundProcess(options)
   }
@@ -275,7 +268,7 @@ export class Session {
   }
 
   clearScrollback(): void {
-    this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+    this.output.clearScrollback()
   }
 
   resetInputModes(): void {

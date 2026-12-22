@@ -44,67 +44,55 @@ describe('shell process readiness', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'resolves bare shell commands through the spawn PATH',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-shell-path-'))
-      const link = join(root, 'shell-name')
-      await symlink(process.execPath, link)
-      try {
-        await expect(resolveShellExecutablePath('shell-name', dirname(root), root)).resolves.toBe(
-          await resolveShellExecutablePath(process.execPath, dirname(root), root)
-        )
-      } finally {
-        await rm(root, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'uses the POSIX exec default when PATH is unset',
-    async () => {
-      await expect(resolveShellExecutablePath('sh', process.cwd(), undefined)).resolves.toBe(
-        await resolveShellExecutablePath('/bin/sh', process.cwd(), '')
+  it.skipIf(false)('resolves bare shell commands through the spawn PATH', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-shell-path-'))
+    const link = join(root, 'shell-name')
+    await symlink(process.execPath, link)
+    try {
+      await expect(resolveShellExecutablePath('shell-name', dirname(root), root)).resolves.toBe(
+        await resolveShellExecutablePath(process.execPath, dirname(root), root)
       )
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
-  )
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'resolves relative shell paths against the PTY cwd',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-relative-shell-'))
-      const bin = join(root, 'bin')
-      await symlink(dirname(process.execPath), bin)
-      try {
-        await expect(
-          resolveShellExecutablePath(`./bin/${basename(process.execPath)}`, root, '')
-        ).resolves.toBe(await resolveShellExecutablePath(process.execPath, root, ''))
-      } finally {
-        await rm(root, { recursive: true, force: true })
-      }
+  it.skipIf(false)('uses the POSIX exec default when PATH is unset', async () => {
+    await expect(resolveShellExecutablePath('sh', process.cwd(), undefined)).resolves.toBe(
+      await resolveShellExecutablePath('/bin/sh', process.cwd(), '')
+    )
+  })
+
+  it.skipIf(false)('resolves relative shell paths against the PTY cwd', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-relative-shell-'))
+    const bin = join(root, 'bin')
+    await symlink(dirname(process.execPath), bin)
+    try {
+      await expect(
+        resolveShellExecutablePath(`./bin/${basename(process.execPath)}`, root, '')
+      ).resolves.toBe(await resolveShellExecutablePath(process.execPath, root, ''))
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
-  )
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'skips searchable directories that shadow a later PATH executable',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-shadowed-shell-'))
-      const first = join(root, 'first')
-      const second = join(root, 'second')
-      await mkdir(join(first, 'shell-name'), { recursive: true })
-      await mkdir(second)
-      await symlink(process.execPath, join(second, 'shell-name'))
-      try {
-        await expect(
-          resolveShellExecutablePath('shell-name', root, `${first}:${second}`)
-        ).resolves.toBe(await resolveShellExecutablePath(process.execPath, root, ''))
-      } finally {
-        await rm(root, { recursive: true, force: true })
-      }
+  it.skipIf(false)('skips searchable directories that shadow a later PATH executable', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-shadowed-shell-'))
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    await mkdir(join(first, 'shell-name'), { recursive: true })
+    await mkdir(second)
+    await symlink(process.execPath, join(second, 'shell-name'))
+    try {
+      await expect(
+        resolveShellExecutablePath('shell-name', root, `${first}:${second}`)
+      ).resolves.toBe(await resolveShellExecutablePath(process.execPath, root, ''))
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
-  )
+  })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'lists every PATH installation of a shell name, deduplicated and canonical',
     async () => {
       const root = await mkdtemp(join(tmpdir(), 'quirky-installed-shells-'))
@@ -126,23 +114,20 @@ describe('shell process readiness', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'omits a same-name executable that no PATH entry reaches',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-offpath-shell-'))
-      const onPath = join(root, 'bin')
-      const offPath = join(root, 'dropped')
-      await mkdir(onPath)
-      await mkdir(offPath)
-      await symlink(process.execPath, join(onPath, 'shell-name'))
-      await symlink(process.execPath, join(offPath, 'shell-name'))
-      try {
-        await expect(
-          resolveInstalledShellExecutablePaths('shell-name', root, onPath)
-        ).resolves.not.toContain(join(offPath, 'shell-name'))
-      } finally {
-        await rm(root, { recursive: true, force: true })
-      }
+  it.skipIf(false)('omits a same-name executable that no PATH entry reaches', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-offpath-shell-'))
+    const onPath = join(root, 'bin')
+    const offPath = join(root, 'dropped')
+    await mkdir(onPath)
+    await mkdir(offPath)
+    await symlink(process.execPath, join(onPath, 'shell-name'))
+    await symlink(process.execPath, join(offPath, 'shell-name'))
+    try {
+      await expect(
+        resolveInstalledShellExecutablePaths('shell-name', root, onPath)
+      ).resolves.not.toContain(join(offPath, 'shell-name'))
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
-  )
+  })
 })

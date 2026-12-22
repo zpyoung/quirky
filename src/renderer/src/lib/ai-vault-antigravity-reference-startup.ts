@@ -4,14 +4,12 @@ import {
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus
 } from './ai-vault-resume-target'
-import { getAiVaultResumeWorkspaceWslDistro } from './ai-vault-resume-shell'
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault-resume-command'
 import { buildAgentStartupPlan } from '../../../shared/tui-agent-startup'
 import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../shared/tui-agent-launch-defaults'
-import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import type {
   AiVaultResumeStartup,
@@ -23,7 +21,6 @@ export function buildAntigravityReferenceStartup(args: {
   session: { sessionId: string; filePath?: string }
   cwd: string | null
   platform: NodeJS.Platform
-  shell?: AgentStartupShell
   commandOverride?: string | null
   settings?: Partial<
     Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv'>
@@ -34,7 +31,6 @@ export function buildAntigravityReferenceStartup(args: {
     prompt: '',
     allowEmptyPromptLaunch: true,
     platform: args.platform,
-    shell: args.shell,
     cmdOverrides: {
       ...args.settings?.agentCmdOverrides,
       ...(args.commandOverride?.trim() ? { antigravity: args.commandOverride } : {})
@@ -52,7 +48,6 @@ export function buildAntigravityReferenceStartup(args: {
       resumeFilePath: args.session.filePath,
       cwd: args.cwd,
       platform: args.platform,
-      shell: args.shell,
       commandOverride: plan.launchCommand
     }),
     ...(plan.env ? { env: plan.env } : {}),
@@ -70,12 +65,9 @@ export function assertAntigravityReferenceTarget(
       sessionFilePath: args.session.filePath,
       sessionExecutionHostId: args.session.executionHostId,
       targetStatus: getAiVaultResumeWorkspaceTargetStatus(args.state, workspaceId),
-      targetExecutionHostId: getAiVaultResumeWorkspaceExecutionHostId(args.state, workspaceId),
-      targetWslDistro: getAiVaultResumeWorkspaceWslDistro(args.state, workspaceId)
+      targetExecutionHostId: getAiVaultResumeWorkspaceExecutionHostId(args.state, workspaceId)
     })
   ) {
-    throw new Error(
-      'The Antigravity transcript belongs to a different execution host or WSL distro.'
-    )
+    throw new Error('The Antigravity transcript belongs to a different execution host.')
   }
 }

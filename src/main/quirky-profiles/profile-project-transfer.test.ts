@@ -385,13 +385,13 @@ describe('profile project transfer', () => {
     writeProfileState(
       'personal',
       makeState({
-        repos: [makeRepo({ path: 'C:\\Work\\Quirky\\' })]
+        repos: [makeRepo({ path: '/Work//Quirky/' })]
       })
     )
     writeProfileState(
       'work',
       makeState({
-        repos: [makeRepo({ id: 'repo-existing', path: 'c:/work/quirky' })]
+        repos: [makeRepo({ id: 'repo-existing', path: '/Work/Quirky' })]
       })
     )
 

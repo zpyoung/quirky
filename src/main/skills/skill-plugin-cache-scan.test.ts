@@ -407,8 +407,8 @@ describe('plugin skill candidate scan', () => {
     })
   })
 
-  it('rejects Windows parent traversal without hiding the default skills root', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-windows-parent-'))
+  it('rejects backslash parent traversal without hiding the default skills root', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-backslash-parent-'))
     temporaryDirectories.push(root)
     const packageRoot = join(root, 'vendor', 'plugin', '1.0.0')
     const candidate = join(packageRoot, 'skills', 'quirky-cli')
@@ -569,58 +569,49 @@ describe('plugin skill candidate scan', () => {
     })
   })
 
-  // Why (this and every other skipIf below): creating a symlink on Windows needs
-  // elevation or Developer Mode, so these would fail EPERM in setup rather than
-  // exercise the behavior under test. The non-symlink cases still run there.
-  it.skipIf(process.platform === 'win32')(
-    'reports a symlink target that cannot be inspected',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-symlink-error-'))
-      temporaryDirectories.push(root)
-      const linkPath = join(root, 'loop')
-      await symlink('loop', linkPath, 'dir')
+  it('reports a symlink target that cannot be inspected', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-symlink-error-'))
+    temporaryDirectories.push(root)
+    const linkPath = join(root, 'loop')
+    await symlink('loop', linkPath, 'dir')
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      expect(result.issues).toContainEqual({
-        path: linkPath,
-        reason: 'io-error',
-        errorCode: 'ELOOP'
+    expect(result.issues).toContainEqual({
+      path: linkPath,
+      reason: 'io-error',
+      errorCode: 'ELOOP'
+    })
+  })
+
+  it('preserves read failures when the scan issue limit is reached', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-issue-limit-'))
+    temporaryDirectories.push(root)
+    await Promise.all(
+      Array.from({ length: 16 }, async (_, index) => {
+        const name = `loop-${index.toString().padStart(2, '0')}`
+        await symlink(name, join(root, name), 'dir')
       })
-    }
-  )
+    )
+    const packageRoot = join(root, 'zz-package')
+    await mkdir(join(packageRoot, '.codex-plugin'), { recursive: true })
+    await symlink('SKILL.md', join(packageRoot, 'SKILL.md'), 'file')
+    await symlink('plugin.json', join(packageRoot, '.codex-plugin', 'plugin.json'), 'file')
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves read failures when the scan issue limit is reached',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-issue-limit-'))
-      temporaryDirectories.push(root)
-      await Promise.all(
-        Array.from({ length: 16 }, async (_, index) => {
-          const name = `loop-${index.toString().padStart(2, '0')}`
-          await symlink(name, join(root, name), 'dir')
-        })
-      )
-      const packageRoot = join(root, 'zz-package')
-      await mkdir(join(packageRoot, '.codex-plugin'), { recursive: true })
-      await symlink('SKILL.md', join(packageRoot, 'SKILL.md'), 'file')
-      await symlink('plugin.json', join(packageRoot, '.codex-plugin', 'plugin.json'), 'file')
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
-
-      expect(result.issues).toContainEqual({
-        path: join(root, 'loop-00'),
-        reason: 'io-error',
-        errorCode: 'ELOOP'
-      })
-      expect(result.issues).toContainEqual({
-        path: root,
-        reason: 'issue-limit',
-        errorCode: null
-      })
-      expect(result.issues.filter((issue) => issue.reason === 'issue-limit')).toHaveLength(1)
-    }
-  )
+    expect(result.issues).toContainEqual({
+      path: join(root, 'loop-00'),
+      reason: 'io-error',
+      errorCode: 'ELOOP'
+    })
+    expect(result.issues).toContainEqual({
+      path: root,
+      reason: 'issue-limit',
+      errorCode: null
+    })
+    expect(result.issues.filter((issue) => issue.reason === 'issue-limit')).toHaveLength(1)
+  })
 
   // Why: linking skills out of the cache is ordinary vendor packaging, so 'outside-root' is
   // what fills the display budget on a real install — before any read failure is reached.
@@ -646,48 +637,42 @@ describe('plugin skill candidate scan', () => {
     return root
   }
 
-  it.skipIf(process.platform === 'win32')(
-    'keeps a read failure that lands after the display budget is spent',
-    async () => {
-      const root = await createCacheBehindSpentBudget('quirky-plugin-attention-eviction-', 1)
+  it('keeps a read failure that lands after the display budget is spent', async () => {
+    const root = await createCacheBehindSpentBudget('quirky-plugin-attention-eviction-', 1)
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      // Why: a read failure is the only issue that can take the headline off "all up to
-      // date". Evicting it for display budget reports all-clear over a path that could be
-      // hiding a stale copy — the bounds that filled the budget say nothing about it.
-      expect(result.issues).toContainEqual({
-        path: join(root, 'zz-loop-00'),
-        reason: 'io-error',
-        errorCode: 'ELOOP'
-      })
-      const inventoryIssues = result.issues.map((issue) => ({
-        rootId: 'plugin-cache',
-        sourceLabel: 'Plugin cache',
-        ...issue
-      }))
-      expect(inventoryIssues.some(isSkillScanIssueNeedingAttention)).toBe(true)
-    }
-  )
+    // Why: a read failure is the only issue that can take the headline off "all up to
+    // date". Evicting it for display budget reports all-clear over a path that could be
+    // hiding a stale copy — the bounds that filled the budget say nothing about it.
+    expect(result.issues).toContainEqual({
+      path: join(root, 'zz-loop-00'),
+      reason: 'io-error',
+      errorCode: 'ELOOP'
+    })
+    const inventoryIssues = result.issues.map((issue) => ({
+      rootId: 'plugin-cache',
+      sourceLabel: 'Plugin cache',
+      ...issue
+    }))
+    expect(inventoryIssues.some(isSkillScanIssueNeedingAttention)).toBe(true)
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'bounds how many read failures outrank the display budget',
-    async () => {
-      const root = await createCacheBehindSpentBudget(
-        'quirky-plugin-attention-bound-',
-        MAXIMUM_PLUGIN_SCAN_ATTENTION_ISSUES + 4
-      )
+  it('bounds how many read failures outrank the display budget', async () => {
+    const root = await createCacheBehindSpentBudget(
+      'quirky-plugin-attention-bound-',
+      MAXIMUM_PLUGIN_SCAN_ATTENTION_ISSUES + 4
+    )
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      // Why: outranking the budget is what makes this class unbounded, so a tree full of
-      // unreadable folders must not be able to pin one issue per folder in memory.
-      expect(result.issues.filter((issue) => issue.reason === 'io-error')).toHaveLength(
-        MAXIMUM_PLUGIN_SCAN_ATTENTION_ISSUES
-      )
-      expect(result.issues).toContainEqual({ path: root, reason: 'issue-limit', errorCode: null })
-    }
-  )
+    // Why: outranking the budget is what makes this class unbounded, so a tree full of
+    // unreadable folders must not be able to pin one issue per folder in memory.
+    expect(result.issues.filter((issue) => issue.reason === 'io-error')).toHaveLength(
+      MAXIMUM_PLUGIN_SCAN_ATTENTION_ISSUES
+    )
+    expect(result.issues).toContainEqual({ path: root, reason: 'issue-limit', errorCode: null })
+  })
 
   it('reports the bound that ended the walk even with the issue budget spent', async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-truncating-issue-'))
@@ -755,145 +740,126 @@ describe('plugin skill candidate scan', () => {
     expect(result.issues).toContainEqual({ path: root, reason: 'issue-limit', errorCode: null })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'still names a fail-closed candidate once the issue budget is spent',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-issue-budget-candidate-'))
-      temporaryDirectories.push(root)
-      const packageRoot = join(root, 'zz-package')
-      const candidate = join(packageRoot, 'skills', 'quirky-cli')
-      await Promise.all(
-        Array.from({ length: 16 }, (_, index) =>
-          mkdir(
-            join(
-              root,
-              `deep-${index.toString().padStart(2, '0')}`,
-              ...Array.from({ length: 11 }, (_, level) => `level-${level}`)
-            ),
-            { recursive: true }
-          )
+  it('still names a fail-closed candidate once the issue budget is spent', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-issue-budget-candidate-'))
+    temporaryDirectories.push(root)
+    const packageRoot = join(root, 'zz-package')
+    const candidate = join(packageRoot, 'skills', 'quirky-cli')
+    await Promise.all(
+      Array.from({ length: 16 }, (_, index) =>
+        mkdir(
+          join(
+            root,
+            `deep-${index.toString().padStart(2, '0')}`,
+            ...Array.from({ length: 11 }, (_, level) => `level-${level}`)
+          ),
+          { recursive: true }
         )
       )
-      await mkdir(join(packageRoot, '.codex-plugin'), { recursive: true })
-      await mkdir(join(packageRoot, 'skills'), { recursive: true })
-      await writeFile(join(packageRoot, '.codex-plugin', 'plugin.json'), '{"skills":"./skills"}\n')
-      await symlink('missing-target', candidate, 'dir')
+    )
+    await mkdir(join(packageRoot, '.codex-plugin'), { recursive: true })
+    await mkdir(join(packageRoot, 'skills'), { recursive: true })
+    await writeFile(join(packageRoot, '.codex-plugin', 'plugin.json'), '{"skills":"./skills"}\n')
+    await symlink('missing-target', candidate, 'dir')
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      // Why: the depth bounds fill the issue budget first. Dropping this one for budget
-      // would leave the badge amber over a candidate the dialog never mentions.
-      expect(result.candidates).toEqual([{ name: 'quirky-cli', path: candidate }])
-      expect(result.issues).toContainEqual({
-        path: candidate,
-        reason: 'io-error',
-        errorCode: 'ENOENT'
-      })
-    }
-  )
+    // Why: the depth bounds fill the issue budget first. Dropping this one for budget
+    // would leave the badge amber over a candidate the dialog never mentions.
+    expect(result.candidates).toEqual([{ name: 'quirky-cli', path: candidate }])
+    expect(result.issues).toContainEqual({
+      path: candidate,
+      reason: 'io-error',
+      errorCode: 'ENOENT'
+    })
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'names the path when a dangling known-name symlink is kept as a candidate',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-declared-dangling-symlink-'))
-      temporaryDirectories.push(root)
-      const packageRoot = join(root, 'vendor', 'plugin')
-      const candidate = join(packageRoot, 'skills', 'quirky-cli')
-      await mkdir(join(packageRoot, '.codex-plugin'), { recursive: true })
-      await mkdir(join(packageRoot, 'skills'), { recursive: true })
-      await writeFile(join(packageRoot, '.codex-plugin', 'plugin.json'), '{"skills":"./skills"}\n')
-      await symlink('missing-target', candidate, 'dir')
+  it('names the path when a dangling known-name symlink is kept as a candidate', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-declared-dangling-symlink-'))
+    temporaryDirectories.push(root)
+    const packageRoot = join(root, 'vendor', 'plugin')
+    const candidate = join(packageRoot, 'skills', 'quirky-cli')
+    await mkdir(join(packageRoot, '.codex-plugin'), { recursive: true })
+    await mkdir(join(packageRoot, 'skills'), { recursive: true })
+    await writeFile(join(packageRoot, '.codex-plugin', 'plugin.json'), '{"skills":"./skills"}\n')
+    await symlink('missing-target', candidate, 'dir')
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      // Why: this candidate resolves to nothing, so it reads as inaccessible and raises
-      // attention. Without the issue the dialog would report all-clear against a badge
-      // that says otherwise, and nothing would ever name the broken link.
-      expect(result).toEqual({
-        candidates: [{ name: 'quirky-cli', path: candidate }],
-        issues: [{ path: candidate, reason: 'io-error', errorCode: 'ENOENT' }]
-      })
-    }
-  )
+    // Why: this candidate resolves to nothing, so it reads as inaccessible and raises
+    // attention. Without the issue the dialog would report all-clear against a badge
+    // that says otherwise, and nothing would ever name the broken link.
+    expect(result).toEqual({
+      candidates: [{ name: 'quirky-cli', path: candidate }],
+      issues: [{ path: candidate, reason: 'io-error', errorCode: 'ENOENT' }]
+    })
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not follow directory symlinks outside the plugin cache',
-    async () => {
-      const parent = await mkdtemp(join(tmpdir(), 'quirky-plugin-symlink-outside-'))
-      temporaryDirectories.push(parent)
-      const root = join(parent, 'cache')
-      const outside = join(parent, 'outside')
-      const linkPath = join(root, 'vendor')
-      await mkdir(join(outside, 'quirky-cli'), { recursive: true })
-      await mkdir(root, { recursive: true })
-      await writeFile(join(outside, 'quirky-cli', 'SKILL.md'), '# Quirky CLI\n')
-      await symlink(outside, linkPath, 'dir')
+  it('does not follow directory symlinks outside the plugin cache', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'quirky-plugin-symlink-outside-'))
+    temporaryDirectories.push(parent)
+    const root = join(parent, 'cache')
+    const outside = join(parent, 'outside')
+    const linkPath = join(root, 'vendor')
+    await mkdir(join(outside, 'quirky-cli'), { recursive: true })
+    await mkdir(root, { recursive: true })
+    await writeFile(join(outside, 'quirky-cli', 'SKILL.md'), '# Quirky CLI\n')
+    await symlink(outside, linkPath, 'dir')
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      expect(result).toEqual({
-        candidates: [],
-        issues: [{ path: linkPath, reason: 'outside-root', errorCode: null }]
-      })
-    }
-  )
+    expect(result).toEqual({
+      candidates: [],
+      issues: [{ path: linkPath, reason: 'outside-root', errorCode: null }]
+    })
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not follow a SKILL.md symlink outside the plugin cache',
-    async () => {
-      const parent = await mkdtemp(join(tmpdir(), 'quirky-plugin-skill-file-outside-'))
-      temporaryDirectories.push(parent)
-      const root = join(parent, 'cache')
-      const skill = join(root, 'vendor', 'quirky-cli')
-      const outsideSkillFile = join(parent, 'outside', 'SKILL.md')
-      await mkdir(skill, { recursive: true })
-      await mkdir(join(parent, 'outside'), { recursive: true })
-      await writeFile(outsideSkillFile, '# Quirky CLI\n')
-      await symlink(outsideSkillFile, join(skill, 'SKILL.md'), 'file')
+  it('does not follow a SKILL.md symlink outside the plugin cache', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'quirky-plugin-skill-file-outside-'))
+    temporaryDirectories.push(parent)
+    const root = join(parent, 'cache')
+    const skill = join(root, 'vendor', 'quirky-cli')
+    const outsideSkillFile = join(parent, 'outside', 'SKILL.md')
+    await mkdir(skill, { recursive: true })
+    await mkdir(join(parent, 'outside'), { recursive: true })
+    await writeFile(outsideSkillFile, '# Quirky CLI\n')
+    await symlink(outsideSkillFile, join(skill, 'SKILL.md'), 'file')
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      expect(result).toEqual({
-        candidates: [],
-        issues: [{ path: join(skill, 'SKILL.md'), reason: 'outside-root', errorCode: null }]
-      })
-    }
-  )
+    expect(result).toEqual({
+      candidates: [],
+      issues: [{ path: join(skill, 'SKILL.md'), reason: 'outside-root', errorCode: null }]
+    })
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not read manifest symlinks outside the plugin cache',
-    async () => {
-      const parent = await mkdtemp(join(tmpdir(), 'quirky-plugin-manifest-outside-'))
-      temporaryDirectories.push(parent)
-      const root = join(parent, 'cache')
-      const outsideManifest = join(parent, 'plugin.json')
-      const manifestPath = join(root, '.codex-plugin', 'plugin.json')
-      await mkdir(join(root, '.codex-plugin'), { recursive: true })
-      await writeFile(outsideManifest, '{"skills":"./outside"}\n')
-      await symlink(outsideManifest, manifestPath, 'file')
+  it('does not read manifest symlinks outside the plugin cache', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'quirky-plugin-manifest-outside-'))
+    temporaryDirectories.push(parent)
+    const root = join(parent, 'cache')
+    const outsideManifest = join(parent, 'plugin.json')
+    const manifestPath = join(root, '.codex-plugin', 'plugin.json')
+    await mkdir(join(root, '.codex-plugin'), { recursive: true })
+    await writeFile(outsideManifest, '{"skills":"./outside"}\n')
+    await symlink(outsideManifest, manifestPath, 'file')
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      expect(result).toEqual({
-        candidates: [],
-        issues: [{ path: manifestPath, reason: 'outside-root', errorCode: null }]
-      })
-    }
-  )
+    expect(result).toEqual({
+      candidates: [],
+      issues: [{ path: manifestPath, reason: 'outside-root', errorCode: null }]
+    })
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not block on a manifest FIFO',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-manifest-fifo-'))
-      temporaryDirectories.push(root)
-      const manifestPath = join(root, '.codex-plugin', 'plugin.json')
-      await mkdir(join(root, '.codex-plugin'), { recursive: true })
-      await execFileAsync('mkfifo', [manifestPath])
+  it('does not block on a manifest FIFO', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-plugin-manifest-fifo-'))
+    temporaryDirectories.push(root)
+    const manifestPath = join(root, '.codex-plugin', 'plugin.json')
+    await mkdir(join(root, '.codex-plugin'), { recursive: true })
+    await execFileAsync('mkfifo', [manifestPath])
 
-      const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
+    const result = await scanKnownPluginSkillCandidates(root, new Set(['quirky-cli']))
 
-      expect(result).toEqual({ candidates: [], issues: [] })
-    },
-    1_000
-  )
+    expect(result).toEqual({ candidates: [], issues: [] })
+  }, 1_000)
 })

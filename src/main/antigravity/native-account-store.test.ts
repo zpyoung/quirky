@@ -96,9 +96,7 @@ describe('protected Antigravity account snapshots', () => {
     const path = join(dir, 'accounts', 'vault')
     createEncryptedAntigravityAccountStore(path).write(vault)
     expect(readFileSync(path, 'utf8')).not.toContain('synthetic-1')
-    if (process.platform !== 'win32') {
-      expect(statSync(path).mode & 0o077).toBe(0)
-    }
+    expect(statSync(path).mode & 0o077).toBe(0)
     expect(createEncryptedAntigravityAccountStore(path).read()).toEqual(vault)
     expect(createEncryptedAntigravityAccountStore(path).read().accounts[0].credentials).toBe(
       credential('a')
@@ -139,16 +137,13 @@ describe('protected Antigravity account snapshots', () => {
     expect(readFileSync(path, 'utf8')).toBe('broken ciphertext')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses a broadly readable persisted snapshot',
-    async () => {
-      const h = harness()
-      await h.service.addCurrentAccount()
-      const path = join(dir, 'vault')
-      const store = createEncryptedAntigravityAccountStore(path)
-      store.write(h.getVault())
-      chmodSync(path, 0o644)
-      expect(() => store.read()).toThrow('preserved')
-    }
-  )
+  it.skipIf(false)('refuses a broadly readable persisted snapshot', async () => {
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    store.write(h.getVault())
+    chmodSync(path, 0o644)
+    expect(() => store.read()).toThrow('preserved')
+  })
 })

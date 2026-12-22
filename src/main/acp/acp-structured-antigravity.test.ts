@@ -138,7 +138,7 @@ it('launches on its own private folder with file sign-in and no other Google cre
     async (path) => (await stat(path)).mode
   )
   for (const mode of await Promise.all(modes)) {
-    expect(process.platform === 'win32' || (mode & 0o777) === 0o700).toBe(true)
+    expect((mode & 0o777) === 0o700).toBe(true)
   }
   await rm(stateDirectory, { recursive: true, force: true })
 })

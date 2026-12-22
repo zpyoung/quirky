@@ -22,8 +22,6 @@ export type RuntimeTerminalWriteOptions = {
 export class RuntimeTerminalWriter {
   constructor(
     private readonly write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean,
-    private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
-      process.platform,
     private readonly getAgent: (ptyId: string) => TerminalAgent | null = () => null,
     private readonly writeWithSettlement?: (
       ptyId: string,
@@ -69,7 +67,7 @@ export class RuntimeTerminalWriter {
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
     // Why: direct terminal.send can carry paste-sized text from RPC/mobile
-    // clients; chunk text before PTY/ConPTY while preserving suffix separation.
+    // clients; chunk text before the PTY while preserving suffix separation.
     const text = typeof action.text === 'string' ? action.text : ''
     const hasSuffix = action.enter || action.interrupt
     if (text) {
@@ -83,11 +81,7 @@ export class RuntimeTerminalWriter {
       const claimStartedAt = performance.now()
       // a shell at its prompt reads one line as typed; agent TUIs need the paste to settle
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
-        const delayMs = resolveAgentPromptSubmitDelayForAgent(
-          this.getWriteHostPlatform(ptyId),
-          text,
-          this.getAgent(ptyId)
-        )
+        const delayMs = resolveAgentPromptSubmitDelayForAgent(text, this.getAgent(ptyId))
         // Why: same hazard as the agent-prompt path -- Enter must not overtake text the
         // execution host is still ingesting, and a flat 500 ms cannot cover 16 MB.
         // A failed idle proof already spent part of that wait, so a send is never slower than before.

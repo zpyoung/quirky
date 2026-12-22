@@ -71,7 +71,7 @@ function App(): React.JSX.Element {
 
   // Why: the same vars are set inline on .app-layout below, but portaled surfaces
   // (sheets, dialogs) mount outside it and would otherwise fall back to 0px and
-  // render their controls under the Windows/Linux window-controls overlay.
+  // render their controls under the Linux window-controls overlay.
   useEffect(() => {
     const root = document.documentElement.style
     root.setProperty('--window-controls-width', WINDOW_CONTROLS_WIDTH)
@@ -98,9 +98,9 @@ function App(): React.JSX.Element {
       style={
         {
           '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`,
-          // Shared so surfaces can avoid the Windows/Linux window-controls overlay without hardcoding 138px everywhere.
+          // Shared so surfaces can avoid the Linux window-controls overlay without hardcoding 138px everywhere.
           '--window-controls-width': WINDOW_CONTROLS_WIDTH,
-          // Side-position activity bar uses this to push icons below the Windows/Linux window-controls overlay.
+          // Side-position activity bar uses this to push icons below the Linux window-controls overlay.
           '--window-controls-height': WINDOW_CONTROLS_HEIGHT,
           // Full-bleed surfaces use this to keep the macOS traffic lights uncovered.
           '--mac-traffic-lights-width': MAC_TRAFFIC_LIGHTS_WIDTH

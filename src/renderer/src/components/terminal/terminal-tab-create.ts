@@ -7,7 +7,6 @@ import { createBrowserUuid } from '@/lib/browser-uuid'
 
 export function createNewTerminalTab(
   activeWorktreeId: string | null,
-  shellOverride?: string,
   options?: { startupCwd?: string }
 ): string | Promise<string | undefined> | undefined {
   if (!activeWorktreeId) {
@@ -28,7 +27,6 @@ export function createNewTerminalTab(
       {
         worktreeId: activeWorktreeId,
         environmentId: runtimeEnvironmentId,
-        shell: shellOverride,
         ...(options?.startupCwd ? { cwd: options.startupCwd } : {}),
         activate: true
       },
@@ -40,7 +38,7 @@ export function createNewTerminalTab(
     ).then(() => tabId)
   }
   const tabId = createBrowserUuid()
-  state.createTab(activeWorktreeId, undefined, shellOverride, {
+  state.createTab(activeWorktreeId, undefined, undefined, {
     id: tabId,
     ...(options?.startupCwd ? { startupCwd: options.startupCwd } : {})
   })

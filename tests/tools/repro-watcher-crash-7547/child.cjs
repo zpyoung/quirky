@@ -33,10 +33,10 @@ const path = require('node:path')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..')
-// The exact bundled native module (@parcel/watcher 2.5.6 + watcher-win32-x64).
+// The exact bundled native module (@parcel/watcher 2.5.6).
 const watcherPath = path.join(REPO_ROOT, 'node_modules', '@parcel', 'watcher')
 
-// Mirrors buildParcelWatcherIgnoreOption(WATCHER_IGNORE_DIRS) on win32 —
+// Mirrors buildParcelWatcherIgnoreOption(WATCHER_IGNORE_DIRS) —
 // identical ignore set => identical native Watcher key => cross-env sharing.
 const IGNORE_DIRS = [
   '.git',

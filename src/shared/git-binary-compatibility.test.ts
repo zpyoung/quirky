@@ -121,9 +121,7 @@ describeBinaryCompatibility('real Git binary compatibility', () => {
     await runFixtureGit(['config', 'user.name', 'Compatibility Test'])
     await runFixtureGit(['config', 'user.email', 'compatibility@example.invalid'])
     const paths = ['[k]eep.log', 'space name.txt', '-option.txt']
-    if (process.platform !== 'win32') {
-      paths.push('line\nname.txt', ':(magic).txt')
-    }
+    paths.push('line\nname.txt', ':(magic).txt')
     await Promise.all(paths.map((filePath) => writeFile(join(fixturePath, filePath), 'original\n')))
     const stdin = encodeGitPathspecs(paths.map((filePath) => `:(literal)${filePath}`))
     await runFixtureGit(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], stdin)
@@ -571,7 +569,7 @@ describeBinaryCompatibility('real Git binary compatibility', () => {
   it('keeps git usable when an agent scrubs credential-shaped env names', async () => {
     const sensitiveEnvPattern = /KEY|PASSWORD|SECRET|TOKEN/i
     const scrubbed = Object.fromEntries(
-      Object.entries(gitCredentialPromptGuardEnv({}, 'linux')).filter(
+      Object.entries(gitCredentialPromptGuardEnv({})).filter(
         ([key]) => !sensitiveEnvPattern.test(key)
       )
     )

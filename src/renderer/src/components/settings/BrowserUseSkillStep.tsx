@@ -1,5 +1,4 @@
 import { AgentSkillSetupPanel } from './AgentSkillSetupPanel'
-import type { LocalAgentRuntime } from './CliSkillRuntimeSetup'
 import { StepBadge } from './SetupStepBadge'
 import { translate } from '@/i18n/i18n'
 
@@ -8,9 +7,6 @@ type Props = {
   skillDetected: boolean
   skillLoading: boolean
   skillError: string | null
-  disabled?: boolean
-  terminalShellOverride?: string
-  terminalRuntime?: LocalAgentRuntime
   onBeforeOpenTerminal?: () => void | Promise<void>
   onRecheck: () => void | Promise<unknown>
 }
@@ -20,9 +16,6 @@ export function BrowserUseSkillStep({
   skillDetected,
   skillLoading,
   skillError,
-  disabled = false,
-  terminalShellOverride,
-  terminalRuntime,
   onBeforeOpenTerminal,
   onRecheck
 }: Props): React.JSX.Element {
@@ -41,12 +34,9 @@ export function BrowserUseSkillStep({
       terminalTitle="Browser Use setup"
       terminalAriaLabel="Browser Use skill install terminal"
       terminalWorktreeId="settings-browser-use-skill-terminal"
-      terminalShellOverride={terminalShellOverride}
-      terminalRuntime={terminalRuntime}
       installed={skillDetected}
       loading={skillLoading}
       error={skillError}
-      installDisabled={disabled}
       leading={<StepBadge index={1} state={skillDetected ? 'done' : 'pending'} />}
       onBeforeOpenTerminal={onBeforeOpenTerminal}
       onRecheck={onRecheck}

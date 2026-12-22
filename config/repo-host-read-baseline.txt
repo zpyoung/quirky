@@ -13,8 +13,7 @@
 1 src/main/ipc/gitlab-repo-access.ts
 1 src/main/ipc/local-worktree-runtime-options.ts
 1 src/main/ipc/registered-worktree-root-owner.ts
-4 src/main/ipc/repos/local-repo-registration.ts
-1 src/main/ipc/repos/nested-repo-import-handler.ts
+2 src/main/ipc/repos/local-repo-registration.ts
 1 src/main/ipc/repos/repo-git-username-handler.ts
 2 src/main/ipc/workspace-cleanup-candidate.ts
 1 src/main/ipc/workspace-cleanup-disconnected-ssh.ts
@@ -27,8 +26,6 @@
 2 src/main/ipc/worktrees/removal/register-worktree-forget-handlers.ts
 1 src/main/ipc/worktrees/removal/register-worktree-removal-handlers.ts
 1 src/main/ipc/worktrees/repo-host-ownership.ts
-2 src/main/quirky-profiles/profile-project-transfer-payload.ts
-1 src/main/quirky-profiles/profile-project-worktree-identity.ts
 1 src/main/persistence/leasing-ssh-ptys/ssh-target-reassignment.ts
 1 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-ownership.ts
 2 src/main/persistence/restoring-sessions/folder-scope-migration.ts
@@ -41,6 +38,8 @@
 2 src/main/ports/workspace-port-ownership.ts
 5 src/main/project-groups/folder-workspace-path-status.ts
 1 src/main/provisioned-root-ssh-adoption.ts
+2 src/main/quirky-profiles/profile-project-transfer-payload.ts
+1 src/main/quirky-profiles/profile-project-worktree-identity.ts
 2 src/main/repo-git-username-enrichment.ts
 1 src/main/runtime/rpc/methods/agent-launch-worktree-creation.ts
 1 src/main/runtime/runtime-managed-worktree-queries.ts

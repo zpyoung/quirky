@@ -14,14 +14,12 @@ import {
   TEST_FOLDER_PROJECT_GROUP_ID,
   TEST_FOLDER_WORKSPACE_ID,
   TEST_FOLDER_WORKSPACE_KEY,
-  TEST_REPO_ID,
   TEST_WORKTREE_ID,
   TEST_WORKTREE_PATH,
   createFolderWorkspaceRuntimeStore,
   expectStablePaneKeyEnv,
   makeFolderProjectGroup,
   makeFolderWorkspace,
-  makeWorktreeMeta,
   spawnedPtyEnv,
   store
 } from '../quirky-runtime-test-fixtures.spec'
@@ -49,54 +47,6 @@ describe('QuirkyRuntimeService', () => {
       )
     }
   )
-
-  it('does not use the local Windows shell setting for remote Windows bare agent creates', async () => {
-    const remoteRepo = {
-      id: TEST_REPO_ID,
-      path: 'C:/remote/repo',
-      displayName: 'repo',
-      badgeColor: 'blue',
-      addedAt: 1,
-      connectionId: 'ssh-1'
-    }
-    const remoteStore = {
-      ...store,
-      getRepos: () => [remoteRepo],
-      getRepo: (id: string) => (id === TEST_REPO_ID ? remoteRepo : undefined),
-      // Why: this process serves no SSH git, so the SSH repo resolves from its stored rows.
-      getAllWorktreeMeta: () => ({
-        [`${TEST_REPO_ID}::C:/remote/repo`]: makeWorktreeMeta()
-      }),
-      getSettings: () => ({
-        ...store.getSettings(),
-        disabledTuiAgents: [],
-        terminalWindowsShell: 'cmd.exe',
-        agentCmdOverrides: {},
-        agentDefaultArgs: { claude: '--dangerously-skip-permissions' },
-        agentDefaultEnv: {}
-      })
-    }
-    const spawn = vi.fn().mockResolvedValue({ id: 'pty-remote-windows-bare' })
-    const runtime = new QuirkyRuntimeService(remoteStore as never)
-    runtime.setPtyController({
-      spawn,
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null
-    })
-
-    const terminal = await runtime.createTerminal('path:C:/remote/repo', {
-      command: 'claude',
-      title: 'worker'
-    })
-
-    const spawnCall = spawn.mock.calls[0]?.[0] as { command?: string } | undefined
-    expect(spawnCall?.command).toBe("claude '--dangerously-skip-permissions'")
-    expect(terminal).toMatchObject({
-      executionHostId: 'ssh:ssh-1',
-      hostPlatform: 'linux'
-    })
-  })
 
   it('matches canonical bare agent commands when a command override is configured', async () => {
     const spawn = vi.fn().mockResolvedValue({ id: 'pty-bg' })

@@ -13,7 +13,6 @@ import {
   buildMobileAiVaultResumeLaunch,
   createMobileAiVaultResumeMutationRegistry,
   readMobileAiVaultResumeHost,
-  readMobileRuntimeTerminalWindowsShell,
   resolveMobileAiVaultResumePlatform,
   resumeAiVaultSessionInTerminal
 } from '../session/ai-vault-resume-launch'
@@ -159,11 +158,6 @@ export function MobileAgentSessionHistoryPanel({
         resumeHost.capabilities?.includes(PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY) === true),
     [resumeHost.capabilities]
   )
-  const hostTerminalWindowsShell = useMemo(
-    () => readMobileRuntimeTerminalWindowsShell(hostStatusResult),
-    [hostStatusResult]
-  )
-
   const resumeActionStateBySessionId = useMemo(
     () => buildMobileAgentHistoryResumeActionState(sessions, resumingSessionId),
     [resumingSessionId, sessions]
@@ -377,9 +371,7 @@ export function MobileAgentSessionHistoryPanel({
 
         const platform = resolveMobileAiVaultResumePlatform(
           target.targetStatus,
-          resumeHost.platform,
-          target.workspacePath,
-          target.terminalPlatform
+          resumeHost.platform
         )
         if (!platform) {
           setResumeMessage('Unable to determine host platform.')
@@ -392,7 +384,6 @@ export function MobileAgentSessionHistoryPanel({
         const launch = buildMobileAiVaultResumeLaunch({
           session: preparedSession,
           hostPlatform: platform,
-          hostTerminalWindowsShell,
           settings
         })
         await resumeAiVaultSessionInTerminal(
@@ -429,7 +420,6 @@ export function MobileAgentSessionHistoryPanel({
       canResumeInChat,
       canContinueInChat,
       resumeHost,
-      hostTerminalWindowsShell,
       openWorkspace,
       worktreeId,
       worktrees,

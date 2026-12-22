@@ -100,8 +100,7 @@ async function readPackedRefs(commonDirPath: string): Promise<Map<string, string
 }
 
 // Why: ref content comes from repo files an attacker can craft. Git forbids
-// `\` and `:` in ref names, and on Windows `join` also treats `\` as a
-// separator — both must be rejected before splicing the ref into a file path.
+// `\` and `:` in ref names — both must be rejected before splicing the ref into a file path.
 function isSafeRefName(ref: string): boolean {
   if (ref.length === 0 || ref.includes('\\') || ref.includes(':')) {
     return false

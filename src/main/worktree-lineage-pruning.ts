@@ -7,7 +7,6 @@ import { isWorkspaceKey, parseWorkspaceKey } from '../shared/workspace-scope'
 import { splitWorktreeId } from '../shared/worktree/id'
 import { worktreeRetentionPathComparisonKey } from './worktree-retention-path-comparison'
 import type { Store } from './persistence'
-import { isWslMoveRepoBlocked } from './persistence/moving-wsl-projects/wsl-move-background-backoff'
 import { hostWorktreeTarget } from '../shared/worktree/host-qualified-identity'
 
 type WorktreeLineagePruningStore = Pick<Store, 'getRepos' | 'getWorktreeMeta' | 'setWorktreeMeta'> &
@@ -53,7 +52,6 @@ export function pruneLineageForMissingRepoWorktrees(
   const { platform = process.platform, preservedMetadataCandidateIds } = options
   // Mid-move a scan can miss paths that still exist; lineage waits for the move to settle.
   if (
-    isWslMoveRepoBlocked(repo) ||
     typeof store.getAllWorktreeLineage !== 'function' ||
     typeof store.removeWorktreeLineage !== 'function'
   ) {

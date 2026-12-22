@@ -21,6 +21,7 @@ import {
   RUNTIME_STORE_ENTRY_NAME,
   RUNTIME_STORE_TOMBSTONE_NAME,
   RUNTIME_STORE_TOMBSTONE_PREFIX,
+  runtimeStoreInventoryCommand,
   type RuntimeStoreInventory
 } from './remote-node-runtime-store-inventory'
 import {
@@ -38,15 +39,7 @@ import {
   removeRemoteTreeCommand,
   restoreRemoteTreeCommand
 } from '../../ssh/ssh-remote-commands'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
-import {
-  hostRuntimeStoreInventoryCommand,
-  windowsSweepStaleRuntimeStagesCommand
-} from './remote-node-runtime-store-windows'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 const MAX_REMOVALS_PER_PASS = 8
 const ABANDONED_TOMBSTONE_MS = 30 * 60_000
@@ -136,14 +129,8 @@ const SWEPT_STAGE = 'SWEPT'
  * mtimes and not the directory's: an upload in flight keeps rewriting its archive, not the dir.
  * A `find` that cannot answer keeps the stage.
  */
-export function sweepStaleRuntimeStagesCommand(
-  storeDir: string,
-  host?: RemoteHostPlatform
-): string {
+export function sweepStaleRuntimeStagesCommand(storeDir: string): string {
   const staleMinutes = Math.ceil(INSTALL_LOCK_STALE_MS / 60_000)
-  if (host && isWindowsRemoteHost(host)) {
-    return windowsSweepStaleRuntimeStagesCommand(storeDir, staleMinutes, SWEPT_STAGE)
-  }
   return [
     `for s in ${quotePosixShell(storeDir)}/${RUNTIME_STORE_STAGE_PREFIX}*; do`,
     '  [ -d "$s" ] && [ ! -L "$s" ] || continue',
@@ -165,23 +152,20 @@ export function parseSweptRuntimeStages(output: string): string[] {
 
 function exec(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   command: string,
   signal?: AbortSignal
 ): Promise<string> {
-  // Why unwrapped on Windows: these are already self-contained powershell.exe command lines.
-  return execCommand(conn, command, { wrapCommand: !isWindowsRemoteHost(host), signal })
+  return execCommand(conn, command, { signal })
 }
 
 async function readInventory(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   remoteHome: string,
   signal?: AbortSignal
 ): Promise<RuntimeStoreInventory | null> {
   try {
     return parseRuntimeStoreInventory(
-      await exec(conn, host, hostRuntimeStoreInventoryCommand(host, remoteHome), signal)
+      await exec(conn, runtimeStoreInventoryCommand(remoteHome), signal)
     )
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
@@ -201,12 +185,12 @@ export async function gcRemoteNodeRuntimeStore(
   remoteHome: string,
   options: { currentPins: readonly string[]; signal?: AbortSignal }
 ): Promise<RuntimeStoreGcResult> {
-  const store = remoteNodeRuntimeStoreDir(host, remoteHome)
+  const store = remoteNodeRuntimeStoreDir(remoteHome)
   const locked = await tryWithRuntimeStoreLock(
     conn,
     host,
     store,
-    () => collectHoldingStoreLock(conn, host, remoteHome, store, options),
+    () => collectHoldingStoreLock(conn, remoteHome, store, options),
     options.signal
   )
   return locked?.value ?? { state: 'skipped', reason: 'runtime store lock is held or absent' }
@@ -214,17 +198,11 @@ export async function gcRemoteNodeRuntimeStore(
 
 async function collectHoldingStoreLock(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   remoteHome: string,
   store: string,
   options: { currentPins: readonly string[]; signal?: AbortSignal }
 ): Promise<RuntimeStoreGcResult> {
-  const sweptStages = await exec(
-    conn,
-    host,
-    sweepStaleRuntimeStagesCommand(store, host),
-    options.signal
-  )
+  const sweptStages = await exec(conn, sweepStaleRuntimeStagesCommand(store), options.signal)
     .then(parseSweptRuntimeStages)
     .catch((error: unknown) => {
       if (isUnconfirmedSshCommandTermination(error)) {
@@ -232,7 +210,7 @@ async function collectHoldingStoreLock(
       }
       return []
     })
-  const inventory = await readInventory(conn, host, remoteHome, options.signal)
+  const inventory = await readInventory(conn, remoteHome, options.signal)
   if (!inventory) {
     return { state: 'skipped', reason: 'runtime store inventory was unverifiable' }
   }
@@ -242,36 +220,35 @@ async function collectHoldingStoreLock(
   const removed: string[] = []
   const kept = [...plan.kept]
   for (const name of plan.purgeTombstones) {
-    if (await removeTree(conn, host, joinRemotePath(host, store, name), options.signal)) {
+    if (await removeTree(conn, joinRemotePath(store, name), options.signal)) {
       removed.push(name)
     }
   }
   for (const name of plan.remove) {
     const sha = RUNTIME_STORE_ENTRY_NAME.exec(name)?.[1] ?? ''
-    const entryDir = joinRemotePath(host, store, name)
+    const entryDir = joinRemotePath(store, name)
     const tombstone = joinRemotePath(
-      host,
       store,
       `${RUNTIME_STORE_TOMBSTONE_PREFIX}${name}.${randomInt(1, 2 ** 47)}.${Date.now()}`
     )
-    if (!(await moveTree(conn, host, entryDir, tombstone, options.signal))) {
+    if (!(await moveTree(conn, entryDir, tombstone, options.signal))) {
       kept.push(name)
       continue
     }
     // Why recheck after the rename: an installer that saw this runtime present may be writing
     // its reference now; restoring is the only outcome that leaves its slot launchable.
-    const recheck = await readInventory(conn, host, remoteHome, options.signal).catch(
+    const recheck = await readInventory(conn, remoteHome, options.signal).catch(
       async (err: unknown) => {
-        await restoreTree(conn, host, tombstone, entryDir, options.signal).catch(() => {})
+        await restoreTree(conn, tombstone, entryDir, options.signal).catch(() => {})
         throw err
       }
     )
     if (!recheck || holdReason(sha, recheck, new Set(options.currentPins)) !== null) {
-      await restoreTree(conn, host, tombstone, entryDir, options.signal)
+      await restoreTree(conn, tombstone, entryDir, options.signal)
       kept.push(name)
       continue
     }
-    if (await removeTree(conn, host, tombstone, options.signal)) {
+    if (await removeTree(conn, tombstone, options.signal)) {
       removed.push(name)
     } else {
       kept.push(name)
@@ -292,16 +269,12 @@ async function collectHoldingStoreLock(
 
 async function moveTree(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   source: string,
   destination: string,
   signal?: AbortSignal
 ): Promise<boolean> {
   try {
-    return (
-      (await exec(conn, host, moveRemoteTreeCommand(host, source, destination), signal)).trim() ===
-      'MOVED'
-    )
+    return (await exec(conn, moveRemoteTreeCommand(source, destination), signal)).trim() === 'MOVED'
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err
@@ -312,28 +285,24 @@ async function moveTree(
 
 async function restoreTree(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   tombstone: string,
   entryDir: string,
   signal?: AbortSignal
 ): Promise<void> {
-  await exec(conn, host, restoreRemoteTreeCommand(host, tombstone, entryDir), signal).catch(
-    (err) => {
-      if (isUnconfirmedSshCommandTermination(err)) {
-        throw err
-      }
+  await exec(conn, restoreRemoteTreeCommand(tombstone, entryDir), signal).catch((err) => {
+    if (isUnconfirmedSshCommandTermination(err)) {
+      throw err
     }
-  )
+  })
 }
 
 async function removeTree(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   path: string,
   signal?: AbortSignal
 ): Promise<boolean> {
   try {
-    await exec(conn, host, removeRemoteTreeCommand(host, path), signal)
+    await exec(conn, removeRemoteTreeCommand(path), signal)
     return true
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {

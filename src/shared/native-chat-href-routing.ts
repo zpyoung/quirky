@@ -1,4 +1,3 @@
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
 import { isKnownExtensionlessFilename } from './extensionless-filenames'
 import { parseFileLinkLocation, type LineHashLocation } from './file-link-location'
 import { fileUriToFilesystemPath } from './file-uri-path'
@@ -146,7 +145,6 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   }
   if (
     SCHEME_PATTERN.test(trimmed) &&
-    !isWindowsAbsolutePathLike(trimmed) &&
     !BARE_FILE_LOCATION_PATTERN.test(trimmed) &&
     !isBareExtensionlessFileLocation(trimmed)
   ) {

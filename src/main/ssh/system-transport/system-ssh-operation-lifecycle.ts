@@ -28,10 +28,8 @@ export function isHostAnsweredSystemSshExit(err: unknown): err is SystemSshComma
 }
 
 /**
- * `timeoutMs` bounds a remote consumer that never returns. Windows PowerShell 5.1 cannot drain a
- * large redirected stdin over a non-pty ssh exec (#16432): the remote process stays alive at idle
- * CPU, writes nothing, and never closes — so without a bound this promise is simply never settled
- * and the caller waits forever with no error to show.
+ * `timeoutMs` bounds a remote consumer that never returns: one that stays alive, writes nothing and
+ * never closes would otherwise leave this promise unsettled with no error to show.
  */
 export function waitForChannelClose(
   channel: SystemSshCommandChannel,

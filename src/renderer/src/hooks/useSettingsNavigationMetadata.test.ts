@@ -15,7 +15,6 @@ const repo = {
 function ids(
   args: {
     isMac?: boolean
-    isWindows?: boolean
     isWebClient?: boolean
     isDev?: boolean
     isLinearConnected?: boolean
@@ -23,7 +22,6 @@ function ids(
 ): string[] {
   return buildSettingsNavigationMetadata({
     isMac: args.isMac ?? false,
-    isWindows: args.isWindows ?? false,
     isWebClient: args.isWebClient ?? false,
     isDev: args.isDev ?? false,
     isLinearConnected: args.isLinearConnected ?? false,
@@ -35,7 +33,6 @@ describe('settings navigation metadata', () => {
   it('places Chat directly after Appearance in Interface and moves its search entries', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: []
     })
@@ -56,7 +53,6 @@ describe('settings navigation metadata', () => {
   ])('lists the Chat engine settings on desktop only (web client %s)', (isWebClient, listed) => {
     const chat = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient,
       repos: []
     }).find((section) => section.id === 'chat')
@@ -80,7 +76,6 @@ describe('settings navigation metadata', () => {
   it('owns nested worker depth under Orchestration on desktop', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [repo]
     })
@@ -102,7 +97,6 @@ describe('settings navigation metadata', () => {
 
     const linearSection = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       isLinearConnected: true,
       repos: [repo]
@@ -117,7 +111,6 @@ describe('settings navigation metadata', () => {
   it('places Mobile under Set Up instead of its own sidebar group', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [repo]
     })
@@ -128,7 +121,6 @@ describe('settings navigation metadata', () => {
   it('places Automations first under Workflows', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [repo]
     })
@@ -158,7 +150,6 @@ describe('settings navigation metadata', () => {
   it('keeps desktop-only Settings panes out of web metadata', () => {
     const webSections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: true,
       repos: [repo]
     })
@@ -194,7 +185,6 @@ describe('settings navigation metadata', () => {
     const agentTitles = (isWebClient: boolean): string[] | undefined =>
       buildSettingsNavigationMetadata({
         isMac: false,
-        isWindows: false,
         isWebClient,
         repos: [repo]
       })
@@ -208,7 +198,6 @@ describe('settings navigation metadata', () => {
   it('keeps the Browser shortcut searchable for a capable web runtime', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: true,
       managedBrowserCreationEnabled: true,
       mobileEmulatorCreationEnabled: false,
@@ -225,7 +214,6 @@ describe('settings navigation metadata', () => {
   it('does not mark installable AI capabilities as beta in the sidebar metadata', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
-      isWindows: false,
       isWebClient: false,
       repos: [repo]
     })
@@ -237,7 +225,6 @@ describe('settings navigation metadata', () => {
   it('places Cloud VM under Experimental instead of as a beta sidebar item', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [repo]
     })
@@ -254,7 +241,6 @@ describe('settings navigation metadata', () => {
   it('places Plugins under Experimental on desktop and omits it on the web', () => {
     const desktopSections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [repo]
     })
@@ -263,68 +249,6 @@ describe('settings navigation metadata', () => {
     expect(desktopSections.find((section) => section.id === 'plugins')?.group).toBe('experimental')
     expect(desktopIds.indexOf('plugins')).toBe(desktopIds.indexOf('experimental') + 1)
     expect(ids({ isWebClient: true })).not.toContain('plugins')
-  })
-
-  it('omits Windows project runtime search entries when the active host is unsupported', () => {
-    const sections = buildSettingsNavigationMetadata({
-      isMac: false,
-      isWindows: false,
-      isWindowsTerminalHost: false,
-      isWebClient: false,
-      repos: [repo]
-    })
-
-    const general = sections.find((section) => section.id === 'general')
-    const repoSection = sections.find((section) => section.id === 'repo-repo-1')
-
-    expect(general?.searchEntries.some((entry) => entry.title === 'Default Project Runtime')).toBe(
-      false
-    )
-    expect(repoSection?.searchEntries.some((entry) => entry.title === 'Project Runtime')).toBe(
-      false
-    )
-  })
-
-  it('includes project runtime search entries for local repos on Windows hosts', () => {
-    const sections = buildSettingsNavigationMetadata({
-      isMac: false,
-      isWindows: true,
-      isWebClient: false,
-      repos: [repo]
-    })
-
-    const general = sections.find((section) => section.id === 'general')
-    const repoSection = sections.find((section) => section.id === 'repo-repo-1')
-
-    expect(general?.searchEntries.some((entry) => entry.title === 'Default Project Runtime')).toBe(
-      true
-    )
-    expect(repoSection?.searchEntries.some((entry) => entry.title === 'Project Runtime')).toBe(true)
-  })
-
-  it('keeps local runtime settings but hides remote Linux entries on a Windows desktop', () => {
-    const sections = buildSettingsNavigationMetadata({
-      isMac: false,
-      isWindows: true,
-      isLocalWindowsHost: true,
-      isWindowsTerminalHost: false,
-      isWebClient: false,
-      repos: [repo]
-    })
-
-    const agents = sections.find((section) => section.id === 'agents')
-    const general = sections.find((section) => section.id === 'general')
-    const terminal = sections.find((section) => section.id === 'terminal')
-    const repoSection = sections.find((section) => section.id === 'repo-repo-1')
-
-    expect(agents?.searchEntries.some((entry) => entry.title === 'Agent Runtime')).toBe(true)
-    expect(general?.searchEntries.some((entry) => entry.title === 'Default Project Runtime')).toBe(
-      true
-    )
-    expect(terminal?.searchEntries.some((entry) => entry.title === 'Default Shell')).toBe(false)
-    expect(repoSection?.searchEntries.some((entry) => entry.title === 'Project Runtime')).toBe(
-      false
-    )
   })
 
   it('places Advanced near the bottom on desktop without putting it under Experimental', () => {
@@ -353,7 +277,6 @@ describe('settings navigation metadata', () => {
     }
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [
         {
@@ -390,7 +313,6 @@ describe('settings navigation metadata', () => {
     const clone = { badgeColor: '#000', addedAt: 0, gitRemoteIdentity: gitRemote }
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
-      isWindows: false,
       isWebClient: false,
       repos: [
         { ...clone, id: 'clone-a', path: '/work/app', displayName: 'app' },

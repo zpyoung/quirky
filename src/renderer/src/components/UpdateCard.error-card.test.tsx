@@ -156,58 +156,6 @@ describe('UpdateCard staged install recovery', () => {
   })
 })
 
-describe('UpdateCard Windows signature failures', () => {
-  it('does not offer the rejected version as a manual publisher-check bypass', () => {
-    const message =
-      'New version 1.4.200 is not signed by the application owner: publisherNames: Quirky'
-    renderAfterAvailableStatus()
-
-    act(() => useAppStore.getState().setUpdateStatus({ state: 'error', message }))
-
-    expect(screen.getByText("Update Wasn't Installed")).toBeTruthy()
-    expect(screen.getByText(/Don't install this download/)).toBeTruthy()
-    expect(screen.queryByText(message)).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Check official releases' }))
-    expect(openUrl).toHaveBeenCalledWith('https://github.com/zpyoung/quirky/releases')
-    expect(openUrl).not.toHaveBeenCalledWith(expect.stringContaining('/tag/'))
-  })
-
-  it('keeps the blocked-check error collapsed while preserving retry and details', () => {
-    const message =
-      'Command failed: powershell.exe Get-AuthenticodeSignature -LiteralPath update.exe'
-    renderAfterAvailableStatus()
-
-    act(() => useAppStore.getState().setUpdateStatus({ state: 'error', message }))
-
-    expect(screen.getByText('Update Verification Blocked')).toBeTruthy()
-    expect(screen.queryByText(message)).toBeNull()
-    expect(screen.queryByText(/Windows verifies the installer/)).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry Download' }))
-    expect(download).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show details' }))
-    expect(screen.getByText(message)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Hide details' }).getAttribute('aria-expanded')).toBe(
-      'true'
-    )
-  })
-
-  // An install failure now carries the updater's own text, so it can reach these branches too.
-  it('routes a signature verdict raised during install to the security-stop card', () => {
-    const message =
-      'New version 1.4.200 is not signed by the application owner: publisherNames: Quirky'
-    renderAfterAvailableStatus()
-
-    act(() => useAppStore.getState().setUpdateStatus({ state: 'error', message }))
-
-    expect(screen.getByText("Update Wasn't Installed")).toBeTruthy()
-    // The generic restart advice must not be prefixed onto a security stop.
-    expect(screen.queryByText(/Quit and reopen Quirky/)).toBeNull()
-  })
-})
-
 describe('UpdateCard release notes', () => {
   it('links an rc build to its release tag in the main repo', () => {
     useAppStore.setState({

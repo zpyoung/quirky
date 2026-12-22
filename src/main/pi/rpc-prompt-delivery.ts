@@ -19,6 +19,8 @@ type Submission = {
   signInRefusal?: string
 }
 type DeliveryDeps = {
+  /** Names the agent in refusals; absent, Pi. */
+  agentName?: string
   send: (frame: JsonlRpcRecord) => Promise<void>
   accepted: (id: string, at: number) => void
   commandOnly: () => void
@@ -37,10 +39,13 @@ export function piRpcFailureFact(error: string) {
   )
 }
 
-function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome {
+function piRejection(
+  fact: SubmissionRejectionFact,
+  agentName: string
+): AgentSessionDispatchOutcome {
   return {
     state: 'rejected',
-    ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
+    ...agentSessionFailureWords(fact, { agentName, surface: 'rejection' })
   }
 }
 
@@ -51,9 +56,16 @@ export class PiRpcPromptDelivery {
   private readonly pending = new Set<Submission>()
   private heldBytes = 0
   private ended = false
-  constructor(private readonly deps: DeliveryDeps) {}
+  private readonly agentName: string
+  constructor(private readonly deps: DeliveryDeps) {
+    this.agentName = deps.agentName ?? 'Pi'
+  }
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
+  }
+  /** Whether a written prompt still waits for the message that takes it into a run. */
+  get awaitsEcho(): boolean {
+    return this.waiting.length > 0
   }
 
   async submit(
@@ -63,17 +75,11 @@ export class PiRpcPromptDelivery {
     before?: () => Promise<void>
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
-      throw new Error('Pi prompt queue unavailable')
+      throw new Error(`${this.agentName} prompt queue unavailable`)
     }
     const bytes = Buffer.byteLength(JSON.stringify(frame))
     if (this.pending.size >= 128 || this.heldBytes + bytes > 32 * 1024 * 1024) {
-      return {
-        state: 'rejected',
-        ...agentSessionFailureWords(agentSessionFailureFact('queueFull'), {
-          agentName: 'Pi',
-          surface: 'rejection'
-        })
-      }
+      return piRejection(agentSessionFailureFact('queueFull'), this.agentName)
     }
     const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
     this.pending.add(submission)
@@ -81,7 +87,7 @@ export class PiRpcPromptDelivery {
     try {
       await before?.()
       if (this.ended) {
-        throw new Error('Pi ended before writing the prompt')
+        throw new Error(`${this.agentName} ended before writing the prompt`)
       }
       this.deps.beforeWrite?.()
       this.acknowledgements.push(submission)
@@ -91,7 +97,7 @@ export class PiRpcPromptDelivery {
     } catch {
       this.remove(submission)
       this.deps.refused?.()
-      return { state: 'unknown', reason: 'Pi prompt write did not settle' }
+      return { state: 'unknown', reason: `${this.agentName} prompt write did not settle` }
     }
   }
 
@@ -108,10 +114,10 @@ export class PiRpcPromptDelivery {
     const reply = piRpcPromptReplySchema.parse(frame)
     const submission = this.acknowledgements.shift()
     if (!submission) {
-      throw new Error('Pi prompt reply has no request')
+      throw new Error(`${this.agentName} prompt reply has no request`)
     }
     if (!reply.success) {
-      const error = reply.error ?? 'Pi rejected the prompt'
+      const error = reply.error ?? `${this.agentName} rejected the prompt`
       const fact = piRpcFailureFact(error)
       if (!submission.accepted && fact.kind === 'notSignedIn' && submission.retries++ < 8) {
         submission.signInRefusal = error
@@ -123,7 +129,7 @@ export class PiRpcPromptDelivery {
           }
           const frame = submission.frame
           if (!frame) {
-            this.deps.failed(new Error('Pi retry lost its unaccepted prompt'))
+            this.deps.failed(new Error(`${this.agentName} retry lost its unaccepted prompt`))
             return
           }
           submission.signInRefusal = undefined
@@ -145,7 +151,7 @@ export class PiRpcPromptDelivery {
         fact.kind === 'notSignedIn' && !submission.accepted
           ? { ...fact, neverReachedAgent: true as const }
           : fact
-      this.deps.settled(submission.id, piRejection(settledFact))
+      this.deps.settled(submission.id, piRejection(settledFact, this.agentName))
       if (submission.accepted) {
         this.deps.rejectedAfterAcceptance(error)
       } else {
@@ -172,12 +178,15 @@ export class PiRpcPromptDelivery {
       if (submission.signInRefusal !== undefined) {
         this.deps.settled(
           submission.id,
-          piRejection({ ...piRpcFailureFact(submission.signInRefusal), neverReachedAgent: true })
+          piRejection(
+            { ...piRpcFailureFact(submission.signInRefusal), neverReachedAgent: true },
+            this.agentName
+          )
         )
       } else if (!submission.accepted) {
         this.deps.settled(submission.id, {
           state: 'unknown',
-          reason: 'Pi ended before confirming delivery'
+          reason: `${this.agentName} ended before confirming delivery`
         })
       }
       this.releaseFrame(submission)

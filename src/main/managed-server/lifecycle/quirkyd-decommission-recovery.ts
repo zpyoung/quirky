@@ -57,7 +57,7 @@ export async function reconcileQuirkydDecommission(
   const liveness = parseQuirkydLiveness(
     await execQuirkydRemote(
       options,
-      quirkydLivenessProbeCommand(options.host, quirkydSlotDir(options, plan.version))
+      quirkydLivenessProbeCommand(quirkydSlotDir(options, plan.version))
     )
   )
   if (!quirkydLivenessProvenExited(liveness)) {

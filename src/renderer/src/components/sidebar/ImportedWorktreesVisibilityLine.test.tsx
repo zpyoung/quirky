@@ -2,9 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import ImportedWorktreesVisibilityLine, {
-  groupWorktreesByParentPath
-} from './ImportedWorktreesVisibilityLine'
+import ImportedWorktreesVisibilityLine from './ImportedWorktreesVisibilityLine'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 const hiddenWorktrees = [
@@ -99,53 +97,6 @@ describe('ImportedWorktreesVisibilityLine', () => {
     expect(markup).toContain('Hiding 4 discovered worktrees in quirky')
     expect(markup).not.toContain('Review')
     expect(markup).not.toContain('Keep hidden - recover from the project menu')
-  })
-
-  it('normalizes Windows parent path separators in preview groups', () => {
-    const groups = groupWorktreesByParentPath([
-      {
-        id: 'windows-hidden',
-        displayName: 'FeatureX',
-        path: 'C:\\Repos\\Quirky\\FeatureX'
-      }
-    ])
-
-    expect(groups).toMatchObject([{ path: 'C:/Repos/Quirky' }])
-    expect(groups[0]?.path).not.toBe('C:\\Repos\\Quirky')
-  })
-
-  it('keeps Windows drive roots as parent path labels', () => {
-    const groups = groupWorktreesByParentPath([
-      {
-        id: 'windows-root-hidden',
-        displayName: 'FeatureX',
-        path: 'C:/'
-      }
-    ])
-
-    expect(groups).toMatchObject([{ path: 'C:/' }])
-  })
-
-  it('keeps UNC share roots as parent path labels', () => {
-    const groups = groupWorktreesByParentPath([
-      {
-        id: 'unc-root-hidden',
-        displayName: 'ShareRoot',
-        path: '\\\\server\\share'
-      },
-      {
-        id: 'unc-repo-hidden',
-        displayName: 'Repo',
-        path: '\\\\server\\share\\repo'
-      }
-    ])
-
-    expect(groups).toMatchObject([
-      {
-        path: '//server/share',
-        worktrees: [{ id: 'unc-root-hidden' }, { id: 'unc-repo-hidden' }]
-      }
-    ])
   })
 
   it('disables actions while pending and renders inline errors', () => {

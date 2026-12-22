@@ -1,5 +1,5 @@
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { wslGatedAccess } from './wsl-transcript-fs-access'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { readOpenCodeTranscriptSignalViaWorker } from '../ai-vault/session-scanner-opencode-sqlite-worker-spawn'
@@ -28,9 +28,6 @@ export async function discoverOpenCodeTranscriptDatabase(
   timer.unref?.()
   const boundedSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
   const refusals: Error[] = []
-  const onRefusal = (_path: string, error: Error): void => {
-    refusals.push(error)
-  }
   const probed = new Set<string>()
   async function findSession(paths: readonly string[]): Promise<string | null> {
     for (const dbPath of [...new Set(paths)].sort(compareOpenCodeClaimPriority)) {
@@ -43,14 +40,8 @@ export async function discoverOpenCodeTranscriptDatabase(
       boundedSignal.throwIfAborted()
       probed.add(dbPath)
       try {
-        if (
-          agent === 'zcode' &&
-          !(await waitForPromiseWithSignal(
-            wslGatedAccess(dbPath, 'exact', boundedSignal),
-            boundedSignal
-          ))
-        ) {
-          continue
+        if (agent === 'zcode') {
+          await waitForPromiseWithSignal(access(dbPath), boundedSignal)
         }
         if (!sessionId) {
           return dbPath
@@ -87,7 +78,7 @@ export async function discoverOpenCodeTranscriptDatabase(
         ? await findSession(zcodeTranscriptDatabasePaths())
         : await findSession(
             await waitForPromiseWithSignal(
-              listOpenCodeDatabases(onRefusal, undefined, boundedSignal),
+              listOpenCodeDatabases(undefined, boundedSignal),
               boundedSignal
             )
           )

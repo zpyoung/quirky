@@ -13,14 +13,9 @@ import { catalogEntry } from './settings-search-catalog'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import { getMenuBarIconEntries } from './appearance-system-presence-search'
 
-export {
-  getMenuBarIconEntries,
-  getStatusBarToggles,
-  getSystemTrayEntries,
-  getUsagePercentageDisplayEntry
-}
+export { getMenuBarIconEntries, getStatusBarToggles, getUsagePercentageDisplayEntry }
 
 export const getThemeEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   catalogEntry('auto.components.settings.appearance.search.', {
@@ -187,7 +182,6 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
 
 type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
-  showSystemTray?: boolean
   showMenuBarIcon?: boolean
   showWorkspaceCardLayout?: boolean
 }
@@ -211,7 +205,6 @@ export function getAppearancePaneSearchEntries(
     ...getSidebarEntries(),
     ...(options.showWorkspaceCardLayout === false ? [] : [getWorkspaceCardLayoutEntry()]),
     ...getAppIconEntries(),
-    ...getSystemTrayEntries(options),
     ...getMenuBarIconEntries(options)
   ]
 }

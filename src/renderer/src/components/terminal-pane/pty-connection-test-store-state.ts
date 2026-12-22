@@ -1,7 +1,6 @@
 import type { vi } from 'vitest'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
-import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
 import type { PaneForegroundAgentEntry } from '@/store/slices/pane-foreground-agent'
 import type { AppState } from '@/store/types'
 
@@ -56,10 +55,6 @@ export type StoreState = {
   }[]
   projects: {
     id: string
-    localWindowsRuntimePreference?:
-      | { kind: 'inherit-global' }
-      | { kind: 'windows-host' }
-      | { kind: 'wsl'; distro: string }
   }[]
   sshConnectionStates: Map<string, { status: string }>
   sshTargetLabels?: Map<string, string>
@@ -70,9 +65,6 @@ export type StoreState = {
     promptCacheTimerEnabled?: boolean
     activeRuntimeEnvironmentId?: string | null
     experimentalTerminalAttention?: boolean
-    terminalWindowsShell?: string
-    terminalWindowsWslDistro?: string | null
-    localWindowsRuntimeDefault?: { kind: 'windows-host' } | { kind: 'wsl'; distro: string | null }
     terminalMainSideEffectAuthority?: boolean
     terminalHiddenDeliveryGate?: boolean
     notifications?: {
@@ -129,22 +121,4 @@ export type StoreState = {
   clearPaneForegroundAgent: ReturnType<typeof vi.fn>
   markTerminalBell: ReturnType<typeof vi.fn>
   markAgentAttentionUnread: ReturnType<typeof vi.fn>
-}
-
-export type WindowsShiftEnterPaneState = Parameters<
-  typeof resolveWindowsShiftEnterEncodingForPane
->[0]
-
-export function resolveMockPaneWindowsShiftEnterEncoding(
-  state: StoreState,
-  paneKey: string
-): ReturnType<typeof resolveWindowsShiftEnterEncodingForPane> {
-  return resolveWindowsShiftEnterEncodingForPane(
-    {
-      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
-      agentLaunchConfigByPaneKey:
-        state.agentLaunchConfigByPaneKey as WindowsShiftEnterPaneState['agentLaunchConfigByPaneKey']
-    },
-    paneKey
-  )
 }

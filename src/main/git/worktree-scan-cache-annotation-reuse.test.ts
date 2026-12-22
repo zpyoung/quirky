@@ -26,9 +26,9 @@ vi.mock('./worktree-list-reader', () => ({
 import { _resetWorktreeScanCacheForTests, listWorktreeGraph, listWorktrees } from './worktree'
 import { __resetSparseCheckoutStateCacheForTests } from './worktree-sparse-checkout-cache'
 
-const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
+const REPO = '/home/me/repo'
 const ROW: GitWorktreeInfo = {
-  path: 'C:\\wt\\x',
+  path: '/wt/x',
   head: 'a'.repeat(40),
   branch: 'refs/heads/feature',
   isBare: false,
@@ -48,15 +48,15 @@ describe('graph and annotated worktree scans', () => {
   })
 
   it('does not probe sparse state for a graph scan', async () => {
-    const rows = await listWorktreeGraph(REPO, { wslDistro: 'Ubuntu' })
+    const rows = await listWorktreeGraph(REPO, {})
 
-    expect(rows[0]?.path).toBe('C:\\wt\\x')
+    expect(rows[0]?.path).toBe('/wt/x')
     expect(rows[0]?.isSparse).toBeUndefined()
     expect(detectSparseCheckoutMock).not.toHaveBeenCalled()
   })
 
   it('still probes sparse state for the annotated scan', async () => {
-    const rows = await listWorktrees(REPO, { wslDistro: 'Ubuntu' })
+    const rows = await listWorktrees(REPO, {})
 
     expect(rows[0]?.isSparse).toBe(true)
     expect(detectSparseCheckoutMock).toHaveBeenCalledTimes(1)
@@ -64,8 +64,8 @@ describe('graph and annotated worktree scans', () => {
 
   it('reads the git listing once for an overlapping graph and annotated scan', async () => {
     const [graphRows, annotatedRows] = await Promise.all([
-      listWorktreeGraph(REPO, { wslDistro: 'Ubuntu' }),
-      listWorktrees(REPO, { wslDistro: 'Ubuntu' })
+      listWorktreeGraph(REPO, {}),
+      listWorktrees(REPO, {})
     ])
 
     expect(readTranslatedWorktreeGraphMock).toHaveBeenCalledTimes(1)
@@ -83,10 +83,10 @@ describe('graph and annotated worktree scans', () => {
         })
     )
 
-    const annotatedScan = listWorktrees(REPO, { wslDistro: 'Ubuntu' })
-    const graphRows = await listWorktreeGraph(REPO, { wslDistro: 'Ubuntu' })
+    const annotatedScan = listWorktrees(REPO, {})
+    const graphRows = await listWorktreeGraph(REPO, {})
 
-    expect(graphRows[0]?.path).toBe('C:\\wt\\x')
+    expect(graphRows[0]?.path).toBe('/wt/x')
     await vi.waitFor(() => expect(detectSparseCheckoutMock).toHaveBeenCalled())
     releaseProbe()
     expect((await annotatedScan)[0]?.isSparse).toBe(true)

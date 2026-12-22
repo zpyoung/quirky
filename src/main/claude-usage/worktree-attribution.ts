@@ -37,7 +37,7 @@ async function canonicalizePath(pathValue: string): Promise<string> {
 
 function normalizeComparablePath(pathValue: string): string {
   const normalized = pathValue.replace(/\\/g, '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
 function isContainedPath(parentPath: string, childPath: string): boolean {

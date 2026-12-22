@@ -2,25 +2,16 @@ import React from 'react'
 import { StatusBarSurface } from './StatusBarSurface'
 
 export {
-  buildCodexStatusSwitchGroups,
+  buildCodexStatusSwitchTargets,
   getCodexStatusActiveId,
-  normalizeCodexStatusRuntimeTarget,
   resolveCodexStatusAccountState
 } from './status-bar-codex-accounts'
 export {
-  buildClaudeStatusSwitchGroups,
+  buildClaudeStatusSwitchTargets,
   getClaudeStatusActiveId,
-  normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-export {
-  getStatusBarPreferredWslDistro,
-  type ClaudeStatusSwitchGroup,
-  type ClaudeStatusSwitchTarget,
-  type CodexStatusRuntimeTarget,
-  type CodexStatusSwitchGroup,
-  type CodexStatusSwitchTarget
-} from './status-bar-runtime-targets'
+export type { ClaudeStatusSwitchTarget, CodexStatusSwitchTarget } from './status-bar-switch-targets'
 export { ClaudeSwitcherMenu } from './ClaudeSwitcherMenu'
 export { CodexSwitcherMenu } from './CodexSwitcherMenu'
 export { InlineUsageBars } from './InlineProviderUsage'

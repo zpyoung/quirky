@@ -67,7 +67,7 @@ it('retains history after partial filesystem failure and releases it after a suc
   await mkdir(dataDir, { recursive: true })
   await mkdir(outside, { recursive: true })
   await writeFile(join(outside, 'preserve.txt'), 'fixture')
-  await symlink(outside, join(dataDir, key), process.platform === 'win32' ? 'junction' : 'dir')
+  await symlink(outside, join(dataDir, key), 'dir')
   await expect(removeThroughPluginIpc(key)).rejects.toThrow('outside')
   await expect(stat(join(getUserPluginsDir(root), key))).rejects.toThrow()
   expect((await readPluginLockfile(getUserPluginsDir(root))).plugins[key]).toBeDefined()

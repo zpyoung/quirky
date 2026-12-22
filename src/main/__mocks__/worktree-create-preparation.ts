@@ -12,7 +12,6 @@ const mocks: {
   finalize: Mock
   discard: Mock
   unlock: Mock
-  getWorktreeOptions: Mock
   computeWorkspaceRoot: Mock
   computeWorkspaceRootAsync: Mock
   resolveBaseRef: Mock
@@ -25,7 +24,6 @@ const mocks: {
   finalize: vi.fn(),
   discard: vi.fn(),
   unlock: vi.fn(),
-  getWorktreeOptions: vi.fn(),
   computeWorkspaceRoot: vi.fn(),
   computeWorkspaceRootAsync: vi.fn(),
   resolveBaseRef: vi.fn(),
@@ -54,16 +52,12 @@ vi.mock('../git/worktree-base-ref-probe', () => ({
 vi.mock('../git/worktree-base-divergence', () => ({
   measureRetargetDivergence: mocks.measureDivergence
 }))
-vi.mock('../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: mocks.getWorktreeOptions,
-  getWorktreeMirrorDistro: () => undefined
-}))
 vi.mock('../ipc/worktree-logic', async (importOriginal) => ({
   isOrphanedWorktreeError: (await importOriginal<typeof WorktreeLogic>()).isOrphanedWorktreeError,
   computeWorkspaceRoot: mocks.computeWorkspaceRoot,
   computeWorkspaceRootAsync: mocks.computeWorkspaceRootAsync,
   getWorktreePathSettings: () => ({
-    workspaceDir: process.platform === 'win32' ? 'C:\\workspace' : '/workspace',
+    workspaceDir: '/workspace',
     nestWorkspaces: false
   })
 }))
@@ -93,7 +87,6 @@ beforeEach(() => {
   mocks.finalize.mockReset().mockResolvedValue({})
   mocks.discard.mockReset().mockResolvedValue(undefined)
   mocks.unlock.mockReset().mockResolvedValue(undefined)
-  mocks.getWorktreeOptions.mockReset().mockReturnValue({})
   mocks.measureDivergence.mockReset().mockResolvedValue('within')
   mocks.resolveBaseRef
     .mockReset()
@@ -103,13 +96,7 @@ beforeEach(() => {
   mocks.computeWorkspaceRoot.mockReset().mockImplementation(() => {
     throw new Error('synchronous workspace-root lookup must not run on the main thread')
   })
-  mocks.computeWorkspaceRootAsync
-    .mockReset()
-    .mockImplementation(async (repoPath: string) =>
-      process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(repoPath)
-        ? 'C:\\workspace'
-        : '/workspace'
-    )
+  mocks.computeWorkspaceRootAsync.mockReset().mockImplementation(async () => '/workspace')
 })
 
 afterEach(async () => {

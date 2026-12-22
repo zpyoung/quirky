@@ -4,8 +4,7 @@ import type { CodexPaneAccountRecord } from './codex-pane-account-registry-types
 const mocks = vi.hoisted(() => ({
   getCodexPaneAccount: vi.fn<(ptyId: string) => CodexPaneAccountRecord | null>(),
   probeCodexSharedServer: vi.fn<(home: string) => Promise<'live' | 'absent' | 'unknown'>>(),
-  getProcessTableSnapshot: vi.fn(),
-  readWindowsProcessTable: vi.fn()
+  getProcessTableSnapshot: vi.fn()
 }))
 vi.mock('./codex-pane-account-registry', () => ({
   getCodexPaneAccount: mocks.getCodexPaneAccount
@@ -18,9 +17,6 @@ vi.mock('./codex-home-paths', () => ({
 }))
 vi.mock('../../shared/process-table-snapshot-reader', () => ({
   getProcessTableSnapshot: mocks.getProcessTableSnapshot
-}))
-vi.mock('../windows/windows-process-table', () => ({
-  readWindowsProcessTable: mocks.readWindowsProcessTable
 }))
 
 import {
@@ -52,24 +48,9 @@ describe('findPaneCodex', () => {
     })
   })
 
-  it('ignores the shared server a Windows Codex spawns as its own child', () => {
-    const rows = [
-      row(SHELL, 1, 'cmd.exe'),
-      row(101, SHELL, 'C:\\npm\\codex.exe'),
-      row(102, 101, '"C:\\h\\codex.exe" app-server --listen unix:// --managed-daemon'),
-      row(103, 101, '"C:\\h\\codex.exe" app-server daemon pid-update-loop')
-    ]
-    expect(findPaneCodex(rows, SHELL)).toEqual({ command: 'C:\\npm\\codex.exe', shell: 'cmd' })
-  })
-
   it.each([
     ['a login shell', row(SHELL, 1, '-zsh'), 'zsh'],
-    ['a shell path', row(SHELL, 1, '/opt/homebrew/bin/fish -l'), 'fish'],
-    [
-      'a Windows image name over its command line',
-      { ...row(SHELL, 1, ''), name: 'pwsh.exe' },
-      'pwsh'
-    ]
+    ['a shell path', row(SHELL, 1, '/opt/homebrew/bin/fish -l'), 'fish']
   ])('names the shell Codex was typed into from %s', (_label, shell, name) => {
     expect(findPaneCodex([shell, row(101, SHELL, 'codex')], SHELL)?.shell).toBe(name)
   })
@@ -117,7 +98,6 @@ describe('findPaneCodexOnSharedServer', () => {
     mocks.probeCodexSharedServer.mockResolvedValue('live')
     const rows = [row(SHELL, 1, '-bash'), row(101, SHELL, 'codex')]
     mocks.getProcessTableSnapshot.mockResolvedValue(rows)
-    mocks.readWindowsProcessTable.mockResolvedValue(rows)
   })
 
   it('finds a typed codex while its home has a live server', async () => {
@@ -141,10 +121,6 @@ describe('findPaneCodexOnSharedServer', () => {
       row(SHELL, 1, '-bash'),
       row(101, SHELL, 'codex --no-daemon')
     ])
-    mocks.readWindowsProcessTable.mockResolvedValue([
-      row(SHELL, 1, 'cmd.exe'),
-      row(101, SHELL, 'codex --no-daemon')
-    ])
     await expect(findPaneCodexOnSharedServer('pty', SHELL)).resolves.toBeNull()
     expect(mocks.probeCodexSharedServer).not.toHaveBeenCalled()
   })
@@ -153,6 +129,5 @@ describe('findPaneCodexOnSharedServer', () => {
     mocks.getCodexPaneAccount.mockReturnValue(null)
     await expect(findPaneCodexOnSharedServer('pty', SHELL)).resolves.toBeNull()
     expect(mocks.getProcessTableSnapshot).not.toHaveBeenCalled()
-    expect(mocks.readWindowsProcessTable).not.toHaveBeenCalled()
   })
 })

@@ -81,50 +81,47 @@ function versionDirWithLock(owner: string, heldToken: string) {
 }
 
 // BUG-23: a quit mid-upload left the version dir's install lock, and the relaunch waited 20 minutes.
-describe.skipIf(process.platform === 'win32')(
-  'an install lock this desktop’s exited process left',
-  () => {
-    it('is taken over at once', async () => {
-      const { lock, store, acquire } = versionDirWithLock('t-exited', 't-exited')
-      const started = Date.now()
-      await acquire(5_000)
-      expect(Date.now() - started).toBeLessThan(5_000)
-      expect(readFileSync(join(lock, '.quirky-fence-owner'), 'utf-8')).toBe('t-relaunch')
-      expect(readFileSync(store, 'utf-8')).not.toContain('t-exited')
-    })
+describe.skipIf(false)('an install lock this desktop’s exited process left', () => {
+  it('is taken over at once', async () => {
+    const { lock, store, acquire } = versionDirWithLock('t-exited', 't-exited')
+    const started = Date.now()
+    await acquire(5_000)
+    expect(Date.now() - started).toBeLessThan(5_000)
+    expect(readFileSync(join(lock, '.quirky-fence-owner'), 'utf-8')).toBe('t-relaunch')
+    expect(readFileSync(store, 'utf-8')).not.toContain('t-exited')
+  })
 
-    it('never writes to the lock while proving its holder exited', async () => {
-      const { lock, proof } = versionDirWithLock('t-exited', 't-exited')
-      const before = statSync(lock).mtimeMs
-      await expect(proof.find(lock)).resolves.toBe('t-exited')
-      expect(statSync(lock).mtimeMs).toBe(before)
-    })
+  it('never writes to the lock while proving its holder exited', async () => {
+    const { lock, proof } = versionDirWithLock('t-exited', 't-exited')
+    const before = statSync(lock).mtimeMs
+    await expect(proof.find(lock)).resolves.toBe('t-exited')
+    expect(statSync(lock).mtimeMs).toBe(before)
+  })
 
-    // Astra 26087: a live successor that replaces the lock after the proof must never be aged or taken.
-    it('leaves a successor that replaced the lock after the proof alone', async () => {
-      const { lock, store, proof, acquire } = versionDirWithLock('t-exited', 't-exited')
-      const replacing = {
-        ...proof,
-        find: async (lockDir: string) => {
-          const token = await proof.find(lockDir)
-          rmSync(lock, { recursive: true })
-          mkdirSync(lock)
-          writeFileSync(join(lock, '.quirky-fence-owner'), 'live-successor')
-          return token
-        }
+  // Astra 26087: a live successor that replaces the lock after the proof must never be aged or taken.
+  it('leaves a successor that replaced the lock after the proof alone', async () => {
+    const { lock, store, proof, acquire } = versionDirWithLock('t-exited', 't-exited')
+    const replacing = {
+      ...proof,
+      find: async (lockDir: string) => {
+        const token = await proof.find(lockDir)
+        rmSync(lock, { recursive: true })
+        mkdirSync(lock)
+        writeFileSync(join(lock, '.quirky-fence-owner'), 'live-successor')
+        return token
       }
-      // One attempt includes the proof and guarded steal; later polls only repeat creation.
-      await expect(acquire(0, replacing)).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-      expect(readFileSync(join(lock, '.quirky-fence-owner'), 'utf-8')).toBe('live-successor')
-      expect(Date.now() - statSync(lock).mtimeMs).toBeLessThan(60_000)
-      expect(readFileSync(store, 'utf-8')).toContain('t-exited')
-    })
+    }
+    // One attempt includes the proof and guarded steal; later polls only repeat creation.
+    await expect(acquire(0, replacing)).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
+    expect(readFileSync(join(lock, '.quirky-fence-owner'), 'utf-8')).toBe('live-successor')
+    expect(Date.now() - statSync(lock).mtimeMs).toBeLessThan(60_000)
+    expect(readFileSync(store, 'utf-8')).toContain('t-exited')
+  })
 
-    it('is left to the stale window when another desktop holds it', async () => {
-      const { lock, acquire } = versionDirWithLock('t-foreign', 't-exited')
-      await expect(acquire(0)).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-      expect(existsSync(lock)).toBe(true)
-      expect(readFileSync(join(lock, '.quirky-fence-owner'), 'utf-8')).toBe('t-foreign')
-    })
-  }
-)
+  it('is left to the stale window when another desktop holds it', async () => {
+    const { lock, acquire } = versionDirWithLock('t-foreign', 't-exited')
+    await expect(acquire(0)).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
+    expect(existsSync(lock)).toBe(true)
+    expect(readFileSync(join(lock, '.quirky-fence-owner'), 'utf-8')).toBe('t-foreign')
+  })
+})

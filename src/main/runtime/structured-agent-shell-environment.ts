@@ -33,34 +33,14 @@ function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return defined
 }
 
-/** Overlays shell variables on Quirky's env; win32 names are case-insensitive, so drop the base spelling. */
-function overlayShellVariables(
-  base: Record<string, string>,
-  shellVariables: Record<string, string>,
-  platform: NodeJS.Platform
-): Record<string, string> {
-  const merged = { ...base }
-  if (platform === 'win32') {
-    const overlaid = new Set(Object.keys(shellVariables).map((key) => key.toUpperCase()))
-    for (const key of Object.keys(merged)) {
-      if (overlaid.has(key.toUpperCase())) {
-        delete merged[key]
-      }
-    }
-  }
-  return { ...merged, ...shellVariables }
-}
-
 function pickShellVariables(
   shellEnv: NodeJS.ProcessEnv,
-  names: readonly string[],
-  platform: NodeJS.Platform
+  names: readonly string[]
 ): Record<string, string> {
-  const normalize = (key: string): string => (platform === 'win32' ? key.toUpperCase() : key)
-  const allowed = new Set([...BASELINE_SHELL_VARIABLES, ...names].map(normalize))
+  const allowed = new Set<string>([...BASELINE_SHELL_VARIABLES, ...names])
   const picked: Record<string, string> = {}
   for (const [key, value] of Object.entries(definedEnv(shellEnv))) {
-    if (allowed.has(normalize(key))) {
+    if (allowed.has(key)) {
       picked[key] = value
     }
   }
@@ -81,12 +61,10 @@ export function structuredAgentBaseEnvironment(input: {
   if (input.policy.inheritAll) {
     return definedEnv(input.shellEnv)
   }
-  const platform = input.platform ?? process.platform
-  return overlayShellVariables(
-    definedEnv(input.processEnv ?? process.env),
-    pickShellVariables(input.shellEnv, input.policy.names, platform),
-    platform
-  )
+  return {
+    ...definedEnv(input.processEnv ?? process.env),
+    ...pickShellVariables(input.shellEnv, input.policy.names)
+  }
 }
 
 // Why: long enough that a burst of starts shares one capture, short enough that a CLI

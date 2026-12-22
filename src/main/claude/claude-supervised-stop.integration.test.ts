@@ -171,7 +171,7 @@ afterEach(() => {
   }
 })
 
-describe.runIf(process.platform !== 'win32')('Claude under the POSIX provider supervisor', () => {
+describe.runIf(true)('Claude under the POSIX provider supervisor', () => {
   it('stops a mid-turn Claude on close instead of letting stdin end finish its turn', async () => {
     const { child, managed, exit, pids, close, marker } = await spawnClaude()
     expect(child.pid).not.toBe(pids.claude)

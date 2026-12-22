@@ -53,8 +53,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         ? { expectedIncarnationId: options.expectedIncarnationId }
         : {}),
       // Additive: an older daemon ignores it and pays for the full capture.
-      ...(options?.steadyState === true ? { steadyState: true } : {}),
-      ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {})
+      ...(options?.steadyState === true ? { steadyState: true } : {})
     })
   }
 
@@ -216,9 +215,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       } else {
         const recoveryFreeze = await historyManager.freezeForRecovery(session.sessionId)
         try {
-          const detection = await historyReader.detectColdRestoreState(session.sessionId, {
-            wslDistro: session.wslDistro ?? undefined
-          })
+          const detection = await historyReader.detectColdRestoreState(session.sessionId, {})
           if (
             detection.status === 'unreadable' ||
             (detection.status === 'restored' && detection.hasUnreadableRecovery)

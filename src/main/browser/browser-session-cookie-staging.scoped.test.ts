@@ -216,7 +216,7 @@ describe('scoped pending browser cookie imports', () => {
     expect(loadBrowserSessionMeta(() => metaPath, PARTITION).pendingCookieImports).toEqual({
       [PARTITION]: { format: 'scoped-v1', path: stagedPath }
     })
-    // Why: both SQLite handles must be closed after failure so Windows can read the retry file.
+    // Why: both SQLite handles must be closed after failure so the retry file is readable.
     expect(() => copyFileSync(stagedPath, `${stagedPath}.copy`)).not.toThrow()
   })
 

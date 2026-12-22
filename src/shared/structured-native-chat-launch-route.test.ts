@@ -33,6 +33,22 @@ describe('per-launch structured feasibility', () => {
     expect(support({ agent })).toEqual({ supported: true })
   })
 
+  it("supports a plugin's agent the host listed, and no other", () => {
+    const hostCapabilities = [
+      STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+      STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+    ]
+    const agent = 'pi-bolt-p0123456789'
+
+    expect(support({ agent, hostCapabilities, hostStructuredAgents: [agent] })).toEqual({
+      supported: true
+    })
+    expect(support({ agent, hostCapabilities, hostStructuredAgents: [] })).toEqual({
+      supported: false,
+      blocker: 'agent-without-structured-session'
+    })
+  })
+
   const blockerCases: [string, Partial<StructuredNativeChatSupportInput>, string][] = [
     ['a reused PTY agent', { reusesTerminal: true }, 'reused-terminal'],
     ['grok', { agent: 'grok' }, 'agent-without-structured-session'],
@@ -45,38 +61,6 @@ describe('per-launch structured feasibility', () => {
 
   it.each(blockerCases)('names %s as the blocker', (_name, overrides, blocker) => {
     expect(support(overrides)).toEqual({ supported: false, blocker })
-  })
-
-  it('blocks a WSL or repair-required project runtime', () => {
-    expect(
-      support({
-        projectRuntime: {
-          status: 'resolved',
-          runtime: {
-            kind: 'wsl',
-            hostPlatform: 'wsl',
-            projectId: 'repo-1',
-            distro: 'Ubuntu',
-            reason: 'project-override',
-            cacheKey: 'wsl'
-          }
-        }
-      })
-    ).toEqual({ supported: false, blocker: 'project-runtime' })
-    expect(
-      support({
-        projectRuntime: {
-          status: 'repair-required',
-          repair: {
-            projectId: 'repo-1',
-            preferredRuntime: { kind: 'wsl', distro: null },
-            reason: 'wsl-distro-required',
-            source: 'project-override',
-            cacheKey: 'repair'
-          }
-        }
-      })
-    ).toEqual({ supported: false, blocker: 'project-runtime' })
   })
 
   // Why floating is supported: its configured directory resolves like any other workspace, so a

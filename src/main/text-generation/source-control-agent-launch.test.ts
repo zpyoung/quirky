@@ -51,10 +51,9 @@ describe('spawnSourceControlAgent', () => {
       spawnSourceControlAgent({
         binary: '/opt/agent/claude',
         args: ['-p', '--verbose'],
-        cwd: '/work/repo',
+        ...(useCwd ? { cwd: '/work/repo' } : {}),
         env: { PATH: '/usr/bin', AGENT_TOKEN: 'kept' },
-        stdinMode: 'pipe',
-        useCwdForNative: useCwd
+        stdinMode: 'pipe'
       })
     )
 
@@ -75,7 +74,7 @@ describe('spawnSourceControlAgent', () => {
   })
 })
 
-describe.runIf(process.platform !== 'win32')('supervised agent processes', () => {
+describe('supervised agent processes', () => {
   it('reports a missing agent binary as not found, as a direct spawn does', async () => {
     const missing = join(folder, 'missing-agent')
 

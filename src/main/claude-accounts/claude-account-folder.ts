@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  rmdirSync,
-  rmSync,
-  statSync,
-  unlinkSync
-} from 'node:fs'
+import { existsSync, lstatSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -38,7 +30,6 @@ export function claudeStateFile(configDir: string | undefined, userHome = homedi
   return resolveClaudeGlobalConfigFile({
     env: { CLAUDE_CONFIG_DIR: configDir },
     homeDir: userHome,
-    style: process.platform === 'win32' ? 'win32' : 'posix',
     exists: existsSync
   })
 }
@@ -102,7 +93,7 @@ export function readClaudeFolderLogin(stateFile: string, maxAgeMs = 0): ClaudeFo
   return login
 }
 
-/** readClaudeFolderLogin without blocking, for a state file across a WSL share. */
+/** readClaudeFolderLogin without blocking. */
 export async function readClaudeFolderLoginAsync(
   stateFile: string
 ): Promise<ClaudeFolderLogin | null> {
@@ -169,8 +160,8 @@ export async function removeClaudeAccountFolder(
   rmSync(folder, { recursive: true, force: true })
 }
 
-// Why first: history is linked into ~/.claude, and a recursive delete that followed a Windows
-// junction would delete the user's own history.
+// Why first: history is linked into ~/.claude, and a recursive delete that followed a link would
+// delete the user's own history.
 function unlinkLinks(dir: string): void {
   let names: string[]
   try {
@@ -186,12 +177,7 @@ function unlinkLinks(dir: string): void {
       continue
     }
     if (stat.isSymbolicLink()) {
-      try {
-        unlinkSync(path)
-      } catch {
-        // A Windows directory link is removed as a directory.
-        rmdirSync(path)
-      }
+      unlinkSync(path)
     } else if (stat.isDirectory()) {
       unlinkLinks(path)
     }

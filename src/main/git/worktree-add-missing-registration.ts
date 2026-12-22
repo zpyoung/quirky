@@ -116,13 +116,10 @@ async function resolveExpectedBranchOid(
 async function deleteStrayCreatedBranch(
   repoPath: string,
   branch: string,
-  expectedStart: string,
-  options: GitWorktreeExecOptions
+  expectedStart: string
 ): Promise<boolean> {
   // an abort must not kill a ref write mid-lock
-  const cleanupOptions: GitWorktreeExecOptions = options.wslDistro
-    ? { wslDistro: options.wslDistro }
-    : {}
+  const cleanupOptions: GitWorktreeExecOptions = {}
   const execOptions = gitExecOptions(repoPath, cleanupOptions)
   const branchRef = `refs/heads/${branch}`
   try {
@@ -166,7 +163,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   const shouldClearStrayBranch =
     !options.checkoutExistingBranch && addArgs.includes('-b') && branch.length > 0
   const clearStrayBranch = (): Promise<boolean> =>
-    deleteStrayCreatedBranch(repoPath, branch, args.effectiveBase ?? 'HEAD', options)
+    deleteStrayCreatedBranch(repoPath, branch, args.effectiveBase ?? 'HEAD')
   const runGitWorktreeAdd = async (): Promise<void> => {
     await gitExecFileAsync(addArgs, {
       ...gitExecOptions(repoPath, options),

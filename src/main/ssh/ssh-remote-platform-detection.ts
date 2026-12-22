@@ -3,7 +3,6 @@ import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../shared/process-output-field-scanner'
-import type { RemoteBundlePlatform } from '../../shared/remote-bundle-artifacts'
 import { parseUnameToRelayPlatform } from './remote-exec/remote-frame-protocol'
 import {
   execCommand,
@@ -14,9 +13,9 @@ import { isSshSessionLimitError } from './ssh-session-limit-error'
 import {
   getRemoteHostPlatform,
   SshMacArchitectureUnsupportedError,
-  type RemoteHostPlatform
+  type RemoteHostPlatform,
+  type RemoteHostPlatformId
 } from './ssh-remote-platform'
-import { powerShellCommand } from './ssh-remote-powershell'
 
 const PLATFORM_PROBE_MARKER = '__QUIRKY_REMOTE_PLATFORM__'
 const MAX_UNAME_FIELD_CHARS = 64
@@ -24,10 +23,12 @@ const MAX_THROWN_OUTPUT_CHARS = 200
 const MAX_LOGGED_OUTPUT_CHARS = 1000
 
 type PlatformProbeOutcome =
-  | { kind: 'detected'; platform: RemoteBundlePlatform }
+  | { kind: 'detected'; platform: RemoteHostPlatformId }
   | { kind: 'unsupported'; os: string; uname: string }
   | { kind: 'unparsed'; output: string }
   | { kind: 'failed'; error: unknown }
+
+type WindowsProbeOutcome = { kind: 'windows' | 'other' } | { kind: 'failed'; error: unknown }
 
 export async function detectRemoteHostPlatform(
   conn: RemoteInstallTransport,
@@ -43,21 +44,19 @@ export async function detectRemoteHostPlatform(
   if (uname.kind === 'failed' && shouldAbandonAfterUnameProbe(uname.error)) {
     throw uname.error
   }
-  const windows = await detectWindowsPlatform(conn, options?.signal)
-  if (windows.kind === 'detected') {
-    return getRemoteHostPlatform(windows.platform)
-  }
-  // Why: only the PowerShell probe can settle a uname the parser cannot map
-  // (Cygwin, say), so a refused or timed-out channel leaves it unsettled.
-  const windowsProbeNeverRan = windows.kind === 'failed' && isTransportFailure(windows.error)
-  if ((uname.kind === 'unsupported' && !windowsProbeNeverRan) || windows.kind === 'unsupported') {
-    const reported = uname.kind === 'unsupported' ? uname.uname : probeUname(windows)
-    console.warn(`[ssh-relay] Remote reported an unsupported platform: ${reported}`)
+  if (uname.kind === 'unsupported') {
+    console.warn(`[ssh-relay] Remote reported an unsupported platform: ${uname.uname}`)
     return null
   }
+  const windows = await probeWindowsHost(conn, options?.signal)
+  if (windows.kind === 'windows') {
+    console.warn('[ssh-relay] Remote reported an unsupported platform: Windows')
+    return null
+  }
+  const output = uname.kind === 'unparsed' ? uname.output : ''
   console.warn(
-    `[ssh-relay] Remote platform detection failed (uname probe: ${uname.kind}, PowerShell probe: ${windows.kind}). ` +
-      `Remote output: "${summarizeProbeOutput(probeEvidence(uname) || probeEvidence(windows), MAX_LOGGED_OUTPUT_CHARS)}"`
+    `[ssh-relay] Remote platform detection failed (uname probe: ${uname.kind}). ` +
+      `Remote output: "${summarizeProbeOutput(output, MAX_LOGGED_OUTPUT_CHARS)}"`
   )
   throw undetectedPlatformError(uname, windows)
 }
@@ -71,30 +70,24 @@ function shouldAbandonAfterUnameProbe(error: unknown): boolean {
   )
 }
 
-/** Precedence: transport failure from either probe, then uname, then PowerShell. */
+/** Precedence: transport failure from either probe, then uname. */
 function undetectedPlatformError(
-  uname: PlatformProbeOutcome,
-  windows: PlatformProbeOutcome
+  uname: Extract<PlatformProbeOutcome, { kind: 'unparsed' | 'failed' }>,
+  windows: WindowsProbeOutcome
 ): Error {
-  for (const outcome of [uname, windows]) {
-    if (outcome.kind === 'failed' && isTransportFailure(outcome.error)) {
-      return wrapProbeError(outcome.error)
-    }
-  }
-  if (uname.kind === 'failed') {
+  if (uname.kind === 'failed' && isTransportFailure(uname.error)) {
     return wrapProbeError(uname.error)
   }
-  if (uname.kind === 'unparsed') {
-    return unrecognizedOutputError(uname.output)
-  }
-  if (windows.kind === 'failed') {
+  if (windows.kind === 'failed' && isTransportFailure(windows.error)) {
     return wrapProbeError(windows.error)
   }
-  return unrecognizedOutputError(probeOutput(windows))
+  return uname.kind === 'failed'
+    ? wrapProbeError(uname.error)
+    : unrecognizedOutputError(uname.output)
 }
 
 // Why: a refused or timed-out channel explains the failure better than the
-// other probe's mundane non-zero exit (e.g. "sh: not found" on Windows).
+// other probe's mundane non-zero exit (e.g. "cmd.exe: not found").
 function isTransportFailure(error: unknown): boolean {
   return (
     isSshSessionLimitError(error) ||
@@ -114,20 +107,8 @@ function unrecognizedOutputError(output: string): Error {
   )
 }
 
-function probeOutput(outcome: PlatformProbeOutcome): string {
-  return outcome.kind === 'unparsed' ? outcome.output : ''
-}
-
-function probeUname(outcome: PlatformProbeOutcome): string {
-  return outcome.kind === 'unsupported' ? outcome.uname : ''
-}
-
-function probeEvidence(outcome: PlatformProbeOutcome): string {
-  return probeOutput(outcome) || probeUname(outcome)
-}
-
 // Why: the marker is printed last, so the tail holds the evidence; collapsing
-// CR/LF keeps a Windows banner from becoming a multi-line renderer message.
+// CR/LF keeps a login banner from becoming a multi-line renderer message.
 function summarizeProbeOutput(output: string, maxChars: number): string {
   const collapsed = output.replace(/\s+/gu, ' ').trim()
   return collapsed.length > maxChars ? `…${collapsed.slice(-maxChars)}` : collapsed
@@ -150,23 +131,17 @@ async function detectUnamePlatform(
   }
 }
 
-async function detectWindowsPlatform(
+// `ver` answers under both cmd.exe and PowerShell, so a Windows host is refused by name.
+async function probeWindowsHost(
   conn: RemoteInstallTransport,
   signal?: AbortSignal
-): Promise<PlatformProbeOutcome> {
+): Promise<WindowsProbeOutcome> {
   try {
-    const script = [
-      '$arch = $env:PROCESSOR_ARCHITECTURE',
-      'try { $runtimeArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString(); if ($runtimeArch) { $arch = $runtimeArch } } catch {}',
-      'if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }',
-      // Why: Remote startup output may omit its trailing newline and must not absorb the marker.
-      `Write-Output ("\`n${PLATFORM_PROBE_MARKER} Windows " + $arch)`
-    ].join('; ')
-    const output = await execCommand(conn, powerShellCommand(script), {
+    const output = await execCommand(conn, 'cmd.exe /c ver', {
       wrapCommand: false,
       ...(signal ? { signal } : {})
     })
-    return parseRemotePlatformOutput(output)
+    return { kind: output.includes('Microsoft Windows') ? 'windows' : 'other' }
   } catch (error) {
     signal?.throwIfAborted()
     return { kind: 'failed', error }

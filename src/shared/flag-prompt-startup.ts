@@ -21,10 +21,10 @@ export function buildFlagPromptStartupPlan(args: {
   sessionOptions: Record<string, SessionOptionValue>
   agentEnv: Record<string, string> | null | undefined
 }): AgentStartupPlan {
-  const parsed = tokenizeStartupCommand(args.launchCommand, args.shell)
+  const parsed = tokenizeStartupCommand(args.launchCommand)
   const openCodeRun =
     (args.agent === 'opencode' || args.agent === 'opencode2') && parsed.ok
-      ? findOpenCodeRunCommand(parsed.tokens, args.shell)
+      ? findOpenCodeRunCommand(parsed.tokens)
       : null
   // OpenCode run takes a positional message; --prompt belongs to its TUI.
   const promptSuffix = openCodeRun

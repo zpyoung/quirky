@@ -98,7 +98,7 @@ describe('Codex real-account validation harness', () => {
     expect(path.dirname(layout.tempRoot)).toBe(tempParent)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'refuses a symlinked temp parent that resolves inside the primary home',
     async () => {
       const root = await mkdtemp(path.join(os.tmpdir(), 'quirky-symlink-guard-'))

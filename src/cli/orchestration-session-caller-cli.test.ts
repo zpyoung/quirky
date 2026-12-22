@@ -536,15 +536,13 @@ describe('the orchestration envelope', () => {
   })
 
   it('binds whichever current Quirky CLI the agent reached, not only the one the session names', () => {
-    // A login shell can put another install's `quirky` first, and the packaged Windows launcher
-    // rewrites QUIRKY_CLI_COMMAND in its own process. Neither matters: the id rides the envelope
-    // and the pinned instance is the one dialed.
+    // A login shell can put another install's `quirky` first. It does not matter: the id rides the
+    // envelope and the pinned instance is the one dialed.
     vi.stubEnv('QUIRKY_USER_DATA_PATH', '/data/session-quirky')
     try {
       const envelope = createOrchestrationCompatibilityEnvelope({
         QUIRKY_AGENT_SESSION_ID: SESSION,
         QUIRKY_CLI_COMMAND: 'quirky',
-        QUIRKY_WINDOWS_PACKAGED_CLI_LAUNCHER: '1',
         QUIRKY_USER_DATA_PATH: '/data/session-quirky'
       })
 
@@ -560,20 +558,6 @@ describe('the orchestration envelope', () => {
       createOrchestrationCompatibilityEnvelope({ QUIRKY_AGENT_SESSION_ID: '  ' })
         .orchestrationCompatibilityEvidence
     ).toBeUndefined()
-  })
-
-  it('keeps a WSL stamp beside the id, so the host can refuse the cross-host claim', () => {
-    const envelope = createOrchestrationCompatibilityEnvelope({
-      QUIRKY_AGENT_SESSION_ID: SESSION,
-      QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_KIND: 'wsl',
-      QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_ID: 'local',
-      QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION: 'Ubuntu'
-    })
-
-    expect(envelope.orchestrationCompatibilityEvidence).toEqual({
-      agentSessionId: SESSION,
-      host: { kind: 'wsl', hostId: 'local', distro: 'Ubuntu' }
-    })
   })
 })
 

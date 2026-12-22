@@ -179,16 +179,11 @@ export async function observeSkillPackage(
   packageRoot: string,
   limits: SkillPackageObservationLimits = SKILL_PACKAGE_OBSERVATION_LIMITS,
   executablePaths?: ReadonlySet<string>,
-  signal?: AbortSignal,
-  platform: NodeJS.Platform = process.platform,
-  inferShebangExecutables = false
+  signal?: AbortSignal
 ): Promise<ObservedSkillPackage> {
   const files: ObservedSkillFile[] = []
   const caseFoldedPaths = new Map<string, string>()
-  const normalizedExecutablePaths =
-    platform === 'win32' && executablePaths
-      ? new Set([...executablePaths].map((path) => path.toLocaleLowerCase('en-US')))
-      : executablePaths
+  const normalizedExecutablePaths = executablePaths
   let entryCount = 0
   let totalBytes = 0
 
@@ -271,10 +266,8 @@ export async function observeSkillPackage(
         )
         totalBytes += bytes.length
         const executable = normalizedExecutablePaths
-          ? normalizedExecutablePaths.has(platform === 'win32' ? folded : manifestPath)
-          : platform === 'win32' && inferShebangExecutables
-            ? bytes.subarray(0, 2).equals(Buffer.from('#!'))
-            : (fileStat.mode & 0o111) !== 0
+          ? normalizedExecutablePaths.has(manifestPath)
+          : (fileStat.mode & 0o111) !== 0
         files.push(describeObservedSkillFile(manifestPath, bytes, executable))
       } else {
         throw new Error('skill-package-special-file')

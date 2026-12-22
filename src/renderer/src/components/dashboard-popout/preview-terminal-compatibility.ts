@@ -2,7 +2,6 @@ import type { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { activateQuirkyTerminalUnicodeProvider } from '../../../../shared/terminal-unicode-provider'
-import { installWindowsCtrlAltChordRepair } from '@/lib/pane-manager/terminal-windows-ctrl-alt-chord-classification'
 import { attachTerminalMouseWheelMultiplier } from '@/lib/pane-manager/pane-terminal-mouse-wheel'
 import { configureLazyArabicShapingJoiner } from '@/lib/pane-manager/terminal-arabic-shaping-joiner'
 import { installTerminalImeCandidateAnchor } from '@/lib/pane-manager/terminal-ime-candidate-anchor'
@@ -12,7 +11,7 @@ import { syncPreviewTerminalLigatures } from './preview-terminal-ligatures'
 
 /**
  * Brings the preview's emulator up to a pane's: Quirky's Unicode 11 width shim,
- * Windows Ctrl+Alt chord classification, clickable links, ligatures, the TUI
+ * clickable links, ligatures, the TUI
  * wheel multiplier, lazy Arabic shaping, and the IME candidate anchor.
  *
  * Returns a disposer for everything bound to the terminal's DOM element, which
@@ -28,7 +27,6 @@ export function installPreviewTerminalCompatibility(
   // the pane's openTerminal).
   terminal.loadAddon(new Unicode11Addon())
   activateQuirkyTerminalUnicodeProvider(terminal)
-  installWindowsCtrlAltChordRepair(terminal)
   installPreviewTerminalLinks(terminal)
   syncPreviewTerminalLigatures(terminal, deps.getSettings())
   attachTerminalMouseWheelMultiplier(terminal, {

@@ -79,8 +79,7 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.6f8056a565', 'Command Code'),
       // Why: `npm i -g command-code` installs both `command-code` and the
       // shorter alias `cmd`. Show the full name in the settings hint so it
-      // matches TUI_AGENT_CONFIG['command-code'].detectCmd and avoids any
-      // suggestion that Quirky is looking for Windows' built-in `cmd.exe`.
+      // matches TUI_AGENT_CONFIG['command-code'].detectCmd.
       cmd: 'command-code',
       homepageUrl: 'https://commandcode.ai/docs/quickstart'
     },

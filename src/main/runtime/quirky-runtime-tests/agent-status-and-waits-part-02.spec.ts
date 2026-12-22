@@ -302,7 +302,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('uses strong provider confirmation to authorize fresh hook state over a shell foreground', async () => {
-    const getForegroundProcess = vi.fn(async () => 'powershell.exe')
+    const getForegroundProcess = vi.fn(async () => 'pwsh')
     const confirmForegroundProcess = vi.fn(async () => 'claude')
     const { runtime, handle } = await createExplicitAgentStatusHarness({
       getForegroundProcess,
@@ -356,7 +356,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('calls foreground confirmation with its controller receiver', async () => {
-    const getForegroundProcess = vi.fn(async () => 'powershell.exe')
+    const getForegroundProcess = vi.fn(async () => 'pwsh')
     const confirmForegroundProcess = vi.fn(async function (this: {
       getForegroundProcess: typeof getForegroundProcess
     }) {
@@ -375,7 +375,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it.each([
-    ['shell', async () => 'pwsh.exe'],
+    ['shell', async () => 'pwsh'],
     ['non-agent', async () => 'vim'],
     ['unavailable', async () => null],
     [
@@ -505,7 +505,7 @@ describe('QuirkyRuntimeService', () => {
     const confirmation = deferred<string | null>()
     const confirmForegroundProcess = vi.fn(() => confirmation.promise)
     const { runtime, handle, syncPty } = await createExplicitAgentStatusHarness({
-      getForegroundProcess: async () => 'powershell.exe',
+      getForegroundProcess: async () => 'pwsh',
       confirmForegroundProcess
     })
 
@@ -521,7 +521,7 @@ describe('QuirkyRuntimeService', () => {
     const confirmation = deferred<string | null>()
     const confirmForegroundProcess = vi.fn(() => confirmation.promise)
     const { runtime, handle } = await createExplicitAgentStatusHarness({
-      getForegroundProcess: async () => 'powershell.exe',
+      getForegroundProcess: async () => 'pwsh',
       confirmForegroundProcess
     })
 

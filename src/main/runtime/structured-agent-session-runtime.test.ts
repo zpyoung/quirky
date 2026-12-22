@@ -259,9 +259,9 @@ describe('structured agent-session runtime install', () => {
         provider,
         location: {
           executionHostId: HOST_ID,
+          wslDistro: null,
           workspaceId: 'folder-1',
-          workspaceKind: 'folder',
-          wslDistro: null
+          workspaceKind: 'folder'
         },
         accountHome: {
           variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',

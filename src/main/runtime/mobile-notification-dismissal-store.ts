@@ -25,8 +25,7 @@ export class MobileNotificationDismissalStore {
   private entries: RecordEntry[] = []
   private unreadable = false
   private closed = false
-  // Why not the secure writer: this holds notification ids, not credentials, and its synchronous
-  // Windows icacls launches froze every window on each notification (STA-9692).
+  // Why not the secure writer: this holds notification ids, not credentials.
   private readonly writer: AtomicSnapshotWriter
   constructor(userDataPath: string) {
     this.path = join(userDataPath, 'mobile-notification-dismissals.json')

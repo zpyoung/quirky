@@ -196,13 +196,6 @@ describe('stageStartupCommand', () => {
     }
   )
 
-  it('leaves Windows hosts alone', () => {
-    expect(stage('a'.repeat(600), 'C:\\Program Files\\Git\\bin\\bash.exe', 'win32').delivery).toBe(
-      'typed'
-    )
-    expect(stage('a'.repeat(600), '/bin/bash', 'win32').delivery).toBe('typed')
-  })
-
   it('types the full command and says so when the script cannot be written', () => {
     const command = 'a'.repeat(600)
     const staged = stageStartupCommand({

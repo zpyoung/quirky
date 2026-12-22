@@ -6,7 +6,6 @@ import { initDaemonPtyProvider } from '../daemon/daemon-provider-init'
 import { resolveTerminalSpawnAdmissionMode } from '../daemon/terminal-spawn-gate'
 import {
   getCodexPaneAccount,
-  hasAnyRecordedLegacyWslCodexPane,
   hasRecordedManagedHostCodexPane,
   isCodexPaneHomeRouteProvenAwayFromSharedHome,
   reconcileCodexPaneAccountsWithLivePtys,
@@ -135,10 +134,7 @@ export function startTerminalRuntimeStartupServices(): TerminalRuntimeStartupSer
       })
       // Why: a retained shell keeps its launch-time Codex home even when the current routing lane changes.
       const hasRetainedManagedHostPane = hasRecordedManagedHostCodexPane()
-      if (
-        state.codexRuntimeHome &&
-        (hasRetainedManagedHostPane || hasAnyRecordedLegacyWslCodexPane())
-      ) {
+      if (state.codexRuntimeHome && hasRetainedManagedHostPane) {
         const livePtyIds = await listLiveDaemonPtyIds()
         if (livePtyIds) {
           reconcileCodexPaneAccountsWithLivePtys(livePtyIds)

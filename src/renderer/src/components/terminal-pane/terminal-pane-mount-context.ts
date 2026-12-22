@@ -22,7 +22,6 @@ export type TerminalPaneMountContext = {
   defaultTabCwd: string
   worktreePath: string
   terminalHomePath: string | null
-  wslDistro: string | null
   linkDeps: LinkHandlerDeps
   fileOpenLinkHint: string
   getPaneLinkCwd: (paneId: number) => string
@@ -50,7 +49,6 @@ export type TerminalPaneMountContext = {
 export type TerminalPaneManagerOptionsContext = TerminalPaneMountContext & {
   shouldPersistLayout: () => boolean
   startup: PtyConnectionDeps['startup']
-  osc7UncHost: string | null
 }
 
 export type PaneCreatedHandlerContext = TerminalPaneManagerOptionsContext

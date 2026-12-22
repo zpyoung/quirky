@@ -14,16 +14,13 @@ export type ManagedHookDetectionSettings = Partial<
 > | null
 
 export function buildManagedHookDetectionCommands(
-  settings: ManagedHookDetectionSettings,
-  platform: NodeJS.Platform
+  settings: ManagedHookDetectionSettings
 ): TuiAgentDetectionCommand[] {
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   return MANAGED_AGENT_HOOK_TARGETS.filter((target) => !disabled.has(target.tuiAgent)).flatMap(
     (target) => {
       const commands = new Set(target.executableCandidates)
-      const override = extractExecutableToken(settings?.agentCmdOverrides?.[target.tuiAgent], {
-        platform
-      })
+      const override = extractExecutableToken(settings?.agentCmdOverrides?.[target.tuiAgent])
       if (override && isSafeOverrideExecutableToken(override)) {
         commands.add(override)
       }

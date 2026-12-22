@@ -20,7 +20,7 @@ export function getDaemonHistoryDir(): string {
   const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
   ensurePrivateDir(dir)
   // Why here: the one accessor every history producer goes through, so the backlog sweep is hooked
-  // once per host that owns the files — native, WSL, or a remote SSH server's own main process.
+  // once per host that owns the files — native or a remote SSH server's own main process.
   // The scheduler defers and de-duplicates, so the several startup calls cost one late sweep.
   void scheduleTerminalHistoryPermissionRepair(dir)
   return dir
@@ -71,7 +71,7 @@ export function probeDaemonSocket(
   const promise = new Promise<boolean>((settle) => {
     resolve = settle
   })
-  if (process.platform !== 'win32' && !existsSync(socketPath)) {
+  if (!existsSync(socketPath)) {
     resolve(false)
     return promise
   }

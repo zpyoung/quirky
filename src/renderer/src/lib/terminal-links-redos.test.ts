@@ -2,8 +2,8 @@ import { performance } from 'node:perf_hooks'
 import { describe, it, expect } from 'vitest'
 import { extractTerminalFileLinkReadings } from './terminal-links'
 
-// Regression guard for #5970: a full-screen TUI (e.g. ngrok run through Windows
-// ConPTY) emits its dashboard as one newline-free line that is mostly alignment
+// Regression guard for #5970: a full-screen TUI (e.g. ngrok)
+// emits its dashboard as one newline-free line that is mostly alignment
 // spaces with a few separators. Keep these non-matching inputs large enough to
 // catch overlapping whitespace backtracking without making normal CI noisy.
 describe('terminal-links ReDoS guard (#5970)', () => {

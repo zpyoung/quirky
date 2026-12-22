@@ -14,9 +14,6 @@ import { worktreeRow } from './worktree-row-locators'
 
 function equivalentTestPaths(value: string): string[] {
   const normalized = path.normalize(value)
-  if (process.platform === 'win32') {
-    return [normalized.replaceAll('\\', '/').toLowerCase()]
-  }
   if (process.platform !== 'darwin') {
     return [normalized]
   }
@@ -60,7 +57,7 @@ function waitForCatalogWorktree(page: Page, repoId: string, worktreePath: string
     {
       expectedPaths: equivalentTestPaths(worktreePath),
       expectedRepoId: repoId,
-      windows: process.platform === 'win32'
+      windows: false
     }
   )
 }
@@ -134,7 +131,7 @@ test('shows an externally created worktree on a paired client without reconnect'
       {
         expectedPaths: equivalentTestPaths(testRepoPath),
         expectedRepoId: repoId,
-        windows: process.platform === 'win32'
+        windows: false
       }
     )
 

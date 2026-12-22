@@ -59,7 +59,7 @@ describe('execution host structured launch settings wiring', () => {
   })
 
   // The chat child's PATH and home decide which binary runs, for a saved bare command and the stock one.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'resolves both agents against the PATH and home the chat child will run with',
     async () => {
       installed.mockClear()

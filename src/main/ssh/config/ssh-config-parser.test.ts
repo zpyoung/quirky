@@ -99,17 +99,6 @@ Host myserver
     const hosts = parseSshConfig(config)
     expect(hosts[0].identityFile).toBe(testHomePath('.ssh', 'id_ed25519'))
   })
-
-  it('parses Windows-style IdentityFile with ~ expansion', () => {
-    const config = `
-Host myserver
-  HostName example.com
-  IdentityFile ~\\.ssh\\id_ed25519
-`
-    const hosts = parseSshConfig(config)
-    expect(hosts[0].identityFile).toBe(testHomePath('.ssh', 'id_ed25519'))
-  })
-
   it('parses quoted scalar values like OpenSSH', () => {
     const config = `
 Host quoted
@@ -633,13 +622,6 @@ describe('parseSshGOutput', () => {
     const result = parseSshGOutput(output)
     expect(result.identityFile).toEqual([testHomePath('custom_key')])
   })
-
-  it('handles Windows-style ~ expansion in identity file paths', () => {
-    const output = 'hostname example.com\nidentityfile ~\\.ssh\\custom_key\nport 22'
-    const result = parseSshGOutput(output)
-    expect(result.identityFile).toEqual([testHomePath('.ssh', 'custom_key')])
-  })
-
   it('parses identityagent with ~ expansion', () => {
     const output = 'hostname example.com\nidentityagent ~/.1password/agent.sock\nport 22'
     const result = parseSshGOutput(output)

@@ -4,7 +4,6 @@ import {
   getLayoutEntries,
   getMenuBarIconEntries,
   getSidebarEntries,
-  getSystemTrayEntries,
   getTitlebarEntries
 } from './appearance-search'
 import { getShowPinnedWorktreesInGroupsEntry } from './appearance-sidebar-search'
@@ -20,23 +19,6 @@ export const TitlebarAppNameRow = switchRow({
   rowDescription: null,
   read: (settings) => settings.showTitlebarAppName,
   write: (showTitlebarAppName) => ({ showTitlebarAppName })
-})
-
-export const MinimizeToTrayRow = switchRow({
-  copy: () => ({
-    ...getSystemTrayEntries({ showSystemTray: true })[0],
-    title: translate(
-      'auto.components.settings.AppearancePane.2edf606c46',
-      'Minimize to Tray on Close'
-    )
-  }),
-  rowDescription: () =>
-    translate(
-      'auto.components.settings.AppearancePane.b707773a0d',
-      'When enabled, closing the window keeps Quirky running in the system tray instead of quitting.'
-    ),
-  read: (settings) => settings.minimizeToTrayOnClose === true,
-  write: (minimizeToTrayOnClose) => ({ minimizeToTrayOnClose })
 })
 
 export const MenuBarIconRow = switchRow({

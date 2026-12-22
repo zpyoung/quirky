@@ -5,10 +5,6 @@ import { normalizeSelectedTextForFileSearch } from '@/lib/file-search-selection'
 import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/lib/floating-workspace-terminal-actions'
 import { useAppStore } from '@/store'
 import { hasPendingTerminalImeComposition } from './terminal-ime-composition-route'
-import {
-  isTerminalImeConsumedKey,
-  isTerminalImeProcessEnter
-} from './terminal-ime-deferred-newline'
 import { keyboardEventBelongsToScope } from './terminal-keyboard-scope'
 import {
   isEditableTarget,
@@ -22,28 +18,18 @@ import { createTerminalKeyboardReleaseHandlers } from './terminal-keyboard-relea
 import { synchronizeTerminalKeyboardPane } from './terminal-keyboard-pane-resolution'
 import { isInsideNativeChatCover } from './native-chat-covered-pane'
 
-const MAX_OBSERVED_ENTER_KEYDOWNS_PER_CODE = 8
-
 type Runtime = ReturnType<typeof createTerminalKeyboardRuntime>
 type EventContext = KeyboardHandlersDeps & {
   isMac: boolean
-  isWindows: boolean
   shortcutPlatform: KeybindingPlatform
   resolveShortcutEvent: Runtime['resolveShortcutEvent']
   createCapturedInputSender: Runtime['createCapturedInputSender']
-  reconcileHeldImeEnterModifiers: Runtime['reconcileHeldImeEnterModifiers']
-  getImeEnterModifier: Runtime['getImeEnterModifier']
-  getModifiedEnterChord: Runtime['getModifiedEnterChord']
   getKeyboardSplitTelemetrySource: () => 'contextual_tour' | 'keyboard'
   nativeOnlyShortcutTracker: Runtime['nativeOnlyShortcutTracker']
   optionKeyLocations: Runtime['optionKeyLocations']
   optionKittyReleases: Runtime['optionKittyReleases']
-  heldImeEnterModifiers: Runtime['heldImeEnterModifiers']
-  terminalImeEnterModifierKeydowns: Runtime['terminalImeEnterModifierKeydowns']
   deferredNewlineSender: Runtime['deferredNewlineSender']
   deferredChordSender: Runtime['deferredChordSender']
-  modifiedEnterChordOwner: Runtime['modifiedEnterChordOwner']
-  observedEnterKeydownTimeStamps: Runtime['observedEnterKeydownTimeStamps']
 }
 
 export function createTerminalKeyboardEventHandlers(context: EventContext) {
@@ -51,7 +37,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     tabId,
     worktreeId,
     isMac,
-    isWindows,
     shortcutPlatform,
     keyboardScopeRef,
     managerRef,
@@ -78,15 +63,10 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     terminalShortcutPolicy,
     resolveShortcutEvent,
     createCapturedInputSender,
-    reconcileHeldImeEnterModifiers,
-    getModifiedEnterChord,
     nativeOnlyShortcutTracker,
     optionKittyReleases,
-    terminalImeEnterModifierKeydowns,
     deferredNewlineSender,
     deferredChordSender,
-    modifiedEnterChordOwner,
-    observedEnterKeydownTimeStamps,
     getKeyboardSplitTelemetrySource
   } = context
 
@@ -94,20 +74,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     // Why: replace stale state only for this physical key so rollover cannot
     // disarm a still-held native-only chord before its Kitty keyup arrives.
     nativeOnlyShortcutTracker.prepareKeyDown(e)
-    // Record before early returns so every observed Enter disqualifies keyup synthesis.
-    if (
-      isWindows &&
-      ((e.key === 'Enter' && e.keyCode === 13) ||
-        (e.keyCode === 229 && (e.code === 'Enter' || e.code === 'NumpadEnter')))
-    ) {
-      const observed = observedEnterKeydownTimeStamps.get(e.code)
-      if (!observed) {
-        observedEnterKeydownTimeStamps.set(e.code, [e.timeStamp])
-      } else if (!e.repeat && observed.length < MAX_OBSERVED_ENTER_KEYDOWNS_PER_CODE) {
-        // Auto-repeat shares one physical release.
-        observed.push(e.timeStamp)
-      }
-    }
+
     const manager = managerRef.current
     if (!manager) {
       return
@@ -121,18 +88,13 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     // a stale manager activePaneId after focus moved, so repair it before any
     // shortcut policy reads pane-scoped host/agent state.
     const keyboardPane = synchronizeTerminalKeyboardPane(manager, e.target)
-
-    const modifiedEnterChord = isWindows ? getModifiedEnterChord(e) : null
     if (
       e.key === 'Enter' &&
       e.keyCode === 13 &&
       !e.isComposing &&
-      (modifiedEnterChordOwner.ownsRedispatchedEnter() ||
-        (modifiedEnterChord && modifiedEnterChordOwner.absorb(modifiedEnterChord)) ||
-        deferredNewlineSender.absorbRedispatchedEnter(e))
+      deferredNewlineSender.absorbRedispatchedEnter(e)
     ) {
       // Chromium can drop the modifier when re-dispatching the committing Enter.
-      reconcileHeldImeEnterModifiers(e)
       e.preventDefault()
       e.stopImmediatePropagation()
       return
@@ -142,12 +104,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     const hasPendingImeComposition = hasPendingTerminalImeComposition(
       terminalPaneForImeShortcut?.terminal.element
     )
-    const imeProcessEnter = isWindows && hasPendingImeComposition && isTerminalImeProcessEnter(e)
-    if (isWindows && hasPendingImeComposition && !imeProcessEnter && isTerminalImeConsumedKey(e)) {
-      // Process has no logical key, so shortcut matching would fall back to its physical code.
-      e.stopImmediatePropagation()
-      return
-    }
 
     if (matchFileSearchShortcut(e, shortcutPlatform, keybindings, terminalShortcutPolicy)) {
       const pane = keyboardPane
@@ -208,7 +164,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     }
 
     const shortcutEvent = {
-      key: imeProcessEnter ? 'Enter' : e.key,
+      key: e.key,
       code: e.code,
       metaKey: e.metaKey,
       ctrlKey: e.ctrlKey,
@@ -267,19 +223,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
           getLayoutCharacterForCode
         )
       }
-      if ((e.isComposing || hasPendingImeComposition) && (e.key === 'Enter' || imeProcessEnter)) {
-        if (isWindows) {
-          const chord = getModifiedEnterChord(e)
-          const claimedChord = chord
-            ? {
-                ...chord,
-                terminalModifierKeyDownObserved: terminalImeEnterModifierKeydowns.has(chord.kind)
-              }
-            : null
-          if (claimedChord && !modifiedEnterChordOwner.claim(claimedChord)) {
-            return
-          }
-        }
+      if ((e.isComposing || hasPendingImeComposition) && e.key === 'Enter') {
         deferredNewlineSender.defer(e, pane.terminal.element, sendResolvedInput)
         return
       }

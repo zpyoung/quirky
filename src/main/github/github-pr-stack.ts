@@ -211,10 +211,10 @@ async function fetchStackDetails(
   summary: GitHubPRStack,
   ghOptions: GitHubRepoExecOptions
 ): Promise<Omit<GitHubPRStack, 'position'> | null> {
-  if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(repository, 'graphql').blocked) {
     return null
   }
-  noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+  noteRepositoryRateLimitSpend(repository, 'graphql', 1)
   const { stdout } = await ghExecFileAsync(
     [
       'api',

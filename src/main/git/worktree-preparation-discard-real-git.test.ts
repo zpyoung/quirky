@@ -152,7 +152,7 @@ it('does not borrow ownership from a different repository', async () => {
   expect(await readFile(lock, 'utf8')).toBe(`${reason}\n`)
 })
 
-it.runIf(process.platform !== 'win32')('does not follow a symlink ownership marker', async () => {
+it('does not follow a symlink ownership marker', async () => {
   const { repo, prepared, lock, reason } = await fixture()
   const externalLock = join(dirname(repo), 'external-lock')
   await writeFile(externalLock, `${reason}\n`)

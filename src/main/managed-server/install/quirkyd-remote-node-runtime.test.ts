@@ -1,12 +1,4 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,8 +6,6 @@ import { runProcessSync } from '@quirky/process-host'
 import { NODE_RUNTIME_ASSETS } from '../../../shared/node-runtime-pin'
 import { QUIRKYD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/quirkyd-artifacts'
 import {
-  installNodeRuntimeFromHostArchiveCommand,
-  nodeRuntimeStoreDir,
   probeRemoteNodeRuntimeCommand,
   promoteRemoteNodeRuntimeCommand,
   remoteNodeRuntimeDir
@@ -56,7 +46,7 @@ const archive =
         .find((path) => existsSync(path))
     : undefined
 
-describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store', () => {
+describe.skipIf(false)('remote pinned-Node runtime store', () => {
   it('names the runtime the slot selector resolves, beside the version directories', () => {
     const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
     directories.push(root)
@@ -66,7 +56,7 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     const sha = NODE_RUNTIME_ASSETS[target].executableSha256
     mkdirSync(slotDir)
     writeFileSync(join(slotDir, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME), `${sha}\n`)
-    const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
+    const runtimeDir = remoteNodeRuntimeDir(slotDir, target)
     expect(runtimeDir).toBe(join(root, 'runtimes', `node-${sha}`))
     mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
     writeFileSync(join(runtimeDir, 'bin', 'node'), '#!/bin/sh\n', { mode: 0o755 })
@@ -90,12 +80,11 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
   it('reports a runtime whose bytes do not hash to the pin as missing', () => {
     const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
     directories.push(root)
-    const host = getRemoteHostPlatform('linux-x64')
     const runtimeDir = join(root, 'runtimes', 'node-x')
     mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
     writeFileSync(join(runtimeDir, 'bin', 'node'), 'tampered', { mode: 0o755 })
     writeFileSync(join(runtimeDir, '.verified'), '')
-    expect(sh(probeRemoteNodeRuntimeCommand(host, runtimeDir, 'linux-x64-glibc'))).toBe(
+    expect(sh(probeRemoteNodeRuntimeCommand(runtimeDir, 'linux-x64-glibc'))).toBe(
       REMOTE_NODE_RUNTIME_MISSING
     )
   })
@@ -105,17 +94,16 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     () => {
       const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
       directories.push(root)
-      const host = getRemoteHostPlatform(target)
       const slotDir = join(root, 'quirkyd-0.1.0+bbbbbbbbbbbb')
-      const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
-      const probe = probeRemoteNodeRuntimeCommand(host, runtimeDir, target)
+      const runtimeDir = remoteNodeRuntimeDir(slotDir, target)
+      const probe = probeRemoteNodeRuntimeCommand(runtimeDir, target)
       expect(sh(probe)).toBe(REMOTE_NODE_RUNTIME_MISSING)
 
       const stageDir = join(root, 'runtimes', '.stage-test')
       mkdirSync(stageDir, { recursive: true })
       const archiveName = NODE_RUNTIME_ASSETS[target].archive
       copyFileSync(archive!, join(stageDir, archiveName))
-      const promote = promoteRemoteNodeRuntimeCommand(host, {
+      const promote = promoteRemoteNodeRuntimeCommand({
         stageDir,
         archive: archiveName,
         runtimeDir,
@@ -127,47 +115,6 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
       // A second installer of the same pin republishes identical bytes without a torn window.
       expect(sh(promote).split('\n').at(-1)).toBe(REMOTE_NODE_RUNTIME_READY)
       expect(sh(probe)).toBe(REMOTE_NODE_RUNTIME_READY)
-    },
-    60_000
-  )
-
-  it('removes its stage and publishes nothing when a host-readable archive fails verification', () => {
-    const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
-    directories.push(root)
-    const host = getRemoteHostPlatform('linux-x64')
-    const runtimeDir = nodeRuntimeStoreDir(host, root, 'linux-x64-glibc')
-    const source = join(root, 'not-node.tar.gz')
-    writeFileSync(source, 'not an archive')
-    const install = installNodeRuntimeFromHostArchiveCommand(host, {
-      runtimeDir,
-      archive: 'node.tar.gz',
-      target: 'linux-x64-glibc',
-      token: 'test'
-    })
-    expect(() => sh(install, source)).toThrow('QUIRKY_NODE_RUNTIME_EXTRACT_FAILED')
-    expect(readdirSync(join(root, 'runtimes'))).toEqual([])
-  })
-
-  it.skipIf(!archive)(
-    'installs from a host-readable archive into the store the probe accepts',
-    () => {
-      const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
-      directories.push(root)
-      const host = getRemoteHostPlatform(target)
-      const runtimeDir = nodeRuntimeStoreDir(host, root, target)
-      const install = installNodeRuntimeFromHostArchiveCommand(host, {
-        runtimeDir,
-        archive: NODE_RUNTIME_ASSETS[target].archive,
-        target,
-        token: 'test'
-      })
-      expect(sh(install, archive!).split('\n').at(-1)).toBe(REMOTE_NODE_RUNTIME_READY)
-      expect(sh(probeRemoteNodeRuntimeCommand(host, runtimeDir, target))).toBe(
-        REMOTE_NODE_RUNTIME_READY
-      )
-      expect(readdirSync(join(root, 'runtimes'))).toEqual([
-        `node-${NODE_RUNTIME_ASSETS[target].executableSha256}`
-      ])
     },
     60_000
   )

@@ -281,7 +281,7 @@ describe('useNativeChatComposerPaste', () => {
 
   it('settles the owned operation when no clipboard preview was available', async () => {
     mocks.readClipboardImageThumbnail.mockResolvedValue(null)
-    mocks.saveClipboardImageAsTempFile.mockResolvedValue('C:\\Temp\\quirky-paste-3.png')
+    mocks.saveClipboardImageAsTempFile.mockResolvedValue('/tmp/quirky-paste-3.png')
     const store = createChipStore()
     const attachResolvedPaths = vi.fn()
     const probe = await renderProbe({
@@ -292,7 +292,7 @@ describe('useNativeChatComposerPaste', () => {
     await act(async () => {
       probe.latest().pasteFromClipboard()
     })
-    expect(store.chips[0]).toMatchObject({ path: 'C:\\Temp\\quirky-paste-3.png', pending: false })
+    expect(store.chips[0]).toMatchObject({ path: '/tmp/quirky-paste-3.png', pending: false })
     expect(attachResolvedPaths).not.toHaveBeenCalled()
   })
 

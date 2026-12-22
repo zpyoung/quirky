@@ -9,8 +9,8 @@ import { z } from 'zod'
 import { QUIRKYD_MIGRATION_BLOB_KIND_CONTRACTS } from '../../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import { hashWorktreeId } from '../../terminal-history-id'
 
-/** fish keeps its history in the distro's own fish data dir, not Quirky's store, so it never moves. */
-export const QUIRKYD_MIGRATION_SHELL_HISTORY_SHELLS = ['zsh', 'bash'] as const
+/** fish keeps its history in its own data dir, not Quirky's store, so it never moves. */
+const QUIRKYD_MIGRATION_SHELL_HISTORY_SHELLS = ['zsh', 'bash'] as const
 
 export type QuirkydMigrationShellHistoryShell =
   (typeof QUIRKYD_MIGRATION_SHELL_HISTORY_SHELLS)[number]
@@ -26,9 +26,6 @@ const HeaderSchema = z.object({
   loginShell: z.literal(true).optional()
 })
 
-export const MAX_QUIRKYD_MIGRATION_SHELL_HISTORY_BYTES =
-  QUIRKYD_MIGRATION_BLOB_KIND_CONTRACTS['shell-history'].maxBytes
-
 export type QuirkydMigrationShellHistoryKey = {
   worktreeHash: string
   shell: QuirkydMigrationShellHistoryShell
@@ -37,20 +34,12 @@ export type QuirkydMigrationShellHistoryKey = {
 export type QuirkydMigrationShellHistoryHeader = {
   worktreeId: string
   /**
-   * The desktop's WSL bridge names every pane's history `bash_history`, but wsl.exe runs the
-   * distro's login shell, so the file holds that shell's history; set only on such a bash file
-   * that has no zsh sibling.
+   * Set by a sender that named every pane's history `bash_history` whatever its login shell ran,
+   * only on such a bash file that has no zsh sibling.
    */
   loginShell: boolean
   /** Where the history bytes start. */
   byteLength: number
-}
-
-export function quirkydMigrationShellHistoryKey(
-  worktreeId: string,
-  shell: QuirkydMigrationShellHistoryShell
-): string {
-  return `${hashWorktreeId(worktreeId)}-${shell}`
 }
 
 /** The history file a shell keeps in a worktree's history directory (see terminal-history.ts). */
@@ -68,22 +57,6 @@ export function parseQuirkydMigrationShellHistoryKey(key: string): QuirkydMigrat
     throw new Error('quirkyd_migration_shell_history_shell_unsupported')
   }
   return { worktreeHash, shell: supported }
-}
-
-export function encodeQuirkydMigrationShellHistoryHeader(
-  worktreeId: string,
-  options: { loginShell?: boolean } = {}
-): Buffer {
-  const document = {
-    version: QUIRKYD_MIGRATION_SHELL_HISTORY_VERSION,
-    worktreeId,
-    ...(options.loginShell ? { loginShell: true } : {})
-  }
-  const header = Buffer.from(`${JSON.stringify(document)}\n`, 'utf8')
-  if (header.length > QUIRKYD_MIGRATION_SHELL_HISTORY_HEADER_SCAN_BYTES) {
-    throw new Error('quirkyd_migration_shell_history_worktree_id_too_long')
-  }
-  return header
 }
 
 /**

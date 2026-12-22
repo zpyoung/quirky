@@ -257,7 +257,7 @@ describe('updater check failure handling', () => {
     { caseName: 'malformed manifest', manifestText: 'files:\n  - url: [' },
     { caseName: 'empty manifest', manifestText: 'version: 1.4.142\nfiles: []' },
     {
-      assetStatus: publishingIncident.missingWindowsAssetStatus,
+      assetStatus: publishingIncident.missingAssetStatus,
       caseName: 'asset 404',
       manifestText: 'version: 1.4.142\nfiles:\n  - url: quirky-windows-setup.exe'
     }

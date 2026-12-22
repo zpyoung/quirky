@@ -155,6 +155,14 @@ export const RPC_SUBSCRIPTION_SITES: readonly RpcSubscriptionSite[] = [
     release: 'params',
     coverage: { kind: 'unwritten-scenario' }
   },
+  // A plugin host's availability feed and roster signal, one per client. Mountable: the feed guards
+  // each frame and touches only AsyncStorage, which the recorder substitutes. The scenario is missing.
+  {
+    file: 'src/session/mobile-host-agent-feed.ts',
+    method: 'agentSession.subscribeAvailability',
+    release: 'params',
+    coverage: { kind: 'unwritten-scenario' }
+  },
   // The session tab snapshot. Mountable behind the reconciliation controller the hook already
   // takes; no device surface is involved.
   {

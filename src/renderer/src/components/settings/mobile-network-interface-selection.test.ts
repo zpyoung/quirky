@@ -68,20 +68,10 @@ describe('selectRefreshedNetworkAddress', () => {
     expect(selectRefreshedNetworkAddress(undefined, [BRIDGE, LAN])).toBe(LAN.address)
   })
 
-  it('skips route-positive Default Switch and WSL addresses in favor of LAN', () => {
-    expect(selectRefreshedNetworkAddress(undefined, [DEFAULT_SWITCH, WSL_SWITCH, LAN])).toBe(
-      LAN.address
-    )
-  })
-
   it('reclassifies a stale auto-selected Default Switch address', () => {
     expect(selectRefreshedNetworkAddress(DEFAULT_SWITCH.address, [DEFAULT_SWITCH, LAN])).toBe(
       LAN.address
     )
-  })
-
-  it('reclassifies a stale auto-selected WSL address', () => {
-    expect(selectRefreshedNetworkAddress(WSL_SWITCH.address, [WSL_SWITCH, LAN])).toBe(LAN.address)
   })
 
   it('drops an auto-selected vEthernet address when route evidence becomes ambiguous', () => {

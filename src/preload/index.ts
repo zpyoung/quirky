@@ -15,8 +15,6 @@ import { issueWorkflowsApi } from './api/issue-workflows-bridge'
 import { mcpServersApi } from './api/mcp-servers-bridge'
 import { quirkyProfilesApi } from './api/quirky-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
-import { pwshApi } from './api/pwsh-bridge'
-import { gitBashApi } from './api/git-bash-bridge'
 import { pluginsApi } from './api/plugins-bridge'
 import { reposApi } from './api/repos-bridge'
 import { projectsApi } from './api/projects-bridge'
@@ -112,8 +110,6 @@ const api = {
   app: appApi,
   quirkyProfiles: quirkyProfilesApi,
   platform: platformApi,
-  pwsh: pwshApi,
-  gitBash: gitBashApi,
   plugins: pluginsApi,
   repos: reposApi,
   projects: projectsApi,

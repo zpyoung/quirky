@@ -31,8 +31,6 @@ describe('Option-composed characters in kitty keyboard panes', () => {
       true,
       macOptionAsAlt,
       optionKeyLocations,
-      false,
-      undefined,
       undefined,
       () => kittyKeyboardFlags,
       layoutCharacterForCode

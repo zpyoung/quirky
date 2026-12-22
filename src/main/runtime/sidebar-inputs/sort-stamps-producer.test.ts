@@ -48,7 +48,6 @@ function createHarness() {
   ])
   const writes: string[] = []
   const exits = new Map<string, () => void>()
-  const fenced = new Set<string>()
   const notified: string[] = []
   let listener: (event: RuntimeClientEvent) => void = () => {}
   // Stamping tests watch every workspace, so no unread flag is raised; the unread tests unwatch.
@@ -84,7 +83,6 @@ function createHarness() {
   })
   const producer = new SortStampsProducer({
     store: () => store,
-    isWriteFenced: (id) => fenced.has(id),
     onClientEvent: (next, options) => {
       expect(options.consumesTerminalSideEffects).toBe(true)
       listener = next
@@ -106,7 +104,6 @@ function createHarness() {
     folders,
     writes,
     exits,
-    fenced,
     notified,
     viewing,
     // The runtime feeds the same batch to the detector (titles) and the producer (bells).
@@ -296,15 +293,6 @@ describe('SortStampsProducer: hook agents', () => {
     expect(h.meta.get(WT)).toEqual({ lastActivityAt: 0 })
     h.sideEffects([{ kind: 'bell' }], { connectionId: 'build-box' })
     expect(h.writes).toEqual([`${SSH_HOST}|${WT}`])
-  })
-
-  it('drops stamps while a WSL move freezes the project', () => {
-    const h = createHarness()
-    h.fenced.add(WT)
-    h.attach(h.server)
-    hook(h.server, 'working')
-    h.sideEffects([{ kind: 'bell' }])
-    expect(h.writes).toEqual([])
   })
 
   it('writes nothing for a workspace with no record', () => {
@@ -654,15 +642,11 @@ describe('SortStampsProducer: unread flag', () => {
     expect(h.folders.get(FOLDER_ID)?.isUnread).toBe(true)
   })
 
-  it('raises nothing for a restored status, a frozen project or a workspace with no record', () => {
+  it('raises nothing for a restored status or a workspace with no record', () => {
     const h = createHarness()
     h.viewing.isViewing = () => false
     hook(h.server, 'blocked')
     h.attach(h.server)
-    expect(h.meta.get(WT)?.isUnread).toBeUndefined()
-
-    h.fenced.add(WT)
-    h.sideEffects([{ kind: 'bell' }])
     expect(h.meta.get(WT)?.isUnread).toBeUndefined()
 
     hook(h.server, 'done', 'repo-1::/tmp/gone')

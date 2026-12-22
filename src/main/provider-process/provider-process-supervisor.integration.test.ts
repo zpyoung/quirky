@@ -258,7 +258,7 @@ afterEach(() => {
   }
 })
 
-describe.runIf(process.platform !== 'win32')('POSIX provider supervisor processes', () => {
+describe.runIf(true)('POSIX provider supervisor processes', () => {
   it('reaps the provider group on SIGTERM and exits only after the group is gone', async () => {
     const { supervisor, exit } = launchSupervisor({ sigtermGraceMs: 300 })
     const { provider, grandchild } = await readPids(supervisor, ['provider', 'grandchild'])

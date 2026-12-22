@@ -19,8 +19,8 @@ describe('orchestration mailbox pointer CLI command', () => {
   })
 
   it.each([
-    ['dev WSL', { isWsl: true }, 'quirky-dev'],
-    ['SSH', { connectionId: 'ssh-target', isWsl: true }, 'quirky']
+    ['dev', {}, 'quirky-dev'],
+    ['SSH', { connectionId: 'ssh-target' }, 'quirky']
   ])('renders the %s CLI command in a mailbox pointer', async (_name, options, command) => {
     vi.useFakeTimers()
     const db = createDatabase('quirky-mailbox-cli-command-')

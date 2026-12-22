@@ -59,18 +59,9 @@ function zshRunsLaunchLineThatExits(): string[] {
   return [zsh.slice(0, split), 'stub: crashing at startup\r\n', zsh.slice(split)]
 }
 
-/** Git Bash and WSL's bash: readline turns bracketed paste on at each prompt. */
-function bashRunsLaunchLineThatExits(): string[] {
-  return [
-    '\x1b[?2004hqa@host:~$ claude\r\n\x1b[?2004l\r',
-    'stub: crashing at startup\r\n',
-    '\x1b[?2004hqa@host:~$ '
-  ]
-}
-
 type HostAnswers = {
   agent?: 'claude' | 'grok'
-  host: { remote: boolean; windows: boolean }
+  remote: boolean
   cached: string | null
   scanned: string | null
   /** The pane terminal's processes, for a local macOS or Linux host. */
@@ -79,39 +70,11 @@ type HostAnswers = {
 }
 
 const HOSTS: [string, HostAnswers, () => string[]][] = [
-  // The shell keeps other processes in its job, so the shell-alone check never answers.
-  [
-    'Windows Git Bash',
-    {
-      host: { remote: false, windows: true },
-      cached: 'claude',
-      scanned: 'bash',
-      shellAlone: false
-    },
-    bashRunsLaunchLineThatExits
-  ],
-  // The QA stub: a `grok` override that exits at once.
-  [
-    'Windows Git Bash, grok',
-    {
-      agent: 'grok',
-      host: { remote: false, windows: true },
-      cached: 'node',
-      scanned: 'bash',
-      shellAlone: false
-    },
-    bashRunsLaunchLineThatExits
-  ],
-  [
-    'Windows WSL',
-    { host: { remote: false, windows: true }, cached: 'claude', scanned: 'wsl', shellAlone: false },
-    bashRunsLaunchLineThatExits
-  ],
   // A pane under `login`, whose cached name is still the exited stub's.
   [
     'macOS zsh',
     {
-      host: { remote: false, windows: false },
+      remote: false,
       cached: 'python3',
       scanned: 'zsh',
       rows: loginPane(101),
@@ -135,7 +98,7 @@ function launchedPane(answers: HostAnswers) {
     listProcesses: async () => [{ id: PTY_ID, rootProcessId: 100, cwd: '/repo', title: 'zsh' }]
   }
   const readForeground = (ptyId: string) =>
-    readLaunchedAgentForeground(controller, answers.host, ptyId, answers.agent ?? 'claude')
+    readLaunchedAgentForeground(controller, answers.remote, ptyId, answers.agent ?? 'claude')
   const writes: string[] = []
   const runtime = {
     waitForFreshWorkerComposer: async (
@@ -227,7 +190,7 @@ describe('a launch prompt after the launched agent exits at startup', () => {
 
   it('macOS zsh: still writes into an agent that stays up', async () => {
     const pane = launchedPane({
-      host: { remote: false, windows: false },
+      remote: false,
       cached: 'claude',
       scanned: 'claude',
       rows: loginPane(200, [{ pid: 200, command: '/opt/bin/claude' }]),

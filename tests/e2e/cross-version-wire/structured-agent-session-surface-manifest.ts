@@ -207,6 +207,7 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
 
 const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
   'agentSession.readSkillFile': { sessionId: SESSION, path: 'skills/demo/SKILL.md' },
+  'agentSession.subscribeSubagentTranscript': { sessionId: SESSION, runId: 'run-1' },
   'agentSession.turnDiff': { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' },
   'agentSession.view.get': { sessionId: SESSION, viewId: 'view-1' },
   'agentSession.workflow.artifact': {

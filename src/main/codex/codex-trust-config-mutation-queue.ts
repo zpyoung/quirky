@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
 
 const tailByTomlPath = new Map<string, Promise<void>>()
-// Why: the grant lane runs inside the installer that already owns the file.
+// Why: an inner mutation runs inside the installer that already owns the file.
 // AsyncLocalStorage survives awaits, so the inner acquire can see the outer
 // one and pass through instead of queueing behind itself forever.
 const heldKeys = new AsyncLocalStorage<ReadonlySet<string>>()
@@ -10,8 +10,7 @@ const heldKeys = new AsyncLocalStorage<ReadonlySet<string>>()
 /**
  * Serializes Quirky's own multi-step mutations of one Codex `config.toml` — hook
  * installs and their trust fallbacks, trust moves, and project trust — as a
- * single lane per file. A Codex trust session holds no lane: Codex writes its
- * own records.
+ * single lane per file.
  *
  * Why (#16441): these used to block the main thread, so two of them could
  * never be in flight at once. Now that they await, a second run could write

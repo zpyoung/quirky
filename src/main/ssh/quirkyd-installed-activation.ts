@@ -5,7 +5,7 @@
  * the host for `recoverInterruptedQuirkydActivation` to finish or undo it. A run that ends with
  * the host provably back on one slot drops the fence; one that cannot prove it keeps it.
  */
-import { quirkydRemoteBaseDir } from '../managed-server/install/quirkyd-remote-windows-node'
+import { quirkydRemoteBaseDir } from '../managed-server/install/quirkyd-remote-base-dir'
 import { randomUUID } from 'node:crypto'
 import type { QuirkydDeployOptions, QuirkydDeployResult } from './quirkyd-remote-deploy'
 import { isUnconfirmedSshCommandTermination } from './remote-exec/remote-exec-command'
@@ -73,7 +73,6 @@ import {
   stopTransactionIncumbent
 } from './quirkyd-transaction-incumbent'
 import { withQuirkydLogTail } from '../managed-server/install/quirkyd-remote-log-tail'
-import { quirkydCandidateLaunchFailureCode } from '../quirkyd/quirkyd-host-unavailable'
 import { errorMessage } from '../../shared/error-message'
 
 type Outcome = Extract<QuirkydDeployResult, { outcome: 'installed-not-activated' }>
@@ -266,10 +265,9 @@ export async function activateInstalledQuirkyd(
   const captureOutput = await execQuirkydStateMutationOr(
     options,
     captureQuirkydStateSnapshotCommand(
-      options.host,
       options.userDataDir,
       snapshotDir,
-      quirkydRemoteBaseDir(options.host, options.remoteHome),
+      quirkydRemoteBaseDir(options.remoteHome),
       {
         snapshotsRoot: quirkydSnapshotsRoot(options),
         keep: [transaction.snapshot.dirName, ...(record.snapshot ? [record.snapshot.dirName] : [])]
@@ -287,7 +285,7 @@ export async function activateInstalledQuirkyd(
       `Could not snapshot ${options.userDataDir} before activating ${fullVersion}` +
         `${reason ? `: ${reason}` : ''}. Quirky's persisted state carries no schema version, so ` +
         'without a snapshot a rollback has no way back. Refusing to activate. Fix what stops ' +
-        `the copy (often a full disk or quota on ${quirkydRemoteBaseDir(options.host, options.remoteHome)}), ` +
+        `the copy (often a full disk or quota on ${quirkydRemoteBaseDir(options.remoteHome)}), ` +
         `then reconnect.${restarted}`
     )
   }
@@ -313,7 +311,7 @@ export async function activateInstalledQuirkyd(
       launchError === undefined
         ? [verdict.code, verdict.reason]
         : [
-            quirkydCandidateLaunchFailureCode(launchError),
+            'quirkyd_candidate_launch_failed',
             `The candidate failed while starting: ${errorMessage(launchError)}`
           ]
     const restored = await restoreAfterRejectedCandidate(options, lock, {
@@ -325,7 +323,7 @@ export async function activateInstalledQuirkyd(
     })
     const located =
       `${reason} Candidate stderr is at ` +
-      `${joinRemotePath(options.host, remoteDir, QUIRKYD_LOG_FILENAME)}. ${restored}`
+      `${joinRemotePath(remoteDir, QUIRKYD_LOG_FILENAME)}. ${restored}`
     return notActivated(code, await withQuirkydLogTail(options, remoteDir, located))
   }
 

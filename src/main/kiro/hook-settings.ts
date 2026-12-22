@@ -11,7 +11,6 @@ import {
   wrapPosixHookCommand,
   type HookDefinition
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 
 const KIRO_SCRIPT_BASE = 'kiro-hook'
 
@@ -62,7 +61,7 @@ export function isKiroAgentConfigFileName(fileName: string): boolean {
 }
 
 export function getKiroManagedScriptFileName(): string {
-  return process.platform === 'win32' ? `${KIRO_SCRIPT_BASE}.cmd` : `${KIRO_SCRIPT_BASE}.sh`
+  return `${KIRO_SCRIPT_BASE}.sh`
 }
 
 export function getKiroManagedScriptPath(): string {
@@ -70,10 +69,7 @@ export function getKiroManagedScriptPath(): string {
 }
 
 export function getKiroManagedCommand(scriptPath: string): string {
-  // Why: Kiro runs hook commands through PowerShell on Windows and sh elsewhere.
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
+  return wrapPosixHookCommand(scriptPath)
 }
 
 export function getKiroRemoteManagedCommand(scriptPath: string): string {

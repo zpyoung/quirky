@@ -110,9 +110,6 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
   }
 
   protected ensureOwnerOnlyMode(targetPath: string): void {
-    if (process.platform === 'win32') {
-      return
-    }
     try {
       chmodSync(targetPath, 0o600)
     } catch {

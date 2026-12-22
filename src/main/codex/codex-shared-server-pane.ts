@@ -1,4 +1,4 @@
-import { win32 as pathWin32 } from 'node:path'
+import { basename } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-process-recognition'
 import { codexCommandLineJoinsSharedServer } from '../../shared/codex-shared-server-command'
 import {
@@ -12,7 +12,7 @@ import { getSystemCodexHomePath } from './codex-home-paths'
 import { getCodexPaneAccount } from './codex-pane-account-registry'
 import { probeCodexSharedServer } from './codex-shared-server-probe'
 
-type CommandRow = ProcessIdentityRow & { command: string; name?: string }
+type CommandRow = ProcessIdentityRow & { command: string }
 
 export type PaneCodexProcess = {
   command: string
@@ -20,20 +20,14 @@ export type PaneCodexProcess = {
   shell: string | null
 }
 
-// Why name first: Windows rows carry the image name, and their command line may be empty.
 function executableName(row: CommandRow): string {
-  const executable = row.name || row.command.trim().split(/\s+/)[0] || ''
-  return pathWin32
-    .basename(executable)
-    .replace(/^-/, '')
-    .replace(/\.exe$/i, '')
-    .toLowerCase()
+  const executable = row.command.trim().split(/\s+/)[0] || ''
+  return basename(executable).replace(/^-/, '').toLowerCase()
 }
 
 /**
  * The outermost Codex under the pane's shell, and the shell it was typed into.
- * Outermost because a launcher (`node …/codex.js`) carries the argv, and on
- * Windows the shared server it starts is its own child.
+ * Outermost because a launcher (`node …/codex.js`) carries the argv.
  */
 export function findPaneCodex(
   rows: readonly CommandRow[],
@@ -74,13 +68,12 @@ export function resolveCodexPaneHome(ptyId: string): string | null {
     // Why: a custom CODEX_HOME routes a pane to Quirky's mirror, so real-home is always ~/.codex.
     case 'real-home':
       return getSystemCodexHomePath()
-    // Why: an unnamed home (managed account, WSL, pre-route record) skips the
+    // Why: an unnamed home (managed account, pre-route record) skips the
     // warning rather than probing the wrong server. Quirky's mirror (shared-home)
     // gets none either, as macOS and Linux already did: it is a fallback lane
     // (custom CODEX_HOME, hook approval) or a pre-upgrade home refreshed from ~/.codex.
     case 'shared-home':
     case 'account-home':
-    case 'wsl-home':
     case undefined:
       return null
   }

@@ -32,10 +32,6 @@ describe('readGitCommonDir', () => {
     expect(readGitCommonDir('--path-format=absolute\n.git\n', '/repo')).toBe('/repo/.git')
   })
 
-  it('resolves a WSL answer in Git execution space, not against the UNC path', () => {
-    expect(readGitCommonDir('.git\n', '//wsl$/Ubuntu/home/dev/repo')).toBe('/home/dev/repo/.git')
-  })
-
   it('tolerates CRLF and blank lines', () => {
     expect(readGitCommonDir('\r\n/repo/.git\r\n', '/repo')).toBe('/repo/.git')
   })
@@ -51,14 +47,6 @@ describe('getCanonicalRepoKey', () => {
 
     await expect(getCanonicalRepoKey('/repo')).resolves.toBe('local::/repo/.git')
     await expect(getCanonicalRepoKey('/repo/worktrees/a')).resolves.toBe('local::/repo/.git')
-  })
-
-  it('scopes the key to the execution host', async () => {
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: '/home/dev/repo/.git\n', stderr: '' })
-
-    await expect(
-      getCanonicalRepoKey('//wsl$/Ubuntu/home/dev/repo', { wslDistro: 'Ubuntu' })
-    ).resolves.toBe('wsl:Ubuntu::/home/dev/repo/.git')
   })
 
   it('caches so repeated arming costs no subprocess', async () => {

@@ -22,12 +22,10 @@ export const OPENCLAW_AGENT_SOURCE: AiVaultAgentSource = {
   // Sessions live under <stateDir>/agents; a stateDir already ending in
   // `agents` is used as-is. The current and legacy state dirs are the same
   // install, so their discoveries merge.
-  rootDirs: (options, wslHomeDirs) =>
+  rootDirs: (options) =>
     [
       options.openclawStateDir ?? OPENCLAW_STATE_DIR,
-      options.openclawLegacyStateDir ?? join(homedir(), '.clawdbot'),
-      ...wslHomeDirs.map((homeDir) => join(homeDir, '.openclaw')),
-      ...wslHomeDirs.map((homeDir) => join(homeDir, '.clawdbot'))
+      options.openclawLegacyStateDir ?? join(homedir(), '.clawdbot')
     ].map((stateDir) => (basename(stateDir) === 'agents' ? stateDir : join(stateDir, 'agents'))),
   extensions: ['.jsonl'],
   filePredicate: (filePath) => pathSegments(filePath).includes('sessions'),

@@ -535,13 +535,10 @@ describe('TerminalErrorToast folder workspace path errors', () => {
 })
 
 it('keeps an existing environment footer without asking to report an explained folder error', () => {
-  const footer =
-    '---\nQuirky: 1.4.178-rc.2\nOS: win32 10.0 (x64)\nShell: C:\\Windows\\System32\\cmd.exe'
-  const error = `folder_workspace_path_not_directory:C:\\work\\folder:file\n\n${footer}`
+  const footer = '---\nQuirky: 1.4.178-rc.2\nOS: darwin 25.0.0 (arm64)\nShell: /bin/zsh'
+  const error = `folder_workspace_path_not_directory:/work/folder:file\n\n${footer}`
   const view = render(React.createElement(TerminalErrorToast, { error, onDismiss: vi.fn() }))
-  expect(view.container.textContent).toContain(
-    'C:\\work\\folder:file exists, but it is not a folder.'
-  )
+  expect(view.container.textContent).toContain('/work/folder:file exists, but it is not a folder.')
   expect(view.container.textContent).toContain(footer)
   expect(view.container.querySelector('a')).toBeNull()
   expect(environmentMocks.resolveFooter).not.toHaveBeenCalled()

@@ -1,24 +1,11 @@
-import {
-  getRuntimePathBasename,
-  isPosixAbsolutePath,
-  isWindowsAbsolutePathLike,
-  relativePathInsideRoot
-} from '../../../shared/cross-platform-path'
-
-function stripTrailingSeparators(path: string): string {
-  return path.replace(/[\\/]+$/, '')
-}
+import { getRuntimePathBasename, relativePathInsideRoot } from '../../../shared/cross-platform-path'
 
 function stripLeadingSeparators(path: string): string {
   return path.replace(/^[\\/]+/, '')
 }
 
-function getSeparator(path: string): '/' | '\\' {
-  return path.includes('\\') ? '\\' : '/'
-}
-
 export function normalizeRelativePath(path: string, rootPath?: string | null): string {
-  if (rootPath && !isWindowsAbsolutePathLike(rootPath)) {
+  if (rootPath) {
     return path.replace(/^\/+/, '').replace(/\/+/g, '/')
   }
   return stripLeadingSeparators(path).replace(/[\\/]+/g, '/')
@@ -41,28 +28,20 @@ export function basename(path: string): string {
 }
 
 export function dirname(path: string): string {
-  const posixAbsolute = isPosixAbsolutePath(path)
-  const normalizedPath = posixAbsolute ? path.replace(/\/+$/, '') : stripTrailingSeparators(path)
+  const normalizedPath = path.replace(/\/+$/, '')
 
   if (!normalizedPath) {
-    return getSeparator(path)
+    return '/'
   }
 
-  if (/^[A-Za-z]:$/.test(normalizedPath)) {
-    return normalizedPath
-  }
-
-  const slashIndex = normalizedPath.lastIndexOf('/')
-  const lastSeparatorIndex = posixAbsolute
-    ? slashIndex
-    : Math.max(slashIndex, normalizedPath.lastIndexOf('\\'))
+  const lastSeparatorIndex = normalizedPath.lastIndexOf('/')
 
   if (lastSeparatorIndex === -1) {
     return '.'
   }
 
   if (lastSeparatorIndex === 0) {
-    return normalizedPath[0]
+    return '/'
   }
 
   return normalizedPath.slice(0, lastSeparatorIndex)
@@ -76,15 +55,9 @@ export function joinPath(basePath: string, relativePath: string): string {
   if (!relativePath) {
     return basePath
   }
-
-  const windowsPath = isWindowsAbsolutePathLike(basePath)
-  const separator = windowsPath ? getSeparator(basePath) : '/'
-  const normalizedBasePath = windowsPath
-    ? stripTrailingSeparators(basePath)
-    : basePath.replace(/\/+$/, '')
-  const normalizedRelativePath = windowsPath
-    ? stripLeadingSeparators(relativePath).replace(/[\\/]+/g, separator)
-    : relativePath.replace(/^\/+/, '').replace(/\/+/g, '/')
+  const separator = '/'
+  const normalizedBasePath = basePath.replace(/\/+$/, '')
+  const normalizedRelativePath = relativePath.replace(/^\/+/, '').replace(/\/+/g, '/')
 
   return `${normalizedBasePath}${separator}${normalizedRelativePath}`
 }

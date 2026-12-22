@@ -1,6 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, TicketCheck, X } from 'lucide-react'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
 import { Button } from '@/components/ui/button'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -13,7 +12,6 @@ import {
 import { getLinearAgentSkillUpdateCommand } from '@/lib/linear-agent-skill-update-command'
 import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { cn } from '@/lib/utils'
-import { buildSkillCommandForRuntime } from '../settings/CliSkillRuntimeSetup'
 import {
   getLinearAgentSkillSetupInlineRuntimeCopy,
   getLinearAgentSkillSetupMissingLabel,
@@ -28,12 +26,8 @@ import {
   useLinearAgentSkillSetupReminderToast
 } from './linear-agent-skill-setup-reminder-toast'
 import {
-  getCurrentPlatform,
-  getLinearPromptAgentRuntime,
   getLinearPromptSetupCheckIdentity,
-  getLinearPromptSkillDiscoveryTarget,
-  getLinearPromptTerminalShellOverride,
-  getLocalDismissStorageKey,
+  LOCAL_DISMISS_STORAGE_KEY,
   readLocalDismissed,
   type LinearAgentSkillPromptSettings
 } from './linear-agent-skill-runtime'
@@ -54,8 +48,6 @@ type LinearAgentSkillSetupPromptProps = {
   remote: boolean
   surface?: 'inline' | 'modal'
   settings?: LinearAgentSkillPromptSettings | null
-  projectRuntime?: ProjectExecutionRuntimeResolution
-  currentPlatform?: NodeJS.Platform
   className?: string
 }
 
@@ -66,63 +58,28 @@ export function LinearAgentSkillSetupPrompt({
   remote,
   surface = 'inline',
   settings,
-  projectRuntime,
-  currentPlatform = getCurrentPlatform(),
   className
 }: LinearAgentSkillSetupPromptProps): React.JSX.Element | null {
   const [setupDialogOpen, setSetupDialogOpen] = useState(false)
   const [setupCheckResult, setSetupCheckResult] = useState<SetupCheckResult>('idle')
   const [activeSetupCheckIdentity, setActiveSetupCheckIdentity] = useState<string | null>(null)
-  const agentRuntime = useMemo(
-    () => getLinearPromptAgentRuntime(settings, currentPlatform, remote, projectRuntime),
-    [currentPlatform, projectRuntime, remote, settings]
-  )
   const setupCheckIdentity = useMemo(
     () =>
       getLinearPromptSetupCheckIdentity({
         remote,
-        runtime: agentRuntime,
-        projectRuntime,
         activeRuntimeEnvironmentId: settings?.activeRuntimeEnvironmentId ?? null
       }),
-    [agentRuntime, projectRuntime, remote, settings?.activeRuntimeEnvironmentId]
+    [remote, settings?.activeRuntimeEnvironmentId]
   )
-  const skillDiscoveryTarget = useMemo(
-    () => getLinearPromptSkillDiscoveryTarget(agentRuntime, projectRuntime),
-    [agentRuntime, projectRuntime]
-  )
-  const localDismissStorageKey = getLocalDismissStorageKey(agentRuntime)
-  const [localDismissed, setLocalDismissed] = useState(() =>
-    readLocalDismissed(localDismissStorageKey)
-  )
-  const [previousDismissStorageKey, setPreviousDismissStorageKey] = useState(localDismissStorageKey)
-  // Why: dismissal is scoped to the selected runtime, so read the new key before
-  // paint rather than briefly showing the previous runtime's prompt state.
-  if (localDismissStorageKey !== previousDismissStorageKey) {
-    setPreviousDismissStorageKey(localDismissStorageKey)
-    setLocalDismissed(readLocalDismissed(localDismissStorageKey))
-  }
+  const [localDismissed, setLocalDismissed] = useState(readLocalDismissed)
   const skill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
     enabled: linked,
-    discoveryTarget: skillDiscoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
-  const command = useMemo(
-    () => buildSkillCommandForRuntime(QUIRKY_LINEAR_SKILL_INSTALL_COMMAND, agentRuntime),
-    [agentRuntime]
-  )
+  const command = QUIRKY_LINEAR_SKILL_INSTALL_COMMAND
   const installedCommand = useMemo(
-    () =>
-      buildSkillCommandForRuntime(
-        getLinearAgentSkillUpdateCommand(skill.skills, skill.installed),
-        agentRuntime
-      ),
-    [agentRuntime, skill.installed, skill.skills]
-  )
-  const terminalShellOverride = getLinearPromptTerminalShellOverride(
-    currentPlatform,
-    settings,
-    agentRuntime
+    () => getLinearAgentSkillUpdateCommand(skill.skills, skill.installed),
+    [skill.installed, skill.skills]
   )
   const setupReady = linked && !skill.loading && skill.installed
   const missingSetup = linked && !localDismissed && !skill.loading && !setupReady
@@ -158,15 +115,15 @@ export function LinearAgentSkillSetupPrompt({
     }
   }, [explicitCheckMatchesContext, missingSetup, setupCheckResult, setupReady])
   const dismissPermanently = (): void => {
-    localStorage.setItem(localDismissStorageKey, '1')
+    localStorage.setItem(LOCAL_DISMISS_STORAGE_KEY, '1')
     setLocalDismissed(true)
     setSetupDialogOpen(false)
-    dismissLinearAgentSkillSetupReminderToast(localDismissStorageKey)
+    dismissLinearAgentSkillSetupReminderToast(LOCAL_DISMISS_STORAGE_KEY)
   }
 
   const closeSuccessModal = (): void => {
     setSetupDialogOpen(false)
-    resetLinearAgentSkillSetupReminderToastForRuntime(localDismissStorageKey)
+    resetLinearAgentSkillSetupReminderToastForRuntime(LOCAL_DISMISS_STORAGE_KEY)
   }
 
   const successDescription = remote
@@ -174,17 +131,12 @@ export function LinearAgentSkillSetupPrompt({
         'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionRemote',
         'Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.'
       )
-    : agentRuntime.runtime === 'wsl'
-      ? translate(
-          'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionWsl',
-          'WSL agents can now use linked Linear tickets from this workspace.'
-        )
-      : translate(
-          'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescription',
-          'Agents can now read and update linked Linear tickets from this workspace.'
-        )
+    : translate(
+        'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescription',
+        'Agents can now read and update linked Linear tickets from this workspace.'
+      )
   const snoozeForSession = (): void => {
-    snoozeLinearAgentSkillSetupReminderToast(localDismissStorageKey)
+    snoozeLinearAgentSkillSetupReminderToast(LOCAL_DISMISS_STORAGE_KEY)
     setSetupDialogOpen(false)
   }
 
@@ -192,11 +144,11 @@ export function LinearAgentSkillSetupPrompt({
 
   const toastTitle = getLinearAgentSkillSetupToastTitle()
 
-  const toastDescription = getLinearAgentSkillSetupToastDescription(remote, agentRuntime)
+  const toastDescription = getLinearAgentSkillSetupToastDescription(remote)
   const openSetupDialog = useCallback(() => setSetupDialogOpen(true), [])
 
   useLinearAgentSkillSetupReminderToast({
-    localDismissStorageKey,
+    localDismissStorageKey: LOCAL_DISMISS_STORAGE_KEY,
     missingSetup,
     setupDialogOpen,
     surface,
@@ -222,8 +174,6 @@ export function LinearAgentSkillSetupPrompt({
         missingLabel={missingLabel}
         command={command}
         installedCommand={installedCommand}
-        terminalShellOverride={terminalShellOverride}
-        terminalRuntime={agentRuntime}
         installed={skill.installed}
         loading={showCheckingModal || skill.loading}
         error={skill.error}
@@ -280,7 +230,7 @@ export function LinearAgentSkillSetupPrompt({
             )}
           </div>
           <p className="leading-snug">
-            {missingLabel} {getLinearAgentSkillSetupInlineRuntimeCopy(remote, agentRuntime)}
+            {missingLabel} {getLinearAgentSkillSetupInlineRuntimeCopy(remote)}
           </p>
         </div>
         <Button

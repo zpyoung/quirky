@@ -7,17 +7,9 @@ export function isPairedWebClientWindow(): boolean {
   return (globalThis as { __QUIRKY_WEB_CLIENT__?: boolean }).__QUIRKY_WEB_CLIENT__ === true
 }
 
-export function isLocalWindowsDesktopClient(): boolean {
-  return (
-    !isPairedWebClientWindow() &&
-    typeof navigator !== 'undefined' &&
-    navigator.userAgent.includes('Windows')
-  )
-}
-
 export function shouldRenderDesktopWindowChrome({
   platform,
   isWebClient
 }: DesktopWindowChromeInput): boolean {
-  return !isWebClient && (platform === 'win32' || platform === 'linux')
+  return !isWebClient && platform === 'linux'
 }

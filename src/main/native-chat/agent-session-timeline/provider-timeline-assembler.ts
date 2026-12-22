@@ -196,6 +196,7 @@ export function createProviderTimelineAssembler(
       }
       case 'input.accepted':
       case 'turn.open':
+      case 'turn.revise':
       case 'turn.end':
       case 'item.open':
       case 'item.update':

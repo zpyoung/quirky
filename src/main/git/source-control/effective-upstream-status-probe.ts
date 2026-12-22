@@ -5,7 +5,7 @@ import {
   splitRemoteBranchName
 } from '../../../shared/git-effective-upstream'
 import type { GitRuntimeOptions } from '../git-runtime-options'
-import { gitReadOptionsForWorktree } from '../git-runtime-options'
+import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import {
   MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES,
@@ -89,7 +89,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   } else if (cached) {
     try {
       const status = await getGitUpstreamStatusForUpstreamName(
-        (args) => gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options)),
+        (args) => gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options)),
         cached.upstreamName
       )
       return { status, probedSameNameOriginRef: false }
@@ -129,7 +129,7 @@ async function probeEffectiveUpstreamStatus(
     if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
       probedSameNameOriginRef = true
     }
-    return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+    return gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
   })
   return { status, probedSameNameOriginRef }
 }

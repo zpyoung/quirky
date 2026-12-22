@@ -118,23 +118,6 @@ describe('handleOscLink', () => {
     expect(openFilePathMock).not.toHaveBeenCalled()
   })
 
-  it('switches to a Windows worktree root when resolved separators differ from store state', async () => {
-    setPlatform('Windows')
-    storeState.worktreesByRepo = {
-      repo: [SOURCE_WORKTREE, { id: 'wt-win', path: 'C:\\Users\\Alice\\Repo' }]
-    }
-
-    openDetectedFilePath('C:/Users/Alice/Repo', null, null, {
-      worktreeId: 'wt-1',
-      worktreePath: 'C:/Users/Alice/Current'
-    })
-    await flushAsyncWork()
-
-    expect(activateAndRevealWorktree).toHaveBeenCalledWith('wt-win', { executionHostId: 'local' })
-    expect(statMock).not.toHaveBeenCalled()
-    expect(openFilePathMock).not.toHaveBeenCalled()
-  })
-
   it('does not fall back to file or directory open if known-root activation fails', async () => {
     setPlatform('Macintosh')
     vi.mocked(activateAndRevealWorktree).mockReturnValueOnce(false)
@@ -212,7 +195,7 @@ describe('createFilePathLinkProvider range bounds', () => {
   })
 
   it('does not advertise external open for SSH worktree root hover', async () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
     vi.mocked(getConnectionId).mockReturnValue('ssh-1')
     storeState.worktreesByRepo = {
       repo: [{ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'ssh:ssh-1' }]

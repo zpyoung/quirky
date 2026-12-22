@@ -1,5 +1,5 @@
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import {
   createStructuredAgentSessionId,
   structuredAgentSessionCreateParams,
@@ -58,7 +58,7 @@ export type StructuredAgentSessionLaunchIntent = {
   executionHostId: ExecutionHostId
   /** The runtime serving `executionHostId`. */
   target: RuntimeClientTarget
-  agent: TuiAgent
+  agent: StructuredAgentId
   params: StructuredAgentSessionCreateParams
   createMessageSupport?: boolean
   createPrepared?: true
@@ -78,7 +78,7 @@ type LaunchSeed = Readonly<Record<string, string>> | undefined
 function launchSeedOptions(
   state: ReturnType<typeof useAppStore.getState>,
   owner: Pick<StructuredAgentSessionLaunchIntent, 'target'>,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   hostSeedOptions: LaunchSeed
 ): { seedOptions?: Readonly<Record<string, string>> } {
   const seedOptions =
@@ -103,7 +103,7 @@ function structuredAgentSessionOwnerTarget(
  *  one, or the launch is refused rather than sent to whichever host a fallback picks. */
 export function createStructuredAgentSessionLaunchIntent(
   worktreeId: string,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   executionHostId?: ExecutionHostId,
   resumeFrom?: StructuredAgentSessionResumeSource,
   hostSeedOptions?: LaunchSeed,
@@ -136,7 +136,7 @@ export function createStructuredAgentSessionLaunchIntent(
 function buildStructuredAgentSessionLaunchIntent(
   worktreeId: string,
   owner: Pick<StructuredAgentSessionLaunchIntent, 'executionHostId' | 'target'>,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   sessionId: string,
   resumeFrom: StructuredAgentSessionResumeSource | undefined,
   hostSeedOptions: LaunchSeed
@@ -178,7 +178,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   worktreeId: string
   executionHostId: ExecutionHostId
   sessionId: string
-  agent: TuiAgent
+  agent: StructuredAgentId
   clientOperationId: string
   payloadFingerprint: string
   expectedRuntimeFence: number | null

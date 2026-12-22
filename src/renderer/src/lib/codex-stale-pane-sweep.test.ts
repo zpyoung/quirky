@@ -160,7 +160,7 @@ describe('notifyCodexPaneBoundForStaleSweep', () => {
   })
 
   it('still sweeps a pane whose reattach outlives the first three rungs', async () => {
-    // Regression: live Windows 11 runs raised the notice on the third rung
+    // Regression: live runs raised the notice on the third rung
     // (5.8s) in all three samples, i.e. the ladder ended exactly where the
     // slowest measured box landed. A colder reattach falls past it, and the
     // failure is silent — no card, so the pane keeps running the old account.
@@ -192,7 +192,7 @@ describe('notifyCodexPaneBoundForStaleSweep', () => {
     // Regression: one shared timer used to drain every queued PTY, so a pane
     // already waiting on its 1500ms rung had the next rung consumed by the newer
     // pane's shorter delay — burning through its ladder early and dropping a
-    // Windows daemon reattach that had not settled yet.
+    // daemon reattach that had not settled yet.
     useAppStore.setState({ ptyIdsByTabId: { 'tab-1': ['pty-1', 'pty-2'] } })
     vi.mocked(window.api.pty.inspectProcess).mockRejectedValue(new Error('terminal_gone'))
 
@@ -360,7 +360,7 @@ describe('notifyCodexPaneBoundForStaleSweep', () => {
   it('retries a Codex tab still showing its shell, then prompts when Codex is up', async () => {
     vi.mocked(window.api.codexAccounts.listStalePanes).mockResolvedValue([STALE_PANE])
     vi.mocked(window.api.pty.inspectProcess).mockResolvedValueOnce({
-      foregroundProcess: 'pwsh.exe',
+      foregroundProcess: 'zsh',
       hasChildProcesses: false
     })
 

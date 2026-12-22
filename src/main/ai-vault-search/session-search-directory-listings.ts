@@ -1,4 +1,4 @@
-import { wslGatedReaddir } from '../native-chat/wsl-transcript-fs-access'
+import { readdir } from 'node:fs/promises'
 
 /** One directory read: the names it holds, or what stopped the read. */
 export type SessionSearchDirectoryListing =
@@ -8,9 +8,9 @@ export type SessionSearchDirectoryListing =
 /**
  * What the retirement walk needs of a directory: its names, or why not.
  *
- * An interface rather than the class, so a test can hand the walk an EIO or a
- * gate refusal — the shapes a stalled network mount answers with, which no
- * temporary directory can be made to produce.
+ * An interface rather than the class, so a test can hand the walk an EIO — the
+ * shape a stalled network mount answers with, which no temporary directory can
+ * be made to produce.
  */
 export type SessionSearchDirectoryReader = {
   namesIn(directory: string, signal?: AbortSignal): Promise<SessionSearchDirectoryListing>
@@ -25,10 +25,6 @@ export type SessionSearchDirectoryReader = {
  * per pass keeps that bounded, and it also makes the pass self-consistent: two
  * files in one directory cannot get contradictory verdicts because the
  * directory changed between them.
- *
- * Reads go through the same gated primitive discovery uses, so a WSL UNC path
- * is routed to the distro's helper process rather than read with raw fs, and a
- * gate refusal arrives as an error rather than as an empty directory.
  */
 export class SessionSearchDirectoryListings implements SessionSearchDirectoryReader {
   private readonly listings = new Map<string, SessionSearchDirectoryListing>()
@@ -38,7 +34,8 @@ export class SessionSearchDirectoryListings implements SessionSearchDirectoryRea
     if (cached) {
       return cached
     }
-    const listing = await readDirectory(directory, signal)
+    signal?.throwIfAborted()
+    const listing = await readDirectory(directory)
     this.listings.set(directory, listing)
     return listing
   }
@@ -49,12 +46,9 @@ export class SessionSearchDirectoryListings implements SessionSearchDirectoryRea
   }
 }
 
-async function readDirectory(
-  directory: string,
-  signal?: AbortSignal
-): Promise<SessionSearchDirectoryListing> {
+async function readDirectory(directory: string): Promise<SessionSearchDirectoryListing> {
   try {
-    const entries = await wslGatedReaddir(directory, 'scan', signal)
+    const entries = await readdir(directory, { withFileTypes: true })
     return { listed: true, names: new Set(entries.map((entry) => entry.name)) }
   } catch (error) {
     const code =

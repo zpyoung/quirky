@@ -89,7 +89,7 @@ export class AdoptedDirectoryProbes {
   ): Promise<{ matched: boolean; launchDirectory?: string }> {
     const job = {}
     this.owned.add(job)
-    const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
+    const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env)
     env.ELECTRON_RUN_AS_NODE = '1'
     try {
       const result = await runProcess({

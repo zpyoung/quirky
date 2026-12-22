@@ -1,9 +1,6 @@
 import { createHash } from 'node:crypto'
-import { win32 as pathWin32 } from 'node:path'
 import { spawnProcess } from '@quirky/process-host'
-import { resolveWindowsShellStartupFamily } from '../../shared/windows-terminal-shell'
 import { resolveProfileLoadingShell } from './hydrate-shell-path'
-import { shellProbeDetached } from './shell-path-probe'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
 
 const START_MARKER = '__QUIRKY_LOGIN_SHELL_ENV_START__'
@@ -51,24 +48,10 @@ function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.Proces
   )
 }
 
-function shellProbe(shell: string): string[] | null {
-  if (process.platform !== 'win32' || resolveWindowsShellStartupFamily(shell) === 'posix') {
-    const command =
-      `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
-    return ['-ilc', command]
-  }
-  const basename = pathWin32.basename(shell).toLowerCase()
-  if (basename !== 'powershell.exe' && basename !== 'pwsh.exe') {
-    return null
-  }
+function shellProbe(): string[] | null {
   const command =
-    `$values = @{}; [Environment]::GetEnvironmentVariables().GetEnumerator() | ` +
-    `ForEach-Object { $values[[string]$_.Key] = [string]$_.Value }; ` +
-    `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ` +
-    `[Console]::Write('${START_MARKER}'); ` +
-    `[Console]::Write(($values | ConvertTo-Json -Compress)); ` +
-    `[Console]::Write('${END_MARKER}')`
-  return ['-NoLogo', '-Command', command]
+    `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
+  return ['-ilc', command]
 }
 
 function parsePosixEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
@@ -89,40 +72,19 @@ function parsePosixEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
   return Object.keys(environment).length > 0 ? environment : null
 }
 
-function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
-  const text = output.toString('utf8')
-  const start = text.indexOf(START_MARKER)
-  const end = text.indexOf(END_MARKER, start + START_MARKER.length)
-  if (start === -1 || end === -1) {
-    return null
-  }
-  try {
-    const parsed = JSON.parse(text.slice(start + START_MARKER.length, end)) as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null
-    }
-    const entries = Object.entries(parsed).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string'
-    )
-    return entries.length > 0 ? Object.fromEntries(entries) : null
-  } catch {
-    return null
-  }
-}
-
 function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   timeoutMs = SPAWN_TIMEOUT_MS
 ): Promise<NodeJS.ProcessEnv | null> {
-  const args = shellProbe(shell)
+  const args = shellProbe()
   if (!args) {
     return Promise.resolve(null)
   }
   return new Promise((resolve) => {
     let settled = false
     const chunks: Buffer[] = []
-    const child = spawnProcess({ program: shell, args, env, detached: shellProbeDetached() })
+    const child = spawnProcess({ program: shell, args, env, detached: true })
     const lifetime = bindShellProbeLifetime(child)
     const finish = (value: NodeJS.ProcessEnv | null): void => {
       if (settled) {
@@ -146,11 +108,7 @@ function spawnShellAndReadEnvironment(
     child.on('error', () => finish(null))
     child.on('close', () => {
       const output = Buffer.concat(chunks)
-      finish(
-        process.platform === 'win32' && resolveWindowsShellStartupFamily(shell) !== 'posix'
-          ? parsePowerShellEnvironment(output)
-          : parsePosixEnvironment(output)
-      )
+      finish(parsePosixEnvironment(output))
     })
   })
 }

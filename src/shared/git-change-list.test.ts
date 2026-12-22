@@ -94,7 +94,7 @@ describe('Git change lists', () => {
         { path: 'old', status: 'added', added: 1, removed: 0 },
         { path: 'source', status: 'added', added: 2, removed: 0 }
       ])
-      const renamed = process.platform === 'win32' ? 'new' : 'new\t\n日本語 => file'
+      const renamed = 'new\t\n日本語 => file'
       await rename(join(repo, 'old'), join(repo, renamed))
       await rm(join(repo, 'deleted'))
       await writeFile(join(repo, 'copy'), 'one\ntwo\n')

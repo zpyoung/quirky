@@ -8,8 +8,7 @@ const REMOTE_HOOKS_FILE = '/home/dev/.kiro/hooks/quirky-agent-status.json'
 afterEach(() => vi.restoreAllMocks())
 
 describe('KiroHookService.installRemote with the V3 standalone hooks file', () => {
-  it('writes the V3 file pointing at the POSIX script with no custom agent, even from Windows', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  it('writes the V3 file pointing at the POSIX script with no custom agent', async () => {
     const { sftp, fs } = createAgentHookMemorySftp()
 
     const status = await new KiroHookService().installRemote(sftp, '/home/dev/')

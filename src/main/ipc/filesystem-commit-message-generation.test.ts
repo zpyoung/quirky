@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   handlers,
   store,
-  withPlatform,
-  WORKSPACE_DIR,
   WORKTREE_FEATURE_PATH,
   getStagedCommitContextMock,
   resolveCommitMessageSettingsMock,
@@ -162,72 +160,6 @@ describe('registerFilesystemHandlers', () => {
         env: expect.objectContaining({ CODEX_HOME: '/managed/codex-home' })
       })
     )
-  })
-
-  it('routes local WSL project commit-message generation through the project runtime target', async () => {
-    await withPlatform('win32', async () => {
-      const context = {
-        branch: 'feature/ai',
-        stagedSummary: 'M\tREADME.md',
-        stagedPatch: '+hello'
-      }
-      const params = { agentId: 'codex', model: 'gpt-5.4-mini', thinkingLevel: 'low' }
-      const prepareForCodexLaunch = vi.fn(() => '\\\\wsl.localhost\\Ubuntu\\home\\tester\\.codex')
-      resolveCommitMessageSettingsMock.mockReturnValue({ ok: true, params })
-      getStagedCommitContextMock.mockResolvedValue(context)
-      generateCommitMessageFromContextMock.mockResolvedValue({
-        success: true,
-        message: 'Update README'
-      })
-      const wslStore = {
-        ...store,
-        getRepos: () => [
-          {
-            id: 'repo-1',
-            path: WORKTREE_FEATURE_PATH,
-            displayName: 'repo',
-            badgeColor: '#000',
-            addedAt: 0
-          }
-        ],
-        getProjects: () => [
-          {
-            id: 'project-1',
-            sourceRepoIds: ['repo-1'],
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-          }
-        ],
-        getSettings: () => ({
-          workspaceDir: WORKSPACE_DIR,
-          localWindowsRuntimeDefault: { kind: 'windows-host' }
-        })
-      }
-
-      registerFilesystemHandlers(wslStore as never, { prepareForCodexLaunch })
-
-      await handlers.get('git:generateCommitMessage')!(null, {
-        worktreePath: WORKTREE_FEATURE_PATH
-      })
-
-      expect(getStagedCommitContextMock).toHaveBeenCalledWith(WORKTREE_FEATURE_PATH, {
-        admissionTier: 'interactive',
-        wslDistro: 'Ubuntu'
-      })
-      expect(prepareForCodexLaunch).toHaveBeenCalledWith({
-        runtime: 'wsl',
-        wslDistro: 'Ubuntu'
-      })
-      expect(generateCommitMessageFromContextMock).toHaveBeenCalledWith(
-        context,
-        params,
-        expect.objectContaining({
-          kind: 'local',
-          cwd: WORKTREE_FEATURE_PATH,
-          wslDistro: 'Ubuntu',
-          env: expect.objectContaining({ CODEX_HOME: '/home/tester/.codex' })
-        })
-      )
-    })
   })
 
   it('enriches the local commit context with a validated worktree linked issue', async () => {

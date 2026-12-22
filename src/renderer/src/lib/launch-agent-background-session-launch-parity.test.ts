@@ -103,7 +103,6 @@ describe('row 5: desktop automation pty:spawn request', () => {
   beforeAll(async () => {
     await load('darwin')
     await load('linux')
-    await load('win32')
   }, 240_000)
   afterEach(() => vi.unstubAllGlobals())
 

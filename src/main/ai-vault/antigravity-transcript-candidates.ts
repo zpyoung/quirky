@@ -1,8 +1,5 @@
+import { lstat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { wslGatedLstat } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
-import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
-import { recordSessionScanIssue } from './session-scan-issues'
 import type { FileWithMtime, SessionFileDiscovery } from './session-scanner-types'
 
 function transcriptDirectory(file: FileWithMtime): string {
@@ -61,8 +58,7 @@ export function candidateFileTime(file: FileWithMtime | undefined): number | und
 
 /** The recency cap may retain a newer compact file but omit its older full sibling. */
 export async function completeAntigravityTranscriptPairs(
-  discovery: SessionFileDiscovery,
-  issues: AiVaultScanIssue[]
+  discovery: SessionFileDiscovery
 ): Promise<SessionFileDiscovery> {
   const files = new Map(discovery.files.map((file) => [file.path, file]))
   for (const file of discovery.files) {
@@ -74,7 +70,7 @@ export async function completeAntigravityTranscriptPairs(
       continue
     }
     try {
-      const observed = await wslGatedLstat(sibling, 'scan')
+      const observed = await lstat(sibling)
       if (observed.isFile()) {
         files.set(sibling, {
           path: sibling,
@@ -86,15 +82,7 @@ export async function completeAntigravityTranscriptPairs(
           nlink: observed.nlink
         })
       }
-    } catch (error) {
-      if (error instanceof WslTranscriptFsError) {
-        recordSessionScanIssue(issues, {
-          agent: 'antigravity',
-          path: sibling,
-          message: error.message
-        })
-      }
-    }
+    } catch {}
   }
   return { ...discovery, files: [...files.values()] }
 }

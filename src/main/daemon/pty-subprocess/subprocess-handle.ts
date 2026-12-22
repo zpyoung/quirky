@@ -16,7 +16,7 @@ type DisposableNativePty = pty.IPty & {
   signalProcess?: (signal: string) => void
   // node-pty emits these when its master stream retires; writes then become silent no-ops.
   on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
-  // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
+  // False once node-pty's _close() retired the master.
   _writable?: boolean
 }
 
@@ -28,7 +28,6 @@ export function createDaemonPtySubprocessHandle(args: {
   shellPath: string
   spawnCwd: string
   env: Record<string, string>
-  startupCommandDeliveredInShellArgs: boolean
   reportsChildExitStatus: boolean
   requestedCwd?: string
   sessionId: string
@@ -124,9 +123,6 @@ export function createDaemonPtySubprocessHandle(args: {
     shellCwd: args.spawnCwd,
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
-    ...(args.startupCommandDeliveredInShellArgs
-      ? { startupCommandDeliveredInShellArgs: true }
-      : {}),
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
@@ -172,16 +168,6 @@ export function createDaemonPtySubprocessHandle(args: {
         proc.resume()
       } catch {
         // Native handle already torn down; flow control is best-effort.
-      }
-    },
-    clear: () => {
-      if (dead || ioFailed) {
-        return
-      }
-      try {
-        proc.clear()
-      } catch {
-        // A clear on a just-exited PTY is best-effort.
       }
     },
     kill: () => {

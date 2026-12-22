@@ -22,10 +22,15 @@ import type {
   AgentLaunchPromptDisposal,
   AgentLaunchResult
 } from '../../shared/agent-launch-intent'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import { agentPromptRidesLaunchCommand } from '../../shared/tui-agent-startup'
+import { requireTerminalLaunchAgent } from './agent-launch-terminal-agent'
 import type { AgentLaunchModeReceipt } from './agent-launch-mode'
 import type { CreatedSurface } from './agent-launch-executor'
-import type { AgentLaunchSurfaceExecution } from './agent-launch-execution'
+import type {
+  AgentLaunchSurfaceExecution,
+  ExecutableAgentLaunchIntent
+} from './agent-launch-execution'
 import type { AgentLaunchStructuredSurface } from './agent-launch-surface-factories'
 
 export const HANDED_TO_TERMINAL: AgentLaunchPromptDisposal = { outcome: 'handed-to-terminal' }
@@ -109,7 +114,7 @@ export async function deliverTerminalLaunchPrompt(
   }
   const delivered = await surfaces.deliverTerminalPrompt?.({
     handle,
-    agent: intent.agent,
+    agent: requireTerminalLaunchAgent(intent.agent),
     freshLaunch,
     prompt: intent.prompt
   })
@@ -117,7 +122,7 @@ export async function deliverTerminalLaunchPrompt(
 }
 
 /** The launch text that has to reach a surface, or undefined when there is none to deliver. */
-function launchSubmitText(intent: AgentLaunchIntent): string | undefined {
+function launchSubmitText(intent: Pick<AgentLaunchIntent, 'prompt'>): string | undefined {
   return intent.prompt?.delivery === 'submit' && intent.prompt.text ? intent.prompt.text : undefined
 }
 
@@ -125,15 +130,17 @@ function launchSubmitText(intent: AgentLaunchIntent): string | undefined {
  * The prompt offered to a terminal's launch command, which is an argv-mode agent's and only an
  * argv-mode agent's. An offer, not a decision: the surface reports whether the typed line took it.
  */
-export function argvLaunchPrompt(intent: AgentLaunchIntent): string | undefined {
+export function argvLaunchPrompt(intent: ExecutableAgentLaunchIntent): string | undefined {
   const text = launchSubmitText(intent)
-  return text && agentPromptRidesLaunchCommand(intent.agent) ? text : undefined
+  return text && isTuiAgent(intent.agent) && agentPromptRidesLaunchCommand(intent.agent)
+    ? text
+    : undefined
 }
 
 /** The same question before a surface exists, where a structured create must carry no prompt: its
  *  text is journaled into the session afterwards, not folded into a command. */
 export function launchCommandPrompt(
-  intent: AgentLaunchIntent,
+  intent: ExecutableAgentLaunchIntent,
   mode: AgentLaunchModeReceipt['mode']
 ): string | undefined {
   return mode === 'terminal' ? argvLaunchPrompt(intent) : undefined
@@ -153,7 +160,7 @@ export function launchCommandPrompt(
  * carries it.
  */
 export function promptReceipt(
-  intent: AgentLaunchIntent,
+  intent: Pick<AgentLaunchIntent, 'prompt'>,
   disposal: AgentLaunchPromptDisposal
 ): Pick<AgentLaunchResult, 'prompt'> {
   if (!intent.prompt) {

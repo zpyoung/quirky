@@ -9,8 +9,6 @@ vi.mock('node:os', async (importOriginal) => ({
   homedir: () => sandbox.home
 }))
 vi.mock('electron', () => ({ app: { getPath: () => sandbox.home } }))
-import { getManagedLifecycleHook, hasSameManagedHookInvocation } from '../claude/hook-settings'
-import { createManagedCommandMatcher } from '../agent-hooks/installer-utils'
 import { qoderCnHookService, qoderHookService, QODER_HOOK_EVENTS } from './hook-service'
 import { markQoderWorkspaceTrusted, withQoderTrustedWorkspace } from './workspace-trust'
 import { qwenCodeHookService, QWEN_CODE_HOOK_EVENTS } from '../qwen-code/hook-service'
@@ -74,27 +72,6 @@ describe('Qoder managed configuration', () => {
     expect(
       withQoderTrustedWorkspace({ permissions: { trustDirectories: true } }, '/workspace')
     ).toBeNull()
-  })
-})
-
-describe('Qoder Windows hook shell', () => {
-  it('uses the documented explicit shell without relying on Git Bash or another PowerShell hop', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    try {
-      const hook = getManagedLifecycleHook('C:\\Users\\a b\\.quirky\\agent-hooks\\qoder-hook.cmd', {
-        configDirName: '.qoder',
-        scriptBaseName: 'qoder-hook',
-        usesWindowsCompatLauncher: true,
-        windowsHookShell: 'powershell'
-      })
-      expect(hook.shell).toBe('powershell')
-      expect(hook.command).toContain('$env:USERPROFILE')
-      expect(hook.command).not.toMatch(/EncodedCommand|ExecutionPolicy|\|\|/)
-      expect(createManagedCommandMatcher('qoder-hook.cmd')(hook.command)).toBe(true)
-      expect(hasSameManagedHookInvocation({ ...hook, shell: undefined }, hook)).toBe(false)
-    } finally {
-      vi.restoreAllMocks()
-    }
   })
 })
 

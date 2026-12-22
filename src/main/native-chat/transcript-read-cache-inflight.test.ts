@@ -8,17 +8,13 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./session-file-resolver', () => ({ resolveSessionFilePath: mocks.resolve }))
-vi.mock('./wsl-transcript-fs-access', () => ({ wslGatedStat: mocks.stat }))
+vi.mock('node:fs/promises', () => ({ stat: mocks.stat }))
 vi.mock('./transcript-reader', () => ({ readNativeChatTranscript: mocks.read }))
 
 import {
   clearNativeChatTranscriptCache,
   readNativeChatTranscriptCached
 } from './transcript-read-cache'
-import {
-  WSL_TRANSCRIPT_FS_SLOW_MESSAGE,
-  wslTranscriptFsTimeoutError
-} from './wsl-transcript-fs-error'
 
 beforeEach(() => {
   clearNativeChatTranscriptCache()
@@ -117,24 +113,6 @@ describe('concurrent transcript cache reads', () => {
     expect(mocks.read).toHaveBeenCalledTimes(1)
   })
 
-  it('serves the latest completed parse if a concurrent stat is refused', async () => {
-    const first: ReadTranscriptResult = { messages: [] }
-    const latest: ReadTranscriptResult = { messages: [] }
-    mocks.read.mockResolvedValueOnce(first).mockResolvedValueOnce(latest)
-    await readNativeChatTranscriptCached('claude', 'session')
-
-    const slowStat = Promise.withResolvers<{ mtimeMs: number; size: number }>()
-    mocks.stat.mockReturnValueOnce(slowStat.promise).mockResolvedValue({ mtimeMs: 2, size: 20 })
-    const delayed = readNativeChatTranscriptCached('claude', 'session')
-    await vi.waitFor(() => expect(mocks.stat).toHaveBeenCalledTimes(2))
-    await expect(readNativeChatTranscriptCached('claude', 'session')).resolves.toBe(latest)
-    slowStat.reject(wslTranscriptFsTimeoutError())
-
-    await expect(delayed).resolves.toBe(latest)
-    await expect(readNativeChatTranscriptCached('claude', 'session')).resolves.toBe(latest)
-    expect(mocks.read).toHaveBeenCalledTimes(2)
-  })
-
   it.each(['resolve', 'stat', 'read'] as const)(
     'clear fences work waiting on %s',
     async (stage) => {
@@ -171,10 +149,8 @@ describe('concurrent transcript cache reads', () => {
     }
   )
 
-  it.each([
-    { error: WSL_TRANSCRIPT_FS_SLOW_MESSAGE },
-    { error: 'File was rotated', notFound: true } as const
-  ])('shares a retryable result only while in flight: %j', async (error) => {
+  it('shares a retryable result only while in flight', async () => {
+    const error: ReadTranscriptResult = { error: 'File was rotated', notFound: true }
     const pending = Promise.withResolvers<ReadTranscriptResult>()
     mocks.read.mockReturnValueOnce(pending.promise).mockResolvedValue({ messages: [] })
     const first = readNativeChatTranscriptCached('claude', 'session')

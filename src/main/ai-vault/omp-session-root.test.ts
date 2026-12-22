@@ -21,26 +21,23 @@ afterEach(() => {
 })
 
 describe('OMP session root parity', () => {
-  it.each(['linux', 'darwin', 'win32'] as const)(
-    'selects migrated data on %s only when supported',
-    (platform) => {
-      const { home, xdg, legacy } = fixture()
-      mkdirSync(legacy, { recursive: true })
-      mkdirSync(join(xdg, 'omp'), { recursive: true })
-      expect(resolveOmpSessionsDir({ homeDir: home, platform, env: { XDG_DATA_HOME: xdg } })).toBe(
-        platform === 'win32' ? legacy : join(xdg, 'omp', 'sessions')
-      )
-    }
-  )
+  it('selects migrated data over the legacy root', () => {
+    const { home, xdg, legacy } = fixture()
+    mkdirSync(legacy, { recursive: true })
+    mkdirSync(join(xdg, 'omp'), { recursive: true })
+    expect(resolveOmpSessionsDir({ homeDir: home, env: { XDG_DATA_HOME: xdg } })).toBe(
+      join(xdg, 'omp', 'sessions')
+    )
+  })
   it('does not infer an XDG default or require the sessions subdirectory to exist', () => {
     const { home, xdg, legacy } = fixture()
     mkdirSync(join(home, '.local', 'share', 'omp', 'sessions'), { recursive: true })
     expect(resolveOmpSessionsDir({ homeDir: home, env: {} })).toBe(legacy)
     expect(resolveOmpSessionsDir({ homeDir: home, env: { XDG_DATA_HOME: xdg } })).toBe(legacy)
     mkdirSync(join(xdg, 'omp'), { recursive: true })
-    expect(
-      resolveOmpSessionsDir({ homeDir: home, platform: 'linux', env: { XDG_DATA_HOME: xdg } })
-    ).toBe(join(xdg, 'omp', 'sessions'))
+    expect(resolveOmpSessionsDir({ homeDir: home, env: { XDG_DATA_HOME: xdg } })).toBe(
+      join(xdg, 'omp', 'sessions')
+    )
   })
   it.each([
     { omp: 'work', pi: 'other', expected: 'work' },
@@ -64,11 +61,11 @@ describe('OMP session root parity', () => {
       'agent',
       'sessions'
     )
-    expect(resolveOmpSessionsDir({ homeDir: home, platform: 'linux', env })).toBe(
+    expect(resolveOmpSessionsDir({ homeDir: home, env })).toBe(
       expected ? fallback : join(xdg, 'omp', 'sessions')
     )
     mkdirSync(join(xdg, 'omp', 'profiles', 'work'), { recursive: true })
-    expect(resolveOmpSessionsDir({ homeDir: home, platform: 'linux', env })).toBe(
+    expect(resolveOmpSessionsDir({ homeDir: home, env })).toBe(
       join(xdg, 'omp', ...(expected ? ['profiles', expected] : []), 'sessions')
     )
   })
@@ -101,27 +98,21 @@ describe('OMP session root parity', () => {
       ).toBe(suffix === 'custom-sessions' ? root : legacy)
     }
   )
-  it.each(['', ' ', '/', 'C:\\', 'C:/', 'C:', 'C:.'])(
-    'refuses explicit degenerate root %j without fallback',
-    (sessionsDir) => {
-      expect(resolveOmpSessionsDir({ sessionsDir })).toBe('')
-      expect(ompSessionsRootDirs({ ompSessionsDir: sessionsDir })).toEqual([])
-      expect(AI_VAULT_AGENT_SOURCES.omp?.rootDirs({ ompSessionsDir: sessionsDir }, [])).toEqual([])
-    }
-  )
-  it.each(['/', '/..', 'C:\\', 'C:/', 'C:', 'C:.'])(
-    'does not replace a refused legacy root %s with XDG',
-    (override) => {
-      const { home, xdg } = fixture()
-      mkdirSync(join(xdg, 'omp'), { recursive: true })
-      expect(
-        resolveOmpSessionsDir({
-          homeDir: home,
-          env: { OMP_CODING_AGENT_DIR: override, XDG_DATA_HOME: xdg }
-        })
-      ).toBe('')
-    }
-  )
+  it.each(['', ' ', '/'])('refuses explicit degenerate root %j without fallback', (sessionsDir) => {
+    expect(resolveOmpSessionsDir({ sessionsDir })).toBe('')
+    expect(ompSessionsRootDirs({ ompSessionsDir: sessionsDir })).toEqual([])
+    expect(AI_VAULT_AGENT_SOURCES.omp?.rootDirs({ ompSessionsDir: sessionsDir })).toEqual([])
+  })
+  it.each(['/', '/..'])('does not replace a refused legacy root %s with XDG', (override) => {
+    const { home, xdg } = fixture()
+    mkdirSync(join(xdg, 'omp'), { recursive: true })
+    expect(
+      resolveOmpSessionsDir({
+        homeDir: home,
+        env: { OMP_CODING_AGENT_DIR: override, XDG_DATA_HOME: xdg }
+      })
+    ).toBe('')
+  })
   it.each(['../other', 'CON', 'work.', 'two words'])(
     'refuses invalid profile %s',
     (OMP_PROFILE) => {
@@ -144,17 +135,11 @@ describe('OMP session root parity', () => {
       vi.stubEnv(key, undefined)
     }
     vi.stubEnv('XDG_DATA_HOME', xdg)
-    if (process.platform === 'win32') {
-      return
-    }
     expect(ompSessionsRootDirs({})).toEqual([sessions])
-    expect(AI_VAULT_AGENT_SOURCES.omp?.rootDirs({}, [])).toEqual([sessions])
+    expect(AI_VAULT_AGENT_SOURCES.omp?.rootDirs({})).toEqual([sessions])
     await expect(resolveSessionFilePath('omp', 'omp-session')).resolves.toBe(transcript)
     await expect(
       resolveSessionFilePath('omp', 'omp-session', { ompSessionsDir: '' })
-    ).resolves.toBeNull()
-    await expect(
-      resolveSessionFilePath('omp', 'omp-session', { wslDistro: 'isolated' })
     ).resolves.toBeNull()
   })
 })

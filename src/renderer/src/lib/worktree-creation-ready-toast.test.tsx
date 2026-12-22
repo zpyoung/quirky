@@ -187,9 +187,9 @@ describe('showWorktreeCreationReadyToast', () => {
   })
 
   it('matches equivalent remote workspace paths', async () => {
-    const remote = { ...worktree, id: 'ssh-repo::C:\\workspace\\feature' }
+    const remote = { ...worktree, id: 'ssh-repo::/workspace/feature/' }
     showWorktreeCreationReadyToast(remote)
-    store.setState({ activeWorktreeId: 'ssh-repo::c:/workspace/feature' })
+    store.setState({ activeWorktreeId: 'ssh-repo::/workspace//feature' })
     await Promise.resolve()
     expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(toasts[0]?.id)
   })

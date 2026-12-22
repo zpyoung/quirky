@@ -54,46 +54,6 @@ afterEach(() => {
   cleanup()
   Reflect.deleteProperty(window, 'api')
 })
-it.each([false, true])(
-  'retains update sections with Windows runtime support %s',
-  async (wslSupportedPlatform) => {
-    const props = {
-      settings: getDefaultSettings('/synthetic'),
-      updateSettings: vi.fn(),
-      fontSuggestions: [],
-      wslSupportedPlatform
-    }
-    const view = render(<GeneralPane {...props} />)
-    await act(async () => {})
-    // The invariant is identity, not a magic number: the matched section keeps the same DOM
-    // node across every query edit, so editing the query cannot cost an extra read.
-    const mountedHeading = screen.getByText('Updates', { exact: true })
-    const versionReadsAfterMount = fake.getVersion.mock.calls.length
-    const remoteRefreshesAfterMount = fake.refresh.mock.calls.length
-    for (const query of [
-      'u',
-      'up',
-      'upd',
-      'upda',
-      'updat',
-      'update',
-      '',
-      'v',
-      've',
-      'ver',
-      'vers',
-      'versi',
-      'versio',
-      'version'
-    ]) {
-      fake.query = query
-      await act(async () => view.rerender(<GeneralPane {...props} />))
-      expect(screen.getByText('Updates', { exact: true })).toBe(mountedHeading)
-    }
-    expect(fake.getVersion.mock.calls.length).toBe(versionReadsAfterMount)
-    expect(fake.refresh.mock.calls.length).toBe(remoteRefreshesAfterMount)
-  }
-)
 
 it('keeps showing store-published remote update state without a remount', async () => {
   const props = {
@@ -139,7 +99,12 @@ it('keeps explicit remote refresh and true hide/reopen reads', async () => {
 it('preserves an autosave draft until external settings change or the section hides', async () => {
   const settings = { ...getDefaultSettings('/synthetic'), editorAutoSaveDelayMs: 1000 }
   // the auto-save delay lives on the Editor sub-page
-  const props = { settings, updateSettings: vi.fn(), fontSuggestions: [], subPage: 'editor' as const }
+  const props = {
+    settings,
+    updateSettings: vi.fn(),
+    fontSuggestions: [],
+    subPage: 'editor' as const
+  }
   const view = render(<GeneralPane {...props} />)
   await act(async () => {})
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2500' } })

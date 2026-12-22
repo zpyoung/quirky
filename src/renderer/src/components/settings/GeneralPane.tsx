@@ -32,12 +32,9 @@ export {
 
 type GeneralSearchEntry = ReturnType<typeof getGeneralNavigationSearchEntries>[number]
 
-export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
+export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'other' {
   if (userAgent.includes('Mac')) {
     return 'darwin'
-  }
-  if (userAgent.includes('Windows')) {
-    return 'win32'
   }
   return 'other'
 }
@@ -62,10 +59,6 @@ type GeneralPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   fontSuggestions: string[]
   onRequestFontSuggestions?: () => void
-  wslSupportedPlatform?: boolean
-  wslAvailable?: boolean
-  wslDistros?: string[]
-  wslCapabilitiesLoading?: boolean
   subPage?: GeneralSubPage | null
   onSelectSubPage?: (page: GeneralSubPage) => void
 }
@@ -75,9 +68,6 @@ export function GeneralPane({
   updateSettings,
   fontSuggestions,
   onRequestFontSuggestions,
-  wslSupportedPlatform,
-  wslAvailable,
-  wslCapabilitiesLoading,
   subPage = null,
   onSelectSubPage
 }: GeneralPaneProps): React.JSX.Element {
@@ -184,13 +174,7 @@ export function GeneralPane({
 
       {matchesSettingsSearch(searchQuery, getGeneralCliSearchEntries()) ? (
         <SettingsGroup bodyClassName="py-4">
-          <CliSection
-            currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}
-            settings={settings}
-            wslSupportedPlatform={wslSupportedPlatform}
-            wslAvailable={wslAvailable}
-            wslCapabilitiesLoading={wslCapabilitiesLoading}
-          />
+          <CliSection currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)} />
         </SettingsGroup>
       ) : null}
 

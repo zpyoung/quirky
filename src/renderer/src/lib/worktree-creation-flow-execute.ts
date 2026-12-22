@@ -1,3 +1,4 @@
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import {
   prepareWorktreeCreationHooks,
   setupCreateArgs
@@ -85,7 +86,7 @@ export async function executeWorktreeCreation(
         preparedRequest.linkedIssue,
         preparedRequest.linkedPR,
         preparedRequest.pushTarget,
-        preparedRequest.agent ?? undefined,
+        isTuiAgent(preparedRequest.agent) ? preparedRequest.agent : undefined,
         preparedRequest.linkedLinearIssue,
         preparedRequest.branchNameOverride,
         preparedRequest.workspaceStatus,

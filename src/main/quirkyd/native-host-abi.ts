@@ -35,7 +35,7 @@ type ReportHeader = { glibcVersionRuntime?: unknown }
  * process is linked against glibc. Alpine's Node omits it. This avoids shelling out to
  * `ldd`, which is not present on every image and prints to stderr on musl.
  *
- * Non-Linux hosts get 'none': macOS and Windows have one system libc, so the dimension
+ * Non-Linux hosts get 'none': macOS has one system libc, so the dimension
  * carries no information and must not widen the slot matrix.
  */
 export function detectLibcFromReportHeader(
@@ -86,7 +86,7 @@ export function hostNodeApiVersion(
   return Number.isInteger(napi) && napi > 0 ? napi : null
 }
 
-/** `linux-x64-glibc`, `linux-arm64-musl`, `darwin-arm64`, `win32-x64`. */
+/** `linux-x64-glibc`, `linux-arm64-musl`, `darwin-arm64`. */
 export function nativeSlotName(abi: Pick<NativeHostAbi, 'platform' | 'arch' | 'libc'>): string {
   return abi.libc === 'none'
     ? `${abi.platform}-${abi.arch}`

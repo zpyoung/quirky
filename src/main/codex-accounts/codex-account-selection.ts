@@ -17,9 +17,7 @@ import type { CodexAccountServiceLifecycle } from './codex-account-service-types
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import { readStoredCodexCredentialState } from './managed-codex-auth-readiness'
 import {
-  getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
-  normalizeCodexAccountSelectionTarget,
   normalizeCodexRuntimeSelection,
   pruneInvalidCodexRuntimeSelection,
   removeCodexAccountIdFromSelection,
@@ -107,12 +105,8 @@ export class CodexAccountSelection {
       // Removal already succeeded; retain the ledger's safety guards if cleanup fails.
       console.warn('[codex-accounts] Removed account, but credit ledger cleanup failed:', error)
     }
-    const accountTarget = getCodexSelectionTargetForAccount(account)
     this.startQuotaRefresh(
-      getSelectedCodexAccountIdForTarget(settings, accountTarget) === accountId
-        ? accountId
-        : undefined,
-      accountTarget
+      getSelectedCodexAccountIdForTarget(settings) === accountId ? accountId : undefined
     )
     return this.snapshot()
   }
@@ -121,53 +115,37 @@ export class CodexAccountSelection {
     accountId: string | null,
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
-    let effectiveTarget = target
+    if (target?.runtime === 'wsl') {
+      throw new Error('That Codex account belongs to a different runtime.')
+    }
     if (accountId !== null) {
       const account = this.requireAccount(accountId)
-      const accountTarget = getCodexSelectionTargetForAccount(account)
-      const requestedTarget = normalizeCodexAccountSelectionTarget(target ?? accountTarget)
-      const normalizedAccountTarget = normalizeCodexAccountSelectionTarget(accountTarget)
-      if (
-        requestedTarget.runtime !== normalizedAccountTarget.runtime ||
-        (requestedTarget.wslDistro !== null &&
-          requestedTarget.wslDistro !== normalizedAccountTarget.wslDistro)
-      ) {
-        throw new Error('That Codex account belongs to a different runtime.')
+      const home = this.dependencies.assertHostOwnership(account.managedHomePath, account.id)
+      const credentials = readStoredCodexCredentialState(join(home, 'auth.json'))
+      if (credentials === 'missing' || credentials === 'no-credential') {
+        throw new Error('Sign in to this Codex account again before selecting it.')
       }
-      if (normalizedAccountTarget.runtime === 'host') {
-        const home = this.dependencies.assertHostOwnership(account.managedHomePath, account.id)
-        const credentials = readStoredCodexCredentialState(join(home, 'auth.json'))
-        if (credentials === 'missing' || credentials === 'no-credential') {
-          throw new Error('Sign in to this Codex account again before selecting it.')
-        }
-      }
-      effectiveTarget = accountTarget
     }
 
     const previousSettings = this.dependencies.store.getSettings()
-    const outgoingAccountId = getSelectedCodexAccountIdForTarget(previousSettings, effectiveTarget)
+    const outgoingAccountId = getSelectedCodexAccountIdForTarget(previousSettings)
     const nextSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(previousSettings),
-      accountId,
-      effectiveTarget
+      accountId
     )
     this.dependencies.store.updateSettings({
-      activeCodexManagedAccountId:
-        effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
+      activeCodexManagedAccountId: accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     })
     try {
       this.dependencies.configMirror.safeSyncToManagedHomes()
-      this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
-      if (
-        accountId === null &&
-        normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
-      ) {
+      this.dependencies.runtimeHome.syncForCurrentSelection()
+      if (accountId === null) {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
     } finally {
       // A failed sync must not leave the outgoing account's quota under the saved selection.
-      this.startQuotaRefresh(outgoingAccountId, effectiveTarget)
+      this.startQuotaRefresh(outgoingAccountId)
     }
     return this.snapshot()
   }
@@ -179,10 +157,7 @@ export class CodexAccountSelection {
       selection,
       settings.codexManagedAccounts
     )
-    const changed =
-      nextSelection.host !== selection.host ||
-      JSON.stringify(nextSelection.wsl) !== JSON.stringify(selection.wsl)
-    if (!changed) {
+    if (nextSelection.host === selection.host) {
       return
     }
     this.dependencies.store.updateSettings({
@@ -194,12 +169,9 @@ export class CodexAccountSelection {
     }
   }
 
-  private startQuotaRefresh(
-    outgoingAccountId: string | null | undefined,
-    target: CodexAccountSelectionTarget | undefined
-  ): void {
+  private startQuotaRefresh(outgoingAccountId: string | null | undefined): void {
     void this.dependencies.rateLimits
-      .refreshForCodexAccountChange(outgoingAccountId, target)
+      .refreshForCodexAccountChange(outgoingAccountId)
       .catch((error) => {
         console.error('[codex-accounts] Quota refresh after account change failed:', error)
       })

@@ -1,5 +1,4 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getRuntimeMetadataPath } from '../../src/shared/runtime-bootstrap'
 import { expect, test } from './helpers/quirky-app'
@@ -10,9 +9,7 @@ test.use({ seedTestRepo: false })
 
 for (const early of [false, true]) {
   test(`hidden browser exits after owner loss ${early ? 'during startup' : 'after readiness'}`, async () => {
-    const profile = mkdtempSync(
-      join(process.platform === 'win32' ? tmpdir() : '/tmp', 'quirky-owner-')
-    )
+    const profile = mkdtempSync(join('/tmp', 'quirky-owner-'))
     const child = launchOwnedBrowserForE2E(profile)
     let stderr = ''
     child.stderr?.on('data', (chunk: Buffer) => {

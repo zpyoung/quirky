@@ -6,7 +6,6 @@ import {
 import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
 import { useMobileEmulatorAgentSetupState } from '../emulator-pane/use-mobile-emulator-agent-setup-state'
 import { AgentSkillSetupPanel } from './AgentSkillSetupPanel'
-import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { MobileEmulatorExamples } from './MobileEmulatorExamples'
 import { translate } from '@/i18n/i18n'
 
@@ -20,9 +19,6 @@ const EMULATOR_CLI_COMMANDS = [
 export function MobileEmulatorAgentControlRow(): React.JSX.Element {
   const setup = useMobileEmulatorAgentSetupState(true)
   const activeSkillRuntime = useActiveProjectSkillRuntime()
-  // Why: skill detection here scans the local host only, so keep building host
-  // commands; routing them to a WSL runtime would install where we never look.
-  const cliSkillInstallCommand = buildSkillCommandForRuntime(QUIRKY_CLI_SKILL_INSTALL_COMMAND)
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card/30 p-4">
@@ -55,11 +51,10 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
               'auto.components.settings.MobileEmulatorAgentControlRow.d94ca6a623',
               'Enables agents to use Quirky CLI commands, including mobile emulator control.'
             )}
-            command={cliSkillInstallCommand}
+            command={QUIRKY_CLI_SKILL_INSTALL_COMMAND}
             terminalTitle="Quirky CLI skill setup"
             terminalAriaLabel="Quirky CLI skill install terminal"
             terminalWorktreeId="settings-mobile-emulator-quirky-cli-skill-terminal"
-            terminalShellOverride={activeSkillRuntime.terminalShellOverride}
             installed={setup.cliSkillInstalled}
             loading={setup.cliSkillLoading}
             error={setup.cliSkillError}

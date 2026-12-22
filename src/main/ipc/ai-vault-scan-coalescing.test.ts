@@ -19,13 +19,6 @@ vi.mock('../ai-vault/session-scanner-service-spawn', async (importOriginal) => (
   scanAiVaultSessionsInService: mocks.scanAiVaultSessionsInService,
   resolveAiVaultSessionTitlesInService: mocks.resolveAiVaultSessionTitlesInService
 }))
-vi.mock('../wsl', () => ({
-  listRunningWslHomeDirsAsync: vi.fn().mockResolvedValue([]),
-  hasCachedWslDistros: vi.fn(() => false)
-}))
-vi.mock('../wsl-running-path-filter', () => ({
-  filterPathsToRunningWslDistrosAsync: vi.fn(async (paths: readonly string[]) => [...paths])
-}))
 const { _internals, registerAiVaultHandlers } = await import('./ai-vault')
 const { invalidateAiVaultHostLegCache } = await import('./ai-vault-host-leg-cache')
 const { invalidateAiVaultSessionListCache } = await import('../ai-vault/cached-session-list')

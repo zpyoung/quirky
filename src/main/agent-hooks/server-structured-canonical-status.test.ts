@@ -119,29 +119,6 @@ describe('structured canonical production slice', () => {
     expect(server.getCanonicalStatusSnapshot().parents).toHaveLength(2)
   })
 
-  it('isolates identical session identifiers across host, WSL and workspace kind scopes', () => {
-    const server = new AgentHookServer()
-    const scopes: AgentStatusExecutionScope[] = [
-      SCOPE,
-      { ...SCOPE, wslDistro: 'Ubuntu' },
-      { ...SCOPE, wslDistro: 'Debian' },
-      { ...SCOPE, executionHostId: 'ssh:first' },
-      { ...SCOPE, executionHostId: 'ssh:second' },
-      { ...SCOPE, executionHostId: 'runtime:paired' },
-      { ...SCOPE, workspaceKind: 'folder' }
-    ]
-    const subjects = scopes.map((scope) => makeStructuredAgentStatusSubject(scope, SESSION))
-    for (const subject of subjects) {
-      server.ingestStructuredStatus(summary(subject), subject)
-    }
-    expect(server.getCanonicalStatusSnapshot().parents.map((row) => row.subject)).toEqual(subjects)
-    server.dropStructuredStatus(SUBJECT)
-    expect(server.getCanonicalStatusSnapshot().parents.map((row) => row.subject)).toEqual(
-      subjects.slice(1)
-    )
-    expect(server._getStateForTests().lastStatusByPaneKey.size).toBe(0)
-  })
-
   it('rejects missing or mismatched structured scope without fabricating a parent', () => {
     const server = new AgentHookServer()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: models a caller at an untyped boundary (e.g. IPC) invoking with fewer arguments than the method declares; no typed call expresses a missing required parameter.

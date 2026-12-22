@@ -96,33 +96,29 @@ async function main() {
     await mkdir(providerRoot, { recursive: true })
     await (placement === 'copy'
       ? cp(canonical, provider, { recursive: true })
-      : symlink(canonical, provider, process.platform === 'win32' ? 'junction' : 'dir'))
+      : symlink(canonical, provider, 'dir'))
     return { canonical, provider }
   }
 
   function execSkills(args) {
-    const executable = process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : 'npx'
+    const executable = 'npx'
     const cliArgs = ['--yes', ...args]
-    execFileSync(
-      executable,
-      process.platform === 'win32' ? ['/d', '/s', '/c', 'npx.cmd', ...cliArgs] : cliArgs,
-      {
-        cwd: process.cwd(),
-        env: {
-          ...process.env,
-          HOME: home,
-          USERPROFILE: home,
-          CODEX_HOME: path.join(home, '.codex'),
-          CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
-          XDG_STATE_HOME: stateHome,
-          GIT_CONFIG_COUNT: '1',
-          GIT_CONFIG_KEY_0: 'core.autocrlf',
-          GIT_CONFIG_VALUE_0: autocrlf,
-          CI: '1'
-        },
-        stdio: 'inherit'
-      }
-    )
+    execFileSync(executable, cliArgs, {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        CODEX_HOME: path.join(home, '.codex'),
+        CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
+        XDG_STATE_HOME: stateHome,
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'core.autocrlf',
+        GIT_CONFIG_VALUE_0: autocrlf,
+        CI: '1'
+      },
+      stdio: 'inherit'
+    })
   }
 
   try {

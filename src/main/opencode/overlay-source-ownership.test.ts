@@ -28,7 +28,7 @@ it('distinguishes a missing source from an inaccessible source and a linked ance
   expect(await inspectSourceDirectory('relative-config')).toBe('unverifiable')
   writeFileSync(join(root, 'file'), '')
   expect(await inspectSourceDirectory(join(root, 'file'))).toBe('unverifiable')
-  symlinkSync(source, join(root, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(source, join(root, 'link'), 'dir')
   expect(await inspectSourceDirectory(join(root, 'link', 'missing'))).toBe('unverifiable')
   const error = Object.assign(new Error('Denied'), { code: 'EACCES' })
   vi.mocked(filesystem.lstat).mockRejectedValueOnce(error)
@@ -55,7 +55,7 @@ it('requires an absolute source whose hash matches the owned overlay', async () 
   ).toBeUndefined()
 })
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(false)(
   'recognizes an older source-scoped manifest only through its named mirrored link',
   async () => {
     const source = join(root, 'retired-source')
@@ -76,7 +76,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')('rejects arbitrary legacy source links', async () => {
+it.skipIf(false)('rejects arbitrary legacy source links', async () => {
   const source = join(root, 'source')
   const overlay = join(root, sourceOverlayDirName(source))
   mkdirSync(overlay)

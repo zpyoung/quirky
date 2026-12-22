@@ -164,8 +164,7 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
     } else if (evt.kind === 'create' || evt.kind === 'rename') {
       // Why: create and rename both change a parent's listing. Rename was
       // previously deferred (#10264) so Explorer stayed stale until focus
-      // remounted the tree. Case-insensitive cache lookup covers Windows
-      // drive-letter / path casing drift between watcher and worktree path.
+      // remounted the tree.
       if (cachedParent) {
         dirsToRefresh.add(cachedParent)
       }
@@ -226,7 +225,7 @@ export function processFileExplorerFsPayload(args: ProcessFileExplorerFsPayloadA
         continue
       }
 
-      // Windows can classify a new file as update; existing file updates do not invalidate the tree.
+      // A watcher can classify a new file as update; existing file updates do not invalidate the tree.
       if (
         cachedParent &&
         !dirsToRefresh.has(cachedParent) &&

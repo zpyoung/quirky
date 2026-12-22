@@ -87,6 +87,31 @@ describe('the harness rows', () => {
     }
   ]
 
+  it("names a plugin's agent, marks it and says why it can't be picked", () => {
+    const agent = 'pi-bolt-p0123456789'
+    const [row] = mobileHarnessRows({
+      hostName: 'build-box',
+      currentAgent: 'claude',
+      entries: [
+        {
+          agent,
+          displayName: 'Pi-Bolt',
+          availability: { agent, state: 'refused', detail: { kind: 'program-missing' } },
+          defaultModelLabel: null,
+          lastUsedModelLabel: null
+        }
+      ]
+    })
+    expect(row).toMatchObject({
+      label: 'Pi-Bolt',
+      fromPlugin: true,
+      disabledReason: 'Not installed on build-box'
+    })
+    expect(
+      mobileHarnessRows({ hostName: 'h', currentAgent: 'claude', entries })[0]
+    ).not.toHaveProperty('fromPlugin')
+  })
+
   it('marks the current harness and preselects the last used model before the default', () => {
     const rows = mobileHarnessRows({ hostName: 'mac-studio', currentAgent: 'claude', entries })
     expect(rows[0]).toMatchObject({ label: 'Claude', current: true, detail: 'Current' })
@@ -258,6 +283,24 @@ describe('requesting a switch', () => {
     await expect(requestMobileHarnessSwitch({ ...args, client, mode: 'plain' })).resolves.toEqual({
       status: 'refused',
       message: 'Codex is signed out. Sign in in Accounts on mac-studio.'
+    })
+  })
+
+  it.each([
+    ['build-box', "Codex isn't available on build-box."],
+    [null, "Codex isn't available."]
+  ])("names a relayed chat's own server (%s), never the paired desktop", async (name, message) => {
+    const { client } = clientAnswering({ status: 'refused', reason: 'agent-unavailable' })
+    await expect(
+      requestMobileHarnessSwitch({ ...args, client, relayedHostName: name, mode: 'plain' })
+    ).resolves.toEqual({ status: 'refused', message })
+  })
+
+  it("names the paired desktop for a chat it doesn't relay", async () => {
+    const { client } = clientAnswering({ status: 'refused', reason: 'agent-unavailable' })
+    await expect(requestMobileHarnessSwitch({ ...args, client, mode: 'plain' })).resolves.toEqual({
+      status: 'refused',
+      message: "Codex isn't available on mac-studio."
     })
   })
 

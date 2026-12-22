@@ -27,8 +27,7 @@ for (const { name, resolveInvocation } of [
       const result = spawnSync(command, [...prefixArgs, '--help'], {
         cwd: repoRoot,
         encoding: 'utf8',
-        shell: false,
-        windowsHide: true
+        shell: false
       })
       expect(result.error).toBeUndefined()
       expect(result.status).toBe(0)

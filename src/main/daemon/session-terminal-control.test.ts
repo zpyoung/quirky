@@ -7,7 +7,6 @@ function createRecordingSubprocess() {
   let onData: ((data: string) => void) | null = null
   let onExit: ((code: number) => void) | null = null
   let killed = false
-  let clearCalls = 0
   let pauseCalls = 0
   let resumeCalls = 0
 
@@ -17,9 +16,6 @@ function createRecordingSubprocess() {
     written,
     get killed() {
       return killed
-    },
-    get clearCalls() {
-      return clearCalls
     },
     get pauseCalls() {
       return pauseCalls
@@ -39,9 +35,6 @@ function createRecordingSubprocess() {
     },
     resume() {
       resumeCalls += 1
-    },
-    clear() {
-      clearCalls += 1
     },
     kill() {
       killed = true
@@ -90,86 +83,21 @@ describe('Session terminal control', () => {
     })
   }
 
-  function withPlatform(platform: NodeJS.Platform, run: () => void): void {
-    const original = process.platform
-    Object.defineProperty(process, 'platform', { value: platform })
-    try {
-      run()
-    } finally {
-      Object.defineProperty(process, 'platform', { value: original })
-    }
-  }
-
   describe('clearScrollback', () => {
-    it('resyncs the native PTY screen state alongside the emulator clear', () => {
+    it('clears the emulator and records it without writing to the shell', async () => {
       createSession()
+      subprocess.simulateData('$ ')
+      await vi.advanceTimersByTimeAsync(10)
       session.clearScrollback()
-      expect(subprocess.clearCalls).toBe(1)
       expect(session.takePendingOutput(false)?.records).toContainEqual({ kind: 'clear' })
-    })
-
-    it('nudges a Windows PowerShell prompt to repaint with a form feed', async () => {
-      createSession()
-      subprocess.foregroundProcess = 'powershell.exe'
-      subprocess.simulateData('PS C:\\Users\\me> ')
-      await vi.advanceTimersByTimeAsync(10)
-      withPlatform('win32', () => session.clearScrollback())
-      expect(subprocess.written).toEqual(['\x0c'])
-    })
-
-    it('does not send a form feed while input is pending at the prompt', async () => {
-      createSession()
-      subprocess.foregroundProcess = 'powershell.exe'
-      subprocess.simulateData('PS C:\\Users\\me> fd')
-      await vi.advanceTimersByTimeAsync(10)
-      withPlatform('win32', () => session.clearScrollback())
       expect(subprocess.written).toEqual([])
     })
 
-    it('does not send or queue a form feed before shell-ready', async () => {
-      createSession({ shellReadySupported: true })
-      subprocess.foregroundProcess = 'powershell.exe'
-      subprocess.simulateData('PS C:\\Users\\me> ')
-      await vi.advanceTimersByTimeAsync(10)
-      withPlatform('win32', () => session.clearScrollback())
-      expect(subprocess.written).toEqual([])
-      subprocess.simulateData('\x1b]777;quirky-shell-ready\x07\r\nPS C:\\Users\\me> ')
-      await vi.advanceTimersByTimeAsync(10)
-      expect(subprocess.written).toEqual([])
-    })
-
-    it('does not send a form feed at a PowerShell continuation prompt', async () => {
-      createSession()
-      subprocess.foregroundProcess = 'powershell.exe'
-      subprocess.simulateData('PS C:\\Users\\me> {\r\n>> ')
-      await vi.advanceTimersByTimeAsync(10)
-      withPlatform('win32', () => session.clearScrollback())
-      expect(subprocess.written).toEqual([])
-    })
-
-    it('does not send a form feed while a command owns the foreground', async () => {
-      createSession()
-      subprocess.foregroundProcess = 'node'
-      subprocess.simulateData('PS C:\\Users\\me> ')
-      await vi.advanceTimersByTimeAsync(10)
-      withPlatform('win32', () => session.clearScrollback())
-      expect(subprocess.written).toEqual([])
-    })
-
-    it('does not send a form feed on POSIX platforms', async () => {
-      createSession()
-      subprocess.foregroundProcess = 'pwsh'
-      subprocess.simulateData('PS C:\\Users\\me> ')
-      await vi.advanceTimersByTimeAsync(10)
-      withPlatform('linux', () => session.clearScrollback())
-      expect(subprocess.written).toEqual([])
-    })
-
-    it('does not touch the subprocess after dispose', () => {
+    it('records nothing after dispose', () => {
       createSession()
       session.dispose()
       session.clearScrollback()
-      expect(subprocess.clearCalls).toBe(0)
+      expect(session.takePendingOutput(false)?.records ?? []).not.toContainEqual({ kind: 'clear' })
     })
   })
 

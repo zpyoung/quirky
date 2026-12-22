@@ -18,13 +18,6 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import { getManagedScript } from './hook-script'
-import {
-  getWindowsClaudeHookExecutablePath,
-  getWindowsClaudeHookFileStatus,
-  installWindowsClaudeHookExecutable,
-  installWindowsClaudeHookFiles,
-  refreshWindowsClaudeHookFiles
-} from './windows-hook-files'
 
 export { getManagedScript }
 import { getManagedStatusLineCommand } from './statusline-script'
@@ -44,14 +37,13 @@ import {
   getConfigPath,
   getManagedEventHook,
   getManagedScriptPath,
-  getPosixManagedScriptFileName,
   getRemoteConfigPath,
   getRemoteManagedEventCommand,
   getStatusLineInstallMarkerPath,
   getStatusLineScriptFileName,
   getStatusLineScriptPath,
   getStatusLineSlotState,
-  findManagedEventHookForms,
+  findMissingManagedEventHooks,
   hasSameManagedHookInvocation,
   nonBlockingClaudePermissionHook,
   removeManagedHooks,
@@ -94,12 +86,8 @@ export class ClaudeHookService {
     this.options = options
   }
 
-  private get usesWindowsEntry(): boolean {
-    return process.platform === 'win32' && this.options.agent === 'claude'
-  }
-
-  private managedScript(target: 'local' | 'posix' = 'local'): string {
-    return getManagedScript(target, {
+  private managedScript(): string {
+    return getManagedScript({
       source: this.options.source,
       skipWhenDevinImportsClaude: this.options.agent === 'claude',
       skipWhenGrokImportsClaude: this.options.agent === 'claude'
@@ -131,25 +119,16 @@ export class ClaudeHookService {
         detail: `Could not parse ${this.options.displayName} settings.json`
       }
     }
-
-    // Why: report partial registration instead of a false installed state. Either Windows form
-    // counts: install() registers the `.cmd` hook whenever the exe cannot be placed.
-    const exePath = this.usesWindowsEntry ? getWindowsClaudeHookExecutablePath(scriptPath) : null
     const events = this.managedHookPlan(options).install.map((event) => event.eventName)
-    const { missing, matchedForms } = findManagedEventHookForms(config, events, (eventName) => {
-      const forms = [null, exePath].map((path) =>
-        getManagedEventHook(eventName, scriptPath, this.options.settings, path)
-      )
-      if (
-        eventName === 'PermissionRequest' &&
+    const missing = findMissingManagedEventHooks(config, events, (eventName) => {
+      const hook = getManagedEventHook(eventName, scriptPath)
+      return eventName === 'PermissionRequest' &&
         process.platform === 'darwin' &&
         this.options.agent === 'claude'
-      ) {
-        forms.push(...forms.map(nonBlockingClaudePermissionHook))
-      }
-      return forms
+        ? [hook, nonBlockingClaudePermissionHook(hook)]
+        : [hook]
     })
-    const presentCount = matchedForms.length
+    const presentCount = events.length - missing.length
     const managedHooksPresent = presentCount > 0
     let state: AgentHookInstallState
     let detail: string | null
@@ -163,22 +142,17 @@ export class ClaudeHookService {
       state = 'partial'
       detail = `Managed hook missing for events: ${missing.join(', ')}`
     }
-    const status = { agent: this.options.agent, state, configPath, managedHooksPresent, detail }
-    return this.usesWindowsEntry
-      ? getWindowsClaudeHookFileStatus(status, scriptPath, matchedForms.includes(1))
-      : status
+    return { agent: this.options.agent, state, configPath, managedHooksPresent, detail }
   }
 
   async refreshManagedScripts(): Promise<void> {
     const scriptPath = getManagedScriptPath(this.options.settings)
     const payload = this.managedScript()
-    await (this.usesWindowsEntry
-      ? refreshWindowsClaudeHookFiles(scriptPath, payload)
-      : refreshManagedScriptIfPresent(scriptPath, payload))
+    await refreshManagedScriptIfPresent(scriptPath, payload)
     if (this.options.agent === 'claude' && process.platform === 'darwin') {
       await refreshManagedScriptIfPresent(
         getSharedManagedScriptPath(CLAUDE_WORKER_APPROVAL_SCRIPT),
-        getManagedScript('local', {
+        getManagedScript({
           permissionDecision: true,
           skipWhenDevinImportsClaude: true,
           skipWhenGrokImportsClaude: true
@@ -188,7 +162,7 @@ export class ClaudeHookService {
     // Why: no agent gate — the statusline script only ever exists for claude, so presence is the gate.
     await refreshManagedScriptIfPresent(
       getStatusLineScriptPath(this.options.settings),
-      getManagedStatusLineScript('local')
+      getManagedStatusLineScript()
     )
   }
 
@@ -211,21 +185,16 @@ export class ClaudeHookService {
     }
 
     const plan = this.managedHookPlan(options)
-    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
     let nextConfig = applyManagedHooks(
       config,
-      (eventName) => getManagedEventHook(eventName, scriptPath, this.options.settings, exePath),
+      (eventName) => getManagedEventHook(eventName, scriptPath),
       getManagedScriptFileName(this.options.settings),
       plan
     )
     const payload = this.managedScript()
-    if (this.usesWindowsEntry) {
-      installWindowsClaudeHookFiles(scriptPath, payload)
-    } else {
-      writeManagedScript(scriptPath, payload)
-      if (this.options.agent === 'claude' && process.platform === 'darwin') {
-        nextConfig = this.installWorkerApprovalHook(nextConfig, plan)
-      }
+    writeManagedScript(scriptPath, payload)
+    if (this.options.agent === 'claude' && process.platform === 'darwin') {
+      nextConfig = this.installWorkerApprovalHook(nextConfig, plan)
     }
     // Why: a profile's statusLine arrives with the settings copy from the default home.
     if (options.configDir === undefined && plan.statusLine === 'install') {
@@ -255,7 +224,7 @@ export class ClaudeHookService {
     }
     writeManagedScript(
       getSharedManagedScriptPath(CLAUDE_WORKER_APPROVAL_SCRIPT),
-      getManagedScript('local', {
+      getManagedScript({
         permissionDecision: true,
         skipWhenDevinImportsClaude: true,
         skipWhenGrokImportsClaude: true
@@ -291,7 +260,7 @@ export class ClaudeHookService {
       return config
     }
     const statusLineScriptPath = getStatusLineScriptPath(this.options.settings)
-    writeManagedScript(statusLineScriptPath, getManagedStatusLineScript('local'))
+    writeManagedScript(statusLineScriptPath, getManagedStatusLineScript())
     const next = applyManagedStatusLine(
       config,
       getManagedStatusLineCommand(statusLineScriptPath),
@@ -322,15 +291,14 @@ export class ClaudeHookService {
     return next
   }
 
-  // Why: install the Claude hook on the remote box (via SFTP); POSIX-only by design (Windows-remote deferred).
+  // Why: install the Claude hook on the remote box (via SFTP).
   async installRemote(
     sftp: SFTPWrapper,
     remoteHome: string,
     options: ClaudeHookInstallOptions = {}
   ): Promise<AgentHookInstallStatus> {
-    // Why: remote Windows is unsupported; local process.platform cannot identify the remote OS.
     const remoteConfigPath = getRemoteConfigPath(remoteHome, this.options.settings)
-    const remoteScriptFileName = getPosixManagedScriptFileName(this.options.settings)
+    const remoteScriptFileName = getManagedScriptFileName(this.options.settings)
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.quirky/agent-hooks/${remoteScriptFileName}`
     // Why: surface fallible SFTP installs as structured errors.
     try {
@@ -355,9 +323,8 @@ export class ClaudeHookService {
       )
 
       // Why: write scripts before settings to avoid settings pointing to missing scripts.
-      // Why: SSH scripts always use POSIX .sh paths, regardless of the local OS.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, this.managedScript('posix'))
-      // Why: no statusline install here — this path serves SSH remotes and WSL guests, whose relay hook
+      await writeManagedScriptRemote(sftp, remoteScriptPath, this.managedScript())
+      // Why: no statusline install here — this path serves SSH remotes, whose relay hook
       // listener doesn't route /statusline/claude, and an SSH box's Claude login can be a different
       // account than the locally selected one, so its usage must not feed the local bar (live feed is host-local only).
       await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig)

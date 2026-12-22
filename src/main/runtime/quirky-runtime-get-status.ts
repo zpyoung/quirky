@@ -17,8 +17,6 @@ import {
 import { isBrowserIdentityModeStoreInitialized } from '../browser/browser-identity-mode-store'
 import { browserSidecarIdentityRecordOverride } from '../browser/browser-identity-mode-record'
 import { BROWSER_SIDECAR_IDENTITY_CAPABILITY } from '../../shared/browser-sidecar-lifetime'
-import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-destination'
-import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { RuntimeCapability } from '../../shared/protocol-version'
 import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
@@ -64,7 +62,7 @@ import type {
   AutomaticWorkResumeOutcome,
   AutomaticWorkStatus
 } from '../../shared/host-spawn-admission'
-import type { RuntimeNotifier } from './runtime-notifier-contract'
+import type { PluginApprovalDialogRequest, RuntimeNotifier } from './runtime-notifier-contract'
 import type {
   AutomationsChangedPayload,
   RuntimeClientEvent
@@ -176,10 +174,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (hasLocalIdentity && browserSidecarIdentityRecordOverride()) {
       capabilities.push(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
     }
-    // Why not static: only the quirkyd inside a distro can receive that distro's projects.
-    if (servesLocalWslMigrationSource()) {
-      capabilities.push(QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY)
-    }
+
     // Why not static: a blob kind is advertised only once this build installs it, since an
     // unadvertised kind is refused by the sender rather than staged and silently never applied.
     capabilities.push(...advertisedQuirkydMigrationBlobCapabilities())
@@ -249,7 +244,6 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_RESULT_TTL_MS },
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
-      terminalWindowsShell: this.store?.getSettings?.().terminalWindowsShell ?? null,
       floatingWorkspaceEnabled: this.store?.getSettings?.().floatingTerminalEnabled !== false,
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
@@ -433,6 +427,34 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
   notifyMcpServersChanged(): void {
     this.notifier?.mcpServersChanged?.()
     this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
+
+  // Off until a host says otherwise: an agent's shell reaches the same socket as a person's, so a
+  // host that can't tell what it is decides nothing.
+  private decidesPluginApprovalsHeadless = false
+  private pendingPluginApproval: PluginApprovalDialogRequest | null = null
+
+  /** For `quirkyd` and `quirky serve` only: their CLI may decide plugin approvals while no window
+   *  is open. */
+  declarePluginApprovalsHeadless(): void {
+    this.decidesPluginApprovalsHeadless = true
+  }
+
+  /** False only when the caller may decide here. Otherwise the request waits until a window's
+   *  renderer takes it, and no window is opened, shown or focused for it. */
+  openPluginApproval(request: PluginApprovalDialogRequest): boolean {
+    if (this.decidesPluginApprovalsHeadless && !this.notifier) {
+      return false
+    }
+    this.pendingPluginApproval = request
+    this.notifier?.openPluginApproval?.(request)
+    return true
+  }
+
+  takePendingPluginApproval(): PluginApprovalDialogRequest | null {
+    const request = this.pendingPluginApproval
+    this.pendingPluginApproval = null
+    return request
   }
 
   /** The workspace cleanup runner finished a run; clients may toast the summary. */

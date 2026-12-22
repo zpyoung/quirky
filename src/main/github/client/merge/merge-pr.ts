@@ -64,7 +64,7 @@ export async function mergePR(
         ownerRepo,
         restData.stack.baseRefName,
         ghOptions,
-        githubPRStackExecutionScope(connectionId, localGitOptions)
+        githubPRStackExecutionScope(connectionId)
       )
       release()
       concurrencySlotHeld = false
@@ -135,7 +135,7 @@ export async function getPRMergeBlocker(
       ownerRepo,
       prNumber,
       ghOptions,
-      githubPRStackExecutionScope(connectionId, localGitOptions)
+      githubPRStackExecutionScope(connectionId)
     )
     if (!pr) {
       return null

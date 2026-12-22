@@ -4,7 +4,6 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
 import { resolveAbsoluteDirOverride } from '../../shared/absolute-dir-override'
 import {
-  buildWindowsAgentHookPostCommand,
   getSharedManagedScriptPath,
   wrapPosixHookCommand,
   writeHooksJson,
@@ -12,7 +11,6 @@ import {
   readHooksJson,
   isPlainObject
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readHooksJsonRemoteWithRaw,
@@ -21,9 +19,7 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import { readManagedHookEventsFromJson } from '../agent-hooks/managed-hooks-json-events'
 import {
@@ -41,7 +37,7 @@ function getFactoryDir(): string {
 }
 
 function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
+  return 'droid-hook.sh'
 }
 
 function getManagedScriptPath(): string {
@@ -49,26 +45,10 @@ function getManagedScriptPath(): string {
 }
 
 function getManagedCommand(scriptPath: string): string {
-  // Why: Factory runs hooks via cmd.exe, which splits a bare path at a profile space (#6078).
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
+  return wrapPosixHookCommand(scriptPath)
 }
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('droid'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),
@@ -243,7 +223,6 @@ export class DroidHookService {
     return buildLocalStatus(writeDroidConfigFiles(files, getManagedCommand(scriptPath)))
   }
 
-  // Remote installs always use POSIX scripts and paths, including from Windows clients.
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
     const home = remoteHome.replace(/\/$/, '')
     const remoteFactoryDir = `${home}/.factory`
@@ -252,7 +231,7 @@ export class DroidHookService {
     try {
       const command = wrapPosixHookCommand(remoteScriptPath)
       // Publish the script before config so interrupted installs cannot reference a missing file.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
 
       for (let attempt = 0; ; attempt++) {
         const hooksFile = await readDroidHooksFileRemote(sftp, remoteFactoryDir)

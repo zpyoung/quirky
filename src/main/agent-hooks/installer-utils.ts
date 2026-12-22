@@ -11,14 +11,8 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { AgentHookSource } from '../../shared/agent-hook-relay'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../rolling-file-backup'
-import { renameOverLockedTarget } from './locked-executable-rename'
-import {
-  getWindowsNativeHookAgent,
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
-} from './windows-native-hook-executable'
 import { isSiblingAppHookCommand } from './sibling-app-hook-commands'
 import { isPlainObject } from './hooks-json-read'
 
@@ -74,42 +68,12 @@ export {
 export function createManagedCommandMatcher(
   scriptFileName: string
 ): (command: string | undefined) => boolean {
-  const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
-  // Why: installs use .cmd/.ps1 (Windows) or .sh (SSH/POSIX); match all so a platform switch still sweeps stale hooks.
-  const needles = [
-    `agent-hooks/${scriptFileName}`,
-    `agent-hooks/${scriptStem}.cmd`,
-    `agent-hooks/${scriptStem}.ps1`,
-    `agent-hooks/${scriptStem}.sh`
-  ]
-  // The shared native hook names its agent in the first argument: `quirky-agent-hook.exe claude`.
-  const nativeHook = `agent-hooks/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME} ${getWindowsNativeHookAgent(scriptFileName)} `
+  const needle = `agent-hooks/${scriptFileName}`
   return (command) => {
-    if (!command) {
+    if (!command || isSiblingAppHookCommand(command)) {
       return false
     }
-    const decodedCommand = decodePowerShellEncodedCommand(command)
-    const searchText = decodedCommand ? `${command}\n${decodedCommand}` : command
-    const normalizedCommand = searchText.replaceAll('\\', '/')
-    if (isSiblingAppHookCommand(normalizedCommand)) {
-      return false
-    }
-    return (
-      needles.some((needle) => normalizedCommand.includes(needle)) ||
-      normalizedCommand.split('\n').some((line) => `${line} `.includes(nativeHook))
-    )
-  }
-}
-
-function decodePowerShellEncodedCommand(command: string): string | null {
-  const match = command.match(/\s-EncodedCommand\s+(\S+)/i)
-  if (!match) {
-    return null
-  }
-  try {
-    return Buffer.from(match[1], 'base64').toString('utf16le')
-  } catch {
-    return null
+    return command.includes(needle)
   }
 }
 
@@ -119,63 +83,6 @@ export function getSharedManagedScriptPath(scriptFileName: string): string {
 }
 
 export { wrapPosixHookCommand } from './posix-hook-command'
-
-export {
-  wrapWindowsPowerShellEncodedCommand,
-  WINDOWS_POWERSHELL_HOOK_SWITCHES
-} from './windows-powershell-hook-launcher'
-
-export {
-  buildWindowsHookPowerShellCommand,
-  isSafeUnicodeWindowsBatchHookPath,
-  WINDOWS_CMD_SAFE_PATH,
-  wrapWindowsHookCommand
-} from './windows-hook-command'
-
-/**
- * Extra form lines inserted before the final `payload@-` line (each should end with ` ^`).
- * Used by Grok to attach `grokHome` without fragile string replace on the shared template.
- */
-export function buildWindowsAgentHookPostCommand(
-  source: AgentHookSource,
-  extraFormLines: readonly string[] = []
-): string {
-  // Why: PowerShell startup makes inline per-turn Codex hooks visibly slow, so mirror the POSIX curl path.
-  // Why: fully-qualify curl so a repo-local curl.exe can't hijack hook payloads.
-  return [
-    `"%SystemRoot%\\System32\\curl.exe" -sS -X POST "http://127.0.0.1:%QUIRKY_AGENT_HOOK_PORT%/hook/${source}" ^`,
-    '  --connect-timeout 0.5 --max-time 1.5 ^',
-    '  -H "Content-Type: application/x-www-form-urlencoded" ^',
-    '  -H "X-Quirky-Agent-Hook-Token: %QUIRKY_AGENT_HOOK_TOKEN%" ^',
-    '  --data-urlencode "paneKey=%QUIRKY_PANE_KEY%" ^',
-    '  --data-urlencode "tabId=%QUIRKY_TAB_ID%" ^',
-    '  --data-urlencode "launchToken=%QUIRKY_AGENT_LAUNCH_TOKEN%" ^',
-    '  --data-urlencode "worktreeId=%QUIRKY_WORKTREE_ID%" ^',
-    '  --data-urlencode "env=%QUIRKY_AGENT_HOOK_ENV%" ^',
-    '  --data-urlencode "version=%QUIRKY_AGENT_HOOK_VERSION%" ^',
-    ...extraFormLines,
-    '  --data-urlencode "payload@-" >nul 2>nul'
-  ].join('\r\n')
-}
-
-// Why: PowerShell per-post costs ~300ms startup and mangles UTF-8 via code-page translation; curl.exe (Win10 1803+) avoids both.
-export function buildWindowsAgentHookCurlPostCommand(source: AgentHookSource): string {
-  return [
-    '"%SystemRoot%\\System32\\curl.exe" -sS -X POST',
-    `"http://127.0.0.1:%QUIRKY_AGENT_HOOK_PORT%/hook/${source}"`,
-    '--connect-timeout 0.5 --max-time 1.5',
-    '-H "Content-Type: application/x-www-form-urlencoded"',
-    '-H "X-Quirky-Agent-Hook-Token: %QUIRKY_AGENT_HOOK_TOKEN%"',
-    '--data-urlencode "paneKey=%QUIRKY_PANE_KEY%"',
-    '--data-urlencode "tabId=%QUIRKY_TAB_ID%"',
-    '--data-urlencode "launchToken=%QUIRKY_AGENT_LAUNCH_TOKEN%"',
-    '--data-urlencode "worktreeId=%QUIRKY_WORKTREE_ID%"',
-    '--data-urlencode "env=%QUIRKY_AGENT_HOOK_ENV%"',
-    '--data-urlencode "version=%QUIRKY_AGENT_HOOK_VERSION%"',
-    '--data-urlencode "payload@-"',
-    '>nul 2>&1'
-  ].join(' ')
-}
 
 export function removeManagedCommands(
   definitions: HookDefinition[],
@@ -247,20 +154,14 @@ export function hookDefinitionHasManagedCommand(
 }
 
 // Why: temp+rename so concurrent writers can't leave a torn script for an in-flight /bin/sh to source.
-export function writeManagedScript(
-  scriptPath: string,
-  content: string | Buffer,
-  options: { moveLockedTargetAside?: boolean } = {}
-): void {
+export function writeManagedScript(scriptPath: string, content: string | Buffer): void {
   const dir = dirname(scriptPath)
   mkdirSync(dir, { recursive: true })
 
   if (existsSync(scriptPath)) {
     try {
       if (readFileSync(scriptPath).equals(Buffer.from(content))) {
-        if (process.platform !== 'win32') {
-          chmodSync(scriptPath, 0o755)
-        }
+        chmodSync(scriptPath, 0o755)
         return
       }
     } catch {
@@ -272,10 +173,8 @@ export function writeManagedScript(
   try {
     writeFileSync(tmpPath, content, 'utf-8')
     // Why: chmod before rename so the canonical path is never visible non-executable, else the POSIX guard skips the hook.
-    if (process.platform !== 'win32') {
-      chmodSync(tmpPath, 0o755)
-    }
-    renameOverLockedTarget(tmpPath, scriptPath, options.moveLockedTargetAside === true)
+    chmodSync(tmpPath, 0o755)
+    renameSync(tmpPath, scriptPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {
@@ -326,10 +225,8 @@ export function writeHooksJson(
   }
 
   try {
-    // Why not on Windows: a read-only config's mode would make the temp file undeletable on failure.
-    const tmpMode = process.platform === 'win32' ? undefined : existingMode
-    writeFileSync(tmpPath, serialized, { encoding: 'utf-8', mode: tmpMode, flag: 'wx' })
-    if (existingMode !== undefined && process.platform !== 'win32') {
+    writeFileSync(tmpPath, serialized, { encoding: 'utf-8', mode: existingMode, flag: 'wx' })
+    if (existingMode !== undefined) {
       // Preserve requested permissions even with a stricter process umask.
       chmodSync(tmpPath, existingMode)
     }

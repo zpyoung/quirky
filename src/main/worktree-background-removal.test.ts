@@ -4,7 +4,6 @@ import {
   _resetPendingWorktreeRemovalsForTests,
   _settlePendingWorktreeRemovalsForTests,
   finishAcceptedWorktreeRemoval,
-  removesInBackground,
   startBackgroundWorktreeRemoval,
   waitForPendingWorktreeRemoval
 } from './worktree-background-removal'
@@ -235,11 +234,6 @@ describe('background worktree removal', () => {
     expect(
       projectPendingWorktreeRemovals(rows, (row) => row.id, true, snapshotPendingWorktreeRemovals())
     ).toBe(rows)
-  })
-
-  it('keeps WSL checkouts on the inline delete', () => {
-    expect(removesInBackground('/work/feature', {})).toBe(true)
-    expect(removesInBackground('/home/me/feature', { wslDistro: 'Ubuntu' })).toBe(false)
   })
 
   it('returns listings untouched when nothing is being removed', () => {

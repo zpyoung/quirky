@@ -110,8 +110,7 @@ function renderDelete(activeWorktreeId: string) {
       openFiles: [],
       closeFile: vi.fn(),
       refreshDir: vi.fn().mockResolvedValue(undefined),
-      setSelectedPaths: vi.fn(),
-      isWindows: false
+      setSelectedPaths: vi.fn()
     })
   )
 }

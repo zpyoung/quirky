@@ -3,28 +3,6 @@ import { catalog } from './settings-search-catalog'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 
-export const getAccountsLocationSearchEntries = catalog(
-  'auto.components.settings.accounts.search.',
-  [
-    {
-      title: ['d09fb5ca92', 'Account Location'],
-      description: [
-        'b84a5b0c8a',
-        'Choose whether provider accounts are inspected and added on this device or in WSL.'
-      ],
-      keywords: {
-        '06662af91e': 'account',
-        '593720c17f': 'location',
-        bdbd1e668e: 'windows',
-        '0b4d948eb5': 'wsl',
-        '488a7e9206': 'linux',
-        '9f70aa706c': 'provider',
-        e02c136ad0: 'auth'
-      }
-    }
-  ]
-)
-
 export const getAccountsCodexSearchEntries = catalog('auto.components.settings.accounts.search.', [
   {
     title: ['17c5d244eb', 'Codex Accounts'],

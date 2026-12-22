@@ -3,33 +3,25 @@ import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../shared/git-worktree-admin', () => ({
   isBranchReservedByWorktreeOperation: vi.fn().mockResolvedValue(false),
   findLinkedWorktreeGitDirectory: vi.fn().mockResolvedValue(null)
 }))
 
-const {
-  gitExecFileAsyncMock,
-  gitExecFileSyncMock,
-  translateWslOutputPathsMock,
-  statMock,
-  readFileMock,
-  resolveGitDirMock
-} = vi.hoisted(() => ({
-  gitExecFileAsyncMock: vi.fn(),
-  gitExecFileSyncMock: vi.fn(),
-  translateWslOutputPathsMock: vi.fn((output: string) => output),
-  statMock: vi.fn(),
-  readFileMock: vi.fn(),
-  resolveGitDirMock: vi.fn()
-}))
+const { gitExecFileAsyncMock, gitExecFileSyncMock, statMock, readFileMock, resolveGitDirMock } =
+  vi.hoisted(() => ({
+    gitExecFileAsyncMock: vi.fn(),
+    gitExecFileSyncMock: vi.fn(),
+    statMock: vi.fn(),
+    readFileMock: vi.fn(),
+    resolveGitDirMock: vi.fn()
+  }))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 vi.mock('./status', () => ({
@@ -71,17 +63,8 @@ const mergedBranchCommands = {
   'git merge-base abc123 def456': { stdout: 'def456\n' }
 }
 
-// Why: removal argv carries core.longpaths on Windows, so pin a non-Windows default or the
-// exact-argv assertions below fail for a maintainer running vitest on Windows.
-let platformSpy: MockInstance<() => NodeJS.Platform>
-
 beforeEach(() => {
   resetWorktreeRemovalState()
-  platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-})
-
-afterEach(() => {
-  platformSpy.mockRestore()
 })
 
 describe('removeWorktree', () => {
@@ -89,7 +72,6 @@ describe('removeWorktree', () => {
     resetWorktreeGitMocks({
       gitExecFileAsyncMock,
       gitExecFileSyncMock,
-      translateWslOutputPathsMock,
       statMock,
       readFileMock,
       resolveGitDirMock
@@ -203,27 +185,10 @@ branch refs/heads/feature/test
     expect(branchMutation?.signal).toBeUndefined()
   })
 
-  it('never lets Git run an inherited yes/no prompt program during the delete', async () => {
-    vi.stubEnv('GIT_ASK_YESNO', '/usr/local/bin/prompt')
-    try {
-      mockGitCommands({})
-
-      await removeWorktree('/repo', '/repo-feature', false, {
-        knownRemovedWorktree: { branch: '', head: '', locked: false }
-      })
-
-      const [, removeOptions] = gitExecFileAsyncMock.mock.calls[0]
-      expect(removeOptions.env).toBeDefined()
-      expect(removeOptions.env).not.toHaveProperty('GIT_ASK_YESNO')
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
-
   it('deletes what Git left of the checkout after a successful remove', async () => {
     const scratch = await mkdtemp(join(tmpdir(), 'quirky-remove-residue-'))
     const worktreePath = join(scratch, 'feature')
-    // Git for Windows leaves junctions and the directories holding them behind yet exits 0.
+    // `git worktree remove` can leave directories behind yet exit 0.
     await mkdir(join(worktreePath, 'node_modules', 'left-behind'), { recursive: true })
     try {
       mockGitCommands({})
@@ -234,24 +199,6 @@ branch refs/heads/feature/test
 
       expect(getGitCalls()).toEqual([`git worktree remove ${worktreePath}`])
       expect(existsSync(worktreePath)).toBe(false)
-    } finally {
-      await rm(scratch, { recursive: true, force: true })
-    }
-  })
-
-  it('leaves a WSL checkout that Git reported removed to the distro', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'quirky-remove-residue-wsl-'))
-    const worktreePath = join(scratch, 'feature')
-    await mkdir(worktreePath, { recursive: true })
-    try {
-      mockGitCommands({})
-
-      await removeWorktree('/repo', worktreePath, false, {
-        wslDistro: 'Ubuntu',
-        knownRemovedWorktree: { branch: '', head: '', locked: false }
-      })
-
-      expect(existsSync(worktreePath)).toBe(true)
     } finally {
       await rm(scratch, { recursive: true, force: true })
     }
@@ -279,44 +226,6 @@ branch refs/heads/feature/test
       'contains modified or untracked files'
     )
     expect(getGitCalls()).not.toContain('git worktree remove --force /repo-feature')
-  })
-
-  it('deletes WSL-hosted checkouts in place inside the distro', async () => {
-    mockGitCommands({
-      'git worktree list --porcelain': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-
-worktree /repo-feature
-HEAD def456
-branch refs/heads/feature/test
-`
-      },
-      'git worktree list --porcelain#2': {
-        stdout: `worktree /repo
-HEAD abc123
-branch refs/heads/main
-`
-      }
-    })
-
-    await removeWorktree('/repo', '/repo-feature', false, { wslDistro: 'Ubuntu' })
-
-    expect(getGitCalls()).not.toContain('git status --porcelain --untracked-files=all')
-    expect(getGitCalls()).toContain('git worktree remove /repo-feature')
-  })
-
-  it('removes a WSL checkout configured for a native Windows repo with Git alone', async () => {
-    const worktreePath = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\feature'
-    platformSpy.mockReturnValue('win32')
-    mockGitCommands({})
-
-    await removeWorktree('C:\\repo', worktreePath, false, {
-      knownRemovedWorktree: { branch: '', head: '', locked: false }
-    })
-
-    expect(getGitCalls()).toEqual([`git -c core.longpaths=true worktree remove ${worktreePath}`])
   })
 
   it('passes one --force before the worktree path for dirty-file removal', async () => {
@@ -500,7 +409,6 @@ describe('removeWorktree sparse-checkout cache invalidation', () => {
     resetWorktreeGitMocks({
       gitExecFileAsyncMock,
       gitExecFileSyncMock,
-      translateWslOutputPathsMock,
       statMock,
       readFileMock,
       resolveGitDirMock

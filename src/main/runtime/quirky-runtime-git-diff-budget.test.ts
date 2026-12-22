@@ -39,7 +39,7 @@ function oversizedResult(): GitDiffResult {
   }
 }
 
-function commands(localGitOptions?: { wslDistro: string }): RuntimeGitCommands {
+function commands(localGitOptions?: {}): RuntimeGitCommands {
   const worktree = {
     id: 'wt-1',
     repoId: 'repo-1',
@@ -137,13 +137,13 @@ describe('runtime git diff transport budget', () => {
     )
   })
 
-  it('prioritizes local file diff reads without losing WSL routing', async () => {
-    const runtime = commands({ wslDistro: 'Ubuntu' })
+  it('prioritizes local file diff reads', async () => {
+    const runtime = commands({})
 
     await runtime.getRuntimeGitBranchDiff('id:wt-1', BRANCH_COMPARE, 'assets/logo.png')
     await runtime.getRuntimeGitCommitDiff('id:wt-1', COMMIT_ARGS)
 
-    const options = { admissionTier: 'interactive', wslDistro: 'Ubuntu' }
+    const options = { admissionTier: 'interactive' }
     expect(mocks.getBranchDiff).toHaveBeenLastCalledWith(
       '/remote/repo',
       expect.objectContaining({ filePath: 'assets/logo.png' }),

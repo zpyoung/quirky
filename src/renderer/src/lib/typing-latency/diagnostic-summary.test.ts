@@ -58,15 +58,6 @@ describe('summarizeWorktreeNesting', () => {
     ).toEqual({ maxDepth: 3, nestedWorktrees: 3 })
   })
 
-  it('normalizes windows separators, case, and trailing slashes', () => {
-    expect(
-      summarizeWorktreeNesting(worktreesAtPaths('C:\\Repo\\', 'c:/repo/Nested'), 'win32')
-    ).toEqual({
-      maxDepth: 1,
-      nestedWorktrees: 1
-    })
-  })
-
   it('preserves case-distinct remote POSIX worktree paths', () => {
     expect(
       summarizeWorktreeNesting(
@@ -113,11 +104,9 @@ describe('summarizeWorktreeNesting', () => {
     expect(
       summarizeWorktreeNesting([
         { path: '/', hostId: 'ssh:openclaw' },
-        { path: '/repo', hostId: 'ssh:openclaw' },
-        { path: 'C:\\', hostId: 'windows' },
-        { path: 'C:\\repo', hostId: 'windows' }
+        { path: '/repo', hostId: 'ssh:openclaw' }
       ])
-    ).toEqual({ maxDepth: 1, nestedWorktrees: 2 })
+    ).toEqual({ maxDepth: 1, nestedWorktrees: 1 })
   })
 
   it('ignores prefix matches that are not path boundaries', () => {

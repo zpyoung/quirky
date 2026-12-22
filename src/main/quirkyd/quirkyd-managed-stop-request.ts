@@ -61,7 +61,7 @@ export function validateQuirkydManagedStopRequest(
   if (
     request.version !== context.version ||
     request.runtimeId !== context.runtimeId ||
-    // Resolved: a Windows client names the lock with `/`, quirkyd's own path.join with `\`.
+    // Resolved: a client may spell the same lock path differently.
     resolve(request.instance.lockPath) !== resolve(context.instance.lockPath) ||
     !sameQuirkydManagedStopInstance(request.instance, context.instance)
   ) {

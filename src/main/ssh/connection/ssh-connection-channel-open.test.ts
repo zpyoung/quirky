@@ -81,11 +81,9 @@ describe('SshConnection', () => {
     const conn = new SshConnection(createTarget(), createCallbacks())
     await conn.connect()
 
-    await conn.exec('powershell.exe -NoProfile -EncodedCommand AAAA', { wrapCommand: false })
+    await conn.exec('echo QUIRKY-SYSTEM-SSH-OK', { wrapCommand: false })
 
-    expect(clientInstances[0].lastExecCommand).toBe(
-      'powershell.exe -NoProfile -EncodedCommand AAAA'
-    )
+    expect(clientInstances[0].lastExecCommand).toBe('echo QUIRKY-SYSTEM-SSH-OK')
   })
 
   it('times out when ssh2 never opens an exec channel', async () => {

@@ -1,7 +1,7 @@
 // Why: some agents keep part of a session beside its transcript — Cursor's
 // chat meta.json, Cline's messages file. Folding that file's stat into the
 // transcript's own mtime/size makes one key mean two things, so a byte offset
-// into the transcript can no longer be compared against it and a refused read
+// into the transcript can no longer be compared against it and a failed read
 // of the sibling takes the transcript down with it. The sidecar is observed
 // separately and compared separately.
 

@@ -17,7 +17,6 @@ import type { SourceControlAiSettings } from './source-control-ai-types'
 import type { ClaudeAgentTeamsMode } from './claude-agent-teams-tmux-compat'
 import type { TerminalCustomTheme } from './terminal-custom-themes'
 import type { UiLanguage } from './ui-language'
-import type { GlobalWindowsRuntimeDefault } from './project-execution-runtime'
 import type { PersistedNativeChatSessionOptions } from './native-chat-session-options'
 import type { AgentLaunchDefaults } from './agent-launch-picker-defaults'
 import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
@@ -53,6 +52,11 @@ import type { WorktreeVisibilityDefaults } from './repo-types'
 import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
+import type {
+  ChatViewChoice,
+  PluginApprovalSettings,
+  PluginViewOff
+} from './plugins/plugin-approval'
 
 export type { WorktreeVisibilityDefaults } from './repo-types'
 
@@ -205,26 +209,19 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalRightClickToPaste: boolean
   /** One-shot guard distinguishing the old global true default from a per-platform choice. */
   terminalRightClickToPasteDefaultedForPlatform?: boolean
-  /** Windows-only: COMSPEC always points to cmd.exe, so this explicit shell (default 'powershell.exe') overrides it. */
-  terminalWindowsShell: string
+
   /** Optional shell executable for new terminals on macOS and Linux. */
   terminalDefaultShell?: string
   /** Optional argv passed to the configured Unix shell for ordinary interactive panes. */
   terminalDefaultShellArgs?: string[]
-  /** Pins the WSL distro for terminals/agent scans instead of WSL's current global default. */
-  terminalWindowsWslDistro?: string | null
+
   /** Account/auth location; auto follows the global Windows runtime while host/wsl pin it. */
   localAccountRuntime: 'auto' | 'host' | 'wsl'
-  localAccountWslDistro?: string | null
   /** One-shot guard for migrating the legacy host default to auto. */
   localAccountRuntimeDefaultedToAutoForAllUsers?: boolean
   /** Independent from the terminal shell so users can inspect Windows vs WSL agent PATH state without changing it. */
   localAgentRuntime?: 'host' | 'wsl'
-  localAgentWslDistro?: string | null
-  /** Why: global is only the default policy; project-level runtime preference wins. */
-  localWindowsRuntimeDefault: GlobalWindowsRuntimeDefault
-  /** 'auto' resolves to PowerShell 7+ when present, else falls back to inbox Windows PowerShell. */
-  terminalWindowsPowerShellImplementation: 'auto' | 'powershell.exe' | 'pwsh.exe'
+
   terminalFocusFollowsMouse: boolean
   /** X11/gnome-terminal "copy on select": selecting text auto-copies to the clipboard; default off. */
   terminalClipboardOnSelect: boolean
@@ -436,6 +433,12 @@ export type GlobalSettings = GlobalSettingsBase & {
   pluginConsents: Record<string, string>
   /** What the user last approved per plugin, so a reconsent dialog can show only what changed. */
   pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
+  /** Decisions on plugin agents and chat views. Main-owned: renderer writes are dropped. */
+  pluginApprovals: PluginApprovalSettings
+  /** The chat view picked for each agent id; absent means the default. */
+  chatViewByAgent: Record<string, ChatViewChoice>
+  /** Plugin views turned off after a hang or crash, by `<grantKey>/<viewId>`. Main-owned. */
+  pluginViewsOff: Record<string, PluginViewOff>
   /** Local directories loaded as dev-mode plugins (manifest hot-reload). */
   devPluginPaths: string[]
   /** One-shot guard: start Claude Agent Teams hidden for existing profiles without overriding later opt-ins. */

@@ -111,27 +111,21 @@ afterEach(async () => {
 })
 
 describe('git worktree paths', () => {
-  it.skipIf(process.platform === 'win32')(
-    'lists worktrees whose paths contain newlines',
-    async () => {
-      const { repoPath, worktreePath } = await createRepoWithNewlineWorktree()
+  it('lists worktrees whose paths contain newlines', async () => {
+    const { repoPath, worktreePath } = await createRepoWithNewlineWorktree()
 
-      const worktrees = await listWorktrees(repoPath)
+    const worktrees = await listWorktrees(repoPath)
 
-      expect(worktrees.map((worktree) => worktree.path)).toContain(worktreePath)
-    }
-  )
+    expect(worktrees.map((worktree) => worktree.path)).toContain(worktreePath)
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'deletes the matching local branch after removing a newline-path worktree',
-    async () => {
-      const { repoPath, worktreePath } = await createRepoWithNewlineWorktree()
+  it('deletes the matching local branch after removing a newline-path worktree', async () => {
+    const { repoPath, worktreePath } = await createRepoWithNewlineWorktree()
 
-      await removeWorktree(repoPath, worktreePath)
+    await removeWorktree(repoPath, worktreePath)
 
-      expect(branchExists(repoPath, 'feature/newline')).toBe(false)
-    }
-  )
+    expect(branchExists(repoPath, 'feature/newline')).toBe(false)
+  })
 
   it('annotates a worktree whose directory was deleted as prunable', async () => {
     // Why: an un-pruned registration with a deleted directory must not surface

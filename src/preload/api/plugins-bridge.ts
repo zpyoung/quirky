@@ -21,8 +21,21 @@ export const pluginsApi = {
   listLanguagePacks: () => ipcRenderer.invoke('plugins:listLanguagePacks'),
   consent: (args: PluginConsentRequest): Promise<PluginHostListEntry[]> =>
     ipcRenderer.invoke('plugins:consent', args),
-  setEnabled: (args: { pluginKey: string; enabled: boolean }): Promise<PluginHostListEntry[]> =>
-    ipcRenderer.invoke('plugins:setEnabled', args),
+  approvals: () => ipcRenderer.invoke('plugins:approvals'),
+  decideApproval: (decision) => ipcRenderer.invoke('plugins:decideApproval', decision),
+  runningAgentChats: (target) => ipcRenderer.invoke('plugins:runningAgentChats', target),
+  chatViews: () => ipcRenderer.invoke('plugins:chatViews'),
+  chatViewsInRecovery: () => ipcRenderer.invoke('plugins:chatViewsInRecovery'),
+  onChatViewsChanged: (callback): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('plugins:chatViewsChanged', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:chatViewsChanged', listener)
+    }
+  },
+  setMountedChatViews: (mounted) => ipcRenderer.invoke('plugins:setMountedChatViews', mounted),
+  turnOnChatView: (viewKey) => ipcRenderer.invoke('plugins:turnOnChatView', viewKey),
+  setEnabled: (args) => ipcRenderer.invoke('plugins:setEnabled', args),
   readPanelEntry: (args: {
     pluginKey: string
     panelId: string
@@ -50,8 +63,7 @@ export const pluginsApi = {
   previewMarketplaceUpdate: (args) => ipcRenderer.invoke('plugins:previewMarketplaceUpdate', args),
   rollbackMarketplacePlugin: (args) =>
     ipcRenderer.invoke('plugins:rollbackMarketplacePlugin', args),
-  remove: (args: { pluginKey: string }): Promise<PluginHostListEntry[]> =>
-    ipcRenderer.invoke('plugins:remove', args),
+  remove: (args) => ipcRenderer.invoke('plugins:remove', args),
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
   manage: (input) => ipcRenderer.invoke('plugins:manage', input),

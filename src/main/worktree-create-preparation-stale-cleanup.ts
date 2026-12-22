@@ -43,7 +43,6 @@ const defaultOwnerProbe: PreparationOwnerProbe = {
 export function preparationOwnerExitedHere(
   lockReason: string,
   repoPath: string,
-  options: Pick<AddWorktreeOptions, 'wslDistro'>,
   probe: PreparationOwnerProbe = defaultOwnerProbe
 ): boolean {
   const ownerPid = parseWorktreePreparationOwnerPid(lockReason)
@@ -54,15 +53,14 @@ export function preparationOwnerExitedHere(
   // Older reasons name no machine: their pid is evidence only where no other host sees the repo.
   const judgeable = ownerMachine
     ? ownerMachine === probe.machineIdentity()
-    : Boolean(options.wslDistro) || probe.repoIsOnLocalDisk(repoPath)
+    : probe.repoIsOnLocalDisk(repoPath)
   return judgeable && !probe.isProcessAlive(ownerPid)
 }
 
 /** Returns after the shared host scan; file reclamation stays tracked in the background. */
 export async function startStalePreparationCleanup(
   cleanupKey: string,
-  repoPath: string,
-  options: AddWorktreeOptions
+  repoPath: string
 ): Promise<void> {
   const existing = staleCleanupInFlight.get(cleanupKey)
   if (existing) {
@@ -71,13 +69,10 @@ export async function startStalePreparationCleanup(
   }
   void retryPendingPreparationDiscards(cleanupKey)
   // Why 'background': reclaiming another process's leftovers is never what a user is waiting on, and
-  // removing a large tree holds a general admission slot for seconds. The scan keeps the caller's
+  // removing a large tree holds a general admission slot for seconds. The scan keeps the default
   // tier — a create can await a preparation, and so transitively this scan.
-  const reclaimOptions: AddWorktreeOptions = { ...options, admissionTier: 'background' }
-  const scan = listWorktreeGraph(repoPath, {
-    ...options,
-    includeCreatePreparations: true
-  })
+  const reclaimOptions: AddWorktreeOptions = { admissionTier: 'background' }
+  const scan = listWorktreeGraph(repoPath, { includeCreatePreparations: true })
   const scanned = scan.then(() => {})
   const cleanup = scan.then(async (worktrees) => {
     const staleWorktrees = worktrees.filter(isWorktreeCreatePreparation)
@@ -91,7 +86,7 @@ export async function startStalePreparationCleanup(
         if (
           !worktree.lockReason ||
           !lockOwnerPid ||
-          !preparationOwnerExitedHere(worktree.lockReason, repoPath, options)
+          !preparationOwnerExitedHere(worktree.lockReason, repoPath)
         ) {
           continue
         }

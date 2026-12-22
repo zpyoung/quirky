@@ -26,24 +26,6 @@ describe('agent hook endpoint files', () => {
     })
   })
 
-  it('parses Windows endpoint.cmd contents', () => {
-    expect(
-      parseAgentHookEndpointFile(
-        [
-          'set QUIRKY_AGENT_HOOK_PORT=54321',
-          'set QUIRKY_AGENT_HOOK_TOKEN=token-abc',
-          'set QUIRKY_AGENT_HOOK_ENV=development',
-          'set QUIRKY_AGENT_HOOK_VERSION=1'
-        ].join('\r\n')
-      )
-    ).toEqual({
-      port: '54321',
-      token: 'token-abc',
-      env: 'development',
-      version: '1'
-    })
-  })
-
   it('preserves equals signs in endpoint values', () => {
     expect(
       parseAgentHookEndpointFile(

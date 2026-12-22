@@ -72,12 +72,9 @@ describe('RateLimitService', () => {
   it.each([
     [
       'account-change refresh',
-      (service: RateLimitService) => service.refreshForCodexAccountChange(null, { runtime: 'host' })
+      (service: RateLimitService) => service.refreshForCodexAccountChange(null)
     ],
-    [
-      'target refresh',
-      (service: RateLimitService) => service.refreshCodexForTarget({ runtime: 'host' })
-    ]
+    ['target refresh', (service: RateLimitService) => service.refreshCodexForTarget()]
   ])('passes execution-host proxy settings through %s', async (_label, refresh) => {
     const service = new RateLimitService()
     const networkProxySettings = { httpProxyUrl: 'http://proxy.fixture.invalid:8080' }
@@ -99,36 +96,12 @@ describe('RateLimitService', () => {
     )
   })
 
-  it('passes the selected WSL Codex home into active account rate-limit fetches', async () => {
-    const service = new RateLimitService()
-    const wslCodexHome =
-      '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.local\\share\\quirky\\codex-accounts\\a\\home'
-    const hostCodexHome = 'C:\\Users\\jin\\.quirky\\codex-accounts\\host\\home'
-    const resolver = vi.fn((target) => ({
-      kind: 'ready' as const,
-      codexHomePath: target?.runtime === 'wsl' ? wslCodexHome : hostCodexHome
-    }))
-    service.setCodexHomePathResolver(resolver)
-
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
-
-    await service.refreshForCodexAccountChange(null, { runtime: 'wsl', wslDistro: 'Ubuntu' })
-
-    expect(resolver).toHaveBeenCalledWith({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(fetchCodexRateLimits).toHaveBeenCalledWith(
-      expect.objectContaining({ codexHomePath: wslCodexHome })
-    )
-  })
-
   it.each([
     [
       'account-change refresh',
-      (service: RateLimitService) => service.refreshForCodexAccountChange(null, { runtime: 'host' })
+      (service: RateLimitService) => service.refreshForCodexAccountChange(null)
     ],
-    [
-      'target refresh',
-      (service: RateLimitService) => service.refreshCodexForTarget({ runtime: 'host' })
-    ]
+    ['target refresh', (service: RateLimitService) => service.refreshCodexForTarget()]
   ])('settles %s when managed-home resolution skips before the fetch', async (_label, refresh) => {
     const service = new RateLimitService()
     service.setCodexHomePathResolver(() => ({ kind: 'skip' }))
@@ -148,7 +121,7 @@ describe('RateLimitService', () => {
     service.setCodexHomePathResolver(resolver)
     vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
 
-    await service.refreshForCodexAccountChange(null, { runtime: 'host' })
+    await service.refreshForCodexAccountChange(null)
 
     expect(resolver).toHaveBeenCalledTimes(2)
     expect(fetchCodexRateLimits).toHaveBeenCalledOnce()
@@ -182,7 +155,6 @@ describe('RateLimitService', () => {
     await expect(
       service.consumeCodexRateLimitResetCredit({
         idempotencyKey,
-        target: { runtime: 'host', wslDistro: null },
         codexHomePath: '/tmp/codex-home'
       })
     ).resolves.toMatchObject({ outcome: 'reset' })
@@ -202,7 +174,6 @@ describe('RateLimitService', () => {
 
     const result = await service.consumeCodexRateLimitResetCredit({
       idempotencyKey: '55555555-5555-4555-8555-555555555555',
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: '/tmp/codex-home'
     })
 
@@ -228,7 +199,6 @@ describe('RateLimitService', () => {
 
     const result = await service.consumeCodexRateLimitResetCredit({
       idempotencyKey: '66666666-6666-4666-8666-666666666666',
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: '/tmp/codex-home'
     })
 
@@ -236,7 +206,7 @@ describe('RateLimitService', () => {
     expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
   })
 
-  it('returns a refreshed scoped state without overwriting a target selected during reset', async () => {
+  it('returns a refreshed scoped state without publishing it over another selection', async () => {
     const service = new RateLimitService()
     const idempotencyKey = '22222222-2222-4222-8222-222222222222'
     const consume = vi.mocked(consumeCodexRateLimitResetCredit)
@@ -252,11 +222,9 @@ describe('RateLimitService', () => {
     service.setCodexHomePathResolver(() => ({ kind: 'ready', codexHomePath: '/tmp/new-selection' }))
     const pending = service.consumeCodexRateLimitResetCredit({
       idempotencyKey,
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: '/tmp/approved-selection'
     })
     await vi.waitFor(() => expect(consume).toHaveBeenCalledOnce())
-    service.setCodexFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
     resolveConsume?.('reset')
 
     await expect(pending).resolves.toMatchObject({
@@ -276,18 +244,15 @@ describe('RateLimitService', () => {
         signal: expect.any(AbortSignal)
       })
     )
-    expect(service.getState().codexTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
     expect(service.getState().codex).toBeNull()
   })
 
-  it('keeps the reset result scoped when the active target changes during its refresh', async () => {
+  it('keeps the reset result scoped when the active account changes during its refresh', async () => {
     const service = new RateLimitService()
     const idempotencyKey = '33333333-3333-4333-8333-333333333333'
     const hostRefresh = deferred<ProviderRateLimits>()
-    service.setCodexHomePathResolver((target) => ({
-      kind: 'ready',
-      codexHomePath: target?.runtime === 'wsl' ? '/tmp/wsl-selection' : '/tmp/approved-selection'
-    }))
+    let selectedHome = '/tmp/approved-selection'
+    service.setCodexHomePathResolver(() => ({ kind: 'ready', codexHomePath: selectedHome }))
     vi.mocked(consumeCodexRateLimitResetCredit).mockResolvedValueOnce('reset')
     vi.mocked(fetchCodexRateLimits)
       .mockReturnValueOnce(hostRefresh.promise)
@@ -295,12 +260,12 @@ describe('RateLimitService', () => {
 
     const pendingReset = service.consumeCodexRateLimitResetCredit({
       idempotencyKey,
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: '/tmp/approved-selection'
     })
     await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledOnce())
 
-    await service.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    selectedHome = '/tmp/new-selection'
+    await service.refreshCodexForTarget()
     hostRefresh.resolve(okProvider('codex', 0, Date.now()))
 
     await expect(pendingReset).resolves.toMatchObject({
@@ -311,7 +276,6 @@ describe('RateLimitService', () => {
       }
     })
     expect(service.getState()).toMatchObject({
-      codexTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
       codex: { session: { usedPercent: 73 } }
     })
   })
@@ -334,7 +298,6 @@ describe('RateLimitService', () => {
 
     await service.consumeCodexRateLimitResetCredit({
       idempotencyKey: '44444444-4444-4444-8444-444444444444',
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: '/tmp/approved-selection'
     })
     expect(service.getState().codex?.session?.usedPercent).toBe(0)
@@ -345,92 +308,11 @@ describe('RateLimitService', () => {
     expect(service.getState().codex?.session?.usedPercent).toBe(0)
   })
 
-  it('uses the initialized WSL target for active Codex rate-limit fetches', async () => {
-    const service = new RateLimitService()
-    const wslCodexHome =
-      '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.local\\share\\quirky\\codex-accounts\\a\\home'
-    const hostCodexHome = 'C:\\Users\\jin\\.quirky\\codex-accounts\\host\\home'
-    const resolver = vi.fn((target) => ({
-      kind: 'ready' as const,
-      codexHomePath: target?.runtime === 'wsl' ? wslCodexHome : hostCodexHome
-    }))
-    service.setCodexHomePathResolver(resolver)
-    service.setCodexFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-
-    vi.mocked(fetchClaudeRateLimits).mockResolvedValueOnce(okProvider('claude', 10, Date.now()))
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
-
-    await service.refresh()
-
-    expect(resolver).toHaveBeenCalledWith({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(fetchCodexRateLimits).toHaveBeenCalledWith(
-      expect.objectContaining({ codexHomePath: wslCodexHome })
-    )
-  })
-
-  it('does not fetch host Codex usage when WSL home resolution fails', async () => {
-    const service = new RateLimitService()
-    const resolver = vi.fn(() => ({ kind: 'ready' as const, codexHomePath: null }))
-    service.setCodexHomePathResolver(resolver)
-    service.setCodexFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-
-    vi.mocked(fetchClaudeRateLimits).mockResolvedValueOnce(okProvider('claude', 10, Date.now()))
-
-    await service.refresh()
-
-    expect(resolver).toHaveBeenCalledWith({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(fetchCodexRateLimits).not.toHaveBeenCalled()
-    expect(service.getState().codex).toMatchObject({
-      provider: 'codex',
-      status: 'error',
-      error: 'WSL Codex home unavailable for Ubuntu'
-    })
-  })
-
-  it('uses the initialized WSL target for active Claude rate-limit fetches', async () => {
-    const service = new RateLimitService()
-    const resolver = vi.fn(async (target) => ({
-      configDir:
-        target?.runtime === 'wsl'
-          ? '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.claude'
-          : 'C:\\Users\\jin\\.claude',
-      runtime: target?.runtime ?? 'host',
-      wslDistro: target?.wslDistro ?? null,
-      wslLinuxConfigDir: target?.runtime === 'wsl' ? '/home/jin/.claude' : null,
-      envPatch: target?.runtime === 'wsl' ? { CLAUDE_CONFIG_DIR: '/home/jin/.claude' } : {},
-      provenance: target?.runtime === 'wsl' ? 'managed:wsl-account:wsl:Ubuntu' : 'system'
-    }))
-    service.setClaudeAuthPreparationResolver(resolver)
-    service.setClaudeFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-
-    vi.mocked(fetchClaudeRateLimits).mockResolvedValueOnce(okProvider('claude', 10, Date.now()))
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
-
-    await service.refresh()
-
-    expect(resolver).toHaveBeenCalledWith({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(fetchClaudeRateLimits).toHaveBeenCalledWith(
-      expect.objectContaining({
-        authPreparation: expect.objectContaining({
-          runtime: 'wsl',
-          wslDistro: 'Ubuntu',
-          wslLinuxConfigDir: '/home/jin/.claude'
-        }),
-        allowPtyFallback: true,
-        allowUsagePanelSupplement: true,
-        signal: expect.any(AbortSignal)
-      })
-    )
-    expect(service.getState().claudeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-  })
-
   it('does not use Claude PTY fallback for system-default usage refreshes', async () => {
     const service = new RateLimitService()
     service.setClaudeAuthPreparationResolver(async () => ({
       configDir: '/tmp/.claude',
       runtime: 'host',
-      wslDistro: null,
-      wslLinuxConfigDir: null,
       envPatch: {},
       provenance: 'system'
     }))
@@ -465,59 +347,6 @@ describe('RateLimitService', () => {
         allowUsagePanelSupplement: true,
         signal: expect.any(AbortSignal)
       })
-    )
-  })
-
-  it('does not use Claude PTY fallback for WSL system-default usage refreshes', async () => {
-    const service = new RateLimitService()
-    service.setClaudeFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    service.setClaudeAuthPreparationResolver(async () => ({
-      configDir: '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.claude',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu',
-      wslLinuxConfigDir: '/home/jin/.claude',
-      envPatch: {},
-      provenance: 'wsl:Ubuntu:system'
-    }))
-
-    vi.mocked(fetchClaudeRateLimits).mockResolvedValueOnce(okProvider('claude', 10, Date.now()))
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
-
-    await service.refresh()
-
-    expect(fetchClaudeRateLimits).toHaveBeenCalledWith(
-      expect.objectContaining({
-        authPreparation: expect.objectContaining({ provenance: 'wsl:Ubuntu:system' }),
-        allowPtyFallback: false,
-        allowUsagePanelSupplement: true,
-        signal: expect.any(AbortSignal)
-      })
-    )
-  })
-
-  it('does not cache host Codex usage under an outgoing WSL account', async () => {
-    const service = new RateLimitService()
-    const wslCodexHome =
-      '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.local\\share\\quirky\\codex-accounts\\a\\home'
-    const hostCodexHome = 'C:\\Users\\jin\\.quirky\\codex-accounts\\host\\home'
-    service.setCodexHomePathResolver((target) => ({
-      kind: 'ready',
-      codexHomePath: target?.runtime === 'wsl' ? wslCodexHome : hostCodexHome
-    }))
-
-    vi.mocked(fetchClaudeRateLimits).mockResolvedValueOnce(okProvider('claude', 10, Date.now()))
-    vi.mocked(fetchCodexRateLimits)
-      .mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
-      .mockResolvedValueOnce(okProvider('codex', 40, Date.now()))
-
-    await service.refresh()
-    await service.refreshForCodexAccountChange('wsl-account-1', {
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-
-    expect(service.getState().inactiveCodexAccounts).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ accountId: 'wsl-account-1' })])
     )
   })
 
@@ -575,41 +404,6 @@ describe('RateLimitService', () => {
     )
   })
 
-  it('does not cache host Claude usage under an outgoing WSL account', async () => {
-    const service = new RateLimitService()
-    service.setInactiveClaudeAccountsResolver(() => [{ id: 'wsl-account-1' }])
-    service.setClaudeAuthPreparationResolver(async (target) => ({
-      configDir:
-        target?.runtime === 'wsl'
-          ? '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.claude'
-          : 'C:\\Users\\jin\\.claude',
-      runtime: target?.runtime ?? 'host',
-      wslDistro: target?.wslDistro ?? null,
-      wslLinuxConfigDir: target?.runtime === 'wsl' ? '/home/jin/.claude' : null,
-      envPatch: {},
-      provenance: target?.runtime === 'wsl' ? 'managed:wsl-account-1:wsl:Ubuntu' : 'system'
-    }))
-
-    vi.mocked(fetchClaudeRateLimits)
-      .mockResolvedValueOnce(okProvider('claude', 20, Date.now()))
-      .mockResolvedValueOnce(okProvider('claude', 40, Date.now()))
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 20, Date.now()))
-
-    await service.refresh()
-    await service.refreshForClaudeAccountChange('wsl-account-1', {
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-
-    expect(fetchClaudeRateLimits).toHaveBeenLastCalledWith(
-      expect.objectContaining({ allowPtyFallback: true, allowUsagePanelSupplement: true })
-    )
-
-    expect(service.getState().inactiveClaudeAccounts).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ accountId: 'wsl-account-1' })])
-    )
-  })
-
   // Regression: the Codex home resolver is async, and a reset never waits on isFetching.
   it('does not apply a stale full-refresh cycle codex result over a newer reset', async () => {
     const service = new RateLimitService()
@@ -631,7 +425,6 @@ describe('RateLimitService', () => {
     await expect(
       service.consumeCodexRateLimitResetCredit({
         idempotencyKey: '55555555-5555-4555-8555-555555555555',
-        target: { runtime: 'host', wslDistro: null },
         codexHomePath: '/tmp/approved-selection'
       })
     ).resolves.toMatchObject({ outcome: 'reset' })

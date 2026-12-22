@@ -76,8 +76,6 @@ export class LocalPtyProvider implements IPtyProvider {
 
   /**
    * Spawns or reattaches a local PTY session for the renderer process.
-   *
-   * Windows launches can pre-deliver startup commands in argv, so the stdin fallback only runs when needed.
    */
   spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
     return spawnLocalPty(args, () => this.opts)

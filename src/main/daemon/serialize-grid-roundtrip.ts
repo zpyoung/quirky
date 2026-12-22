@@ -60,7 +60,6 @@ export function createFuzzTerminal(opts: {
   cols: number
   rows: number
   scrollback: number
-  conpty?: boolean
 }): Terminal {
   const terminal = new Terminal({
     cols: opts.cols,
@@ -68,8 +67,7 @@ export function createFuzzTerminal(opts: {
     scrollback: opts.scrollback,
     allowProposedApi: true,
     logLevel: 'off',
-    vtExtensions: { kittyKeyboard: true },
-    ...(opts.conpty ? { windowsPty: { backend: 'conpty', buildNumber: 19041 } } : {})
+    vtExtensions: { kittyKeyboard: true }
   })
   terminal.loadAddon(new Unicode11Addon())
   activateQuirkyTerminalUnicodeProvider(terminal)
@@ -245,8 +243,7 @@ export async function runSerializeFuzzCase(
   const source = createFuzzTerminal({
     cols: testCase.cols,
     rows: testCase.rows,
-    scrollback: testCase.sourceScrollback,
-    conpty: testCase.category === 'conpty'
+    scrollback: testCase.sourceScrollback
   })
   const addons = serializers.map((s) => ({ name: s.name, addon: s.create() }))
   for (const { addon } of addons) {

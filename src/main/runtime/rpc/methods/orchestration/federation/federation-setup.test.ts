@@ -125,9 +125,9 @@ describe('orchestration federated setup evidence', () => {
       startOptions: {},
       runtimeEpoch: runtime.getRuntimeId(),
       federation: {
-        environmentId: 'environment_windows',
-        environmentName: 'windows',
-        peerFingerprint: 'windows_peer',
+        environmentId: 'environment_linux',
+        environmentName: 'linux',
+        peerFingerprint: 'linux_peer',
         protocolVersion: 1
       }
     })
@@ -147,12 +147,12 @@ describe('orchestration federated setup evidence', () => {
     })
     db.markWorkerDispatchReady(started.dispatch.id)
     vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockReturnValue({
-      environmentId: 'environment_windows',
-      name: 'windows',
-      peerFingerprint: 'windows_peer'
+      environmentId: 'environment_linux',
+      name: 'linux',
+      peerFingerprint: 'linux_peer'
     })
     vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
-      runtimeEpoch: 'windows_epoch',
+      runtimeEpoch: 'linux_epoch',
       attachment: {
         state: 'ready',
         stage: 'input_accepted',

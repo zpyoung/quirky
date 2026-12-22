@@ -21,7 +21,7 @@ const account = job.steps.find(
   (step) => step.name === 'Verify read-only credentials and account changes'
 )
 const credentials = job.steps.find(
-  (step) => step.name === 'Verify credential rollback and file permissions'
+  (step) => step.name === 'Verify credential storage and file permissions'
 )
 const accountFiles = [
   'src/main/zcode/zcode-v2-plan-credentials.test.ts',
@@ -31,8 +31,6 @@ const accountFiles = [
 ]
 const credentialFiles = [
   'src/main/zcode/zcode-plan-api-key-store.test.ts',
-  'src/main/zcode/zcode-plan-api-key-store-plaintext-rollback.test.ts',
-  'src/main/zcode/zcode-plan-api-key-store-publication-race.test.ts',
   'src/shared/secure-file.test.ts'
 ]
 
@@ -100,122 +98,112 @@ function executeScope(directory, overrides = {}) {
   )
 }
 
-it.skipIf(process.platform === 'win32')(
-  'selects the original path groups, including deletions and renames',
-  () => {
-    const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-workflow-'))
-    const git = (args) => execFileSync('git', args, { cwd: directory, stdio: 'pipe' })
-    const write = (file, value) => {
-      mkdirSync(dirname(join(directory, file)), { recursive: true })
-      writeFileSync(join(directory, file), value)
-    }
-    const commit = () => {
-      git(['add', '-A'])
-      git([
-        '-c',
-        'user.name=Fixture',
-        '-c',
-        'user.email=fixture@example.test',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'fixture'
-      ])
-    }
-    const cases = [
-      ['src/main/zcode/credentials.ts', true, true],
-      ['src/main/zcode/nested/credentials.ts', true, true],
-      ['src/shared/node-bounded-file-reader-sync.test.ts', true, false],
-      ['src/main/rate-limits/service-zcode-usage.ts', true, false],
-      ['src/shared/secure-file.ts', false, true],
-      ['src/shared/secure-path-windows-acl.ts', false, true],
-      ['.github/workflows/zcode-credential-contract.yml', true, true],
-      ['config/scripts/zcode-credential-workflow.test.mjs', true, true],
-      ['docs/unrelated.md', false, false]
-    ]
-    try {
-      git(['init', '-q'])
-      write('README.md', 'fixture')
-      commit()
-      expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
-      for (const [file, runsAccount, runsCredentials] of cases) {
-        write(file, 'first')
-        commit()
-        expect(executeScope(directory), file).toEqual({
-          account: String(runsAccount),
-          credentials: String(runsCredentials)
-        })
-        rmSync(join(directory, file))
-        commit()
-        expect(executeScope(directory), `deleted ${file}`).toEqual({
-          account: String(runsAccount),
-          credentials: String(runsCredentials)
-        })
-      }
-      write('src/main/zcode/credentials.ts', 'renamed')
-      commit()
-      renameSync(join(directory, 'src/main/zcode/credentials.ts'), join(directory, 'README.md'))
-      commit()
-      expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
-      write('src/main/rate-limits/service.ts', 'mixed')
-      write('src/shared/secure-file.ts', 'mixed')
-      commit()
-      expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
-      commit()
-      expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
-    } finally {
-      rmSync(directory, { recursive: true, force: true })
-    }
+it('selects the original path groups, including deletions and renames', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-workflow-'))
+  const git = (args) => execFileSync('git', args, { cwd: directory, stdio: 'pipe' })
+  const write = (file, value) => {
+    mkdirSync(dirname(join(directory, file)), { recursive: true })
+    writeFileSync(join(directory, file), value)
   }
-)
+  const commit = () => {
+    git(['add', '-A'])
+    git([
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.test',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'fixture'
+    ])
+  }
+  const cases = [
+    ['src/main/zcode/credentials.ts', true, true],
+    ['src/main/zcode/nested/credentials.ts', true, true],
+    ['src/shared/node-bounded-file-reader-sync.test.ts', true, false],
+    ['src/main/rate-limits/service-zcode-usage.ts', true, false],
+    ['src/shared/secure-file.ts', false, true],
+    ['.github/workflows/zcode-credential-contract.yml', true, true],
+    ['config/scripts/zcode-credential-workflow.test.mjs', true, true],
+    ['docs/unrelated.md', false, false]
+  ]
+  try {
+    git(['init', '-q'])
+    write('README.md', 'fixture')
+    commit()
+    expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
+    for (const [file, runsAccount, runsCredentials] of cases) {
+      write(file, 'first')
+      commit()
+      expect(executeScope(directory), file).toEqual({
+        account: String(runsAccount),
+        credentials: String(runsCredentials)
+      })
+      rmSync(join(directory, file))
+      commit()
+      expect(executeScope(directory), `deleted ${file}`).toEqual({
+        account: String(runsAccount),
+        credentials: String(runsCredentials)
+      })
+    }
+    write('src/main/zcode/credentials.ts', 'renamed')
+    commit()
+    renameSync(join(directory, 'src/main/zcode/credentials.ts'), join(directory, 'README.md'))
+    commit()
+    expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
+    write('src/main/rate-limits/service.ts', 'mixed')
+    write('src/shared/secure-file.ts', 'mixed')
+    commit()
+    expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
+    commit()
+    expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
 
-it.skipIf(process.platform === 'win32')(
-  'keeps manual groups separate and covers both when diff evidence is missing',
-  () => {
-    const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-manual-'))
-    try {
-      expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
-      expect(executeScope(directory, { EVENT_NAME: 'workflow_dispatch' })).toEqual({
-        account: 'false',
+it('keeps manual groups separate and covers both when diff evidence is missing', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-manual-'))
+  try {
+    expect(executeScope(directory)).toEqual({ account: 'true', credentials: 'true' })
+    expect(executeScope(directory, { EVENT_NAME: 'workflow_dispatch' })).toEqual({
+      account: 'false',
+      credentials: 'true'
+    })
+    expect(
+      executeScope(directory, {
+        EVENT_NAME: 'workflow_dispatch',
+        MANUAL_ACCOUNT: 'true',
+        MANUAL_CREDENTIALS: 'false'
+      })
+    ).toEqual({ account: 'true', credentials: 'false' })
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('runs both groups when the full diff fails even if scoped diffs would report no changes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-diff-failure-'))
+  try {
+    const gitShim = join(directory, 'git')
+    writeFileSync(
+      gitShim,
+      '#!/bin/sh\nif [ "$1" = rev-parse ]; then exit 0; fi\nif [ "$#" = 5 ]; then exit "$FULL_DIFF_STATUS"; fi\nexit 0\n'
+    )
+    chmodSync(gitShim, 0o755)
+    const env = { PATH: `${directory}${delimiter}${process.env.PATH}` }
+    expect(executeScope(directory, { ...env, FULL_DIFF_STATUS: '1' })).toEqual({
+      account: 'false',
+      credentials: 'false'
+    })
+    for (const status of ['2', '128']) {
+      expect(executeScope(directory, { ...env, FULL_DIFF_STATUS: status })).toEqual({
+        account: 'true',
         credentials: 'true'
       })
-      expect(
-        executeScope(directory, {
-          EVENT_NAME: 'workflow_dispatch',
-          MANUAL_ACCOUNT: 'true',
-          MANUAL_CREDENTIALS: 'false'
-        })
-      ).toEqual({ account: 'true', credentials: 'false' })
-    } finally {
-      rmSync(directory, { recursive: true, force: true })
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
   }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'runs both groups when the full diff fails even if scoped diffs would report no changes',
-  () => {
-    const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-diff-failure-'))
-    try {
-      const gitShim = join(directory, 'git')
-      writeFileSync(
-        gitShim,
-        '#!/bin/sh\nif [ "$1" = rev-parse ]; then exit 0; fi\nif [ "$#" = 5 ]; then exit "$FULL_DIFF_STATUS"; fi\nexit 0\n'
-      )
-      chmodSync(gitShim, 0o755)
-      const env = { PATH: `${directory}${delimiter}${process.env.PATH}` }
-      expect(executeScope(directory, { ...env, FULL_DIFF_STATUS: '1' })).toEqual({
-        account: 'false',
-        credentials: 'false'
-      })
-      for (const status of ['2', '128']) {
-        expect(executeScope(directory, { ...env, FULL_DIFF_STATUS: status })).toEqual({
-          account: 'true',
-          credentials: 'true'
-        })
-      }
-    } finally {
-      rmSync(directory, { recursive: true, force: true })
-    }
-  }
-)
+})

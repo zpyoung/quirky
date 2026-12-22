@@ -1,9 +1,5 @@
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
-import {
-  cursorChatMetaRefusals,
-  withCursorChatMetaScan
-} from '../ai-vault/session-scanner-cursor-chat-meta'
-import { recordSessionScanIssue } from '../ai-vault/session-scan-issues'
+import { withCursorChatMetaScan } from '../ai-vault/session-scanner-cursor-chat-meta'
 import {
   mergeDegradedRoots,
   scanIssueDegradedRoots,
@@ -165,14 +161,6 @@ export async function runSessionSearchPass(
         })
       : { retired: [], unverifiable: [], unchecked: [], degradedRoots: [] }
 
-    for (const refusal of cursorChatMetaRefusals()) {
-      // One issue per refused chats root, not one per Cursor transcript.
-      recordSessionScanIssue(issues, {
-        agent: 'cursor',
-        path: refusal.chatsRoot,
-        message: refusal.message
-      })
-    }
     // Roots that listed no transcripts and cannot be listed either: the walker
     // swallows a readdir failure, so this is the only place it surfaces.
     const unlistable = completed

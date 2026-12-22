@@ -608,32 +608,6 @@ describe('host-routed epoch lease', () => {
     ).resolves.toMatchObject({ status: 'unverifiable' })
   })
 
-  it.each([
-    {
-      workspacePath: '//server/share/repo',
-      leaseDirectory: '\\\\server\\share\\repo\\.quirky\\heimdall\\lease'
-    },
-    {
-      workspacePath: '//wsl.localhost/Ubuntu/repo',
-      leaseDirectory: '\\\\wsl.localhost\\Ubuntu\\repo\\.quirky\\heimdall\\lease'
-    }
-  ])(
-    'preserves local forward-UNC spelling for $workspacePath',
-    async ({ workspacePath, leaseDirectory }) => {
-      const fs = new MemoryFilesystem()
-      const key = makeWorkspaceKey('local', workspacePath)
-      const store = new HostRoutedLeaseStore({
-        resolveTarget: async () => memoryTarget(fs, workspacePath)
-      })
-
-      await expect(store.acquireOrRenew(key, 'owner', 90_000)).resolves.toMatchObject({
-        status: 'held',
-        epoch: 1
-      })
-      expect(fs.directories.has(leaseDirectory)).toBe(true)
-    }
-  )
-
   it('describes only cached lease locations and never resolves a cold route', async () => {
     const fs = new MemoryFilesystem()
     const key = makeWorkspaceKey('local', '/workspace')

@@ -1,8 +1,7 @@
 import { useAppStore } from '@/store'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import { resolvePaneWslDistro } from './terminal-pane-wsl-distro'
 
-export type PaneClaudeTarget = { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
+export type PaneClaudeTarget = { runtime: 'host' }
 
 /** The runtime a pane's shell runs in; null when its tab or workspace is unknown. */
 export function paneClaudeTarget(tabId: string): PaneClaudeTarget | null {
@@ -20,6 +19,5 @@ export function paneClaudeTarget(tabId: string): PaneClaudeTarget | null {
   if (!worktree) {
     return null
   }
-  const wslDistro = resolvePaneWslDistro(state, worktree.id, worktree.path)
-  return wslDistro ? { runtime: 'wsl', wslDistro } : { runtime: 'host' }
+  return { runtime: 'host' }
 }

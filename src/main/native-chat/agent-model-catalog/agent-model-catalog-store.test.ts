@@ -296,14 +296,12 @@ describe('agent model catalog store', () => {
     const fingerprintA = agentModelCatalogFingerprint({
       agent: 'codex',
       accountHomeVariable: 'CODEX_HOME',
-      accountHomePath: '/homes/a',
-      wslDistro: null
+      accountHomePath: '/homes/a'
     })
     const fingerprintB = agentModelCatalogFingerprint({
       agent: 'codex',
       accountHomeVariable: 'CODEX_HOME',
-      accountHomePath: '/homes/b',
-      wslDistro: null
+      accountHomePath: '/homes/b'
     })
     expect(fingerprintA).not.toBe(fingerprintB)
     const store = new AgentModelCatalogStore()
@@ -326,8 +324,7 @@ describe('agent model catalog store', () => {
       agentModelCatalogFingerprint({
         agent: 'codex',
         accountHomeVariable: 'CODEX_HOME',
-        accountHomePath: '/homes/a',
-        wslDistro: null
+        accountHomePath: '/homes/a'
       })
     )
   })

@@ -104,36 +104,6 @@ describe('Codex reset credit scope', () => {
     })
   })
 
-  it('binds a WSL offer only to the exact distro selection and account', () => {
-    const snapshot = makeSnapshot({
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-      activeWslIds: { Ubuntu: 'account-wsl', Debian: 'account-debian' },
-      accounts: [
-        {
-          id: 'account-wsl',
-          email: 'wsl@example.com',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Ubuntu',
-          updatedAt: 20
-        },
-        {
-          id: 'account-debian',
-          email: 'debian@example.com',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Debian',
-          updatedAt: 30
-        }
-      ]
-    })
-
-    expect(getActiveCodexAccountIdForRateLimitTarget(snapshot)).toBe('account-wsl')
-    expect(getCodexResetCreditScope(snapshot)).toMatchObject({
-      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-      accountId: 'account-wsl',
-      accountRevision: 20
-    })
-  })
-
   it('fails closed for system-default, unknown WSL distro, and account/target mismatch', () => {
     const systemDefault = makeSnapshot({ activeHostId: null })
     expect(getActiveCodexAccountIdForRateLimitTarget(systemDefault)).toBeNull()

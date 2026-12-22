@@ -13,13 +13,12 @@ import { DEFAULT_APP_FONT_FAMILY } from '../../../../shared/constants'
 import {
   getLanguageEntries,
   getMenuBarIconEntries,
-  getSystemTrayEntries,
   getThemeEntries,
   getTitlebarEntries,
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { MenuBarIconRow, MinimizeToTrayRow, TitlebarAppNameRow } from './appearance-setting-rows'
+import { MenuBarIconRow, TitlebarAppNameRow } from './appearance-setting-rows'
 import { AppThemeSetting } from './AppThemeSetting'
 import { AppThemeBackgroundSetting } from './AppThemeBackgroundSetting'
 import { getAppThemeEntries } from './app-theme-search'
@@ -33,7 +32,6 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
-  isDesktopWindows: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -44,7 +42,6 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
-  isDesktopWindows,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
@@ -59,7 +56,6 @@ export function AppearanceInterfaceSection({
   const zoomEntry = getZoomEntries()[0]
   const advancedEntries = [
     ...getTitlebarEntries(),
-    ...getSystemTrayEntries({ showSystemTray: isDesktopWindows }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
@@ -185,10 +181,6 @@ export function AppearanceInterfaceSection({
         <AppearanceAdvancedDisclosure showTopBorder={false}>
           <div className="divide-y divide-border/40">
             <TitlebarAppNameRow settings={settings} updateSettings={updateSettings} />
-
-            {isDesktopWindows ? (
-              <MinimizeToTrayRow settings={settings} updateSettings={updateSettings} />
-            ) : null}
 
             {isDesktopMac ? (
               <MenuBarIconRow settings={settings} updateSettings={updateSettings} />

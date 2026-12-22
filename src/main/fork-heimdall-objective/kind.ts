@@ -97,9 +97,7 @@ export function paceObjectiveForEnrollment(
 }
 
 function checkTargetAvailable(target: ObjectiveWorkspaceTarget): boolean {
-  return (
-    target.executionHostId === 'local' && target.gitTarget?.localGitOptions?.wslDistro === undefined
-  )
+  return target.executionHostId === 'local'
 }
 
 function judgmentAuthority(
@@ -109,10 +107,7 @@ function judgmentAuthority(
   if (storageAuthority !== 'desktop') {
     return 'remote-storage-authority'
   }
-  return target.executionHostId !== 'local' ||
-    target.gitTarget?.localGitOptions?.wslDistro !== undefined
-    ? 'remote-execution-host'
-    : 'local-desktop'
+  return target.executionHostId !== 'local' ? 'remote-execution-host' : 'local-desktop'
 }
 
 function objectivePreflight(args: {

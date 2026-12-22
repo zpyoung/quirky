@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { PLUGIN_AGENT_ICON_MAX_BYTES } from '../../shared/plugins/plugin-agent-manifest'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { parsePluginVmRecipeArtifact } from '../../shared/plugins/plugin-vm-recipe-artifact'
 
@@ -14,7 +15,9 @@ export const PLUGIN_LANGUAGE_PACK_MAX_BYTES = 5 * 1024 * 1024
 export const PLUGIN_VM_RECIPE_MAX_BYTES = 256 * 1024
 const PLUGIN_AGENT_PROFILE_MAX_BYTES = 1024 * 1024
 
-type DeclaredArtifact = { label: string; path: string; maxBytes: number }
+type DeclaredArtifact = { label: string; path: string; maxBytes: number; isView?: true }
+
+class PluginArtifactEscapeError extends Error {}
 
 function declaredFile(
   label: string,
@@ -45,7 +48,16 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
     ),
     ...c.agents.flatMap((agent) =>
       declaredFile('agent profile', agent.path, PLUGIN_AGENT_PROFILE_MAX_BYTES)
-    )
+    ),
+    ...(c.agentHarnesses ?? []).flatMap((harness) =>
+      declaredFile(`agent "${harness.id}" icon`, harness.icon, PLUGIN_AGENT_ICON_MAX_BYTES)
+    ),
+    ...(c.chatViews ?? [])
+      .flatMap(({ id, entry, style }) => [
+        ...declaredFile(`chat view "${id}" entry`, entry, PLUGIN_PANEL_ENTRY_MAX_BYTES),
+        ...declaredFile(`chat view "${id}" style`, style, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+      ])
+      .map((artifact) => ({ ...artifact, isView: true as const }))
   ]
 }
 
@@ -83,13 +95,31 @@ export async function readContainedPluginArtifactText(
   return Buffer.concat(chunks, totalBytes).toString('utf8')
 }
 
+/** Refuses an absolute `path` whose real file isn't a regular file inside the plugin and within
+ *  `maxBytes`; returns that real file. */
+export async function assertContainedPluginFile(
+  rootDir: string,
+  path: string,
+  maxBytes: number
+): Promise<string> {
+  return containedRealFile(await realpath(resolve(rootDir)), path, maxBytes)
+}
+
 async function resolvePathFromRealRoot(
   rootDir: string,
   rootReal: string,
   relativePath: string,
   maxBytes: number
 ): Promise<string> {
-  const artifactReal = await realpath(resolve(rootDir, ...relativePath.split(/[\\/]/)))
+  return containedRealFile(rootReal, resolve(rootDir, ...relativePath.split(/[\\/]/)), maxBytes)
+}
+
+async function containedRealFile(
+  rootReal: string,
+  path: string,
+  maxBytes: number
+): Promise<string> {
+  const artifactReal = await realpath(path)
   const fromRoot = relative(rootReal, artifactReal)
   if (
     fromRoot.length === 0 ||
@@ -97,7 +127,7 @@ async function resolvePathFromRealRoot(
     fromRoot === '..' ||
     fromRoot.startsWith(`..${sep}`)
   ) {
-    throw new Error('resolves outside the plugin directory')
+    throw new PluginArtifactEscapeError('resolves outside the plugin directory')
   }
   const artifactStat = await stat(artifactReal)
   if (!artifactStat.isFile()) {
@@ -112,7 +142,8 @@ async function resolvePathFromRealRoot(
 /** Presence and containment checks are bounded by the manifest's declared artifacts. */
 export async function validateDeclaredPluginArtifacts(
   rootDir: string,
-  manifest: PluginManifest
+  manifest: PluginManifest,
+  tolerates: (artifact: DeclaredArtifact, error: unknown) => boolean = () => false
 ): Promise<PluginArtifactValidationResult> {
   const artifacts = declaredArtifactPaths(manifest)
   if (artifacts.length === 0) {
@@ -134,6 +165,9 @@ export async function validateDeclaredPluginArtifacts(
     try {
       await resolvePathFromRealRoot(rootDir, rootReal, path, artifact.maxBytes)
     } catch (error) {
+      if (tolerates(artifact, error)) {
+        continue
+      }
       return {
         ok: false,
         error: `${artifact.label} ${artifact.path}: ${error instanceof Error ? error.message : String(error)}`
@@ -141,6 +175,18 @@ export async function validateDeclaredPluginArtifacts(
     }
   }
   return { ok: true }
+}
+
+/** Lets an unusable view file through, so agents keep working; one outside the folder still fails. */
+export async function validateDiscoveredPluginArtifacts(
+  rootDir: string,
+  manifest: PluginManifest
+): Promise<PluginArtifactValidationResult> {
+  return validateDeclaredPluginArtifacts(
+    rootDir,
+    manifest,
+    ({ isView }, error) => isView === true && !(error instanceof PluginArtifactEscapeError)
+  )
 }
 
 /** Parses declared VM recipe artifacts at the immutable install boundary. */

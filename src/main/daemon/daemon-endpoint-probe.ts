@@ -25,16 +25,14 @@ function isMissingFileError(error: unknown): boolean {
 export function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
   return new Promise((resolve) => {
     let occupiedUnixEntry = false
-    if (process.platform !== 'win32') {
-      try {
-        // Why lstat: existsSync follows symlinks, so a dangling one reads as absent while it
-        // still occupies the name — an endpoint nothing can serve and no publish can take.
-        lstatSync(socketPath)
-        occupiedUnixEntry = true
-      } catch (error) {
-        resolve(isMissingFileError(error) ? 'missing' : 'unknown')
-        return
-      }
+    try {
+      // Why lstat: existsSync follows symlinks, so a dangling one reads as absent while it
+      // still occupies the name — an endpoint nothing can serve and no publish can take.
+      lstatSync(socketPath)
+      occupiedUnixEntry = true
+    } catch (error) {
+      resolve(isMissingFileError(error) ? 'missing' : 'unknown')
+      return
     }
     const sock = connect({ path: socketPath })
     let settled = false

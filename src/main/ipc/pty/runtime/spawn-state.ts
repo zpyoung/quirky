@@ -37,12 +37,11 @@ export type RuntimePtySpawnState = {
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   cwd: string | undefined
   requestedCwd: string | undefined
-  prevalidatedCwd: string | undefined
   startupCwdFallback: StartupCwdFallback | undefined
   correctStartupCwd?: string
   provider: IPtyProvider
   isClaudeLaunch: boolean
-  terminalRuntimeOptions: { shellOverride?: string; terminalWindowsWslDistro?: string | null }
+  terminalRuntimeOptions: { shellOverride?: string }
   daemonShellOverride: string | undefined
   isDaemonHostSpawn: boolean
   callerRequestedSessionId: string | undefined
@@ -50,7 +49,6 @@ export type RuntimePtySpawnState = {
   sessionId: string | undefined
   effectiveSessionAppId: string | undefined
   isNewDaemonSession: boolean
-  expectedWslDistro: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
   launchCommand: string | undefined
   mcpDelivery?: McpTerminalDelivery
@@ -171,7 +169,6 @@ export function createRuntimePtySpawnState(
     reattachedCodexHomeRoutes: new Map(),
     cwd: undefined,
     requestedCwd: undefined,
-    prevalidatedCwd: undefined,
     startupCwdFallback: undefined,
     provider: localProvider,
     isClaudeLaunch: false,
@@ -183,7 +180,6 @@ export function createRuntimePtySpawnState(
     sessionId: undefined,
     effectiveSessionAppId: undefined,
     isNewDaemonSession: false,
-    expectedWslDistro: null,
     codexSelectionTarget: { runtime: 'host' },
     launchCommand: undefined,
     claudeAuth: null,

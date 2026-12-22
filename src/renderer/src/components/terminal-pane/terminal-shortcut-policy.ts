@@ -12,7 +12,6 @@ import {
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_CTRL_BACKSPACE_INPUT
 } from '../../../../shared/terminal-modified-enter-encoding'
-import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
 import {
   resolveTerminalOptionShortcutAction,
   type MacOptionAsAlt
@@ -84,28 +83,19 @@ export function resolveTerminalShortcutAction(
   isMac: boolean,
   macOptionAsAlt: MacOptionAsAlt = 'false',
   optionKeyLocations: OptionKeyLocationState = 0,
-  isWindows: boolean = false,
   keybindings?: KeybindingOverrides,
-  // Why: lazy so local ConPTY lookup runs only for Ctrl+Arrow and Ctrl+Enter.
-  isLocalWindowsConptyPane?: () => boolean,
   // Why: exact flags distinguish ordinary kitty negotiation from report-all mode.
   getKittyKeyboardFlagsActivePane?: () => number,
   // Why: composition is the difference between event.key and the current layout with Option absent.
   layoutCharacterForCode?: (code: string, shifted: boolean) => string | undefined,
-  // Why: lazy so agent-state lookup for the pane's Windows encoding runs only on Shift+Enter, not every keystroke.
-  getWindowsShiftEnterEncoding?: () => WindowsShiftEnterEncoding,
-  // Why: keybindings follow the client OS, but byte protocols follow the PTY host — they differ for macOS clients on Windows runtimes.
-  isWindowsTerminalHost: () => boolean = () => isWindows,
   // Why: terminal-first yields editing and TUI chords before xterm encodes them.
   terminalShortcutPolicy: TerminalShortcutPolicy = 'quirky-first',
-  // Why: query-only Droid/Grok consumers need CSI-u even when the live kitty flags remain inactive.
-  hasCtrlEnterCsiUAuthority?: () => boolean,
   // Why: pi arms modifyOtherKeys when its kitty query goes unanswered; see encodeModifyOtherKeysEnter.
   getModifyOtherKeysActivePane?: () => number,
   // Why: vim/nano treat ESC d as Escape + d, so a non-agent full-screen app keeps xterm's CSI 3;3~.
   isActivePaneNonAgentFullScreen?: () => boolean
 ): TerminalShortcutAction | null {
-  const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
+  const platform: NodeJS.Platform = isMac ? 'darwin' : 'linux'
   const matchOptions: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
   const matches = (action: KeybindingActionId): boolean =>
     keybindingMatchesAction(action, event, platform, keybindings, matchOptions)
@@ -184,11 +174,8 @@ export function resolveTerminalShortcutAction(
     event.shiftKey &&
     event.key === 'Enter'
   ) {
-    // Why: negotiated KKP is authoritative everywhere; trusted pane evidence also preserves Droid's Windows encoding without KKP.
-    const windowsHost = isWindowsTerminalHost()
-    const hasTrustedWindowsCsiU = windowsHost && getWindowsShiftEnterEncoding?.() === 'csi-u'
-    // Why: CSI-u is application input, not universal; without trusted Windows evidence, require active KKP negotiation.
-    const canSendCsiU = hasTrustedWindowsCsiU || (getKittyKeyboardFlagsActivePane?.() ?? 0) > 0
+    // Why: CSI-u is application input, not universal; require active KKP negotiation.
+    const canSendCsiU = (getKittyKeyboardFlagsActivePane?.() ?? 0) > 0
     return {
       type: 'sendInput',
       data: encodeTerminalShiftEnter({
@@ -220,16 +207,7 @@ export function resolveTerminalShortcutAction(
     !event.shiftKey &&
     event.key === 'Enter'
   ) {
-    const localWindowsConpty = isLocalWindowsConptyPane?.() === true
-    // Why: preserve query-only TUI chords elsewhere; local ConPTY shells require negotiation or trusted consumer evidence (#12329).
-    const canSendCsiU =
-      !localWindowsConpty ||
-      (getKittyKeyboardFlagsActivePane?.() ?? 0) > 0 ||
-      hasCtrlEnterCsiUAuthority?.() === true
-    return {
-      type: 'sendInput',
-      data: canSendCsiU ? TERMINAL_CSI_U_CTRL_ENTER_INPUT : '\r'
-    }
+    return { type: 'sendInput', data: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
   }
 
   if (
@@ -309,10 +287,6 @@ export function resolveTerminalShortcutAction(
   ) {
     // Why: a kitty-protocol TUI binds ctrl+arrow via xterm's native CSI 1;5D/C; \eb/\ef would reach it as alt+b/f.
     if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
-      return null
-    }
-    // Why: local Windows ConPTY (PSReadLine) binds Ctrl+←/→ itself; sending \eb/\ef prints stray b/f. Remote/WSL run readline.
-    if (isLocalWindowsConptyPane?.()) {
       return null
     }
     // Why: readline ignores xterm's \e[1;5D/C, so translate Ctrl+←/→ to \eb/\ef for word-nav; !isMac since Mac reserves Ctrl+Arrow.

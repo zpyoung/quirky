@@ -21,59 +21,45 @@ const EXPECTED = [
 const QUIRKY_FORWARD =
   '/usr/bin/ssh -o BatchMode=no -T -N -o ExitOnForwardFailure=yes -L 127.0.0.1:47123:127.0.0.1:6768 -- devbox'
 
-function row(pid: number, ppid: number, command: string, creationTimeMs?: number) {
-  return { pid, ppid, command, creationTimeMs } satisfies SshForwardProcessRow
+function row(pid: number, ppid: number, command: string) {
+  return { pid, ppid, command } satisfies SshForwardProcessRow
 }
 
 describe('findOrphanedQuirkySshForward', () => {
   it('finds a reparented Quirky forward for this exact forward (macOS/Linux init)', () => {
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, QUIRKY_FORWARD)], EXPECTED, 'darwin')?.pid
-    ).toBe(900)
+    expect(findOrphanedQuirkySshForward([row(900, 1, QUIRKY_FORWARD)], EXPECTED)?.pid).toBe(900)
   })
 
   it('finds one reparented to a systemd --user subreaper', () => {
     const rows = [row(50, 1, '/usr/lib/systemd/systemd --user'), row(900, 50, QUIRKY_FORWARD)]
-    expect(findOrphanedQuirkySshForward(rows, EXPECTED, 'linux')?.pid).toBe(900)
+    expect(findOrphanedQuirkySshForward(rows, EXPECTED)?.pid).toBe(900)
   })
 
   it('matches across the LogLevel=INFO this version adds, in either direction', () => {
     const withLogLevel = ['-o', 'BatchMode=no', '-o', 'LogLevel=INFO', ...EXPECTED.slice(2)]
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, QUIRKY_FORWARD)], withLogLevel, 'darwin')?.pid
-    ).toBe(900)
+    expect(findOrphanedQuirkySshForward([row(900, 1, QUIRKY_FORWARD)], withLogLevel)?.pid).toBe(900)
     const newOrphan = `/usr/bin/ssh ${withLogLevel.join(' ')}`
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, newOrphan)], withLogLevel, 'darwin')?.pid
-    ).toBe(900)
+    expect(findOrphanedQuirkySshForward([row(900, 1, newOrphan)], withLogLevel)?.pid).toBe(900)
     const extraLogLevel = QUIRKY_FORWARD.replace(' -T ', ' -o LogLevel=INFO -o LogLevel=INFO -T ')
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, extraLogLevel)], EXPECTED, 'darwin')
-    ).toBeNull()
+    expect(findOrphanedQuirkySshForward([row(900, 1, extraLogLevel)], EXPECTED)).toBeNull()
   })
 
   it('matches an orphan spawned before forward keepalives, but not one with other ServerAlive values', () => {
     const keepAlive = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3']
     const expected = ['-o', 'BatchMode=no', '-T', '-S', 'none', ...keepAlive, ...EXPECTED.slice(3)]
     const preKeepAlive = `/usr/bin/ssh ${['-o', 'BatchMode=no', '-T', '-S', 'none', ...EXPECTED.slice(3)].join(' ')}`
-    expect(findOrphanedQuirkySshForward([row(900, 1, preKeepAlive)], expected, 'darwin')?.pid).toBe(
-      900
-    )
+    expect(findOrphanedQuirkySshForward([row(900, 1, preKeepAlive)], expected)?.pid).toBe(900)
     const otherInterval = `/usr/bin/ssh ${expected.join(' ').replace('ServerAliveInterval=15', 'ServerAliveInterval=60')}`
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, otherInterval)], expected, 'darwin')
-    ).toBeNull()
+    expect(findOrphanedQuirkySshForward([row(900, 1, otherInterval)], expected)).toBeNull()
   })
 
   it('matches an orphan an earlier version spawned without the unmultiplexing -S none', () => {
     const unmultiplexed = ['-o', 'BatchMode=no', '-T', '-S', 'none', ...EXPECTED.slice(3)]
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, QUIRKY_FORWARD)], unmultiplexed, 'darwin')?.pid
-    ).toBe(900)
+    expect(findOrphanedQuirkySshForward([row(900, 1, QUIRKY_FORWARD)], unmultiplexed)?.pid).toBe(
+      900
+    )
     const otherControlPath = QUIRKY_FORWARD.replace(' -T ', ' -T -S /tmp/cm ')
-    expect(
-      findOrphanedQuirkySshForward([row(900, 1, otherControlPath)], unmultiplexed, 'darwin')
-    ).toBeNull()
+    expect(findOrphanedQuirkySshForward([row(900, 1, otherControlPath)], unmultiplexed)).toBeNull()
   })
 
   it("never picks a forward whose Quirky is still running (another instance's tunnel)", () => {
@@ -81,7 +67,7 @@ describe('findOrphanedQuirkySshForward', () => {
       row(400, 1, '/Applications/Quirky.app/Contents/MacOS/Quirky'),
       row(900, 400, QUIRKY_FORWARD)
     ]
-    expect(findOrphanedQuirkySshForward(rows, EXPECTED, 'darwin')).toBeNull()
+    expect(findOrphanedQuirkySshForward(rows, EXPECTED)).toBeNull()
   })
 
   it("never picks the user's own ssh on the port, even an orphaned daemon in Quirky's flag order", () => {
@@ -95,57 +81,19 @@ describe('findOrphanedQuirkySshForward', () => {
       row(902, 1, QUIRKY_FORWARD.replace('-- devbox', '-- otherbox')),
       row(903, 1, QUIRKY_FORWARD.replace('/usr/bin/ssh ', '/usr/bin/ssh -f -F /home/u/.ssh/prod '))
     ]
-    expect(findOrphanedQuirkySshForward(rows, EXPECTED, 'darwin')).toBeNull()
+    expect(findOrphanedQuirkySshForward(rows, EXPECTED)).toBeNull()
   })
 
   it('never picks a forward for another port that shares a prefix', () => {
     const command = QUIRKY_FORWARD.replace('127.0.0.1:47123:', '127.0.0.1:471230:')
-    expect(findOrphanedQuirkySshForward([row(900, 1, command)], EXPECTED, 'darwin')).toBeNull()
-  })
-
-  it('on Windows, treats a missing or younger parent as gone', () => {
-    const command = `"C:\\Windows\\System32\\OpenSSH\\ssh.exe" ${QUIRKY_FORWARD.slice('/usr/bin/ssh '.length)}`
-    expect(
-      findOrphanedQuirkySshForward([row(900, 400, command, 1_000)], EXPECTED, 'win32')?.pid
-    ).toBe(900)
-    expect(
-      findOrphanedQuirkySshForward(
-        [row(400, 4, 'C:\\Program Files\\Other\\other.exe', 2_000), row(900, 400, command, 1_000)],
-        EXPECTED,
-        'win32'
-      )?.pid
-    ).toBe(900)
-    expect(
-      findOrphanedQuirkySshForward(
-        [row(400, 4, 'C:\\Quirky\\Quirky.exe', 500), row(900, 400, command, 1_000)],
-        EXPECTED,
-        'win32'
-      )
-    ).toBeNull()
+    expect(findOrphanedQuirkySshForward([row(900, 1, command)], EXPECTED)).toBeNull()
   })
 
   it('on posix, matches a spaced option value that itself holds a normalized option', () => {
     const proxy = 'ProxyCommand=ssh -o ExitOnForwardFailure=yes -W %h:%p jump'
     const expected = ['-o', proxy, ...EXPECTED]
     const command = `/usr/bin/ssh -o ${proxy} ${EXPECTED.join(' ')}`
-    expect(findOrphanedQuirkySshForward([row(900, 1, command)], expected, 'linux')?.pid).toBe(900)
-  })
-
-  it('on Windows, matches the quoted command line of an argument with spaces', () => {
-    const keyPath = 'C:\\Users\\neil\\AppData\\Local\\Temp\\quirky-a7c5-win12\\Jane Doe\\id_ed25519'
-    const head = ['-o', 'BatchMode=no', '-o', 'LogLevel=INFO', '-T', '-S', 'none', '-p', '22']
-    const tail = ['-o', 'IdentitiesOnly=yes', '-N', '-o', 'ExitOnForwardFailure=no']
-    const forward = ['-L', '127.0.0.1:47123:127.0.0.1:6768', '--', '10.255.255.1']
-    const expected = [...head, '-i', keyPath, ...tail, ...forward]
-    // Win32_Process.CommandLine captured on Windows 11 for a Node spawn of `expected`.
-    const command = `"C:\\Program Files\\OpenSSH\\ssh.exe" ${head.join(' ')} -i "${keyPath}" ${[...tail, ...forward].join(' ')}`
-    expect(findOrphanedQuirkySshForward([row(900, 400, command)], expected, 'win32')?.pid).toBe(900)
-    const unquoted = command.replace(`"${keyPath}"`, keyPath)
-    const otherKey = command.replace('Jane Doe', 'Jane Doe2')
-    const extraArg = command.replace(' -i ', ' -v -i ')
-    for (const other of [unquoted, otherKey, extraArg]) {
-      expect(findOrphanedQuirkySshForward([row(900, 400, other)], expected, 'win32')).toBeNull()
-    }
+    expect(findOrphanedQuirkySshForward([row(900, 1, command)], expected)?.pid).toBe(900)
   })
 })
 

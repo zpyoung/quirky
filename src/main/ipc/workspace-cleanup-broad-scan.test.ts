@@ -8,21 +8,14 @@ import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import { WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT } from '../../shared/workspace-cleanup'
 
-const {
-  lstatMock,
-  readFileMock,
-  listRepoWorktreesMock,
-  getStatusMock,
-  gitExecFileAsyncMock,
-  getLocalProjectWorktreeGitOptionsMock
-} = vi.hoisted(() => ({
-  lstatMock: vi.fn(),
-  readFileMock: vi.fn(),
-  listRepoWorktreesMock: vi.fn(),
-  getStatusMock: vi.fn(),
-  gitExecFileAsyncMock: vi.fn(),
-  getLocalProjectWorktreeGitOptionsMock: vi.fn()
-}))
+const { lstatMock, readFileMock, listRepoWorktreesMock, getStatusMock, gitExecFileAsyncMock } =
+  vi.hoisted(() => ({
+    lstatMock: vi.fn(),
+    readFileMock: vi.fn(),
+    listRepoWorktreesMock: vi.fn(),
+    getStatusMock: vi.fn(),
+    gitExecFileAsyncMock: vi.fn()
+  }))
 
 vi.mock('../worktree-at-risk-local-files', () => ({
   // the at-risk read spawns real git; these tests cover status, upstream and merge evidence
@@ -48,10 +41,6 @@ vi.mock('../git/status', () => ({
 
 vi.mock('../git/runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock
-}))
-
-vi.mock('../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: getLocalProjectWorktreeGitOptionsMock
 }))
 
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
@@ -148,7 +137,6 @@ describe('workspace cleanup broad scan opt-in', () => {
       upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
     } satisfies GitStatusResult)
     gitExecFileAsyncMock.mockReset().mockResolvedValue({ stdout: '0\n', stderr: '' })
-    getLocalProjectWorktreeGitOptionsMock.mockReset().mockReturnValue({})
   })
 
   afterEach(() => {

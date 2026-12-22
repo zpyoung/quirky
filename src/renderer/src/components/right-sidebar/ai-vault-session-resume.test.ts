@@ -109,8 +109,6 @@ function makeWorktreeInfo(
 }
 
 const HOST_SESSION_FILE = '/Users/ada/.claude/projects/-repo-quirky/session-1.jsonl'
-const WSL_SESSION_FILE =
-  '\\\\wsl$\\Ubuntu\\home\\ada\\.claude\\projects\\-repo-quirky\\session-1.jsonl'
 
 describe('resolveAiVaultSessionResumeState', () => {
   it('prefers the session worktree over the active workspace', () => {
@@ -167,7 +165,8 @@ describe('resolveAiVaultSessionResumeState', () => {
   it('allows SSH-owned session worktrees', () => {
     expect(
       resolveAiVaultSessionResumeState({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
+        sessionExecutionHostId: 'ssh:ssh-1',
         worktreeInfo: makeWorktreeInfo('active'),
         activeWorktreeId: null,
         worktrees: [makeWorktree()],
@@ -183,7 +182,8 @@ describe('resolveAiVaultSessionResumeState', () => {
   it('allows SSH-stamped worktrees even when the repo owner is runtime', () => {
     expect(
       resolveAiVaultSessionResumeState({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
+        sessionExecutionHostId: 'ssh:ssh-1',
         worktreeInfo: makeWorktreeInfo('active'),
         activeWorktreeId: null,
         worktrees: [makeWorktree({ hostId: 'ssh:ssh-1' })],
@@ -314,7 +314,8 @@ describe('resolveAiVaultSessionResumeState', () => {
   it('falls back to an active SSH folder workspace', () => {
     expect(
       resolveAiVaultSessionResumeState({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
+        sessionExecutionHostId: 'ssh:ssh-1',
         worktreeInfo: makeWorktreeInfo('archived'),
         activeWorktreeId: folderWorkspaceKey('folder-1'),
         worktrees: [],
@@ -380,29 +381,6 @@ describe('resolveAiVaultSessionResumeActions', () => {
     ).toEqual({
       worktree: { worktreeId: 'repo-1::/repo/quirky', disabled: false },
       newTab: { worktreeId: 'repo-1::/repo/other', disabled: false }
-    })
-  })
-
-  it('enables an SSH active-workspace action when the session worktree is local', () => {
-    expect(
-      resolveAiVaultSessionResumeActions({
-        sessionFilePath: WSL_SESSION_FILE,
-        worktreeInfo: makeWorktreeInfo('active'),
-        activeWorktreeId: 'repo-2::/remote/quirky',
-        worktrees: [
-          // A WSL-stored session's own worktree lives in that distro.
-          makeWorktree({ path: '\\\\wsl$\\Ubuntu\\repo\\quirky' }),
-          makeWorktree({
-            id: 'repo-2::/remote/quirky',
-            repoId: 'repo-2',
-            path: '/remote/quirky'
-          })
-        ],
-        repos: [{ id: 'repo-1' } as Repo, { id: 'repo-2', connectionId: 'ssh-1' } as Repo]
-      })
-    ).toEqual({
-      worktree: { worktreeId: 'repo-1::/repo/quirky', disabled: false },
-      newTab: { worktreeId: 'repo-2::/remote/quirky', disabled: false }
     })
   })
 
@@ -476,7 +454,8 @@ describe('resolveAiVaultSessionResumeActions', () => {
   it('enables the active folder workspace action when it is local or SSH-owned', () => {
     expect(
       resolveAiVaultSessionResumeActions({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
+        sessionExecutionHostId: 'ssh:ssh-1',
         worktreeInfo: makeWorktreeInfo('archived'),
         activeWorktreeId: folderWorkspaceKey('folder-1'),
         worktrees: [],
@@ -511,7 +490,8 @@ describe('resolveAiVaultSessionLaunchTarget', () => {
   it('allows direct resume into an active SSH folder workspace', () => {
     expect(
       resolveAiVaultSessionLaunchTarget({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
+        sessionExecutionHostId: 'ssh:ssh-1',
         activeWorktreeId: folderWorkspaceKey('folder-1'),
         targetState: makeFolderTargetState({ id: 'group-1', connectionId: 'ssh-1' })
       })
@@ -537,7 +517,7 @@ describe('resolveAiVaultSessionLaunchTarget', () => {
   it('allows direct resume into a matching runtime folder workspace', () => {
     expect(
       resolveAiVaultSessionLaunchTarget({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
         sessionExecutionHostId: 'runtime:env-1',
         activeWorktreeId: folderWorkspaceKey('folder-1'),
         targetState: makeFolderTargetState({ id: 'group-1', executionHostId: 'runtime:env-1' })
@@ -551,7 +531,7 @@ describe('resolveAiVaultSessionLaunchTarget', () => {
   it('blocks direct resume into a mismatched runtime folder workspace', () => {
     expect(
       resolveAiVaultSessionLaunchTarget({
-        sessionFilePath: WSL_SESSION_FILE,
+        sessionFilePath: HOST_SESSION_FILE,
         sessionExecutionHostId: 'runtime:env-2',
         activeWorktreeId: folderWorkspaceKey('folder-1'),
         targetState: makeFolderTargetState({ id: 'group-1', executionHostId: 'runtime:env-1' })

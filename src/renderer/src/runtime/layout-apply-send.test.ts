@@ -90,17 +90,6 @@ describe('sendLayoutApply', () => {
     expect(handlers.refused).not.toHaveBeenCalled()
   })
 
-  it('refuses a change on a workspace a WSL move has paused, drawing nothing', async () => {
-    const handlers = await send({ ok: false, code: 'wsl_move_in_progress' })
-
-    expect(handlers.refused).toHaveBeenCalledWith('wsl_move_in_progress')
-    expect(handlers.apply).not.toHaveBeenCalled()
-    expect(console.warn).toHaveBeenCalledWith(
-      '[layout-owner] renamePane refused:',
-      'wsl_move_in_progress'
-    )
-  })
-
   it('handles other refusals and successes as before', async () => {
     const refused = await send({ ok: false, code: 'last_pane' })
     expect(refused.refused).toHaveBeenCalledWith('last_pane')

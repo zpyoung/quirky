@@ -4,13 +4,12 @@ import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 test('restores the transcript and workspace files after a rewind and window reload', async ({
   quirkyPage: page,
   claudeStub
 }) => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   const workspacePath = await page.evaluate((id) => {

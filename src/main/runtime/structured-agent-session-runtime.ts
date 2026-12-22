@@ -11,7 +11,6 @@
 // structured request with the refusal that says why.
 
 import type { AgentSessionAccountKind } from '../../shared/agent-session-availability'
-import { bindAtRestCommandContexts } from '../native-chat/agent-session-wire/at-rest-command-context'
 import type { StructuredAgentSessionTransportOverrides } from './structured-agent-session-transport-overrides'
 import { homedir } from 'node:os'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
@@ -48,6 +47,11 @@ import type { NativeChatShellEnvironmentPolicy } from '../../shared/native-chat-
 import { createStructuredAgentEnvironmentResolvers } from './structured-agent-shell-environment'
 import type { ClaudeStructuredAuthPolicy } from '../claude-accounts/claude-structured-auth-policy'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
+import { structuredAgentRoster } from './structured-agent-roster'
+import {
+  createStructuredAgentSessionRosterHost,
+  type StructuredAgentSessionRosterHost
+} from './structured-agent-session-roster-host'
 import { createStructuredAgentSessionLifecycleDelivery } from './structured-agent-session-lifecycle-delivery'
 import { createStructuredAgentSessionDispatchFollowUps } from './structured-agent-session-dispatch-followups'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
@@ -339,15 +343,12 @@ async function installOnJournal(
 ): Promise<InstalledRuntime> {
   const envResolvers = createStructuredAgentEnvironmentResolvers(deps)
   let host: StructuredAgentSessionHost | null = null
+  let rosterHost: StructuredAgentSessionRosterHost | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
     logger: deps.logger,
     // An agent that publishes an observed exit only after its own close work drains it here.
-    drainObservedExits: async () => {
-      await Promise.all(
-        registrations.map(({ adapter }) => adapter.drainObservedExits?.() ?? Promise.resolve())
-      )
-    }
+    drainObservedExits: async () => rosterHost?.drainObservedExits()
   })
   const context: StructuredAgentAdapterContext = {
     deps,
@@ -361,15 +362,28 @@ async function installOnJournal(
     }),
     host: () => host
   }
-  const { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } =
-    await import('./structured-agent-runtime-registrations')
-  const registrations = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
-    ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
-  )
-  const agents = new StructuredAgentRegistry(registrations)
-  const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
+  // Loading the registrations gives each built-in on the roster its adapter factory.
+  await import('./structured-agent-runtime-registrations')
+  const agents = new StructuredAgentRegistry([])
+  // Before the adapters exist, so a failure here leaves none behind.
+  const hostExtras = {
+    ...(await hostSharedSkillsDeps(deps)),
+    ...(await modelCatalogHostDeps({
+      store,
+      agents,
+      roster: structuredAgentRoster,
+      deps,
+      environment: envResolvers
+    }))
+  }
+  const mounted = createStructuredAgentSessionRosterHost({
+    context,
+    agents,
+    listRecords: () => store.listRecords()
   })
+  rosterHost = mounted
+  const detachRoster = structuredAgentRoster.attach(mounted)
+  const adapter = new StructuredAgentSessionAdapterRouter(agents, () => mounted.closeAll())
   host = new StructuredAgentSessionHost({
     store,
     adapter,
@@ -399,14 +413,7 @@ async function installOnJournal(
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
-    ...(await hostSharedSkillsDeps(deps)),
-    ...(await modelCatalogHostDeps({
-      store,
-      agents,
-      registrations: STRUCTURED_AGENT_RUNTIME_REGISTRATIONS,
-      deps,
-      environment: envResolvers
-    }))
+    ...hostExtras
   })
   if (deps.attentionDelivery) {
     const installed = host
@@ -459,13 +466,11 @@ async function installOnJournal(
             : {})
         })
       : undefined
-  const stopCommands = bindAtRestCommandContexts(
-    registrations.map(({ adapter }) => adapter.atRestCommands)
-  )
   try {
     setStructuredAgentSessionHost(host)
   } catch (error) {
-    stopCommands()
+    detachRoster()
+    mounted.stopAtRestCommands()
     throw error
   }
   for (const listener of hostInstalledListeners) {
@@ -481,7 +486,8 @@ async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     stopBackgroundWork: () => {
-      stopCommands()
+      detachRoster()
+      mounted.stopAtRestCommands()
       stopVisualsSweep?.()
       modelCatalog?.stop()
     }

@@ -112,7 +112,6 @@ const ANTIGRAVITY_MODEL_TITLE_RE = /^(?:agy|antigravity)(?:\s*[·—:-]\s*|\s+)g
  * worktree name (`review-14600-codex`), which is a directory, not an owner declaration.
  */
 const OWNER_SUFFIX_RE = /\s-\s+([A-Za-z][\w-]*)\s*$/
-const WINDOWS_LAUNCHER_SUFFIX_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const WRAPPER_SEPARATOR = ' | '
 const MAX_WRAPPER_EVIDENCE_SEGMENTS = 8
 const RESERVED_OWNER_IDS: ReadonlyMap<string, TerminalAgent> = new Map([
@@ -174,11 +173,10 @@ function agentForBareName(text: string): TerminalAgent | null {
   if (label) {
     return label[1]
   }
-  const bareToken = stripped.replace(WINDOWS_LAUNCHER_SUFFIX_RE, '')
-  const names = namesIn(bareToken)
+  const names = namesIn(stripped)
   // Why the length check: the remainder must BE the name, not merely contain it. "agy" anchors;
   // "fix the agy hook" does not, and neither does a hyphenated worktree name like "codex-split".
-  return names.length === 1 && /^[\p{L}\p{N}]+$/u.test(bareToken) ? names[0] : null
+  return names.length === 1 && /^[\p{L}\p{N}]+$/u.test(stripped) ? names[0] : null
 }
 
 function agentForWholeTitle(text: string): TerminalAgent | null {
@@ -192,10 +190,7 @@ function agentForWholeTitle(text: string): TerminalAgent | null {
   if (label) {
     return label[1]
   }
-  if (!WINDOWS_LAUNCHER_SUFFIX_RE.test(stripped)) {
-    return null
-  }
-  return agentForBareName(stripped)
+  return null
 }
 
 function agentForOwnerSuffix(text: string): TerminalAgent | null {

@@ -53,9 +53,7 @@ export async function readNodeFileWithinLimit(
   }
   options.signal?.throwIfAborted()
   // Nonblocking open fences replacement with a FIFO after the path check.
-  const flags = options.regularFileOnly
-    ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
-    : 'r'
+  const flags = options.regularFileOnly ? constants.O_RDONLY | constants.O_NONBLOCK : 'r'
   const handle = await open(filePath, flags)
   try {
     return await readNodeFileHandleWithinLimit(handle, maxBytes, options)
@@ -158,9 +156,7 @@ export function readNodeFileSyncWithinLimit(
     throw new NodeFileNotRegularError()
   }
   // Nonblocking open also fences replacement with a FIFO after the path check.
-  const flags = options.regularFileOnly
-    ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
-    : 'r'
+  const flags = options.regularFileOnly ? constants.O_RDONLY | constants.O_NONBLOCK : 'r'
   const descriptor = openSync(filePath, flags)
   try {
     const stats = fstatSync(descriptor)

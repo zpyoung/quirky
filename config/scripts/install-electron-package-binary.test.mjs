@@ -56,13 +56,11 @@ describe('install-electron-package-binary', () => {
         'replacement types'
       )
       expect(existsSync(join(projectDir, 'node_modules/electron/dist/electron.d.ts'))).toBe(false)
-      if (process.platform !== 'win32') {
-        expect(
-          lstatSync(
-            join(projectDir, 'node_modules', 'electron', 'dist', 'version-link')
-          ).isSymbolicLink()
-        ).toBe(true)
-      }
+      expect(
+        lstatSync(
+          join(projectDir, 'node_modules', 'electron', 'dist', 'version-link')
+        ).isSymbolicLink()
+      ).toBe(true)
       expect(result.stdout).toContain('Repaired Electron path.txt -> electron')
     } finally {
       rmSync(projectDir, { recursive: true, force: true })
@@ -179,18 +177,18 @@ describe('install-electron-package-binary', () => {
       writeFakeExtractor(projectDir, { createExecutable: true })
 
       const result = runInstallScript(projectDir, {
-        ELECTRON_INSTALL_PLATFORM: 'win32',
+        ELECTRON_INSTALL_PLATFORM: 'linux',
         ELECTRON_INSTALL_ARCH: 'arm64',
-        npm_config_platform: 'linux',
+        npm_config_platform: 'darwin',
         npm_config_arch: 'x64'
       })
 
       expect(result.status, result.stderr).toBe(0)
       expect(readFileSync(join(projectDir, 'electron-get.log'), 'utf8')).toContain(
-        'platform=win32 arch=arm64'
+        'platform=linux arch=arm64'
       )
       expect(readFileSync(join(projectDir, 'node_modules', 'electron', 'path.txt'), 'utf8')).toBe(
-        'electron.exe'
+        'electron'
       )
     } finally {
       rmSync(projectDir, { recursive: true, force: true })

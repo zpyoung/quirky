@@ -19,10 +19,7 @@ test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
 // satisfy waitForTerminalOutput even if the shell never ran it. Splitting the
 // marker keeps it out of the input, so a match proves real shell execution.
 function buildSplitMarkerEcho(prefix: string, suffix: string): { command: string; marker: string } {
-  const command =
-    process.platform === 'win32'
-      ? `Write-Output ('${prefix}' + '${suffix}')`
-      : `echo "${prefix}""${suffix}"`
+  const command = `echo "${prefix}""${suffix}"`
   return { command, marker: `${prefix}${suffix}` }
 }
 

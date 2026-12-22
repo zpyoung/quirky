@@ -6,7 +6,7 @@ import { resolveRepoConfigPath } from '../shared/repo-config-paths'
 import type { GitRuntimeOptions } from './git/git-runtime-options'
 import { checkIgnoredPaths } from './git/check-ignored-paths'
 import { gitExecFileAsync } from './git/runner'
-import { gitReadOptionsForWorktree } from './git/git-runtime-options'
+import { gitOptionsForWorktree } from './git/git-runtime-options'
 
 type IssueCommandGitOptions = GitRuntimeOptions | (() => GitRuntimeOptions)
 
@@ -114,7 +114,7 @@ async function isIssueCommandUntracked(
   const relativePath = `${configDir ? basename(configDir) : QUIRKY_DIR}/${ISSUE_COMMAND_FILENAME}`
   try {
     const { stdout } = await gitExecFileAsync(['ls-files', '-z', '--', relativePath], {
-      ...gitReadOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
+      ...gitOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
     })
     return stdout.trim().length === 0
   } catch (error) {

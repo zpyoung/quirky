@@ -24,12 +24,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     'gitlab:issue',
     async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
       const repo = assertRegisteredRepo(args, store)
-      return getIssue(
-        repo.path,
-        args.number,
-        repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
-      )
+      return getIssue(repo.path, args.number, repoConnectionId(repo), ...localGitOptionArgs())
     }
   )
 
@@ -59,7 +54,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
         state,
         assignee,
         repoConnectionId(repo),
-        localGitOptionArgs(store, repo)[0] ?? {},
+        localGitOptionArgs()[0] ?? {},
         page
       )
       // Why: Tasks page expects GitLabWorkItem[] so it can share row
@@ -95,7 +90,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
         args.body,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -114,7 +109,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         undefined,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -130,7 +125,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         undefined,
-        ...localGitOptionArgs(store, repo)
+        ...localGitOptionArgs()
       )
     }
   )
@@ -141,7 +136,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
       repo.path,
       repo.issueSourcePreference,
       repoConnectionId(repo),
-      ...localGitOptionArgs(store, repo)
+      ...localGitOptionArgs()
     )
   })
 
@@ -151,7 +146,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
       repo.path,
       repo.issueSourcePreference,
       repoConnectionId(repo),
-      ...localGitOptionArgs(store, repo)
+      ...localGitOptionArgs()
     )
   })
 }

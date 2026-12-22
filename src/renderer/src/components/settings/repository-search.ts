@@ -1,6 +1,5 @@
 import type { Repo } from '../../../../shared/repo-types'
 import { isFolderRepo } from '../../../../shared/repo-kind'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { SettingsSearchEntry } from './settings-search'
 import { catalogEntry } from './settings-search-catalog'
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
@@ -11,7 +10,6 @@ import { getRepositoryWorkspaceCleanupSearchEntry } from './repository-workspace
 
 type RepositoryPaneSearchOptions = {
   pluginSettings?: SettingsSearchEntry[]
-  isLocalWindowsProject?: boolean
   windowsRuntimeSupported?: boolean
 }
 
@@ -20,10 +18,6 @@ export function getRepositoryPaneSearchEntries(
   options: RepositoryPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
   const isFolder = isFolderRepo(repo)
-  const isLocalWindowsProject =
-    options.isLocalWindowsProject ??
-    (Boolean(options.windowsRuntimeSupported) &&
-      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
   return [
     getRepositoryFormatterSearchEntry(),
     catalogEntry('components.RepositoryJiraProjectSection.', {
@@ -104,27 +98,6 @@ export function getRepositoryPaneSearchEntries(
           })
         ]
       : []),
-    ...(isFolder || !isLocalWindowsProject
-      ? []
-      : [
-          catalogEntry('auto.components.settings.repository.search.', {
-            title: ['projectRuntime', 'Project Runtime'],
-            description: [
-              'projectRuntimeDescription',
-              'Choose whether this project runs on Windows or WSL.'
-            ],
-            keywords: {
-              runtime: 'runtime',
-              execution: 'execution',
-              windowsHost: 'windows host',
-              wsl: 'wsl',
-              distro: 'distro',
-              agentRuntime: 'agent runtime',
-              skillRuntime: 'skill runtime'
-            },
-            extraKeywords: [repo.displayName]
-          })
-        ]),
     ...(isFolder ? [] : getRepositoryGitWorktreeSearchEntries(repo)),
     ...(isFolder ? [] : [getRepositoryWorkspaceCleanupSearchEntry(repo)]),
     ...(isFolder ? [] : (options.pluginSettings ?? [])),

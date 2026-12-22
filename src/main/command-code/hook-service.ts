@@ -13,7 +13,6 @@ import {
   writeManagedScript,
   type HookDefinition
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readHooksJsonRemote,
@@ -39,7 +38,7 @@ function getConfigPath(): string {
 }
 
 function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'command-code-hook.cmd' : 'command-code-hook.sh'
+  return 'command-code-hook.sh'
 }
 
 function getManagedScriptPath(): string {
@@ -47,9 +46,7 @@ function getManagedScriptPath(): string {
 }
 
 function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : getPosixManagedCommand(scriptPath)
+  return getPosixManagedCommand(scriptPath)
 }
 
 // Command Code scrubs hook env; its script recovers the pane from ancestor processes.
@@ -182,7 +179,7 @@ export class CommandCodeHookService {
       }
 
       buildInstalledConfig(config, getPosixManagedCommand(remoteScriptPath), 'command-code-hook.sh')
-      await writeManagedScriptRemote(sftp, remoteScriptPath, buildCommandCodeManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, buildCommandCodeManagedScript())
       await writeHooksJsonRemote(sftp, remoteConfigPath, config)
 
       return {

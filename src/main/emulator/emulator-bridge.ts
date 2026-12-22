@@ -379,7 +379,7 @@ export class EmulatorBridge {
     }
     // Why: fall back to a host-supported backend, else the platform-primary one,
     // so an unrecognized device (e.g. no SDK yet) surfaces the right setup error
-    // — Android on Windows/Linux, iOS/CoreSimulator on macOS — not iOS-on-Windows.
+    // — Android on Linux, iOS/CoreSimulator on macOS.
     return (
       this.backends.find((backend) => backend.isSupportedOnHost()) ??
       (platform() === 'darwin' ? this.iosBackend : this.androidBackend)

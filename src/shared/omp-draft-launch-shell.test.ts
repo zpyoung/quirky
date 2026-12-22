@@ -6,12 +6,8 @@ import { expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import { buildAgentDraftLaunchPlan } from './tui-agent-startup'
 
-const shells = ['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].filter(
-  (shell) =>
-    process.platform !== 'win32' &&
-    (process.env.PATH ?? '')
-      .split(delimiter)
-      .some((directory) => existsSync(join(directory, shell)))
+const shells = ['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].filter((shell) =>
+  (process.env.PATH ?? '').split(delimiter).some((directory) => existsSync(join(directory, shell)))
 )
 
 it.each(

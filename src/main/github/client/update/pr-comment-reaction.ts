@@ -27,7 +27,7 @@ export async function setPRCommentReaction(
   if (!ownerRepo) {
     return false
   }
-  const guard = repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions)
+  const guard = repositoryRateLimitGuard(ownerRepo, 'graphql')
   if (guard.blocked) {
     console.warn(
       `${mutation} skipped: GitHub GraphQL rate limit nearly exhausted (${guard.remaining}/${guard.limit})`
@@ -36,7 +36,7 @@ export async function setPRCommentReaction(
   }
   await acquire()
   try {
-    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
     await ghExecFileAsync(
       [
         'api',

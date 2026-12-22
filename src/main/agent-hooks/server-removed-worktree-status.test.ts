@@ -4,12 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentHookServer, _internals } from './server'
 import { makePaneKey } from '../../shared/stable-pane-id'
-import { LEAF_1, LEAF_2, LEAF_3, LEAF_4, LEAF_5, recentTs } from './server.test-fixtures'
+import { LEAF_1, LEAF_3, LEAF_4, LEAF_5, recentTs } from './server.test-fixtures'
 
 const REMOVED = 'repo-1::/workspace/removed'
 const KEPT = 'repo-1::/workspace/kept'
 const LOCAL_PANE = makePaneKey('tab-local', LEAF_1)
-const WSL_PANE = makePaneKey('tab-wsl', LEAF_2)
 const SSH_PANE = makePaneKey('tab-ssh', LEAF_3)
 const SSH_COMMITMENT_PANE = makePaneKey('tab-ssh-idle', LEAF_4)
 const OTHER_PANE = makePaneKey('tab-other', LEAF_5)
@@ -41,7 +40,6 @@ describe('AgentHookServer removed-worktree retirement', () => {
         version: 2,
         entries: {
           [LOCAL_PANE]: row(LOCAL_PANE, REMOVED, null),
-          [WSL_PANE]: row(WSL_PANE, REMOVED, 'wsl:Ubuntu'),
           [SSH_PANE]: row(SSH_PANE, REMOVED, 'user@box'),
           [OTHER_PANE]: row(OTHER_PANE, KEPT, null)
         }
@@ -80,7 +78,7 @@ describe('AgentHookServer removed-worktree retirement', () => {
       }
 
       server.dropStatusEntriesForRemovedWorktree(REMOVED, 'runtime:env-1')
-      expect(persisted().entries).toHaveLength(4)
+      expect(persisted().entries).toHaveLength(3)
 
       server.dropStatusEntriesForRemovedWorktree(REMOVED, 'local')
       expect(persisted()).toEqual({

@@ -28,18 +28,15 @@ function fileAsSearchRoot(): string {
 describe('synchronous ripgrep spawn failures', () => {
   // Why a real spawn: the whole reason this path exists is that Node throws inline for errnos
   // outside its async set. Asserting against a hand-made error would not prove that happens.
-  it.skipIf(process.platform === 'win32')(
-    'throws inline rather than emitting error when the root is a file',
-    () => {
-      const root = fileAsSearchRoot()
+  it.skipIf(false)('throws inline rather than emitting error when the root is a file', () => {
+    const root = fileAsSearchRoot()
 
-      expect(() => spawn(process.execPath, ['-e', ''], { cwd: root, stdio: 'ignore' })).toThrow(
-        expect.objectContaining({ code: 'ENOTDIR' })
-      )
-    }
-  )
+    expect(() => spawn(process.execPath, ['-e', ''], { cwd: root, stdio: 'ignore' })).toThrow(
+      expect.objectContaining({ code: 'ENOTDIR' })
+    )
+  })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'names the unreachable root instead of surfacing a raw spawn errno',
     async () => {
       const root = fileAsSearchRoot()

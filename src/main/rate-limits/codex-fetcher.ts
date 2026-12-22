@@ -45,8 +45,7 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
   }
   const codexArgs = [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const codexCommand = resolveCodexCommand()
-  // Why the bare CLI: spawnProcess resolves an npm `codex.cmd` shim past cmd.exe itself.
-  // Why a worker thread (#27362): a cold codex.exe can block process creation for seconds.
+  // Why a worker thread (#27362): a cold codex binary can block process creation for seconds.
   const child = spawnProcessOnWorkerThread({
     program: codexCommand,
     args: codexArgs,

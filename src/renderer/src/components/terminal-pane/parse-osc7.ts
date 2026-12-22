@@ -11,47 +11,26 @@ import { escapeLiteralPercent } from '../../../../shared/file-uri-path'
 import { hasNulCharacter } from '../../../../shared/osc7-path-text'
 
 // [\s\S]: a raw newline in a folder name is part of the path (nushell sends it unencoded).
-const OSC7_URI = /^file:\/\/([^/]*)(\/[\s\S]*)$/
-
-type ParseOsc7Options = {
-  uncHost?: string | null
-}
+const OSC7_URI = /^file:\/\/[^/]*(\/[\s\S]*)$/
 
 /**
  * Parse an OSC 7 payload and return the decoded path, or null if the payload
  * is not a file URI we recognize. Returns the path a `cwd` option of
- * `child_process.spawn` / `node-pty` would accept on the current platform.
+ * `child_process.spawn` / `node-pty` would accept.
  */
-export function parseOsc7(data: string, options: ParseOsc7Options = {}): string | null {
+export function parseOsc7(data: string): string | null {
   const match = OSC7_URI.exec(data)
   if (!match) {
     return null
   }
-  const host = match[1]
   let path: string
   try {
-    path = decodeURIComponent(escapeLiteralPercent(match[2]))
+    path = decodeURIComponent(escapeLiteralPercent(match[1]))
   } catch {
     return null
   }
   if (!path || hasNulCharacter(path)) {
     return null
-  }
-  const isWindowsDrivePath = /^\/[A-Za-z]:/.test(path)
-  if (options.uncHost && !isWindowsDrivePath) {
-    // Why: only the launch UNC server is known to be a Windows file host.
-    // Other OSC-7 hosts can come from SSH/Linux shells and must stay POSIX.
-    if (host.toLowerCase() === options.uncHost.toLowerCase()) {
-      return `\\\\${host}${path.replace(/\//g, '\\')}`
-    }
-  }
-  // Why: on Windows the URI looks like file:///C:/Users/... — the path is
-  // `/C:/Users/...`, which `spawn`'s cwd option does not accept. Strip the
-  // leading slash before the drive letter so we hand back `C:/Users/...`.
-  // Renderer runs with sandbox + contextIsolation so process.platform is
-  // unavailable; detect Windows paths by shape instead.
-  if (isWindowsDrivePath) {
-    path = path.slice(1)
   }
   return path
 }

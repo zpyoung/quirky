@@ -49,7 +49,7 @@ export async function probeTmuxHostAttachments(
   socket: string,
   rootPids: readonly number[]
 ): Promise<{ clients: TmuxAttachedClient[]; rows: ProcessTableRow[] } | null> {
-  if (process.platform === 'win32' || rootPids.length === 0 || rootPids.length > 64) {
+  if (rootPids.length === 0 || rootPids.length > 64) {
     return null
   }
   try {

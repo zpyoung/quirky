@@ -65,24 +65,6 @@ describe('probeCodexAuthPresence', () => {
     await expect(probeCodexAuthPresence('/managed/home')).resolves.toBe('unavailable')
   })
 
-  it('confirms WSL auth absence only when the Codex home is reachable', async () => {
-    accessMock.mockRejectedValueOnce(fsError('ENOENT')).mockResolvedValueOnce(undefined)
-
-    await expect(
-      probeCodexAuthPresence('\\\\wsl.localhost\\Ubuntu\\home\\alice\\.codex')
-    ).resolves.toBe('absent')
-    expect(accessMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('reports unavailable when WSL cannot resolve either the auth file or its home', async () => {
-    accessMock.mockRejectedValue(fsError('ENOENT'))
-
-    await expect(
-      probeCodexAuthPresence('\\\\wsl.localhost\\Missing\\home\\alice\\.codex')
-    ).resolves.toBe('unavailable')
-    expect(accessMock).toHaveBeenCalledTimes(2)
-  })
-
   it('stops waiting for a stalled filesystem check when the caller aborts', async () => {
     let resolveAccess!: () => void
     accessMock.mockReturnValue(
@@ -122,34 +104,5 @@ describe('probeCodexAuthPresence', () => {
     resolveAccess()
     await Promise.resolve()
     timeout.mockRestore()
-  })
-
-  it('shares one stalled UNC probe across concurrent callers', async () => {
-    let resolveAccess!: () => void
-    accessMock.mockReturnValue(
-      new Promise<void>((resolve) => {
-        resolveAccess = resolve
-      })
-    )
-    const firstController = new AbortController()
-    const secondController = new AbortController()
-
-    const first = probeCodexAuthPresence('\\\\wsl.localhost\\Ubuntu\\home\\alice\\.codex', {
-      signal: firstController.signal
-    })
-    const second = probeCodexAuthPresence('\\\\wsl.localhost\\Ubuntu\\home\\alice\\.codex', {
-      signal: secondController.signal
-    })
-
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(accessMock).toHaveBeenCalledTimes(1)
-    firstController.abort()
-    secondController.abort()
-    await expect(first).resolves.toBe('unavailable')
-    await expect(second).resolves.toBe('unavailable')
-
-    resolveAccess()
-    await Promise.resolve()
   })
 })

@@ -39,9 +39,7 @@ describe('LegacyRestoreRecords', () => {
   it('keeps a refused restore across a daemon restart, private to the user', () => {
     open().record(details(), 'pressure')
     expect(open().list()).toEqual([{ ...details(), reason: 'pressure', refusedAt: now }])
-    if (process.platform !== 'win32') {
-      expect(statSync(path).mode & 0o077).toBe(0)
-    }
+    expect(statSync(path).mode & 0o077).toBe(0)
   })
 
   it('keeps one record per restore, the newest refusal winning', () => {

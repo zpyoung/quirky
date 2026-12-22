@@ -265,13 +265,12 @@ export function normalizePullRequestLookupData(data: PullRequestLookupData): Pul
 export async function getCurrentHeadOid(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  localGitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<string | null> {
   requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
   try {
     const result = await gitExecFileAsync(['rev-parse', 'HEAD'], {
       cwd: repoPath,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
     return result.stdout.trim() || null

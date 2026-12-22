@@ -7,7 +7,6 @@ import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
-import { isLocalHookConnectionId } from '../../shared/wsl-hook-relay-contract'
 import type { AgentHookServer } from './server'
 
 type RestoredStatusSweepServer = Pick<
@@ -46,7 +45,7 @@ export async function retireRestoredStatusesWithDeadTerminals(
   const candidates = deps.server.listUnconfirmedRestoredStatuses().filter(
     (row) =>
       // Why: only a local pane's PTY lives in this machine's provider.
-      isLocalHookConnectionId(row.connectionId) && deps.isLocalExecutionHost(row.worktreeId)
+      row.connectionId === null && deps.isLocalExecutionHost(row.worktreeId)
   )
   const probed = await Promise.all(
     candidates.map(async (row) => {

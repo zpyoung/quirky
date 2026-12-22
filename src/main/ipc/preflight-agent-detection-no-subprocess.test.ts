@@ -12,18 +12,14 @@ const {
   execFileAsyncMock,
   hydrateShellPathMock,
   mergePathSegmentsMock,
-  detectCommandsInInstallDirsMock,
-  mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPathMock
+  detectCommandsInInstallDirsMock
 } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   execFileMock: vi.fn(),
   execFileAsyncMock: vi.fn(),
   hydrateShellPathMock: vi.fn(),
   mergePathSegmentsMock: vi.fn(),
-  detectCommandsInInstallDirsMock: vi.fn(),
-  mergePersistedWindowsPathAsyncMock: vi.fn(),
-  mergePersistedWindowsPathMock: vi.fn()
+  detectCommandsInInstallDirsMock: vi.fn()
 }))
 
 vi.mock('electron', () => ({ ipcMain: { handle: handleMock } }))
@@ -43,12 +39,6 @@ vi.mock('../startup/hydrate-shell-path', () => ({
 // Isolate the subprocess-spawn assertion from the fs-based install-dir fallback.
 vi.mock('../../shared/local-agent-install-dir-detection', () => ({
   detectCommandsInInstallDirs: detectCommandsInInstallDirsMock
-}))
-
-// Win32 preflight env merge reads persisted registry PATH; stub it out.
-vi.mock('../pty/windows-environment-path', () => ({
-  mergePersistedWindowsPathAsync: mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPath: mergePersistedWindowsPathMock
 }))
 
 import { _resetPreflightCache, detectInstalledAgents } from '../preflight/agent-detection'
@@ -81,16 +71,13 @@ describe('#9297: local agent detection spawns zero where/which subprocesses', ()
     process.env.PATH = originalPath
   })
 
-  for (const platform of ['win32', 'darwin'] as const) {
+  for (const platform of ['linux', 'darwin'] as const) {
     it(`resolves via fs (no where/which spawn) on ${platform}`, async () => {
       Object.defineProperty(process, 'platform', { configurable: true, value: platform })
 
-      const probeCommands = getTuiAgentDetectionProbeCommands(
-        KNOWN_TUI_AGENT_DETECTION_COMMANDS,
-        platform
-      )
+      const probeCommands = getTuiAgentDetectionProbeCommands(KNOWN_TUI_AGENT_DETECTION_COMMANDS)
       // Guardrail: the candidate list is large, so the old one-spawn-per-probe
-      // path multiplied a gated where.exe across dozens of startups.
+      // path multiplied a lookup process across dozens of startups.
       expect(probeCommands.length).toBeGreaterThanOrEqual(20)
 
       const agents = await detectInstalledAgents()

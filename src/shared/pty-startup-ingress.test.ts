@@ -20,7 +20,6 @@ const POSIX_COOKED_ECHOES = [
 
 function createHarness(
   options: {
-    projection?: boolean
     nested?: (data: string) => void
   } = {}
 ) {
@@ -32,7 +31,6 @@ function createHarness(
       colors: COLORS,
       deadlineMs: 5_000
     },
-    ...(options.projection ? { ownerBackend: 'windows-conpty' as const } : {}),
     write: (data) => {
       writes.push(data)
       options.nested?.(data)
@@ -81,9 +79,9 @@ describe('PtyStartupIngress', () => {
   })
 
   it('suppresses the first echo immediately and keeps a later exact collision', () => {
-    const { ingress, emissions } = createHarness({ projection: true })
+    const { ingress, emissions } = createHarness()
     ingress.accept('\x1b]10;?\x07')
-    const projected = ']10;rgb:2e2e/3434/3434\\'
+    const projected = '\x0710;rgb:2e2e/3434/3434'
     ingress.accept(projected)
     ingress.accept(projected)
     ingress.drainAndClose()
@@ -91,11 +89,11 @@ describe('PtyStartupIngress', () => {
   })
 
   it('matches each echo across every split without skipping an earlier FIFO candidate', () => {
-    const foregroundEcho = ']10;rgb:2e2e/3434/3434\\'
-    const backgroundEcho = ']11;rgb:ffff/ffff/ffff\\'
+    const foregroundEcho = '\x0710;rgb:2e2e/3434/3434'
+    const backgroundEcho = '\x0711;rgb:ffff/ffff/ffff'
     for (const projected of [foregroundEcho, backgroundEcho]) {
       for (let split = 0; split <= projected.length; split += 1) {
-        const { ingress, emissions } = createHarness({ projection: true })
+        const { ingress, emissions } = createHarness()
         ingress.accept(projected === foregroundEcho ? '\x1b]10;?\x07' : '\x1b]11;?\x1b\\')
         ingress.accept(projected.slice(0, split))
         ingress.accept(projected.slice(split))
@@ -104,7 +102,7 @@ describe('PtyStartupIngress', () => {
       }
     }
 
-    const fifo = createHarness({ projection: true })
+    const fifo = createHarness()
     fifo.ingress.accept('\x1b]10;?;?\x1b\\')
     fifo.ingress.accept(backgroundEcho)
     fifo.ingress.accept(backgroundEcho)
@@ -114,22 +112,22 @@ describe('PtyStartupIngress', () => {
 
   it('releases partial echo bytes on mismatch, timeout, and snapshot barrier', () => {
     vi.useFakeTimers()
-    const mismatch = createHarness({ projection: true })
+    const mismatch = createHarness()
     mismatch.ingress.accept('\x1b]10;?\x07')
-    mismatch.ingress.accept(']10;rgb:2e2e/nope')
-    expect(visible(mismatch.emissions)).toBe(']10;rgb:2e2e/nope')
+    mismatch.ingress.accept('\x0710;rgb:2e2e/nope')
+    expect(visible(mismatch.emissions)).toBe('\x0710;rgb:2e2e/nope')
 
-    const timeout = createHarness({ projection: true })
+    const timeout = createHarness()
     timeout.ingress.accept('\x1b]10;?\x07')
-    timeout.ingress.accept(']10;rgb:2e2e/')
+    timeout.ingress.accept('\x0710;rgb:2e2e/')
     vi.advanceTimersByTime(5_000)
-    expect(visible(timeout.emissions)).toBe(']10;rgb:2e2e/')
+    expect(visible(timeout.emissions)).toBe('\x0710;rgb:2e2e/')
 
-    const snapshot = createHarness({ projection: true })
+    const snapshot = createHarness()
     snapshot.ingress.accept('\x1b]10;?\x07')
-    snapshot.ingress.accept(']10;rgb:2e2e/')
+    snapshot.ingress.accept('\x0710;rgb:2e2e/')
     snapshot.ingress.snapshotBarrier()
-    expect(visible(snapshot.emissions)).toBe(']10;rgb:2e2e/')
+    expect(visible(snapshot.emissions)).toBe('\x0710;rgb:2e2e/')
 
     snapshot.ingress.accept('\x1b]11;?\x07')
     expect(snapshot.writes.at(-1)).toBe('\x1b]11;rgb:ffff/ffff/ffff\x1b\\')
@@ -153,90 +151,6 @@ describe('PtyStartupIngress', () => {
       { data: 'after', transformed: false },
       { data: 'nested', transformed: false }
     ])
-  })
-
-  it('answers a ConPTY query with no known colours from the default theme at every split', () => {
-    // #22332: this used to be swallowed with no reply, so Codex drew no message shading.
-    const query = '\x1b]11;?\x1b\\'
-    for (let split = 0; split <= query.length; split += 1) {
-      const writes: string[] = []
-      const emissions: PtyIngressEmission[] = []
-      const ingress = new PtyStartupIngress({
-        ownerBackend: 'windows-conpty',
-        write: (data) => writes.push(data),
-        onEmission: (emission) => emissions.push(emission)
-      })
-      ingress.closeQueryAuthority()
-      ingress.accept(query.slice(0, split))
-      ingress.accept(query.slice(split))
-      ingress.drainAndClose()
-
-      expect(writes, `split ${split}`).toEqual([DEFAULT_BACKGROUND_REPLY])
-      expect(visible(emissions), `split ${split}`).toBe('')
-      expect(emissions, `split ${split}`).toEqual([
-        { data: '', rawStartSeq: 0, rawEndSeq: query.length, transformed: true }
-      ])
-    }
-  })
-
-  it('keeps native ConPTY startup authority until it can answer with owner-supplied colors', () => {
-    const writes: string[] = []
-    const emissions: PtyIngressEmission[] = []
-    const ingress = new PtyStartupIngress({
-      intent: { colors: COLORS, deadlineMs: 5_000 },
-      ownerBackend: 'windows-conpty',
-      write: (data) => writes.push(data),
-      onEmission: (emission) => emissions.push(emission)
-    })
-
-    ingress.accept('\x1b]10;')
-    ingress.closeQueryAuthority()
-    ingress.accept('?\x07')
-
-    expect(writes).toEqual(['\x1b]10;rgb:2e2e/3434/3434\x1b\\'])
-    expect(visible(emissions)).toBe('')
-  })
-
-  it('keeps a split native ConPTY query private across close, expiry, and snapshot barriers', () => {
-    vi.useFakeTimers()
-    for (const barrier of ['close', 'expire', 'snapshot'] as const) {
-      const emissions: PtyIngressEmission[] = []
-      const ingress = new PtyStartupIngress({
-        // Why a short window: the torn query's own 500 ms hold must not be what ends it here.
-        ...(barrier === 'expire' ? { intent: { colors: COLORS, deadlineMs: 100 } } : {}),
-        ownerBackend: 'windows-conpty',
-        write: () => {},
-        onEmission: (emission) => emissions.push(emission)
-      })
-      ingress.accept('\x1b]10;')
-      if (barrier === 'close') {
-        ingress.closeQueryAuthority()
-      } else if (barrier === 'expire') {
-        vi.advanceTimersByTime(100)
-      } else {
-        ingress.snapshotBarrier()
-      }
-      expect(emissions, barrier).toEqual([])
-
-      ingress.accept('?\x07')
-
-      expect(visible(emissions), barrier).toBe('')
-      expect(emissions, barrier).toEqual([
-        { data: '', rawStartSeq: 0, rawEndSeq: '\x1b]10;?\x07'.length, transformed: true }
-      ])
-    }
-
-    const malformedEmissions: PtyIngressEmission[] = []
-    const malformed = new PtyStartupIngress({
-      ownerBackend: 'windows-conpty',
-      write: () => {},
-      onEmission: (emission) => malformedEmissions.push(emission)
-    })
-    malformed.accept('\x1b]10;')
-    malformed.snapshotBarrier()
-    malformed.accept('not-a-query\x07')
-
-    expect(visible(malformedEmissions)).toBe('\x1b]10;not-a-query\x07')
   })
 
   it('keeps a POSIX query torn across the authority close and answers it', () => {
@@ -456,21 +370,6 @@ describe('PtyStartupIngress', () => {
     ingress.accept(FOREGROUND_REPLY.replaceAll('\x1b', '^['))
     ingress.drainAndClose()
     expect(visible(emissions)).toBe('')
-  })
-
-  it('keeps the synchronous write for ConPTY-hosted wsl.exe panes', () => {
-    // Why: a Windows-hosted pty must be answered before conhost's own responder.
-    const writes: string[] = []
-    const ingress = new PtyStartupIngress({
-      intent: { colors: COLORS, deadlineMs: 5_000 },
-      ownerBackend: 'windows-wsl',
-      write: (data) => writes.push(data),
-      onEmission: () => {}
-    })
-
-    ingress.accept('\x1b]10;?\x07')
-    expect(writes).toEqual([FOREGROUND_REPLY])
-    ingress.drainAndClose()
   })
 
   it('swallows a coalesced POSIX echo torn at every byte boundary', () => {
@@ -753,7 +652,7 @@ describe('PtyStartupIngress', () => {
     const emissions: PtyIngressEmission[] = []
     const ingress = new PtyStartupIngress({
       intent: { colors: COLORS, deadlineMs: 5_000 },
-      ownerBackend: 'windows-conpty',
+      ownerBackend: 'posix-pty',
       write: (data) => {
         if (data === BACKGROUND_REPLY) {
           throw new Error('EIO')
@@ -767,17 +666,18 @@ describe('PtyStartupIngress', () => {
     ingress.accept('\x1b]10;?\x07\x1b]11;?\x07')
     ingress.drainAndClose()
     expect(writes).toEqual([FOREGROUND_REPLY, FOREGROUND_REPLY])
-    expect(visible(emissions)).toBe('')
+    // Only the unanswered queries pass on to the view.
+    expect(visible(emissions)).toBe('\x1b]11;?\x07\x1b]11;?\x07')
   })
 
   it('ignores callbacks after teardown without recreating the raw sequence domain', () => {
-    const { ingress, emissions } = createHarness({ projection: true })
+    const { ingress, emissions } = createHarness()
     ingress.accept('\x1b]10;?\x07')
-    ingress.accept(']10;rgb:2e2e/')
+    ingress.accept('\x0710;rgb:2e2e/')
     const closedAt = ingress.drainAndClose()
     ingress.accept('late')
     expect(ingress.acceptedRawSequence).toBe(closedAt)
-    expect(visible(emissions)).toBe(']10;rgb:2e2e/')
+    expect(visible(emissions)).toBe('\x0710;rgb:2e2e/')
   })
 
   it('suppresses the readline echo, which no reading of the ECHO bit could predict', () => {

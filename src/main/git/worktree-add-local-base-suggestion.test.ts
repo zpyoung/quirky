@@ -1,18 +1,14 @@
 // addWorktree: advisory local-base-ref update suggestions when the refresh setting is off.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, gitExecFileSyncMock, translateWslOutputPathsMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    gitExecFileSyncMock: vi.fn(),
-    translateWslOutputPathsMock: vi.fn((output: string) => output)
-  })
-)
+const { gitExecFileAsyncMock, gitExecFileSyncMock } = vi.hoisted(() => ({
+  gitExecFileAsyncMock: vi.fn(),
+  gitExecFileSyncMock: vi.fn()
+}))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 // Keep the ordered runner queues; worktree-checkout-progress-real-git covers the checkout.workers read.
@@ -26,11 +22,9 @@ registerWorktreeSuiteHooks()
 describe('addWorktree', () => {
   afterEach(() => vi.restoreAllMocks())
   beforeEach(() => {
-    // These branch-safety assertions use POSIX argv; Windows flags have separate coverage.
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     gitExecFileAsyncMock.mockReset()
     gitExecFileSyncMock.mockReset()
-    translateWslOutputPathsMock.mockClear()
   })
 
   it('suggests updating the local base ref when setting is off and the branch is safely behind', async () => {

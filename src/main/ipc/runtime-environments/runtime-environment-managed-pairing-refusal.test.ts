@@ -31,11 +31,8 @@ describe('handleManagedSharedControlRefusal', () => {
     mocks.authenticationRejected.mockReset()
   })
 
-  it.each([
-    ['a user-paired server', { id: 'env-1' }],
-    ['a WSL server', { id: 'env-1', quirkydDeployment: { kind: 'wsl', distro: 'Ubuntu' } }]
-  ])('leaves %s to the usual reconnect', (_name, environment) => {
-    mocks.resolveEnvironment.mockReturnValue(environment)
+  it('leaves a user-paired server to the usual reconnect', () => {
+    mocks.resolveEnvironment.mockReturnValue({ id: 'env-1' })
     const recover = vi.fn()
     expect(handleManagedSharedControlRefusal('/profile', 'env-1', recover)).toBeNull()
     expect(recover).not.toHaveBeenCalled()

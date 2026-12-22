@@ -37,7 +37,6 @@ export function useComposerTargetState(
   })
   const runtimeTargetSelection = useComposerRuntimeTargetSelection({
     actionableHostIds: composerTargetStore.actionableHostIds,
-    activeRepoId: composerTargetStore.activeRepoId,
     eligibleRepos: composerTargetStore.eligibleRepos,
     hostOptions: composerTargetStore.hostOptions,
     initialEphemeralVmRecipeId: composerTargetStore.initialEphemeralVmRecipeId,
@@ -53,8 +52,7 @@ export function useComposerTargetState(
       initialTargetSeedState.selectedProjectHostSetupOverrideHostId,
     settings: composerTargetStore.settings,
     sshConnectionStates: composerTargetStore.sshConnectionStates,
-    workspaceHostScope: composerTargetStore.workspaceHostScope,
-    worktreesByRepo: composerTargetStore.worktreesByRepo
+    workspaceHostScope: composerTargetStore.workspaceHostScope
   })
   const initialTargetState = {
     ...initialTargetSeedState,

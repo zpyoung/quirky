@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  MOCK_GIT_WORKTREES,
   QuirkyRuntimeService,
   basename,
   join,
@@ -12,10 +11,8 @@ import {
   TEST_REPO_ID,
   TEST_REPO_PATH,
   TEST_WORKTREE_ID,
-  deferred,
   makeWorktreeMeta,
-  store,
-  withPlatform
+  store
 } from '../quirky-runtime-test-fixtures.spec'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 
@@ -315,114 +312,6 @@ describe('QuirkyRuntimeService', () => {
     expect(crossHostSummary?.parentWorktreeInstanceId).toBeUndefined()
     expect(worktrees.find((worktree) => worktree.worktreeId === parentId)).toMatchObject({
       childWorktreeIds: [validChildId]
-    })
-  })
-
-  it('resolves WSL platforms only for repos represented in mobile summaries', async () => {
-    await withPlatform('win32', async () => {
-      const primaryRepo = store.getRepos()[0]!
-      let repos = [
-        primaryRepo,
-        ...Array.from({ length: 100 }, (_, index) => ({
-          ...primaryRepo,
-          id: `repo-represented-${index}`,
-          path: `C:\\repo-represented-${index}`,
-          displayName: `repo-represented-${index}`
-        }))
-      ]
-      const getProjects = vi.fn(() =>
-        repos.slice(0, 101).map((repo, index) => ({
-          id: `project-${index}`,
-          displayName: repo.displayName,
-          badgeColor: 'blue',
-          sourceRepoIds: [repo.id],
-          localWindowsRuntimePreference:
-            index === 0
-              ? ({ kind: 'wsl' as const, distro: 'Ubuntu' } as const)
-              : ({ kind: 'windows-host' as const } as const),
-          createdAt: 0,
-          updatedAt: 0
-        }))
-      )
-      const getSettings = vi.fn(() => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' as const }
-      }))
-      const runtime = new QuirkyRuntimeService({
-        ...store,
-        getRepos: () => repos,
-        getProjects,
-        getSettings
-      } as never)
-
-      const { worktrees } = await runtime.getWorktreePs()
-
-      expect(worktrees.find((worktree) => worktree.worktreeId === TEST_WORKTREE_ID)).toMatchObject({
-        repoId: TEST_REPO_ID,
-        terminalPlatform: 'linux'
-      })
-      expect(getProjects).toHaveBeenCalledTimes(1)
-      expect(getSettings).toHaveBeenCalledTimes(2)
-      getProjects.mockClear()
-      getSettings.mockClear()
-      repos = [
-        ...repos,
-        ...Array.from({ length: 2_000 }, (_, index) => ({
-          ...repos[0]!,
-          id: `repo-unresolved-${index}`,
-          path: `C:\\repo-unresolved-${index}`,
-          displayName: `repo-unresolved-${index}`
-        }))
-      ]
-
-      await runtime.getWorktreePs()
-
-      // Why: the cache already owns the batch-resolved platforms; newly persisted repos must not trigger another scan.
-      expect(getProjects).not.toHaveBeenCalled()
-      expect(getSettings).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  it('keeps each worktree poll paired with its platform generation', async () => {
-    await withPlatform('win32', async () => {
-      let runtimePreference: { kind: 'wsl'; distro: string } | { kind: 'windows-host' } = {
-        kind: 'wsl',
-        distro: 'Ubuntu'
-      }
-      const runtimeStore = {
-        ...store,
-        getProjects: () => [
-          {
-            id: 'project-generation',
-            displayName: 'generation',
-            badgeColor: 'blue',
-            sourceRepoIds: [TEST_REPO_ID],
-            localWindowsRuntimePreference: runtimePreference,
-            createdAt: 0,
-            updatedAt: 0
-          }
-        ],
-        getSettings: () => ({
-          ...store.getSettings(),
-          localWindowsRuntimeDefault: { kind: 'windows-host' as const }
-        })
-      }
-      const staleScan = deferred<typeof MOCK_GIT_WORKTREES>()
-      vi.mocked(listWorktrees)
-        .mockImplementationOnce(() => staleScan.promise)
-        .mockResolvedValueOnce(MOCK_GIT_WORKTREES)
-      const runtime = new QuirkyRuntimeService(runtimeStore as never)
-
-      const stalePoll = runtime.getWorktreePs()
-      runtimePreference = { kind: 'windows-host' }
-      runtime.notifyBranchRenamed(TEST_REPO_ID)
-      const freshPoll = await runtime.getWorktreePs()
-      staleScan.resolve(MOCK_GIT_WORKTREES)
-      const staleResult = await stalePoll
-
-      // Why: invalidation can let a newer scan finish first; each result keeps the platform map from its own generation.
-      expect(staleResult.worktrees[0]).toMatchObject({ terminalPlatform: 'linux' })
-      expect(freshPoll.worktrees[0]).toMatchObject({ terminalPlatform: 'win32' })
     })
   })
 

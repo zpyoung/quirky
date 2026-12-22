@@ -3,6 +3,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { extractRuntimeArchive } from './runtime-archive-download'
 import {
   NODE_RUNTIME_ASSETS,
   NODE_RUNTIME_PIN,
@@ -44,7 +45,7 @@ function pin(target: ServerTarget, archive: Uint8Array, executable?: Uint8Array)
   if (executable) {
     NODE_RUNTIME_ASSETS[target].executableSha256 = sha256(executable)
   }
-  extraction.member = nodeRuntimeExecutablePath(target, NODE_RUNTIME_ASSETS[target].archive)
+  extraction.member = nodeRuntimeExecutablePath(NODE_RUNTIME_ASSETS[target].archive)
 }
 
 function responseFetcher(body: Uint8Array, declaredLength = body.byteLength): typeof fetch {
@@ -58,7 +59,7 @@ function responseFetcher(body: Uint8Array, declaredLength = body.byteLength): ty
 }
 
 beforeEach(async () => {
-  extraction.member = nodeRuntimeExecutablePath(TARGET, NODE_RUNTIME_ASSETS[TARGET].archive)
+  extraction.member = nodeRuntimeExecutablePath(NODE_RUNTIME_ASSETS[TARGET].archive)
   cacheRoot = await mkdtemp(join(tmpdir(), 'quirky-node-runtime-executable-'))
 })
 
@@ -73,16 +74,15 @@ afterEach(async () => {
 })
 
 describe('materializeCachedNodeRuntime', () => {
-  it('caches a Windows executable under its upstream name, keyed by its digest', async () => {
-    const target = 'win32-x64' as const
-    const archive = new TextEncoder().encode('windows archive')
-    const executable = new TextEncoder().encode('windows executable')
+  it('caches the executable under its upstream name, keyed by its digest', async () => {
+    const archive = new TextEncoder().encode('runtime archive')
+    const executable = new TextEncoder().encode('runtime executable')
     extraction.executable = executable
-    pin(target, archive, executable)
-    const runtimePath = await materializeCachedNodeRuntime(target, cacheRoot, {
+    pin(TARGET, archive, executable)
+    const runtimePath = await materializeCachedNodeRuntime(TARGET, cacheRoot, {
       fetcher: responseFetcher(archive)
     })
-    expect(runtimePath).toBe(join(runtimeDirFor(target), 'node.exe'))
+    expect(runtimePath).toBe(join(runtimeDirFor(), 'node'))
     expect(await readFile(runtimePath)).toEqual(Buffer.from(executable))
   })
 
@@ -112,9 +112,7 @@ describe('materializeCachedNodeRuntime', () => {
     const runtimePath = await materializeCachedNodeRuntime(TARGET, cacheRoot, { fetcher })
 
     expect(await readFile(runtimePath)).toEqual(Buffer.from(executable))
-    if (process.platform !== 'win32') {
-      expect((await stat(runtimePath)).mode & 0o111).toBe(0o111)
-    }
+    expect((await stat(runtimePath)).mode & 0o111).toBe(0o111)
     expect(fetcher).toHaveBeenCalledWith(
       expect.stringContaining(`/v${NODE_RUNTIME_PIN.version}/${originalAssets[TARGET].archive}`),
       expect.objectContaining({ redirect: 'follow' })
@@ -159,9 +157,6 @@ describe('materializeCachedNodeRuntime', () => {
     ['absent', (): string => join(cacheRoot, 'absent-extractor')],
     ['unreachable through a file', (): string => join(cacheRoot, 'plain-file', 'unzip')]
   ])('names the %s extractor and the override when it cannot be launched', async (_label, path) => {
-    const target = 'win32-x64' as const
-    const archive = new TextEncoder().encode('unextractable archive')
-    pin(target, archive)
     await writeFile(join(cacheRoot, 'plain-file'), 'not a directory')
     const { runProcess: spawnForReal } = await vi.importActual<{
       runProcess: typeof runProcess
@@ -170,9 +165,8 @@ describe('materializeCachedNodeRuntime', () => {
     vi.stubEnv('QUIRKY_UNZIP_BIN', path())
 
     await expect(
-      materializeCachedNodeRuntime(target, cacheRoot, { fetcher: responseFetcher(archive) })
+      extractRuntimeArchive({ label: 'runtime' }, join(cacheRoot, 'runtime.zip'), cacheRoot)
     ).rejects.toThrow(/install unzip, or set QUIRKY_UNZIP_BIN/)
-    expect(await readdir(runtimeDirFor(target))).toEqual([])
   })
 
   it('cleans an aborted download before publishing any executable', async () => {

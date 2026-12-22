@@ -6,7 +6,7 @@ import { isRemoteExecutionHostPtyId } from '../../../../../shared/remote-executi
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 /** The pane's process monitor confirmed its agent exited: retire the live row the way a confirmed
- *  133;D does, since shells without command marks (cmd.exe, Git Bash) never arm that drop. */
+ *  133;D does, since shells without command marks never arm that drop. */
 export function retireLiveAgentRowOnConfirmedProcessExit(
   session: ConnectPanePtySession,
   exited: RecognizedAgentProcess

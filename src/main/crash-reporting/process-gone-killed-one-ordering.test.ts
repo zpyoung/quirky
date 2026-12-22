@@ -8,12 +8,6 @@ vi.mock('electron', () => ({
 }))
 
 import { clearCrashBreadcrumbsForTest } from './crash-breadcrumb-store'
-import {
-  markSystemSessionEnding,
-  resetExpectedTeardownStateForTest,
-  resolveExpectedTeardownScope,
-  WINDOWS_SESSION_END_CRASH_SUPPRESSION_WINDOW_MS
-} from './expected-teardown-state'
 import { ProcessGoneDedupe } from './process-gone-dedupe'
 import { recordProcessGoneCrash, type ProcessGoneCrashEvent } from './process-gone-recorder'
 import { resetProcessGoneSiblingCorrelationForTest } from './process-gone-sibling-correlation'
@@ -49,26 +43,13 @@ const networkServiceKill = event({
 })
 const rendererKill = event()
 
-function currentTeardownScope() {
-  return resolveExpectedTeardownScope({
-    isQuitting: false,
-    isQuittingForUpdate: false,
-    isExpectedRendererReload: false
-  })
-}
-
-let now: number
-
 beforeEach(() => {
-  now = 1_000
-  resetExpectedTeardownStateForTest(() => now)
   clearCrashBreadcrumbsForTest()
   resetProcessGoneSiblingCorrelationForTest()
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  resetExpectedTeardownStateForTest()
   clearCrashBreadcrumbsForTest()
   resetProcessGoneSiblingCorrelationForTest()
 })
@@ -115,65 +96,5 @@ describe('recordProcessGoneCrash killed/1 ordering', () => {
         ])
       })
     )
-  })
-
-  it('suppresses the fleet sequence only after independent session-end intent', () => {
-    const record = vi.fn().mockResolvedValue({ id: 'report-1' })
-    const dedupe = new ProcessGoneDedupe()
-    markSystemSessionEnding()
-    const expectedTeardown = currentTeardownScope()
-
-    recordProcessGoneCrash({ record } as never, event({ ...gpuKill, expectedTeardown }), dedupe)
-    recordProcessGoneCrash(
-      { record } as never,
-      event({ ...networkServiceKill, expectedTeardown }),
-      dedupe
-    )
-    recordProcessGoneCrash(
-      { record } as never,
-      event({ ...rendererKill, expectedTeardown }),
-      dedupe
-    )
-
-    expect(expectedTeardown).toBe('app-shutdown')
-    expect(record).not.toHaveBeenCalled()
-  })
-
-  it('durably reports killed/1 after the session-end window expires', () => {
-    const record = vi.fn().mockResolvedValue({ id: 'report-1' })
-    markSystemSessionEnding()
-    now += WINDOWS_SESSION_END_CRASH_SUPPRESSION_WINDOW_MS
-    const expectedTeardown = currentTeardownScope()
-
-    recordProcessGoneCrash(
-      { record } as never,
-      event({ ...rendererKill, expectedTeardown }),
-      new ProcessGoneDedupe()
-    )
-
-    expect(expectedTeardown).toBe('none')
-    expect(record).toHaveBeenCalledOnce()
-  })
-
-  it('keeps a renderer report filed when session-end intent arrives later', () => {
-    const record = vi.fn().mockResolvedValue({ id: 'report-1' })
-    const scopeBeforeSessionEnd = currentTeardownScope()
-
-    recordProcessGoneCrash(
-      { record } as never,
-      event({ ...rendererKill, expectedTeardown: scopeBeforeSessionEnd }),
-      new ProcessGoneDedupe()
-    )
-    markSystemSessionEnding()
-    const scopeAfterSessionEnd = currentTeardownScope()
-    recordProcessGoneCrash(
-      { record } as never,
-      event({ ...rendererKill, expectedTeardown: scopeAfterSessionEnd }),
-      new ProcessGoneDedupe()
-    )
-
-    expect(scopeBeforeSessionEnd).toBe('none')
-    expect(scopeAfterSessionEnd).toBe('app-shutdown')
-    expect(record).toHaveBeenCalledOnce()
   })
 })

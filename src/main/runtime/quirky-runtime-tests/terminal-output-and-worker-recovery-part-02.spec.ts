@@ -87,8 +87,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle,
         title,
         cwd: TEST_WORKTREE_PATH,
-        worktreeId: TEST_WORKTREE_ID,
-        wslDistro: null
+        worktreeId: TEST_WORKTREE_ID
       }))
     )
     runtime.setPtyController({
@@ -270,8 +269,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_async_rollback',
           title: 'Async rollback',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -333,8 +331,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_serialized_adoption',
         title: 'Serialized adoption',
         cwd: TEST_WORKTREE_PATH,
-        worktreeId: TEST_WORKTREE_ID,
-        wslDistro: null
+        worktreeId: TEST_WORKTREE_ID
       }
     ])
     const runtime = new QuirkyRuntimeService(
@@ -515,8 +512,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_legacy',
           title: 'Legacy worker',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })

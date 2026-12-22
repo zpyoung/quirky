@@ -11,22 +11,10 @@ vi.mock('../../../../shared/app-environment', () => ({
 vi.mock('../../../agent-hooks/server', () => ({
   agentHookServer: { buildPtyEnv: () => ({ QUIRKY_AGENT_HOOK_PORT: '12345' }) }
 }))
-vi.mock('../../../agent-hooks/wsl-hook-relay-manager', () => ({
-  wslHookRelayManager: {
-    ensureForDistro: vi.fn(),
-    getGuestEndpointFilePath: () => '/guest/endpoint.json',
-    getOpenCodeOverlayDir: () => join(fixture.userData, 'guest-overlay'),
-    getGuestAgentPath: () => null
-  }
-}))
 vi.mock('../../../pi/titlebar-extension-service', () => ({
   piTitlebarExtensionService: { buildPtyEnv: () => ({}), buildFreshOmpEnv: () => ({}) }
 }))
 vi.mock('../../../cli/quirky-cli-child-path', () => ({ prependQuirkyCliDirToChildPath: () => {} }))
-vi.mock('../../../cli/wsl-managed-cli', () => ({
-  getManagedWslCliDir: () => undefined,
-  getWslCliCommandName: () => 'quirky-ide'
-}))
 vi.mock('../../../codex/codex-hook-reconcile', () => ({
   scheduleCodexHookReconcile: fixture.scheduleCodexHookReconcile
 }))

@@ -23,10 +23,7 @@ export type LocalPtyProviderMocks = {
   writeFileSyncMock: Mock
   prepareMacosTccLoginShellMock: Mock
   resolveAgentForegroundProcessMock: Mock
-  readWindowsPtyJobProcessIdsMock: Mock
   killWithDescendantSweepMock: Mock
-  isWslAvailableAsyncMock: Mock
-  wslUncDirectoryExistsAsyncMock: Mock
   createShellPromptReadinessProbeMock: Mock
 }
 
@@ -95,12 +92,6 @@ export function applyLocalPtyProviderMockDefaults(mocks: LocalPtyProviderMocks):
       processName: fallbackProcess
     })
   )
-  mocks.readWindowsPtyJobProcessIdsMock.mockReset()
-  mocks.readWindowsPtyJobProcessIdsMock.mockReturnValue(null)
-  mocks.isWslAvailableAsyncMock.mockReset()
-  mocks.isWslAvailableAsyncMock.mockResolvedValue(true)
-  mocks.wslUncDirectoryExistsAsyncMock.mockReset()
-  mocks.wslUncDirectoryExistsAsyncMock.mockResolvedValue(true)
   mocks.createShellPromptReadinessProbeMock.mockReset()
 }
 

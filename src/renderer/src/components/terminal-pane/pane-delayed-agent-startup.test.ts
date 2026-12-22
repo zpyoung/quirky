@@ -5,13 +5,12 @@ import type { PaneForegroundAgentEntry } from '@/store/slices/pane-foreground-ag
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-function fixture(trackable = true) {
+function fixture() {
   let foreground: string | null = 'sleep'
   const read = vi.fn(async () => foreground)
   const publish = vi.fn<(entry: PaneForegroundAgentEntry) => void>()
   const tracker = createPaneForegroundAgentTracker({
     getPtyId: () => 'pty-delayed',
-    isTrackablePtyId: () => trackable,
     readForegroundProcess: read,
     confirmForegroundProcess: read,
     publish
@@ -79,21 +78,11 @@ it('cancels delayed startup discovery on close', async () => {
   expect(f.read).not.toHaveBeenCalled()
 })
 
-it('leaves untrackable providers free of client process scans', async () => {
-  const f = fixture(false)
-  f.tracker.onAgentStartupObserved()
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(f.read).not.toHaveBeenCalled()
-  expect(f.publish).not.toHaveBeenCalled()
-  f.tracker.dispose()
-})
-
 it('keeps a legacy remote process hint unverifiable after a startup title', async () => {
   const read = vi.fn(async () => 'claude')
   const publish = vi.fn<(entry: PaneForegroundAgentEntry) => void>()
   const tracker = createPaneForegroundAgentTracker({
     getPtyId: () => 'ssh:connection@@pty-delayed',
-    isTrackablePtyId: () => true,
     isRemotePtyId: () => true,
     getExpectedIncarnationId: () => 'inc-current',
     readForegroundProcess: read,

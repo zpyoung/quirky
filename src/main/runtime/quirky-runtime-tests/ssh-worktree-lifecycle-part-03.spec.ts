@@ -9,7 +9,7 @@ describe('QuirkyRuntimeService', () => {
       getRepos: () => [
         {
           id: TEST_REPO_ID,
-          path: 'C:/remote/repo',
+          path: '/remote/repo',
           displayName: 'repo',
           badgeColor: 'blue',
           addedAt: 1,
@@ -26,7 +26,7 @@ describe('QuirkyRuntimeService', () => {
     await expect(runtime.readRepoIssueCommand('id:repo-1')).resolves.toMatchObject({
       localContent: null,
       effectiveContent: null,
-      localFilePath: 'C:\\remote\\repo\\.quirky\\issue-command'
+      localFilePath: '/remote/repo/.quirky/issue-command'
     })
     await expect(runtime.writeRepoIssueCommand('id:repo-1', 'Ship it')).resolves.toEqual({
       ok: true

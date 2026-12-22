@@ -68,7 +68,7 @@ export function upsertTopLevelSettingsInContent(
   }
 
   // Why: CRLF configs keep a trailing \r after the split; new lines must use
-  // the file's existing endings or a Windows-owned config becomes mixed-EOL.
+  // the file's existing endings or a CRLF config becomes mixed-EOL.
   const usesCrlf = content.includes('\r\n')
   const insertions: string[] = []
   for (const [key, raw] of updates) {

@@ -149,24 +149,6 @@ describe('cached git remote name listing', () => {
     expect(remoteListCalls()).toHaveLength(1)
   })
 
-  it('keeps host and WSL listings separate', async () => {
-    gitExecFileAsyncMock.mockImplementation(
-      async (_args: string[], options: { wslDistro?: string } = {}) => ({
-        stdout: options.wslDistro ? 'origin\nupstream\n' : 'origin\n'
-      })
-    )
-
-    await expect(shouldProbeGitRemote('/repo', 'upstream')).resolves.toBe(false)
-    await expect(
-      shouldProbeGitRemote('/repo', 'upstream', null, { wslDistro: 'Ubuntu' })
-    ).resolves.toBe(true)
-    expect(gitExecFileAsyncMock).toHaveBeenNthCalledWith(2, ['remote'], {
-      cwd: '/repo',
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      wslDistro: 'Ubuntu'
-    })
-  })
-
   it('fails open for an SSH repo instead of listing locally', async () => {
     await expect(shouldProbeGitRemote('/remote/repo', 'upstream', 'ssh-1')).resolves.toBe(true)
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()

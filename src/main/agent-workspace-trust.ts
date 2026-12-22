@@ -14,9 +14,8 @@ import { getLocalCodexTrustConfigFiles } from './codex/codex-home-paths'
 export type AgentTrustLaunchContext = {
   /** The final spawn env, before the host's own process env. */
   env: Record<string, string | undefined> | undefined
-  /** Managed-account auth prep for a Claude launch; names a WSL guest's config dir. */
+  /** Managed-account auth prep for a Claude launch. */
   claudeAuth: ClaudeRuntimeAuthPreparation | null
-  wslDistro: string | null
   /** SSH connection that runs the agent; null means this machine. */
   connectionId: string | null
 }
@@ -50,12 +49,7 @@ export async function applyAgentWorkspaceTrust(
       homes: localHomePaths(context),
       agentHome,
       claudeConfig: () =>
-        resolveLocalClaudeTrustConfig({
-          workspacePath,
-          env: { ...process.env, ...context.env },
-          claudeAuth: context.claudeAuth,
-          wslDistro: context.wslDistro
-        }),
+        resolveLocalClaudeTrustConfig({ env: { ...process.env, ...context.env } }),
       codexConfigFiles: () => getLocalCodexTrustConfigFiles(agentHome),
       kimiHome: context.env?.KIMI_CODE_HOME || process.env.KIMI_CODE_HOME,
       // Why: Codex queues behind a config lane it shares with Quirky's hook installs.

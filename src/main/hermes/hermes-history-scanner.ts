@@ -62,7 +62,6 @@ type ListedRow = {
 function readListedRows(
   db: SyncDatabase,
   schema: HermesSchema,
-  dbPath: string,
   window: number | undefined,
   scopePaths: readonly string[] | undefined
 ): { rows: ListedRow[]; truncated: { all: () => boolean; scope: boolean } } {
@@ -78,7 +77,7 @@ function readListedRows(
       (left, right) =>
         hermesConversationRecency(right.conversation) - hermesConversationRecency(left.conversation)
     )
-  const inScope = scoped ? scopedSessionRows(conversations, scopePaths!, Infinity, dbPath) : []
+  const inScope = scoped ? scopedSessionRows(conversations, scopePaths!, Infinity) : []
   const chosen =
     window === undefined
       ? new Set(conversations)
@@ -132,16 +131,16 @@ export function listHermesSqliteSessions(args: {
           }
           // Stores older than last_activity_at have no recency of their own; read them whole.
           if (!limited || !schema.sessions.has('last_activity_at')) {
-            return readListedRows(db, schema, dbPath, undefined, args.scopePaths).rows
+            return readListedRows(db, schema, undefined, args.scopePaths).rows
           }
           // Hidden, archived, sub-agent and empty sessions can fill a window; widen it until enough remain.
           for (let window = RECENCY_SLACK(args.limit); ; window *= 4) {
-            const { rows, truncated } = readListedRows(db, schema, dbPath, window, args.scopePaths)
+            const { rows, truncated } = readListedRows(db, schema, window, args.scopePaths)
             const short =
               (rows.length < args.limit && truncated.all()) ||
               (scoped &&
                 truncated.scope &&
-                scopedSessionRows(rows, args.scopePaths!, args.limit, dbPath).length < args.limit)
+                scopedSessionRows(rows, args.scopePaths!, args.limit).length < args.limit)
             if (!short) {
               return rows
             }
@@ -150,9 +149,7 @@ export function listHermesSqliteSessions(args: {
       })
       const admitted = new Set([
         ...rows.slice(0, limited ? args.limit : undefined),
-        ...(args.scopePaths?.length
-          ? scopedSessionRows(rows, args.scopePaths, args.limit, dbPath)
-          : [])
+        ...(args.scopePaths?.length ? scopedSessionRows(rows, args.scopePaths, args.limit) : [])
       ])
       for (const { conversation, activity } of admitted) {
         candidates.push({

@@ -432,7 +432,7 @@ async function main() {
         // the spawned electron process tree (main, GPU, renderer, helpers)
         // survives and accumulates across runs until the machine saturates.
         // Best-effort reap the whole tree rooted at the launcher pid.
-        if (launched.child?.pid && process.platform !== 'win32') {
+        if (launched.child?.pid) {
           try {
             execFileSync('pkill', ['-9', '-P', String(launched.child.pid)], { stdio: 'ignore' })
           } catch {

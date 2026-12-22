@@ -87,20 +87,17 @@ describe('RuntimeGitGenerationCommands admission', () => {
     mocks.generatePullRequestFieldsFromContext.mockResolvedValue({ success: true, fields: {} })
   })
 
-  it('marks local staged commit context as interactive without dropping WSL routing', async () => {
+  it('marks local staged commit context as interactive', async () => {
     mocks.getStagedCommitContext.mockResolvedValue({
       branch: 'main',
       stagedSummary: 'M README.md',
       stagedPatch: '+hello'
     })
-    const commands = makeCommands(
-      makeTarget('C:\\repo', { localGitOptions: { wslDistro: 'Ubuntu' } })
-    )
+    const commands = makeCommands(makeTarget('/repo'))
 
     await commands.generateRuntimeCommitMessage('id:wt-1', settingsOverride)
 
-    expect(mocks.getStagedCommitContext).toHaveBeenCalledWith('C:\\repo', {
-      wslDistro: 'Ubuntu',
+    expect(mocks.getStagedCommitContext).toHaveBeenCalledWith('/repo', {
       admissionTier: 'interactive'
     })
   })
@@ -111,9 +108,7 @@ describe('RuntimeGitGenerationCommands admission', () => {
       await execute(['show-ref', '--verify'], { maxBuffer: 456, timeoutMs: 789 })
       return pullRequestContext
     })
-    const commands = makeCommands(
-      makeTarget('C:\\repo', { localGitOptions: { wslDistro: 'Ubuntu' } })
-    )
+    const commands = makeCommands(makeTarget('/repo'))
 
     await commands.generateRuntimePullRequestFields(
       'id:wt-1',
@@ -122,21 +117,19 @@ describe('RuntimeGitGenerationCommands admission', () => {
     )
 
     expect(mocks.gitExecFileAsync).toHaveBeenCalledWith(['fetch', 'origin', 'main'], {
-      cwd: 'C:\\repo',
-      wslDistro: 'Ubuntu',
+      cwd: '/repo',
       timeout: 123,
       admissionTier: 'interactive'
     })
     expect(mocks.gitExecFileAsync).toHaveBeenCalledWith(['show-ref', '--verify'], {
-      cwd: 'C:\\repo',
-      wslDistro: 'Ubuntu',
+      cwd: '/repo',
       maxBuffer: 456,
       timeout: 789,
       admissionTier: 'interactive'
     })
     expect(mocks.loadPullRequestLinkedIssue).toHaveBeenCalledWith(
       expect.objectContaining({
-        localGitOptions: { wslDistro: 'Ubuntu', admissionTier: 'interactive' }
+        localGitOptions: { admissionTier: 'interactive' }
       })
     )
   })

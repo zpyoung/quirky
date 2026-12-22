@@ -1,4 +1,3 @@
-import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { withRepoRefMaintenancePaused } from './local-repo-ref-maintenance'
 import { gitExecFileAsync } from './runner'
@@ -49,16 +48,10 @@ export async function refreshPreparedWorktreeTip(
     try {
       // Reset preserves detached HEAD and does not run post-checkout hooks before submit.
       await runWithGitReadCacheInvalidation(() =>
-        gitExecFileAsync(
-          [
-            ...checkoutWorkersArgs,
-            ...windowsLongPathGitArgs(preparedPath),
-            'reset',
-            '--hard',
-            targetHead
-          ],
-          { ...gitExecOptions(preparedPath, refreshOptions), admissionClass: 'checkout' }
-        )
+        gitExecFileAsync([...checkoutWorkersArgs, 'reset', '--hard', targetHead], {
+          ...gitExecOptions(preparedPath, refreshOptions),
+          admissionClass: 'checkout'
+        })
       )
       await verifyWorktreePreparationLockAtPath(lockPath, lockReason, refreshOptions.signal)
     } finally {

@@ -33,12 +33,6 @@ vi.mock('../../src/main/agent-hooks/server', () =>
 vi.mock('../../src/main/pi/titlebar-extension-service', () =>
   import('../../src/main/ipc/pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../../src/main/pwsh', () =>
-  import('../../src/main/ipc/pty-ipc-mock-registry').then((m) => m.pwshModuleMock())
-)
-vi.mock('../../src/main/wsl', async (importOriginal) =>
-  (await import('../../src/main/ipc/pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../../src/main/telemetry/classify-error', () =>
   import('../../src/main/ipc/pty-ipc-mock-registry').then((m) => m.classifyErrorModuleMock())
 )

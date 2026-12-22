@@ -9,16 +9,11 @@ import {
   getWebRuntimeEnvironmentsSearchEntry
 } from '@/components/settings/runtime-environments-search'
 import { getTerminalPaneSearchEntries } from '@/components/settings/terminal-search'
-import { isMacUserAgent, isWindowsUserAgent } from '@/components/terminal-pane/pane-helpers'
+import { isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
 import { useLinearProviderConnected } from '@/hooks/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
 import { isWebClientLocation } from '@/lib/web-client-location'
-import {
-  isWindowsTerminalCapabilityHost,
-  useWindowsTerminalCapabilities
-} from '@/lib/windows-terminal-capabilities'
-import { defaultScopeHost } from '@/lib/default-creation-host'
 import { useAppStore } from '@/store'
 import { useProjectHostSetupProjection } from '@/store/selectors'
 import { useStructuredAgentSessionHostQueuesMessages } from '@/runtime/structured-agent-session-host-capability'
@@ -33,15 +28,11 @@ import type { SettingsNavigationBuildOptions } from './settings-navigation-build
 import { buildInterfaceSettingsSections } from './settings-navigation-interface-sections'
 import { buildRemoteSettingsSections } from './settings-navigation-remote-sections'
 import { buildWorkflowSettingsSections } from './settings-navigation-workflow-sections'
-import { useWindowsTerminalCapabilityOwnerKey } from './useWindowsTerminalCapabilityOwnerKey'
 
 export { isWebClientLocation } from '@/lib/web-client-location'
 
 export function buildSettingsNavigationMetadata({
   isMac,
-  isWindows,
-  isLocalWindowsHost = isWindows,
-  isWindowsTerminalHost = isWindows,
   isWebClient,
   hostQueuesMessages = false,
   managedBrowserCreationEnabled = !isWebClient,
@@ -54,9 +45,6 @@ export function buildSettingsNavigationMetadata({
   projectGrouping
 }: {
   isMac: boolean
-  isWindows: boolean
-  isLocalWindowsHost?: boolean
-  isWindowsTerminalHost?: boolean
   isWebClient: boolean
   hostQueuesMessages?: boolean
   managedBrowserCreationEnabled?: boolean
@@ -69,8 +57,6 @@ export function buildSettingsNavigationMetadata({
   projectGrouping?: ProjectGroupingModel
 }): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries({
-    isWindows,
-    isWindowsTerminalHost,
     isMac
   })
   const runtimeEnvironmentsSearchEntry = isWebClient
@@ -84,9 +70,6 @@ export function buildSettingsNavigationMetadata({
   }
   const options: SettingsNavigationBuildOptions = {
     isMac,
-    isWindows,
-    isLocalWindowsHost,
-    isWindowsTerminalHost,
     isWebClient,
     hostQueuesMessages,
     managedBrowserCreationEnabled,
@@ -134,36 +117,8 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
   )
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
-  const isWindows = isWindowsUserAgent()
   const isWebClient = isWebClientLocation()
   const isLinearConnected = useLinearProviderConnected()
-  const windowsTerminalCapabilityOwnerKey = useWindowsTerminalCapabilityOwnerKey(
-    settings?.activeRuntimeEnvironmentId
-  )
-  // Why: navigation is shared with the palette, which has no host picker.
-  const runtimeTarget = defaultScopeHost(settings)
-  const capabilityLoadTarget = isWebClient ? { kind: 'local' as const } : runtimeTarget
-  const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
-    isWindows || isWebClient || runtimeTarget.kind === 'environment',
-    false,
-    windowsTerminalCapabilityOwnerKey,
-    capabilityLoadTarget
-  )
-  const isLocalWindowsHost = isWindowsTerminalCapabilityHost({
-    isWindowsRenderer: isWindows,
-    isWebClient,
-    target: { kind: 'local' },
-    hostPlatform:
-      isWebClient || runtimeTarget.kind === 'local'
-        ? windowsTerminalCapabilities.hostPlatform
-        : null
-  })
-  const isWindowsTerminalHost = isWindowsTerminalCapabilityHost({
-    isWindowsRenderer: isWindows,
-    isWebClient,
-    target: runtimeTarget,
-    hostPlatform: windowsTerminalCapabilities.hostPlatform
-  })
 
   // Why: Settings and Cmd+J share this metadata so platform/runtime visibility
   // and search entries cannot drift. Keep this hook free of Settings pane UI
@@ -172,9 +127,6 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
     () =>
       buildSettingsNavigationMetadata({
         isMac,
-        isWindows,
-        isLocalWindowsHost,
-        isWindowsTerminalHost,
         isWebClient,
         hostQueuesMessages,
         managedBrowserCreationEnabled,
@@ -192,9 +144,6 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- activeLocale is read implicitly by the translate() calls inside buildSettingsNavigationMetadata; without it the memo keeps the previous language's sections.
     [
       isMac,
-      isWindows,
-      isLocalWindowsHost,
-      isWindowsTerminalHost,
       isWebClient,
       hostQueuesMessages,
       managedBrowserCreationEnabled,

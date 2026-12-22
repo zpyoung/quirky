@@ -22,21 +22,6 @@ describe('editor self-write registry', () => {
     vi.useRealTimers()
   })
 
-  it('matches Windows drive paths case-insensitively', () => {
-    recordSelfWrite('C:\\Repo\\a.md')
-
-    expect(hasRecentSelfWrite('c:\\repo\\a.md')).toBe(true)
-
-    clearSelfWrite('c:\\repo\\a.md')
-    expect(hasRecentSelfWrite('C:\\Repo\\a.md')).toBe(false)
-  })
-
-  it('matches Windows UNC paths case-insensitively', () => {
-    recordSelfWrite('\\\\Server\\Share\\Repo\\a.md')
-
-    expect(hasRecentSelfWrite('\\\\server\\share\\repo\\a.md')).toBe(true)
-  })
-
   it('keeps POSIX path casing distinct', () => {
     recordSelfWrite('/Repo/a.md')
 

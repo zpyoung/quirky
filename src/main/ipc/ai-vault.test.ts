@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   resolveAiVaultSessionTitlesInService: vi.fn(),
   listSubagentsInService: vi.fn(),
   scanRuntimeAiVaultSessions: vi.fn(),
-  getAiVaultWslHomeDirs: vi.fn(),
   ipcHandle: vi.fn(),
   deleteAiVaultSessionFile: vi.fn(),
   invalidateAiVaultSessionListCache: vi.fn(),
@@ -51,12 +50,6 @@ vi.mock('../ai-vault/session-scanner-parse-cache', async (importOriginal) => {
     invalidateSessionParseCacheEntry: mocks.invalidateSessionParseCacheEntry
   }
 })
-
-vi.mock('../wsl', () => ({
-  listRunningWslDistrosAsync: vi.fn().mockResolvedValue([]),
-  listRunningWslHomeDirsAsync: vi.fn().mockResolvedValue([]),
-  hasCachedWslDistros: vi.fn(() => false)
-}))
 
 const { resolveOmpSessionsDir } = await import('../ai-vault/omp-session-root')
 const { _internals, registerAiVaultHandlers } = await import('./ai-vault')

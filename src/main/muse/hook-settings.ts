@@ -1,6 +1,5 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readFile } from 'node:fs/promises'
 import {
   buildManagedCommandHook,
   createManagedCommandMatcher,
@@ -9,9 +8,6 @@ import {
   type HookDefinition
 } from '../agent-hooks/installer-utils'
 import { readManagedHookEventsFromJson } from '../agent-hooks/managed-hooks-json-events'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
-import { parseMuseSettingsText } from './hook-config-json'
 
 const MUSE_SCRIPT_BASE = 'muse-hook'
 
@@ -47,7 +43,7 @@ export function getMuseConfigPath(): string {
 }
 
 export function getMuseManagedScriptFileName(): string {
-  return process.platform === 'win32' ? `${MUSE_SCRIPT_BASE}.cmd` : `${MUSE_SCRIPT_BASE}.sh`
+  return `${MUSE_SCRIPT_BASE}.sh`
 }
 
 export function getMuseManagedScriptPath(): string {
@@ -68,9 +64,7 @@ export function getMuseRemoteManagedHooksPath(remoteHome: string): string {
 }
 
 export function getMuseManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
+  return wrapPosixHookCommand(scriptPath)
 }
 
 export function getMuseRemoteManagedCommand(scriptPath: string): string {
@@ -88,22 +82,6 @@ export function buildMuseManagedHooksFile(command: string): string {
     hooks[event] = [{ hooks: [event === 'Interrupt' ? { ...hook, async: true } : hook] }]
   }
   return `${JSON.stringify({ hooks }, null, 2)}\n`
-}
-
-export async function refreshMuseManagedHooksFile(): Promise<void> {
-  const managedHooksPath = getMuseManagedHooksPath()
-  const [settings, existing] = await Promise.all([
-    readFile(getMuseConfigPath(), 'utf8').catch(() => null),
-    readFile(managedHooksPath, 'utf8').catch(() => null)
-  ])
-  const config = settings === null ? null : parseMuseSettingsText(settings, 'Muse settings.json')
-  if (!existing || config?.managed_hooks_path !== managedHooksPath) {
-    return
-  }
-  const next = buildMuseManagedHooksFile(getMuseManagedCommand(getMuseManagedScriptPath()))
-  if (existing !== next) {
-    await refreshManagedScriptIfPresent(managedHooksPath, next)
-  }
 }
 
 export function readManagedMuseHookEvents(

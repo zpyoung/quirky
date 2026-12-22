@@ -43,7 +43,7 @@ import {
  * which is the partial-tree case the old shape never covered.
  */
 
-const CAN_DENY_READ = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_DENY_READ = process.getuid?.() !== 0
 const INTERVAL_MS = 20_000
 const SESSIONS = ['aaaaaaaa', 'bbbbbbbb', 'cccccccc']
 

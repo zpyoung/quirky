@@ -9,17 +9,8 @@ import {
 } from './helpers/golden-stub-agent'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { getTerminalContent, waitForTerminalOutput } from './helpers/terminal'
-import type { BuiltInWindowsTerminalShell } from '../../src/shared/windows-terminal-shell'
-
-// Covers the Windows-only tab-bar launch path that the default-shell test misses.
 
 test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
-
-const WINDOWS_SHELLS: readonly BuiltInWindowsTerminalShell[] = [
-  'powershell.exe',
-  'cmd.exe',
-  'git-bash'
-]
 
 async function openWorkspaceTerminal(page: Page): Promise<void> {
   await waitForSessionReady(page)
@@ -63,22 +54,4 @@ test('New agent sends the selected Codex model and effort to the terminal', asyn
   await picker.getByRole('button', { name: 'Done', exact: true }).click()
   await waitForTerminalOutput(quirkyPage, '[GOLDEN_STUB_MODEL] gpt-5.5', 20_000)
   await waitForTerminalOutput(quirkyPage, '[GOLDEN_STUB_EFFORT] high', 20_000)
-})
-
-// Suite-level skipping avoids launching Electron for each unsupported case.
-test.describe('Windows runtimes', () => {
-  test.skip(process.platform !== 'win32', 'Windows agent launch matrix is Windows-only')
-
-  for (const shell of WINDOWS_SHELLS) {
-    test(`tab-bar + menu launches an agent under ${shell} @tab-bar-agent-launch-golden`, async ({
-      quirkyPage
-    }) => {
-      await openWorkspaceTerminal(quirkyPage)
-      // Each shell family requires different launch-command quoting.
-      await configureGoldenStubAgent(quirkyPage, { agent: 'codex', windowsShell: shell })
-      await launchGoldenStubAgentFromNewTab(quirkyPage)
-
-      expect(await getTerminalContent(quirkyPage)).toContain(GOLDEN_STUB_READY_MARKER)
-    })
-  }
 })

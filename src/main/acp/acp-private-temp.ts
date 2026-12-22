@@ -12,7 +12,7 @@ import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-
 const wipes = new Map<string, Promise<void>>()
 
 /** A new folder under `root` for one agent process. The host's first use of `root` clears it:
- *  a crash, or a handle Windows holds past the kill, can leave an earlier run's folder behind. */
+ *  a crash can leave an earlier run's folder behind. */
 export async function acpRunFolder(
   root: string,
   logger?: StructuredAgentSessionLogger

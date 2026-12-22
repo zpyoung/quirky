@@ -8,7 +8,6 @@ import {
   computeTrustKey,
   escapeTomlString,
   getCodexExplicitHomeHookSourcePath,
-  parseTrustKey,
   writeLoadableHookTrustConfig,
   type CodexEventLabel,
   type CodexTrustEntry
@@ -165,23 +164,11 @@ function escapeRegex(value: string): string {
 }
 
 function buildHookTrustHeaderKeyPattern(key: string): string {
-  const keyVariants = [key]
-  const parsed = parseTrustKey(key)
-  if (parsed && /^[A-Za-z]:[\\/]|^\\\\/.test(parsed.sourcePath)) {
-    const suffix = `:${parsed.eventLabel}:${parsed.groupIndex}:${parsed.handlerIndex}`
-    keyVariants.push(
-      `${parsed.sourcePath.replace(/\\/g, '/')}${suffix}`,
-      `${parsed.sourcePath.replace(/\//g, '\\')}${suffix}`
-    )
+  const alternatives = [`"${escapeRegex(escapeTomlString(key))}"`]
+  if (!key.includes("'")) {
+    // Why: tolerate literal-quoted keys from Codex/manual approval while repairing mirrored runtime trust.
+    alternatives.push(`'${escapeRegex(key)}'`)
   }
-  const alternatives = [...new Set(keyVariants)].flatMap((variant) => {
-    const quoted = [`"${escapeRegex(escapeTomlString(variant))}"`]
-    if (!variant.includes("'")) {
-      // Why: tolerate raw-backslash literal keys from Codex/manual approval while repairing mirrored runtime trust across both Windows variants.
-      quoted.push(`'${escapeRegex(variant)}'`)
-    }
-    return quoted
-  })
   return `(?:${alternatives.join('|')})`
 }
 

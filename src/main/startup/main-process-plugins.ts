@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { agentUsageOwner, countActiveWorkspaceSessions } from '../plugins/plugin-agent-usage-owner'
 import { executionSnapshotsOwner } from '../plugins/plugin-execution-snapshot-owner'
 import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
+import { installPluginAgentHost } from '../plugins/plugin-agent-host'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
@@ -80,7 +81,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
               pr.number,
               pr.prRepo ?? null,
               getGitHubRepoConnectionId(repo),
-              ...getGitHubLocalGitOptionArgs(store, repo)
+              ...getGitHubLocalGitOptionArgs(repo)
             )
         })
       }),
@@ -133,6 +134,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     }
   })
   bindPluginOwner(store, state.pluginService)
+  installPluginAgentHost(state.pluginService)
   // Lazy kernel: initialize() only discovers manifests — no worker forks, no
   // panel reads. Zero plugin code runs before an explicit trigger.
   void state.pluginService

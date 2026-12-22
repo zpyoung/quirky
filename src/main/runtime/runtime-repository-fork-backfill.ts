@@ -8,7 +8,6 @@ import type { Repo } from '../../shared/repo-types'
 import { getRepoUpstream } from '../github/client'
 import { detectGitHubAvatarIcon } from '../repo-icon-autodetect'
 import type { RuntimeStore } from './runtime-store-contract'
-import { isWslMoveRepoBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
 
 export class RuntimeRepositoryForkBackfill {
   private started = false
@@ -37,13 +36,7 @@ export class RuntimeRepositoryForkBackfill {
         // Why the resolved SSH target and not the raw `connectionId`: this backfill runs `gh`/git
         // in this process, so any row whose files sit on an SSH host must be skipped — including
         // one that carries only `executionHostId: ssh:…`, which the raw field reads as local.
-        // A repo a WSL move is taking keeps `upstream` unset, so the next startup retries it.
-        if (
-          repo.upstream !== undefined ||
-          repo.kind === 'folder' ||
-          getRepoSshConnectionId(repo) ||
-          isWslMoveRepoBlocked(repo)
-        ) {
+        if (repo.upstream !== undefined || repo.kind === 'folder' || getRepoSshConnectionId(repo)) {
           continue
         }
         let upstream: GitHubOwnerRepo | null
@@ -56,14 +49,14 @@ export class RuntimeRepositoryForkBackfill {
           upstream && repo.repoIcon?.type === 'image' && repo.repoIcon.source === 'github'
             ? await detectGitHubAvatarIcon(repo.path, LOCAL_EXECUTION_HOST_ID, upstream)
             : null
-        // By id and host: a WSL move leaves a hidden local row beside the host's same-id row.
+        // By id and host: a hidden local row can sit beside the host's same-id row.
         const hostId = getRepoExecutionHostId(repo)
         const current = store
           .getRepos()
           .find(
             (candidate) => candidate.id === repo.id && getRepoExecutionHostId(candidate) === hostId
           )
-        if (!current || current.upstream !== undefined || isWslMoveRepoBlocked(current)) {
+        if (!current || current.upstream !== undefined) {
           continue
         }
         const updates: Partial<Repo> = { upstream: upstream ?? null }

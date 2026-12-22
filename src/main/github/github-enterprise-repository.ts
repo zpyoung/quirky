@@ -21,7 +21,6 @@ import {
   readGitHubHostAuthInventory
 } from './github-host-auth-inventory'
 import { resolveSshConfigHostname } from './github-ssh-host-alias-resolution'
-import { parseWslPath } from '../wsl'
 import { isStableMissingGitRemoteError } from '../git/stable-missing-git-remote-error'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../shared/execution-host'
@@ -49,16 +48,11 @@ const hostAuthInFlight = new Map<string, Promise<HostAuthCacheEntry | undefined>
 // repos, but the answer still describes that connection's runtime (it is probed
 // without the repository cwd). Keying it per connection stops a local repo and
 // an SSH-hosted repo at the same path from adopting each other's auth state.
-function runtimeCacheKey(
-  repoPath: string,
-  connectionId?: string | null,
-  wslDistro?: string
-): string {
+function runtimeCacheKey(connectionId?: string | null): string {
   if (connectionId) {
     return `connection:${connectionId}`
   }
-  const resolvedDistro = wslDistro ?? parseWslPath(repoPath)?.distro
-  return `local:${resolvedDistro?.toLowerCase() ?? 'host'}`
+  return 'local:host'
 }
 
 /** @internal - exposed for tests only */
@@ -88,7 +82,7 @@ function createGitHubHostAuthLookup(
   localGitOptions: LocalGitExecOptions = {}
 ) {
   const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
-  const scope = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${githubReadExecutionScope({ ghAccount: localGitOptions.ghAccount })}`
+  const scope = `${runtimeCacheKey(connectionId)}\0${githubReadExecutionScope({ ghAccount: localGitOptions.ghAccount })}`
   let inventory: ReturnType<typeof readGitHubHostAuthInventory> | undefined
   // Why: provider detection and review loading can probe the same runtime at once; coalesce them so one host never spawns duplicate auth subprocesses.
   return async (host: string): Promise<HostAuthCacheEntry | undefined> => {

@@ -32,7 +32,7 @@ function metadataFor(endpoint: string): RuntimeMetadata {
     runtimeId: 'runtime-1',
     pid: process.pid,
     transports: [
-      { kind: process.platform === 'win32' ? 'named-pipe' : 'unix', endpoint },
+      { kind: 'unix', endpoint },
       // Why: the websocket entry must not be picked — it is reachable from
       // anywhere on the network and proves nothing about this profile's owner.
       { kind: 'websocket', endpoint: 'ws://127.0.0.1:1' }
@@ -44,9 +44,7 @@ function metadataFor(endpoint: string): RuntimeMetadata {
 
 function nextEndpoint(): string {
   endpointCount += 1
-  return process.platform === 'win32'
-    ? `\\\\.\\pipe\\quirky-probe-${process.pid}-${endpointCount}`
-    : join(mkdtempSync(join(tmpdir(), 'quirky-probe-')), 'runtime.sock')
+  return join(mkdtempSync(join(tmpdir(), 'quirky-probe-')), 'runtime.sock')
 }
 
 describe('probeRuntimeListener', () => {
@@ -70,7 +68,7 @@ describe('probeRuntimeListener', () => {
     await expect(probeRuntimeListener(metadataFor(nextEndpoint()))).resolves.toBe('not-listening')
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'frees a profile whose owner was killed with its socket file still on disk',
     async () => {
       // Why: this is the STA-4336 crash shape — SIGKILL skips the unlink, so the path
@@ -88,7 +86,7 @@ describe('probeRuntimeListener', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'refuses to call a profile free when the endpoint could not be reached at all',
     async () => {
       // Why: only ENOENT/ECONNREFUSED disown an endpoint. Anything else — here an

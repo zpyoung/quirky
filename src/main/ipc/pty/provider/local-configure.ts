@@ -33,34 +33,24 @@ export function configureLocalPtyProvider(args: {
   const { runtime, getSettings, getSelectedCodexHomePath, trustedTerminalHandleEnv } = args
   localProvider.configure({
     isHistoryEnabled: () => getSettings?.()?.terminalScopeHistoryByWorktree ?? true,
-    getWindowsShell: () => getSettings?.()?.terminalWindowsShell,
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,
-    getWindowsPowerShellImplementation: () =>
-      getSettings ? (getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto') : undefined,
     buildSpawnEnv: async (id, baseEnv, ctx) => {
       await prepareAntigravityAccountForLaunch({
         launchAgent: ctx?.launchAgent,
         command: ctx?.command,
-        isWsl: ctx?.isWsl,
         env: baseEnv,
         envIsComplete: true
       })
-      const codexSelectionTarget: CodexAccountSelectionTarget =
-        ctx?.isWsl === true
-          ? { runtime: 'wsl', wslDistro: ctx.wslDistro ?? null }
-          : { runtime: 'host' }
+      const codexSelectionTarget: CodexAccountSelectionTarget = { runtime: 'host' }
       const selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
-        codexSelectionTarget,
         ctx?.codexHomePathOverride
           ? ctx.codexHomePathOverride.value
           : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv)) ?? null)
       )
-      const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
       const ptySettings = getSettings?.()
       await inheritOmpLaunchEnvironment(baseEnv, {
         shellPath: ctx?.shellPath,
         explicitEnv: ctx?.explicitEnv,
-        isWsl: ctx?.isWsl,
         launchAgent: ctx?.launchAgent,
         launchCommand: ctx?.command
       })
@@ -69,18 +59,16 @@ export function configureLocalPtyProvider(args: {
         resourcesPath: process.resourcesPath,
         userDataPath: getAppEnvironment().getPath('userData'),
         selectedCodexHomePath,
-        skipCodexHomeEnv,
+        skipCodexHomeEnv: false,
         stripInheritedQuirkyCodexHome: shouldStripInheritedQuirkyCodexHome({
           target: codexSelectionTarget,
           selectedCodexHomePath,
-          skipCodexHomeEnv,
+          skipCodexHomeEnv: false,
           settings: ptySettings
         }),
         launchCommand: ctx?.command,
         launchAgent: ctx?.launchAgent,
         shellPath: ctx?.shellPath,
-        isWsl: ctx?.isWsl,
-        wslDistro: ctx?.wslDistro ?? null,
         agentStatusHooksEnabled: isAgentStatusHooksEnabled(ptySettings),
         terminalInlineImages: ptySettings?.terminalInlineImages,
         disabledTuiAgents: ptySettings?.disabledTuiAgents,

@@ -31,15 +31,15 @@ beforeEach(() => {
   mocks.exec.mockResolvedValue({ stdout: '{}' })
   mocks.resolve.mockResolvedValue({
     ownerRepo: repository,
-    ghOptions: { connectionId: 'ssh-1', host: repository.host, wslDistro: 'Ubuntu' }
+    ghOptions: { connectionId: 'ssh-1', host: repository.host }
   })
 })
 
 describe.each(operations)('$name reviewer mutation', ({ method, flag, run }) => {
   it('uses one direct mutation for known user logins and retains routing and invalidation', async () => {
-    expect(
-      await run('/folder', 42, [' alice ', 'bob', ''], 'ssh-1', repository, { wslDistro: 'Ubuntu' })
-    ).toEqual({ ok: true })
+    expect(await run('/folder', 42, [' alice ', 'bob', ''], 'ssh-1', repository, {})).toEqual({
+      ok: true
+    })
     expect(mocks.exec).toHaveBeenCalledTimes(1)
     const [args, options] = mocks.exec.mock.calls[0]
     expect(args).toEqual([
@@ -54,13 +54,10 @@ describe.each(operations)('$name reviewer mutation', ({ method, flag, run }) => 
     ])
     expect({
       connectionId: options.connectionId,
-      host: options.host,
-      wslDistro: options.wslDistro
-    }).toEqual({ connectionId: 'ssh-1', host: 'github.example.test', wslDistro: 'Ubuntu' })
+      host: options.host
+    }).toEqual({ connectionId: 'ssh-1', host: 'github.example.test' })
     expect(options.env.GH_PROMPT_DISABLED).toBe('1')
-    expect(mocks.resolve).toHaveBeenCalledWith('/folder', repository, 'ssh-1', {
-      wslDistro: 'Ubuntu'
-    })
+    expect(mocks.resolve).toHaveBeenCalledWith('/folder', repository, 'ssh-1', {})
     expect(mocks.acquire).toHaveBeenCalledTimes(1)
     expect(mocks.release).toHaveBeenCalledTimes(1)
     expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith('/folder', 'ssh-1')

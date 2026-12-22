@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { resolveTerminalDockShortcutAction } from './terminal-pane-dock-shortcuts'
 
 const macMod = { metaKey: true, ctrlKey: false, altKey: false, shiftKey: true }
-const winMod = { metaKey: false, ctrlKey: true, altKey: false, shiftKey: true }
+const ctrlMod = { metaKey: false, ctrlKey: true, altKey: false, shiftKey: true }
 
 describe('resolveTerminalDockShortcutAction', () => {
   it('resolves the dock toggle on Mod+Shift+K per platform', () => {
     expect(resolveTerminalDockShortcutAction({ key: 'k', ...macMod }, 'darwin')).toBe('toggleDock')
-    expect(resolveTerminalDockShortcutAction({ key: 'k', ...winMod }, 'win32')).toBe('toggleDock')
-    expect(resolveTerminalDockShortcutAction({ key: 'k', ...winMod }, 'linux')).toBe('toggleDock')
+    expect(resolveTerminalDockShortcutAction({ key: 'k', ...ctrlMod }, 'linux')).toBe('toggleDock')
   })
 
   it('resolves the passthrough toggle on Mod+Shift+P', () => {

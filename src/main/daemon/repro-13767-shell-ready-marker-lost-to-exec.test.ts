@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { createPtySubprocess } from './pty-subprocess'
 import { Session } from './session'
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
-const hasZsh = process.platform !== 'win32' && spawnSync('/bin/zsh', ['--version']).status === 0
-const hasBash = process.platform !== 'win32' && spawnSync('/bin/bash', ['--version']).status === 0
+const describePosix = describe
+const hasZsh = spawnSync('/bin/zsh', ['--version']).status === 0
+const hasBash = spawnSync('/bin/bash', ['--version']).status === 0
 const COMMAND_OUTPUT = 'QUIRKY_STARTUP_COMMAND_RAN'
 // A second Bash install with its own canonical path -- the shape a login profile
 // switches to (`exec /opt/homebrew/bin/bash`) and the one #18768 stalled on. A
@@ -17,7 +17,7 @@ const alternateBashPath = ['/opt/homebrew/bin/bash', '/usr/local/bin/bash', '/us
   (candidate) =>
     hasBash && existsSync(candidate) && realpathSync(candidate) !== realpathSync('/bin/bash')
 )
-if (process.platform !== 'win32' && !alternateBashPath) {
+if (!alternateBashPath) {
   // Why announced: usrmerge hosts resolve /usr/bin/bash back to /bin/bash, so these
   // two skip on most Linux CI. A silent skip reads as coverage that does not exist.
   console.warn(

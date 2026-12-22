@@ -1,14 +1,11 @@
 import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
-import { posix, win32 } from 'node:path'
+import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
-
-type PathApi = typeof posix | typeof win32
 
 type IncludeExpansionContext = {
   cache: Map<string, string>
   home: string
-  pathApi: PathApi
   rootDir: string
   shortHostname: string
   uid?: string
@@ -21,15 +18,13 @@ const TARGET_DEPENDENT_INCLUDE_TOKENS = new Set(['h', 'n', 'p', 'r', 'j', 'k', '
 
 export function expandSshConfigIncludes(configPath: string): string {
   const home = homedir()
-  const pathApi = getPathApi(configPath)
   const currentUser = getCurrentUser()
   const localHostname = hostname()
 
   const context: IncludeExpansionContext = {
     cache: new Map(),
     home,
-    pathApi,
-    rootDir: pathApi.dirname(configPath),
+    rootDir: dirname(configPath),
     shortHostname: localHostname.split('.')[0] || localHostname,
     uid: getCurrentUid(),
     username: currentUser
@@ -221,19 +216,18 @@ function expandIncludeTokens(input: string, context: IncludeExpansionContext): s
 }
 
 function resolveIncludePatternPath(input: string, context: IncludeExpansionContext): string {
-  const pathApi = context.pathApi
   if (input === '~') {
     return context.home
   }
   if (input.startsWith('~/') || input.startsWith('~\\')) {
-    return pathApi.join(context.home, input.slice(2))
+    return join(context.home, input.slice(2))
   }
 
-  if (pathApi.isAbsolute(input)) {
-    return pathApi.normalize(input)
+  if (isAbsolute(input)) {
+    return normalize(input)
   }
 
-  return pathApi.normalize(pathApi.join(context.rootDir, input))
+  return normalize(join(context.rootDir, input))
 }
 
 function hasGlobPattern(input: string): boolean {
@@ -299,8 +293,4 @@ function getCurrentUser(): string {
   }
 
   return process.env.USER ?? process.env.USERNAME ?? ''
-}
-
-function getPathApi(filePath: string): PathApi {
-  return /^[a-zA-Z]:[\\/]/.test(filePath) || filePath.startsWith('\\\\') ? win32 : posix
 }

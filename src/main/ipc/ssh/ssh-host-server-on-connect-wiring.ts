@@ -87,8 +87,7 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
         targetId: target.id,
         censusHost: async () =>
           censusSshHostRelaysBeforeSession(
-            await requireManagedQuirkydInfrastructure().connectionManager.connect(target),
-            target.id
+            await requireManagedQuirkydInfrastructure().connectionManager.connect(target)
           )
       }),
     deploy: (target) =>

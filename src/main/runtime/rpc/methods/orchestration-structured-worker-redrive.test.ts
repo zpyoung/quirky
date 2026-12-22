@@ -41,7 +41,7 @@ function installHost(): { emit: (type: string) => void; unsubscribed: () => bool
       store: {
         getRecord: () => ({
           provider: 'claude',
-          location: { executionHostId: 'local', wslDistro: null },
+          location: { executionHostId: 'local' },
           lease: {
             runtimeKind: 'native',
             claimStatus: 'live',

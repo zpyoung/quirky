@@ -35,7 +35,7 @@ async function readHeadWorkflowRuns(
     ],
     ghOptions
   )
-  noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+  noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
   const data = JSON.parse(stdout) as { workflow_runs?: WorkflowRun[] }
   return (data.workflow_runs ?? []).filter((run) => typeof run.id === 'number')
 }
@@ -58,7 +58,7 @@ async function readActionsJobsAsCheckRuns(
       ],
       ghOptions
     )
-    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
     const data = JSON.parse(stdout) as { jobs?: RestCheckRun[] }
     for (const job of data.jobs ?? []) {
       checkRuns.push({ ...job, details_url: job.html_url })
@@ -82,7 +82,7 @@ export async function readRestCheckRuns(
       ],
       ghOptions
     )
-    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
     return (JSON.parse(stdout) as { check_runs?: RestCheckRun[] }).check_runs ?? []
   } catch (err) {
     if (!isCheckRunsPermissionDenied(err)) {
@@ -107,7 +107,7 @@ export async function readRestCheckSuites(
       ],
       ghOptions
     )
-    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
     return (JSON.parse(stdout) as { check_suites?: RestCheckSuite[] }).check_suites ?? []
   } catch (err) {
     if (!isCheckRunsPermissionDenied(err)) {

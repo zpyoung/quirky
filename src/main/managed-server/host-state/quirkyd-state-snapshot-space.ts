@@ -8,7 +8,6 @@
  * the running server: a host that cannot fit the snapshot keeps that server.
  */
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import {
   QUIRKYD_SNAPSHOT_FAILURE,
   QUIRKYD_SNAPSHOT_MEMBERS
@@ -45,18 +44,14 @@ function prunePatterns(keep: readonly string[]): string {
 /**
  * Prints the KB the members occupy, the KB a prune would reclaim, and the `df -Pk` line for
  * `baseDir`; `UNMEASURED` when a scan overran its deadline. Read-only, so it can run before
- * anything stops. Null on Windows (not measured).
+ * anything stops.
  */
 export function quirkydSnapshotSpaceCommand(
-  host: RemoteHostPlatform,
   userDataDir: string,
   snapshotsRoot: string,
   baseDir: string,
   keep: readonly string[]
 ): string | null {
-  if (isWindowsRemoteHost(host)) {
-    return null
-  }
   const root = quotePosixShell(userDataDir)
   const members = QUIRKYD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`)
   const sum = `awk '{ total += $1 } END { print total + 0 }'`

@@ -24,8 +24,6 @@ vi.mock('./github-api-repository', async (importOriginal) =>
     await importOriginal<typeof GithubApiRepositoryModule>()
   )
 )
-
-import { getPRForBranch } from './client/lookup/get-pr-for-branch'
 import { getPRForBranchOutcome } from './client/lookup/pr-for-branch-outcome'
 import { resetPRForBranchMocks } from './client-test-harness'
 
@@ -152,21 +150,6 @@ describe('getPRForBranch SSH execution boundary', () => {
     expect(outcome).toMatchObject({ kind: 'no-pr' })
   })
 
-  it('rev-parses HEAD through the local runtime for a WSL repository', async () => {
-    mockMergedBranchPRLookup()
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: `${MERGED_HEAD_OID}\n`, stderr: '' })
-
-    const pr = await getPRForBranch('/repo-root', MERGED_BRANCH, null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['rev-parse', 'HEAD'], {
-      cwd: '/repo-root',
-      wslDistro: 'Ubuntu'
-    })
-    expect(pr).toMatchObject({ number: 5875, state: 'merged', headSha: MERGED_HEAD_OID })
-  })
-
   it('does not read tracked upstreams locally when the SSH provider is unregistered', async () => {
     mockUpstreamOnlyPRLookup()
     gitExecFileAsyncMock.mockResolvedValue({
@@ -197,24 +180,5 @@ describe('getPRForBranch SSH execution boundary', () => {
 
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
     expect(outcome).toMatchObject({ kind: 'upstream-error', errorType: 'unknown' })
-  })
-
-  it('reads tracked upstreams through the local runtime for a WSL repository', async () => {
-    const forEachRefArgs = ['for-each-ref', '--format=%(refname)%00%(upstream)', 'refs/heads']
-    mockUpstreamOnlyPRLookup()
-    gitExecFileAsyncMock.mockResolvedValue({
-      stdout: `${MERGED_BRANCH}\0origin/contributor/original\n`,
-      stderr: ''
-    })
-
-    const pr = await getPRForBranch('/repo-root', MERGED_BRANCH, null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(forEachRefArgs, {
-      cwd: '/repo-root',
-      wslDistro: 'Ubuntu'
-    })
-    expect(pr).toMatchObject({ number: 78, title: 'Hydrated upstream branch PR' })
   })
 })

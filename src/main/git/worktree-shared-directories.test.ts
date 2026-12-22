@@ -18,12 +18,6 @@ import {
 import { assertWorktreeCleanForRemoval } from './worktree'
 import { getStatus } from './status'
 
-// Why an empty file and not `os.devNull`: that constant is `\\.\nul` on win32, which
-// Git normalizes to `//./nul` and rejects — `fatal: unable to access '//./nul': Invalid
-// argument`. Every git call in this file then threw. POSIX resolves it to /dev/null,
-// which Git accepts, so CI never saw it. An empty file works on every platform and
-// matches how skill-windows-workspace already isolates.
-//
 // Why process.env and not just this helper's env: resolveWorktreeSharedDirectories
 // runs its own `git check-ignore` through the production runner, which inherits
 // process.env. Overriding only the setup helper left the code under test reading the

@@ -36,7 +36,6 @@ export async function prewarmClaudeCliFlags(
       if (
         record?.provider === 'claude' &&
         record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-        record.location.wslDistro === null &&
         record.launchDirectory
       ) {
         folders.add(record.launchDirectory)

@@ -35,7 +35,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   return server
 }
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(false)(
   'an install accepts only the pinned release, and only once its server stopped',
   async () => {
     vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')

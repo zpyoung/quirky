@@ -1,76 +1,33 @@
 // Why: Pi (PI_CODING_AGENT_DIR) and OpenCode (OPENCODE_CONFIG_DIR) both inject
 // Quirky-owned files into overlay directories that mirror a user-owned
-// source dir via symlinks/junctions. The safety guarantees here -- never
-// descend into a symlink/junction during teardown, refuse to operate outside
+// source dir via symlinks. The safety guarantees here -- never
+// descend into a symlink during teardown, refuse to operate outside
 // the overlay root, lstat-not-stat to avoid following links -- are the result
-// of debugging issue #1083 (Windows directory junctions causing fs.rmSync to
-// delete the user's real Pi state). Shared in one module so a new overlay
+// of debugging issue #1083 (fs.rmSync following links and deleting the
+// user's real Pi state). Shared in one module so a new overlay
 // consumer cannot accidentally diverge from the audited cleanup behavior.
 
-import {
-  cpSync,
-  linkSync,
-  lstatSync,
-  readdirSync,
-  rmdirSync,
-  symlinkSync,
-  unlinkSync
-} from 'node:fs'
+import { lstatSync, readdirSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export function mirrorEntry(sourcePath: string, targetPath: string): void {
   // Why: lstatSync (not statSync) so that if the user's source dir contains
   // its OWN symlinks (e.g. skills symlinked from ~/.agents/skills), we mirror
-  // the link itself rather than resolving it to a type and then creating a
-  // junction at an unrelated path. isSymbolicLink() MUST be checked before
-  // isDirectory() on Windows because directory junctions/reparse points
-  // report both true.
+  // the link itself rather than resolving it.
   const sourceStats = lstatSync(sourcePath)
   const isSymlink = sourceStats.isSymbolicLink()
   const isDirectoryLike = !isSymlink && sourceStats.isDirectory()
-
-  if (process.platform === 'win32') {
-    if (isDirectoryLike) {
-      symlinkSync(sourcePath, targetPath, 'junction')
-      return
-    }
-
-    try {
-      linkSync(sourcePath, targetPath)
-      return
-    } catch {
-      cpSync(sourcePath, targetPath)
-      return
-    }
-  }
 
   symlinkSync(sourcePath, targetPath, isDirectoryLike ? 'dir' : 'file')
 }
 
 export function mirrorWritableFileEntry(sourcePath: string, targetPath: string): void {
-  if (process.platform === 'win32') {
-    try {
-      linkSync(sourcePath, targetPath)
-      return
-    } catch {
-      // Cross-device homes cannot hardlink; try a file symlink so writable
-      // SQLite state can still flow to source instead of a disposable copy.
-    }
-
-    try {
-      symlinkSync(sourcePath, targetPath, 'file')
-      return
-    } catch {
-      throw new Error(`Unable to create source-backed writable file mirror: ${targetPath}`)
-    }
-  }
-
   symlinkSync(sourcePath, targetPath, 'file')
 }
 
 // Exported for tests. A "descend candidate" is an entry whose children we
 // should recurse into when tearing down the overlay. Anything that is a
-// symlink (including a Windows directory junction) must NOT be a candidate
+// symlink must NOT be a candidate
 // even if it also reports isDirectory() -- following it would walk into the
 // link target and delete user data, which is the bug in #1083.
 export function isSafeDescendCandidate(stats: {
@@ -83,11 +40,9 @@ export function isSafeDescendCandidate(stats: {
   return stats.isDirectory()
 }
 
-// Why: the overlay tree contains symlinks/junctions that point back into the
-// user's real state dir. fs.rmSync with { recursive: true } has repeatedly
-// regressed on Windows when walking NTFS junctions -- it can follow them and
-// delete the *target*, destroying the user's data. Never descend into a
-// symlink/junction here: for any non-real-directory entry we unlink the link
+// Why: the overlay tree contains symlinks that point back into the user's real
+// state dir. Following one during a recursive delete destroys the *target*.
+// Never descend into a symlink here: for any non-real-directory entry we unlink the link
 // itself; only entries that are truly directories on disk are recursed into.
 export function safeRemoveTree(path: string): void {
   let stat
@@ -97,16 +52,11 @@ export function safeRemoveTree(path: string): void {
     return
   }
 
-  // On Windows, lstat on a directory junction can report BOTH
-  // isSymbolicLink() === true AND isDirectory() === true, so we MUST check
-  // isSymbolicLink first -- otherwise a junction enters the recursive branch
-  // and readdirSync enumerates the link's target, the exact bug in #1083.
   if (!isSafeDescendCandidate(stat)) {
     try {
       unlinkSync(path)
     } catch {
-      // Best-effort: antivirus/indexers can hold handles briefly on Windows.
-      // A leftover link is harmless; the next spawn rebuilds the overlay.
+      // Best-effort: a leftover link is harmless; the next spawn rebuilds the overlay.
     }
     return
   }

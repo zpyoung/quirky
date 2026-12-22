@@ -28,9 +28,9 @@ export function isTerminalAutoSwitchEnabled(): boolean {
 export function getAntigravityAccountService(
   target: AntigravityAccountTarget
 ): AntigravityAccountService {
-  if (target.runtime !== 'host' || target.wslDistro) {
+  if (target.runtime !== 'host') {
     throw new Error(
-      'Antigravity account management for a client-selected WSL distro is not supported yet. Use agy inside that distro; the host account was not changed.'
+      'Antigravity account management is only supported for the host account; the host account was not changed.'
     )
   }
   const env = getAppEnvironment()

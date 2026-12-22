@@ -7,7 +7,6 @@ import {
   POSIX_SHELL_STARTUP_COMMAND_ENV,
   supportsPosixShellStartupCommand
 } from '../pty/posix-shell-startup-command'
-import { resolvePathEnvKey } from '../pty/windows-path-segment-merge'
 import { selectShellStartupFeatures } from '../shell-startup-features'
 import {
   injectHistoryEnv,
@@ -81,21 +80,18 @@ export function finalizeLocalPtySpawnEnvironment(
     })
   }
   const requestedEnv = spawn.env
-  promoteAgentTeamsShimPath(
-    env,
-    requestedEnv ? requestedEnv[resolvePathEnvKey(requestedEnv, process.platform)] : undefined
-  )
+  promoteAgentTeamsShimPath(env, requestedEnv ? requestedEnv['PATH'] : undefined)
   // Why: raw requested PATH promotion runs after the host-env scrub.
-  stripLegacyTerminalShimEnv(env, process.platform)
+  stripLegacyTerminalShimEnv(env)
   // Why after every deletion pass: an envToDelete of CONDA_PREFIX must not leave the sentinel behind.
-  dropIncoherentCondaActivationEnv(env, process.platform)
+  dropIncoherentCondaActivationEnv(env)
 
   // Why: worktree-scoped HISTFILE — without it worktrees share one global history (terminal-history-scope-design §7–§10).
   const worktreeId = spawn.worktreeId
   const historyEnabled = worktreeId && (getOptions().isHistoryEnabled?.() ?? true)
   let historyResult: ReturnType<typeof injectHistoryEnv> | null = null
   if (historyEnabled) {
-    historyResult = injectHistoryEnv(env, worktreeId, plan.shellPath, plan.cwd)
+    historyResult = injectHistoryEnv(env, worktreeId, plan.shellPath)
     logHistoryInjection(worktreeId, historyResult)
   } else {
     // Why: injectHistoryEnv is what normally clears it, so when history is off

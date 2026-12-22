@@ -78,9 +78,7 @@ function isManagedHostCodexHome(
   const expected = normalizeRuntimePathForComparison(codexHomePath)
   return (
     settings?.codexManagedAccounts?.some(
-      (account) =>
-        account.managedHomeRuntime !== 'wsl' &&
-        normalizeRuntimePathForComparison(account.managedHomePath) === expected
+      (account) => normalizeRuntimePathForComparison(account.managedHomePath) === expected
     ) === true
   )
 }
@@ -101,7 +99,7 @@ export function readStoredCodexCredentialState(authPath: string): StoredCodexCre
     raw = readFileSync(authPath, 'utf8')
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
-    // Why: Windows auth.json rotation can surface transient EPERM/EBUSY reads.
+    // Why: auth.json rotation can surface transient read failures.
     return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable'
   }
   let parsed: unknown

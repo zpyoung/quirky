@@ -139,7 +139,7 @@ export function stripLegacyManagedProfileBlock(content: string): string {
     // destroying the user's trust entries.
     return content
   }
-  // Rejoin with the file's own terminator; a bare \n seam here left Windows
+  // Rejoin with the file's own terminator; a bare \n seam here left CRLF
   // configs with mixed endings.
   const eol = content.includes('\r\n') ? '\r\n' : '\n'
   const before = content.slice(0, region.markerOffset).replace(/[ \t]*(?:\r?\n)*$/, '')

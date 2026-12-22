@@ -21,18 +21,13 @@ export function buildJcodeRuntimeDir(paneKey: string): string {
 }
 
 /** jcode's daemon model is unix-socket based; Windows support is unverified. */
-export function shouldInjectJcodeRuntimeDir(platform: NodeJS.Platform): boolean {
-  return platform !== 'win32'
+export function shouldInjectJcodeRuntimeDir(): boolean {
+  return true
 }
 
 /** The per-pane jcode runtime-dir env value, or undefined on unsupported platforms. */
-export function buildJcodeRuntimeDirEnv(
-  paneKey: string,
-  platform: NodeJS.Platform = process.platform
-): Record<string, string> | undefined {
-  return shouldInjectJcodeRuntimeDir(platform)
-    ? { [JCODE_RUNTIME_DIR_ENV_KEY]: buildJcodeRuntimeDir(paneKey) }
-    : undefined
+export function buildJcodeRuntimeDirEnv(paneKey: string): Record<string, string> | undefined {
+  return { [JCODE_RUNTIME_DIR_ENV_KEY]: buildJcodeRuntimeDir(paneKey) }
 }
 
 /**
@@ -47,10 +42,9 @@ export function buildJcodeRuntimeDirEnv(
  * the behaviour Quirky had before per-pane isolation.
  */
 export async function ensureJcodeRuntimeDir(
-  paneKey: string,
-  platform: NodeJS.Platform = process.platform
+  paneKey: string
 ): Promise<Record<string, string> | undefined> {
-  const env = buildJcodeRuntimeDirEnv(paneKey, platform)
+  const env = buildJcodeRuntimeDirEnv(paneKey)
   if (!env) {
     return undefined
   }

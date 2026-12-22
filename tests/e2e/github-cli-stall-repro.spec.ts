@@ -41,14 +41,9 @@ console.error('fake gh: unhandled ' + joined)
 process.exit(1)
 `
 
-const fakeGhPath = path.join(fakeGhDir, process.platform === 'win32' ? 'gh.cmd' : 'gh')
-if (process.platform === 'win32') {
-  writeFileSync(fakeGhPath, '@echo off\nnode "%~dp0\\fake-gh.js" %*\n')
-  writeFileSync(path.join(fakeGhDir, 'fake-gh.js'), fakeGhBody)
-} else {
-  writeFileSync(fakeGhPath, fakeGhBody)
-  chmodSync(fakeGhPath, 0o755)
-}
+const fakeGhPath = path.join(fakeGhDir, 'gh')
+writeFileSync(fakeGhPath, fakeGhBody)
+chmodSync(fakeGhPath, 0o755)
 
 const test = base.extend({
   launchEnv: [

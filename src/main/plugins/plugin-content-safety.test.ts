@@ -122,11 +122,7 @@ describe('declared plugin artifacts', () => {
     const outsideDir = await tempRoot()
     const userDataPath = await tempRoot()
     await writeFile(join(outsideDir, 'panel.html'), '<h1>outside</h1>')
-    await symlink(
-      outsideDir,
-      join(root, 'escape'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(outsideDir, join(root, 'escape'), 'dir')
     const pluginManifest = manifest({
       contributes: {
         panels: [{ id: 'panel', title: 'Panel', entry: 'escape/panel.html' }],
@@ -350,15 +346,12 @@ describe('hash-addressed plugin content', () => {
     expect(withDifferentCollation).toEqual(expected)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects Windows-reserved tree entries cross-platform',
-    async () => {
-      const root = await tempRoot()
-      await writeFile(join(root, 'CON.txt'), 'reserved')
+  it('rejects Windows-reserved tree entries cross-platform', async () => {
+    const root = await tempRoot()
+    await writeFile(join(root, 'CON.txt'), 'reserved')
 
-      await expect(hashPluginTree(root)).resolves.toMatchObject({ ok: false })
-    }
-  )
+    await expect(hashPluginTree(root)).resolves.toMatchObject({ ok: false })
+  })
 
   it('detects content changed after its address was computed', async () => {
     const root = await tempRoot()

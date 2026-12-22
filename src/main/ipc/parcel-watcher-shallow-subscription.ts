@@ -11,8 +11,7 @@ export type ShallowWatcherSubscription = {
 }
 
 // Why: fs.watch binds to an inode, not a path, and reports nothing when that
-// inode is replaced — no error, no events, permanently (verified on Linux and
-// Windows). Git replaces `.git/logs` on some maintenance paths, and a repo
+// inode is replaced — no error, no events, permanently (verified on Linux). Git replaces `.git/logs` on some maintenance paths, and a repo
 // re-clone replaces the common dir itself, so the binding is re-checked on a
 // bounded cadence. Two stats per interval is the whole steady-state cost.
 const REBIND_CHECK_INTERVAL_MS = 30_000
@@ -38,9 +37,7 @@ export function startShallowDirectoryWatcher(
 ): ShallowWatcherSubscription {
   const pathsByDirectory = new Map<string, Set<string>>()
   for (const relativePath of relativePaths) {
-    const parts = relativePath
-      .split(process.platform === 'win32' ? /[\\/]+/ : /\/+/)
-      .filter(Boolean)
+    const parts = relativePath.split(/\/+/).filter(Boolean)
     const fileName = parts.pop()
     if (!fileName) {
       continue

@@ -26,65 +26,13 @@ function getConfigPath(): string {
 }
 
 function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'cursor-hook.cmd' : 'cursor-hook.sh'
+  return 'cursor-hook.sh'
 }
 
 function getManagedScriptPath(): string {
   return getSharedManagedScriptPath(getManagedScriptFileName())
 }
 
-/*
-function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
-}
-
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: source current endpoint coordinates for PTYs surviving an Quirky restart.
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('cursor'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('cursor'),
-    // Why: refresh endpoint coordinates so surviving PTYs keep reporting.
-    'if [ -n "$QUIRKY_AGENT_HOOK_ENDPOINT" ] && [ -r "$QUIRKY_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$QUIRKY_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$QUIRKY_AGENT_HOOK_PORT" ] || [ -z "$QUIRKY_AGENT_HOOK_TOKEN" ] || [ -z "$QUIRKY_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Why: post form fields because path-bearing worktree IDs are unsafe in hand-built JSON.
-    // Why: pipe payload to curl stdin to keep large output off the command line.
-    'printf \'%s\' "$payload" | curl -sS -X POST "http://127.0.0.1:${QUIRKY_AGENT_HOOK_PORT}/hook/cursor" \\',
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  -H "X-Quirky-Agent-Hook-Token: ${QUIRKY_AGENT_HOOK_TOKEN}" \\',
-    '  --data-urlencode "paneKey=${QUIRKY_PANE_KEY}" \\',
-    '  --data-urlencode "tabId=${QUIRKY_TAB_ID}" \\',
-    '  --data-urlencode "launchToken=${QUIRKY_AGENT_LAUNCH_TOKEN}" \\',
-    '  --data-urlencode "worktreeId=${QUIRKY_WORKTREE_ID}" \\',
-    '  --data-urlencode "env=${QUIRKY_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${QUIRKY_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload@-" >/dev/null 2>&1 || spool_hook_event',
-    'exit 0',
-    ''
-  ].join('\n')
-}
-*/
 export class CursorHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
@@ -237,7 +185,7 @@ export class CursorHookService {
 
       // Why: script-then-config order so a partial mid-install leaves a working script nothing points at.
       // Why: SSH hooks always use POSIX .sh paths, regardless of the local OS.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig)
 
       return {

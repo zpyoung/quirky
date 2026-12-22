@@ -12,7 +12,7 @@ export function nodeServerTestPaths({ artifact = false, template = false } = {})
     'src/main/persistence/loading-store/profile-state',
     'src/main/sqlite',
     'src/main/quirkyd/quirkyd-entry.test.ts',
-    // The quirkyd server's identity and stop path, which Windows SSH hosts rely on (W2).
+    // The quirkyd server's identity and stop path.
     'src/main/quirkyd/quirkyd-instance-lock.test.ts',
     'src/main/quirkyd/quirkyd-process-start-time.test.ts',
     'src/main/quirkyd/quirkyd-stop-request-listener.test.ts',
@@ -33,7 +33,6 @@ export function nodeServerTestPaths({ artifact = false, template = false } = {})
           'src/main/quirkyd/quirkyd-cli-orchestration.integration.test.ts',
           'src/main/quirkyd/quirkyd-launcher-isolation.integration.test.ts',
           'src/main/quirkyd/quirkyd-stop-request-shutdown.integration.test.ts',
-          'src/main/quirkyd/quirkyd-windows-conpty-breakaway.integration.test.ts',
           'src/main/quirkyd/quirkyd-serve-parity.integration.test.ts',
           'config/scripts/zip-extractor-command.test.mjs'
         ]

@@ -1,15 +1,12 @@
+import { posix } from 'node:path'
 import { chmod, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
 import { objectivePathMatchesTerritory } from '../../shared/fork-heimdall-objective/plan-schema'
 import { resolveWorktreeHostPath } from '../../shared/git-metadata-path'
 import { checkIgnoredPaths } from '../git/check-ignored-paths'
 import { isENOENT } from '../ipc/filesystem-path-containment'
-import {
-  localGitOptionsForTarget,
-  requireLocalRuntimeGitRoute
-} from '../runtime/runtime-git-command-target'
+import { requireLocalRuntimeGitRoute } from '../runtime/runtime-git-command-target'
 import { requireLocalRuntimeFileRoute } from '../runtime/files/file-target'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import {
   filesystemErrorCode,
   isMissingFilesystemError
@@ -44,9 +41,8 @@ async function baselinePath(
   attemptFingerprint: string
 ): Promise<BaselineLocation> {
   const reportPath = await resolveExpectedObjectiveReportPath(target, attemptFingerprint)
-  const flavor = resolveLeasePathFlavor(target.executionHostId, reportPath)
-  const directory = flavor.join(flavor.dirname(reportPath), 'workspace-baselines')
-  return { directory, path: flavor.join(directory, flavor.basename(reportPath)) }
+  const directory = posix.join(posix.dirname(reportPath), 'workspace-baselines')
+  return { directory, path: posix.join(directory, posix.basename(reportPath)) }
 }
 
 async function readStoredBaseline(path: string): Promise<BaselineRead> {
@@ -161,7 +157,6 @@ async function ignoredReportedPaths(
   }
   requireLocalRuntimeGitRoute(gitTarget)
   const ignored = await checkIgnoredPaths(target.workspacePath, [...paths], {
-    ...localGitOptionsForTarget(gitTarget),
     admissionTier: 'background'
   })
   const requested = new Set(paths)
@@ -179,17 +174,15 @@ async function existingContainedPaths(
     return new Set()
   }
   const root = target.gitTarget
-    ? (resolveWorktreeHostPath(target.workspacePath, localGitOptionsForTarget(target.gitTarget)) ??
-      target.workspacePath)
+    ? (resolveWorktreeHostPath(target.workspacePath) ?? target.workspacePath)
     : target.workspacePath
-  const flavor = resolveLeasePathFlavor(target.executionHostId, root)
   const canonicalRoot = await realpath(root)
   const entries = await mapWithConcurrency(
     [...paths],
     REPORTED_PATH_PROBE_CONCURRENCY,
     async (path): Promise<[string, boolean]> => {
       try {
-        const candidate = flavor.join(root, ...path.split('/'))
+        const candidate = posix.join(root, ...path.split('/'))
         const canonicalCandidate = await realpath(candidate)
         return [path, isPathInsideOrEqual(canonicalRoot, canonicalCandidate)]
       } catch (error) {

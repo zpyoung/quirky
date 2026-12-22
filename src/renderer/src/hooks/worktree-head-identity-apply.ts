@@ -15,7 +15,7 @@ function findWorktreeByPath(worktrees: Worktree[], worktreePath: string): Worktr
     return exact
   }
   // Both paths are Git-derived, but separator/casing normalization can differ
-  // between `git worktree list` output and gitdir-file contents on Windows.
+  // between `git worktree list` output and gitdir-file contents.
   const normalized = normalizeRuntimePathForComparison(worktreePath)
   return worktrees.find(
     (worktree) => normalizeRuntimePathForComparison(worktree.path) === normalized

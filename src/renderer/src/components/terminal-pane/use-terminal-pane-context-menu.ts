@@ -43,7 +43,6 @@ type UseTerminalPaneContextMenuDeps = {
   onPasteError: (message: string) => void
   onAgentSessionForkReady: (fork: PreparedAgentSessionFork) => void
   onAgentSessionContinuationReady: (request: AgentSessionContinuationRequest) => void
-  forceBracketedMultilineTextPaste: boolean
   rightClickToPaste: boolean
 }
 
@@ -96,7 +95,6 @@ export function useTerminalPaneContextMenu({
   onPasteError,
   onAgentSessionForkReady,
   onAgentSessionContinuationReady,
-  forceBracketedMultilineTextPaste,
   rightClickToPaste
 }: UseTerminalPaneContextMenuDeps): TerminalMenuState {
   const contextPaneIdRef = useRef<number | null>(null)
@@ -123,7 +121,6 @@ export function useTerminalPaneContextMenu({
         tabId,
         worktreeId,
         cwd: fallbackCwd,
-        forceBracketedMultilineTextPaste,
         onPasteError
       },
       resolveMenuPane(),

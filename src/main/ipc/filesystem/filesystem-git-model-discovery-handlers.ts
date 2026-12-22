@@ -6,12 +6,10 @@ import {
   type DiscoverCommitMessageModelsResult
 } from '../../text-generation/commit-message-text-generation'
 import { prepareLocalCommitMessageAgentEnv } from '../../text-generation/commit-message-agent-environment'
-import { parseWslPath } from '../../wsl'
 import {
   resolveModelDiscoveryLocalPath,
   getLocalAgentRuntimeTarget
 } from './filesystem-source-control-ai-targets'
-import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
 
 export function registerFilesystemGitModelDiscoveryHandlers(
@@ -39,16 +37,8 @@ export function registerFilesystemGitModelDiscoveryHandlers(
       let localDiscoveryOptions: Parameters<typeof discoverCommitMessageModelsLocal>[3]
       if (args.worktreePath) {
         const worktreePath = await resolveModelDiscoveryLocalPath(store, args.worktreePath)
-        const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-          store,
-          args.worktreePath,
-          worktreePath
-        )
-        const wslDistro = gitOptions.wslDistro ?? parseWslPath(args.worktreePath)?.distro
-        localRuntimeTarget = wslDistro
-          ? { runtime: 'wsl', wslDistro }
-          : getLocalAgentRuntimeTarget(gitOptions)
-        localDiscoveryOptions = wslDistro ? { cwd: worktreePath, wslDistro } : { cwd: worktreePath }
+        localRuntimeTarget = getLocalAgentRuntimeTarget()
+        localDiscoveryOptions = { cwd: worktreePath }
       }
       const localEnv = await prepareLocalCommitMessageAgentEnv(
         agentId,

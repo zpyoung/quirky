@@ -9,14 +9,10 @@ import {
 import {
   QUIRKYD_FENCE_LOST_MARKER,
   QuirkydFenceLostError,
-  isQuirkydFenceLost,
   posixQuirkydFenceGuard,
   runWithQuirkydFence
 } from '../managed-server/activation/quirkyd-activation-fence-scope'
-import {
-  isUnconfirmedSshCommandTermination,
-  sshCommandExitError
-} from './remote-exec/remote-exec-command'
+import { isUnconfirmedSshCommandTermination } from './remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from './ssh-remote-platform'
 import type { QuirkydHostTransport } from './quirkyd-host-transport'
 
@@ -138,15 +134,5 @@ describe('a fenced state mutation through the real exec', () => {
       () => channel.exit(75, `${QUIRKYD_FENCE_LOST_MARKER}\n`)
     )
     expect(error).toBeInstanceOf(QuirkydFenceLostError)
-  })
-})
-
-describe('a Windows host op whose exit PowerShell flattened to 1', () => {
-  it('is a lost fence only when the host script printed the marker', () => {
-    const op = `powershell.exe -Command "& 'node.exe' 'host.js' --fence d t ${QUIRKYD_FENCE_LOST_MARKER}"`
-    expect(isQuirkydFenceLost(sshCommandExitError(op, 1, `${QUIRKYD_FENCE_LOST_MARKER}\r\n`))).toBe(
-      true
-    )
-    expect(isQuirkydFenceLost(sshCommandExitError(op, 1, 'ENOENT\r\n'))).toBe(false)
   })
 })

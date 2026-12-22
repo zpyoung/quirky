@@ -32,7 +32,6 @@ async function chatImageReadable(target: string): Promise<boolean> {
 
 describe('isInsideNativeChatPasteFolder', () => {
   const posixFolder = '/data/native-chat-pastes'
-  const winFolder = 'C:\\Users\\Me\\AppData\\Roaming\\Quirky\\native-chat-pastes'
 
   it.each([
     ['a file inside', `${posixFolder}/quirky-paste-1.png`, true],
@@ -43,30 +42,7 @@ describe('isInsideNativeChatPasteFolder', () => {
     ['a sibling folder sharing the prefix', '/data/native-chat-pastes-evil/x.png', false],
     ['an unrelated absolute path', '/etc/passwd', false]
   ])('posix: %s', (_label, target, inside) => {
-    expect(isInsideNativeChatPasteFolder(posixFolder, target, path.posix, 'darwin')).toBe(inside)
-  })
-
-  it.each([
-    ['a file inside', `${winFolder}\\quirky-paste-1.png`, true],
-    ['a file inside in other letter case', `${winFolder.toLowerCase()}\\QUIRKY-PASTE-1.PNG`, true],
-    ['a \\\\?\\ prefixed file inside', `\\\\?\\${winFolder}\\quirky-paste-1.png`, true],
-    ['another drive', 'D:\\native-chat-pastes\\quirky-paste-1.png', false],
-    ['a \\\\?\\UNC share', '\\\\?\\UNC\\server\\share\\quirky-paste-1.png', false],
-    ['a sibling reached through ..', `${winFolder}\\..\\secret.png`, false],
-    ['the folder itself', winFolder, false]
-  ])('win32: %s', (_label, target, inside) => {
-    expect(isInsideNativeChatPasteFolder(winFolder, target, path.win32, 'win32')).toBe(inside)
-  })
-
-  it('compares a \\\\?\\ prefixed folder like its plain form', () => {
-    expect(
-      isInsideNativeChatPasteFolder(
-        `\\\\?\\${winFolder}`,
-        `${winFolder}\\quirky-paste-1.png`,
-        path.win32,
-        'win32'
-      )
-    ).toBe(true)
+    expect(isInsideNativeChatPasteFolder(posixFolder, target)).toBe(inside)
   })
 })
 

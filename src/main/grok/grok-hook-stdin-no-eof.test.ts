@@ -9,7 +9,7 @@ import { getGrokManagedScript } from './grok-hook-script'
 const GROK_HOOK_TIMEOUT_MS = 10_000
 const SESSION_START_BUDGET_MS = 1_500
 
-describe.skipIf(process.platform === 'win32')('Grok POSIX hook stdin without EOF', () => {
+describe.skipIf(false)('Grok POSIX hook stdin without EOF', () => {
   let dir = ''
 
   afterEach(() => {
@@ -24,7 +24,7 @@ describe.skipIf(process.platform === 'win32')('Grok POSIX hook stdin without EOF
   ): Promise<{ exitCode: number | null; durationMs: number; stderr: string }> {
     dir = mkdtempSync(join(tmpdir(), 'quirky-grok-hook-no-eof-'))
     const scriptPath = join(dir, 'grok-hook.sh')
-    writeFileSync(scriptPath, getGrokManagedScript('posix'), { mode: 0o755 })
+    writeFileSync(scriptPath, getGrokManagedScript(), { mode: 0o755 })
 
     const startedAt = Date.now()
     const child = spawn('/bin/sh', [scriptPath], {

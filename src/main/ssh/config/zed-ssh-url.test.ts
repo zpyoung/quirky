@@ -59,7 +59,7 @@ describe('resolveZedSshUrl', () => {
     expect(resolveZedSshUrl(createTarget({ host: '-oProxyCommand=x' }), '/srv')).toMatchObject({
       reason: 'ssh-alias-required'
     })
-    expect(resolveZedSshUrl(createTarget(), 'C:\\Users\\ada\\project')).toEqual({
+    expect(resolveZedSshUrl(createTarget(), 'projects/ada')).toEqual({
       ok: false,
       reason: 'remote-editor-unsupported'
     })

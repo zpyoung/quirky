@@ -31,8 +31,7 @@ describe('ensureShellReadyWrappersAt', () => {
   })
 
   // Why: rewriting a byte-identical tree replaces a live file on the terminal
-  // spawn path for no gain -- and on Windows that is precisely the collision an
-  // indexer or antivirus turns into a failed write. The tree is
+  // spawn path for no gain. The tree is
   // content-addressed, so its presence already proves this build wrote it.
   it('does not rewrite a tree that is already present', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'quirky-warm-tree-'))
@@ -90,7 +89,7 @@ describe('shell-ready wrapper root resolution', () => {
   })
 })
 
-const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
+const hasBash = spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
 
 function runInteractiveBashRcfile(
@@ -520,11 +519,9 @@ describePosix('local PTY shell-ready launch config', () => {
   })
 
   it('bakes no generation-time path into the zsh hook', async () => {
-    // Why: issue #8003 — a wrapper generated on Windows is sourced inside WSL
-    // via /mnt/c, where the generation-time path does not exist. The old file
-    // baked that path as a ZDOTDIR fallback and re-derived the runtime one from
-    // `%x` to avoid using it. Nothing re-points ZDOTDIR at the wrapper dir any
-    // more, so there is no path to bake and the whole class is gone.
+    // Why: issue #8003 — a wrapper can be sourced where its generation-time path
+    // does not exist. Nothing re-points ZDOTDIR at the wrapper dir, so there is no
+    // path to bake.
     const { getShellReadyLaunchConfig } = await importFreshLocalPtyShellReady()
 
     getShellReadyLaunchConfig('/bin/zsh')

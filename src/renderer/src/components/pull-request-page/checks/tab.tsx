@@ -19,8 +19,6 @@ import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost
 } from '@/lib/github-source-runtime-context'
-import { getLocalRepoProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
-import { CLIENT_PLATFORM } from '@/lib/new-workspace'
 import { resolveRepoExecutionHostPlatform } from '@/lib/execution-host-facts'
 import { resolveSourceControlActionRecipe } from '../../../../../shared/source-control-ai'
 import type {
@@ -70,8 +68,6 @@ export function ChecksTab({
   const repo = useAppStore((s) =>
     targetRepoId ? (s.repos.find((candidate) => candidate.id === targetRepoId) ?? null) : null
   )
-  const repos = useAppStore((s) => s.repos)
-  const projects = useAppStore((s) => s.projects)
   const [fixingChecks, setFixingChecks] = useState(false)
   const [fixChecksComposerPrompt, setFixChecksComposerPrompt] = useState<string | null>(null)
   const mountedRef = useMountedRef()
@@ -132,32 +128,10 @@ export function ChecksTab({
     }
     const fact = resolveRepoExecutionHostPlatform(
       { sshConnectionStates, sshStateByEnvironment, runtimeStatusByEnvironmentId },
-      repo,
-      () =>
-        getLocalRepoProjectExecutionRuntimeContext(
-          // Why: repo-scoped resolution only reads repos/projects/settings, and subscribing keeps the launch platform fresh.
-          {
-            activeRepoId: null,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo: {}
-          },
-          repo.id,
-          CLIENT_PLATFORM
-        )
+      repo
     )
     return fact.kind === 'known' ? fact.platform : undefined
-  }, [
-    projects,
-    repo,
-    repos,
-    runtimeStatusByEnvironmentId,
-    settings,
-    sshConnectionStates,
-    sshStateByEnvironment
-  ])
+  }, [repo, runtimeStatusByEnvironmentId, sshConnectionStates, sshStateByEnvironment])
   // Why: parses a fresh host object per call, so memoize to keep the check action callbacks stable.
   const runtimeHost = useMemo(() => getGitHubSourceRuntimeHost(sourceContext), [sourceContext])
   const canUseChecksRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)

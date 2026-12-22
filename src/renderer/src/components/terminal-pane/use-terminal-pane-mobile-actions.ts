@@ -234,8 +234,7 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
           ptyId,
           runtime: resolveTerminalPasteRuntime({
             platform: getShortcutPlatform(),
-            ptyId,
-            transport
+            ptyId
           }),
           transport,
           inputKind: 'driving',

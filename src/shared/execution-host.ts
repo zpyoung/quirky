@@ -11,11 +11,8 @@ export type ExecutionHostId = typeof LOCAL_EXECUTION_HOST_ID | `ssh:${string}` |
 export type ExecutionHostScope = typeof ALL_EXECUTION_HOSTS_SCOPE | ExecutionHostId
 
 /** Whether work at this location runs natively on this machine, in a folder this process can read. */
-export function isNativeLocalLocation(location: {
-  executionHostId: string
-  wslDistro: string | null
-}): boolean {
-  return location.executionHostId === LOCAL_EXECUTION_HOST_ID && location.wslDistro === null
+export function isNativeLocalLocation(location: { executionHostId: string }): boolean {
+  return location.executionHostId === LOCAL_EXECUTION_HOST_ID
 }
 
 export type ParsedExecutionHost =
@@ -43,9 +40,6 @@ export function getLocalExecutionHostLabel(platform: NodeJS.Platform | null = nu
   const localPlatform = platform ?? getCurrentLocalPlatform()
   if (localPlatform === 'darwin') {
     return 'Local Mac'
-  }
-  if (localPlatform === 'win32') {
-    return 'Local Windows'
   }
   if (localPlatform === 'linux') {
     return 'Local Linux'

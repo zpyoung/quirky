@@ -12,7 +12,7 @@ export async function resolveGitHubReviewHeadRemote(args: {
   repoPath: string
   issueSourcePreference?: IssueSourcePreference
   connectionId?: string | null
-  localGitOptions?: { wslDistro?: string; ghAccount?: GhAccountBinding }
+  localGitOptions?: { ghAccount?: GhAccountBinding }
   gitExec: GitExec
 }): Promise<string> {
   const { stdout } = await args.gitExec(['remote'])
@@ -49,5 +49,5 @@ export async function resolveGitHubReviewHeadRemote(args: {
   if (args.connectionId) {
     return pickPreferredGitRemote(remotes)
   }
-  return getDefaultRemote(args.repoPath, args.localGitOptions ?? {}, remotes)
+  return getDefaultRemote(args.repoPath, {}, remotes)
 }

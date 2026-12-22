@@ -33,8 +33,8 @@ afterEach(() => {
 function reader(beforeSpawn: (signal: AbortSignal) => Promise<void>, idleTeardownMs = 30_000) {
   mocked.spawn.mockImplementation(child)
   const result = createOpenCodeSqliteProcessClient({
-    executable: 'wsl.exe',
-    args: ['--exec', '/runtime', '/reader'],
+    executable: '/runtime',
+    args: ['/reader'],
     beforeSpawn,
     idleTeardownMs
   })

@@ -150,11 +150,7 @@ function formatAutomationRunFollowUp(
   target: AutomationRunFollowUpTarget
 ): string {
   const command = ['quirky', 'automations', 'runs', '--id', quoteCliCommandArgument(automationId)]
-  // Windows shells can expand a label even inside double quotes.
-  const safeEnvironment =
-    target.environment &&
-    !target.environment.startsWith('--') &&
-    (process.platform !== 'win32' || /^[a-zA-Z0-9._:/@ -]+$/.test(target.environment))
+  const safeEnvironment = target.environment && !target.environment.startsWith('--')
   if (target.environment && safeEnvironment) {
     command.push('--environment', quoteCliCommandArgument(target.environment))
   }

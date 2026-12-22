@@ -37,7 +37,6 @@ import {
   quirkydTemplateTargetFilenames
 } from '../../shared/quirkyd-artifacts'
 import { readQuirkydArtifactIdentity } from './quirkyd-artifact-identity'
-import { QUIRKYD_ARTIFACT_VERIFICATION_RECORD_FILENAME } from './quirkyd-artifact-verification-record'
 import {
   getAppEnvironment,
   hasAppEnvironment,
@@ -218,24 +217,21 @@ describe('assembleQuirkydArtifact', () => {
     expect(statSync(join(second, 'quirkyd.js')).ino).toBe(entry.ino)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'restores executable modes from a template copied without them',
-    async () => {
-      const target = 'darwin-arm64' as const
-      const fixture = createTemplate(target)
-      const executables = [
-        quirkydRipgrepArtifact(target),
-        'node_modules/node-pty/build/Release/spawn-helper'
-      ]
-      for (const filename of executables) {
-        chmodSync(join(fixture.templateDir, QUIRKYD_TEMPLATE_TARGETS_DIR, target, filename), 0o644)
-      }
-      const artifactDir = await assembleQuirkydArtifact({ ...fixture, target })
-      for (const filename of executables) {
-        expect(statSync(join(artifactDir, filename)).mode & 0o777).toBe(0o755)
-      }
+  it.skipIf(false)('restores executable modes from a template copied without them', async () => {
+    const target = 'darwin-arm64' as const
+    const fixture = createTemplate(target)
+    const executables = [
+      quirkydRipgrepArtifact(target),
+      'node_modules/node-pty/build/Release/spawn-helper'
+    ]
+    for (const filename of executables) {
+      chmodSync(join(fixture.templateDir, QUIRKYD_TEMPLATE_TARGETS_DIR, target, filename), 0o644)
     }
-  )
+    const artifactDir = await assembleQuirkydArtifact({ ...fixture, target })
+    for (const filename of executables) {
+      expect(statSync(join(artifactDir, filename)).mode & 0o777).toBe(0o755)
+    }
+  })
 
   it('assembles the rung B compat slot against the compat runtime', async () => {
     const target = 'linux-x64-glibc217' as const
@@ -428,73 +424,8 @@ describe('assembleQuirkydArtifact', () => {
   })
 })
 
-describe('assembleQuirkydArtifact verification record', () => {
-  // Every fixture file was written this instant; a later clock makes their signatures settled.
-  const later = (): number => Date.now() + 60_000
-  const recordPath = (cacheRoot: string): string =>
-    join(cacheRoot, TARGET, QUIRKYD_ARTIFACT_VERIFICATION_RECORD_FILENAME)
-
-  async function assembleUntilSlotRecorded(fixture: {
-    templateDir: string
-    cacheRoot: string
-  }): Promise<string> {
-    // The first call copies a fresh slot; the second hashes it once and records it.
-    const first = await assembleQuirkydArtifact({
-      ...fixture,
-      target: TARGET,
-      now: later,
-      trustVerificationRecord: true
-    })
-    expect(
-      await assembleQuirkydArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).toBe(first)
-    return first
-  }
-
-  // Regression: SSH and local serve keep hashing every launch; a forged record must not bypass it.
-  it('neither reads nor writes a record unless the caller trusts it', async () => {
-    const fixture = createTemplate()
-    const slot = await assembleUntilSlotRecorded(fixture)
-    const recorded = readFileSync(recordPath(fixture.cacheRoot), 'utf8')
-    const before = fileReads.count
-    expect(await assembleQuirkydArtifact({ ...fixture, target: TARGET, now: later })).toBe(slot)
-    // Template pass plus the slot's own check, exactly as with no record at all.
-    expect(fileReads.count - before).toBe(
-      (quirkydArtifactFilenames(TARGET, PAGE_ASSETS).length + 1) * 2
-    )
-    rmSync(recordPath(fixture.cacheRoot))
-    await assembleQuirkydArtifact({ ...fixture, target: TARGET, now: later })
-    expect(existsSync(recordPath(fixture.cacheRoot))).toBe(false)
-    expect(recorded.length).toBeGreaterThan(0)
-  })
-
-  it('records nothing while the files may still change under the same timestamps', async () => {
-    const fixture = createTemplate()
-    await assembleQuirkydArtifact({ ...fixture, target: TARGET, trustVerificationRecord: true })
-    expect(existsSync(recordPath(fixture.cacheRoot))).toBe(false)
-  })
-
-  it('reuses recorded digests without reading the template or the slot again', async () => {
-    const fixture = createTemplate()
-    const slot = await assembleUntilSlotRecorded(fixture)
-    const before = fileReads.count
-    expect(
-      await assembleQuirkydArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).toBe(slot)
-    expect(fileReads.count).toBe(before)
-  })
-
-  it('hashes the template once per launch when nothing is recorded', async () => {
+describe('assembleQuirkydArtifact hashing', () => {
+  it('hashes the template once per launch', async () => {
     const fixture = createTemplate()
     const before = fileReads.count
     const slot = await assembleQuirkydArtifact({ ...fixture, target: TARGET })
@@ -502,69 +433,6 @@ describe('assembleQuirkydArtifact verification record', () => {
     // One template pass plus the copied slot's own check, where three template passes ran before.
     expect(fileReads.count - before).toBe(sources * 2)
     expect(slot).toContain(fixture.cacheRoot)
-  })
-
-  it('hashes again when a template file is rewritten in place at the same size', async () => {
-    const fixture = createTemplate()
-    await assembleUntilSlotRecorded(fixture)
-    const templateEntry = join(fixture.templateDir, 'quirkyd.js')
-    writeFileSync(templateEntry, 'quirkyd-ENTRY')
-
-    await expect(
-      assembleQuirkydArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).rejects.toThrow('quirkyd template quirkyd.js checksum mismatch')
-  })
-
-  it('hashes again when the manifest no longer lists the recorded digest', async () => {
-    const fixture = createTemplate()
-    await assembleUntilSlotRecorded(fixture)
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.commonSha256['quirkyd.js'] = 'f'.repeat(64)
-    })
-
-    await expect(
-      assembleQuirkydArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).rejects.toThrow('quirkyd template quirkyd.js checksum mismatch')
-  })
-
-  it('repairs a recorded slot whose file was rewritten in place at the same size', async () => {
-    const fixture = createTemplate()
-    const slot = await assembleUntilSlotRecorded(fixture)
-    writeFileSync(join(slot, 'quirkyd.js'), 'quirkyd-ENTRY')
-
-    const repaired = await assembleQuirkydArtifact({
-      ...fixture,
-      target: TARGET,
-      now: later,
-      trustVerificationRecord: true
-    })
-    expect(repaired).toBe(`${slot}.repair-1`)
-    expect(readFileSync(join(repaired, 'quirkyd.js'), 'utf8')).toBe('quirkyd-entry')
-  })
-
-  it('ignores an unreadable record and hashes as before', async () => {
-    const fixture = createTemplate()
-    const slot = await assembleUntilSlotRecorded(fixture)
-    writeFileSync(recordPath(fixture.cacheRoot), '{"version":1,')
-
-    expect(
-      await assembleQuirkydArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).toBe(slot)
   })
 })
 

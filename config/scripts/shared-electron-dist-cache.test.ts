@@ -77,7 +77,7 @@ describe('resolveSharedElectronDistEntry', () => {
   })
 
   it('offers an entry on every platform a worktree is developed on', () => {
-    for (const hostPlatform of ['darwin', 'linux', 'win32']) {
+    for (const hostPlatform of ['darwin', 'linux']) {
       expect(resolveSharedElectronDistEntry({ ...baseOptions, hostPlatform })).not.toBeNull()
     }
   })

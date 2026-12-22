@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/store'
-import { isLinuxUserAgent, isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
+import { isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
 import { getBrowserCookieImportSourceLabels } from '../../../../../shared/browser-cookie-import-sources'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
 import {
@@ -60,7 +60,7 @@ export function BrowserImportHintButton({
   })
 
   const supportedImportLabels = useMemo(() => {
-    const platform = isMacUserAgent() ? 'darwin' : isLinuxUserAgent() ? 'linux' : 'win32'
+    const platform = isMacUserAgent() ? 'darwin' : 'linux'
     return getBrowserCookieImportSourceLabels(platform)
   }, [])
 

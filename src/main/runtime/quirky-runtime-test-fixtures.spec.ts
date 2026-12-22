@@ -135,11 +135,7 @@ const TEST_WORKTREE_ID = `${TEST_REPO_ID}::${TEST_WORKTREE_PATH}`
  *  payload's ingest bound on top of the flat 8 s settlement budget. */
 function renderGateCapMs(prompt: string): number {
   return (
-    8_000 +
-    getTerminalPasteIngestMs(
-      process.platform,
-      Buffer.byteLength(buildAgentPromptPasteBytes(prompt), 'utf8')
-    )
+    8_000 + getTerminalPasteIngestMs(Buffer.byteLength(buildAgentPromptPasteBytes(prompt), 'utf8'))
   )
 }
 const TEST_FOLDER_PROJECT_GROUP_ID = 'folder-project-group-1'

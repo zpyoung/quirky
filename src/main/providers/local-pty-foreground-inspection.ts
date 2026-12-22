@@ -96,8 +96,7 @@ export async function getLocalPtyForegroundProcess(id: string): Promise<string |
     return null
   }
   const fallbackProcess = resolveForegroundFallbackProcess(
-    ptyProcessNameIsSpawnFile(proc) ? (getPtyShellName(id) ?? null) : proc.process || null,
-    getPtyShellName(id)
+    ptyProcessNameIsSpawnFile(proc) ? (getPtyShellName(id) ?? null) : proc.process || null
   )
   const cachedEntry = ptyLastRecognizedForeground.get(id)
   const cachedAgent = cachedEntry?.name ?? null
@@ -174,8 +173,7 @@ export async function confirmLocalPtyForegroundProcess(id: string): Promise<stri
     const resolution = await createPtyForegroundResolver(proc)(
       proc.pid,
       resolveForegroundFallbackProcess(
-        ptyProcessNameIsSpawnFile(proc) ? (getPtyShellName(id) ?? null) : proc.process || null,
-        getPtyShellName(id)
+        ptyProcessNameIsSpawnFile(proc) ? (getPtyShellName(id) ?? null) : proc.process || null
       ),
       {
         contextPaths: ptyAgentForegroundContextPaths.get(id),

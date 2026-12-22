@@ -169,7 +169,7 @@ describe('OpenCodeHookService buildPtyEnv / clearPty round-trip', () => {
   })
 
   // Why: OpenCode 2 loads through a file-level symlink (dotfile managers) and stats its target.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'compares a symlinked plugin by its target and writes through only when stale',
     () => {
       const service = new OpenCodeHookService()
@@ -492,23 +492,20 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
     expectUserConfigIntact()
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'mirrors top-level entries via symlinks so plugins/ is a real directory',
-    () => {
-      // Why: only plugins/ needs per-entry mirroring (Quirky drops a sibling); other entries are single symlinks so user edits propagate live.
-      const service = new OpenCodeHookService()
-      const env = service.buildPtyEnv(ptyId, userConfigDir)
+  it.skipIf(false)('mirrors top-level entries via symlinks so plugins/ is a real directory', () => {
+    // Why: only plugins/ needs per-entry mirroring (Quirky drops a sibling); other entries are single symlinks so user edits propagate live.
+    const service = new OpenCodeHookService()
+    const env = service.buildPtyEnv(ptyId, userConfigDir)
 
-      const overlay = env.OPENCODE_CONFIG_DIR!
-      expect(lstatSync(join(overlay, 'opencode.json')).isSymbolicLink()).toBe(true)
-      expect(lstatSync(join(overlay, 'auth.json')).isSymbolicLink()).toBe(true)
-      // plugins/ must be a real dir in the overlay so Quirky can drop its sibling plugin.
-      expect(lstatSync(join(overlay, 'plugins')).isDirectory()).toBe(true)
-      expect(lstatSync(join(overlay, 'plugins')).isSymbolicLink()).toBe(false)
-      // user-plugin.js inside plugins/ is mirrored entry-by-entry.
-      expect(lstatSync(join(overlay, 'plugins', 'user-plugin.js')).isSymbolicLink()).toBe(true)
-    }
-  )
+    const overlay = env.OPENCODE_CONFIG_DIR!
+    expect(lstatSync(join(overlay, 'opencode.json')).isSymbolicLink()).toBe(true)
+    expect(lstatSync(join(overlay, 'auth.json')).isSymbolicLink()).toBe(true)
+    // plugins/ must be a real dir in the overlay so Quirky can drop its sibling plugin.
+    expect(lstatSync(join(overlay, 'plugins')).isDirectory()).toBe(true)
+    expect(lstatSync(join(overlay, 'plugins')).isSymbolicLink()).toBe(false)
+    // user-plugin.js inside plugins/ is mirrored entry-by-entry.
+    expect(lstatSync(join(overlay, 'plugins', 'user-plugin.js')).isSymbolicLink()).toBe(true)
+  })
 
   it("does not overwrite a user plugin file with the same filename as Quirky's plugin", () => {
     // Why: a user plugin named quirky-opencode-status.js must not be symlinked into the overlay, or writeFileSync would clobber it.
@@ -551,7 +548,7 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
     expect(readFileSync(join(userTuiDir, 'tui.js'), 'utf8')).toBe('USER OWNED')
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'does not write through a symlinked plugins/ directory into the user filesystem',
     () => {
       // Why: writing Quirky's plugin through a symlinked plugins/ would leak into the user's fs (docs/opencode-config-dir-collision.md).
@@ -603,7 +600,7 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
   })
 
   it("preserves the user's OPENCODE_CONFIG_DIR when the mirror step fails", async () => {
-    // Why: if mirroring fails (e.g. Windows EPERM), fall back to the user's OPENCODE_CONFIG_DIR so their config still loads.
+    // Why: if mirroring fails (e.g. EPERM), fall back to the user's OPENCODE_CONFIG_DIR so their config still loads.
     const overlayMirror = await import('../pty/overlay-mirror')
     const mirrorSpy = vi.spyOn(overlayMirror, 'mirrorEntry').mockImplementation(() => {
       throw new Error('simulated EPERM on symlink')
@@ -612,7 +609,7 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
       const service = new OpenCodeHookService()
       const env = service.buildPtyEnv(ptyId, userConfigDir)
       expect(env).toEqual({ OPENCODE_CONFIG_DIR: userConfigDir })
-      // Overlay cleanup is deliberately off the fallback path; it may hold OpenCode runtime files on Windows.
+      // Overlay cleanup is deliberately off the fallback path; it may hold OpenCode runtime files.
       const overlayDir = join(
         userDataDir,
         'opencode-config-overlays',
@@ -625,29 +622,26 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'clearPty leaves the source overlay off the teardown hot path',
-    () => {
-      // Why: OpenCode may fill the overlay with runtime files; PTY teardown must not recursively delete it on Electron main.
-      const service = new OpenCodeHookService()
-      service.buildPtyEnv(ptyId, userConfigDir)
+  it.skipIf(false)('clearPty leaves the source overlay off the teardown hot path', () => {
+    // Why: OpenCode may fill the overlay with runtime files; PTY teardown must not recursively delete it on Electron main.
+    const service = new OpenCodeHookService()
+    service.buildPtyEnv(ptyId, userConfigDir)
 
-      const overlayDir = join(
-        userDataDir,
-        'opencode-config-overlays',
-        toSafeDirName(`source:${userConfigDir}`)
-      )
-      expect(existsSync(overlayDir)).toBe(true)
+    const overlayDir = join(
+      userDataDir,
+      'opencode-config-overlays',
+      toSafeDirName(`source:${userConfigDir}`)
+    )
+    expect(existsSync(overlayDir)).toBe(true)
 
-      service.clearPty(ptyId)
+    service.clearPty(ptyId)
 
-      expect(existsSync(overlayDir)).toBe(true)
-      // User config must still exist with all original contents.
-      expectUserConfigIntact()
-      // The plugins/ dir under the user config is also intact.
-      expect(readdirSync(join(userConfigDir, 'plugins'))).toEqual(['user-plugin.js'])
-    }
-  )
+    expect(existsSync(overlayDir)).toBe(true)
+    // User config must still exist with all original contents.
+    expectUserConfigIntact()
+    // The plugins/ dir under the user config is also intact.
+    expect(readdirSync(join(userConfigDir, 'plugins'))).toEqual(['user-plugin.js'])
+  })
 
   it('rebuilding the overlay for the same ptyId does not corrupt the user dir', () => {
     // Mirrors daemon cold-restore: rebuilding for the same sessionId must refresh the overlay without symlink-walking into user data.

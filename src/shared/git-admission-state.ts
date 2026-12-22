@@ -9,8 +9,6 @@ export const CHECKOUT_CAP = 2
 export const GENERAL_HEADROOM = 2
 export const NETWORK_HEADROOM = 1
 export const CHECKOUT_HEADROOM = 1
-export const ROUTE_CAP = 2
-export const ROUTE_HEADROOM = 1
 export const GIT_ADMISSION_AGING_MS = 15_000
 // General 4+2, network 3+1 and checkout 2+1 admit at most thirteen Git roots per runtime;
 // worktree deletes bypass admission under their own limit (WORKTREE_DELETE_CONCURRENCY).
@@ -22,7 +20,6 @@ export type AdmissionSlotKind = 'base' | 'headroom'
 export type GitAdmissionRequest = {
   args: readonly string[]
   cwd: string
-  wslDistro?: string
   tier?: GitAdmissionTier
   admissionClass?: 'checkout'
   signal?: AbortSignal
@@ -48,7 +45,6 @@ export type GitAdmissionEvent = {
   args: readonly string[]
   tier: GitAdmissionTier
   admissionClass: AdmissionClass
-  route: string | null
   slotKind: AdmissionSlotKind
   queueWaitMs: number
   queued: number
@@ -62,8 +58,6 @@ export type AdmissionSchedulerConfig = {
   generalHeadroom: number
   networkHeadroom: number
   checkoutHeadroom: number
-  routeCap: number
-  routeHeadroom: number
   agingMs: number
   now: () => number
   onAdmissionEvent?: (event: GitAdmissionEvent) => void
@@ -76,8 +70,6 @@ export const DEFAULT_ADMISSION_SCHEDULER_CONFIG: AdmissionSchedulerConfig = {
   generalHeadroom: GENERAL_HEADROOM,
   networkHeadroom: NETWORK_HEADROOM,
   checkoutHeadroom: CHECKOUT_HEADROOM,
-  routeCap: ROUTE_CAP,
-  routeHeadroom: ROUTE_HEADROOM,
   agingMs: GIT_ADMISSION_AGING_MS,
   now: () => performance.now()
 }
@@ -94,7 +86,6 @@ export type AdmissionWaiter = {
   args: readonly string[]
   tier: GitAdmissionTier
   admissionClass: AdmissionClass
-  route: string | null
   enqueuedAt: number
   budgetKeys: readonly string[]
   signal?: AbortSignal
@@ -130,7 +121,6 @@ export class AdmissionEventPublisher {
       args: details.waiter.args,
       tier: details.waiter.tier,
       admissionClass: details.waiter.admissionClass,
-      route: details.waiter.route,
       slotKind: details.slotKind,
       queueWaitMs: details.queueWaitMs,
       queued: details.queued,

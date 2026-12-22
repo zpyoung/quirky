@@ -5,7 +5,6 @@ import type { GitBlameResult } from '../../../shared/git-blame-types'
 import { getGitBlame } from '../../git/source-control/git-blame'
 import { getBranchDiff, getCommitDiff } from '../../git/status'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import {
   validateFullGitObjectId,
   validateGitRelativeFilePath
@@ -25,12 +24,7 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
-      return getGitBlame(
-        worktreePath,
-        filePath,
-        getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, worktreePath),
-        args.knownHeadOid
-      )
+      return getGitBlame(worktreePath, filePath, {}, args.knownHeadOid)
     }
   )
 
@@ -57,11 +51,6 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
       const oldPath = args.oldPath
         ? validateGitRelativeFilePath(worktreePath, args.oldPath)
         : undefined
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       return getBranchDiff(
         worktreePath,
         {
@@ -71,7 +60,6 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
           oldPath
         },
         {
-          ...gitOptions,
           ...gitDiffLegacyOptions(store.getSettings().gitDiffLegacyEncoding),
           admissionTier: 'interactive'
         }
@@ -100,11 +88,6 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
       const oldPath = args.oldPath
         ? validateGitRelativeFilePath(worktreePath, args.oldPath)
         : undefined
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       return getCommitDiff(
         worktreePath,
         {
@@ -114,7 +97,6 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
           oldPath
         },
         {
-          ...gitOptions,
           ...gitDiffLegacyOptions(store.getSettings().gitDiffLegacyEncoding),
           admissionTier: 'interactive'
         }

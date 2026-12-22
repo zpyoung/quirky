@@ -3,11 +3,6 @@ import { subscribeOpenCodeNativeChatTranscript } from './transcript-opencode-sub
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat-agent-support'
 import { extname } from 'node:path'
 import type { NativeChatMessage } from '../../shared/native-chat-types'
-import {
-  needsWslHostResolution,
-  toHostReadableTranscriptPath,
-  type WslTranscriptResolutionSnapshot
-} from './host-readable-transcript-path'
 import { resolveSessionFilePath } from './session-file-resolver'
 import { installTranscriptWatcher } from './transcript-watch-engine'
 import type {
@@ -15,7 +10,6 @@ import type {
   SubscribeNativeChatTranscriptArgs
 } from './transcript-watch-contract'
 import { nativeChatLineDecoderForAgent } from './transcript-tail-reader'
-import { WslTranscriptFsError, wslTranscriptFsRefusal } from './wsl-transcript-fs-gate'
 
 export { readNativeChatTranscriptTail } from './transcript-tail-reader'
 export { getActiveNativeChatWatcherCount } from './transcript-watcher-count'
@@ -37,7 +31,7 @@ async function attemptInstall(
   if (!filePath) {
     return null
   }
-  const installed = await installTranscriptWatcher(filePath, decode, args, signal)
+  const installed = await installTranscriptWatcher(filePath, decode, args)
   if (signal?.aborted) {
     installed?.unsubscribe()
     signal.throwIfAborted()
@@ -83,19 +77,10 @@ function subscribeViaResolvePoll(
   let delay = args.resolvePollIntervalMs ?? INITIAL_RESOLVE_POLL_MS
   let lastFallbackResolveAt = Date.now()
   const exactPath = exactTranscriptPath(args)
-  const exactPathNeedsWslResolution = exactPath !== null && needsWslHostResolution(exactPath)
-  // Why: WSL hooks report guest Linux paths the Windows host cannot open; the
-  // UNC twin is resolved lazily (the distro may still be cold) and memoized so
-  // the exact-path install doesn't wait on the slower id-glob (#10326).
-  let hostReadableExactPath: string | null = null
-  // Latches only once a frame was actually emitted, so a subscriber without the
-  // callback can't suppress it for a later one.
-  let gateErrorEmitted = false
   // Whether the subscriber already has an initial frame to render.
   let settled = false
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   const resolveController = new AbortController()
-  let stopWslObservation = (): void => {}
 
   function stopSettleTimer(): void {
     if (settleTimer) {
@@ -123,7 +108,7 @@ function subscribeViaResolvePoll(
   }
 
   function scheduleAttempt(): void {
-    if (closed || exactPathNeedsWslResolution) {
+    if (closed) {
       return
     }
     const untilFallbackResolve = exactPath
@@ -146,7 +131,7 @@ function subscribeViaResolvePoll(
     }
   }
 
-  async function runAttempt(wslSnapshot?: WslTranscriptResolutionSnapshot): Promise<void> {
+  async function runAttempt(): Promise<void> {
     if (closed || installed) {
       return
     }
@@ -154,53 +139,15 @@ function subscribeViaResolvePoll(
     const now = Date.now()
     const fallbackDue = !exactPath || now - lastFallbackResolveAt >= FALLBACK_RESOLVE_POLL_MS
     try {
-      if (exactPath && !hostReadableExactPath) {
-        if (!exactPathNeedsWslResolution) {
-          // Non-WSL paths stay raw: installTranscriptWatcher already handles a
-          // not-yet-created file, so don't spend an extra probe per tick.
-          hostReadableExactPath = exactPath
-        } else if (wslSnapshot) {
-          // The raw guest path is never installed on Windows — it would resolve
-          // against the current drive (`C:\home\…`) and bind a look-alike file.
-          hostReadableExactPath = await toHostReadableTranscriptPath(exactPath, {
-            signal: resolveController.signal,
-            wslSnapshot
-          })
-        }
-      }
-      result = hostReadableExactPath
-        ? await attemptInstall(
-            { ...args, filePath: hostReadableExactPath },
-            decode,
-            resolveController.signal
-          )
+      // Not-yet-created files are handled by installTranscriptWatcher, so no probe here.
+      result = exactPath
+        ? await attemptInstall({ ...args, filePath: exactPath }, decode, resolveController.signal)
         : null
-      if (!result && exactPathNeedsWslResolution) {
-        // A distro may stop after resolution; never retry a stale UNC root.
-        hostReadableExactPath = null
-      }
-      if (!result && fallbackDue && !exactPathNeedsWslResolution) {
+      if (!result && fallbackDue) {
         lastFallbackResolveAt = now
         result = await attemptInstall(args, decode, resolveController.signal)
       }
-    } catch (error) {
-      if (exactPathNeedsWslResolution) {
-        hostReadableExactPath = null
-      }
-      // Why: a transient resolve failure (EACCES/EIO during the glob) must not
-      // kill the poll loop with an unhandled rejection — retry like a miss. A
-      // stalled WSL distro would otherwise poll silently forever, leaving the
-      // client at 'loading'; emit its retryable message once and keep polling,
-      // so a later tick's real snapshot still replaces it. Narrowed with a bare
-      // instanceof, never wslTranscriptFsRefusal — that helper rethrows, and
-      // runAttempt is invoked as `void runAttempt()`.
-      if (error instanceof WslTranscriptFsError && !gateErrorEmitted && args.onInitialSnapshot) {
-        gateErrorEmitted = true
-        // Its retryable message outranks the empty settle; don't overwrite it.
-        settled = true
-        stopSettleTimer()
-        args.onInitialSnapshot([], false, 0, error.message)
-      }
+    } catch {
       result = null
     }
     if (closed) {
@@ -210,8 +157,6 @@ function subscribeViaResolvePoll(
     }
     if (result) {
       installed = result
-      stopWslObservation()
-      stopWslObservation = () => {}
       stopSettleTimer()
       return
     }
@@ -228,8 +173,6 @@ function subscribeViaResolvePoll(
       }
       closed = true
       resolveController.abort()
-      stopWslObservation()
-      stopWslObservation = () => {}
       stopSettleTimer()
       if (pollTimer) {
         clearTimeout(pollTimer)
@@ -279,16 +222,7 @@ export async function subscribeNativeChatTranscript(
     return { unsubscribe: () => {}, watching: false }
   }
 
-  let installed: NativeChatTranscriptSubscription | null
-  try {
-    installed = await attemptInstall(args, decode, setupSignal)
-  } catch (error) {
-    setupSignal?.throwIfAborted()
-    // Why: a gate-refused resolve (stalled WSL distro) must degrade to the
-    // resolve-poll fallback below, not fail the subscribe outright.
-    void wslTranscriptFsRefusal(error) // rethrows anything that is not a gate refusal
-    installed = null
-  }
+  const installed = await attemptInstall(args, decode, setupSignal)
   if (installed) {
     return installed
   }

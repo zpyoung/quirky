@@ -1,6 +1,5 @@
 type LegacyWorkerRendererRecoveryOptions = {
   firstWindowStartupServicesReady: Promise<void>
-  managedWslCliStartupBarrierReady: Promise<void>
   localPtyProviderStartupReady: Promise<void>
   reconcile: () => Promise<unknown> | undefined
   onDeferredRecoveryError: (error: unknown) => void
@@ -15,8 +14,7 @@ export async function recoverLegacyWorkerTerminalsForRendererStartup(
   )
   const [providerResult] = await Promise.all([
     providerStartupResult,
-    options.firstWindowStartupServicesReady,
-    options.managedWslCliStartupBarrierReady
+    options.firstWindowStartupServicesReady
   ])
   if (!providerResult.ok) {
     options.onDeferredRecoveryError(providerResult.error)

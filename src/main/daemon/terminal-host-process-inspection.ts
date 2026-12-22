@@ -40,8 +40,6 @@ export async function inspectTerminalHostProcess(args: {
   expectedIncarnationId?: string
   /** The caller is a self-correcting poll that only reads the process name, never evidence. */
   steadyState?: boolean
-  /** See `PtyProcessInspectionOptions`. */
-  ignoreDetached?: boolean
   retiredIncarnation?: RetiredIncarnation
   authorityGeneration: string
   nextObservationEpoch: () => number
@@ -96,17 +94,6 @@ export async function inspectTerminalHostProcess(args: {
   let evidence: RemoteForegroundEvidence
   if (!incarnationMatches) {
     evidence = unverifiableEvidence(args, session, 'incarnation_mismatch')
-  } else if (process.platform === 'win32') {
-    if (session.processNameIsSpawnFile) {
-      foregroundProcess = await session.confirmForegroundProcess()
-    }
-    // A steady-state poll never decides adoption or close, so it may read the cached process table.
-    childProcessEvidence = await session.inspectChildProcesses(
-      args.steadyState !== true,
-      args.ignoreDetached === true
-    )
-    // Unverifiable whatever `ps` says, and an MSYS `ps.exe` on PATH would flash a console.
-    evidence = unverifiableEvidence(args, session, 'windows_ssh_foreground_unavailable')
   } else {
     try {
       const snapshot = await getStrictProcessTableSnapshotWithAge()
@@ -173,7 +160,7 @@ async function readAnchoredForeground(
   session: Session
 ): Promise<{ agentName: string | null } | null> {
   const anchor = getSteadyStateAnchor(session)
-  if (process.platform === 'win32' || !anchor) {
+  if (!anchor) {
     return null
   }
   if (session.getForegroundProcess({ rawFallback: true }) !== anchor.rawFallback) {

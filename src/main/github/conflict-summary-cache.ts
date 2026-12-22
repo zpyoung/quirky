@@ -37,10 +37,8 @@ const summaryCache = new Map<string, CachedSummary>()
 const inFlightBaseOidResolves = new Map<string, Promise<FreshBaseTipResolution>>()
 const inFlightSummaryDerivations = new Map<string, Promise<PRConflictSummary | undefined>>()
 
-// Why: WSL distros have their own git binary, filesystem view, and remote
-// access, so cached state must never leak across the host/distro boundary.
-export function getConflictSummaryGitRuntimeKey(wslDistro: string | undefined): string {
-  return wslDistro ? `wsl:${wslDistro}` : 'local:host'
+export function getConflictSummaryGitRuntimeKey(): string {
+  return 'local:host'
 }
 
 // Why JSON: repo paths and git ref names may contain any printable joiner

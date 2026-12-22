@@ -1,14 +1,5 @@
 import { useId, useState } from 'react'
-import {
-  AlertCircle,
-  ChevronRight,
-  Clock3,
-  Loader2,
-  Minus,
-  Network,
-  RotateCw,
-  ShieldAlert
-} from 'lucide-react'
+import { AlertCircle, ChevronRight, Clock3, Loader2, Minus, Network, RotateCw } from 'lucide-react'
 import type { UpdateInstallBlocker } from '../../../shared/update-status-types'
 import { Button } from './ui/button'
 import { translate } from '@/i18n/i18n'
@@ -22,7 +13,7 @@ export type UpdateErrorCardAction = {
 }
 
 export type UpdateErrorCardModel = {
-  variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
+  variant?: 'default' | 'http1Compatibility' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
   title: string
@@ -32,8 +23,6 @@ export type UpdateErrorCardModel = {
   /** Raw error text, shown only when the user expands "Show details". */
   detail?: string
   releaseUrl?: string
-  /** Overrides the secondary button label (defaults to "Download Manually"). */
-  manualLabel?: string
   primaryAction?: UpdateErrorCardAction
   /** Outline button rendered beside the primary action, before any release-URL fallback. */
   secondaryAction?: UpdateErrorCardAction
@@ -79,7 +68,6 @@ export function UpdateErrorCardContent({
   explainer,
   detail,
   releaseUrl,
-  manualLabel,
   primaryAction,
   secondaryAction,
   tertiaryAction,
@@ -90,24 +78,11 @@ export function UpdateErrorCardContent({
   const [showDetails, setShowDetails] = useState(false)
   const detailId = useId()
   const isCompatibility = variant === 'http1Compatibility'
-  const isSecurity = variant === 'security'
-  const Icon = isCompatibility
-    ? Network
-    : isSecurity
-      ? ShieldAlert
-      : variant === 'waiting'
-        ? Clock3
-        : AlertCircle
+  const Icon = isCompatibility ? Network : variant === 'waiting' ? Clock3 : AlertCircle
   return (
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
-        <div
-          className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50 ${
-            isSecurity
-              ? 'border-destructive/30 text-destructive'
-              : 'border-border text-muted-foreground'
-          }`}
-        >
+        <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-muted-foreground">
           <Icon className="size-4" />
         </div>
         <div className="min-w-0 flex-1 space-y-1">
@@ -213,8 +188,7 @@ export function UpdateErrorCardContent({
               }}
               className="flex-1"
             >
-              {manualLabel ??
-                translate('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
+              {translate('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
             </Button>
           )}
         </div>

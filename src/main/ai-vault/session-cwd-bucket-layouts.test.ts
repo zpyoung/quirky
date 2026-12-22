@@ -26,15 +26,10 @@ describe('PI_CWD_BUCKET_LAYOUT', () => {
     expect(piDirInScope('----', '/')).toBe(true)
     expect(piDirInScope('not-a-bucket', '/')).toBe(false)
   })
-
-  it('encodes Windows drive paths the way Pi does', () => {
-    expect(piDirInScope('--C--Users-ada-repo--', 'C:\\Users\\ada\\repo')).toBe(true)
-  })
 })
 
 describe('CODEBUDDY_CWD_BUCKET_LAYOUT', () => {
   it.each([
-    ['C:\\Users\\ada\\repo', 'C-Users-ada-repo-src'],
     ['/home/ada/repo', 'home-ada-repo-src'],
     ['/', 'home-ada-repo'],
     [`/${'界'.repeat(100)}`, `${'界'.repeat(60)}-hash`]

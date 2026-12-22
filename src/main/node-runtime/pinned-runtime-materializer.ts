@@ -41,7 +41,6 @@ export type PinnedRuntimeExecutable = PinnedRuntimeArchive & {
   executableSha256: string
   /** Archive-relative path of the executable. */
   member: string
-  isWindows: boolean
   /** Where the verified executable is published; `attempt` > 0 names a repair beside it. */
   cachePath: (attempt: number) => string
 }
@@ -143,9 +142,7 @@ export async function materializeCachedRuntimeExecutable(
   )
   const runtimePath = cached.path
   if (cached.verified) {
-    if (!runtime.isWindows) {
-      await chmod(runtimePath, 0o755)
-    }
+    await chmod(runtimePath, 0o755)
     return runtimePath
   }
   const runtimeDir = join(runtimePath, '..')
@@ -173,9 +170,7 @@ export async function materializeCachedRuntimeExecutable(
     }
     const executable = join(extractedDir, ...runtime.member.split('/'))
     await verifyFileSha256(executable, runtime.executableSha256, `${runtime.label} executable`)
-    if (!runtime.isWindows) {
-      await chmod(executable, 0o755)
-    }
+    await chmod(executable, 0o755)
     options.signal?.throwIfAborted()
     await publishVerified(
       executable,
@@ -285,8 +280,8 @@ function nodeRuntimeArchiveDir(cacheRoot: string): string {
 }
 
 /**
- * Client cache keyed by content (design D2): `node/<executableSha256>/node[.exe]`. Only hosts
- * that cannot extract the archive themselves get the bare executable (Windows SSH vault reads).
+ * Client cache keyed by content (design D2): `node/<executableSha256>/node`, for callers that
+ * need the bare executable rather than an archive to extract.
  */
 export function materializeCachedNodeRuntime(
   target: NodeRuntimeTarget,
@@ -294,14 +289,13 @@ export function materializeCachedNodeRuntime(
   options: PinnedRuntimeMaterializeOptions
 ): Promise<string> {
   const asset = pinnedNodeRuntimeAsset(target)
-  const executableName = basename(quirkydNodeRuntimeExecutable(target))
+  const executableName = basename(quirkydNodeRuntimeExecutable())
   return withNodeDistMirror(target, options, (archive, download) =>
     materializeCachedRuntimeExecutable(
       {
         ...archive,
         executableSha256: asset.executableSha256,
-        member: nodeRuntimeExecutablePath(target, asset.archive),
-        isWindows: target.startsWith('win32-'),
+        member: nodeRuntimeExecutablePath(asset.archive),
         cachePath: (attempt) =>
           join(
             cacheRoot,

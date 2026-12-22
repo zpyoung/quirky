@@ -844,15 +844,6 @@ describe('which projects are the same checkout', () => {
     expect(repositoriesHeldByServer(incoming, [{ id: 'theirs', path: '/root/App' }])).toEqual(NONE)
   })
 
-  it('folds case on a Windows host', () => {
-    expect(
-      repositoriesHeldByServer(
-        [{ id: 'mine', path: 'C:\\src\\app' }],
-        [{ id: 'theirs', path: 'c:/src/app' }]
-      )
-    ).toEqual({ otherId: ['mine'], sameId: [] })
-  })
-
   it('tells apart a project the server holds under the same id', () => {
     expect(repositoriesHeldByServer(incoming, [{ id: 'mine', path: '/root/app' }])).toEqual({
       otherId: [],

@@ -95,7 +95,7 @@ describe('scrollback store reads and retention for migration export', () => {
   )
 })
 
-describe.skipIf(process.platform === 'win32')('durable writes with a creation mode', () => {
+describe('durable writes with a creation mode', () => {
   it('creates the file with the requested mode', () => {
     const { root } = storage()
     const finalPath = join(root, 'state.json')

@@ -513,9 +513,8 @@ describe('RateLimitService', () => {
   it('passes the resolved Kimi home into each fetch cycle', async () => {
     const service = new RateLimitService()
     const home = {
-      runtime: 'wsl' as const,
-      wslDistro: 'Ubuntu',
-      path: '\\\\wsl.localhost\\Ubuntu\\home\\neil\\.kimi-code'
+      runtime: 'host' as const,
+      path: '/home/neil/.kimi-code'
     }
     const resolver = vi.fn(async () => home)
     service.setKimiHomeResolver(resolver)

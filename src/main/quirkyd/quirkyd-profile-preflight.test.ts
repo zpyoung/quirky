@@ -84,7 +84,7 @@ afterEach(() => {
 })
 
 describe('bundled Quirky startup readiness', () => {
-  it.each(['win32', 'darwin', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'isolates native process state in the exact bundled %s executable',
     async (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)

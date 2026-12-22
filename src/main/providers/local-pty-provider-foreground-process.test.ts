@@ -10,10 +10,7 @@ const {
   spawnMock,
   prepareMacosTccLoginShellMock,
   resolveAgentForegroundProcessMock,
-  readWindowsPtyJobProcessIdsMock,
   killWithDescendantSweepMock,
-  isWslAvailableAsyncMock,
-  wslUncDirectoryExistsAsyncMock,
   createShellPromptReadinessProbeMock
 } = vi.hoisted(() => ({
   existsSyncMock: vi.fn(),
@@ -24,10 +21,7 @@ const {
   spawnMock: vi.fn(),
   prepareMacosTccLoginShellMock: vi.fn(),
   resolveAgentForegroundProcessMock: vi.fn(),
-  readWindowsPtyJobProcessIdsMock: vi.fn(),
   killWithDescendantSweepMock: vi.fn(),
-  isWslAvailableAsyncMock: vi.fn(),
-  wslUncDirectoryExistsAsyncMock: vi.fn(),
   createShellPromptReadinessProbeMock: vi.fn()
 }))
 
@@ -67,27 +61,6 @@ vi.mock('./agent-foreground-process', () => ({
     resolveAgentForegroundProcessMock(...args)
 }))
 
-vi.mock('../wsl', () => ({
-  parseWslPath: (path: string) => {
-    const match = path.match(/^\\\\wsl\.localhost\\([^\\]+)(.*)$/)
-    if (!match) {
-      return null
-    }
-    return {
-      distro: match[1],
-      linuxPath: (match[2] || '').replace(/\\/g, '/') || '/'
-    }
-  },
-  toLinuxPath: (path: string) => path.replace(/^C:\\/i, '/mnt/c/').replace(/\\/g, '/'),
-  toWindowsWslPath: (path: string, distro: string) =>
-    `\\\\wsl.localhost\\${distro}${path.replace(/\//g, '\\')}`,
-  getDefaultWslDistro: () => 'Ubuntu',
-  isWslAvailableAsync: () => isWslAvailableAsyncMock(),
-  // Why: WSL worktree validation now asks the distro; these tests use WSL UNC
-  // cwds that are meant to exist, so report them present without spawning wsl.exe.
-  wslUncDirectoryExistsAsync: (...args: unknown[]) => wslUncDirectoryExistsAsyncMock(...args)
-}))
-
 vi.mock('../shell-prompt-readiness-probe', () => ({
   createShellPromptReadinessProbe: createShellPromptReadinessProbeMock
 }))
@@ -116,10 +89,7 @@ describe('LocalPtyProvider', () => {
       writeFileSyncMock,
       prepareMacosTccLoginShellMock,
       resolveAgentForegroundProcessMock,
-      readWindowsPtyJobProcessIdsMock,
       killWithDescendantSweepMock,
-      isWslAvailableAsyncMock,
-      wslUncDirectoryExistsAsyncMock,
       createShellPromptReadinessProbeMock
     })
 
@@ -175,24 +145,6 @@ describe('LocalPtyProvider', () => {
       expect(await provider.getForegroundProcess(id)).toBe('zsh')
     })
 
-    it('uses the spawned Windows shell when node-pty reports only the terminal name', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      mockProc.process = 'xterm-256color'
-
-      const { id } = await provider.spawn({
-        cols: 80,
-        rows: 24,
-        shellOverride: 'powershell.exe'
-      })
-
-      expect(await provider.getForegroundProcess(id)).toBe('powershell.exe')
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledWith(
-        mockProc.pid,
-        'powershell.exe',
-        expect.any(Object)
-      )
-    })
-
     it('returns null for unknown PTY ids', async () => {
       expect(await provider.getForegroundProcess('nonexistent')).toBeNull()
     })
@@ -200,7 +152,7 @@ describe('LocalPtyProvider', () => {
     it('keeps a recognized agent across an unavailable scan without adding probes', async () => {
       resolveAgentForegroundProcessMock
         .mockResolvedValueOnce({ available: true, processName: 'claude' })
-        .mockResolvedValueOnce({ available: false, processName: 'powershell.exe' })
+        .mockResolvedValueOnce({ available: false, processName: 'zsh' })
       const { id } = await provider.spawn({ cols: 80, rows: 24 })
 
       await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
@@ -222,90 +174,6 @@ describe('LocalPtyProvider', () => {
       resolveScan({ available: true, processName: 'droid' })
 
       await expect(foreground).resolves.toBeNull()
-    })
-
-    it('does not refresh the agent age after a degraded revalidation scan', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      mockProc.process = 'powershell.exe'
-      resolveAgentForegroundProcessMock
-        .mockResolvedValueOnce({ available: true, processName: 'claude' })
-        .mockResolvedValueOnce({ available: false, processName: null })
-        .mockResolvedValue({ available: true, processName: 'powershell.exe' })
-      readWindowsPtyJobProcessIdsMock.mockReturnValue(new Set([12345, 999]))
-      vi.useFakeTimers({ toFake: ['Date'] })
-      try {
-        vi.setSystemTime(1_000_000)
-        const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-        await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
-
-        vi.setSystemTime(1_000_000 + 40_000)
-        await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
-
-        vi.setSystemTime(1_000_000 + 41_000)
-        await expect(provider.getForegroundProcess(id)).resolves.toBe('powershell.exe')
-        expect(resolveAgentForegroundProcessMock).toHaveBeenCalledTimes(3)
-      } finally {
-        vi.useRealTimers()
-      }
-    })
-
-    it('falls through to the scan when the job holds only the shell', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      mockProc.process = 'powershell.exe'
-      resolveAgentForegroundProcessMock.mockResolvedValue({
-        available: true,
-        processName: 'claude'
-      })
-      readWindowsPtyJobProcessIdsMock.mockReturnValue(new Set([12345]))
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-      await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
-      await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledTimes(2)
-    })
-
-    it('retires an anchored agent immediately when its pid leaves the job, despite a leftover', async () => {
-      // Fix for stale-identity-behind-a-leftover: with an anchor pid, a detached
-      // descendant surviving in the job no longer stands in for the dead agent
-      // until the age bound -- the missing anchor is proof of exit right now.
-      Object.defineProperty(process, 'platform', {
-        configurable: true,
-        value: 'win32'
-      })
-      mockProc.process = 'powershell.exe'
-      resolveAgentForegroundProcessMock
-        .mockResolvedValueOnce({
-          available: true,
-          processName: 'claude',
-          processId: 999
-        })
-        .mockResolvedValue({ available: true, processName: null })
-      readWindowsPtyJobProcessIdsMock.mockReturnValue(new Set([12345, 999]))
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-      await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
-      // Agent 999 exits; a detached leftover 777 keeps the job larger than the shell.
-      readWindowsPtyJobProcessIdsMock.mockReturnValue(new Set([12345, 777]))
-      await expect(provider.getForegroundProcess(id)).resolves.toBeNull()
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledTimes(2)
-    })
-
-    it('retires the cached agent after verified shell-only membership and a no-agent scan', async () => {
-      Object.defineProperty(process, 'platform', {
-        configurable: true,
-        value: 'win32'
-      })
-      mockProc.process = 'powershell.exe'
-      resolveAgentForegroundProcessMock
-        .mockResolvedValueOnce({ available: true, processName: 'claude' })
-        .mockResolvedValue({ available: true, processName: null })
-      readWindowsPtyJobProcessIdsMock.mockReturnValue(new Set([12345]))
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-      await expect(provider.getForegroundProcess(id)).resolves.toBe('claude')
-      await expect(provider.getForegroundProcess(id)).resolves.toBeNull()
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledTimes(2)
     })
   })
 

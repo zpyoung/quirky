@@ -94,16 +94,16 @@ describe('workspace cleanup removal timeout recovery', () => {
   it('reports a definitive late failure and skips its parent', async () => {
     vi.useFakeTimers()
     const parent = makeCandidate({
-      worktreeId: 'repo-1::C:\\repo\\parent',
+      worktreeId: 'repo-1::/repo/parent',
       displayName: 'parent',
       branch: 'parent',
-      path: 'C:\\repo\\parent'
+      path: '/repo/parent'
     })
     const child = makeCandidate({
-      worktreeId: 'repo-1::C:\\repo\\parent\\child',
+      worktreeId: 'repo-1::/repo/parent/child',
       displayName: 'child',
       branch: 'child',
-      path: 'C:\\repo\\parent\\child'
+      path: '/repo/parent/child'
     })
     let rejectChild: (error: Error) => void = () => {}
     const removeCandidates = vi.fn(

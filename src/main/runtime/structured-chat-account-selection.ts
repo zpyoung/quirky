@@ -59,17 +59,13 @@ export function createStructuredChatAccountSelection(input: {
       }
       const settings = input.settings()
       const accounts = settings.claudeManagedAccounts
-      if (!accounts?.some((account) => account.managedAuthRuntime !== 'wsl')) {
+      if (!accounts?.some(() => true)) {
         return null
       }
       const system = router.systemDefaultHome()
       if (
         !samePath(source.path, system) &&
-        !accounts.some(
-          (account) =>
-            account.managedAuthRuntime !== 'wsl' &&
-            samePath(source.path, router.accountHome(account.id))
-        )
+        !accounts.some((account) => samePath(source.path, router.accountHome(account.id)))
       ) {
         return null
       }
@@ -99,9 +95,7 @@ export function createStructuredChatAccountSelection(input: {
       return null
     }
     const settings = input.settings()
-    const accounts = settings.codexManagedAccounts?.filter(
-      (account) => account.managedHomeRuntime !== 'wsl'
-    )
+    const accounts = settings.codexManagedAccounts?.filter(() => true)
     const system = getSystemCodexHomePath()
     if (!accounts?.length) {
       return null

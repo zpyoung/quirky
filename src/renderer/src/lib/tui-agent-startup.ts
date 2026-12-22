@@ -4,8 +4,7 @@ export {
   buildAgentStartupPlan,
   planAgentCliArgsSuffix,
   isShellProcess,
-  quoteStartupArg,
-  resolveStartupShell
+  quoteStartupArg
 } from '../../../shared/tui-agent-startup'
 export type {
   AgentCliArgsPlan,

@@ -1,6 +1,6 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
 import { readStreamedSessionDocument } from './session-document-stream'
 import { remoteSessionContentLines } from './remote-session-content-lines'
-import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-access'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import type {
@@ -39,7 +39,7 @@ export async function parseGeminiSessionFile(
 
   return parseGeminiSessionDocument(
     file,
-    openTranscriptReadStream(file.path, {}, 'scan'),
+    openTranscriptReadStream(file.path, {}),
     platform,
     {},
     signal,
@@ -96,7 +96,7 @@ export async function parseGeminiJsonlSessionFile(
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
   const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
+    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }),
     crlfDelay: Infinity
   })
   return parseGeminiJsonlSessionLines({ file, lines, platform, messages })

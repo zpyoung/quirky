@@ -6,8 +6,8 @@
  * when an operator accepts it — the slot exposed RPC, and with it stopped nothing on the host
  * can count the terminals it started, so the snapshot may no longer describe them.
  */
+import { quirkydRemoteBaseDir } from '../managed-server/install/quirkyd-remote-base-dir'
 import { execQuirkydStateMutation } from '../managed-server/host-state/quirkyd-state-mutation-exec'
-import { quirkydRemoteBaseDir } from '../managed-server/install/quirkyd-remote-windows-node'
 import type { ServeReadiness } from '../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from './remote-exec/remote-frame-protocol'
 import { QUIRKYD_STATE_SNAPSHOT_DIR } from '../managed-server/activation/quirkyd-activation-record'
@@ -40,13 +40,7 @@ export type QuirkydIncumbentRecovery =
   | { outcome: 'refused'; verdict: 'live' | 'unverifiable'; code: string; reason: string }
 
 export function quirkydSnapshotPath(options: QuirkydSlotOptions, dirName: string): string {
-  return joinRemotePath(
-    options.host,
-    options.remoteHome,
-    RELAY_REMOTE_DIR,
-    QUIRKYD_STATE_SNAPSHOT_DIR,
-    dirName
-  )
+  return joinRemotePath(options.remoteHome, RELAY_REMOTE_DIR, QUIRKYD_STATE_SNAPSHOT_DIR, dirName)
 }
 
 /** Throws when a step cannot be verified; the caller keeps the fence. */
@@ -100,12 +94,7 @@ async function decideChangedStateRestore(
     // Read-only, so a lost answer is just "changed".
     const comparison = await execQuirkydRemote(
       options,
-      compareQuirkydStateSnapshotCommand(
-        options.host,
-        options.userDataDir,
-        snapshotDir,
-        quirkydRemoteBaseDir(options.host, options.remoteHome)
-      )
+      compareQuirkydStateSnapshotCommand(options.userDataDir, snapshotDir)
     ).catch(() => '')
     if (quirkydSnapshotIsUnchanged(comparison)) {
       return 'unchanged'
@@ -139,15 +128,13 @@ async function restoreState(
   const command =
     state.state === 'captured'
       ? restoreQuirkydStateSnapshotCommand(
-          options.host,
           options.userDataDir,
           quirkydSnapshotPath(options, state.dirName),
-          quirkydRemoteBaseDir(options.host, options.remoteHome)
+          quirkydRemoteBaseDir(options.remoteHome)
         )
       : clearQuirkydStateSnapshotMembersCommand(
-          options.host,
           options.userDataDir,
-          quirkydRemoteBaseDir(options.host, options.remoteHome)
+          quirkydRemoteBaseDir(options.remoteHome)
         )
   const restored = parseQuirkydSnapshotRestore(await execQuirkydStateMutation(options, command))
   if (restored !== 'restored') {

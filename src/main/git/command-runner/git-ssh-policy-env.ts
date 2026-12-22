@@ -33,7 +33,6 @@ export async function buildNetworkSshPolicyEnv(
   const grant = await acquireGitAdmission({
     args: probeArgs,
     cwd: options.cwd,
-    wslDistro: options.wslDistro,
     tier: options.admissionTier,
     signal: options.signal
   })

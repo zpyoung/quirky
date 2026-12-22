@@ -1,10 +1,8 @@
 import { lstat } from 'node:fs/promises'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../shared/worktree/removal'
-import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { removeHostTree } from '../host-tree-removal'
 import { withSpan } from '../observability/tracer'
-import { parseWslPath } from '../wsl'
 import { gitExecFileAsync } from './runner'
 import { runWithGitReadCacheInvalidation } from './status'
 import { deleteBranchAfterWorktreeRemoval, localBranchExists } from './worktree-branch-removal'
@@ -12,7 +10,6 @@ import {
   preserveDetachedHeadAfterWorktreeRemoval,
   readDetachedHeadBeforeRemoval
 } from './detached-worktree-head-preservation'
-import { invalidateWslLinkedWorktreeGitRouting } from './wsl-linked-worktree-git-routing'
 import type { RemoveWorktreeOptions } from './worktree-operation-options'
 import { getErrorCode, gitExecOptions, normalizeLocalBranchRef } from './worktree-operation-options'
 import { areWorktreePathsEqual } from './worktree-path-comparison'
@@ -48,7 +45,6 @@ export async function removeWorktree(
       )
     )
   } finally {
-    invalidateWslLinkedWorktreeGitRouting(worktreePath)
     invalidateSparseCheckoutState(repoPath, worktreePath)
     bumpWorktreeScanGeneration(repoPath)
   }
@@ -75,16 +71,12 @@ async function performRemoveWorktree(
 
   // Why no timeout: this is a write, so none applies by default, and Git deletes the whole checkout
   // here (prod p90 29 s); a deadline would kill a legitimate large delete halfway through.
-  // Why long paths: creation checks out with them on Windows, so deleting without them fails with
-  // "Filename too long" (#6433) and leaves the branch behind via the Windows recovery.
-  const longPathArgs = windowsLongPathGitArgs(repoPath)
   const execOptions = {
     ...gitExecOptions(repoPath, options),
     ...(options.checkoutDeleteSignal ? { signal: options.checkoutDeleteSignal } : {}),
-    ...removalGitEnv(),
     admissionExempt: true as const
   }
-  const args = [...longPathArgs, 'worktree', 'remove']
+  const args = ['worktree', 'remove']
   if (force) {
     args.push('--force')
   }
@@ -106,7 +98,7 @@ async function performRemoveWorktree(
       }
       throw error
     }
-    await removeCheckoutLeftByGit(worktreePath, options)
+    await removeCheckoutLeftByGit(worktreePath)
   })
 
   if (!branchName) {
@@ -189,29 +181,8 @@ export async function deleteBranchOfUnregisteredWorktree(
   }
 }
 
-// Why: Git for Windows runs $GIT_ASK_YESNO when a file stays locked mid-delete; no prompt program may run here.
-function removalGitEnv(): { env?: NodeJS.ProcessEnv } {
-  const inherited = Object.keys(process.env).filter((key) => key.toUpperCase() === 'GIT_ASK_YESNO')
-  if (inherited.length === 0) {
-    return {}
-  }
-  const env = { ...process.env }
-  for (const key of inherited) {
-    delete env[key]
-  }
-  return { env }
-}
-
-// Why: Git for Windows does not descend into junctions and exits 0 with them and their parent
-// directories still on disk; finish the delete Git already accepted instead of leaving it behind.
-async function removeCheckoutLeftByGit(
-  worktreePath: string,
-  options: RemoveWorktreeOptions
-): Promise<void> {
-  // Why: WSL-owned checkouts are deleted inside the distro, so Node on Windows must not touch them.
-  if (options.wslDistro || parseWslPath(worktreePath)) {
-    return
-  }
+// Why: Git can exit 0 with files still on disk; finish the delete Git already accepted instead of leaving it behind.
+async function removeCheckoutLeftByGit(worktreePath: string): Promise<void> {
   try {
     await lstat(worktreePath)
   } catch (error) {

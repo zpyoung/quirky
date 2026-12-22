@@ -286,7 +286,7 @@ async function latchedRunEndedWithoutCrash(
   try {
     const lock = await readBoundedQuirkydRemoteRecord(
       slot,
-      joinRemotePath(slot.host, slot.userDataDir, QUIRKYD_LOCK_FILE_NAME),
+      joinRemotePath(slot.userDataDir, QUIRKYD_LOCK_FILE_NAME),
       MAX_QUIRKYD_LOCK_BYTES
     )
     return lock.state === 'absent'
@@ -315,10 +315,7 @@ async function crashLoopDetail(
     const active = (await readQuirkydActivationRecord(slot)).active
     if (active) {
       const slotDir = quirkydSlotDir(slot, active)
-      const message = crashLoopMessage(
-        hostLabel,
-        joinRemotePath(slot.host, slotDir, QUIRKYD_LOG_FILENAME)
-      )
+      const message = crashLoopMessage(hostLabel, joinRemotePath(slotDir, QUIRKYD_LOG_FILENAME))
       // The log is appended across launches, so its tail still holds the last run's error.
       detail = await withQuirkydLogTail(slot, slotDir, withLastFailure(message))
     }

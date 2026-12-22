@@ -11,7 +11,6 @@ export function checkServeUserDataPath(options: {
   isServeMode: boolean
   userDataPath: string
   env?: NodeJS.ProcessEnv
-  platform?: NodeJS.Platform
 }): string | null {
   const env = options.env ?? process.env
   const expected = env[SERVE_USER_DATA_PATH_ENV]
@@ -20,7 +19,7 @@ export function checkServeUserDataPath(options: {
   if (!options.isServeMode || !expected) {
     return null
   }
-  if (isSameUserDataPath(expected, options.userDataPath, options.platform)) {
+  if (isSameUserDataPath(expected, options.userDataPath)) {
     return null
   }
   return `[serve] quirky serve chose the profile at ${expected}, but this launch resolved ${options.userDataPath}; refusing to start so it cannot touch another profile's running Quirky.`

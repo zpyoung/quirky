@@ -10,7 +10,6 @@ describe('resolveForkTranscriptHost', () => {
 
   it('refuses a transcript path outside the agent root', async () => {
     const resolution = await resolveForkTranscriptHost('claude', null, {
-      wslHomeDirs: async () => [],
       rootOptions: { claudeProjectsDir: '/home/ada/.claude/projects' }
     })
     if ('failure' in resolution) {

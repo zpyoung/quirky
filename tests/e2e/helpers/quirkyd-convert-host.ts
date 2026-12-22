@@ -1,12 +1,7 @@
-/**
- * The real SSH host a conversion cell runs against: the Linux Docker fixture, or a Windows
- * OpenSSH host the ssh-windows-hosts lane provisioned and described in a descriptor file.
- */
+/** The real SSH host a conversion cell runs against: the Linux Docker fixture. */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import type { TestInfo } from '@stablyai/playwright-test'
 import type { SshTargetCreateInput } from '../../../src/shared/ssh-types'
-import { parseWindowsHostCellDescriptor } from '../../../src/main/ssh/ssh-windows-host-cells'
 import {
   blockDockerSshHostTargetTcpForwarding,
   cleanupDockerSshHostTarget,
@@ -48,56 +43,40 @@ done
 echo "$killed"
 `
 
-/** `docker`, or the path of a Windows host-cell descriptor. */
 export function startQuirkydConvertHost(source: string, testInfo: TestInfo): QuirkydConvertHost {
   const label = `quirkyd convert E2E ${Date.now()}`
-  if (source === 'docker') {
-    const target = startDockerSshHostTarget(testInfo)
-    return {
-      input: {
-        label,
-        host: target.host,
-        port: target.port,
-        username: 'root',
-        identityFile: target.identityFile,
-        identitiesOnly: true,
-        relayGracePeriodSeconds: 1
-      },
-      remoteRepoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH,
-      remoteFolderPath: '/tmp',
-      cleanup: () => cleanupDockerSshHostTarget(target),
-      blockTcpForwarding: () => blockDockerSshHostTargetTcpForwarding(target),
-      exec: (command) => execDockerSshHostTargetCommand(target, command),
-      copyFromHost: (remotePath, localPath) =>
-        execFileSync('docker', ['cp', `${target.containerName}:${remotePath}`, localPath], {
-          stdio: 'ignore',
-          timeout: 60_000
-        }),
-      dropSshConnections: () =>
-        Number(
-          execDockerSshHostTargetControlCommand(target, DROP_SSH_CONNECTIONS).split('\n').at(-1)
-        ),
-      setFrozen: (frozen) =>
-        execFileSync('docker', [frozen ? 'pause' : 'unpause', target.containerName], {
-          stdio: 'ignore',
-          timeout: 30_000
-        })
-    }
+  if (source !== 'docker') {
+    throw new Error(`Unknown quirkyd convert host: ${source}`)
   }
-  const descriptor = parseWindowsHostCellDescriptor(readFileSync(source, 'utf8'))
+  const target = startDockerSshHostTarget(testInfo)
   return {
     input: {
       label,
-      host: descriptor.host,
-      port: descriptor.port,
-      username: descriptor.username,
-      identityFile: descriptor.identityFile,
+      host: target.host,
+      port: target.port,
+      username: 'root',
+      identityFile: target.identityFile,
       identitiesOnly: true,
       relayGracePeriodSeconds: 1
     },
-    // The lane creates this repository as the account before it runs the cell.
-    remoteRepoPath: `${descriptor.home}/quirky-convert-repo`,
-    remoteFolderPath: descriptor.home,
-    cleanup: () => {}
+    remoteRepoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH,
+    remoteFolderPath: '/tmp',
+    cleanup: () => cleanupDockerSshHostTarget(target),
+    blockTcpForwarding: () => blockDockerSshHostTargetTcpForwarding(target),
+    exec: (command) => execDockerSshHostTargetCommand(target, command),
+    copyFromHost: (remotePath, localPath) =>
+      execFileSync('docker', ['cp', `${target.containerName}:${remotePath}`, localPath], {
+        stdio: 'ignore',
+        timeout: 60_000
+      }),
+    dropSshConnections: () =>
+      Number(
+        execDockerSshHostTargetControlCommand(target, DROP_SSH_CONNECTIONS).split('\n').at(-1)
+      ),
+    setFrozen: (frozen) =>
+      execFileSync('docker', [frozen ? 'pause' : 'unpause', target.containerName], {
+        stdio: 'ignore',
+        timeout: 30_000
+      })
   }
 }

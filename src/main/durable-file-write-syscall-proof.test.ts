@@ -69,8 +69,7 @@ it('publishes a new file durably and cannot replace an existing destination', as
   }
 })
 
-/** Windows cannot open a directory for fsync, and some filesystems reject it; probe rather than
- *  assume, so the expectation tracks the real platform instead of a hardcoded OS list. */
+/** Some filesystems reject a directory fsync; probe rather than assume. */
 function directoryFsyncSupported(directory: string): boolean {
   let fd: number | null = null
   try {

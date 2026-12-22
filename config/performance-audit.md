@@ -31,7 +31,7 @@ Incremental Claude scans and persisted Claude cache checkpoints are also include
 the tooling or a listed contract file. You can also run it manually. It uploads
 JSON results and the source inventory. Run the existing
 `test:e2e:terminal-perf:scale:report` for rendered typing/frame budgets. Unit tests do not
-measure SSH RTT, WSL scheduling or a packaged Electron renderer.
+measure SSH RTT or a packaged Electron renderer.
 
 To extend coverage, select a production-path regression with an operation-count,
 identity, queue-admission or retained-memory oracle. Confirm it fails with the

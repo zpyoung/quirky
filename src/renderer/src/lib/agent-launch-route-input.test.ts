@@ -4,14 +4,11 @@ import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../shared/protocol-version'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import type * as ConnectionOwnerResolutionModule from './connection-owner-resolution'
 
 const mocks = vi.hoisted(() => ({
   getExecutionHostIdForWorktree: vi.fn(),
   getConnectionIdFromState: vi.fn(),
-  getLocalProjectExecutionRuntimeContext: vi.fn(),
-  getLocalRepoProjectExecutionRuntimeContext: vi.fn(),
   readLocalRuntimeCapabilitiesOrUnknown: vi.fn(),
   isWebClientLocation: vi.fn(() => false)
 }))
@@ -24,10 +21,6 @@ vi.mock('@/lib/worktree-runtime-owner', () => ({
 vi.mock('@/lib/connection-owner-resolution', async (importOriginal) => ({
   ...(await importOriginal<typeof ConnectionOwnerResolutionModule>()),
   getConnectionIdFromState: mocks.getConnectionIdFromState
-}))
-vi.mock('@/lib/local-preflight-context', () => ({
-  getLocalProjectExecutionRuntimeContext: mocks.getLocalProjectExecutionRuntimeContext,
-  getLocalRepoProjectExecutionRuntimeContext: mocks.getLocalRepoProjectExecutionRuntimeContext
 }))
 vi.mock('@/lib/web-client-location', () => ({
   isWebClientLocation: mocks.isWebClientLocation
@@ -61,18 +54,6 @@ const STRUCTURED_SETTINGS = {
   agentDefaultEnv: {}
 }
 
-const WSL_RUNTIME: ProjectExecutionRuntimeResolution = {
-  status: 'resolved',
-  runtime: {
-    kind: 'wsl',
-    hostPlatform: 'wsl',
-    projectId: 'repo-1',
-    distro: 'Ubuntu',
-    reason: 'project-override',
-    cacheKey: 'wsl'
-  }
-}
-
 function store(settings: Record<string, unknown> = STRUCTURED_SETTINGS): AgentLaunchRouteStore {
   return { settings } as unknown as AgentLaunchRouteStore
 }
@@ -81,8 +62,6 @@ function stageLocalStructuredHost(): void {
   vi.clearAllMocks()
   mocks.getExecutionHostIdForWorktree.mockReturnValue('local')
   mocks.getConnectionIdFromState.mockReturnValue(null)
-  mocks.getLocalProjectExecutionRuntimeContext.mockReturnValue(undefined)
-  mocks.getLocalRepoProjectExecutionRuntimeContext.mockReturnValue(undefined)
   mocks.readLocalRuntimeCapabilitiesOrUnknown.mockReturnValue([
     STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
   ])
@@ -92,7 +71,6 @@ describe('buildAgentLaunchRouteInput', () => {
   beforeEach(stageLocalStructuredHost)
 
   it('gathers the full input set for an existing local git worktree', () => {
-    mocks.getLocalProjectExecutionRuntimeContext.mockReturnValue(WSL_RUNTIME)
     const appStore = store()
     const input = buildAgentLaunchRouteInput(appStore, {
       agent: 'codex',
@@ -105,24 +83,21 @@ describe('buildAgentLaunchRouteInput', () => {
       executionHostId: 'local',
       hostCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY],
       workspaceKind: 'git-worktree',
-      projectRuntime: WSL_RUNTIME,
       promptDelivery: 'auto-submit',
       launchText: 'fix the flaky test',
       nativeChatTranscriptIsLocalReadable: true,
       startsOutsideWorkspaceRoot: false
     })
     expect(mocks.getExecutionHostIdForWorktree).toHaveBeenCalledWith(appStore, 'wt-1')
-    expect(mocks.getLocalProjectExecutionRuntimeContext).toHaveBeenCalledWith(appStore, 'wt-1')
-    expect(mocks.getLocalRepoProjectExecutionRuntimeContext).not.toHaveBeenCalled()
     expect(
       routeFor(appStore, {
         agent: 'codex',
         workspace: { kind: 'git-worktree', worktreeId: 'wt-1' }
       })
-    ).toBe('terminal-tui')
+    ).toBe('structured-native-chat')
   })
 
-  it('never consults the local project runtime for a worktree on an SSH connection', () => {
+  it('resolves a worktree on an SSH connection to that host', () => {
     mocks.getExecutionHostIdForWorktree.mockReturnValue('ssh:build-box')
     mocks.getConnectionIdFromState.mockReturnValue('build-box')
     const input = buildAgentLaunchRouteInput(store(), {
@@ -130,10 +105,7 @@ describe('buildAgentLaunchRouteInput', () => {
       workspace: { kind: 'git-worktree', worktreeId: 'wt-remote' }
     })
     expect(input.executionHostId).toBe('ssh:build-box')
-    expect(input.projectRuntime).toBeUndefined()
     expect(input.nativeChatTranscriptIsLocalReadable).toBe(false)
-    expect(mocks.getLocalProjectExecutionRuntimeContext).not.toHaveBeenCalled()
-    expect(mocks.getLocalRepoProjectExecutionRuntimeContext).not.toHaveBeenCalled()
     expect(
       structuredFeasibleFor(store(), {
         agent: 'claude',
@@ -143,7 +115,6 @@ describe('buildAgentLaunchRouteInput', () => {
   })
 
   it('resolves a prospective git worktree from its repo', () => {
-    mocks.getLocalRepoProjectExecutionRuntimeContext.mockReturnValue(WSL_RUNTIME)
     const appStore = store()
     const input = buildAgentLaunchRouteInput(appStore, {
       agent: 'codex',
@@ -152,13 +123,7 @@ describe('buildAgentLaunchRouteInput', () => {
       promptDelivery: 'draft'
     })
     expect(input.executionHostId).toBe('local')
-    expect(input.projectRuntime).toBe(WSL_RUNTIME)
-    expect(mocks.getLocalRepoProjectExecutionRuntimeContext).toHaveBeenCalledWith(
-      appStore,
-      'repo-1'
-    )
     expect(mocks.getExecutionHostIdForWorktree).not.toHaveBeenCalled()
-    expect(mocks.getLocalProjectExecutionRuntimeContext).not.toHaveBeenCalled()
     expect(
       routeFor(appStore, {
         agent: 'codex',
@@ -166,7 +131,7 @@ describe('buildAgentLaunchRouteInput', () => {
         prompt: 'issue body',
         promptDelivery: 'draft'
       })
-    ).toBe('terminal-tui')
+    ).toBe('structured-native-chat')
   })
 
   it.each([
@@ -189,13 +154,11 @@ describe('buildAgentLaunchRouteInput', () => {
       true
     ]
   ] as const)(
-    'keeps a prospective workspace on %s off the local project runtime',
+    'names %s as the host of a prospective workspace',
     (_name, workspace, executionHostId, readable) => {
       const input = buildAgentLaunchRouteInput(store(), { agent: 'codex', workspace })
       expect(input.executionHostId).toBe(executionHostId)
-      expect(input.projectRuntime).toBeUndefined()
       expect(input.nativeChatTranscriptIsLocalReadable).toBe(readable)
-      expect(mocks.getLocalRepoProjectExecutionRuntimeContext).not.toHaveBeenCalled()
     }
   )
 
@@ -208,21 +171,17 @@ describe('buildAgentLaunchRouteInput', () => {
     })
     expect(input.executionHostId).toBe('runtime:env%201')
     expect(input.workspaceKind).toBe('folder')
-    expect(input.projectRuntime).toBeUndefined()
     expect(input.nativeChatTranscriptIsLocalReadable).toBe(true)
   })
 
-  it('marks the floating workspace and skips its project runtime', () => {
+  it('marks the floating workspace', () => {
     const input = buildAgentLaunchRouteInput(store(), {
       agent: 'codex',
       workspace: { kind: 'floating', worktreeId: FLOATING_TERMINAL_WORKTREE_ID }
     })
     expect(input.workspaceKind).toBe('floating')
-    // Still skipped: floating has no project row, so there is no local runtime preference to read.
-    expect(input.projectRuntime).toBeUndefined()
-    expect(mocks.getLocalProjectExecutionRuntimeContext).not.toHaveBeenCalled()
     // Feasible now: the workspace resolves to its configured directory, so a session can be
-    // filed under it. Skipping the project runtime is about the missing repo row, not a refusal.
+    // filed under it.
     expect(
       structuredFeasibleFor(store(), {
         agent: 'codex',

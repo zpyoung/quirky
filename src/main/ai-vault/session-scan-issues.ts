@@ -1,6 +1,6 @@
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
 
-// Why: a stalled WSL distro or an unreachable remote host fails one probe per
+// Why: a stalled mount or an unreachable remote host fails one probe per
 // discovered path, so an uncapped list ships one row per transcript file in the
 // tree over IPC. Local and remote scans share the bound — the failure shape is
 // the same and both feed the same panel.

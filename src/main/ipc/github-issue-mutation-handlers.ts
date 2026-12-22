@@ -35,7 +35,7 @@ export function registerGitHubIssueMutationHandlers(store: Store): void {
         args.number,
         args.updates,
         getGitHubRepoConnectionId(repo),
-        getGitHubLocalGitOptionArgs(store, repo)[0],
+        getGitHubLocalGitOptionArgs(repo)[0],
         repo.issueSourcePreference,
         ...(args.ownerRepo ? [args.ownerRepo] : [])
       )
@@ -76,7 +76,7 @@ export function registerGitHubIssueMutationHandlers(store: Store): void {
         args.body.trim(),
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        getGitHubLocalGitOptionArgs(store, repo)[0],
+        getGitHubLocalGitOptionArgs(repo)[0],
         // Why: the issue source selector only scopes issues; PR comments keep their resolution.
         args.type === 'pr' ? undefined : repo.issueSourcePreference
       )
@@ -99,7 +99,7 @@ export function registerGitHubIssueMutationHandlers(store: Store): void {
     'gh:listLabels',
     (_event, args: GitHubRepoScopedArgs & { ownerRepo?: GitHubOwnerRepo }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)
+      const localGitOptions = getGitHubLocalGitOptionArgs(repo)
       const connectionId = getGitHubRepoConnectionId(repo)
       if (args.ownerRepo) {
         return listLabels(
@@ -118,7 +118,7 @@ export function registerGitHubIssueMutationHandlers(store: Store): void {
     'gh:listAssignableUsers',
     (_event, args: GitHubRepoScopedArgs & { ownerRepo?: GitHubOwnerRepo }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)
+      const localGitOptions = getGitHubLocalGitOptionArgs(repo)
       const connectionId = getGitHubRepoConnectionId(repo)
       if (args.ownerRepo) {
         return listAssignableUsers(

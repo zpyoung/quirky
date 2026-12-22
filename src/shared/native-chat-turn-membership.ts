@@ -220,6 +220,10 @@ function anchorOf(
   precedingUserItemId: string | null,
   inFlightUserItemId: string | null
 ): string {
+  // No message opened it, so a send still waiting must not claim it.
+  if (turn.startedBy === 'agent') {
+    return turnItemId
+  }
   const key = turn.userItemId
   if (key === undefined) {
     return precedingUserItemId ?? turnItemId

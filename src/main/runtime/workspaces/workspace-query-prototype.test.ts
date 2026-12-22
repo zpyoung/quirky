@@ -107,7 +107,7 @@ describe('workspace query prototype dispatch', () => {
   it('keeps disconnected SSH stored rows with a failed scan verdict', async () => {
     class Probe extends QuirkyRuntimeService {
       run(remote: Repo) {
-        return this.listRepoWorktreesForResolutionUncached(remote, undefined)
+        return this.listRepoWorktreesForResolutionUncached(remote)
       }
     }
     const remote: Repo = { ...repo, executionHostId: 'ssh:workspace-query' }

@@ -13,8 +13,7 @@ import {
 
 const USER_AGENT: Record<LaunchClient, string> = {
   darwin: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Quirky',
-  linux: 'Mozilla/5.0 (X11; Linux x86_64) Quirky',
-  win32: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Quirky'
+  linux: 'Mozilla/5.0 (X11; Linux x86_64) Quirky'
 }
 
 type StoreHelpers = typeof StoreHelpersNamespace
@@ -113,10 +112,7 @@ export function launchWorkspaceState(
             badgeColor: '#000000',
             sourceRepoIds: [LAUNCH_REPO_ID],
             createdAt: 0,
-            updatedAt: 0,
-            ...(workspace.projectRuntime
-              ? { localWindowsRuntimePreference: workspace.projectRuntime }
-              : {})
+            updatedAt: 0
           }
         ]
       : [],

@@ -7,7 +7,6 @@ import { QuirkyRuntimeService } from './quirky-runtime'
 
 export function registerHostAccountLaunchEnvTests(): void {
   const LAUNCH_ENV = HostAccountLaunchEnvParams.parse({
-    wslDistro: 'Ubuntu',
     claude: {
       CLAUDE_CONFIG_DIR: '/home/u/.quirky/claude/a',
       QUIRKY_CLAUDE_INJECTED_CONFIG_DIR: '/home/u/.quirky/claude/a',
@@ -40,7 +39,7 @@ export function registerHostAccountLaunchEnvTests(): void {
       const accounts = new RuntimeAccountController()
       expect(() => accounts.getSnapshot()).toThrow('Account services are not configured')
       accounts.setHostLaunchEnv(LAUNCH_ENV)
-      expect(() => accounts.getSnapshot()).toThrow(/Quirky desktop app.*Ubuntu \(WSL\)/)
+      expect(() => accounts.getSnapshot()).toThrow(/Quirky desktop app.*AI Provider Accounts/)
     })
 
     it('runs AI commit text under the selected accounts', async () => {
@@ -85,7 +84,7 @@ export function registerHostAccountLaunchEnvTests(): void {
     })
   })
 
-  describe('launches a WSL host starts on its own', () => {
+  describe('launches a host with pushed accounts starts on its own', () => {
     function runtimeWithHostAccounts(): QuirkyRuntimeService {
       const store = {
         getSettings: () => ({

@@ -122,19 +122,16 @@ describe('skill bundle manifest generator', () => {
     expect(() => sandbox.generate()).toThrow()
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'rejects executable files in shipped skill packages',
-    async () => {
-      const packageRoot = await createPackage()
-      await writeFile(path.join(packageRoot, 'SKILL.md'), 'skill\n')
-      await writeFile(path.join(packageRoot, 'run.sh'), '#!/bin/sh\necho ok\n')
-      await chmod(path.join(packageRoot, 'run.sh'), 0o755)
+  it.runIf(true)('rejects executable files in shipped skill packages', async () => {
+    const packageRoot = await createPackage()
+    await writeFile(path.join(packageRoot, 'SKILL.md'), 'skill\n')
+    await writeFile(path.join(packageRoot, 'run.sh'), '#!/bin/sh\necho ok\n')
+    await chmod(path.join(packageRoot, 'run.sh'), 0o755)
 
-      await expect(collectPackageFiles(packageRoot)).rejects.toThrow(
-        'Executable file is not allowed in a shipped skill: run.sh'
-      )
-    }
-  )
+    await expect(collectPackageFiles(packageRoot)).rejects.toThrow(
+      'Executable file is not allowed in a shipped skill: run.sh'
+    )
+  })
 
   it.runIf(process.platform === 'linux')('rejects case-colliding paths', async () => {
     const packageRoot = await createPackage()
@@ -145,7 +142,7 @@ describe('skill bundle manifest generator', () => {
     await expect(collectPackageFiles(packageRoot)).rejects.toThrow('Case-colliding skill paths')
   })
 
-  it.runIf(process.platform !== 'win32')('rejects symlinks inside shipped packages', async () => {
+  it.runIf(true)('rejects symlinks inside shipped packages', async () => {
     const packageRoot = await createPackage()
     await writeFile(path.join(packageRoot, 'SKILL.md'), 'skill')
     await symlink('SKILL.md', path.join(packageRoot, 'linked.md'))
@@ -198,13 +195,11 @@ describe('skill bundle manifest generator', () => {
       'SKILL.md'
     ])
 
-    if (process.platform !== 'win32') {
-      await rm(path.join(packageRoot, '.DS_Store'), { recursive: true })
-      await symlink('SKILL.md', path.join(packageRoot, '._SKILL.md'))
-      await expect(collectPackageFiles(packageRoot)).rejects.toThrow(
-        'Symlink is not allowed in a shipped skill'
-      )
-    }
+    await rm(path.join(packageRoot, '.DS_Store'), { recursive: true })
+    await symlink('SKILL.md', path.join(packageRoot, '._SKILL.md'))
+    await expect(collectPackageFiles(packageRoot)).rejects.toThrow(
+      'Symlink is not allowed in a shipped skill'
+    )
   })
 
   // Why: the predicate is hand-copied from the scanner, and an asymmetric skip is worse than

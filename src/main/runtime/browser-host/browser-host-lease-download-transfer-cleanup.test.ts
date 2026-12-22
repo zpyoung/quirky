@@ -30,8 +30,7 @@ async function stageTransfer(runtime: FakeRuntime, browserPageId: string): Promi
     filename: 'report.pdf',
     contentBase64: 'AAA=',
     offset: 0,
-    final: false,
-    platform: 'linux'
+    final: false
   })
 }
 

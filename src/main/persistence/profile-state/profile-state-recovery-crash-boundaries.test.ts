@@ -446,7 +446,7 @@ describe('SQLite recovery process death', () => {
     expect(readFileSync(profile.backupPath).equals(profile.backupBytes)).toBe(true)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'allows clean JSON startup after final artifact cleanup is directory-synced',
     async () => {
       const profile = await fixture('json', true)

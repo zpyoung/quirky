@@ -56,7 +56,7 @@ async function launchUnderLoginUmask(): Promise<void> {
   }
 }
 
-describe.skipIf(process.platform === 'win32')('quirkyd launch file modes', () => {
+describe.skipIf(false)('quirkyd launch file modes', () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'quirkyd-launch-modes-'))
     baseDir = join(home, '.quirky-remote')

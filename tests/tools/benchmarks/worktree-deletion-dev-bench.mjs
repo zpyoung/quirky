@@ -142,8 +142,7 @@ function launchDevInstance({ label, repoRoot }, fixture, port) {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     // Why: own process group so teardown can signal the Electron/Vite grandchildren, not just the launcher.
-    detached: process.platform !== 'win32',
-    windowsHide: true
+    detached: true
   })
   const log = { stdout: '', stderr: '' }
   child.stdout?.on('data', (chunk) => {
@@ -470,11 +469,7 @@ async function verifyRestart(instanceConfig, fixture, port, repoId) {
 }
 
 async function benchmarkInstance(instanceConfig, index, options) {
-  run(
-    process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    ['run', 'ensure:electron-runtime'],
-    instanceConfig.repoRoot
-  )
+  run('pnpm', ['run', 'ensure:electron-runtime'], instanceConfig.repoRoot)
   const fixture = createFixture(instanceConfig.label)
   let delayedFetchServer, instance, browser
   try {
@@ -555,10 +550,6 @@ async function stopDevInstance(instance) {
   // Why signalCode too: a signal-terminated child leaves exitCode null, so an exitCode-only guard
   // re-enters the kill path for a dead process and burns the full 8s race on every teardown.
   if (instance.child.exitCode !== null || instance.child.signalCode !== null) {
-    return
-  }
-  if (process.platform === 'win32') {
-    spawnSync('taskkill.exe', ['/PID', String(instance.child.pid), '/T', '/F'], { stdio: 'ignore' })
     return
   }
   killDevInstanceTree(instance.child, 'SIGINT')

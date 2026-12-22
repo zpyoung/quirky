@@ -24,7 +24,7 @@ const trials = (['before', 'after'] as const).flatMap((arrival) =>
 )
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-it.skipIf(!binary || process.platform === 'win32').each(trials)(
+it.skipIf(!binary).each(trials)(
   'submits mail arriving $arrival a real Codex completion (trial $trial)',
   async ({ arrival }) => {
     const {
@@ -118,7 +118,7 @@ it.skipIf(!binary || process.platform === 'win32').each(trials)(
       }
     })
     const script = join(directory, 'quirky-hook.sh')
-    writeFileSync(script, getManagedScript('posix'))
+    writeFileSync(script, getManagedScript())
     const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
     writeFileSync(
       join(directory, 'hooks.json'),

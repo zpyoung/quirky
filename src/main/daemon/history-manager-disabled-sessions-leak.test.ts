@@ -68,15 +68,12 @@ describe('HistoryManager disabledSessions stays bounded (leak regression)', () =
     await mgr.closeSession(sessionId, 0)
   }
 
-  it.skipIf(process.platform === 'win32')(
-    'clears the disabled flag when a poisoned session exits normally',
-    async () => {
-      await poisonThenCloseNormally('sess-1')
-      expect(mgr.isSessionDisabled('sess-1')).toBe(false)
-    }
-  )
+  it.skipIf(false)('clears the disabled flag when a poisoned session exits normally', async () => {
+    await poisonThenCloseNormally('sess-1')
+    expect(mgr.isSessionDisabled('sess-1')).toBe(false)
+  })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'does not accumulate disabled ids across many poisoned-then-closed sessions',
     async () => {
       for (let i = 0; i < 50; i++) {
