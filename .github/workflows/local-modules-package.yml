@@ -6,8 +6,12 @@ on:
     paths:
       - '.github/workflows/local-modules-package.yml'
       - '.github/workflows/macos-packaged-startup.yml'
+      - '.github/workflows/release-javascript.yml'
+      - 'config/scripts/release-javascript-artifact.mjs'
       - 'config/module-lab/**'
       - 'config/scripts/local-modules-*'
+      - 'config/scripts/ci-packaged-native-helpers.mjs'
+      - 'config/scripts/ci-packaged-native-helpers.test.mjs'
       - 'config/build-plugins/renderer-react-compiler.ts'
       - 'config/scripts/run-electron-vite-build.mjs'
       - 'config/scripts/project-renderer-web-client.mjs'

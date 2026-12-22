@@ -297,14 +297,18 @@ async function buildCompanion(mode) {
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { mode: { type: 'string', short: 'm', default: 'production' } },
+    options: {
+      mode: { type: 'string', short: 'm', default: 'production' },
+      // builds only the companion's own files, for a stock renderer built elsewhere
+      standalone: { type: 'boolean', default: false }
+    },
     strict: false,
     allowPositionals: true
   })
   const skip = skipModuleCompanion(process.env)
   removeCompanion()
   if (!skip) {
-    if (!existsSync(join(rendererDir, 'index.html'))) {
+    if (!values.standalone && !existsSync(join(rendererDir, 'index.html'))) {
       throw new Error('Build the stock desktop renderer before its local module companion')
     }
     await buildCompanion(values.mode)

@@ -71,8 +71,8 @@ function changedSourcePaths(baseSha, sourceSha) {
 
 export function prepareUnitPlan(env = process.env) {
   const requestedCount = env.QUIRKY_UNIT_FULL_SHARD_COUNT || String(FULL_SHARD_COUNT)
-  if (!['5', '10', '14'].includes(requestedCount)) {
-    throw new Error('QUIRKY_UNIT_FULL_SHARD_COUNT must be 5, 10 or 14')
+  if (!['5', '10', '14', '20', '22', '24'].includes(requestedCount)) {
+    throw new Error('QUIRKY_UNIT_FULL_SHARD_COUNT must be 5, 10, 14, 20, 22 or 24')
   }
   const sourceSha = commitSha('HEAD')
   const files = discoverUnitFiles()

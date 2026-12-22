@@ -180,7 +180,7 @@ it('compares an explicit ancestor only for a dispatched reference', () => {
   expect(scheduled.plan.mode).toBe('full')
 })
 
-it.each(['5', '10', '14', 'invalid'])(
+it.each(['5', '10', '14', '20', '22', '24', '0', 'invalid'])(
   'preserves scheduled full coverage at shard count %s',
   (count) => {
     const repo = repository()
@@ -188,7 +188,7 @@ it.each(['5', '10', '14', 'invalid'])(
       GITHUB_EVENT_NAME: 'schedule',
       QUIRKY_UNIT_FULL_SHARD_COUNT: count
     })
-    if (count === 'invalid') {
+    if (count === '0' || count === 'invalid') {
       expect(result.code).not.toBe(0)
       expect(result.stderr).toContain('QUIRKY_UNIT_FULL_SHARD_COUNT must be')
     } else {
