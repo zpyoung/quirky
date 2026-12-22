@@ -272,9 +272,11 @@ test('links a persisted Pipeline run with one acquisition and one milestone from
 }) => {
   const { frame, click } = await reviewPipeline(page, true)
   await click('Approve start')
-  await expect(frame.getByRole('button', { name: 'Start work…' })).toHaveCount(0, {
-    timeout: 15000
-  })
+  await expect(frame.getByText('quirky.pipelines working')).toBeVisible({ timeout: 15000 })
+  await click('Start work…')
+  await expect(frame.getByRole('heading', { name: 'Start work on ARC-41' })).toBeVisible()
+  await expect(frame.getByRole('heading', { name: 'Workstream or pipeline' })).toHaveCount(0)
+  await click('Close')
   await frame.getByText('Relationships and linked work').dispatchEvent('click')
   await frame.getByText(/^Pipeline run · run_/).dispatchEvent('click')
   const receipt = frame.locator('details details pre').filter({ hasText: 'archive-scope' })
@@ -342,7 +344,7 @@ steps:
     .toMatchObject({ ok: true, value: { runs: [{ state: 'pending' }] } })
   await click('Runs')
   await click('Archive check · ARC-42')
-  await expect(frame.getByText(/"pipelineId": "triage-review"/).first()).toBeVisible()
+  await expect(frame.getByText(/^Worktree run · Archive review · /)).toBeVisible()
   await click('Approve')
   await expect
     .poll(history, { timeout: 45000, intervals: [1000, 2000] })
