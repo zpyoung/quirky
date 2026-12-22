@@ -558,6 +558,31 @@
       "runId": 49676259828,
       "specs": ["tests/e2e/chat-release.spec.ts"],
       "artifacts": ["e2e-build-out"]
+    },
+    {
+      "id": "terminal-editor-git-consolidation",
+      "sourceSha": "273fd71be2a5fa955aea6b5abee4cf2c65ec6d81",
+      "runId": 50993374833,
+      "specs": [
+        "tests/e2e/pdf-find-counter.spec.ts",
+        "tests/e2e/browser-split-shortcuts.spec.ts",
+        "tests/e2e/markdown-tab-scroll-restore.spec.ts",
+        "tests/e2e/combined-diff-scroll-restore.spec.ts",
+        "tests/e2e/diff-note-edit.spec.ts",
+        "tests/e2e/diff-note-delete.spec.ts",
+        "tests/e2e/diff-note-draft.spec.ts",
+        "tests/e2e/markdown-doc-link-selection.spec.ts",
+        "tests/e2e/markdown-ordered-list-exit.spec.ts",
+        "tests/e2e/markdown-find-editing.spec.ts",
+        "tests/e2e/golden-source-control-open-diff.spec.ts",
+        "tests/e2e/notebook-cell-external-sync.spec.ts",
+        "tests/e2e/terminal-paste-ownership.spec.ts",
+        "tests/e2e/terminal-split-pane-paste-ownership.spec.ts",
+        "tests/e2e/terminal-link-click-ownership.spec.ts",
+        "tests/e2e/terminal-shortcuts.spec.ts",
+        "tests/e2e/daemon-slow-health-check-preservation.spec.ts"
+      ],
+      "artifacts": ["e2e-build-out"]
     }
   ]
 }
