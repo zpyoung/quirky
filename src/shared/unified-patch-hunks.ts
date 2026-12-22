@@ -79,7 +79,8 @@ export function unifiedPatchHunkId(
 }
 
 /** The hunks of one file's patch; `path` is the file's `turn-changes` path. Pass `truncated` for a
- *  patch that was cut short, so a half-read last line does not count as a whole hunk. */
+ *  patch that was cut short: its last hunk may lack a line or a no-newline note, so it never counts
+ *  as whole. */
 export function parseUnifiedPatchHunks(
   path: string,
   patch: string,
@@ -89,7 +90,6 @@ export function parseUnifiedPatchHunks(
   if (rows.at(-1) === '') {
     rows.pop()
   }
-  const cutMidLine = options?.truncated === true && !patch.endsWith('\n')
   const hunks: UnifiedPatchHunk[] = []
   for (let index = 0; index < rows.length; index += 1) {
     const headerRow = rows[index] ?? ''
@@ -149,7 +149,7 @@ export function parseUnifiedPatchHunks(
       complete:
         oldLines.length === oldCount &&
         newLines.length === newCount &&
-        !(cutMidLine && index === rows.length - 1)
+        !(options?.truncated === true && index === rows.length - 1)
     })
   }
   return hunks
