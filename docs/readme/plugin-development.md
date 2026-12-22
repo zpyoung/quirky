@@ -62,7 +62,8 @@ file with the project's esbuild and copies self-contained HTML. It writes a comp
 tree to `.quirky/builds/<sha256>` and atomically replaces `.quirky/ready.json`. A compile
 error leaves the previous marker untouched. To bundle scripts, styles and their assets,
 put `<!-- quirky:inline view.ts -->` and `<!-- quirky:inline theme.css -->` in a panel.
-Paths are relative to the HTML file under `src/ui/`. The resulting HTML is self-contained.
+Paths are relative to the HTML file under `src/ui/`. Panel code can import browser-safe modules
+from anywhere in the project's `src/`. The resulting HTML is self-contained.
 The pack command also copies a declared Node service entry such as
 `src/services/sample.cjs` when its first argument is `services/sample.cjs`.
 The host verifies the content hash and

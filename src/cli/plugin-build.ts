@@ -144,7 +144,7 @@ async function inlinePanel(root: string, source: string, build: typeof bundle) {
     })
     for (const file of Object.keys(bundle.metafile.inputs)) {
       if (
-        !file.startsWith('src/ui/') &&
+        !file.startsWith('src/') &&
         !file.startsWith('sdk/') &&
         !file.startsWith('node_modules/')
       ) {
