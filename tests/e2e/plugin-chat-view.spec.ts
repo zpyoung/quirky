@@ -8,11 +8,12 @@ import path from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
 import { buildPlugin } from '../../src/cli/plugin-build'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatStopButton } from './helpers/native-chat-view'
+import { chatComposer } from './helpers/native-chat-view'
 import {
   allowAgent,
   capture,
   closeSettings,
+  composerStop,
   linkPlugin,
   lookAtPiBolt,
   openNewChat,
@@ -266,7 +267,7 @@ test.describe('plugin chat views', () => {
     await capture(page, testInfo, 'pi-bolt-view-empty')
 
     await send(page, chat, 'take it slow')
-    const stop = chatStopButton(chat)
+    const stop = composerStop(chat)
     await expect(chat.getByText('Working on it.')).toBeVisible({ timeout: 30_000 })
     await expect(strip).toContainText('todo: 1 of 2 done')
     const long = strip.getByRole('listitem').filter({ hasText: /^mcp:/ })
@@ -351,14 +352,14 @@ test.describe('plugin chat views', () => {
     await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
     await expect(chat).toHaveAttribute('data-native-chat-working', 'true')
     await expect(chatComposer(chat)).toContainText('Try the clock fix')
-    await expect(chatStopButton(chat)).toBeVisible()
+    await expect(composerStop(chat)).toBeVisible()
     await capture(page, testInfo, 'built-in-view-view-failed')
 
     await crashed.getByRole('button', { name: 'Try again' }).click()
     await expect(breakButton).toBeVisible({ timeout: 30_000 })
     await expect(crashed).toHaveCount(0)
     await expect(chatComposer(chat)).toContainText('Try the clock fix')
-    await expect(chatStopButton(chat)).toBeVisible()
+    await expect(composerStop(chat)).toBeVisible()
 
     const windowId = await windowIdOf(electronApp, page)
     const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')

@@ -7,7 +7,7 @@ import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/pla
 import type {} from '../../../src/preload/api-types'
 import { TEST_REPO_PATH_FILE } from '../global-setup'
 import { buildFakeAgentCommandOverride } from './fake-agent-command-override'
-import { chatComposer } from './native-chat-view'
+import { chatComposer, chatStopButton } from './native-chat-view'
 import type { PiBoltStandIn } from './plugin-agent-stub'
 import { expect } from './quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './quirky-restart'
@@ -202,6 +202,10 @@ export async function send(page: Page, chat: Locator, text: string): Promise<voi
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
 }
+
+/** The composer's Stop; each running turn's footer has one too. */
+export const composerStop = (chat: Locator): Locator =>
+  chatStopButton(chat.locator('[data-composer-toolbar]'))
 
 export async function expectIdle(chat: Locator): Promise<void> {
   await expect(chat).toHaveAttribute('data-native-chat-working', 'false', { timeout: 30_000 })
