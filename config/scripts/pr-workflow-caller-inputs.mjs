@@ -11,11 +11,11 @@ const GATE = 'verify'
 const LABEL_KEYS = new Set(['name', 'run-name', 'jobs'])
 
 /** The step ids or output names `value` reads from `prefix`, or null when it reads them all. */
-function references(value, prefix, suffix = '') {
+function references(value, prefix) {
   const text = JSON.stringify(value ?? null)
   const found = new Set()
   const anyUse = new RegExp(`(?<![\\w-])${prefix}(?![\\w-])`, 'g')
-  const named = new RegExp(`(?<![\\w-])${prefix}\\.([\\w-]+)${suffix}`, 'y')
+  const named = new RegExp(`(?<![\\w-])${prefix}\\.([\\w-]+)`, 'y')
   for (const match of text.matchAll(anyUse)) {
     named.lastIndex = match.index
     const name = named.exec(text)?.[1]
