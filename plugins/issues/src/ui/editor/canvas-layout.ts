@@ -12,7 +12,16 @@ export const WORKFLOW_NODE_HEIGHT = 58
 export const WORKFLOW_END_NODE_WIDTH = 64
 export const WORKFLOW_END_NODE_HEIGHT = 28
 
-const COLUMN_GAP = 112
+const COLUMN_GAP = 148
+/** Every bend sits this far short of the next column, which keeps the labels' side of the gap clear. */
+const BEND_INSET = 16
+const PORT_SPACING = 22
+export const WORKFLOW_EDGE_LABEL_WIDTH = 88
+export const WORKFLOW_EDGE_LABEL_HEIGHT = 14
+export const WORKFLOW_INSERT_SIZE = 20
+const INSERT_OFFSET = WORKFLOW_EDGE_LABEL_WIDTH + 8 + WORKFLOW_INSERT_SIZE / 2
+/** Canvas text is 12px, so fitting never takes it under 11px; a wider graph scrolls instead. */
+const MIN_FIT_SCALE = 11 / 12
 const ROW_GAP = 46
 const MARGIN_X = 24
 const MARGIN_Y = 44
@@ -41,6 +50,10 @@ export type WorkflowCanvasEdge = {
   label: string
   tone: 'normal' | 'failure'
   points: WorkflowCanvasPoint[]
+  /** Top left of the label's box. */
+  labelAt: WorkflowCanvasPoint
+  /** Centre of the insert button. */
+  insertAt: WorkflowCanvasPoint
 }
 
 export type WorkflowCanvasLayout = {
@@ -190,15 +203,16 @@ function reachableByMainEdges(
 
 type PlacedNode = WorkflowCanvasNode & { column: number; row: number }
 
-function routeEdge(from: PlacedNode, to: PlacedNode): WorkflowCanvasPoint[] {
-  const start = { x: from.x + from.width, y: from.y + from.height / 2 }
+/** `portY` is where this exit leaves its node, so two exits never share their first stretch. */
+function routeEdge(from: PlacedNode, to: PlacedNode, portY: number): WorkflowCanvasPoint[] {
+  const start = { x: from.x + from.width, y: portY }
   const end = { x: to.x, y: to.y + to.height / 2 }
   const rowTop = (row: number): number => MARGIN_Y + row * (WORKFLOW_NODE_HEIGHT + ROW_GAP)
   if (to.column === from.column + 1) {
     if (start.y === end.y) {
       return [start, end]
     }
-    const midX = start.x + COLUMN_GAP / 2
+    const midX = end.x - BEND_INSET
     return [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end]
   }
   // Long and backward edges travel through the gap between rows, which no node occupies.
@@ -209,8 +223,8 @@ function routeEdge(from: PlacedNode, to: PlacedNode): WorkflowCanvasPoint[] {
     channelRow = from.row
   }
   const channelY = rowTop(channelRow) - ROW_GAP / 2
-  const outX = start.x + COLUMN_GAP / 2
-  const inX = Math.max(MARGIN_X / 2, end.x - COLUMN_GAP / 2)
+  const outX = start.x + COLUMN_GAP - BEND_INSET
+  const inX = Math.max(MARGIN_X / 2, end.x - BEND_INSET)
   return [
     start,
     { x: outX, y: start.y },
@@ -337,13 +351,19 @@ export function computeWorkflowCanvasLayout(definition: WorkflowDefinition): Wor
     if (!from || !to) {
       return
     }
+    const exits = rawEdges.filter((other) => other.from === edge.from)
+    const portY =
+      from.y + from.height / 2 + (exits.indexOf(edge) - (exits.length - 1) / 2) * PORT_SPACING
+    const startX = from.x + from.width
     edges.push({
       from: from.id,
       to: to.id,
       output: edge.output,
       label: edge.label,
       tone: FAILURE_OUTPUTS.has(edge.output) ? 'failure' : 'normal',
-      points: routeEdge(from, to)
+      points: routeEdge(from, to, portY),
+      labelAt: { x: startX + 4, y: portY - WORKFLOW_EDGE_LABEL_HEIGHT - 1 },
+      insertAt: { x: startX + INSERT_OFFSET, y: portY }
     })
   })
 
@@ -365,6 +385,11 @@ export function computeWorkflowCanvasLayout(definition: WorkflowDefinition): Wor
     ) +
     MARGIN_Y / 2
   return { nodes, edges, width, height }
+}
+
+/** The zoom that shows as much of the graph as stays readable. */
+export function workflowFitScale(viewportWidth: number, contentWidth: number): number {
+  return Math.max(MIN_FIT_SCALE, Math.min(1, viewportWidth / contentWidth))
 }
 
 /** The point `fraction` (0 to 1) of the way along an edge's path. */

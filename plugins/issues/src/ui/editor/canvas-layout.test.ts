@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { WORKFLOW_STARTERS } from '../../workflows/workflow-starters'
-import { workflowStepOutputs, type WorkflowDefinition } from '../../workflows/workflow-types'
+import {
+  workflowStepOutputs,
+  type WorkflowDefinition,
+  type WorkflowStep
+} from '../../workflows/workflow-types'
 import { parseWorkflowYaml } from '../../workflows/workflow-yaml'
 import {
+  WORKFLOW_EDGE_LABEL_HEIGHT,
+  WORKFLOW_EDGE_LABEL_WIDTH,
+  WORKFLOW_INSERT_SIZE,
   computeWorkflowCanvasLayout,
+  workflowFitScale,
   workflowEdgeMidpoint,
   workflowNodeIsSelected,
   workflowNodeSelectionKey,
@@ -230,6 +238,65 @@ describe('computeWorkflowCanvasLayout', () => {
         expect(point.y).toBeLessThanOrEqual(layout.height)
       }
     }
+  })
+})
+
+function labelAndInsertBoxes(layout: WorkflowCanvasLayout) {
+  return layout.edges.flatMap((edge) => [
+    ...(edge.label
+      ? [
+          {
+            name: `${edge.from} ${edge.output} label`,
+            ...edge.labelAt,
+            width: WORKFLOW_EDGE_LABEL_WIDTH,
+            height: WORKFLOW_EDGE_LABEL_HEIGHT
+          }
+        ]
+      : []),
+    {
+      name: `${edge.from} ${edge.output} insert`,
+      x: edge.insertAt.x - WORKFLOW_INSERT_SIZE / 2,
+      y: edge.insertAt.y - WORKFLOW_INSERT_SIZE / 2,
+      width: WORKFLOW_INSERT_SIZE,
+      height: WORKFLOW_INSERT_SIZE
+    }
+  ])
+}
+
+describe('edge labels and insert buttons', () => {
+  const notify: WorkflowStep = { type: 'notify', to: ['desktop'], next: 'end' }
+
+  it.each([
+    ['the same target', 'a'],
+    ['different targets', 'b']
+  ])('stay apart when two exits lead to %s', (_name, no) => {
+    const definition: WorkflowDefinition = {
+      ...parsed(BRANCHING_YAML, 'hot-bugs'),
+      start: 'check',
+      steps: {
+        check: { type: 'condition', when: {}, yes: 'a', no },
+        a: notify,
+        ...(no === 'b' ? { b: notify } : {})
+      }
+    }
+    const boxes = labelAndInsertBoxes(computeWorkflowCanvasLayout(definition))
+    for (const [index, a] of boxes.entries()) {
+      for (const b of boxes.slice(index + 1)) {
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y
+        expect(apart, `${a.name} overlaps ${b.name}`).toBe(true)
+      }
+    }
+  })
+})
+
+describe('workflowFitScale', () => {
+  it('stops shrinking before 12px canvas text drops under 11px', () => {
+    expect(12 * workflowFitScale(300, 2000)).toBeGreaterThanOrEqual(11)
+    expect(workflowFitScale(2000, 300)).toBe(1)
   })
 })
 

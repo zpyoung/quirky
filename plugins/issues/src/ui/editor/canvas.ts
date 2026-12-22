@@ -2,7 +2,8 @@ import { element, button } from '../controls.js'
 import type { WorkflowDefinition } from '../../workflows/workflow-types'
 import {
   computeWorkflowCanvasLayout,
-  workflowEdgePointAt,
+  WORKFLOW_EDGE_LABEL_WIDTH,
+  workflowFitScale,
   workflowNodeIsSelected,
   workflowNodeSelectionKey,
   workflowStepIdOfNode,
@@ -24,7 +25,6 @@ import { runStatusBadge, type RunNodeStatus } from './run-status'
 const SVG = 'http://www.w3.org/2000/svg'
 const ZOOM_MIN = 0.4
 const ZOOM_MAX = 1.5
-const INSERT_POSITION = 0.62
 
 /** Where the reader has panned and zoomed to; kept by the caller so a redraw does not jump. */
 export type CanvasView = { zoom: number | null; left: number; top: number }
@@ -171,14 +171,13 @@ export function workflowCanvas(props: CanvasProps): HTMLElement {
   )
 
   for (const edge of layout.edges) {
-    const start = edge.points[0]
-    if (edge.label && start) {
+    if (edge.label) {
       const label = element('span', { class: `wf-label ${edge.tone}`, 'aria-hidden': 'true' })
       label.textContent = edge.label
-      content.append(place(label, start.x + 6, start.y - 20))
+      label.style.maxWidth = `${WORKFLOW_EDGE_LABEL_WIDTH}px`
+      content.append(place(label, edge.labelAt.x, edge.labelAt.y))
     }
     if (props.onInsert) {
-      const at = workflowEdgePointAt(edge.points, INSERT_POSITION)
       const from = workflowStepIdOfNode(edge.from)
       const insert = button('+', () => props.onInsert?.({ from, output: edge.output }), 'wf-insert')
       insert.setAttribute(
@@ -189,7 +188,7 @@ export function workflowCanvas(props: CanvasProps): HTMLElement {
         })
       )
       insert.dataset.focus = `insert:${edge.from}:${edge.output}`
-      content.append(place(insert, at.x, at.y))
+      content.append(place(insert, edge.insertAt.x, edge.insertAt.y))
     }
   }
 
@@ -259,7 +258,7 @@ export function workflowCanvas(props: CanvasProps): HTMLElement {
     view.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))
     scale(view.zoom)
   }
-  const fit = (): void => zoomTo(Math.min(1, viewport.clientWidth / layout.width))
+  const fit = (): void => zoomTo(workflowFitScale(viewport.clientWidth, layout.width))
   scale(view.zoom ?? 1)
   viewport.addEventListener('scroll', () => {
     view.left = viewport.scrollLeft
