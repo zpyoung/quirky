@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import type { NativeChatDeliveryNotice } from '../../native-chat/structured-agent-session-delivery-notices'
 
 const NO_NOTICES: ReadonlyMap<string, NativeChatDeliveryNotice> = new Map()
@@ -12,11 +12,31 @@ export function useChatDeliveryError(itemId: string | undefined): string | undef
   return itemId === undefined ? undefined : notices.get(itemId)?.text
 }
 
+/** The message whose reason is already drawn around this subtree. */
+const DrawnAroundContext = createContext<string | null>(null)
+
 export function ChatDeliveryError({ itemId }: { itemId: string }): React.JSX.Element | null {
   const text = useChatDeliveryError(itemId)
-  return text === undefined ? null : (
+  const drawnAround = useContext(DrawnAroundContext) === itemId
+  return text === undefined || drawnAround ? null : (
     <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
       {text}
     </p>
+  )
+}
+
+/** A view's own row with the reason under it, said once even where the row holds the kit's item. */
+export function WithChatDeliveryError({
+  itemId,
+  children
+}: {
+  itemId: string
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <>
+      <DrawnAroundContext.Provider value={itemId}>{children}</DrawnAroundContext.Provider>
+      <ChatDeliveryError itemId={itemId} />
+    </>
   )
 }

@@ -3,7 +3,7 @@ import { compareAgentJournalItems } from '../../../../shared/agent-session-journ
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
 import type { ChatBlock, ChatTurn } from '../chat/chat-turns'
-import { ChatDeliveryError } from '../chat/turn/chat-delivery-error'
+import { WithChatDeliveryError } from '../chat/turn/chat-delivery-error'
 import type { ChatTurnRows } from '../chat/turn/chat-turn-rows'
 
 /** The one journal row a block draws; none for a block that gathers several. */
@@ -142,12 +142,7 @@ export function chatViewTurnRows({
       }
       return inPlace(
         itemId,
-        node === null ? null : (
-          <>
-            {node}
-            <ChatDeliveryError itemId={itemId} />
-          </>
-        )
+        node === null ? null : <WithChatDeliveryError itemId={itemId}>{node}</WithChatDeliveryError>
       )
     },
     block(turn, block, draw) {

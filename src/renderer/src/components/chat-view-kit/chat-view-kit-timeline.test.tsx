@@ -628,9 +628,29 @@ describe('a refused message', () => {
     expect(turns(view)[0]?.textContent).toContain(`mine${REFUSED_REASON}`)
   })
 
+  it('says why once where the view wraps the item it was given', async () => {
+    startRefused()
+    const view = await inView({
+      renderItem: (item) =>
+        item.id === REFUSED_ROW ? (
+          <section>
+            <ChatTimelineItem item={item} />
+          </section>
+        ) : undefined
+    })
+
+    await reason(view)
+    expect(turns(view)[0]).toHaveTextContent('refused question')
+    expect(within(view.log).getAllByText(REFUSED_REASON)).toHaveLength(1)
+  })
+
   it.each([
     ['its own items', (): ChatTimelineProps => ({})],
-    ['a row it draws itself', (): ChatTimelineProps => ({ renderItem: () => <b>mine</b> })]
+    ['a row it draws itself', (): ChatTimelineProps => ({ renderItem: () => <b>mine</b> })],
+    [
+      'the items it wraps',
+      (): ChatTimelineProps => ({ renderItem: (item) => <ChatTimelineItem item={item} /> })
+    ]
   ])('says why in a flat list of %s', async (_, props) => {
     startRefused()
     function Flat(): React.JSX.Element {
