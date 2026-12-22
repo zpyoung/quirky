@@ -1,5 +1,5 @@
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/resolve-owner'
-import { expectPaneToClose } from '@/runtime/layout-owner-pane-intents'
+import { expectPaneToClose, requestTabPaneTreeRedraw } from '@/runtime/layout-owner-pane-intents'
 import { useAppStore } from '@/store'
 
 /**
@@ -19,5 +19,7 @@ export function expectExitedSplitPaneClose(pane: {
     return false
   }
   expectPaneToClose(pane.tabId, pane.leafId, 'exit')
+  // Main's frame can land before the window hears of the exit; nothing else would draw it again.
+  requestTabPaneTreeRedraw(pane.tabId)
   return true
 }
