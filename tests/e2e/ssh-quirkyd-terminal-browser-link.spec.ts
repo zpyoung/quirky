@@ -27,18 +27,23 @@ import {
 
 skipUnlessManagedDockerHost()
 
-async function terminalLinkPoint(
+/** The link's centre on screen, or null while the grid still has to be refitted to its pane. */
+function fittedTerminalLinkPoint(
   page: Page,
   tabId: string,
   link: string
-): Promise<{ x: number; y: number }> {
+): Promise<{ x: number; y: number } | null> {
   return page.evaluate(
     ({ tabId, link }) => {
       const pane = window.__paneManagers?.get(tabId)?.getActivePane?.()
       const screen = pane?.terminal.element?.querySelector<HTMLElement>('.xterm-screen')
       const cell = pane?.terminal.dimensions?.css.cell
       if (!pane || !screen || !cell?.width || !cell.height) {
-        throw new Error('terminal screen unavailable')
+        return null
+      }
+      const fit = pane.fitAddon.proposeDimensions()
+      if (fit?.cols !== pane.terminal.cols || fit.rows !== pane.terminal.rows) {
+        return null
       }
       const buffer = pane.terminal.buffer.active
       for (let row = pane.terminal.rows - 1; row >= 0; row -= 1) {
@@ -52,10 +57,32 @@ async function terminalLinkPoint(
           }
         }
       }
-      throw new Error(`terminal link ${link} not on screen`)
+      return null
     },
     { tabId, link }
   )
+}
+
+async function terminalLinkPoint(
+  page: Page,
+  tabId: string,
+  link: string
+): Promise<{ x: number; y: number }> {
+  let previous: { x: number; y: number } | null = null
+  let settled: { x: number; y: number } | null = null
+  // why: a browser split narrows the terminal a few frames later, which moves the link's row
+  await expect
+    .poll(
+      async () => {
+        const next = await fittedTerminalLinkPoint(page, tabId, link)
+        settled = next && next.x === previous?.x && next.y === previous.y ? next : null
+        previous = next
+        return settled
+      },
+      { message: `terminal link ${link} never settled on screen` }
+    )
+    .not.toBeNull()
+  return settled!
 }
 
 /** Prints origin+path as one link; split apart so the typed command never shows the whole URL. */
