@@ -363,3 +363,128 @@ describe('a failed read', () => {
     expect(reads()).toBe(3)
   })
 })
+
+describe('a lost roster stream', () => {
+  const ANNOUNCING: RuntimeCapability[] = [
+    ...REGISTERED,
+    STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY,
+    PLUGIN_AGENTS_RUNTIME_CAPABILITY
+  ]
+  const unsubscribe = vi.fn()
+  const opened = () => mocks.subscribeRuntimeRpc.mock.calls.length
+  const stream = () => mocks.subscribeRuntimeRpc.mock.calls.at(-1)![3]
+  const announce = (rosterRevision: number) =>
+    stream().onEvent({ type: 'availability', agents: [], rosterRevision })
+  const passes = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+  const reads = (kind: 'local' | 'environment') =>
+    mocks.callRuntimeRpc.mock.calls.filter(([target]) => target.kind === kind).length
+  const pair = (runtimeId: string, capabilities = ANNOUNCING) =>
+    setStatuses(new Map([['env-1', pairedStatus(runtimeId, capabilities)]]))
+  const loseContact = () => setStatuses(new Map([['env-1', { status: null, checkedAt: 2 }]]))
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    unsubscribe.mockReset()
+    mocks.subscribeRuntimeRpc.mockReset().mockResolvedValue({ unsubscribe })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function installLocal(): Promise<void> {
+    mocks.ensureLocalRuntimeCapabilities.mockResolvedValue(ANNOUNCING)
+    uninstall = installHostStructuredAgentsSync()
+    await passes(0)
+    announce(3)
+    await passes(0)
+  }
+
+  async function installPaired(): Promise<void> {
+    mocks.ensureLocalRuntimeCapabilities.mockResolvedValue(null)
+    uninstall = installHostStructuredAgentsSync()
+    pair('rt-1')
+    await passes(0)
+    announce(3)
+    await passes(0)
+  }
+
+  it('is reopened on the local host, less often each time, and reads the list again once open', async () => {
+    await installLocal()
+    const before = reads('local')
+
+    stream().onError(new Error('lost'))
+    await passes(999)
+    expect(opened()).toBe(1)
+    await passes(1)
+    expect(opened()).toBe(2)
+    stream().onError(new Error('lost'))
+    await passes(1_999)
+    expect(opened()).toBe(2)
+    await passes(1)
+    expect(opened()).toBe(3)
+    expect(reads('local')).toBe(before)
+
+    announce(3)
+    announce(3)
+    await passes(0)
+    expect(reads('local')).toBe(before + 1)
+
+    stream().onError(new Error('lost'))
+    await passes(1_000)
+    expect(opened()).toBe(4)
+  })
+
+  it('is tried at least once a minute while the host stays connected', async () => {
+    await installPaired()
+    for (let loss = 0; loss < 12; loss += 1) {
+      stream().onClose()
+      await passes(60_000)
+    }
+
+    expect(opened()).toBe(13)
+    const before = reads('environment')
+    announce(3)
+    await passes(0)
+    expect(reads('environment')).toBe(before + 1)
+  })
+
+  it('waits for contact with a paired host before it is reopened', async () => {
+    await installPaired()
+    stream().onClose()
+    loseContact()
+    await passes(600_000)
+    expect(opened()).toBe(1)
+
+    pair('rt-1')
+    await passes(0)
+    expect(opened()).toBe(2)
+    const before = reads('environment')
+    announce(3)
+    await passes(0)
+    expect(reads('environment')).toBe(before + 1)
+  })
+
+  it.each([
+    ['is no longer paired', () => setStatuses(new Map())],
+    ['restarted without the stream', () => pair('rt-2', REGISTERED)],
+    ['is no longer watched', () => uninstall?.()]
+  ])('is not reopened once the host %s', async (_name, end) => {
+    await installPaired()
+    stream().onClose()
+    end()
+    await passes(600_000)
+
+    expect(opened()).toBe(1)
+  })
+
+  it('is not opened for capabilities that land after the sync is disposed', async () => {
+    const capabilities = Promise.withResolvers<RuntimeCapability[]>()
+    mocks.ensureLocalRuntimeCapabilities.mockReturnValue(capabilities.promise)
+    installHostStructuredAgentsSync()()
+    capabilities.resolve(ANNOUNCING)
+    await passes(0)
+
+    expect(opened()).toBe(0)
+  })
+})

@@ -8,7 +8,11 @@ export type LoadedPluginChatView =
   | { ok: true; ChatView: ComponentType<PluginChatViewProps> }
   | { ok: false; problem: PluginChatViewProblem }
 
+const IMPORT_TIMEOUT_MS = 10_000
+
 const loaded = new Map<string, ComponentType<PluginChatViewProps>>()
+/** How many imports of each entry were given up on. */
+const abandonedImports = new Map<string, number>()
 
 function isComponent(value: unknown): value is ComponentType<PluginChatViewProps> {
   return (
@@ -21,12 +25,37 @@ function failure(reason: PluginChatViewProblem['reason'], detail: string): Loade
   return { ok: false, problem: { reason, detail } }
 }
 
+/** Imports a view's module, giving up after ten seconds unless `signal` drops the wait first. */
+async function importWithinLimit(entryUrl: string, signal?: AbortSignal): Promise<unknown> {
+  signal?.throwIfAborted()
+  const attempt = abandonedImports.get(entryUrl) ?? 0
+  // import() hands back the same unfinished module for an address it was already given
+  const url = attempt === 0 ? entryUrl : `${entryUrl}?attempt=${attempt}`
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stopTimer = (): void => clearTimeout(timer)
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      abandonedImports.set(entryUrl, attempt + 1)
+      reject(new Error(`The view did not finish loading in ${IMPORT_TIMEOUT_MS / 1000} seconds`))
+    }, IMPORT_TIMEOUT_MS)
+  })
+  signal?.addEventListener('abort', stopTimer, { once: true })
+  try {
+    return await Promise.race([importPluginChatViewModule(url), timeout])
+  } finally {
+    stopTimer()
+    signal?.removeEventListener('abort', stopTimer)
+  }
+}
+
 /**
  * Checks an approved view against this window's kit, then imports it. A view whose kit major or
- * required names aren't here is never imported. Never throws.
+ * required names aren't here is never imported, and one that doesn't finish loading in ten seconds
+ * fails. `signal` says nothing waits for the view any more. Never throws.
  */
 export async function loadPluginChatView(
-  entry: ReadyPluginChatView
+  entry: ReadyPluginChatView,
+  signal?: AbortSignal
 ): Promise<LoadedPluginChatView> {
   const { entryUrl, requires } = entry.view
   try {
@@ -38,7 +67,7 @@ export async function loadPluginChatView(
     if (known) {
       return { ok: true, ChatView: known }
     }
-    const module = await importPluginChatViewModule(entryUrl)
+    const module = await importWithinLimit(entryUrl, signal)
     if (
       typeof module !== 'object' ||
       module === null ||

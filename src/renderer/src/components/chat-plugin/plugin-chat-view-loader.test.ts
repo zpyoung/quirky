@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_VIEW_KIT_GLOBAL } from '../../../../shared/plugins/plugin-chat-view'
 import type { ReadyPluginChatView } from './plugin-chat-view-selection'
 
@@ -79,6 +79,57 @@ describe('loading a plugin view', () => {
     await expect(loadPluginChatView(entry([]))).resolves.toMatchObject({
       ok: false,
       problem: { reason: 'load-error' }
+    })
+  })
+
+  describe('whose module never finishes loading', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+    afterEach(() => vi.useRealTimers())
+
+    /** The next import, which never settles by itself; `called` resolves once it is asked for. */
+    function unfinishedImport() {
+      const module = Promise.withResolvers<unknown>()
+      const called = Promise.withResolvers<void>()
+      importView.mockImplementationOnce(() => {
+        called.resolve()
+        return module.promise
+      })
+      return { finish: module.resolve, called: called.promise }
+    }
+
+    it('fails it after ten seconds, and imports another address the next time', async () => {
+      const late = unfinishedImport()
+      const view = entry([])
+      const settled = vi.fn()
+      const loading = loadPluginChatView(view).then(settled)
+      await late.called
+
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await loading
+      expect(settled).toHaveBeenCalledWith({
+        ok: false,
+        problem: { reason: 'load-error', detail: 'The view did not finish loading in 10 seconds' }
+      })
+
+      late.finish({ chatViewKit: 1, ChatView: () => null })
+      const ChatView = () => null
+      importView.mockResolvedValue({ chatViewKit: 1, ChatView })
+      await expect(loadPluginChatView(view)).resolves.toEqual({ ok: true, ChatView })
+      expect(importView).toHaveBeenLastCalledWith(`${view.view.entryUrl}?attempt=1`)
+    })
+
+    it('drops its timer once nothing waits for the view', async () => {
+      const { called } = unfinishedImport()
+      const closed = new AbortController()
+      void loadPluginChatView(entry([]), closed.signal)
+      await called
+      expect(vi.getTimerCount()).toBe(1)
+
+      closed.abort()
+
+      expect(vi.getTimerCount()).toBe(0)
     })
   })
 

@@ -1,8 +1,13 @@
 import { useContext } from 'react'
 import { formatAgentTypeLabel } from '@/lib/agent-status'
 import { AgentTypeIcon } from '@/lib/agent-type-icon'
+import {
+  pluginAgentPresentation,
+  usePluginAgentDirectoryVersion
+} from '@/lib/plugin-agent-directory'
 import { formatShortTimeAgo } from '@/lib/short-time-ago'
 import { translate } from '@/i18n/i18n'
+import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import type { ResumeCandidate, ResumeFailure } from './native-chat-resume-on-restart-grouping'
 import {
   resumeFailureSelectable,
@@ -60,7 +65,10 @@ export function ResumeCandidateRow({
   onFailureAction?: (action: ResumeFailureAction, sessionId: string) => void
   renderStatus?: (sessionId: string, title: string) => React.ReactNode
 }): React.JSX.Element {
-  const agentLabel = formatAgentTypeLabel(candidate.agent)
+  usePluginAgentDirectoryVersion()
+  const agentLabel = isPluginAgentId(candidate.agent)
+    ? pluginAgentPresentation(candidate.agent, candidate.executionHostId).name
+    : formatAgentTypeLabel(candidate.agent)
   const title =
     candidate.latestPrompt.trim() ||
     translate('auto.components.NativeChatResumeOnRestartModal.untitled', 'Untitled chat')
@@ -106,7 +114,11 @@ export function ResumeCandidateRow({
     >
       {/* AgentTypeIcon carries no label of its own, so the provider was invisible to assistive tech. */}
       <span role="img" aria-label={agentLabel} className="inline-flex shrink-0">
-        <AgentTypeIcon agentType={candidate.agent} size={13} />
+        <AgentTypeIcon
+          agentType={candidate.agent}
+          executionHostId={candidate.executionHostId}
+          size={13}
+        />
       </span>
       <span
         className="min-w-0 flex-1 truncate text-xs"

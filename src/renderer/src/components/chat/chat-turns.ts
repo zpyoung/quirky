@@ -177,6 +177,7 @@ export function projectChatTurns(
   // Turns the agent started, by record: their rows stay with them when a message arrives mid-turn.
   const agentTurns = new Map<string, Draft>()
   const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
+  const unlistedRows: { draft: Draft | undefined; item: AgentJournalRenderItem }[] = []
   const calls = new Map<
     string,
     { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
@@ -489,10 +490,7 @@ export function projectChatTurns(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
       )
     } else if (options.view?.unlisted(item)) {
-      const turn = held(item)?.turn
-      if (turn) {
-        ;(turn.unlisted ??= []).push(item)
-      }
+      unlistedRows.push({ draft: held(item), item })
     }
   }
 
@@ -501,10 +499,16 @@ export function projectChatTurns(
   }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
   const draftByTurnItem = closeTurnsFromRecords(turnRecords, draftByUserItem)
+  const scoped = (item: AgentJournalRenderItem): Draft | undefined =>
+    item.turnScope?.kind === 'turn' ? draftByTurnItem.get(item.turnScope.turnItemId) : undefined
   for (const { draft, item } of reviewBlocks) {
-    const scope = item.turnScope
-    const owner = scope?.kind === 'turn' ? (draftByTurnItem.get(scope.turnItemId) ?? draft) : draft
-    owner.turn.blocks.push({ type: 'status', item })
+    ;(scoped(item) ?? draft).turn.blocks.push({ type: 'status', item })
+  }
+  for (const { draft, item } of unlistedRows) {
+    const turn = (scoped(item) ?? draft)?.turn
+    if (turn) {
+      ;(turn.unlisted ??= []).push(item)
+    }
   }
   return drafts.map(({ turn, switchesBefore }, index) => ({
     ...turn,

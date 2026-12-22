@@ -20,16 +20,16 @@ function usePluginChatViewModule(
   const [entry] = useState(view)
   const [ChatView, setChatView] = useState<ComponentType<PluginChatViewProps> | null>(null)
   useEffect(() => {
-    let cancelled = false
+    const closed = new AbortController()
     let style: ReturnType<typeof holdPluginChatViewStyle> | null = null
     const mount = holdPluginChatViewMount(entry.viewKey, entry.view.fingerprint)
     const run = async (): Promise<void> => {
       await mount.reported
-      if (cancelled) {
+      if (closed.signal.aborted) {
         return
       }
-      const result = await loadPluginChatView(entry)
-      if (cancelled) {
+      const result = await loadPluginChatView(entry, closed.signal)
+      if (closed.signal.aborted) {
         return
       }
       if (!result.ok) {
@@ -40,12 +40,12 @@ function usePluginChatViewModule(
         style = holdPluginChatViewStyle(entry.view.styleUrl)
         await style.loaded
       }
-      if (!cancelled) {
+      if (!closed.signal.aborted) {
         setChatView(() => result.ChatView)
       }
     }
     void run().catch((error: unknown) => {
-      if (!cancelled) {
+      if (!closed.signal.aborted) {
         recordPluginChatViewLoadFailure(entry.view.entryUrl, {
           reason: 'load-error',
           detail: error instanceof Error ? error.message : String(error)
@@ -53,7 +53,7 @@ function usePluginChatViewModule(
       }
     })
     return () => {
-      cancelled = true
+      closed.abort()
       mount.release()
       style?.release()
     }
