@@ -10,6 +10,9 @@
   "exports": {
     ".": "./worker.js",
     "./worker": "./worker.js",
+    "./chat-view": {
+      "types": "./chat-view.d.ts"
+    },
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
     "./test": "./test.js"

@@ -33,7 +33,8 @@ export type ChatBlock =
   | { type: 'plan'; item: RenderItemOf<'plan'> }
   | { type: 'visual'; item: RenderItemOf<'visual'> }
   | { type: 'plugin-workflow'; item: RenderItemOf<'plugin-workflow'> }
-  | { type: 'agents'; agentIds: string[] }
+  /** `namedBy`: the message rows that named them, kept only for a plugin's view. */
+  | { type: 'agents'; agentIds: string[]; namedBy?: AgentJournalRenderItem[] }
   | { type: 'mode'; item: RenderItemOf<'mode'> }
   | { type: 'fork'; item: RenderItemOf<'fork'> }
   | { type: 'switch'; item: RenderItemOf<'switch'> }
@@ -90,6 +91,8 @@ export type ChatTurn = {
   turnId: string | null
   /** The agent opened this turn itself, with no message of the person's. */
   startedByAgent?: true
+  /** Rows of the turn that draw nothing here, kept only for a plugin's view. */
+  unlisted?: AgentJournalRenderItem[]
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -161,7 +164,11 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
  */
 export function projectChatTurns(
   items: readonly AgentJournalRenderItem[],
-  options: { sessionAgent: string }
+  options: {
+    sessionAgent: string
+    /** A plugin's view also asks where the rows it adds belong; the built-in Chat doesn't. */
+    view?: { unlisted(item: AgentJournalRenderItem): boolean }
+  }
 ): ChatTurn[] {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
@@ -212,11 +219,12 @@ export function projectChatTurns(
     }
     return draft
   }
-  const current = (first: AgentJournalRenderItem): Draft => {
-    const scope = first.turnScope
+  const held = (item: AgentJournalRenderItem): Draft | undefined => {
+    const scope = item.turnScope
     const own = scope?.kind === 'turn' ? agentTurns.get(scope.turnItemId) : undefined
-    return own ?? drafts.at(-1) ?? open(first, null)
+    return own ?? drafts.at(-1)
   }
+  const current = (first: AgentJournalRenderItem): Draft => held(first) ?? open(first, null)
 
   // a later write of a held identity replaces the item where its first write drew
   const revise = (
@@ -295,6 +303,9 @@ export function projectChatTurns(
             if (!draft.agents.agentIds.includes(entry.id)) {
               draft.agents.agentIds.push(entry.id)
             }
+          }
+          if (options.view && !draft.agents.namedBy?.includes(item)) {
+            ;(draft.agents.namedBy ??= []).push(item)
           }
         }
       }
@@ -477,6 +488,11 @@ export function projectChatTurns(
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
       )
+    } else if (options.view?.unlisted(item)) {
+      const turn = held(item)?.turn
+      if (turn) {
+        ;(turn.unlisted ??= []).push(item)
+      }
     }
   }
 

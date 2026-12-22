@@ -1,54 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { structuredAgentSessionPaneKey } from '../../../../../shared/structured-agent-session-projection'
-import { pendingPromptsAllUnanswerableHere } from '../../../../../shared/agent-session-approval-subject'
-import { dispatchWasWithdrawn } from '../../../../../shared/structured-agent-session-dispatch-rejection'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { useAppStore } from '@/store'
 import type { AvatarChatMount } from '@/components/chat-plugin/chat-view-contract'
-import { translate } from '@/i18n/i18n'
-import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { isChatEngineId } from '@/lib/chat-provider-agents'
-import { useHostPluginAgentStatus } from '@/lib/plugin-agent-status-hook'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
-import { isWebClientLocation } from '@/lib/web-client-location'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
-import {
-  NativeChatInstallSlot,
-  useNativeChatInstallSlot
-} from '@/components/native-chat/NativeChatInstallSlot'
 import { useNativeChatImageRuntimeContext } from '@/components/native-chat/native-chat-image-runtime-context'
-import { structuredSessionNotices } from '@/components/native-chat/native-chat-structured-session-notices'
-import { nativeChatStructuredStopControls } from '@/components/native-chat/native-chat-structured-stop-controls'
-import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/structured-agent-session-read-failure-notice'
-import { useStructuredAgentSessionHostExecution } from '@/components/native-chat/StructuredAgentSessionStatusBridge'
-import {
-  isClaudeSignInFailureKind,
-  useNativeChatClaudeSignIn
-} from '@/components/native-chat/native-chat-claude-sign-in'
-import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
-import { useNativeChatAvailabilityNotice } from '@/components/native-chat/use-native-chat-availability-notice'
-import { useNativeChatComposerError } from '@/components/native-chat/use-native-chat-composer-notice'
-import {
-  useNativeChatComposerRevealFocus,
-  type NativeChatComposerFocusHandle
-} from '@/components/native-chat/use-native-chat-composer-reveal-focus'
-import { useNativeChatHostOutage } from '@/components/native-chat/use-native-chat-host-outage'
-import { useNativeChatHostOutageNotice } from '@/components/native-chat/use-native-chat-host-outage-notice'
-import { useNativeChatHostPermissionGate } from '@/components/native-chat/use-native-chat-host-permission-gate'
-import { useNativeChatProvisionalLaunch } from '@/components/native-chat/use-native-chat-provisional-launch'
-import { useNativeChatRewindHost } from '@/components/native-chat/use-native-chat-rewind-host'
-import { useNativeChatTabOwnerWorktreeId } from '@/components/native-chat/use-native-chat-tab-owner'
-import { useStructuredAgentSession } from '@/components/native-chat/use-structured-agent-session'
-import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/use-structured-agent-session-delivery-notices'
-import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
 import { ChatView, useTabTitle } from '../ChatView'
-import { ChatHostMcp } from '../panels/ChatHostMcp'
-import { PeerSessionFooter } from '../consult/PeerSessionFooter'
-import { useConsult } from '../consult/use-consult'
 import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
-import { usePeerSession } from '../consult/use-peer-session'
 import { WorkflowPanel } from '../workflows/WorkflowControls'
 import { useWorkflowPending } from '../workflows/workflow-pending-launches'
 import { useWorkflow } from '../workflows/use-workflow'
@@ -56,19 +15,16 @@ import { useChatWorkflowStart } from '../workflows/use-chat-workflow-start'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
-import type { ChatReplyTarget } from '../turn/ChatReply'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
-import { ChatUsageLimitActions } from './ChatUsageLimitActions'
-import { PluginAgentUnavailableFooter } from './PluginAgentUnavailableFooter'
-import { ChatSessionComposer } from './ChatSessionComposer'
+import { ChatSessionComposerSlot } from './ChatSessionComposerSlot'
 import { useChatFind } from './use-chat-find'
-import { useChatSessionErrorActions } from './use-chat-session-error-actions'
-import { useLiveChatAgent } from './use-live-chat-agent'
+import { useChatSessionWiring } from './use-chat-session-wiring'
 import { useChatSplitShortcut } from './use-chat-split-shortcut'
+import { useChatReply } from './use-chat-reply'
 import { useChatFork } from './use-chat-fork'
 import { workspaceImageReaderFor } from './workspace-image-reading'
 
@@ -104,187 +60,29 @@ const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
  */
 export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const { tabId, groupId, sessionId, target, isVisible, isFocusedGroup, avatar } = props
-  const agent = useLiveChatAgent(sessionId, target, props.agent)
-  const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(tabId)
-  const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, sessionId)
-  const launchFailure = provisionalLaunch.failure
-  const hasCodexVersionProblem =
-    launchFailure?.code === 'agent_session_operation_invalid' &&
-    launchFailure.details?.codexInstallation?.installedVersion != null
-  const codexVersionHost = useAppStore((state) =>
-    hasCodexVersionProblem && target.kind === 'environment'
-      ? state.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name
-      : undefined
-  )
-  const hostExecution = useStructuredAgentSessionHostExecution(sessionId, target)
-  const paneKey = useMemo(() => structuredAgentSessionPaneKey(tabId, sessionId), [sessionId, tabId])
-  const queueFollowUpsSetting = useAppStore(
-    (store) => store.settings?.nativeChatQueueFollowUps !== false
-  )
   const rootRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
-  const [replyDraft, setReplyDraft] = useState<{
-    paneKey: string
-    target: ChatReplyTarget
-  } | null>(null)
-  const reply = replyDraft?.paneKey === paneKey ? replyDraft.target : null
-  const startReply = useCallback(
-    (target: ChatReplyTarget) => {
-      if (composerRef.current) {
-        setReplyDraft({ paneKey, target })
-        composerRef.current.focus()
-      }
-    },
-    [paneKey]
-  )
-  const dismissReply = useCallback((target: ChatReplyTarget) => {
-    setReplyDraft((current) => (current?.target === target ? null : current))
-  }, [])
-  const revealReply = useCallback((itemId: string) => {
-    rootRef.current
-      ?.querySelector(`[data-chat-reply-item="${CSS.escape(itemId)}"]`)
-      ?.scrollIntoView({ block: 'nearest' })
-  }, [])
-  const composerFocus = useRef<NativeChatComposerFocusHandle>({
-    focus: () => {
-      const composer = composerRef.current
-      composer?.focus()
-      return composer !== null
-    },
-    contains: (node) =>
-      node !== null &&
-      (rootRef.current?.querySelector('[data-composer-mode]')?.contains(node) ?? false)
-  })
-  const { rewindHost } = useNativeChatRewindHost({ sessionId, target, isVisible }, composerFocus)
-  const controller = useStructuredAgentSession({
-    sessionId,
-    target,
-    agent,
-    isVisible,
-    composerScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
-    queueFollowUps: avatar !== undefined || queueFollowUpsSetting,
-    hostStopping: hostExecution.stopping,
-    hostOptionStamp: hostExecution.optionStamp,
-    providerStarting: hostExecution.phase === 'starting',
-    providerRunning: hostExecution.phase === 'ready',
-    rewind: rewindHost,
-    transportEnabled: provisionalLaunch.transportEnabled,
-    ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
-  })
-  const refreshCommands = useRef(controller.refreshCommands)
-  refreshCommands.current = controller.refreshCommands
-  useEffect(() => {
-    if (isVisible && provisionalLaunch.transportEnabled) {
-      refreshCommands.current()
-    }
-  }, [isVisible, provisionalLaunch.transportEnabled])
-
-  const agentLabel = structuredAgentLabel(agent, executionHostIdForStructuredTarget(target))
-  const agentStatus = useHostPluginAgentStatus(target, agent, { hold: isVisible })
-  const stopControls = nativeChatStructuredStopControls(controller, hostExecution.stopping)
-  const { composerError, reportComposerError } = useNativeChatComposerError(
-    controller.commandRefusalCauses
-  )
-  const hostOutage = useNativeChatHostOutage(target)
-  const hostNotice = useNativeChatHostOutageNotice(hostOutage)
-  const hostPermission = useNativeChatHostPermissionGate(target, agent, agentLabel)
-  const hostHeld = hostPermission.sendBlockedReason !== null
-  const install = useNativeChatInstallSlot({ target, agent, isVisible }, agentLabel, 'strip')
-
-  const neverSteers = avatar !== undefined
-  const queue = useMemo<StructuredAgentSessionQueuedMessagesController>(
-    () =>
-      neverSteers
-        ? {
-            ...controller.queuedMessages,
-            steer: async () => undefined,
-            steerFirst: () => false,
-            ...(hostHeld ? { resume: async () => false } : {})
-          }
-        : hostHeld
-          ? {
-              ...controller.queuedMessages,
-              steer: async () => undefined,
-              resume: async () => false,
-              steerFirst: () => false,
-              ...(controller.queuedMessages.sendAll
-                ? { sendAll: { ...controller.queuedMessages.sendAll, enabled: false } }
-                : {})
-            }
-          : controller.queuedMessages,
-    [controller.queuedMessages, hostHeld, neverSteers]
-  )
-
-  const needsFailureFacts =
-    controller.queuedMessages.cards.some((card) => card.state === 'returned') ||
-    controller.submissions.some(
-      (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
-    )
-  const startFailures = useStructuredAgentSessionStartFailureFacts(
-    controller.journalItems,
-    needsFailureFacts || agent === 'claude'
-  )
-  const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
-    pending: controller.pending,
-    submissions: controller.submissions,
-    journalItems: controller.journalItems,
-    startFailures,
-    agentName: agentLabel
-  })
-  const readFailure =
-    controller.status === 'error' && !(hostOutage && !controller.readRefusal)
-      ? structuredAgentSessionReadFailureNotice(controller.readRefusal)
-      : null
-  const readFailedFinally = readFailure?.final === true
-  const availability = useNativeChatAvailabilityNotice({
-    // While Install shows, it already says the agent is missing and offers the one fix.
-    unavailable: install.slot.kind === 'install' ? null : controller.unavailable,
+  const session = useChatSessionWiring({ ...props, rootRef, composerRef })
+  const {
     agent,
     agentLabel,
-    launchFailure: provisionalLaunch.lifecycle === 'failed' ? provisionalLaunch.failure : null,
-    journalItems: controller.journalItems,
-    submissions: controller.submissions,
-    deliveryNotices
-  })
-  const claudeSignIn = useNativeChatClaudeSignIn({
-    agent,
-    target,
-    failure: provisionalLaunch.failure,
-    failureRows: startFailures.filter((fact) => isClaudeSignInFailureKind(fact.kind)).length
-  })
-  const launch = { ...provisionalLaunch, retry: provisionalLaunch.retry }
-  const notices = structuredSessionNotices({
-    launch: install.slot.kind === 'install' ? { ...launch, lifecycle: null } : launch,
-    agentLabel,
-    hostLabel: hasCodexVersionProblem
-      ? (codexVersionHost ??
-        (target.kind === 'local' && !isWebClientLocation()
-          ? translate('components.managed-runtime.thisComputer', 'this computer')
-          : translate('components.native-chat.launchNotice.chatHost', 'the chat host')))
-      : undefined,
-    sessionError: readFailure ? readFailure.text : controller.error,
-    composerError,
-    claudeSignIn,
-    availability,
-    hostPermission: hostPermission.notice
-  })
-  if (hostNotice) {
-    notices.push(hostNotice)
-  }
-
-  const { peer, refresh: refreshPeer } = usePeerSession(
-    target,
-    sessionId,
-    provisionalLaunch.transportEnabled,
-    isVisible,
-    hostExecution.optionStamp
+    ownerWorktreeId,
+    paneKey,
+    provisionalLaunch,
+    controller,
+    hostOutage,
+    peer,
+    consult,
+    readFailedFinally,
+    composerReady,
+    composerFocus,
+    errorActions
+  } = session
+  const { reply, startReply, dismissReply, revealReply } = useChatReply(
+    paneKey,
+    composerRef,
+    rootRef
   )
-  const consult = useConsult({
-    sessionId,
-    target,
-    fence: controller.fence,
-    ...(peer ? { leadSessionId: peer.leadSessionId } : {})
-  })
   const chatLabel = useTabTitle(tabId) ?? agentLabel
   const consultTurnEnv = useConsultTurnEnv({
     consult,
@@ -295,29 +93,6 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     chatLabel,
     leadLabel: agentLabel
   })
-
-  const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
-  // a peer session takes no messages, so nothing may pull focus to a composer it doesn't have
-  const composerReady =
-    (controller.prompts.length === 0 || promptsUnanswerable) &&
-    !readFailedFinally &&
-    !peer &&
-    !agentStatus
-  useNativeChatComposerRevealFocus({
-    tabId,
-    rootRef,
-    composerRef: composerFocus,
-    isVisible,
-    isFocusedGroup,
-    composerReady: composerReady && install.slot.kind !== 'install'
-  })
-
-  const focusRequest = (avatar?.focusRequest ?? 0) + (props.focusRequest ?? 0)
-  useEffect(() => {
-    if (focusRequest > 0) {
-      composerRef.current?.focus()
-    }
-  }, [focusRequest])
 
   const revealFindMatch = useCallback((match: Range, bar: DOMRectReadOnly | null) => {
     const scroller = rootRef.current?.querySelector<HTMLElement>(TRANSCRIPT_SCROLL_SELECTOR)
@@ -358,15 +133,6 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     async (text: string) => sendThroughLaunch(text, false, () => send(text)),
     [send, sendThroughLaunch]
   )
-
-  const errorActions = useChatSessionErrorActions({
-    tabId,
-    sessionId,
-    agent,
-    target,
-    ownerWorktreeId,
-    retryLaunch: provisionalLaunch.lifecycle === 'failed' ? provisionalLaunch.retry : undefined
-  })
 
   const onForked = useCallback(
     (forkedSessionId: string, forkedAgent: string = agent) => {
@@ -501,80 +267,30 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           findBar={find.isOpen ? <ChatFindBar find={find} isVisible={isVisible} /> : undefined}
           {...(peer || avatar ? {} : { consult: consultTurnEnv })}
           composer={
-            readFailedFinally ? undefined : peer ? (
-              <PeerSessionFooter
-                notices={notices}
-                peerName={peer.name}
-                retired={peer.retired}
-                onStartFresh={
-                  consult.served && !peer.retired
-                    ? async () => {
-                        if (await consult.actions.startFresh(peer.peerKey)) {
-                          refreshPeer()
-                        }
-                      }
-                    : undefined
-                }
-              />
-            ) : agentStatus ? (
-              <PluginAgentUnavailableFooter
-                status={agentStatus}
-                controller={controller}
+            readFailedFinally ? undefined : (
+              <ChatSessionComposerSlot
+                session={session}
+                composerRef={composerRef}
                 sessionId={sessionId}
-                agent={agent}
                 target={target}
+                tabId={tabId}
                 isVisible={isVisible}
-                worktreeId={ownerWorktreeId}
-                notices={notices}
+                isFocusedGroup={isFocusedGroup}
+                {...(avatar ? { avatar } : {})}
+                continuation={continuation}
+                {...(reply ? { reply, dismissReply, revealReply } : {})}
+                {...(avatar
+                  ? {}
+                  : {
+                      fork,
+                      workflow: {
+                        pendingCommand,
+                        commands: workflow.commands,
+                        start: startWorkflow
+                      },
+                      consult
+                    })}
               />
-            ) : (
-              <>
-                {composerReady ? (
-                  <NativeChatInstallSlot slot={install.slot} agentLabel={agentLabel} />
-                ) : null}
-                {isVisible && !avatar && ownerWorktreeId ? (
-                  <ChatHostMcp target={target} agent={agent} worktreeId={ownerWorktreeId} />
-                ) : null}
-                <ChatUsageLimitActions
-                  target={target}
-                  continuation={continuation}
-                  blocked={hostHeld || install.sendBlockedReason !== null}
-                />
-                <ChatSessionComposer
-                  ref={composerRef}
-                  controller={controller}
-                  sessionId={sessionId}
-                  agent={agent}
-                  target={target}
-                  isVisible={isVisible}
-                  tabId={tabId}
-                  paneKey={paneKey}
-                  worktreeId={ownerWorktreeId ?? undefined}
-                  queue={queue}
-                  sendThroughLaunch={provisionalLaunch.sendThroughLaunch}
-                  spokenRepliesInForeground={isVisible && isFocusedGroup}
-                  starting={provisionalLaunch.starting}
-                  transportEnabled={provisionalLaunch.transportEnabled}
-                  sendBlockedReason={hostPermission.sendBlockedReason ?? install.sendBlockedReason}
-                  unavailableHint={install.unavailableHint}
-                  working={stopControls.composer.isWorking}
-                  onStop={stopControls.composer.onStop}
-                  notices={notices}
-                  onError={reportComposerError}
-                  {...(reply ? { reply, dismissReply, revealReply } : {})}
-                  {...(avatar
-                    ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
-                    : {
-                        fork,
-                        workflow: {
-                          pendingCommand,
-                          commands: workflow.commands,
-                          start: startWorkflow
-                        },
-                        consult
-                      })}
-                />
-              </>
             )
           }
         />
