@@ -20,10 +20,8 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
   const doubtful = corruptRegistryCopyExists(registryPath)
   try {
     hardenExistingSecureFile(registryPath)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: normalizeLoadedDeviceRow re-validates every field; a non-array throws below and reads as corrupt.
-    const parsed = JSON.parse(readFileSync(registryPath, 'utf-8')) as DeviceEntry[]
     return {
-      devices: parsed.map(normalizeLoadedDeviceRow),
+      devices: parseDeviceRegistryRows(readFileSync(registryPath, 'utf-8')),
       unreadable: false,
       doubtful,
       corruptFilePending: false
@@ -38,4 +36,11 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
     // Why: a corrupt file is not evidence any device was revoked; never tell a keyed client so.
     return { devices: [], unreadable, doubtful: true, corruptFilePending: !unreadable }
   }
+}
+
+/** Throws when the text is not a complete registry. */
+export function parseDeviceRegistryRows(raw: string): DeviceEntry[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: normalizeLoadedDeviceRow re-validates every field; a non-array throws below and reads as corrupt.
+  const parsed = JSON.parse(raw) as DeviceEntry[]
+  return parsed.map(normalizeLoadedDeviceRow)
 }
