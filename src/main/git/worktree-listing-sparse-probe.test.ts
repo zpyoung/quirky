@@ -24,10 +24,8 @@ vi.mock('./worktree-list-reader', () => ({
 import { __resetSparseCheckoutStateCacheForTests } from './worktree-sparse-checkout-cache'
 import { listWorktreesStrict, listWorktreesUnshared } from './worktree-listing'
 
-// A WSL repo's sparse probe is pure `fs`, so it only reaches the right namespace if the listing
-// hands it the distro the git call already ran under.
 const ROW: GitWorktreeInfo = {
-  path: 'C:\\wt\\x',
+  path: '/wt/x',
   head: 'a'.repeat(40),
   branch: 'refs/heads/feature',
   isBare: false,
@@ -46,23 +44,15 @@ describe('worktree listing sparse annotation', () => {
     __resetSparseCheckoutStateCacheForTests()
   })
 
-  it('passes the listing distro to the strict-list sparse probe', async () => {
-    await listWorktreesStrict('\\\\wsl.localhost\\Ubuntu\\home\\me\\repo', { wslDistro: 'Ubuntu' })
+  it('probes sparse state for a strict listing', async () => {
+    await listWorktreesStrict('/repo')
 
-    expect(detectSparseCheckoutMock).toHaveBeenCalledWith(
-      'C:\\wt\\x',
-      expect.objectContaining({ wslDistro: 'Ubuntu' })
-    )
+    expect(detectSparseCheckoutMock).toHaveBeenCalledWith('/wt/x')
   })
 
-  it('passes the listing distro to the unshared-list sparse probe', async () => {
-    await listWorktreesUnshared('\\\\wsl.localhost\\Ubuntu\\home\\me\\repo', {
-      wslDistro: 'Ubuntu'
-    })
+  it('probes sparse state for an unshared listing', async () => {
+    await listWorktreesUnshared('/repo')
 
-    expect(detectSparseCheckoutMock).toHaveBeenCalledWith(
-      'C:\\wt\\x',
-      expect.objectContaining({ wslDistro: 'Ubuntu' })
-    )
+    expect(detectSparseCheckoutMock).toHaveBeenCalledWith('/wt/x')
   })
 })

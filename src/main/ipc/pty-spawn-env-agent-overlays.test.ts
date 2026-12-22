@@ -36,10 +36,6 @@ vi.mock('../agent-hooks/server', () =>
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
 )
@@ -158,7 +154,7 @@ describe('registerPtyHandlers', () => {
       const workspacePath = '/repo/worktrees/new-feature'
       const resolveHome = vi.fn(
         (
-          _target?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null },
+          _target?: { runtime?: 'host' | 'wsl' },
           _launchEnv?: NodeJS.ProcessEnv,
           _launchContext?: { unavailableManagedHomePath?: string }
         ) => null
@@ -419,9 +415,9 @@ describe('registerPtyHandlers', () => {
     })
     it.each([
       'omp',
-      withFreshOmpLaunch('omp', 'posix'),
-      withFreshOmpLaunch('omp', 'powershell'),
-      withFreshOmpLaunch('omp', 'cmd')
+      withFreshOmpLaunch('omp'),
+      withFreshOmpLaunch('omp'),
+      withFreshOmpLaunch('omp')
     ])('threads OMP command %s through to the host integration', async (command) => {
       // Why: OMP launches emit QUIRKY_OMP_* shadow vars, not Pi-named ones; only PI_CODING_AGENT_DIR stays (OMP's own binary reads it).
       const env = await spawnAndGetEnv(
@@ -481,7 +477,7 @@ describe('registerPtyHandlers', () => {
         undefined,
         undefined,
         undefined,
-        'powershell wait-wrapper'
+        'shell wait-wrapper'
       )
 
       expect(piBuildPtyEnvMock).toHaveBeenCalledWith(

@@ -79,7 +79,7 @@ export async function getProjectRefForRemote(
 ): Promise<ProjectRef | null> {
   // Why: `knownHosts` carries the glab auth state, so logging into a self-hosted
   // instance re-asks rather than reusing a ref resolved while that host was unknown.
-  const runtimeKey = connectionId ?? `local:${localGitOptions.wslDistro ?? 'host'}`
+  const runtimeKey = connectionId ?? `local:${'host'}`
   const cacheKey = `${runtimeKey}\0${repoPath}\0${remoteName}\0${knownHosts.join(',')}`
   const cached = projectRefCache.get(cacheKey)
   if (cached) {
@@ -124,7 +124,6 @@ async function resolveProjectRefForRemote(
       {
         repoPath,
         connectionId,
-        ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
         ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
       },
       remoteName
@@ -152,14 +151,11 @@ async function resolveProjectRefForRemote(
         localGitOptions
       ))
     ) {
-      rememberGlabKnownHost(remoteCandidate.host, connectionId, localGitOptions)
+      rememberGlabKnownHost(remoteCandidate.host, connectionId)
       publish(remoteCandidate)
       return remoteCandidate
     }
-    const partial = parseGitLabProjectRef(
-      stdout,
-      getGlabPartialHosts(connectionId, localGitOptions)
-    )
+    const partial = parseGitLabProjectRef(stdout, getGlabPartialHosts(connectionId))
     if (partial) {
       // Evidence from an unsettled discovery keeps the original miss expiry and never remembers auth.
       publish(partial, true)
@@ -192,12 +188,11 @@ export function glabRepoExecOptions(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): { cwd?: string; wslDistro?: string; admissionTier?: GitAdmissionTier } {
+): { cwd?: string; admissionTier?: GitAdmissionTier } {
   return connectionId
     ? {}
     : {
         cwd: repoPath,
-        ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
         ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
       }
 }
@@ -228,7 +223,7 @@ async function isGlabConfiguredForRemoteHost(
   // Why: this probe is per host, but the project-ref miss that reaches it is per
   // repo — without the memo, every non-GitLab repo re-spawns `glab` each time
   // its negative expires.
-  if (isGlabHostKnownUnauthenticated(projectRef.host, connectionId, localGitOptions)) {
+  if (isGlabHostKnownUnauthenticated(projectRef.host, connectionId)) {
     return false
   }
   try {
@@ -237,7 +232,7 @@ async function isGlabConfiguredForRemoteHost(
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)
     )
     if (result === undefined) {
-      rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)
+      rememberGlabHostUnauthenticated(projectRef.host, connectionId)
       return false
     }
     return true
@@ -251,7 +246,7 @@ async function isGlabConfiguredForRemoteHost(
     if (hosts.includes(normalizeGitLabHost(projectRef.host))) {
       return true
     }
-    rememberGlabHostUnauthenticated(projectRef.host, connectionId, localGitOptions)
+    rememberGlabHostUnauthenticated(projectRef.host, connectionId)
     return false
   }
 }

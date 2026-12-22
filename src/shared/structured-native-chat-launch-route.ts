@@ -7,7 +7,6 @@
 
 import { isAgentSessionHandleProvider } from './agent-session-provider-handle'
 import { parseExecutionHostId } from './execution-host'
-import type { ProjectExecutionRuntimeResolution } from './project-execution-runtime'
 import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
@@ -47,7 +46,6 @@ export type StructuredNativeChatSupportInput = {
   clientCapabilities?: readonly string[]
   /** Host-derived. Absent means the kind was never established, which is not evidence of any kind. */
   workspaceKind?: WorkspaceLaunchKind
-  projectRuntime?: ProjectExecutionRuntimeResolution | null
   startsOutsideWorkspaceRoot?: boolean
   /** An existing PTY agent keeps its execution transport. */
   reusesTerminal?: boolean
@@ -81,10 +79,6 @@ export function resolveStructuredNativeChatSupport(
   }
   if (input.startsOutsideWorkspaceRoot === true) {
     return { supported: false, blocker: 'custom-start-directory' }
-  }
-  const projectRuntime = input.projectRuntime
-  if (projectRuntime?.status === 'repair-required' || projectRuntime?.runtime.kind === 'wsl') {
-    return { supported: false, blocker: 'project-runtime' }
   }
   if (input.hostCapabilities === null) {
     return { supported: false, blocker: 'runtime-capability-unknown' }

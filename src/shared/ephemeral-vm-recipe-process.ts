@@ -1,8 +1,7 @@
-import { quoteCmdDoubleQuoted, quotePosixShell } from './shell-argument-quoting'
+import { quotePosixShell } from './shell-argument-quoting'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import type { EphemeralVmRecipeContext } from './ephemeral-vm-recipe-runner'
-import { admitProcessTreeKill } from '@quirky/process-host/process-tree-kill-gate'
 import { GrowingByteBuffer } from '@quirky/process-host/growing-byte-buffer'
 
 export const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
@@ -17,12 +16,6 @@ export type ProcessRunResult = {
 }
 
 export function quoteShellToken(value: string): string {
-  if (process.platform === 'win32') {
-    // Inside cmd.exe double quotes, `^` is literal; an embedded `"` is escaped
-    // by doubling it. This token is only displayed for manual cleanup, so it
-    // must be valid when pasted into cmd.exe.
-    return quoteCmdDoubleQuoted(value)
-  }
   return quotePosixShell(value)
 }
 
@@ -48,10 +41,9 @@ export async function runRecipeCommand(args: {
     try {
       child = spawnCommand(args.command, {
         cwd: args.repoPath,
-        detached: process.platform !== 'win32',
+        detached: true,
         env: buildRecipeEnv(args.env, args.mode, args.context, args.resultSchemaVersion),
-        shell: true,
-        windowsHide: true
+        shell: true
       }) as ChildProcessWithoutNullStreams
     } catch (error) {
       reject(error)
@@ -189,33 +181,6 @@ function flushDecoder(
 /** Exported for the refusal-fallback test; the abort path is otherwise unreachable. */
 export function killRecipeProcess(child: ChildProcessWithoutNullStreams, force = false): void {
   const signal = force ? 'SIGKILL' : 'SIGTERM'
-  if (process.platform === 'win32') {
-    // Recipes run through `cmd.exe /c` (shell: true), so child.kill() would only
-    // terminate the wrapper and orphan the actual recipe subprocess (e.g. a cloud
-    // CLI mid-provision). taskkill /T walks and kills the whole tree.
-    if (child.pid) {
-      if (
-        !admitProcessTreeKill({
-          pid: child.pid,
-          site: 'ephemeral-vm-recipe',
-          scope: 'win-taskkill-tree'
-        })
-      ) {
-        // Refusal blocks the tree walk, not the termination: the root kill is
-        // handle-addressed, so it cannot reach the recycled pid we refused.
-        child.kill(signal)
-        return
-      }
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-        windowsHide: true,
-        stdio: 'ignore'
-      })
-      killer.on('error', () => child.kill(signal))
-      return
-    }
-    child.kill(signal)
-    return
-  }
   if (child.pid) {
     try {
       // Recipes run through a shell; kill the process group so shell children do not linger.

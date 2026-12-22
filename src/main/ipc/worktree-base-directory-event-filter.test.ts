@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { join, win32 } from 'node:path'
+import { join } from 'node:path'
 import {
   classifyWorktreeBaseChange,
   matchingWorktreeBaseRepoIds,
@@ -270,52 +270,6 @@ describe('matchingWorktreeBaseRepoIds (git-common)', () => {
       headIdentityRepoIds: [],
       headIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
       gitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE
-    })
-  })
-
-  it('classifies Windows-shaped linked metadata paths', () => {
-    const commonDir = win32.join('C:\\', 'repos', 'project', '.git')
-    const target: WorktreeBaseWatchTarget = {
-      ...makeGitCommonTarget(),
-      key: `git-common:local:${commonDir}`,
-      path: commonDir,
-      gitStatusRefPaths: new Set([win32.join(commonDir, 'refs', 'remotes', 'origin', 'main')])
-    }
-    expect(
-      classifyWorktreeBaseChange(target, {
-        type: 'update',
-        path: win32.join(commonDir, 'worktrees', 'wt a', 'gitdir')
-      })
-    ).toEqual({
-      structureRepoIds: ['repo-1'],
-      gitStatusRepoIds: [],
-      headIdentityRepoIds: [],
-      headIdentityScope: headIdentityScopeForEntry('wt a'),
-      gitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE
-    })
-    expect(
-      classifyWorktreeBaseChange(target, {
-        type: 'update',
-        path: win32.join(commonDir, 'worktrees', 'wt a', 'index')
-      })
-    ).toEqual({
-      structureRepoIds: [],
-      gitStatusRepoIds: ['repo-1'],
-      headIdentityRepoIds: [],
-      headIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
-      gitStatusScope: headIdentityScopeForEntry('wt a')
-    })
-    expect(
-      classifyWorktreeBaseChange(target, {
-        type: 'update',
-        path: win32.join(commonDir, 'refs', 'remotes', 'origin', 'main')
-      })
-    ).toEqual({
-      structureRepoIds: [],
-      gitStatusRepoIds: ['repo-1'],
-      headIdentityRepoIds: [],
-      headIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
-      gitStatusScope: FULL_HEAD_IDENTITY_SCOPE
     })
   })
 

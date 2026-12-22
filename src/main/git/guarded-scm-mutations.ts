@@ -40,7 +40,7 @@ async function withCheckoutMutation(
   run: (head: GitScmHead) => Promise<void>
 ): Promise<void> {
   const execution = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
-  const gitDir = await resolveGitDir(cwd, options)
+  const gitDir = await resolveGitDir(cwd)
   await runWithGitOperationLock(gitDir, options.signal, async () => {
     const paused = await Promise.all(
       pausedMarkers.map((marker) => markerExists(join(gitDir, marker)))

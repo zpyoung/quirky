@@ -13,7 +13,6 @@ import {
   mintPtySessionId,
   ptySessionIdForAgentCreateOperation
 } from '../../../daemon/pty-session-id'
-import { resolvePathEnvKey } from '../../../pty/windows-path-segment-merge'
 import type { RuntimePtySpawnState } from './spawn-state'
 import { resolvePtySpawnStartupTarget } from '../spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../spawn-host-env'
@@ -64,24 +63,20 @@ export async function prepareRuntimePtySpawn(
   const target = await resolvePtySpawnStartupTarget({
     worktreeId: args.worktreeId,
     cwd: args.cwd,
-    sessionId: ctx.sessionId,
     shellOverride: args.shellOverride,
     plannedPty: args.launchRuntime?.pty,
-    projectRuntimeSource: { kind: 'store', store: ctx.deps.store },
     preAdopted: ctx.preAdoptedStablePane !== null,
     getSettings: ctx.deps.getSettings,
     resolveStartupCwd: ctx.deps.resolvePtySpawnStartupCwd
   })
   ctx.cwd = target.cwd
   ctx.requestedCwd = target.requestedCwd
-  ctx.prevalidatedCwd = target.prevalidatedCwd
   ctx.startupCwdFallback = target.startupCwdFallback
   ctx.correctStartupCwd = target.correctStartupCwd
   ctx.terminalRuntimeOptions = target.terminalRuntimeOptions
   ctx.daemonShellOverride = ctx.terminalRuntimeOptions.shellOverride
-  ctx.expectedWslDistro = target.expectedWslDistro
   ctx.codexSelectionTarget = target.codexSelectionTarget
-  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  args.env = withClaudeProfileTerminalEnv(args.env)
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
       ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
@@ -109,9 +104,7 @@ export async function prepareRuntimePtySpawn(
     }
   }
   ctx.env = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
-  ctx.requestedAgentTeamsPath = ctx.env?.QUIRKY_AGENT_TEAMS_TEAM_ID
-    ? ctx.env[resolvePathEnvKey(ctx.env, process.platform)]
-    : undefined
+  ctx.requestedAgentTeamsPath = ctx.env?.QUIRKY_AGENT_TEAMS_TEAM_ID ? ctx.env['PATH'] : undefined
   if (args.preAllocatedHandle) {
     ctx.env = { ...ctx.env, QUIRKY_TERMINAL_HANDLE: args.preAllocatedHandle }
   }
@@ -134,7 +127,6 @@ export async function prepareRuntimePtySpawn(
     env: ctx.env,
     cwd: ctx.cwd,
     shellOverride: ctx.daemonShellOverride,
-    expectedWslDistro: ctx.expectedWslDistro,
     codexSelectionTarget: ctx.codexSelectionTarget,
     preAdopted: Boolean(ctx.preAdoptedStablePane),
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,

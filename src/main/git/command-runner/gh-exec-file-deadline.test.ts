@@ -49,32 +49,29 @@ describe('gh exec deadline', () => {
     vi.restoreAllMocks()
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'signals the whole process group, not just the child, when gh never exits',
-    async () => {
-      const child = mockChild()
-      // Why never emitting exit: this is exactly the stuck child from #18234 —
-      // spawned, spinning, and never reporting an exit.
-      spawnMock.mockReturnValue(child)
+  it('signals the whole process group, not just the child, when gh never exits', async () => {
+    const child = mockChild()
+    // Why never emitting exit: this is exactly the stuck child from #18234 —
+    // spawned, spinning, and never reporting an exit.
+    spawnMock.mockReturnValue(child)
 
-      const pending = ghExecFileAsync(['api', '--include', 'user/starred/stablyai/orca'], {
-        timeout: 15_000
-      })
-      const rejection = expect(pending).rejects.toThrow('timed out')
-      await vi.waitFor(() => expect(spawnMock).toHaveBeenCalledOnce())
+    const pending = ghExecFileAsync(['api', '--include', 'user/starred/stablyai/orca'], {
+      timeout: 15_000
+    })
+    const rejection = expect(pending).rejects.toThrow('timed out')
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalledOnce())
 
-      // The child must be its own group leader, or the signal below would go to
-      // whatever group it inherited — Quirky's own.
-      expect(spawnMock.mock.calls[0][2].detached).toBe(true)
-      expect(processKillMock).not.toHaveBeenCalled()
+    // The child must be its own group leader, or the signal below would go to
+    // whatever group it inherited — Quirky's own.
+    expect(spawnMock.mock.calls[0][2].detached).toBe(true)
+    expect(processKillMock).not.toHaveBeenCalled()
 
-      await vi.advanceTimersByTimeAsync(15_000)
-      await vi.advanceTimersByTimeAsync(15_000)
-      await rejection
+    await vi.advanceTimersByTimeAsync(15_000)
+    await vi.advanceTimersByTimeAsync(15_000)
+    await rejection
 
-      expect(processKillMock).toHaveBeenCalledWith(-4321, undefined)
-    }
-  )
+    expect(processKillMock).toHaveBeenCalledWith(-4321, undefined)
+  })
 
   it('spawns with hidden console and captured stdio, never an inherited or shell stdio', async () => {
     const child = mockChild()

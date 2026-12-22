@@ -1,15 +1,10 @@
-import type { LocalGitExecOptions } from './github-repository-identity'
-
 export function githubApiRepositoryProbeCacheKey(
   repoPath: string,
   remoteName: string,
   connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions,
   requireVerifiedSshProbe: boolean
 ): string {
-  const runtimeKey = connectionId
-    ? `ssh:${connectionId}`
-    : `local:${localGitOptions.wslDistro ?? 'host'}`
+  const runtimeKey = connectionId ? `ssh:${connectionId}` : `local:${'host'}`
   return `${runtimeKey}\0${repoPath}\0${remoteName}\0${requireVerifiedSshProbe ? 'verified' : 'tolerant'}`
 }
 

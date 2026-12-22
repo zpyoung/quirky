@@ -1,14 +1,9 @@
-import { execFile, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 
 export const LOGIN_PROCESS_POSIX_GRACE_MS = 5_000
 export const LOGIN_PROCESS_CLOSE_FALLBACK_MS = 1_000
-export const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
-
-type WindowsTreeKiller = (rootPid: number) => Promise<void>
 
 type TerminationDependencies = {
-  platform?: NodeJS.Platform
-  killWindowsTree?: WindowsTreeKiller
   posixGraceMs?: number
   closeFallbackMs?: number
 }
@@ -44,23 +39,6 @@ function killDirectChild(child: ChildProcess, signal?: NodeJS.Signals): void {
   }
 }
 
-export function terminateWindowsLoginProcessTree(
-  rootPid: number,
-  execFileImpl: typeof execFile = execFile
-): Promise<void> {
-  if (!Number.isInteger(rootPid) || rootPid <= 0) {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => {
-    execFileImpl(
-      'taskkill',
-      ['/pid', String(rootPid), '/T', '/F'],
-      { timeout: WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS, windowsHide: true },
-      () => resolve()
-    )
-  })
-}
-
 /**
  * Stops an interrupted interactive login before its credential directory is removed.
  * The final close wait is bounded because a broken child handle must not hang Ctrl-C.
@@ -80,26 +58,8 @@ export async function terminateInteractiveLoginProcess(
     resolveClose = resolve
   })
   child.once('close', onClose)
-
-  const platform = deps.platform ?? process.platform
   const closeFallbackMs = deps.closeFallbackMs ?? LOGIN_PROCESS_CLOSE_FALLBACK_MS
   try {
-    if (platform === 'win32') {
-      if (child.pid) {
-        const killTree = deps.killWindowsTree ?? terminateWindowsLoginProcessTree
-        await killTree(child.pid).catch(() => {})
-        if (closed || (await waitForClose(closePromise, closeFallbackMs))) {
-          return
-        }
-      }
-      killDirectChild(child)
-      if (closed) {
-        return
-      }
-      await waitForClose(closePromise, closeFallbackMs)
-      return
-    }
-
     killDirectChild(child, signal)
     const posixGraceMs = deps.posixGraceMs ?? LOGIN_PROCESS_POSIX_GRACE_MS
     if (closed || (await waitForClose(closePromise, posixGraceMs))) {

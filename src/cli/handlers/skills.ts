@@ -8,11 +8,6 @@ import { writeStdoutLine } from '../stdout-line'
 import { loadCanonicalGuides, type BundledSkillGuide } from './bundled-skill-guide-table'
 import { SKILL_GUIDE_GET_HANDLER } from './skill-guide-get'
 import { resolveCliCommand, withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
-import {
-  getSpawnArgsForWindows,
-  UnsafeWindowsBatchArgumentsError,
-  WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL
-} from '../../shared/windows-batch-spawn'
 import { isUsableSkillsCliAgentKey } from '../../shared/skills-cli-agent-keys'
 import {
   detectSkillsCliAgentKeys,
@@ -64,38 +59,15 @@ function resolveSelectedSkillNames(
 
 function runNpxSkills(args: string[]): Promise<number> {
   return new Promise((resolve, reject) => {
-    // Why: a bare PATH lookup misses nvm/fnm/volta installs, and hardcoding
-    // `npx.cmd` both misses `npx.exe` shims and hides a missing npx behind
-    // cmd.exe's own exit code, so the friendly error below never fires.
+    // Why: a bare PATH lookup misses nvm/fnm/volta installs.
     const resolved = resolveCliCommand('npx')
-    let spawnCmd: string
-    let spawnArgs: string[]
-    try {
-      ;({ spawnCmd, spawnArgs } = getSpawnArgsForWindows(resolved, args))
-    } catch (error) {
-      // Why: the guard rejects cmd metacharacters, and only the resolved npx
-      // path can carry them here — a username like `A&B` puts them in it.
-      if (!(error instanceof UnsafeWindowsBatchArgumentsError)) {
-        reject(error)
-        return
-      }
-      reject(
-        new RuntimeClientError(
-          'invalid_environment',
-          `Cannot run npx from "${resolved}": the path contains characters cmd.exe would ` +
-            `reinterpret. Install Node.js somewhere without ${WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL} in the path.`
-        )
-      )
-      return
-    }
     // Why: npx is an `#!/usr/bin/env node` script, so resolving it off PATH is
     // not enough — without node alongside it the child exits 127 with no
     // 'error' event and the message below never fires.
-    const child = spawn(spawnCmd, spawnArgs, {
+    const child = spawn(resolved, args, {
       stdio: 'inherit',
-      // Why the shared helper: it verifies the sibling node actually exists,
-      // skips a bare-name fallback whose dirname is '.', and writes the key
-      // Windows will really read — all of which a local join got wrong.
+      // Why the shared helper: it verifies the sibling node actually exists and
+      // skips a bare-name fallback whose dirname is '.'.
       env: withCliRuntimeOnPath(resolved, { ...process.env, ...SKILLS_CLI_ENV_OVERRIDES })
     })
     // Why: a missing npx/Node on a headless host surfaces as a raw spawn ENOENT;

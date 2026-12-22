@@ -5,7 +5,6 @@ import { createPaneBindingStore } from './pty-launch-race-test-fixture'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { registerPtyHandlers } from './pty/register-handlers'
-import { existsSyncMock, statSyncMock } from './pty-ipc-mock-registry'
 import type { PtyIpcSuiteFixtures } from './pty-ipc-test-harness'
 import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { TerminalWorkspaceLaunchScope } from '../runtime/runtime-legacy-worker-terminal-recovery-types'
@@ -16,62 +15,23 @@ import {
 } from '../../shared/launch-parity-window-request.test-fixture'
 import { isHiddenRendererPty } from './pty-hidden-delivery-gate'
 import { HOST_TAB_ID } from './pty-launch-parity-host.test-cases'
-
-const WINDOWS_ENV = {
-  COMSPEC: 'C:\\Windows\\system32\\cmd.exe',
-  USERPROFILE: 'C:\\Users\\test',
-  SystemRoot: 'C:\\Windows',
-  ProgramW6432: 'C:\\Program Files',
-  ProgramFiles: 'C:\\Program Files',
-  'ProgramFiles(x86)': undefined
-}
 const ORIGINAL_PLATFORM = process.platform
-const savedEnv = new Map<string, string | undefined>()
 let remoteSpawns = 0
 
-/** Main's process.platform for a case; Windows also gets the env and .exe probes its shells read. */
+/** Main's process.platform for a case. */
 export function setMainPlatform(platform: NodeJS.Platform): void {
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  if (platform !== 'win32') {
-    return
-  }
-  for (const [key, value] of Object.entries(WINDOWS_ENV)) {
-    if (!savedEnv.has(key)) {
-      savedEnv.set(key, process.env[key])
-    }
-    if (value === undefined) {
-      delete process.env[key]
-    } else {
-      process.env[key] = value
-    }
-  }
-  statSyncMock.mockImplementation((target: string) => {
-    const isExe = /\.exe$/i.test(String(target))
-    return { isDirectory: () => !isExe, isFile: () => isExe, size: 1024, mode: 0o755 }
-  })
-  existsSyncMock.mockReturnValue(true)
 }
 
 export function restoreMainPlatform(): void {
   Object.defineProperty(process, 'platform', { configurable: true, value: ORIGINAL_PLATFORM })
-  for (const [key, value] of savedEnv) {
-    if (value === undefined) {
-      delete process.env[key]
-    } else {
-      process.env[key] = value
-    }
-  }
-  savedEnv.clear()
 }
 
 /** Settings both lanes read on main's current OS; the default shell is stored trimmed, as settings load leaves it. */
 function parityMainSettings(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    // Windows hides the default-shell setting and defaults it to ''.
-    terminalDefaultShell: process.platform === 'win32' ? '' : '/bin/zsh',
+    terminalDefaultShell: '/bin/zsh',
     terminalDefaultShellArgs: ['-l'],
-    terminalWindowsShell: 'powershell.exe',
-    terminalWindowsPowerShellImplementation: 'auto',
     disabledTuiAgents: [],
     agentCmdOverrides: {},
     agentDefaultArgs: {},
@@ -163,10 +123,7 @@ export function startParityLanes(
     getProjects: () => [
       {
         id: 'project-1',
-        sourceRepoIds: ['repo-1'],
-        ...(args.workspace.projectRuntime
-          ? { localWindowsRuntimePreference: args.workspace.projectRuntime }
-          : {})
+        sourceRepoIds: ['repo-1']
       }
     ],
     getRepo: (id: string) => (repo && id === repo.id ? repo : undefined),
@@ -237,7 +194,6 @@ const PROVIDER_FACT_KEYS = [
   'rows',
   'shellOverride',
   'terminalShellArgs',
-  'terminalWindowsWslDistro',
   'commandDelivery',
   'startupCommandDelivery'
 ] as const

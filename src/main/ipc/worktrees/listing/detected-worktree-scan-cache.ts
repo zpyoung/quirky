@@ -2,7 +2,6 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../sha
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repo-types'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { listRepoWorktreesForDetectedScan } from '../../../repo-worktrees'
 import {
@@ -47,8 +46,6 @@ export type DetectedWorktreeScan = {
 export type DetectedWorktreeSideEffectToken = Readonly<{
   generation: number
   authorizedRootsRevision: number
-  /** The distro whose Git listed the scan; undefined is host Git. */
-  wslDistro?: string
 }>
 
 export type DetectedWorktreeMetadataPrune = Readonly<{
@@ -121,18 +118,17 @@ export async function listDetectedGitWorktrees(
   store: Store,
   repo: Repo
 ): Promise<DetectedWorktreeScanResult> {
-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID || isFolderRepo(repo)) {
     const generation = getLocalWorktreeScanGeneration(repo.id)
     return {
-      gitWorktrees: await listRepoWorktreesForDetectedScan(repo, localWorktreeGitOptions),
+      gitWorktrees: await listRepoWorktreesForDetectedScan(repo),
       fresh: true,
       superseded: false,
       generation
     }
   }
 
-  const cacheKey = getDetectedWorktreeScanCacheKey(repo.id, localWorktreeGitOptions)
+  const cacheKey = getDetectedWorktreeScanCacheKey(repo.id)
   const cached = detectedWorktreeScanCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
     return {
@@ -158,8 +154,7 @@ export async function listDetectedGitWorktrees(
   }
 
   // Why: capture before invoking Git because listing can mutate synchronously before its first await.
-  // WSL listings can use UNC paths while legacy metadata keeps Linux paths; v1 cannot prove
-  // those aliases equivalent, so only native-host scans carry destructive expectations.
+  // Why: v1 cannot prove path aliases between hosts equivalent, so only native-host scans carry destructive expectations.
   const generation = getLocalWorktreeScanGeneration(repo.id)
   const authorizedRootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
   // Why: capturing the expectation walks the repo's whole metadata table and the prune that follows
@@ -168,14 +163,13 @@ export async function listDetectedGitWorktrees(
   if (hygieneDue) {
     markLocalWorktreeMetadataPruneStarted(repo.id)
   }
-  const metadataPruneExpectation =
-    hygieneDue && !localWorktreeGitOptions.wslDistro
-      ? store.captureNativeLocalWorktreeMetadataScanExpectation(repo)
-      : undefined
+  const metadataPruneExpectation = hygieneDue
+    ? store.captureNativeLocalWorktreeMetadataScanExpectation(repo)
+    : undefined
   const scan: DetectedWorktreeScan = {
     invalidated: false,
-    promise: listRepoWorktreesForDetectedScan(repo, localWorktreeGitOptions),
-    sideEffectToken: { generation, authorizedRootsRevision, ...localWorktreeGitOptions },
+    promise: listRepoWorktreesForDetectedScan(repo),
+    sideEffectToken: { generation, authorizedRootsRevision },
     hygieneDue,
     ...(metadataPruneExpectation
       ? {
@@ -194,9 +188,7 @@ export async function listDetectedGitWorktrees(
       repo.id,
       gitWorktrees.map((worktree) => worktree.path)
     )
-    const routingUnchanged =
-      getDetectedWorktreeScanCacheKey(repo.id, getLocalProjectWorktreeGitOptions(store, repo)) ===
-      cacheKey
+    const routingUnchanged = getDetectedWorktreeScanCacheKey(repo.id) === cacheKey
     // Why: a create/remove notification can invalidate mid-scan; don't let that stale scan repopulate the cache afterward.
     const generationCurrent = isLocalWorktreeScanGenerationCurrent(repo.id, generation)
     if (!scan.invalidated && routingUnchanged && generationCurrent) {
@@ -271,7 +263,7 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
   ) {
     return false
   }
-  rememberLocalWorktreeRoots(store, repo, gitWorktrees, sideEffectToken)
+  rememberLocalWorktreeRoots(store, repo, gitWorktrees)
   // Why: lineage retention is decided against the metadata rows the prune preserved, so running it
   // without that pass would drop lineage for rows the pass would have kept. Both halves share the
   // hygiene cadence instead.
@@ -286,27 +278,21 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
   return true
 }
 
-export function getDetectedWorktreeScanCacheKey(
-  repoId: string,
-  localWorktreeGitOptions: { wslDistro?: string } = {}
-): string {
-  return `${repoId}\0${localWorktreeGitOptions.wslDistro ?? 'host'}`
+export function getDetectedWorktreeScanCacheKey(repoId: string): string {
+  return `${repoId}\0${'host'}`
 }
 
 export function rememberLocalWorktreeRoots(
   store: Store,
   repo: Repo,
-  gitWorktrees: GitWorktreeInfo[],
-  listing: { wslDistro?: string } = {}
+  gitWorktrees: GitWorktreeInfo[]
 ): void {
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     return
   }
   // Why: reuse the `git worktree list` result so later git/file IPC validation skips a second scan that can trigger macOS folder-permission prompts.
-  registerWorktreeRootsForRepo(
-    store,
-    repo,
-    [repo.path, ...gitWorktrees.map((worktree) => worktree.path)],
-    listing
-  )
+  registerWorktreeRootsForRepo(store, repo, [
+    repo.path,
+    ...gitWorktrees.map((worktree) => worktree.path)
+  ])
 }

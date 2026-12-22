@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ exec: vi.fn() }))
 vi.mock('../ipc/preflight-command-exec', () => ({
-  execCommandInWslOrThrow: vi.fn(),
   execLocalPreflightCommandOrThrow: mocks.exec,
   findRunnableLocalCommand: async (command: string) => ({
     status: 'available',

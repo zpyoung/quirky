@@ -14,10 +14,6 @@ import {
   ProjectGroupUpdateArgs,
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
-import {
-  assertWslMoveProjectWritable,
-  assertWslMoveRepoWritable
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { withLedgerErrorCode, type RepoRemovalRuntime } from './ledger-removal-guard'
 import { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
 import { visibleProjectGroups } from '../../ssh/quirkyd-retained-source'
@@ -95,11 +91,9 @@ export function registerProjectGroupHandlers(
       ? { id: args.projectId, executionHostId: args.hostId }
       : store.getRepo(args.projectId)
     if (!target) {
-      assertWslMoveProjectWritable(store, { repoId: args.projectId })
       return null
     }
-    // Why the target's host: a WSL move fences the local twin only, never its SSH sibling.
-    assertWslMoveRepoWritable(store, target)
+
     const moved = store.moveProjectToGroup(target, args.groupId, args.order)
     if (moved) {
       notifyReposChanged(mainWindow)

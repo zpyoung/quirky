@@ -23,14 +23,12 @@ export { parseGitHubOwnerRepo, parseGitHubRemoteIdentity }
 export type GitHubRepoContext = {
   repoPath: string
   connectionId?: string | null
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
   /** SSH keeps the binding even when cwd is omitted from gh options. */
   ghAccount?: GhAccountBinding
 }
 
 export type LocalGitExecOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
   ghAccount?: GhAccountBinding
 }
@@ -47,7 +45,6 @@ export function githubRepoContext(
   return {
     repoPath,
     connectionId: connectionId ?? null,
-    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
     ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {}),
     ...(localGitOptions.ghAccount ? { ghAccount: localGitOptions.ghAccount } : {})
   }
@@ -56,7 +53,6 @@ export function githubRepoContext(
 export function ghRepoExecOptions(context: GitHubRepoContext): {
   cwd?: string
   encoding?: BufferEncoding
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
   ghAccount?: GhAccountBinding
 } {
@@ -69,7 +65,6 @@ export function ghRepoExecOptions(context: GitHubRepoContext): {
     ? { ...account }
     : {
         cwd: context.repoPath,
-        ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}),
         ...(context.admissionTier ? { admissionTier: context.admissionTier } : {}),
         ...account
       }
@@ -141,9 +136,7 @@ export async function getOwnerRepoForRemote(
   if (probeOptions.requireVerifiedSshProbe) {
     requireReachableGitRoute(getConnectionExecutionHostId(context.connectionId))
   }
-  const runtimeKey = context.connectionId
-    ? `ssh:${context.connectionId}`
-    : `local:${context.wslDistro ?? 'host'}`
+  const runtimeKey = context.connectionId ? `ssh:${context.connectionId}` : `local:${'host'}`
   const cacheKey = `${runtimeKey}\0${context.repoPath}\0${remoteName}`
   const now = Date.now()
   pruneOwnerRepoCache(now)

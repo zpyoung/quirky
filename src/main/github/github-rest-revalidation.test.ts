@@ -74,7 +74,7 @@ describe('GitHub REST revalidation', () => {
     await read(repository, endpoint, options)
     await read(repository, `${endpoint}/files`, options)
     await read(repository, endpoint, { cwd: '/other' })
-    await read(repository, endpoint, { ...options, wslDistro: 'Ubuntu' })
+    await read(repository, endpoint, { ...options })
     await read({ ...repository, host: 'github.example.com' }, endpoint, options)
     await read(repository, endpoint, {
       ...options,

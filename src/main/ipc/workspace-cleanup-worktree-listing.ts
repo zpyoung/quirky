@@ -1,4 +1,3 @@
-import type { Store } from '../persistence'
 import { listRepoWorktrees, createFolderWorktree } from '../repo-worktrees'
 import type { Repo } from '../../shared/repo-types'
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
@@ -18,10 +17,8 @@ import {
   resolveWorkspaceCleanupRepoGitRoute,
   type WorkspaceCleanupGitRoute
 } from './workspace-cleanup-git-route'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 
 export async function listCleanupGitWorktrees(
-  store: Store,
   repo: Repo,
   repoIsFolder: boolean,
   signal?: AbortSignal
@@ -34,11 +31,10 @@ export async function listCleanupGitWorktrees(
     // Why: cleanup should reflect only workspaces Quirky can currently inspect.
     return { route, gitWorktrees: [] }
   }
-  const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   return {
     route,
     gitWorktrees: await withWorkspaceCleanupTimeout(
-      (signal) => listRepoWorktrees(repo, { ...localGitOptions, signal }),
+      (signal) => listRepoWorktrees(repo, { signal }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
       signal

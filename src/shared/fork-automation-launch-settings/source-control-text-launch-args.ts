@@ -15,7 +15,7 @@ export function resolveSourceControlTextLaunchAgentArgs(args: {
   if (isCustomAgentId(args.agentId) || !args.launchOptions) {
     return args.agentArgs
   }
-  if (rawArgs && !tokenizeStartupCommand(rawArgs, 'posix').ok) {
+  if (rawArgs && !tokenizeStartupCommand(rawArgs).ok) {
     return args.agentArgs
   }
   const resolved = resolveAgentLaunchOverrides(args.agentId, {
@@ -23,7 +23,7 @@ export function resolveSourceControlTextLaunchAgentArgs(args: {
     ...(args.agentArgs !== undefined ? { agentArgs: args.agentArgs } : {})
   })
   return resolved.args.length > 0
-    ? resolved.args.map((arg) => quoteStartupArg(arg, 'posix')).join(' ')
+    ? resolved.args.map((arg) => quoteStartupArg(arg)).join(' ')
     : undefined
 }
 

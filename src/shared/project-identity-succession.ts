@@ -7,14 +7,8 @@ export type ProjectIdentitySuccession = {
   remappedProjectIds: ReadonlyMap<string, string>
 }
 
-function carryUserState(projected: Project, previous: Project): Project {
-  return previous.localWindowsRuntimePreference
-    ? {
-        ...projected,
-        localWindowsRuntimePreference: previous.localWindowsRuntimePreference,
-        updatedAt: Math.max(projected.updatedAt, previous.updatedAt)
-      }
-    : projected
+function carryUserState(projected: Project): Project {
+  return projected
 }
 
 function compareStrings(left: string, right: string): number {
@@ -93,14 +87,14 @@ export function carryProjectStateThroughIdentityChange(
   const projects = projectedProjects.map((project) => {
     const exact = previousById.get(project.id)
     if (exact) {
-      return carryUserState(project, exact)
+      return carryUserState(project)
     }
     const predecessor = predecessorByProjectId.get(project.id)
     if (!predecessor) {
       return project
     }
     remappedProjectIds.set(predecessor.id, project.id)
-    return carryUserState(project, predecessor)
+    return carryUserState(project)
   })
   return { projects, remappedProjectIds }
 }

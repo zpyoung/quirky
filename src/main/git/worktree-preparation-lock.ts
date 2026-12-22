@@ -1,8 +1,6 @@
 import { readFile, unlink, writeFile } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
-import { resolveGitMetadataPath, type GitMetadataPathOptions } from '../../shared/git-metadata-path'
-import { toHostFilesystemPath } from '../host-tree-removal'
+import { posix } from 'node:path'
+import { resolveGitMetadataPath } from '../../shared/git-metadata-path'
 import { gitExecFileAsync } from './runner'
 import {
   getErrorCode,
@@ -19,15 +17,14 @@ export class WorktreePreparationLockOwnershipError extends Error {
 export function resolveWorktreePreparationLockPath(
   worktreePath: string,
   rawLockPath: string,
-  rawCommonDir: string,
-  options: GitMetadataPathOptions = {}
+  rawCommonDir: string
 ): string {
-  const lockPath = resolveGitMetadataPath(worktreePath, rawLockPath, options)
-  const commonDir = resolveGitMetadataPath(worktreePath, rawCommonDir, options)
+  const lockPath = resolveGitMetadataPath(worktreePath, rawLockPath)
+  const commonDir = resolveGitMetadataPath(worktreePath, rawCommonDir)
   if (!lockPath || !commonDir) {
     throw new Error('Git did not return a linked worktree lock path')
   }
-  const paths = isWindowsAbsolutePathLike(lockPath) ? win32 : posix
+  const paths = posix
   const segments = paths.relative(commonDir, lockPath).split(paths.sep)
   if (
     segments.length !== 3 ||
@@ -63,9 +60,7 @@ async function readPreparationLockPath(
             return result.stdout
           })
         )
-  return toHostFilesystemPath(
-    resolveWorktreePreparationLockPath(worktreePath, rawLock, rawCommon, options)
-  )
+  return resolveWorktreePreparationLockPath(worktreePath, rawLock, rawCommon)
 }
 
 export async function lockWorktreePreparation(

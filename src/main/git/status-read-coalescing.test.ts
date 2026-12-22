@@ -69,25 +69,23 @@ describe('getStatus', () => {
     gitExecFileAsyncMock.mockResolvedValue({ stdout: '' })
   })
 
-  it('preserves status admission through the direct WSL stream without changing mutation options', async () => {
+  it('preserves status admission through the direct stream without changing mutation options', async () => {
     readFileMock.mockResolvedValue('gitdir: /repo/.git/worktrees/feature\n')
     existsSyncMock.mockReturnValue(false)
 
-    await getStatus('/repo', { wslDistro: 'Ubuntu', admissionTier: 'interactive' })
-    await stageFile('/repo', 'src/file.ts', { wslDistro: 'Ubuntu' })
+    await getStatus('/repo', { admissionTier: 'interactive' })
+    await stageFile('/repo', 'src/file.ts', {})
 
     expect(gitStreamOptionsMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        admissionTier: 'interactive',
-        preferWslDirectGit: true,
-        wslDistro: 'Ubuntu'
+        admissionTier: 'interactive'
       })
     )
     const addOptions = gitExecFileAsyncMock.mock.calls.find(([args]) =>
       (args as string[]).includes('add')
-    )?.[1] as { preferWslDirectGit?: boolean } | undefined
+    )?.[1] as {} | undefined
     expect(addOptions).toBeDefined()
-    expect(addOptions?.preferWslDirectGit).toBeUndefined()
+    expect(false).toBeUndefined()
   })
 
   it('coalesces identical in-flight status reads without caching after settle', async () => {
@@ -234,7 +232,7 @@ describe('getStatus', () => {
     const reads = [
       getStatus('/repo'),
       getStatus('/other-repo'),
-      getStatus('/repo', { wslDistro: 'Ubuntu' }),
+      getStatus('/repo', {}),
       getStatus('/repo', { includeIgnored: true }),
       getStatus('/repo', { includeLineStats: false }),
       getStatus('/repo', { reuseLineStats: true }),

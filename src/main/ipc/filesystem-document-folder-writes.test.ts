@@ -188,24 +188,21 @@ describe('inserting an image into a document the user opened outside every proje
     expect(await readdir(join(docFolder, 'images'))).toEqual(['shot.png'])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses an import through a linked subfolder that leads out',
-    async () => {
-      await mkdir(join(base, 'elsewhere'))
-      await symlink(join(base, 'elsewhere'), join(docFolder, 'linked'))
+  it('refuses an import through a linked subfolder that leads out', async () => {
+    await mkdir(join(base, 'elsewhere'))
+    await symlink(join(base, 'elsewhere'), join(docFolder, 'linked'))
 
-      expect(
-        await settles(
-          call('fs:importExternalPaths', {
-            sourcePaths: [join(base, 'shot.png')],
-            destDir: join(docFolder, 'linked'),
-            access: documentFolder(note)
-          })
-        )
-      ).toBe('denied')
-      expect(await readdir(join(base, 'elsewhere'))).toEqual([])
-    }
-  )
+    expect(
+      await settles(
+        call('fs:importExternalPaths', {
+          sourcePaths: [join(base, 'shot.png')],
+          destDir: join(docFolder, 'linked'),
+          access: documentFolder(note)
+        })
+      )
+    ).toBe('denied')
+    expect(await readdir(join(base, 'elsewhere'))).toEqual([])
+  })
 
   it('refuses the parent folder, and any outside folder without access', async () => {
     const importInto = (destDir: string, access?: unknown) =>

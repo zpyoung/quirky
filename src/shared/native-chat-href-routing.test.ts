@@ -43,24 +43,7 @@ describe('routeNativeChatHref', () => {
     })
   })
 
-  it('keeps Windows drive paths out of the scheme filter', () => {
-    expect(routeNativeChatHref(String.raw`C:\repo\src\index.ts`)).toEqual({
-      kind: 'file',
-      pathText: String.raw`C:\repo\src\index.ts`,
-      line: null,
-      column: null
-    })
-  })
-
-  it('routes encoded renderer file targets without treating Windows drives as schemes', () => {
-    expect(
-      routeNativeChatHref(createNativeChatFileHref(String.raw`C:\repo\report.docx:12`))
-    ).toEqual({
-      kind: 'file',
-      pathText: String.raw`C:\repo\report.docx:12`,
-      line: null,
-      column: null
-    })
+  it('routes encoded renderer file targets', () => {
     expect(routeNativeChatHref(createNativeChatFileHref('/tmp/report.html'))).toEqual({
       kind: 'file',
       pathText: '/tmp/report.html',

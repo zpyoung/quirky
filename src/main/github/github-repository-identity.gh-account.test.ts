@@ -6,13 +6,11 @@ describe('ghRepoExecOptions ghAccount threading', () => {
     expect(
       ghRepoExecOptions(
         githubRepoContext('/repo', null, {
-          wslDistro: 'Ubuntu',
           ghAccount: { host: 'github.com', user: 'Alice' }
         })
       )
     ).toEqual({
       cwd: '/repo',
-      wslDistro: 'Ubuntu',
       ghAccount: { host: 'github.com', user: 'Alice' }
     })
   })

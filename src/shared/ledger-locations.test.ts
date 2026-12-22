@@ -8,31 +8,6 @@ const context = {
   host: 'builder'
 }
 describe('ledger locations', () => {
-  it('normalizes Windows paths relative to the host root', () => {
-    expect(normalizeLedgerLocation('C:\\repo\\src\\a.ts', context)).toMatchObject({
-      path: 'src/a.ts',
-      external: false
-    })
-    expect(normalizeLedgerLocation('D:\\other\\a.ts', context)).toMatchObject({
-      path: 'D:/other/a.ts',
-      external: true,
-      host: 'builder'
-    })
-    expect(
-      normalizeLedgerLocation('D:\\outside\\a.ts:12', { ...context, host: 'windows-host' })
-    ).toMatchObject({ path: 'D:/outside/a.ts', line: 12, external: true, host: 'windows-host' })
-    expect(normalizeLedgerLocation('../outside/a.ts:12', context)).toMatchObject({
-      path: 'C:/outside/a.ts',
-      line: 12,
-      external: true,
-      host: 'builder'
-    })
-    expect(normalizeLedgerLocation('\\\\server\\share\\a.ts:7', context)).toMatchObject({
-      path: '//server/share/a.ts',
-      line: 7,
-      external: true
-    })
-  })
   it('rejects invalid raw line suffixes and preserves explicit structured lines', () => {
     expect(() => normalizeLedgerLocation('src/a.ts:0', context)).toThrow()
     expect(

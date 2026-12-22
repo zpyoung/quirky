@@ -6,25 +6,23 @@ import { getEffectiveGitUpstreamStatus } from '../../shared/git-effective-upstre
 import { getPublishTargetStatus } from '../../shared/git-publish-target-status'
 import { gitExecFileAsync } from './runner'
 import { validateGitPushTarget } from './push-target-validation'
-import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
+import { gitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
 import type { GitAdmissionTier } from './command-runner/git-exec-options'
 
 type GitExecOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
 export function invalidateGitUpstreamStatusReads(): void {
-  nativeAndWslGitUpstreamStatusReadOwner.invalidate()
+  gitUpstreamStatusReadOwner.invalidate()
 }
 
 function gitExecOptions(
   cwd: string,
   options: GitExecOptions = {}
-): { cwd: string; wslDistro?: string; admissionTier?: GitAdmissionTier } {
+): { cwd: string; admissionTier?: GitAdmissionTier } {
   return {
     cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
   }
 }
@@ -98,13 +96,8 @@ export function getUpstreamStatus(
   pushTarget?: GitPushTarget,
   options: GitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
-  const executionIdentity = options.wslDistro
-    ? ({ kind: 'wsl', distro: options.wslDistro } as const)
-    : ({ kind: 'native' } as const)
-  return nativeAndWslGitUpstreamStatusReadOwner.read(
-    executionIdentity,
-    worktreePath,
-    pushTarget,
-    () => readUpstreamStatus(worktreePath, pushTarget, options)
+  const executionIdentity = { kind: 'native' } as const
+  return gitUpstreamStatusReadOwner.read(executionIdentity, worktreePath, pushTarget, () =>
+    readUpstreamStatus(worktreePath, pushTarget, options)
   )
 }

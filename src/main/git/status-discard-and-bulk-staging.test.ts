@@ -52,13 +52,7 @@ vi.mock('../../shared/node-bounded-file-reader', async (importOriginal) =>
   })
 )
 
-import {
-  bulkDiscardChanges,
-  bulkStageFiles,
-  bulkUnstageFiles,
-  discardChanges,
-  isWithinWorktree
-} from './status'
+import { bulkDiscardChanges, bulkStageFiles, bulkUnstageFiles, discardChanges } from './status'
 
 // One `git ls-files --stage` record for a stage-0 entry holding non-empty content.
 function stageRecord(filePath: string): string {
@@ -123,10 +117,6 @@ describe('discardChanges', () => {
 
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
     expect(rmMock).not.toHaveBeenCalled()
-  })
-
-  it('accepts in-tree Windows paths when resolving containment', async () => {
-    expect(isWithinWorktree(path.win32, 'C:\\repo', 'C:\\repo\\src\\file.ts')).toBe(true)
   })
 })
 

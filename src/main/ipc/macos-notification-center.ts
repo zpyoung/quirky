@@ -9,7 +9,7 @@ function paneGroupId(paneKey: string): string {
 export function macosNotificationIdentity(
   request: NotificationDispatchRequest
 ): Pick<NotificationConstructorOptions, 'id' | 'groupId'> {
-  // Why darwin only: Windows maps these to toast Tag/Group, which have their own replace rules.
+  // Why darwin only: other platforms give these their own replace rules.
   if (process.platform !== 'darwin' || !request.paneKey) {
     return {}
   }

@@ -4,14 +4,10 @@ import type { Store } from '../../../persistence/loading-store/store'
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
-  gitOptions: vi.fn(),
   registerRoots: vi.fn()
 }))
 
 vi.mock('../../../repo-worktrees', () => ({ listRepoWorktreesForDetectedScan: mocks.list }))
-vi.mock('../../../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: mocks.gitOptions
-}))
 vi.mock('../../registered-worktree-roots-cache', () => ({
   getRegisteredWorktreeRootsRevision: () => 1,
   registerWorktreeRootsForRepo: mocks.registerRoots
@@ -52,23 +48,9 @@ describe('detected worktree scan root registration', () => {
     __resetDetectedWorktreeScanCacheForTests()
   })
 
-  it('records the distro whose Git listed the scan', async () => {
-    mocks.gitOptions.mockReturnValue({ wslDistro: 'Ubuntu-24.04' })
+  it('registers the repo and listed worktree roots', async () => {
     await scanAndRegister()
 
-    expect(mocks.registerRoots).toHaveBeenCalledWith(
-      store,
-      repo,
-      [repo.path, worktree.path],
-      expect.objectContaining({ wslDistro: 'Ubuntu-24.04' })
-    )
-  })
-
-  it('records host Git for a scan listed without a distro', async () => {
-    mocks.gitOptions.mockReturnValue({})
-    await scanAndRegister()
-
-    expect(mocks.registerRoots).toHaveBeenCalledTimes(1)
-    expect(mocks.registerRoots.mock.calls[0]?.[3]?.wslDistro).toBeUndefined()
+    expect(mocks.registerRoots).toHaveBeenCalledWith(store, repo, [repo.path, worktree.path])
   })
 })

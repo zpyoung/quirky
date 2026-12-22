@@ -167,8 +167,7 @@ function logReclaimed(repoPath: string, reclaimed: string[]): void {
 export async function reconcileOrphanedPrRemotes(
   repoPath: string,
   repoId: string,
-  store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  store: WorktreePushTargetStore
 ): Promise<void> {
   // without Quirky-created fork remote provenance for this repo nothing can be reclaimed
   if (!shouldReconcileNow(repoId) || !hasRepoRemoteCreatedPushTarget(store, repoId)) {
@@ -182,8 +181,8 @@ export async function reconcileOrphanedPrRemotes(
         repoPath,
         repoId,
         store,
-        (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
-        async () => (await listWorktrees(repoPath, gitOptions)).map((worktree) => worktree.path)
+        (args, cwd) => gitExecFileAsync(args, { cwd }),
+        async () => (await listWorktrees(repoPath)).map((worktree) => worktree.path)
       )
     )
   } catch (error) {

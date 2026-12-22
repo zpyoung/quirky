@@ -98,7 +98,6 @@ export type RuntimeStatus = {
   machineName?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
-  terminalWindowsShell?: string | null
   deviceScope?: DeviceScope
   floatingWorkspaceEnabled?: boolean
   // COMPAT(runtimeStatusMobileAliases): added 2026-05-15 for older mobile builds.

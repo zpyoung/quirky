@@ -7,7 +7,6 @@ import { DEFAULT_GITLAB_HOSTS, normalizeGitLabHost } from './project-ref-parser'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
 
 export type LocalGitExecOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
@@ -24,14 +23,11 @@ const knownHostsFailureBackoff = new Map<
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
 const unauthenticatedHostExpiries = new Map<string, number>()
 
-function knownHostsExecutionKey(
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): string {
+function knownHostsExecutionKey(connectionId?: string | null): string {
   if (connectionId) {
     return `connection:${connectionId}`
   }
-  return localGitOptions.wslDistro ? `wsl:${localGitOptions.wslDistro}` : 'native'
+  return 'native'
 }
 
 /** @internal - exposed for tests only */
@@ -62,12 +58,8 @@ function trimKnownHostsCache(): void {
   }
 }
 
-function unauthenticatedHostKey(
-  host: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): string {
-  return `${knownHostsExecutionKey(connectionId, localGitOptions)}\0${normalizeGitLabHost(host)}`
+function unauthenticatedHostKey(host: string, connectionId?: string | null): string {
+  return `${knownHostsExecutionKey(connectionId)}\0${normalizeGitLabHost(host)}`
 }
 
 /**
@@ -80,10 +72,9 @@ function unauthenticatedHostKey(
  */
 export function isGlabHostKnownUnauthenticated(
   host: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  connectionId?: string | null
 ): boolean {
-  const key = unauthenticatedHostKey(host, connectionId, localGitOptions)
+  const key = unauthenticatedHostKey(host, connectionId)
   const expiresAt = unauthenticatedHostExpiries.get(key)
   if (expiresAt === undefined) {
     return false
@@ -95,13 +86,9 @@ export function isGlabHostKnownUnauthenticated(
   return false
 }
 
-export function rememberGlabHostUnauthenticated(
-  host: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): void {
+export function rememberGlabHostUnauthenticated(host: string, connectionId?: string | null): void {
   unauthenticatedHostExpiries.set(
-    unauthenticatedHostKey(host, connectionId, localGitOptions),
+    unauthenticatedHostKey(host, connectionId),
     Date.now() + NEGATIVE_ENTRY_TTL_MS
   )
   while (unauthenticatedHostExpiries.size > UNAUTHENTICATED_HOSTS_MAX_ENTRIES) {
@@ -113,29 +100,19 @@ export function rememberGlabHostUnauthenticated(
   }
 }
 
-export function rememberGlabKnownHost(
-  host: string,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): void {
-  rememberGlabKnownHosts([host], connectionId, localGitOptions)
+export function rememberGlabKnownHost(host: string, connectionId?: string | null): void {
+  rememberGlabKnownHosts([host], connectionId)
 }
 
-export function getGlabPartialHosts(
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): readonly string[] {
-  return (
-    knownHostsFailureBackoff.get(knownHostsExecutionKey(connectionId, localGitOptions))?.hosts ?? []
-  )
+export function getGlabPartialHosts(connectionId?: string | null): readonly string[] {
+  return knownHostsFailureBackoff.get(knownHostsExecutionKey(connectionId))?.hosts ?? []
 }
 
 export function rememberGlabKnownHosts(
   hosts: readonly string[],
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  connectionId?: string | null
 ): void {
-  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  const key = knownHostsExecutionKey(connectionId)
   const partial = knownHostsFailureBackoff.get(key)
   knownHostsFailureBackoff.delete(key)
   const cached = knownHostsCacheByExecutionContext.get(key) ?? DEFAULT_GITLAB_HOSTS
@@ -148,9 +125,7 @@ export function rememberGlabKnownHosts(
     }
     seen.add(normalizedHost)
     additions.push(normalizedHost)
-    unauthenticatedHostExpiries.delete(
-      unauthenticatedHostKey(normalizedHost, connectionId, localGitOptions)
-    )
+    unauthenticatedHostExpiries.delete(unauthenticatedHostKey(normalizedHost, connectionId))
   }
   if (additions.length === 0) {
     if (!knownHostsCacheByExecutionContext.has(key) && partial?.hosts.length) {
@@ -169,7 +144,7 @@ export async function getGlabKnownHosts(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<readonly string[]> {
-  const key = knownHostsExecutionKey(connectionId, localGitOptions)
+  const key = knownHostsExecutionKey(connectionId)
   const cached = knownHostsCacheByExecutionContext.get(key)
   if (cached) {
     knownHostsCacheByExecutionContext.delete(key)
@@ -182,24 +157,20 @@ export async function getGlabKnownHosts(
   // Why: only join a probe still young enough to answer, so a wedged one cannot
   // pin every later retry for the life of the process (P1-D).
   return runCoalescedProbe(knownHostsInFlightByExecutionContext, key, (ownsKey) =>
-    probeGlabKnownHosts(key, ownsKey, connectionId, localGitOptions)
+    probeGlabKnownHosts(key, ownsKey, localGitOptions)
   )
 }
 
 async function probeGlabKnownHosts(
   key: string,
   ownsKey: () => boolean,
-  connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<readonly string[]> {
   try {
-    // Why: auth config belongs to the executing host; do not share native, WSL or
+    // Why: auth config belongs to the executing host; do not share native or
     // connection results, and bound an otherwise global probe.
     const { stdout, stderr } = await glabExecFileAsync(['auth', 'status'], {
       timeout: GLAB_KNOWN_HOSTS_TIMEOUT_MS,
-      ...(!connectionId && localGitOptions.wslDistro
-        ? { wslDistro: localGitOptions.wslDistro }
-        : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
     const hosts = parseGlabAuthStatusHosts(`${stdout}\n${stderr}`)

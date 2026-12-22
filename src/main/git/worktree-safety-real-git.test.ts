@@ -6,8 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const { runner } = vi.hoisted(() => ({ runner: vi.fn() }))
 vi.mock('./runner', () => ({
   gitExecFileAsync: runner,
-  gitExecFileSync: vi.fn(),
-  translateWslOutputPaths: (value: string) => value
+  gitExecFileSync: vi.fn()
 }))
 vi.mock('./status', () => ({ runWithGitReadCacheInvalidation: (run: () => unknown) => run() }))
 

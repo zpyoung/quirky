@@ -27,7 +27,7 @@ const {
     (
       repository: { host?: string } | null | undefined,
       bucket: 'core' | 'graphql' | 'search',
-      options?: { cwd?: string; host?: string; wslDistro?: string }
+      options?: { cwd?: string; host?: string }
     ) => RateLimitGuardResult
   >(() => ({ blocked: false })),
   noteRepositoryRateLimitSpendMock: vi.fn()

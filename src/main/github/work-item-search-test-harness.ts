@@ -21,16 +21,6 @@ const {
 vi.mock('../git/command-runner/exec-file-capture', () => ({
   execFileCaptureToTermination: capture
 }))
-vi.mock('../git/command-runner/wsl-command-resolution', () => ({
-  resolveCommand: (binary: string, args: string[], cwd?: string, distro?: string) => ({
-    binary,
-    args,
-    cwd,
-    wsl: distro ? { distro } : null,
-    wslMode: null
-  }),
-  resolveDefaultWslCli: () => null
-}))
 vi.mock('../git/runner', async () => ({
   ghExecFileAsync: (await import('../git/command-runner/gh-exec-file')).ghExecFileAsync,
   gitExecFileAsync: vi.fn()
@@ -61,11 +51,9 @@ beforeEach(() => {
   vi.stubEnv('GH_HOST', 'github.com')
   vi.stubEnv('QUIRKY_WORK_ITEM_SEARCH_FIXTURE', randomUUID())
   _resetRateLimitCache()
-  for (const runtime of ['native', 'wsl:ubuntu', 'wsl:debian']) {
-    for (const host of ['github.com', 'github.example.com']) {
-      for (const bucket of ['core', 'graphql', 'search'] as const) {
-        clearGhRateLimitBlock(bucket, ghRateLimitScopeKey(runtime, host))
-      }
+  for (const host of ['github.com', 'github.example.com']) {
+    for (const bucket of ['core', 'graphql', 'search'] as const) {
+      clearGhRateLimitBlock(bucket, ghRateLimitScopeKey('native', host))
     }
   }
   sourceContext.host = 'github.com'

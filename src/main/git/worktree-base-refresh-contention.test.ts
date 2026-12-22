@@ -6,8 +6,7 @@ const { gitExecFileAsyncMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('./runner', () => ({
-  gitExecFileAsync: gitExecFileAsyncMock,
-  translateWslOutputPaths: (output: string) => output
+  gitExecFileAsync: gitExecFileAsyncMock
 }))
 
 import {
@@ -211,11 +210,11 @@ describe('refreshLocalBaseRefForWorktreeCreate lock contention', () => {
       'origin/main',
       'refs/remotes/origin/main',
       undefined,
-      { wslDistro: 'Ubuntu', signal: new AbortController().signal, timeout: 8000 }
+      { signal: new AbortController().signal, timeout: 8000 }
     )
 
     for (const [, options] of gitExecFileAsyncMock.mock.calls) {
-      expect(options).toMatchObject({ cwd: expect.any(String), wslDistro: 'Ubuntu' })
+      expect(options).toMatchObject({ cwd: expect.any(String) })
       expect(options).not.toHaveProperty('signal')
       expect(options).not.toHaveProperty('timeout')
     }

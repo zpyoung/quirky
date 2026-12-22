@@ -24,7 +24,7 @@ export async function createAliasedWatcherRoot(prefix: string): Promise<AliasedW
   const realRoot = join(base, 'real')
   const aliasRoot = join(base, 'alias')
   await mkdir(realRoot, { recursive: true })
-  await symlink(realRoot, aliasRoot, process.platform === 'win32' ? 'junction' : 'dir')
+  await symlink(realRoot, aliasRoot, 'dir')
   return { base, realRoot, aliasRoot }
 }
 

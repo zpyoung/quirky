@@ -188,47 +188,6 @@ describe('github owner/repo resolution', () => {
     expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps local host and local WSL owner/repo cache entries separate for the same path', async () => {
-    gitExecFileAsyncMock.mockImplementation(
-      async (args: string[], options: { wslDistro?: string } = {}) => {
-        if (args[0] === 'remote' && args[1] !== 'get-url') {
-          return { stdout: 'origin\n' }
-        }
-        if (args[2] === 'upstream') {
-          throw new Error("fatal: No such remote 'upstream'")
-        }
-        return {
-          stdout: options.wslDistro
-            ? 'git@github.com:wsl/quirky.git\n'
-            : 'git@github.com:host/quirky.git\n'
-        }
-      }
-    )
-
-    await expect(getOwnerRepo('/repo')).resolves.toEqual({ owner: 'host', repo: 'quirky' })
-    await expect(getOwnerRepo('/repo', null, { wslDistro: 'Ubuntu' })).resolves.toEqual({
-      owner: 'wsl',
-      repo: 'quirky'
-    })
-    await expect(getOwnerRepo('/repo', null, { wslDistro: 'Ubuntu' })).resolves.toEqual({
-      owner: 'wsl',
-      repo: 'quirky'
-    })
-
-    // 2 runtimes x (1 remote list + 1 origin hit); repeat WSL call is cached.
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(4)
-    expect(gitRemoteGetUrlCalls('upstream')).toHaveLength(0)
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['remote', 'get-url', 'origin'], {
-      cwd: '/repo',
-      timeout: 30_000
-    })
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['remote', 'get-url', 'origin'], {
-      cwd: '/repo',
-      timeout: 30_000,
-      wslDistro: 'Ubuntu'
-    })
-  })
-
   it('prunes expired distinct owner/repo cache entries on later lookups', async () => {
     const nowSpy = vi.spyOn(Date, 'now')
     try {

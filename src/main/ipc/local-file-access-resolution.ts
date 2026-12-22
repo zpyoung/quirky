@@ -10,11 +10,6 @@ import {
 import { isDescendantOrEqual } from './filesystem-path-containment'
 import { filePreviewForPath } from '../../shared/file-preview-kind'
 import { getDefaultFloatingWorkspacePath } from './floating-workspace-directory'
-import {
-  isDeviceNamespacePath,
-  isNetworkSharePath,
-  isWindowsReservedDeviceName
-} from './automatic-load-path-text'
 import { NOT_A_REGULAR_FILE_MESSAGE } from './filesystem/local-regular-file-read'
 
 const USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE =
@@ -37,7 +32,7 @@ export async function resolveDesktopAuthorizedPath(
 
 /** A file the user named is used where it is; no root applies, and nothing is remembered. */
 function resolveUserNamedLocalPath(targetPath: string): string {
-  // Why isAbsolute on the raw input: resolve() would anchor `notes.txt` or `C:notes` to main's cwd.
+  // Why isAbsolute on the raw input: resolve() would anchor `notes.txt` to main's cwd.
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
   }
@@ -64,16 +59,11 @@ function isChatImage(filePath: string): boolean {
   return filePreviewForPath(filePath)?.kind === 'image'
 }
 
-// Why the resolved path: `NUL.png\.` and `COM1.png\x\..` resolve to a device name.
-function isRefusedAutomaticLoadPath(filePath: string): boolean {
-  return isDeviceNamespacePath(filePath) || isWindowsReservedDeviceName(filePath)
-}
-
 /**
  * A file a document references (an image, typically) beyond what the default check allows: one in
- * the document's own folder, like the common markdown-preview rule. A target outside the folder,
- * or a network share, is refused by its path text before any filesystem call; a symlink inside the
- * folder is still resolved by the folder check.
+ * the document's own folder, like the common markdown-preview rule. A target outside the folder is
+ * refused by its path text before any filesystem call; a symlink inside the folder is still
+ * resolved by the folder check.
  */
 async function resolveDocumentResourcePath(
   targetPath: string,
@@ -88,18 +78,12 @@ async function resolveDocumentResourcePath(
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const resolvedTarget = resolve(targetPath)
-  if (isRefusedAutomaticLoadPath(resolvedTarget)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
   const documentFolder = dirname(resolve(documentPath))
-  if (isNetworkSharePath(resolvedTarget) || !isDescendantOrEqual(resolvedTarget, documentFolder)) {
+  if (!isDescendantOrEqual(resolvedTarget, documentFolder)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const realTarget = resolve(await realpath(resolvedTarget))
   if (!isDescendantOrEqual(realTarget, resolve(await realpath(documentFolder)))) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  if (isRefusedAutomaticLoadPath(realTarget)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   return realTarget
@@ -107,29 +91,13 @@ async function resolveDocumentResourcePath(
 
 /**
  * An image shown in a chat transcript, whoever's turn named it: any absolute local image file,
- * typed by its real target. Transcripts load as they scroll into view, so a network share is read
- * only inside a project the user added from it (the default check); anywhere else its path text,
- * like a device path, is refused before any filesystem call.
+ * typed by its real target.
  */
-async function resolveChatImagePath(targetPath: string, store: Store): Promise<string> {
+async function resolveChatImagePath(targetPath: string): Promise<string> {
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  const resolvedTarget = resolve(targetPath)
-  if (isRefusedAutomaticLoadPath(resolvedTarget)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  if (isNetworkSharePath(resolvedTarget)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  const realTarget = resolve(await realpath(resolvedTarget))
-  if (isRefusedAutomaticLoadPath(realTarget)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  if (isNetworkSharePath(realTarget) && !isNetworkSharePath(resolvedTarget)) {
-    // Why: a local link may still lead onto a share; that is readable only inside a project.
-    await resolveDesktopAuthorizedPath(realTarget, store)
-  }
+  const realTarget = resolve(await realpath(resolve(targetPath)))
   // Why the real target's type: `shot.png -> ~/.ssh/id_rsa` must not be read as an image.
   if (!isChatImage(realTarget)) {
     throw new Error(CHAT_IMAGE_TYPE_MESSAGE)
@@ -155,15 +123,12 @@ async function resolveDocumentFolderPath(
   }
   const resolvedTarget = resolve(targetPath)
   const documentFolder = dirname(resolve(documentPath))
-  if (
-    isRefusedAutomaticLoadPath(resolvedTarget) ||
-    !isDescendantOrEqual(resolvedTarget, documentFolder)
-  ) {
+  if (!isDescendantOrEqual(resolvedTarget, documentFolder)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const realTarget = resolve(await realpath(resolvedTarget))
   const realFolder = resolve(await realpath(documentFolder))
-  if (isRefusedAutomaticLoadPath(realTarget) || !isDescendantOrEqual(realTarget, realFolder)) {
+  if (!isDescendantOrEqual(realTarget, realFolder)) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   return realTarget
@@ -213,8 +178,7 @@ type KindRule = (targetPath: string) => Promise<string>
 
 function declaredKindRule(
   fileAccess: LocalFileAccess,
-  operation: LocalRequestOperation,
-  store: Store
+  operation: LocalRequestOperation
 ): KindRule | undefined {
   switch (fileAccess.kind) {
     case 'user-file':
@@ -227,9 +191,7 @@ function declaredKindRule(
         ? (targetPath) => resolveDocumentResourcePath(targetPath, fileAccess.documentPath)
         : undefined
     case 'chat-image':
-      return operation === 'read'
-        ? (targetPath) => resolveChatImagePath(targetPath, store)
-        : undefined
+      return operation === 'read' ? (targetPath) => resolveChatImagePath(targetPath) : undefined
     case 'document-folder':
       return operation === 'import-into'
         ? (targetPath) => resolveDocumentFolderPath(targetPath, fileAccess.documentPath)
@@ -250,27 +212,18 @@ export async function resolveLocalRequestPath(
   // Why the leaf is kept: a rename acts on a link itself, never on what it points to.
   const options = { preserveSymlink: operation === 'rename-from' || operation === 'rename-to' }
   const fileAccess = parseLocalFileAccess(access)
-  const kindRule = fileAccess && declaredKindRule(fileAccess, operation, store)
+  const kindRule = fileAccess && declaredKindRule(fileAccess, operation)
   if (!fileAccess || !kindRule) {
     return resolveDesktopAuthorizedPath(targetPath, store, options)
   }
   if (typeof targetPath !== 'string') {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  // Why device text first: a device is never a file to load, even inside a project.
-  const automaticLoad = fileAccess.kind === 'document-resource' || fileAccess.kind === 'chat-image'
-  if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  // Why the default check refuses an outside path by its text first: no share is contacted here.
   const insideRoots = await resolveDesktopAuthorizedPath(targetPath, store, options).catch(
     () => undefined
   )
   if (insideRoots === undefined) {
     return kindRule(targetPath)
-  }
-  if (automaticLoad && isRefusedAutomaticLoadPath(insideRoots)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   return insideRoots
 }

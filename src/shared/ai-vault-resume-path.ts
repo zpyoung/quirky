@@ -1,5 +1,3 @@
-import { parseWslUncPath } from './wsl-paths'
-
 export function normalizeAiVaultResumeFilePath(
   filePath: string | undefined,
   platform: NodeJS.Platform
@@ -7,5 +5,5 @@ export function normalizeAiVaultResumeFilePath(
   if (!filePath || platform !== 'linux') {
     return filePath
   }
-  return parseWslUncPath(filePath)?.linuxPath ?? filePath
+  return filePath
 }

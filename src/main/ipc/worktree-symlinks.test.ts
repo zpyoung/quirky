@@ -19,7 +19,6 @@ import {
   createWorktreeLinkedPaths,
   createWorktreeSharedPaths,
   createWorktreeSymlinks,
-  worktreeSymlinkTypeCandidates,
   findExistingWorktreeSymlinkPaths,
   removeWorktreeLinkedPaths,
   removeWorktreeSymlinks
@@ -27,7 +26,6 @@ import {
 
 type WorktreeLinkedPathOptionsForTest = NonNullable<Parameters<typeof createWorktreeLinkedPaths>[3]>
 type ApfsCloneDepsForTest = NonNullable<WorktreeLinkedPathOptionsForTest['apfsCloneDeps']>
-const posixIt = process.platform === 'win32' ? it.skip : it
 
 function createApfsCloneDeps(options: {
   uuid?: string
@@ -159,21 +157,6 @@ describe('createWorktreeSymlinks', () => {
 
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('[worktree-symlinks] Skipping unsafe path "safe/../../escape"')
-    )
-  })
-
-  it('rejects traversal using backslash separators (Windows form)', async () => {
-    // Why: users configuring paths on Windows (or pasting a mixed-separator
-    // value) could bypass a POSIX-only split. The guard normalizes across
-    // `/` and `\` so `..\escape` and `foo\..\..\escape` both get rejected.
-    await createWorktreeSymlinks(primary, worktree, ['..\\escape'])
-    await createWorktreeSymlinks(primary, worktree, ['foo\\..\\..\\escape'])
-
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('[worktree-symlinks] Skipping unsafe path "..\\escape"')
-    )
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('[worktree-symlinks] Skipping unsafe path "foo\\..\\..\\escape"')
     )
   })
 
@@ -320,7 +303,7 @@ describe('createWorktreeSymlinks', () => {
     )
   })
 
-  posixIt('preserves the source directory mode after APFS clone-copy reserves it', async () => {
+  it('preserves the source directory mode after APFS clone-copy reserves it', async () => {
     const source = join(primary, 'node_modules')
     mkdirSync(source)
     chmodSync(source, 0o700)
@@ -396,31 +379,6 @@ describe('createWorktreeSymlinks', () => {
   })
 })
 
-// Why: a plain `fs.symlink` needs Developer Mode or admin on Windows, so an
-// ordinary Windows user gets EPERM and silently ends up with no shared
-// directory at all. A junction needs no privilege — but it cannot target a UNC
-// path, which is exactly where a WSL project's repo lives, so the symlink has
-// to stay as a fallback rather than be replaced.
-describe('worktreeSymlinkTypeCandidates', () => {
-  it('tries a junction before a symlink for a directory on Windows', () => {
-    expect(worktreeSymlinkTypeCandidates('win32', true)).toEqual(['junction', 'dir'])
-  })
-
-  it('keeps the symlink fallback so a UNC (WSL) target still works', () => {
-    expect(worktreeSymlinkTypeCandidates('win32', true).at(-1)).toBe('dir')
-  })
-
-  it('never uses a junction for a file, which junctions cannot represent', () => {
-    expect(worktreeSymlinkTypeCandidates('win32', false)).toEqual(['file'])
-  })
-
-  it('makes exactly one attempt off Windows, where the type is ignored', () => {
-    expect(worktreeSymlinkTypeCandidates('darwin', true)).toEqual(['dir'])
-    expect(worktreeSymlinkTypeCandidates('linux', true)).toEqual(['dir'])
-    expect(worktreeSymlinkTypeCandidates('linux', false)).toEqual(['file'])
-  })
-})
-
 describe('createWorktreeSharedPaths', () => {
   let root: string
   let primary: string
@@ -446,7 +404,7 @@ describe('createWorktreeSharedPaths', () => {
 
   // Why: an APFS clone would give the worktree its own node_modules, defeating
   // one-install-serves-all. Share mode must symlink even where cloning works.
-  posixIt('symlinks on macOS instead of APFS clone-copying', async () => {
+  it('symlinks on macOS instead of APFS clone-copying', async () => {
     mkdirSync(join(primary, 'node_modules'))
     writeFileSync(join(primary, 'node_modules', 'marker'), 'ORIG\n')
     const cloneWorktreePath = vi.fn()
@@ -460,7 +418,7 @@ describe('createWorktreeSharedPaths', () => {
     expect(lstatSync(join(worktree, 'node_modules')).isSymbolicLink()).toBe(true)
   })
 
-  posixIt('shares one directory so worktree writes reach the primary checkout', async () => {
+  it('shares one directory so worktree writes reach the primary checkout', async () => {
     mkdirSync(join(primary, 'node_modules'))
 
     await createWorktreeSharedPaths(primary, worktree, ['node_modules'], { platform: 'linux' })
@@ -469,7 +427,7 @@ describe('createWorktreeSharedPaths', () => {
     expect(readFileSync(join(primary, 'node_modules', 'installed'), 'utf8')).toBe('SHARED\n')
   })
 
-  posixIt('skips a path already materialized by the per-user symlink pass', async () => {
+  it('skips a path already materialized by the per-user symlink pass', async () => {
     mkdirSync(join(primary, 'node_modules'))
     mkdirSync(join(worktree, 'node_modules'))
 
@@ -545,7 +503,7 @@ describe('createWorktreeCopiedPaths', () => {
 
   // Finding 1 regression: a symlinked include entry must become an independent
   // copy, not a symlink, or worktree edits would leak back into the shared target.
-  posixIt('dereferences a symlinked file entry so edits do not leak to the primary', async () => {
+  it('dereferences a symlinked file entry so edits do not leak to the primary', async () => {
     writeFileSync(join(primary, '.env.shared'), 'SECRET=1\n')
     symlinkSync(join(primary, '.env.shared'), join(primary, '.env'))
 
@@ -556,7 +514,7 @@ describe('createWorktreeCopiedPaths', () => {
     expect(readFileSync(join(primary, '.env.shared'), 'utf8')).toBe('SECRET=1\n')
   })
 
-  posixIt('dereferences a symlinked directory entry into an independent copy', async () => {
+  it('dereferences a symlinked directory entry into an independent copy', async () => {
     mkdirSync(join(primary, '.cache-real'))
     writeFileSync(join(primary, '.cache-real', 'f'), 'ORIG\n')
     symlinkSync(join(primary, '.cache-real'), join(primary, '.cache'), 'dir')

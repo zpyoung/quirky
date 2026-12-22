@@ -38,21 +38,6 @@ describe('createRootPathRewriter', () => {
     expect(rewrite('/private/tmp/real/we\\ird/a.ts')).toBe('/tmp/link/we\\ird/a.ts')
   })
 
-  it('rewrites Windows junction targets with the requested drive spelling', () => {
-    const rewrite = createRootPathRewriter('C:\\link', 'D:\\real\\repo', 'win32')
-    expect(rewrite('D:\\real\\repo\\src\\a.ts')).toBe('C:\\link\\src\\a.ts')
-  })
-
-  it('keeps a forward-slash Windows root spelled with forward slashes', () => {
-    const rewrite = createRootPathRewriter('C:/link', 'C:\\real\\repo', 'win32')
-    expect(rewrite('C:\\real\\repo\\src\\a.ts')).toBe('C:/link/src\\a.ts')
-  })
-
-  it('rewrites forward-slash UNC roots on Windows', () => {
-    const rewrite = createRootPathRewriter('//srv/share/link', '\\\\srv\\share\\real', 'win32')
-    expect(rewrite('\\\\srv\\share\\real\\src\\a.ts')).toBe('//srv/share/link/src\\a.ts')
-  })
-
   // Why: a fabricated path is worse than no fix — a consumer would act on the
   // wrong file — so the prefix match is separator-aware in both directions.
   it('never mistakes a sibling directory for the root', () => {
@@ -63,20 +48,10 @@ describe('createRootPathRewriter', () => {
     )
   })
 
-  it('never mistakes a sibling UNC share directory for the root', () => {
-    const rewrite = createRootPathRewriter('\\\\srv\\share\\repo', '\\\\srv\\share\\repo', 'win32')
-    expect(rewrite('\\\\srv\\share\\repo2\\x.ts')).toBe('\\\\srv\\share\\repo2\\x.ts')
-  })
-
   it('rewrites the root itself and leaves a shorter path alone', () => {
     const rewrite = createRootPathRewriter('/a/link', '/b/real', 'darwin')
     expect(rewrite('/b/real')).toBe('/a/link')
     expect(rewrite('/b')).toBe('/b')
-  })
-
-  it('restores the requested drive-letter casing', () => {
-    const rewrite = createRootPathRewriter('C:\\link', 'c:\\real', 'win32')
-    expect(rewrite('c:\\real\\x.ts')).toBe('C:\\link\\x.ts')
   })
 
   // Why: toLowerCase can change length for some scripts; folding per segment

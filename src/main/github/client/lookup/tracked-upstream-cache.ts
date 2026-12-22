@@ -106,7 +106,7 @@ export function shouldRetryTrackedUpstreamBranch(
 export function getCacheableTrackedUpstreamSnapshot(
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
 ): Map<string, TrackedUpstreamBranch | null> {
-  // Why: SSH/WSL can't cheaply inspect remote .git/config here; the short TTL bounds stale positives while refreshes share one scan.
+  // Why: SSH can't cheaply inspect remote .git/config here; the short TTL bounds stale positives while refreshes share one scan.
   return upstreamsByBranchName
 }
 
@@ -121,7 +121,7 @@ export async function doesTrackedUpstreamCacheConfigSignatureMatch(
   cached: TrackedUpstreamSnapshotCacheEntry,
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: { wslDistro?: string } = {}
+  localGitOptions: {} = {}
 ): Promise<boolean> {
   if (!cached.gitConfigSignature) {
     return true
@@ -136,11 +136,8 @@ export async function doesTrackedUpstreamCacheConfigSignatureMatch(
 
 export function getTrackedUpstreamBranchCacheKey(
   repoPath: string,
-  connectionId?: string | null,
-  localGitOptions: { wslDistro?: string } = {}
+  connectionId?: string | null
 ): string {
-  const runtimeKey = connectionId
-    ? `ssh:${connectionId}`
-    : `local:${localGitOptions.wslDistro ?? 'host'}`
+  const runtimeKey = connectionId ? `ssh:${connectionId}` : `local:${'host'}`
   return [runtimeKey, repoPath].join('\0')
 }

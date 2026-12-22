@@ -4,10 +4,7 @@ import { registerPty } from '../../../memory/pty-registry'
 import { recordMcpTerminalDelivery } from '../../../mcp-servers/mcp-terminal-delivery-record'
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/migration-unsupported-pty-state'
-import {
-  shouldSkipCodexHomeEnvForWindowsShell,
-  codexReattachedHomeRouteField
-} from '../host-env/codex-home'
+import { codexReattachedHomeRouteField } from '../host-env/codex-home'
 import { rememberPaneKeyForPty } from '../pane/key-state'
 import { resolvePaneSpawnReservation } from '../pane/spawn-reservation'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
@@ -22,7 +19,6 @@ import { persistPtyIpcSpawnCommit, publishPtyIpcSpawnCommit } from './spawn-comm
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from '../pane/spawn-registration'
 import { reflowHeadlessTerminalToCommittedGrid } from '../delivery/attached-pty-size'
 import { seedHeadlessTerminalFromSpawnResult } from '../pane/terminal-spawn-restore'
-import { markNativeWindowsConptyPty } from '../../../runtime/terminal-model-query-authority'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/opencode-startup-prompt-owner'
 
 export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawnResult> {
@@ -32,9 +28,7 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
 async function commitReservedPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawnResult> {
   const args = ctx.args
   admitPtySpawnOwnership(ctx.deps.runtime, ctx.result)
-  if (ctx.nativeWindowsConptySpawn) {
-    markNativeWindowsConptyPty(ctx.result.id)
-  }
+
   // Seed before the first disk await so live output appends to the restored history.
   seedHeadlessTerminalFromSpawnResult(ctx.deps.runtime, ctx.result, ctx.validatedPaneKey)
   seedTerminalRestoreRecordsFromSpawnResult(ctx.deps.runtime, ctx.result)
@@ -78,8 +72,7 @@ async function commitReservedPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpaw
             ...(agentLaunchAuthority ? { agentLaunchAuthority } : {}),
             ...(providerReattachLaunchIdentity ? { providerReattachLaunchIdentity } : {})
           }
-        : undefined,
-      shouldSkipCodexHomeEnvForWindowsShell(ctx.effectiveShellOverride, ctx.cwd)
+        : undefined
     )
     if (rejectedRegistration) {
       await rejectedRegistration.catch((error: unknown) => {

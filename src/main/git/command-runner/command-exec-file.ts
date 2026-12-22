@@ -7,7 +7,6 @@ type CommandExecOptions = {
   timeout?: number
   env?: NodeJS.ProcessEnv
   signal?: AbortSignal
-  wslDistro?: string
 }
 
 /**

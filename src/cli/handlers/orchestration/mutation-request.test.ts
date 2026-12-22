@@ -177,7 +177,7 @@ describe('callOrchestrationMutation runtime_unavailable retry', () => {
   })
 
   // Why: the fake runtime listens on a Unix socket path, which Windows does not accept.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reaches a runtime that comes back after the first attempt found it down',
     async () => {
       const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-worker-done-retry-'))

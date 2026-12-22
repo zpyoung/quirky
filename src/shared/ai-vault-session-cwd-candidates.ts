@@ -1,21 +1,16 @@
-import { sessionFileExecutionNamespace } from './ai-vault-scope-cwd-match'
 import type { AiVaultSession } from './ai-vault-types'
 import { normalizeRuntimePathForComparison } from './cross-platform-path'
 
 type CwdCandidate = {
   normalizedPath: string
-  ownsNormalizedCwd: (normalizedCwd: string, filePath?: string) => boolean
+  ownsNormalizedCwd: (normalizedCwd: string) => boolean
 }
 
-/** Sessions that share namespace, cwd and host aliases share one attribution. */
+/** Sessions that share cwd and host aliases share one attribution. */
 export function aiVaultSessionProjectCwdKey(
-  session: Pick<AiVaultSession, 'cwd' | 'cwdAliases' | 'filePath'>
+  session: Pick<AiVaultSession, 'cwd' | 'cwdAliases'>
 ): string {
-  return JSON.stringify([
-    sessionFileExecutionNamespace(session.filePath),
-    session.cwd,
-    ...(session.cwdAliases ?? [])
-  ])
+  return JSON.stringify([session.cwd, ...(session.cwdAliases ?? [])])
 }
 
 /**
@@ -23,7 +18,7 @@ export function aiVaultSessionProjectCwdKey(
  * the host's spellings of cwd under a symlinked workspace.
  */
 export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
-  session: Pick<AiVaultSession, 'cwdAliases' | 'filePath'>,
+  session: Pick<AiVaultSession, 'cwdAliases'>,
   cwd: string,
   candidates: readonly T[],
   compare: (left: T, right: T) => number
@@ -32,7 +27,7 @@ export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
   const remainderByCandidate = new Map<T, number>()
   for (const candidate of candidates) {
     for (const normalizedCwd of normalizedCwds) {
-      if (!candidate.ownsNormalizedCwd(normalizedCwd, session.filePath)) {
+      if (!candidate.ownsNormalizedCwd(normalizedCwd)) {
         continue
       }
       const remainder = normalizedCwd.length - candidate.normalizedPath.length

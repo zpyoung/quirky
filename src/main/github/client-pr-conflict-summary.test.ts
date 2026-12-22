@@ -31,12 +31,7 @@ vi.mock('./github-api-repository', async (importOriginal) =>
 import { getPRForBranch } from './client/lookup/get-pr-for-branch'
 import { resetPRForBranchMocks } from './client-test-harness'
 
-const {
-  ghExecFileAsyncMock,
-  getOwnerRepoMock,
-  resolvePRRepositoryCandidatesMock,
-  gitExecFileAsyncMock
-} = clientMocks
+const { ghExecFileAsyncMock, getOwnerRepoMock, gitExecFileAsyncMock } = clientMocks
 
 describe('getPRForBranch', () => {
   beforeEach(() => {
@@ -76,69 +71,6 @@ describe('getPRForBranch', () => {
       commitsBehind: 3,
       files: ['src/a.ts', 'src/b.ts']
     })
-  })
-
-  it('routes local WSL branch status and conflict summary git probes through the selected distro', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify([
-        {
-          number: 42,
-          title: 'Fix PR discovery',
-          state: 'open',
-          html_url: 'https://github.com/acme/widgets/pull/42',
-          updated_at: '2026-06-16T00:00:00Z',
-          draft: false,
-          mergeable_state: 'dirty',
-          base: { ref: 'main', sha: 'base-oid' },
-          head: { ref: 'feature/test', sha: 'head-oid' }
-        }
-      ])
-    })
-    gitExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: '/repo-root/.git\n' })
-      .mockResolvedValueOnce({ stdout: '' })
-      .mockResolvedValueOnce({ stdout: 'latest-base-oid\n' })
-      .mockResolvedValueOnce({ stdout: 'merge-base-oid\n' })
-      .mockResolvedValueOnce({ stdout: '2\n' })
-      .mockResolvedValueOnce({ stdout: 'result-tree-oid\u0000src/conflict.ts\u0000' })
-
-    const pr = await getPRForBranch('/repo-root', 'feature/test', null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-
-    expect(pr?.conflictSummary?.files).toEqual(['src/conflict.ts'])
-    expect(resolvePRRepositoryCandidatesMock).toHaveBeenCalledWith('/repo-root', null, {
-      wslDistro: 'Ubuntu'
-    })
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      expect.any(Array),
-      expect.objectContaining({
-        cwd: '/repo-root',
-        wslDistro: 'Ubuntu'
-      })
-    )
-    for (const [, options] of gitExecFileAsyncMock.mock.calls) {
-      expect(options).toMatchObject({ cwd: '/repo-root', wslDistro: 'Ubuntu' })
-    }
-    expect(gitExecFileAsyncMock).toHaveBeenLastCalledWith(
-      [
-        'merge-tree',
-        '--write-tree',
-        '--name-only',
-        '-z',
-        '--no-messages',
-        '--merge-base',
-        'merge-base-oid',
-        'head-oid',
-        'latest-base-oid'
-      ],
-      {
-        cwd: '/repo-root',
-        wslDistro: 'Ubuntu',
-        env: expect.objectContaining({ GIT_NO_LAZY_FETCH: '1' })
-      }
-    )
   })
 
   it('treats GitHub DIRTY merge state as conflicting when mergeable is still unknown', async () => {

@@ -85,13 +85,6 @@ describe('resolvePublishedPaneAgentIdentity', () => {
       expect(resolve({ hookAgent: 'codex', hookIsLive: true })).toBe('codex')
     })
 
-    it('identifies a shell-started agent on WSL, where the process signal is useless', () => {
-      // The Windows host reads the foreground process of a WSL pane as `wsl.exe`, not the agent
-      // running inside the distro — so `foregroundAgent` cannot name it and there is no launch
-      // record. Without hook evidence this pane is unaddressable.
-      expect(resolve({ hookAgent: 'codex', hookIsLive: false })).toBe('codex')
-    })
-
     it('still resolves when only a launch record exists', () => {
       expect(resolve({ launchAgent: 'claude' })).toBe('claude')
     })

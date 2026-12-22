@@ -45,7 +45,7 @@ const {
   mockStore,
   gitExecFileAsyncMock,
   gitSpawnMock,
-  gitSpawnAfterWindowsEnvironmentReadyMock,
+  gitSpawnWithNetworkPolicyMock,
   invalidateAuthorizedRootsCacheMock,
   prepareLocalWorktreeRootForRepoMock
 } = reposMocks
@@ -311,21 +311,6 @@ describe('repos:add + repos:clone', () => {
     expect(gitSpawnMock).not.toHaveBeenCalled()
   })
 
-  it('accepts Windows local-path clone sources while validating the final segment', async () => {
-    const destination = await createTempRoot()
-
-    const result = await handlers.get('repos:clone')!(null, {
-      url: 'C:\\src\\quirky.git',
-      destination
-    })
-
-    expect(gitSpawnMock).toHaveBeenCalledWith(
-      ['clone', '--progress', '--', 'C:\\src\\quirky.git', join(destination, 'quirky')],
-      expect.objectContaining({ cwd: destination })
-    )
-    expect(result).toHaveProperty('path', join(destination, 'quirky'))
-  })
-
   it('clones with the non-interactive credential guard so Git Credential Manager cannot pop its OAuth window (#7652)', async () => {
     const destination = await createTempRoot()
 
@@ -354,7 +339,7 @@ describe('repos:add + repos:clone', () => {
   it('cancels a local clone before Git starts when environment readiness is pending', async () => {
     const destination = await createTempRoot()
     const clonePath = join(destination, 'quirky')
-    gitSpawnAfterWindowsEnvironmentReadyMock.mockImplementation(
+    gitSpawnWithNetworkPolicyMock.mockImplementation(
       (_args: string[], options: { signal?: AbortSignal }) =>
         new Promise((_resolve, reject) => {
           const abort = (): void => {
@@ -375,9 +360,7 @@ describe('repos:add + repos:clone', () => {
       })
     )
     const rejection = expect(clonePromise).rejects.toThrow('Clone failed')
-    await waitForAssertion(() =>
-      expect(gitSpawnAfterWindowsEnvironmentReadyMock).toHaveBeenCalledOnce()
-    )
+    await waitForAssertion(() => expect(gitSpawnWithNetworkPolicyMock).toHaveBeenCalledOnce())
     expect(gitSpawnMock).not.toHaveBeenCalled()
 
     await handlers.get('repos:cloneAbort')!(null, undefined)
@@ -389,7 +372,7 @@ describe('repos:add + repos:clone', () => {
   it('cancels every concurrent local clone waiting for environment readiness', async () => {
     const firstDestination = await createTempRoot()
     const secondDestination = await createTempRoot()
-    gitSpawnAfterWindowsEnvironmentReadyMock.mockImplementation(
+    gitSpawnWithNetworkPolicyMock.mockImplementation(
       (_args: string[], options: { signal?: AbortSignal }) =>
         new Promise((_resolve, reject) => {
           const abort = (): void => {
@@ -417,9 +400,7 @@ describe('repos:add + repos:clone', () => {
     )
     const firstRejection = expect(firstClone).rejects.toThrow('Clone failed')
     const secondRejection = expect(secondClone).rejects.toThrow('Clone failed')
-    await waitForAssertion(() =>
-      expect(gitSpawnAfterWindowsEnvironmentReadyMock).toHaveBeenCalledTimes(2)
-    )
+    await waitForAssertion(() => expect(gitSpawnWithNetworkPolicyMock).toHaveBeenCalledTimes(2))
 
     await handlers.get('repos:cloneAbort')!(null, undefined)
 

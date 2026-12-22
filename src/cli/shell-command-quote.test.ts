@@ -13,8 +13,5 @@ describe('quoteCliCommandArgument', () => {
   it('quotes values with spaces for the current platform shell', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     expect(quoteCliCommandArgument('Text Editor')).toBe("'Text Editor'")
-
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    expect(quoteCliCommandArgument('Text Editor')).toBe('"Text Editor"')
   })
 })

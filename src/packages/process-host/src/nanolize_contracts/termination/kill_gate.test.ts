@@ -9,7 +9,7 @@ import {
 test('applies the current policy to each request and admits again after clearing it', () => {
   const allowedScope: ProcessTreeKillScope = 'posix-process-group'
   const group: ProcessTreeKill = { pid: 1, site: '', scope: allowedScope }
-  const tree: ProcessTreeKill = { pid: 42, site: 'shutdown', scope: 'win-taskkill-tree' }
+  const tree: ProcessTreeKill = { pid: 42, site: 'shutdown', scope: 'posix-process-group' }
   const requests: ProcessTreeKill[] = []
 
   try {
@@ -29,9 +29,9 @@ test('applies the current policy to each request and admits again after clearing
     setProcessTreeKillGate(null)
     expect(admitProcessTreeKill(tree)).toBe(true)
     expect(requests).toEqual([
-      { pid: 42, site: 'shutdown', scope: 'win-taskkill-tree' },
+      { pid: 42, site: 'shutdown', scope: 'posix-process-group' },
       { pid: 1, site: '', scope: 'posix-process-group' },
-      { pid: 42, site: 'shutdown', scope: 'win-taskkill-tree' }
+      { pid: 42, site: 'shutdown', scope: 'posix-process-group' }
     ])
   } finally {
     setProcessTreeKillGate(null)
@@ -39,7 +39,7 @@ test('applies the current policy to each request and admits again after clearing
 })
 
 test('admits when a policy throws and consults that policy again on the next call', () => {
-  const request: ProcessTreeKill = { pid: 42, site: 'shutdown', scope: 'win-taskkill-tree' }
+  const request: ProcessTreeKill = { pid: 42, site: 'shutdown', scope: 'posix-process-group' }
   let calls = 0
 
   try {

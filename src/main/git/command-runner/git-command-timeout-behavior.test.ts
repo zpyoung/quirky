@@ -52,7 +52,7 @@ void run()
   }
 }
 
-describe.skipIf(process.platform === 'win32')('git read timeout behavior', () => {
+describe('git read timeout behavior', () => {
   it('allows a progressively streaming read that exits at 0.9 times the deadline', async () => {
     const fixture = await createTimedGitFixture()
     let output = ''
@@ -122,7 +122,7 @@ describe.skipIf(process.platform === 'win32')('git read timeout behavior', () =>
   )
 })
 
-describe.skipIf(process.platform === 'win32' || process.env.QUIRKY_RUN_SLOW_GIT_SMOKE !== '1')(
+describe.skipIf(process.env.QUIRKY_RUN_SLOW_GIT_SMOKE !== '1')(
   'slow git read timeout smoke',
   () => {
     it('allows a 90 second read and terminates a 130 second wedge', async () => {

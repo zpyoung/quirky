@@ -5,7 +5,7 @@ import { TEST_CODEX_HOME } from './pty-ipc-test-constants'
 import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { registerPtyHandlers } from './pty/register-handlers'
 import { buildPtyHostEnv } from './pty/host-env/assembly'
-import { buildJcodeRuntimeDir, shouldInjectJcodeRuntimeDir } from '../../shared/jcode-runtime-dir'
+import { buildJcodeRuntimeDir } from '../../shared/jcode-runtime-dir'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { selectShellStartupFeatures } from '../shell-startup-features'
 import {
@@ -36,10 +36,6 @@ vi.mock('../agent-hooks/server', () =>
 )
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
-)
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
 )
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
@@ -174,7 +170,7 @@ describe('registerPtyHandlers', () => {
           userDataPath: '/tmp/quirky-user-data',
           selectedCodexHomePath: null,
           agentStatusHooksEnabled: false,
-          launchCommand: withFreshOmpLaunch('omp', 'posix')
+          launchCommand: withFreshOmpLaunch('omp')
         }
       )
       expect(env.QUIRKY_OMP_FRESH_CONFIG).toBe('/tmp/quirky-fresh-session.yml')
@@ -360,14 +356,10 @@ describe('registerPtyHandlers', () => {
       })
       const spawnedEnv: Record<string, string | undefined> =
         spawnMock.mock.calls.at(-1)?.[2]?.env ?? {}
-      // Why: buildJcodeRuntimeDirEnv intentionally omits the var on win32.
-      if (shouldInjectJcodeRuntimeDir(process.platform)) {
-        expect(spawnedEnv.JCODE_RUNTIME_DIR).toBe(buildJcodeRuntimeDir(paneKey))
-      } else {
-        expect(spawnedEnv.JCODE_RUNTIME_DIR).toBeUndefined()
-      }
+
+      expect(spawnedEnv.JCODE_RUNTIME_DIR).toBe(buildJcodeRuntimeDir(paneKey))
     })
-    it.skipIf(!shouldInjectJcodeRuntimeDir(process.platform)).each(['window', 'host'] as const)(
+    it.each(['window', 'host'] as const)(
       '%s local spawn preserves its managed-dir failure policy',
       async (lane) => {
         const tabId = `jcode-fallback-${randomUUID()}`
@@ -490,7 +482,7 @@ describe('registerPtyHandlers', () => {
       )
       expect(env.CODEX_HOME).toBe(TEST_CODEX_HOME)
       expect(env.QUIRKY_CODEX_HOME).toBe(TEST_CODEX_HOME)
-      // Why: the app prepares a native pane's Codex home; only WSL panes run the preflight.
+      // Why: the app prepares a native pane's Codex home.
       expect(env.QUIRKY_CODEX_LAUNCH_PREFLIGHT).toBeUndefined()
     })
     it('does not install the Codex launch preflight when Codex hooks are disabled', async () => {

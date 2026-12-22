@@ -17,17 +17,6 @@ describe('buildAiVaultResumeCommand', () => {
     ).toBe("cd '/repo/app' 2>/dev/null; agy --conversation 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'")
   })
 
-  it('builds a self-contained cmd wrapper when no live shell is known', () => {
-    expect(
-      buildAiVaultResumeCommand({
-        agent: 'codex',
-        sessionId: 'session-1',
-        cwd: 'C:\\Users\\Ada Lovelace\\repo',
-        platform: 'win32'
-      })
-    ).toBe('cmd /d /s /c "cd /d ""C:\\Users\\Ada Lovelace\\repo"" && codex resume ""session-1"""')
-  })
-
   it('resumes CodeBuddy sessions with the Claude-compatible --resume flag', () => {
     expect(
       buildAiVaultResumeCommand({
@@ -37,21 +26,6 @@ describe('buildAiVaultResumeCommand', () => {
         platform: 'darwin'
       })
     ).toBe("cd '/repo/app' 2>/dev/null; codebuddy --resume 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'")
-  })
-
-  it('builds a direct queued command for a live cmd shell', () => {
-    expect(
-      buildAiVaultResumeCommand({
-        agent: 'omp',
-        sessionId: 'session-one',
-        resumeFilePath: 'C:\\Users\\Ada Lovelace\\.omp\\sessions\\A&B session one.jsonl',
-        cwd: 'C:\\Users\\Ada Lovelace\\A&B repo',
-        platform: 'win32',
-        shell: 'cmd'
-      })
-    ).toBe(
-      'cd /d "C:\\Users\\Ada Lovelace\\A&B repo" && omp --resume "C:\\Users\\Ada Lovelace\\.omp\\sessions\\A&B session one.jsonl"'
-    )
   })
 
   it('emits no CODEX_HOME stamp for real-home canonical sessions', () => {
@@ -81,18 +55,6 @@ describe('buildAiVaultResumeCommand', () => {
     ).toBe(
       "cd '/repo/app' 2>/dev/null; CODEX_HOME='/Users/ada/Library/Application Support/Quirky/codex-runtime-home/home' codex resume 'session-1'"
     )
-
-    expect(
-      buildAiVaultResumeCommand({
-        agent: 'codex',
-        sessionId: 'session-1',
-        cwd: 'C:\\Users\\Ada Lovelace\\repo',
-        platform: 'win32',
-        codexHome: 'C:\\Users\\Ada\\AppData\\Roaming\\Quirky\\codex-runtime-home\\home'
-      })
-    ).toBe(
-      'cmd /d /s /c "cd /d ""C:\\Users\\Ada Lovelace\\repo"" && set ""CODEX_HOME=C:\\Users\\Ada\\AppData\\Roaming\\Quirky\\codex-runtime-home\\home"" && codex resume ""session-1"""'
-    )
   })
 
   it('resumes OMP by absolute transcript path so it resolves across session-dir roots', () => {
@@ -107,21 +69,6 @@ describe('buildAiVaultResumeCommand', () => {
       })
     ).toBe(
       "cd '/Users/ada/repo' 2>/dev/null; omp --resume '/Users/ada/.omp/agent/sessions/repo/2026-07-03T11-30-29-357Z_019f27be/OmpScannerTests.jsonl'"
-    )
-  })
-
-  it('quotes queued OMP resume paths for the provided Windows shell', () => {
-    expect(
-      buildAiVaultResumeCommand({
-        agent: 'omp',
-        sessionId: '019f27cd-4268-7000-96e7-62f42a55c144',
-        resumeFilePath: 'C:\\Users\\Ada Lovelace\\.omp\\agent\\sessions\\repo\\sess.jsonl',
-        cwd: 'C:\\Users\\Ada Lovelace\\repo',
-        platform: 'win32',
-        shell: 'powershell'
-      })
-    ).toBe(
-      "Set-Location -LiteralPath 'C:\\Users\\Ada Lovelace\\repo' -ErrorAction SilentlyContinue; omp --resume 'C:\\Users\\Ada Lovelace\\.omp\\agent\\sessions\\repo\\sess.jsonl'"
     )
   })
 
@@ -229,46 +176,6 @@ describe('buildAiVaultResumeShellCommand env removal', () => {
     expect(command).not.toContain('-u CODEX_HOME')
   })
 
-  it('keeps a pinned CODEX_HOME authoritative under a git-bash shell too', () => {
-    expect(
-      buildAiVaultResumeShellCommand({
-        ...base,
-        platform: 'win32',
-        shell: 'posix',
-        codexHome: '/c/users/a/.codex-work'
-      })
-    ).toBe(
-      "cd '/repo' 2>/dev/null; CODEX_HOME='/c/users/a/.codex-work' env -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
-    )
-  })
-
   // Why: the shell decides the grammar, not the host. Keying placement on the
   // platform emitted POSIX `env -u` into a PowerShell line.
-  it('uses PowerShell grammar for a PowerShell shell on a non-Windows host', () => {
-    const command = buildAiVaultResumeShellCommand({
-      ...base,
-      platform: 'linux',
-      shell: 'powershell'
-    })
-
-    expect(command).not.toContain('env -u')
-    expect(command).toBe(
-      'Remove-Item Env:CODEX_HOME -ErrorAction SilentlyContinue; ' +
-        'Remove-Item Env:QUIRKY_CODEX_HOME -ErrorAction SilentlyContinue; ' +
-        "Set-Location -LiteralPath '/repo' -ErrorAction SilentlyContinue; codex 'resume' 'sid'"
-    )
-  })
-
-  it('keeps the cmd clear ahead of the cd so a failed cd cannot launch the agent', () => {
-    expect(
-      buildAiVaultResumeShellCommand({
-        ...base,
-        cwd: 'C:\\repo',
-        platform: 'win32',
-        shell: 'cmd'
-      })
-    ).toBe(
-      'set "CODEX_HOME=" & set "QUIRKY_CODEX_HOME=" & cd /d "C:\\repo" && codex \'resume\' \'sid\''
-    )
-  })
 })

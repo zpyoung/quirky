@@ -158,25 +158,13 @@ export type DashboardCard = {
 /**
  * Per-pty input contract shared by a pane and its dashboard preview. Byte
  * protocols follow the PTY's execution host, not the client OS — they differ
- * for a macOS client driving a Windows runtime.
+ * for a macOS client driving a Linux runtime.
  */
 export type DashboardCardTerminalInput = {
   /** Platform executing the pty; picks the host-side byte encodings. */
   hostPlatform: NodeJS.Platform
-  /** Local native Windows ConPTY, where PSReadLine binds Ctrl+←/→ itself. */
-  localWindowsConpty: boolean
-  /** OS release of a local Windows client, for xterm's ConPTY wrap-marker compat. */
-  osRelease?: string
-  /** Shift+Enter encoding resolved from this pane's agent evidence. */
-  windowsShiftEnterEncoding: 'alt-enter' | 'csi-u'
   /** Force protected multiline paste when the live agent requires paste frames. */
   forceBracketedMultilineTextPaste?: true
-  /** Newline encoding for Windows TUIs that consume console input records. */
-  windowsInputRecordPasteNewline?: 'alt-enter' | 'csi-u'
-  /** Trusted query-only consumer accepts Ctrl+Enter CSI-u without active flags. */
-  ctrlEnterCsiU: boolean
-  /** False withholds the kitty (CSI-u) advertisement, as ConPTY panes do. */
-  kittyKeyboardAdvertised: boolean
 }
 
 export type DashboardFilterOption = {

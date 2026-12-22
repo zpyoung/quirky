@@ -30,11 +30,6 @@
       "types": "./dist/process-tree-termination.d.ts",
       "default": "./dist/process-tree-termination.js"
     },
-    "./windows-tree-kill": {
-      "quirky-source": "./src/windows-tree-kill.ts",
-      "types": "./dist/windows-tree-kill.d.ts",
-      "default": "./dist/windows-tree-kill.js"
-    },
     "./process-tree-kill-gate": {
       "quirky-source": "./src/process-tree-kill-gate.ts",
       "types": "./dist/process-tree-kill-gate.d.ts",
@@ -54,21 +49,6 @@
       "quirky-source": "./src/growing-byte-buffer.ts",
       "types": "./dist/growing-byte-buffer.d.ts",
       "default": "./dist/growing-byte-buffer.js"
-    },
-    "./windows-command-line": {
-      "quirky-source": "./src/windows-command-line.ts",
-      "types": "./dist/windows-command-line.d.ts",
-      "default": "./dist/windows-command-line.js"
-    },
-    "./windows-system-binary": {
-      "quirky-source": "./src/windows-system-binary.ts",
-      "types": "./dist/windows-system-binary.d.ts",
-      "default": "./dist/windows-system-binary.js"
-    },
-    "./windows-cmd-shim-resolution": {
-      "quirky-source": "./src/windows-cmd-shim-resolution.ts",
-      "types": "./dist/windows-cmd-shim-resolution.d.ts",
-      "default": "./dist/windows-cmd-shim-resolution.js"
     },
     "./posix-lsof-probe": {
       "quirky-source": "./src/posix-lsof-probe.ts",

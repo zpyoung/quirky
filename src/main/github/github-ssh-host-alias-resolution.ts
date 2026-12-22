@@ -1,6 +1,4 @@
 import type { GitHubOwnerRepo } from '../../shared/github/pull-request-types'
-import { commandExecFileAsync } from '../git/runner'
-import { parseWslPath } from '../wsl'
 import { resolveWithSshG } from '../ssh/config/ssh-g-config-resolution'
 import {
   gitHubSshConfigHostAlias,
@@ -17,12 +15,10 @@ export type GitHubOwnerRepoResolution =
 const SSH_HOSTNAME_CACHE_TTL_MS = 60_000
 const SSH_HOSTNAME_FAILURE_CACHE_TTL_MS = 5_000
 const SSH_HOSTNAME_CACHE_MAX = 256
-const SSH_G_TIMEOUT_MS = 5_000
 
 export type SshConfigResolutionContext = {
   repoPath: string
   connectionId?: string | null
-  wslDistro?: string
 }
 
 type SshHostnameCacheEntry = {
@@ -59,18 +55,7 @@ function sshRuntimeCacheKey(context: SshConfigResolutionContext): string {
   if (context.connectionId) {
     return `ssh:${context.connectionId}`
   }
-  const distro = context.wslDistro ?? parseWslPath(context.repoPath)?.distro
-  return `local:${distro?.toLowerCase() ?? 'host'}`
-}
-
-function parseSshGHostname(stdout: string): string | null {
-  for (const line of stdout.split(/\r?\n/)) {
-    const match = line.match(/^hostname\s+(.+)$/i)
-    if (match?.[1].trim()) {
-      return match[1].trim()
-    }
-  }
-  return null
+  return `local:${'host'}`
 }
 
 async function resolveSshHostnameInRuntime(
@@ -80,21 +65,7 @@ async function resolveSshHostnameInRuntime(
   if (context.connectionId) {
     return null
   }
-
-  const wslDistro = context.wslDistro ?? parseWslPath(context.repoPath)?.distro
-  if (!wslDistro) {
-    return (await resolveWithSshG(host))?.hostname?.trim() || null
-  }
-  try {
-    const { stdout } = await commandExecFileAsync('ssh', ['-G', '--', host], {
-      cwd: context.repoPath,
-      timeout: SSH_G_TIMEOUT_MS,
-      wslDistro
-    })
-    return parseSshGHostname(stdout)
-  } catch {
-    return null
-  }
+  return (await resolveWithSshG(host))?.hostname?.trim() || null
 }
 
 /** Resolve OpenSSH Host → HostName in the repository runtime. */

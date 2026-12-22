@@ -104,8 +104,7 @@ describe('getDiff', () => {
       ['cat-file', 'blob', '--', ':src/file.ts'],
       {
         cwd: '/repo',
-        maxBuffer: 10 * 1024 * 1024,
-        preferWslDirectGit: true
+        maxBuffer: 10 * 1024 * 1024
       }
     )
     expect(readFileMock).toHaveBeenCalledWith(path.join('/repo', 'src/file.ts'))
@@ -128,8 +127,7 @@ describe('getDiff', () => {
       ['cat-file', 'blob', '--', ':src\\file.ts'],
       {
         cwd: '/repo',
-        maxBuffer: 10 * 1024 * 1024,
-        preferWslDirectGit: true
+        maxBuffer: 10 * 1024 * 1024
       }
     )
   })
@@ -183,8 +181,7 @@ describe('getDiff', () => {
       ['cat-file', 'blob', '--', 'HEAD^{tree}:src/file.ts'],
       {
         cwd: '/repo',
-        maxBuffer: 10 * 1024 * 1024,
-        preferWslDirectGit: true
+        maxBuffer: 10 * 1024 * 1024
       }
     )
     expect(result.originalContent).toBe('head-content\n')
@@ -501,8 +498,8 @@ describe('getDiff', () => {
       getDiff('/repo', 'src/file.ts', false, false),
       getDiff('/repo', 'src/file.ts', false, true),
       getDiff('/repo', 'src/file.ts', true, false),
-      getDiff('/repo', 'src/file.ts', true, false, { wslDistro: 'ubuntu' }),
-      getDiff('/repo', 'src/file.ts', true, false, { wslDistro: 'debian' })
+      getDiff('/repo', 'src/file.ts', true, false, {}),
+      getDiff('/repo', 'src/file.ts', true, false, {})
     ])
 
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledTimes(8)

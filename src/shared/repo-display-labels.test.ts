@@ -67,20 +67,6 @@ describe('getRepoDisplayLabelsByPath', () => {
     expect(labels.get(getRepoDisplayLabelKey(sshRepo))).toBe('home')
   })
 
-  it('normalizes Windows separators to slash display labels', () => {
-    const labels = getRepoDisplayLabelsByPath([
-      { path: 'C:\\workspace\\payments\\api', displayName: 'api' },
-      { path: 'C:\\workspace\\billing\\api', displayName: 'api' }
-    ])
-
-    expect(labels.get(getRepoDisplayLabelKey({ path: 'C:\\workspace\\payments\\api' }))).toBe(
-      'payments/api'
-    )
-    expect(labels.get(getRepoDisplayLabelKey({ path: 'C:\\workspace\\billing\\api' }))).toBe(
-      'billing/api'
-    )
-  })
-
   it('keeps identical project paths short across local and paired execution hosts', () => {
     const local = { path: '/home/user/projects/app', displayName: 'app' }
     const paired = { ...local, executionHostId: 'runtime:home' as const }
@@ -125,23 +111,5 @@ describe('getRepoDisplayLabelsByPath', () => {
     const labels = getRepoDisplayLabelsByPath([first, second])
     expect(labels.get(getRepoDisplayLabelKey(first))).toBe('api')
     expect(labels.get(getRepoDisplayLabelKey(second))).toBe('api')
-  })
-
-  it('keeps Windows labels separate across hosts that share a path', () => {
-    const first = { path: 'C:\\work\\payments\\api', displayName: 'api' }
-    const sibling = { path: 'C:\\work\\billing\\api', displayName: 'api' }
-    const paired = { ...first, executionHostId: 'runtime:windows' as const }
-    const labels = getRepoDisplayLabelsByPath([first, sibling, paired])
-    expect(labels.get(getRepoDisplayLabelKey(first))).toBe('payments/api')
-    expect(labels.get(getRepoDisplayLabelKey(sibling))).toBe('billing/api')
-    expect(labels.get(getRepoDisplayLabelKey(paired))).toBe('api')
-  })
-
-  it('preserves suffix disambiguation for local WSL distro paths', () => {
-    const first = { path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\app', displayName: 'app' }
-    const second = { path: '\\\\wsl.localhost\\Debian\\home\\user\\app', displayName: 'app' }
-    const labels = getRepoDisplayLabelsByPath([first, second])
-    expect(labels.get(getRepoDisplayLabelKey(first))).toBe('Ubuntu/home/user/app')
-    expect(labels.get(getRepoDisplayLabelKey(second))).toBe('Debian/home/user/app')
   })
 })

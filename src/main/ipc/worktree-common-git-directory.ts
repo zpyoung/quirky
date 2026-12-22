@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import type { Repo } from '../../shared/repo-types'
 import {
   getRuntimePathBasename,
-  normalizeRuntimePathSeparators,
+  collapseRuntimePathSlashes,
   resolveRuntimePath
 } from '../../shared/cross-platform-path'
 import type { FileStat } from '../providers/filesystem-provider-contract'
@@ -24,7 +24,7 @@ function isFileStat(value: GitDirectoryStat): boolean {
 }
 
 function runtimeDirname(pathValue: string): string {
-  const normalized = normalizeRuntimePathSeparators(pathValue).replace(/\/+$/, '')
+  const normalized = collapseRuntimePathSlashes(pathValue).replace(/\/+$/, '')
   const index = normalized.lastIndexOf('/')
   if (index === -1) {
     return '.'

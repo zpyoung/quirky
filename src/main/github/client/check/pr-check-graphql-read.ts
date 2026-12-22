@@ -88,7 +88,7 @@ async function readGraphQL(
     '-f',
     `query=${prChecksRollupQuery(kind, withWorkflowRun)}`
   ]
-  noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+  noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
   let stdout: string
   let failure: { error: unknown } | undefined
   try {

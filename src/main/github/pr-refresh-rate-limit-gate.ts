@@ -17,11 +17,11 @@ export async function prRefreshRateLimitPausedUntil(
     candidate.connectionId,
     executionOptions
   )
-  if (warmSharedSnapshot && spendsSharedGitHubComQuota(repository, executionOptions)) {
+  if (warmSharedSnapshot && spendsSharedGitHubComQuota(repository)) {
     await getRateLimit()
   }
-  const blockedGuard = BUCKETS.map((bucket) =>
-    repositoryRateLimitGuard(repository, bucket, executionOptions)
-  ).find((guard) => guard.blocked)
+  const blockedGuard = BUCKETS.map((bucket) => repositoryRateLimitGuard(repository, bucket)).find(
+    (guard) => guard.blocked
+  )
   return blockedGuard?.blocked ? blockedGuard.resetAt * 1000 : null
 }

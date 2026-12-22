@@ -8,16 +8,13 @@ import type { GitRuntimeOptions } from '../git-runtime-options'
 import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { invalidateGitReadCaches } from './git-read-cache-invalidation'
-import { bulkPathspecCommands, gitReportedPath, literalPathspec } from './git-pathspec'
+import { bulkPathspecCommands, literalPathspec } from './git-pathspec'
 import { encodeGitPathspecs } from '../../../shared/git-pathspec-stdin'
-import { redoWriteForDriveCheckoutSuspects } from './drive-checkout-suspect-writes'
 import {
   listIntentToAddPaths,
   listTrackedIndexEntries,
   removeIntentToAddEntries
 } from './intent-to-add-discard'
-
-const DISCARD_WRITE = ['restore', '--worktree'] as const
 
 /**
  * Discard working tree changes for a file.
@@ -37,15 +34,14 @@ export async function discardChanges(
 
     const trackedEntries = await listTrackedIndexEntries(worktreePath, [filePath], options)
     const tracked = trackedEntries.paths.length > 0
-    const emptyIndexEntry = trackedEntries.emptyBlobModes.has(gitReportedPath(filePath, options))
+    const emptyIndexEntry = trackedEntries.emptyBlobModes.has(filePath)
     const intentToAdd =
       emptyIndexEntry && (await listIntentToAddPaths(worktreePath, [filePath], options)).size > 0
 
     if (tracked && !intentToAdd) {
-      await gitExecFileAsync(['restore', '--worktree', '--', literalPathspec(filePath, options)], {
+      await gitExecFileAsync(['restore', '--worktree', '--', literalPathspec(filePath)], {
         ...gitOptionsForWorktree(worktreePath, options)
       })
-      await redoWriteForDriveCheckoutSuspects(worktreePath, [filePath], DISCARD_WRITE, options)
       return
     }
 
@@ -75,7 +71,7 @@ async function cleanUntrackedPaths(
 ): Promise<void> {
   // Why: Git pathspec cleanup avoids raw recursive deletion through symlinked parents.
   // A pathspec-free `clean -ffdx` would sweep the whole worktree; the chunker emits no empty chunk.
-  const commands = bulkPathspecCommands(['clean', '-ffdx', '--'], filePaths, worktreePath, options)
+  const commands = bulkPathspecCommands(['clean', '-ffdx', '--'], filePaths)
   for (const args of commands) {
     await gitExecFileAsync(args, { ...gitOptionsForWorktree(worktreePath, options) })
   }
@@ -109,7 +105,7 @@ export async function bulkDiscardChanges(
       trackedEntries.paths
     )
     const intentToAddCandidates = trackedPaths.filter((filePath) =>
-      trackedEntries.emptyBlobModes.has(gitReportedPath(filePath, options))
+      trackedEntries.emptyBlobModes.has(filePath)
     )
     const intentToAddPaths =
       intentToAddCandidates.length > 0
@@ -143,12 +139,9 @@ export async function bulkDiscardChanges(
           ['restore', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'],
           {
             ...gitOptionsForWorktree(worktreePath, options),
-            stdin: encodeGitPathspecs(
-              restorePaths.map((filePath) => literalPathspec(filePath, options))
-            )
+            stdin: encodeGitPathspecs(restorePaths.map((filePath) => literalPathspec(filePath)))
           }
         )
-        await redoWriteForDriveCheckoutSuspects(worktreePath, restorePaths, DISCARD_WRITE, options)
       }
     )
   } finally {

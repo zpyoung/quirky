@@ -12,10 +12,8 @@ vi.mock('./gh-utils', () => ({
   ghExecFileAsync: mocks.exec,
   acquire: mocks.acquire,
   release: mocks.release,
-  ghRepoExecOptions: (context: { repoPath: string; connectionId?: string; wslDistro?: string }) =>
-    context.connectionId
-      ? {}
-      : { cwd: context.repoPath, ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}) },
+  ghRepoExecOptions: (context: { repoPath: string; connectionId?: string }) =>
+    context.connectionId ? {} : { cwd: context.repoPath },
   githubRepoContext: (repoPath: string, connectionId?: string, options = {}) => ({
     repoPath,
     connectionId,
@@ -93,8 +91,8 @@ beforeEach(() => {
 it.each<{ connectionId?: string; options: LocalGitExecOptions; execution: object }>([
   { options: {}, execution: { cwd: '/repo', host: repository.host } },
   {
-    options: { wslDistro: 'Ubuntu' },
-    execution: { cwd: '/repo', wslDistro: 'Ubuntu', host: repository.host }
+    options: {},
+    execution: { cwd: '/repo', host: repository.host }
   },
   { connectionId: 'ssh-1', options: {}, execution: { host: repository.host } }
 ])(

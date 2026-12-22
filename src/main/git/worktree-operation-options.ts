@@ -18,7 +18,6 @@ export type SparseWorktreeCreateError = Error & {
 }
 
 export type GitWorktreeExecOptions = {
-  wslDistro?: string
   signal?: AbortSignal
   timeout?: number
   includeCreatePreparations?: boolean
@@ -90,7 +89,6 @@ export function resolveWorktreeAddTimeoutMs(env: NodeJS.ProcessEnv = process.env
 
 export type GitExecOptionsForWorktree = {
   cwd: string
-  wslDistro?: string
   signal?: AbortSignal
   timeout?: number
   admissionTier?: GitAdmissionTier
@@ -102,7 +100,6 @@ export function gitExecOptions(
 ): GitExecOptionsForWorktree {
   return {
     cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.timeout ? { timeout: options.timeout } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})

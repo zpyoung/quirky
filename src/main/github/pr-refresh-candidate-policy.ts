@@ -35,9 +35,6 @@ export function hostedReviewOptionArgs(
 ): [] | [GitHubPRBranchLookupOptions] {
   const options: GitHubPRBranchLookupOptions = {}
   options.localGitExecOptions = {
-    ...(candidate.localGitOptions?.wslDistro
-      ? { wslDistro: candidate.localGitOptions.wslDistro }
-      : {}),
     ...(candidate.localGitOptions?.ghAccount
       ? { ghAccount: candidate.localGitOptions.ghAccount }
       : {}),
@@ -63,9 +60,7 @@ export function admissionTierForRefreshReason(
 
 export function refreshKey(candidate: GitHubPRRefreshCandidate): string {
   const connectionScope = candidate.connectionId ?? 'local'
-  const runtimeScope = candidate.connectionId
-    ? 'remote'
-    : `runtime:${candidate.localGitOptions?.wslDistro ? `wsl:${candidate.localGitOptions.wslDistro}` : 'host'}`
+  const runtimeScope = candidate.connectionId ? 'remote' : `runtime:${'host'}`
   if (typeof candidate.linkedPRNumber === 'number') {
     // The same number names different PRs in a fork and its parent.
     const url = candidate.linkedPRUrl ? `::${candidate.linkedPRUrl}` : ''

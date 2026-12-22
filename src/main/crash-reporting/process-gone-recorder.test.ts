@@ -546,37 +546,6 @@ describe('recordProcessGoneCrash', () => {
       })
     ])
   })
-
-  it('leaves Windows exit codes and launch-failed codes undecoded', async () => {
-    const record = vi.fn().mockResolvedValue({ id: 'report-1' })
-
-    withStubbedPlatform('win32', () => {
-      recordProcessGoneCrash(
-        { record } as never,
-        nonRecoverableChildExit({ reason: 'killed', exitCode: 1 }),
-        new ProcessGoneDedupe()
-      )
-    })
-    withStubbedPlatform('linux', () => {
-      recordProcessGoneCrash(
-        { record } as never,
-        nonRecoverableChildExit({ reason: 'launch-failed', exitCode: 18 }),
-        new ProcessGoneDedupe()
-      )
-    })
-
-    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
-    expect(sink.records).toHaveLength(2)
-    for (const span of sink.records) {
-      expect(span).toEqual(
-        expect.objectContaining({
-          attributes: expect.not.objectContaining({
-            'crash.exit_code_decoded': expect.anything()
-          })
-        })
-      )
-    }
-  })
 })
 
 describe('minidump signature attachment', () => {

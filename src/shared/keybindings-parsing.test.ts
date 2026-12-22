@@ -166,7 +166,7 @@ describe('keybindings', () => {
     expect(formatKeybindingList(['Mod+Shift+J'], 'linux')).toBe('Ctrl+Shift+J')
     expect(formatKeybindingList(['Mod+Shift+Backspace'], 'darwin')).toBe('⌘⇧⌫')
     expect(formatKeybindingList(['Mod+Shift+Backspace'], 'linux')).toBe('Ctrl+Shift+Backspace')
-    expect(formatKeybindingList([], 'win32')).toBe('Unassigned')
+    expect(formatKeybindingList([], 'linux')).toBe('Unassigned')
   })
 
   it('preserves explicit numpad shortcut tokens', () => {

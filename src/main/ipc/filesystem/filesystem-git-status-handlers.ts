@@ -25,11 +25,7 @@ import {
 } from '../../git/huge-folder-ignore'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
 import { validateGitRelativeFilePath } from '../filesystem-path-containment'
-import {
-  getLocalGitOptionsForRegisteredWorktree,
-  getLocalGitOptionsForRepo,
-  getLocalRepoForRegisteredWorktree
-} from '../local-worktree-runtime-options'
+import { getLocalRepoForRegisteredWorktree } from '../local-worktree-runtime-options'
 import { getWorktreeSharedLinkPaths } from '../../git/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
@@ -74,11 +70,9 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         // Why: one registered-worktree lookup feeds both — status polls this
         // handler, and the scan walks every repo's worktree meta.
         const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
-        const gitOptions = getLocalGitOptionsForRepo(store, repo)
         const sharedLinkPaths = repo ? getWorktreeSharedLinkPaths(repo) : []
         return await getStatus(worktreePath, {
           ...options,
-          ...gitOptions,
           ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
         })
       } finally {
@@ -111,15 +105,11 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     ): Promise<GitStatusResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
+      return getSubmoduleStatus(
+        worktreePath,
+        args.submodulePath,
+        args.area === 'staged' ? { staged: true } : {}
       )
-      return getSubmoduleStatus(worktreePath, args.submodulePath, {
-        ...gitOptions,
-        ...(args.area === 'staged' ? { staged: true } : {})
-      })
     }
   )
 
@@ -132,12 +122,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const paths = args.paths.map((p) => validateGitRelativeFilePath(worktreePath, p))
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      return checkIgnoredPaths(worktreePath, paths, gitOptions)
+      return checkIgnoredPaths(worktreePath, paths)
     }
   )
 
@@ -146,12 +131,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     'git:findHugeFoldersToIgnore',
     async (_event, args: { worktreePath: string }): Promise<string[]> => {
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      return findKnownHugeFolderPathsToIgnore(worktreePath, gitOptions)
+      return findKnownHugeFolderPathsToIgnore(worktreePath)
     }
   )
 
@@ -180,12 +160,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      return getHistory(worktreePath, { ...options, ...gitOptions })
+      return getHistory(worktreePath, { ...options })
     }
   )
 
@@ -198,12 +173,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     ): Promise<GitConflictOperation> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      return detectConflictOperation(worktreePath, gitOptions)
+      return detectConflictOperation(worktreePath)
     }
   )
 
@@ -212,12 +182,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await abortMerge(worktreePath, { ...gitOptions, admissionTier: 'interactive' })
+      await abortMerge(worktreePath, { admissionTier: 'interactive' })
     }
   )
 
@@ -226,12 +191,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
     async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await abortRebase(worktreePath, { ...gitOptions, admissionTier: 'interactive' })
+      await abortRebase(worktreePath, { admissionTier: 'interactive' })
     }
   )
 
@@ -255,13 +215,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
         const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
         const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
-        const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-          store,
-          args.worktreePath,
-          worktreePath
-        )
         return await getDiff(worktreePath, filePath, args.staged, args.compareAgainstHead, {
-          ...gitOptions,
           ...(args.legacyTextPreview === true
             ? gitDiffLegacyOptions(store.getSettings().gitDiffLegacyEncoding)
             : undefined),

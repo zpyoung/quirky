@@ -1,5 +1,4 @@
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../shared/cross-platform-path'
+import { posix } from 'node:path'
 import { worktreeBaseRefFamily } from '../shared/worktree/base-ref'
 import type { PreparedCheckoutMissReason } from '../shared/worktree/create-types'
 
@@ -7,17 +6,12 @@ import type { PreparedCheckoutMissReason } from '../shared/worktree/create-types
  *  (sparse/existing-branch skips) or by the finalize step. */
 export type PreparationSelectionMissReason = Extract<
   PreparedCheckoutMissReason,
-  | 'none_armed'
-  | 'repo_mismatch'
-  | 'base_mismatch'
-  | 'workspace_root_mismatch'
-  | 'wsl_distro_mismatch'
+  'none_armed' | 'repo_mismatch' | 'base_mismatch' | 'workspace_root_mismatch'
 >
 
 export type PreparationCandidate = {
   repoPathKey: string
   workspaceRootKey: string
-  wslDistro: string
   /** The base exactly as the prefetch handler armed it. */
   baseBranch: string
   /** That base after `resolveWorktreeAddBaseRef`, so `main` and `refs/heads/main` compare equal. */
@@ -28,18 +22,13 @@ export type PreparationCandidate = {
 export type PreparationRequest = {
   repoPathKey: string
   workspaceRootKey: string
-  wslDistro: string
   baseBranch: string
   /** `null` until the caller has paid the ref probe. A raw-base match resolves without it, so the
    *  common hit spawns no git at all. */
   canonicalBase: string | null
 }
 
-/** Case-folded on Windows, so the arming and claiming sides key on the same path. */
 export function preparationPathKey(path: string): string {
-  if (isWindowsAbsolutePathLike(path)) {
-    return win32.normalize(path).toLowerCase()
-  }
   return posix.normalize(path)
 }
 
@@ -48,10 +37,9 @@ export function preparationPathKey(path: string): string {
 export function preparationEntryKey(
   repoPathKey: string,
   workspaceRootKey: string,
-  canonicalBase: string,
-  wslDistro: string
+  canonicalBase: string
 ): string {
-  return `${repoPathKey}\0${workspaceRootKey}\0${canonicalBase}\0${wslDistro}`
+  return `${repoPathKey}\0${workspaceRootKey}\0${canonicalBase}`
 }
 
 export type PreparationSelection<T> =
@@ -91,12 +79,7 @@ export function selectPreparationForCreate<T extends PreparationCandidate>(
     // Separate from `none_armed`: this is what a size-cap eviction looks like from the create side.
     return { kind: 'miss', reason: 'repo_mismatch' }
   }
-  // Distro before root: the distro decides which filesystem the root is even on.
-  const sameHost = sameRepo.filter((candidate) => candidate.wslDistro === request.wslDistro)
-  if (sameHost.length === 0) {
-    return { kind: 'miss', reason: 'wsl_distro_mismatch' }
-  }
-  const sameRoot = sameHost.filter(
+  const sameRoot = sameRepo.filter(
     (candidate) => candidate.workspaceRootKey === request.workspaceRootKey
   )
   if (sameRoot.length === 0) {

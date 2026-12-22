@@ -24,19 +24,10 @@ vi.mock('fs', () => ({
   writeFileSync: vi.fn()
 }))
 
-vi.mock('child_process', () => ({
-  execFile: vi.fn(),
-  execFileSync: vi.fn()
-}))
-
-import { resetWindowsSecurityLoadForTests } from './windows-security-addon'
 import { __resetSecureFileHardenedPathsForTests, hardenExistingSecureFile } from './secure-file'
 
 describe('secure-file coarse-ctime mode drift', () => {
-  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
-
   beforeEach(() => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
     state.dirMode = 0o755
     state.fileMode = 0o600
     existsSyncMock.mockReturnValue(true)
@@ -58,7 +49,6 @@ describe('secure-file coarse-ctime mode drift', () => {
         state.fileMode = mode & 0o777
       }
     })
-    resetWindowsSecurityLoadForTests()
     __resetSecureFileHardenedPathsForTests()
   })
 
@@ -66,11 +56,7 @@ describe('secure-file coarse-ctime mode drift', () => {
     chmodSyncMock.mockReset()
     existsSyncMock.mockReset()
     statSyncMock.mockReset()
-    resetWindowsSecurityLoadForTests()
     __resetSecureFileHardenedPathsForTests()
-    if (originalPlatform) {
-      Object.defineProperty(process, 'platform', originalPlatform)
-    }
   })
 
   it('re-hardens a directory when only POSIX mode changes under stable timestamps', () => {

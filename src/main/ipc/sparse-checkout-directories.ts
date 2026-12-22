@@ -1,7 +1,5 @@
-const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:/
-
 function isAbsoluteSparseDirectoryPath(entry: string): boolean {
-  return entry.startsWith('/') || entry.startsWith('\\') || WINDOWS_DRIVE_PATH_PATTERN.test(entry)
+  return entry.startsWith('/') || entry.startsWith('\\')
 }
 
 export function normalizeSparseDirectories(directories: string[]): string[] {

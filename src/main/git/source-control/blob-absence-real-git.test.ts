@@ -106,7 +106,7 @@ describe('real Git missing paths and failed blob reads', () => {
   it('recognizes actual index and tree absence without accepting corrupt objects', async () => {
     await writeFile(path.join(repo, 'seed.txt'), 'seed\n')
     gitCommit(repo, 'initial')
-    const names = ['file.txt', ...(process.platform === 'win32' ? [] : ["quote' and\nnewline.txt"])]
+    const names = ['file.txt', "quote' and\nnewline.txt"]
     for (const filePath of names) {
       for (const presentOnDisk of [false, true]) {
         if (presentOnDisk) {

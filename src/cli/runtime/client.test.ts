@@ -74,7 +74,7 @@ async function startRuntime(
   return { client: new RuntimeClient(userDataPath, 5_000, null, null, 'quirky'), requests }
 }
 
-describe.skipIf(process.platform === 'win32')('public-contract calls', () => {
+describe.skipIf(false)('public-contract calls', () => {
   it('fails with capability_missing and never sends a call to a runtime without public-cli.v1', async () => {
     const { client, requests } = await startRuntime([])
 

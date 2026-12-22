@@ -199,7 +199,7 @@ export async function startBasePoller(
     }
     const events: WorktreeBasePollEvent[] = []
     // Same bound as the full scan's fan-out: serial probes cost D x latency per tick,
-    // which a WSL- or network-backed base directory pays for up to `pendingMarkerMaxTicks`.
+    // which a network-backed base directory pays for up to `pendingMarkerMaxTicks`.
     await forEachWithConcurrency(dueDirs, MARKER_PROBE_CONCURRENCY, async (dir) => {
       options.onPendingMarkerProbe?.(join(dir, '.git'))
       if (await hasGitMarker(dir)) {

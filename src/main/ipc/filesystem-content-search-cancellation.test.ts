@@ -4,23 +4,14 @@ import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as BundledRipgrepPath from '../ripgrep/bundled-ripgrep-path'
 
-const {
-  handleMock,
-  resolveAuthorizedPathMock,
-  bundledRipgrepCommandMock,
-  getLocalGitOptionsForRegisteredWorktreeMock,
-  spawnMock,
-  parseWslPathMock,
-  toWindowsWslPathMock
-} = vi.hoisted(() => ({
-  handleMock: vi.fn(),
-  resolveAuthorizedPathMock: vi.fn(),
-  bundledRipgrepCommandMock: vi.fn(),
-  getLocalGitOptionsForRegisteredWorktreeMock: vi.fn(),
-  spawnMock: vi.fn(),
-  parseWslPathMock: vi.fn((_value: string): { distro: string } | null => null),
-  toWindowsWslPathMock: vi.fn((value: string) => value)
-}))
+const { handleMock, resolveAuthorizedPathMock, bundledRipgrepCommandMock, spawnMock } = vi.hoisted(
+  () => ({
+    handleMock: vi.fn(),
+    resolveAuthorizedPathMock: vi.fn(),
+    bundledRipgrepCommandMock: vi.fn(),
+    spawnMock: vi.fn()
+  })
+)
 
 const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
 
@@ -40,11 +31,6 @@ vi.mock('../git/runner', () => ({
 vi.mock('../ripgrep/bundled-ripgrep-spawn', () => ({
   spawnBundledRipgrep: (args: string[], options: unknown) =>
     spawnMock(bundledRipgrepCommandMock(), args, options)
-}))
-
-vi.mock('../wsl', () => ({
-  parseWslPath: parseWslPathMock,
-  toWindowsWslPath: toWindowsWslPathMock
 }))
 
 vi.mock('./filesystem-auth', () => ({
@@ -79,10 +65,6 @@ vi.mock('../ripgrep/bundled-ripgrep-path', async (importOriginal) => ({
   bundledRipgrepCommand: bundledRipgrepCommandMock
 }))
 
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: getLocalGitOptionsForRegisteredWorktreeMock
-}))
-
 vi.mock('./markdown-documents', () => ({
   listMarkdownDocuments: vi.fn()
 }))
@@ -111,11 +93,7 @@ describe('content search cancellation', () => {
       handlers.set(channel, handler)
     })
     resolveAuthorizedPathMock.mockImplementation(async (value: string) => value)
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({})
-    parseWslPathMock.mockReturnValue(null)
-    bundledRipgrepCommandMock.mockImplementation((options?: { wsl?: boolean }) =>
-      options?.wsl ? '/bundled/linux/rg' : '/bundled/rg'
-    )
+    bundledRipgrepCommandMock.mockReturnValue('/bundled/rg')
   })
 
   it('cancels only the issuing window before authorization completes', async () => {

@@ -14,11 +14,7 @@ import { ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY } from '../../../s
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import { callOrchestrationMutation } from './mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
-import {
-  flushOrchestrationStdout,
-  resolveCompatibilityCliCommand,
-  resolvePackagedWindowsCompatibilityCommand
-} from './runtime-compatibility'
+import { flushOrchestrationStdout, resolveCompatibilityCliCommand } from './runtime-compatibility'
 import { resolveOrchestrationTerminalHandle } from './terminal-identity'
 
 export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
@@ -78,8 +74,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
         timeoutMs: parsedTimeoutMs === undefined ? undefined : timeoutMs,
         ...(returnsAtOnce ? { wait: false } : {}),
         from,
-        compatibilityCliCommand: resolveCompatibilityCliCommand(),
-        compatibilityWindowsCommand: resolvePackagedWindowsCompatibilityCommand()
+        compatibilityCliCommand: resolveCompatibilityCliCommand()
       },
       // Why: extend past timeoutMs so transport does not abort before the runtime resolves its timeout.
       {

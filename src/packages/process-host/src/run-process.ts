@@ -13,15 +13,12 @@ import {
 import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
 import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
 import { resolveSpawn, type ResolvedSpawn } from './spawn-resolution'
-import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import {
   forceMacosCaptureTree,
   macosCaptureTerminationError,
   spawnMacosCaptureGuardian,
   verifyMacosCaptureTree
 } from './macos-capture-custody'
-
-export { WindowsCmdLineBreakError } from './windows-command-line'
 
 function spawnClock() {
   return hasSpawnObserver() ? performance.now() : undefined
@@ -146,35 +143,29 @@ export function runProcess(
       }
       const first = initialSignal ?? Promise.resolve(false)
       const custom = barrier()
-      const windows = process.platform === 'win32'
       function afterEscalation(confirmed: boolean) {
         if (confirmed) {
           confirmTermination()
         } else {
           state = 'unverified'
-          if (!custody && (!windows || !inFlightWindowsTreeKill(child))) {
+          if (!custody) {
             killRoot(child, 'SIGKILL')
           }
           advanceBarrier()
         }
       }
-      if (windows && !custom) {
-        void first.then(afterEscalation)
-      } else {
-        const forced = custody
-          ? forceMacosCaptureTree(child)
-          : custom
-            ? custom.force(child)
-            : forceTerminateProcessTree(child)
-        void Promise.all([first, forced.catch(() => false)]).then(([signaled, killed]) => {
-          afterEscalation(killed || (windows && signaled))
-        })
-      }
+      const forced = custody
+        ? forceMacosCaptureTree(child)
+        : custom
+          ? custom.force(child)
+          : forceTerminateProcessTree(child)
+      void Promise.all([first, forced.catch(() => false)]).then(([, killed]) => {
+        afterEscalation(killed)
+      })
     }
 
     function stop() {
       if (spec.terminationBarrier) {
-        const windows = process.platform === 'win32'
         if (state === 'running') {
           state = 'stopping'
         }
@@ -188,25 +179,10 @@ export function runProcess(
               custom ? custom.signal(child, undefined) : signalProcessTree(child)
             ).catch(() => false)
           }
-          if (windows) {
-            void initialSignal.then((proven) => {
-              if (proven) {
-                confirmTermination()
-              }
-            })
-          }
-        }
-        if (windows) {
-          void inFlightWindowsTreeKill(child)?.then((verdict) => {
-            if (verdict === 'exited') {
-              confirmTermination()
-            }
-          })
         }
       } else {
         killRoot(child)
       }
-      // The Windows taskkill can still be walking the tree after this caller stops waiting.
       escalation ??= unrefTimeout(escalate, stopGraceMs)
     }
 

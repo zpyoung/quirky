@@ -375,7 +375,7 @@ describe('unprefixed --host aliases', () => {
     })
   })
 
-  // Why: cmd.exe does not strip single quotes, so `--host 'gpu'` arrives with them.
+  // Why: a quoted value such as `--host 'gpu'` can arrive with its quotes intact.
   it('ignores one pair of wrapping quotes around a host name', async () => {
     listEnvironmentsMock.mockReturnValue([environment('env-1', 'gpu')])
     listSshTargetsMock.mockResolvedValue([])

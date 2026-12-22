@@ -2,7 +2,6 @@ import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abo
 import { annotateWorktreeLocksFromAdmin } from '../../shared/git-worktree-admin'
 import { stat } from 'node:fs/promises'
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
-import { toWslExecutionSpace } from '../../shared/wsl-paths'
 import {
   hasUnsupportedRevParsePathFormatEcho,
   isUnsupportedRevParsePathFormatError,
@@ -47,37 +46,35 @@ export async function readRepoLocation(
   options: GitWorktreeExecOptions = {}
 ): Promise<RepoLocation | undefined> {
   try {
-    return await withLocalGitCapabilityCacheForExecution(
-      { cwd: repoPath, wslDistro: options.wslDistro, signal: options.signal },
-      (capabilities) =>
-        capabilities.runWithFallback(
-          'rev-parse-path-format',
-          async () => {
-            const { stdout } = await gitExecFileAsync(
-              [
-                'rev-parse',
-                '--path-format=absolute',
-                '--show-toplevel',
-                '--git-common-dir',
-                '--git-dir'
-              ],
-              gitExecOptions(repoPath, options)
-            )
-            if (hasUnsupportedRevParsePathFormatEcho(stdout)) {
-              // Why: some old Git echoes the unknown option and exits zero; remember that compat signal even though parsing recovers.
-              capabilities.rememberUnsupported('rev-parse-path-format')
-            }
-            return parseRepoLocation(resolveBasePath, stdout)
-          },
-          async () => {
-            const { stdout } = await gitExecFileAsync(
-              ['rev-parse', '--show-toplevel', '--git-common-dir', '--git-dir'],
-              gitExecOptions(repoPath, options)
-            )
-            return parseRepoLocation(resolveBasePath, stdout)
-          },
-          isUnsupportedRevParsePathFormatError
-        )
+    return await withLocalGitCapabilityCacheForExecution((capabilities) =>
+      capabilities.runWithFallback(
+        'rev-parse-path-format',
+        async () => {
+          const { stdout } = await gitExecFileAsync(
+            [
+              'rev-parse',
+              '--path-format=absolute',
+              '--show-toplevel',
+              '--git-common-dir',
+              '--git-dir'
+            ],
+            gitExecOptions(repoPath, options)
+          )
+          if (hasUnsupportedRevParsePathFormatEcho(stdout)) {
+            // Why: some old Git echoes the unknown option and exits zero; remember that compat signal even though parsing recovers.
+            capabilities.rememberUnsupported('rev-parse-path-format')
+          }
+          return parseRepoLocation(resolveBasePath, stdout)
+        },
+        async () => {
+          const { stdout } = await gitExecFileAsync(
+            ['rev-parse', '--show-toplevel', '--git-common-dir', '--git-dir'],
+            gitExecOptions(repoPath, options)
+          )
+          return parseRepoLocation(resolveBasePath, stdout)
+        },
+        isUnsupportedRevParsePathFormatError
+      )
     )
   } catch {
     return undefined
@@ -89,14 +86,14 @@ export async function readRepoLocation(
  *
  * Why `--git-common-dir` alone: adding `--show-toplevel` makes rev-parse fail outright on a bare repo.
  * Why the Git-space base: Git < 2.31 (the 2.25 baseline) ignores `--path-format=absolute` and prints a
- * relative `.git` at a main worktree root; resolving that against a UNC repoPath would compare a
- * Windows path against the worktree-side Linux answer, leaving the create's recovery inert (#16520).
+ * relative `.git` at a main worktree root; resolving that against the caller's spelling of
+ * repoPath would compare two spaces, leaving the create's recovery inert (#16520).
  */
 export async function readRepoCommonDirFromGit(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<string | undefined> {
-  const resolveBasePath = toWslExecutionSpace(repoPath)
+  const resolveBasePath = repoPath
   const readCommonDir = (stdout: string): string | undefined => {
     const commonDir = stdout
       .split('\n')
@@ -105,30 +102,28 @@ export async function readRepoCommonDirFromGit(
     return commonDir ? resolveRevParsePath(resolveBasePath, commonDir) : undefined
   }
   try {
-    return await withLocalGitCapabilityCacheForExecution(
-      { cwd: repoPath, wslDistro: options.wslDistro, signal: options.signal },
-      (capabilities) =>
-        capabilities.runWithFallback(
-          'rev-parse-path-format',
-          async () => {
-            const { stdout } = await gitExecFileAsync(
-              ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-              gitExecOptions(repoPath, options)
-            )
-            if (hasUnsupportedRevParsePathFormatEcho(stdout)) {
-              capabilities.rememberUnsupported('rev-parse-path-format')
-            }
-            return readCommonDir(stdout)
-          },
-          async () => {
-            const { stdout } = await gitExecFileAsync(
-              ['rev-parse', '--git-common-dir'],
-              gitExecOptions(repoPath, options)
-            )
-            return readCommonDir(stdout)
-          },
-          isUnsupportedRevParsePathFormatError
-        )
+    return await withLocalGitCapabilityCacheForExecution((capabilities) =>
+      capabilities.runWithFallback(
+        'rev-parse-path-format',
+        async () => {
+          const { stdout } = await gitExecFileAsync(
+            ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+            gitExecOptions(repoPath, options)
+          )
+          if (hasUnsupportedRevParsePathFormatEcho(stdout)) {
+            capabilities.rememberUnsupported('rev-parse-path-format')
+          }
+          return readCommonDir(stdout)
+        },
+        async () => {
+          const { stdout } = await gitExecFileAsync(
+            ['rev-parse', '--git-common-dir'],
+            gitExecOptions(repoPath, options)
+          )
+          return readCommonDir(stdout)
+        },
+        isUnsupportedRevParsePathFormatError
+      )
     )
   } catch {
     return undefined
@@ -173,14 +168,11 @@ async function normalizeMainWorktreePath(
 ): Promise<GitWorktreeInfo[]> {
   const mainIndex = worktrees.findIndex((worktree) => worktree.isMainWorktree)
   const mainWorktree = worktrees[mainIndex]
-  // Why: under WSL, porcelain/rev-parse paths are Linux but repoPath is UNC; compare in Git-output
-  // space so the early-return matches and we skip a needless rev-parse per poll (runner still gets repoPath).
-  const comparablePath = toWslExecutionSpace(repoPath)
-  if (!mainWorktree || areWorktreePathsEqual(mainWorktree.path, comparablePath)) {
+  if (!mainWorktree || areWorktreePathsEqual(mainWorktree.path, repoPath)) {
     return worktrees
   }
 
-  const location = await readRepoLocation(repoPath, comparablePath, options)
+  const location = await readRepoLocation(repoPath, repoPath, options)
   if (!location) {
     return worktrees
   }
@@ -210,42 +202,37 @@ export async function readWorktreeList(
     ...options,
     timeout: options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
   }
-  return withLocalGitCapabilityCacheForExecution(
-    { cwd: repoPath, wslDistro: options.wslDistro, signal: options.signal },
-    (capabilities) =>
-      capabilities.runWithFallback(
-        'worktree-list-z',
-        async () => {
-          const { stdout } = await gitExecFileAsync(
-            ['worktree', 'list', '--porcelain', '-z'],
-            execOptions
-          )
-          return normalizeMainWorktreePath(
-            repoPath,
-            parseWorktreeList(stdout, { nulDelimited: true }),
-            options
-          )
-        },
-        async () => {
-          // Why: `-z` preserves worktree paths with newlines but Git <2.36 rejects it; fall back to the line parser.
-          const { stdout } = await gitExecFileAsync(
-            ['worktree', 'list', '--porcelain'],
-            execOptions
-          )
-          const normalized = await normalizeMainWorktreePath(
-            repoPath,
-            parseWorktreeList(stdout),
-            options
-          )
-          // Why: Git <2.31 emits no `prunable`, so probe each linked path for existence instead of trusting
-          // stale registrations; a harmless backstop on 2.31–2.35 where parseWorktreeList already set it (#8389).
-          return annotatePrunableByExistence(
-            await annotateWorktreeLocksFromAdmin(repoPath, normalized, options),
-            options
-          )
-        },
-        isUnsupportedWorktreeListZError
-      )
+  return withLocalGitCapabilityCacheForExecution((capabilities) =>
+    capabilities.runWithFallback(
+      'worktree-list-z',
+      async () => {
+        const { stdout } = await gitExecFileAsync(
+          ['worktree', 'list', '--porcelain', '-z'],
+          execOptions
+        )
+        return normalizeMainWorktreePath(
+          repoPath,
+          parseWorktreeList(stdout, { nulDelimited: true }),
+          options
+        )
+      },
+      async () => {
+        // Why: `-z` preserves worktree paths with newlines but Git <2.36 rejects it; fall back to the line parser.
+        const { stdout } = await gitExecFileAsync(['worktree', 'list', '--porcelain'], execOptions)
+        const normalized = await normalizeMainWorktreePath(
+          repoPath,
+          parseWorktreeList(stdout),
+          options
+        )
+        // Why: Git <2.31 emits no `prunable`, so probe each linked path for existence instead of trusting
+        // stale registrations; a harmless backstop on 2.31–2.35 where parseWorktreeList already set it (#8389).
+        return annotatePrunableByExistence(
+          await annotateWorktreeLocksFromAdmin(repoPath, normalized, options),
+          options
+        )
+      },
+      isUnsupportedWorktreeListZError
+    )
   )
 }
 

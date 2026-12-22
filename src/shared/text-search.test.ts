@@ -212,20 +212,6 @@ describe('ingestRgJsonLine', () => {
     )
     expect(sliced).toBe('NEEDLE')
   })
-
-  it('applies transformAbsPath (WSL translation)', () => {
-    const acc = createAccumulator()
-    ingestRgJsonLine(
-      makeMatch('/home/u/repo/a.ts', 1, [{ start: 0, end: 1 }]),
-      '\\\\wsl$\\Ubuntu\\home\\u\\repo',
-      acc,
-      100,
-      (p) => p.replace('/home/u/repo', '\\\\wsl$\\Ubuntu\\home\\u\\repo')
-    )
-    const files = Array.from(acc.fileMap.values())
-    // Transform replaces the root prefix; tail separators are as rg emitted them.
-    expect(files[0].filePath).toBe('\\\\wsl$\\Ubuntu\\home\\u\\repo/a.ts')
-  })
 })
 
 describe('buildGitGrepArgs', () => {

@@ -94,7 +94,7 @@ export class PRRefreshPacing {
   private activeBurstScope(entry: PRRefreshQueueEntry): string {
     const runtimeScope = entry.candidate.connectionId
       ? `ssh:${entry.candidate.connectionId}`
-      : `local:${entry.candidate.localGitOptions?.wslDistro ?? 'host'}`
+      : `local:${'host'}`
     return `${entry.windowId ?? 'global'}::${runtimeScope}`
   }
 

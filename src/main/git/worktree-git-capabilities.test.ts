@@ -6,8 +6,7 @@ const { gitExecFileAsyncMock } = vi.hoisted(() => ({
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: vi.fn(),
-  translateWslOutputPaths: (output: string) => output
+  gitExecFileSync: vi.fn()
 }))
 
 import { clearGitCapabilityStateForTests } from './git-capability-state'
@@ -44,38 +43,6 @@ describe('worktree Git capabilities', () => {
       ['worktree', 'list', '--porcelain', '-z'],
       ['worktree', 'list', '--porcelain'],
       ['worktree', 'list', '--porcelain']
-    ])
-  })
-
-  it('keeps native and WSL Git capability results separate', async () => {
-    gitExecFileAsyncMock.mockImplementation(
-      (args: string[], options: { cwd: string; wslDistro?: string }) => {
-        if (args.includes('-z') && !options.wslDistro) {
-          return Promise.reject(
-            Object.assign(new Error('git usage error'), {
-              code: 129,
-              stderr: 'usage: git worktree list [<options>]\n'
-            })
-          )
-        }
-        return Promise.resolve({
-          stdout: `worktree ${options.cwd}\nHEAD abc123\nbranch refs/heads/main\n`
-        })
-      }
-    )
-
-    await listWorktrees('/native-repo')
-    await listWorktrees('/wsl-repo', { wslDistro: 'Ubuntu' })
-
-    expect(
-      gitExecFileAsyncMock.mock.calls.map(([args, options]) => ({
-        args,
-        wslDistro: options.wslDistro
-      }))
-    ).toEqual([
-      { args: ['worktree', 'list', '--porcelain', '-z'], wslDistro: undefined },
-      { args: ['worktree', 'list', '--porcelain'], wslDistro: undefined },
-      { args: ['worktree', 'list', '--porcelain', '-z'], wslDistro: 'Ubuntu' }
     ])
   })
 

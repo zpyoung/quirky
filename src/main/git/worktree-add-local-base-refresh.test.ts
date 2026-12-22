@@ -1,24 +1,18 @@
 // addWorktree: fast-forwarding the local base ref (merge --ff-only / update-ref) and its safety bailouts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const {
-  gitExecFileAsyncMock,
-  refreshGitMock,
-  checkoutGitMock,
-  gitExecFileSyncMock,
-  translateWslOutputPathsMock
-} = vi.hoisted(() => ({
-  gitExecFileAsyncMock: vi.fn(),
-  refreshGitMock: vi.fn(),
-  checkoutGitMock: vi.fn(),
-  gitExecFileSyncMock: vi.fn(),
-  translateWslOutputPathsMock: vi.fn((output: string) => output)
-}))
+const { gitExecFileAsyncMock, refreshGitMock, checkoutGitMock, gitExecFileSyncMock } = vi.hoisted(
+  () => ({
+    gitExecFileAsyncMock: vi.fn(),
+    refreshGitMock: vi.fn(),
+    checkoutGitMock: vi.fn(),
+    gitExecFileSyncMock: vi.fn()
+  })
+)
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 // Keep the ordered runner queues; worktree-checkout-progress-real-git covers the checkout.workers read.
@@ -32,7 +26,6 @@ registerWorktreeSuiteHooks()
 describe('addWorktree', () => {
   afterEach(() => vi.restoreAllMocks())
   beforeEach(() => {
-    // These branch-safety assertions use POSIX argv; Windows flags have separate coverage.
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     // The refresh overlaps `worktree add`, so checkout calls get a fixed fake and the
     // (sequential) base-resolution + refresh calls keep their own ordered queue.
@@ -53,7 +46,6 @@ describe('addWorktree', () => {
           : refreshGitMock(args, opts)
       )
     gitExecFileSyncMock.mockReset()
-    translateWslOutputPathsMock.mockClear()
   })
 
   it('fast-forwards with merge --ff-only when localBranch is checked out in primary worktree', async () => {

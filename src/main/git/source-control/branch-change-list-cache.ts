@@ -85,7 +85,7 @@ export async function loadBranchChangesThroughCache(
   const stampAttributes = (attributePaths: readonly string[]) =>
     // Keyed by the path list too: a lookup and a store may stamp different paths at once.
     readStampWithinDeadline(attributeStampProbes, JSON.stringify([key, attributePaths]), () =>
-      readWorktreePathsDiffStamp(worktreePath, attributePaths, options, settingsFiles)
+      readWorktreePathsDiffStamp(worktreePath, attributePaths, settingsFiles)
     )
 
   const cached = settledBranchChangeListCache.peek(key)

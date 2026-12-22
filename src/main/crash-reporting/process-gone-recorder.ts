@@ -107,7 +107,7 @@ function suppressedProcessGoneCoalesceKey(data: CrashReportBreadcrumbData): stri
 // meaning on the span so bundles read without manual decoding. Display-only —
 // the recorded exitCode stays raw. launch-failed codes are not wait statuses.
 function decodedExitCodeAttribute(event: ProcessGoneCrashEvent): Record<string, string> {
-  if (process.platform === 'win32' || event.reason === 'launch-failed' || event.exitCode === null) {
+  if (event.reason === 'launch-failed' || event.exitCode === null) {
     return {}
   }
   const decoded = decodePosixWaitStatus(event.exitCode)

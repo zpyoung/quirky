@@ -1,6 +1,5 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { BoundedMap } from '../../shared/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
 import type { PackIndexMaintenanceOutcome } from '../../shared/repo-pack-index-maintenance-policy'
 import type { RefMaintenanceSpan } from '../../shared/repo-ref-maintenance-policy'
 import { probeRepoPackIndexDirectory, readRepoPackDirectoryStamp } from './repo-pack-index-state'
@@ -27,7 +26,6 @@ type PackIndexMaintenanceArgs = {
   repoPath: string
   /** Common directory in the spelling the main process can open. */
   commonDir: string
-  wslDistro?: string
   signal: AbortSignal
   span: RefMaintenanceSpan
   canWrite: () => boolean
@@ -46,7 +44,6 @@ export async function maintainRepoPackIndex(
   }
   const gitOptions = {
     cwd: args.repoPath,
-    ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
     admissionTier: 'background' as const,
     signal
   }
@@ -71,13 +68,13 @@ export async function maintainRepoPackIndex(
     if (signal.aborted) {
       return outcome('deferred')
     }
-    const paths = isWindowsAbsolutePathLike(args.commonDir) ? win32 : posix
+    const paths = posix
     const directory = paths.join(args.commonDir, 'objects', 'pack')
     const stamp = await readRepoPackDirectoryStamp(directory)
     if (!stamp) {
       return outcome('below_threshold')
     }
-    const key = `${args.wslDistro ? `wsl:${args.wslDistro}` : 'local'}::${args.commonDir}`
+    const key = `${'local'}::${args.commonDir}`
     const previous = indexedDirectories.get(key)
     if (
       previous?.stamp === stamp &&
@@ -104,10 +101,9 @@ export async function maintainRepoPackIndex(
     }
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.
-    // Let the writer finish: force-killing it on Windows can strand its index lock.
+    // Let the writer finish: force-killing it can strand its index lock.
     await gitExecFileAsync(['multi-pack-index', 'write'], {
       cwd: args.repoPath,
-      ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
       admissionTier: 'background',
       timeout: PACK_INDEX_TIMEOUT_MS,
       admissionSignal: signal,

@@ -13,12 +13,13 @@ import {
 export function canonicalBaseRef(
   repoPath: string,
   baseBranch: string,
-  options: AddWorktreeOptions
+  options: AddWorktreeOptions = {}
 ): Promise<string> {
-  return resolveLocalWorktreeBaseRef(repoPath, baseBranch, {
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
-  })
+  return resolveLocalWorktreeBaseRef(
+    repoPath,
+    baseBranch,
+    options.admissionTier ? { admissionTier: options.admissionTier } : {}
+  )
 }
 
 export type ReservedPreparation = {
@@ -39,7 +40,6 @@ export async function reservePreparation(
   const key = {
     repoPathKey: preparationPathKey(request.repoPath),
     workspaceRootKey: preparationPathKey(request.workspaceRoot),
-    wslDistro: options.wslDistro ?? '',
     baseBranch: request.baseBranch
   }
   let selection = selectPreparationForCreate(listPreparations(), { ...key, canonicalBase: null })
@@ -63,7 +63,6 @@ export async function reservePreparation(
       candidate.canonicalBase,
       canonicalBase,
       {
-        ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
         ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
         // Why forward it: a cancelled create must stop these probes now, not at the deadline.
         ...(options.signal ? { signal: options.signal } : {})

@@ -74,8 +74,8 @@ it('lets an explicit reset retry immediately', async () => {
 it('isolates failures by execution context', async () => {
   for (let index = 0; index < 2; index++) {
     await getGlabKnownHosts()
-    await getGlabKnownHosts(undefined, { wslDistro: 'Ubuntu' })
-    await getGlabKnownHosts(undefined, { wslDistro: 'Debian' })
+    await getGlabKnownHosts(undefined, {})
+    await getGlabKnownHosts(undefined, {})
     await getGlabKnownHosts('connection')
   }
   expect(execute).toHaveBeenCalledTimes(4)

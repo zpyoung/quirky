@@ -44,11 +44,4 @@ describe('resolveFishBinary', () => {
       expect(lookup.reason).toContain(`fish ${Number.MAX_SAFE_INTEGER}+ required`)
     }
   })
-
-  it('never reports a path on Windows', () => {
-    if (process.platform !== 'win32') {
-      return
-    }
-    expect(resolveFishBinary().path).toBeNull()
-  })
 })

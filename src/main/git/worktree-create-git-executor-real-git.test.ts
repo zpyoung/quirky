@@ -56,8 +56,7 @@ it('creates cold and prepared worktrees with real Git while status capacity is o
       repoPath: repo,
       workspaceRoot: root,
       baseBranch: 'main',
-      canonicalBase: 'refs/heads/main',
-      options: {}
+      canonicalBase: 'refs/heads/main'
     })
   )
   expect(events.length).toBeGreaterThan(0)

@@ -23,20 +23,6 @@ describe('remote drift Git probes', () => {
     gitExecFileSyncMock.mockReset()
   })
 
-  it('parses drift asynchronously with the existing timeout and WSL routing', async () => {
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: '3\t4\n', stderr: '' })
-
-    await expect(
-      getRemoteDrift('C:\\repo', 'HEAD', 'origin/main', { wslDistro: 'Ubuntu' })
-    ).resolves.toEqual({ ahead: 3, behind: 4 })
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['rev-list', '--left-right', '--count', 'HEAD...origin/main'],
-      { cwd: 'C:\\repo', wslDistro: 'Ubuntu', timeout: 15_000 }
-    )
-    expect(gitExecFileSyncMock).not.toHaveBeenCalled()
-  })
-
   it('keeps malformed output and Git failures unknown', async () => {
     gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: 'invalid\n', stderr: '' })
     await expect(getRemoteDrift('/repo', 'HEAD', 'origin/main')).resolves.toBeNull()

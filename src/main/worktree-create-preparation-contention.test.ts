@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   finalize: vi.fn(),
   discard: vi.fn(),
   computeWorkspaceRootAsync: vi.fn(),
-  getWorktreeOptions: vi.fn(),
   resolveBaseRef: vi.fn(),
   measureDivergence: vi.fn()
 }))
@@ -28,10 +27,6 @@ vi.mock('./git/worktree-base-ref-probe', () => ({
 }))
 vi.mock('./git/worktree-base-divergence', () => ({
   measureRetargetDivergence: mocks.measureDivergence
-}))
-vi.mock('./project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: mocks.getWorktreeOptions,
-  getWorktreeMirrorDistro: () => undefined
 }))
 vi.mock('./ipc/worktree-logic', () => ({
   computeWorkspaceRootAsync: mocks.computeWorkspaceRootAsync,
@@ -79,7 +74,6 @@ beforeEach(() => {
   mocks.finalize.mockReset().mockResolvedValue({})
   mocks.discard.mockReset().mockResolvedValue(undefined)
   mocks.computeWorkspaceRootAsync.mockReset().mockResolvedValue('/workspace')
-  mocks.getWorktreeOptions.mockReset().mockReturnValue({})
   mocks.resolveBaseRef
     .mockReset()
     .mockImplementation(async (_path: string, base: string) =>
@@ -177,15 +171,16 @@ describe('claimed worktree preparation', () => {
       baseBranch: 'origin/main',
       canonicalBase: 'refs/remotes/origin/main'
     }
-    await startPreparation({ ...base, options: {} }, 'automatic')
-    await startPreparation({ ...base, options: { admissionTier: 'background' } })
-    await startPreparation({ ...base, options: {} }, 'automatic')
+    const requested = { ...base, baseBranch: 'main' }
+    await startPreparation(base, 'automatic')
+    await startPreparation(requested)
+    await startPreparation(base, 'automatic')
 
     const released = releasePreparationClaim(claim)
     expect(released.pendingPreparations).toEqual([
       {
         kind: 'explicit',
-        args: { ...base, options: { admissionTier: 'background' } }
+        args: requested
       }
     ])
     expect(releasePreparationClaim(claim)).toEqual({ released: false, pendingPreparations: [] })
@@ -310,7 +305,6 @@ describe('claimed worktree preparation', () => {
     await prepareWorktreeCreateForRepo(store, { ...repo, path: '/other-repo' }, 'origin/main')
     mocks.computeWorkspaceRootAsync.mockResolvedValueOnce('/other-workspace')
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
     expect(mocks.prepare).toHaveBeenCalledTimes(4)
     if (result.status === 'hit') {

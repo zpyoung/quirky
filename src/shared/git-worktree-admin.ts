@@ -11,7 +11,6 @@ import {
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from './git-metadata-path'
 import { mapWithConcurrency } from './map-with-concurrency'
 import { foldDarwinPrivateTmp } from './cross-platform-path'
-import { foldWslUncPathCaseInsensitiveParts } from './wsl-paths'
 import type { GitWorktreeInfo } from './worktree/types'
 
 const ADMIN_READ_CONCURRENCY = 8
@@ -24,10 +23,7 @@ type WorktreeAdminDirectory = {
 
 function hostPathKey(value: string): string {
   const normalized = foldDarwinPrivateTmp(path.resolve(value), process.platform)
-  return (
-    foldWslUncPathCaseInsensitiveParts(normalized) ??
-    (process.platform === 'win32' ? normalized.toLowerCase() : normalized)
-  )
+  return normalized
 }
 
 async function readWorktreeAdminDirectories(
@@ -61,7 +57,7 @@ async function readWorktreeAdminDirectories(
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
       const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal)
-      const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
+      const target = gitdir && resolveGitMetadataPath(gitDir, gitdir)
       return {
         gitDir,
         ...(target ? { gitFilePath: target, worktreePath: path.dirname(target) } : {})
@@ -79,12 +75,12 @@ export async function doesLinkedWorktreeAdminMatchPath(
   // a staged copy keeps resolving a relative pointer against the directory it was moved from
   pointerBaseDir = adminDir
 ): Promise<boolean> {
-  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  const hostPath = resolveWorktreeHostPath(worktreePath)
   if (!hostPath) {
     return false
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
-  const target = gitdir && resolveGitMetadataPath(pointerBaseDir, gitdir, options)
+  const target = gitdir && resolveGitMetadataPath(pointerBaseDir, gitdir)
   return (
     !!target &&
     path.basename(target) === '.git' &&
@@ -98,7 +94,7 @@ export async function findLinkedWorktreeGitDirectory(
   worktreePath: string,
   options: GitAdminReadOptions = {}
 ): Promise<string | null> {
-  const hostPath = resolveWorktreeHostPath(worktreePath, options)
+  const hostPath = resolveWorktreeHostPath(worktreePath)
   if (!hostPath) {
     return null
   }
@@ -149,7 +145,7 @@ export async function annotateWorktreeLocksFromAdmin(
   })
   options.signal?.throwIfAborted()
   return worktrees.map((worktree) => {
-    const hostPath = resolveWorktreeHostPath(worktree.path, options)
+    const hostPath = resolveWorktreeHostPath(worktree.path)
     const reason = hostPath ? locks.get(hostPathKey(hostPath)) : undefined
     return reason === undefined
       ? worktree
@@ -199,7 +195,7 @@ export async function isBranchReservedByWorktreeOperation(
   }
   const targets = new Set(
     nonBare.map((worktree) => {
-      const hostPath = resolveWorktreeHostPath(worktree.path, options)
+      const hostPath = resolveWorktreeHostPath(worktree.path)
       return hostPath ? hostPathKey(hostPath) : worktree.path
     })
   )

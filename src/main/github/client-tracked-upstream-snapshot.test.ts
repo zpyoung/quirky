@@ -155,7 +155,7 @@ describe('getPRForBranch', () => {
 
     await getPRForBranch('/repo-root', 'feature')
     await getPRForBranch('/repo-root', 'feature', null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
+      localGitExecOptions: {}
     })
 
     expect(_getTrackedUpstreamBranchCacheSizesForTests()).toEqual({
@@ -678,34 +678,6 @@ describe('getPRForBranch', () => {
     expect(waiterPr).toMatchObject({
       number: 84,
       title: 'Concurrent waiter upstream PR'
-    })
-  })
-
-  it('keeps missing tracked-upstream probes separate for host and WSL runtimes', async () => {
-    resolvePRRepositoryCandidatesMock.mockResolvedValue({
-      candidates: [{ owner: 'acme', repo: 'widgets' }],
-      headRepo: { owner: 'acme', repo: 'widgets' }
-    })
-    ghExecFileAsyncMock.mockResolvedValue({ stdout: JSON.stringify([]) })
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'no-pr-branch\0\n', stderr: '' })
-
-    await getPRForBranch('/repo-root', 'no-pr-branch')
-    await getPRForBranch('/repo-root', 'no-pr-branch', null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-    await getPRForBranch('/repo-root', 'no-pr-branch')
-    await getPRForBranch('/repo-root', 'no-pr-branch', null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-
-    const trackedUpstreamCalls = gitExecFileAsyncMock.mock.calls.filter(([args]) =>
-      (args as string[]).includes('refs/heads')
-    )
-    expect(trackedUpstreamCalls).toHaveLength(2)
-    expect(trackedUpstreamCalls[0][1]).toEqual({ cwd: '/repo-root' })
-    expect(trackedUpstreamCalls[1][1]).toEqual({
-      cwd: '/repo-root',
-      wslDistro: 'Ubuntu'
     })
   })
 

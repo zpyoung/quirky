@@ -2,18 +2,14 @@ import { worktreeCreateGit } from './worktree-create-git-executor'
 // Worktree scan sharing: in-flight coalescing and mutation-generation retirement.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, gitExecFileSyncMock, translateWslOutputPathsMock } = vi.hoisted(
-  () => ({
-    gitExecFileAsyncMock: vi.fn(),
-    gitExecFileSyncMock: vi.fn(),
-    translateWslOutputPathsMock: vi.fn((output: string) => output)
-  })
-)
+const { gitExecFileAsyncMock, gitExecFileSyncMock } = vi.hoisted(() => ({
+  gitExecFileAsyncMock: vi.fn(),
+  gitExecFileSyncMock: vi.fn()
+}))
 
 vi.mock('./runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock,
-  gitExecFileSync: gitExecFileSyncMock,
-  translateWslOutputPaths: translateWslOutputPathsMock
+  gitExecFileSync: gitExecFileSyncMock
 }))
 
 import {
@@ -24,7 +20,6 @@ import {
   listWorktreesSharedStrict,
   listWorktreesStrict,
   moveWorktree,
-  removeWorktree,
   notifyPreparedWorktreeMutation,
   WORKTREE_LIST_TIMEOUT_MS
 } from './worktree'
@@ -446,43 +441,6 @@ describe('listWorktrees in-flight sharing', () => {
     scanResolvers[2]?.()
     scanResolvers[1]?.()
     await Promise.all([oldestScan, middleScan, newestScan])
-
-    expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 0, generations: 0 })
-  })
-
-  it('keeps WSL scans distinct while retiring both after a mutation', async () => {
-    const scanResolvers: (() => void)[] = []
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: '' })
-    await Promise.all([
-      listWorktrees('/capability-warmup', { wslDistro: 'Ubuntu' }),
-      listWorktrees('/capability-warmup', { wslDistro: 'Debian' })
-    ])
-    gitExecFileAsyncMock.mockReset()
-    gitExecFileAsyncMock.mockImplementation((args: string[]) => {
-      if (args[0] === 'worktree' && args[1] === 'list') {
-        return new Promise((resolve) => {
-          scanResolvers.push(() => resolve({ stdout: '' }))
-        })
-      }
-      return Promise.resolve({ stdout: '' })
-    })
-
-    const staleUbuntu = listWorktrees('/repo', { wslDistro: 'Ubuntu' })
-    const staleDebian = listWorktrees('/repo', { wslDistro: 'Debian' })
-    expect(scanResolvers).toHaveLength(2)
-
-    await removeWorktree('/repo', '/worktree', false, {
-      knownRemovedWorktree: { branch: '', head: '' },
-      wslDistro: 'Ubuntu'
-    })
-    const freshUbuntu = listWorktrees('/repo', { wslDistro: 'Ubuntu' })
-    const freshDebian = listWorktrees('/repo', { wslDistro: 'Debian' })
-    expect(scanResolvers).toHaveLength(4)
-
-    for (const resolve of scanResolvers) {
-      resolve()
-    }
-    await Promise.all([staleUbuntu, staleDebian, freshUbuntu, freshDebian])
 
     expect(_getWorktreeScanCacheSizesForTests()).toEqual({ inFlight: 0, generations: 0 })
   })

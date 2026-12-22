@@ -2,10 +2,9 @@ import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import * as path from 'node:path'
 import { BoundedMap } from '../../../shared/bounded-map'
-import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
 import { InFlightPromiseDedupe } from '../../../shared/in-flight-promise-dedupe'
 import { iterateNulDelimitedFields } from '../../../shared/nul-delimited-fields'
-import { gitReadOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
+import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { readStampWithinDeadline, type StampProbes } from './deadline-bounded-stamp'
 import { resolveGitCommonDir, resolveGitDir } from './resolve-git-dir'
@@ -74,7 +73,7 @@ async function readConfig(
   options: GitRuntimeOptions,
   cached: CachedConfig | undefined
 ): Promise<StampedGitConfig | null> {
-  const locations = await resolveConfigLocations(worktreePath, options)
+  const locations = await resolveConfigLocations(worktreePath)
   if (!locations) {
     return null
   }
@@ -89,7 +88,7 @@ async function readConfig(
     stdout = (
       await gitExecFileAsync(
         ['config', '--list', '--show-origin', '-z'],
-        gitReadOptionsForWorktree(worktreePath, options)
+        gitOptionsForWorktree(worktreePath, options)
       )
     ).stdout
   } catch {
@@ -102,7 +101,7 @@ async function readConfig(
     files,
     attributeFiles: [
       path.join(locations.commonDir, 'info', 'attributes'),
-      globalAttributesFile(values.get('core.attributesfile'), locations.hostWorktreePath)
+      globalAttributesFile(values.get('core.attributesfile'), locations.worktreePath)
     ]
   }
   // Inputs first named by this read were not stamped before it; keep them so the next read can cache.
@@ -119,21 +118,17 @@ async function readConfig(
 }
 
 type ConfigLocations = {
-  hostWorktreePath: string
+  worktreePath: string
   gitDir: string
   commonDir: string
   candidates: string[]
 }
 
-async function resolveConfigLocations(
-  worktreePath: string,
-  options: GitRuntimeOptions
-): Promise<ConfigLocations | null> {
-  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-  if (!hostWorktreePath) {
+async function resolveConfigLocations(worktreePath: string): Promise<ConfigLocations | null> {
+  if (!worktreePath) {
     return null
   }
-  const gitDir = await resolveGitDir(hostWorktreePath, options)
+  const gitDir = await resolveGitDir(worktreePath)
   // A folder inside a repository has no gitdir of its own, so its repo config path is unknown.
   let commonDir: string
   try {
@@ -151,7 +146,7 @@ async function resolveConfigLocations(
       : [path.join(home, '.gitconfig'), path.join(xdgConfigHome, 'git', 'config')]),
     ...(process.env.GIT_CONFIG_SYSTEM ? [process.env.GIT_CONFIG_SYSTEM] : [])
   ]
-  return { hostWorktreePath, gitDir, commonDir, candidates }
+  return { worktreePath, gitDir, commonDir, candidates }
 }
 
 /** Parse `--list --show-origin -z` (`<origin>\0<key>\n<value>\0`) into values and every file that feeds them. */
@@ -169,7 +164,7 @@ function parseConfigList(
     }
     // Repository files print relative to the worktree.
     const originFile = origin.startsWith('file:')
-      ? path.resolve(locations.hostWorktreePath, origin.slice('file:'.length))
+      ? path.resolve(locations.worktreePath, origin.slice('file:'.length))
       : null
     origin = null
     const newline = field.indexOf('\n')
@@ -182,7 +177,7 @@ function parseConfigList(
     // Include targets may be empty or missing now and filled in later.
     if (key === 'include.path' || (key.startsWith('includeif.') && key.endsWith('.path'))) {
       inputFiles.add(
-        resolveConfigPath(value, originFile ? path.dirname(originFile) : locations.hostWorktreePath)
+        resolveConfigPath(value, originFile ? path.dirname(originFile) : locations.worktreePath)
       )
     }
     // onbranch: conditions switch with the checked-out branch.
@@ -200,9 +195,9 @@ function resolveConfigPath(value: string, baseDirectory: string): string {
   return path.resolve(baseDirectory, value)
 }
 
-function globalAttributesFile(configured: string | undefined, hostWorktreePath: string): string {
+function globalAttributesFile(configured: string | undefined, worktreePath: string): string {
   if (configured) {
-    return resolveConfigPath(configured, hostWorktreePath)
+    return resolveConfigPath(configured, worktreePath)
   }
   return path.join(gitHomeDirectories().xdgConfigHome, 'git', 'attributes')
 }

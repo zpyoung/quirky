@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Why these tests exist: the conflict-summary derivation used to re-run a
@@ -15,16 +15,12 @@ const gitExecFileAsyncMock = vi.hoisted(() => vi.fn())
 const scratchFolderPrefixes = vi.hoisted((): string[] => [])
 
 vi.mock('../git/runner', () => ({ gitExecFileAsync: gitExecFileAsyncMock }))
-// Why: off Windows a WSL objects path is relative, so a real scratch dir would land in the cwd.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
     mkdtemp: async (prefix: string) => {
       scratchFolderPrefixes.push(prefix)
-      if (!isAbsolute(prefix)) {
-        throw new Error('no object store in this test')
-      }
       return actual.mkdtemp(prefix)
     }
   }
@@ -32,7 +28,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { findGitSubcommandIndex } from '../../shared/git-command-classification'
 import { GIT_CAPABILITY_RETRY_INTERVAL_MS } from '../../shared/git-capability-cache'
-import { getLocalGitCapabilityCache } from '../git/git-capability-state'
 import { CONFLICT_SUMMARY_BASE_FETCH_WINDOW_MS } from './conflict-summary-cache'
 import { __resetPRConflictSummaryCachesForTests, getPRConflictSummary } from './conflict-summary'
 
@@ -83,14 +78,8 @@ const expectedSummary = {
   files: ['src/conflict.ts']
 }
 
-function deriveSummary(headRefOid = 'head-oid-1', wslDistro?: string) {
-  return getPRConflictSummary(
-    '/repo-root',
-    'main',
-    'github-base-oid',
-    headRefOid,
-    wslDistro ? { wslDistro } : {}
-  )
+function deriveSummary(headRefOid = 'head-oid-1') {
+  return getPRConflictSummary('/repo-root', 'main', 'github-base-oid', headRefOid, {})
 }
 
 describe('getPRConflictSummary caching', () => {
@@ -327,41 +316,6 @@ describe('getPRConflictSummary caching', () => {
         ([argv]) => argv[0] === 'merge-base' && argv.includes('github-base-oid')
       )
     ).toBe(true)
-  })
-
-  it('keeps WSL-distro derivations isolated from host derivations', async () => {
-    mockGitDispatch()
-
-    await deriveSummary()
-    await deriveSummary('head-oid-1', 'Ubuntu')
-
-    expect(spawnCount('fetch')).toBe(2)
-    expect(
-      gitExecFileAsyncMock.mock.calls.filter(
-        ([argv, options]) => commandKey(argv) === 'fetch' && options?.wslDistro === 'Ubuntu'
-      )
-    ).toHaveLength(1)
-  })
-
-  it('preserves background admission across the complete WSL derivation chain', async () => {
-    mockGitDispatch()
-    // Known support adds the quarantine's common-dir read to the chain.
-    getLocalGitCapabilityCache({ wslDistro: 'Ubuntu' }).rememberSupported('merge-tree-write-tree')
-
-    await getPRConflictSummary('/repo-root', 'main', 'github-base-oid', 'head-oid-1', {
-      wslDistro: 'Ubuntu',
-      admissionTier: 'background'
-    })
-
-    for (const [, options] of gitExecFileAsyncMock.mock.calls) {
-      expect(options).toEqual(
-        expect.objectContaining({
-          cwd: '/repo-root',
-          wslDistro: 'Ubuntu',
-          admissionTier: 'background'
-        })
-      )
-    }
   })
 
   it('keeps identities distinct when paths or ref names contain a joiner character', async () => {

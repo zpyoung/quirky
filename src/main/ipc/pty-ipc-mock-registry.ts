@@ -1,6 +1,5 @@
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type * as Wsl from '../wsl'
 import type * as FsPromises from 'node:fs/promises'
 
 // Why: every split pty IPC suite must mock the same module graph; the vi.mock calls stay
@@ -26,8 +25,6 @@ export const spawnMock: Mock = vi.fn()
 export const openCodeBuildPtyEnvMock: Mock = vi.fn()
 export const openCode2BuildPtyEnvMock: Mock = vi.fn()
 export const mimoCodeBuildPtyEnvMock: Mock = vi.fn()
-export const isPwshAvailableMock: Mock = vi.fn()
-export const wslUncDirectoryExistsAsyncMock: Mock = vi.fn()
 export const openCodeClearPtyMock: Mock = vi.fn()
 export const buildAgentHookEnvMock: Mock = vi.fn()
 export const clearAgentHookPaneStateMock: Mock = vi.fn()
@@ -152,10 +149,6 @@ export const piTitlebarExtensionModuleMock = () => ({
   }
 })
 
-export const pwshModuleMock = () => ({
-  isPwshAvailableAsync: isPwshAvailableMock
-})
-
 // Why: async stats read the same fake filesystem the suites stage through existsSync/statSync.
 export const fsPromisesModuleMock = (original: typeof FsPromises) => ({
   ...original,
@@ -165,11 +158,6 @@ export const fsPromisesModuleMock = (original: typeof FsPromises) => ({
     }
     return statSyncMock(path)
   }
-})
-
-export const wslModuleMock = (original: typeof Wsl) => ({
-  ...original,
-  wslUncDirectoryExistsAsync: (...args: unknown[]) => wslUncDirectoryExistsAsyncMock(...args)
 })
 
 export const classifyErrorModuleMock = () => ({

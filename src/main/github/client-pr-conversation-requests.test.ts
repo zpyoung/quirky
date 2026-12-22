@@ -297,7 +297,7 @@ describe('PR conversation request reuse', () => {
       getPRComments('/repo', 7, { ...options, noCache: true }),
       getPRComments('/repo', 7, { ...options, noCache: true }),
       getPRComments('/repo', 7, { prRepo: { ...repository, host: 'github.example.com' } }),
-      getPRComments('/repo', 7, options, null, { wslDistro: 'Ubuntu' }),
+      getPRComments('/repo', 7, options, null, {}),
       getPRComments('/repo', 7, options, 'ssh-1')
     ]
     vi.stubEnv('GH_TOKEN', 'different-test-account')

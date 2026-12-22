@@ -8,20 +8,8 @@ import {
 
 describe('managed agent command tokens', () => {
   it('extracts quoted and escaped POSIX executable paths', () => {
-    expect(extractExecutableToken('"/opt/Agent Tools/codex" --flag', { platform: 'linux' })).toBe(
-      '/opt/Agent Tools/codex'
-    )
-    expect(extractExecutableToken('/opt/Agent\\ Tools/codex --flag', { platform: 'linux' })).toBe(
-      '/opt/Agent Tools/codex'
-    )
-  })
-
-  it('preserves Windows path separators', () => {
-    expect(
-      extractExecutableToken('"C:\\Program Files\\Claude\\claude.exe" --flag', {
-        platform: 'win32'
-      })
-    ).toBe('C:\\Program Files\\Claude\\claude.exe')
+    expect(extractExecutableToken('"/opt/Agent Tools/codex" --flag')).toBe('/opt/Agent Tools/codex')
+    expect(extractExecutableToken('/opt/Agent\\ Tools/codex --flag')).toBe('/opt/Agent Tools/codex')
   })
 
   it('distinguishes safe basenames from path tokens', () => {
