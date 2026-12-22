@@ -14,13 +14,9 @@ const WT = 'repo1::/repo1/wt'
 const OTHER_WT = 'repo1::/repo1/other'
 const G = `${WT}:group`
 
-function seed(
-  store: ReturnType<typeof createTestStore>,
-  files: string[],
-  tabs: [string, string][],
-  active: string,
-  recent: string[]
-): void {
+/** Seeds the worktree's editor tabs as [tab id, file id] and returns the store. */
+function seededStore(files: string[], tabs: [string, string][], active: string, recent: string[]) {
+  const store = createTestStore()
   seedStore(store, {
     worktreesByRepo: {
       repo1: [
@@ -54,6 +50,13 @@ function seed(
     },
     activeGroupIdByWorktree: { [WT]: G }
   })
+  return store
+}
+
+function closeEveryWorktreeFile(store: ReturnType<typeof createTestStore>): void {
+  for (const file of store.getState().openFiles.filter((f) => f.worktreeId === WT)) {
+    store.getState().closeFile(file.id)
+  }
 }
 
 function expectValidActiveFile(store: ReturnType<typeof createTestStore>): void {
@@ -65,9 +68,7 @@ function expectValidActiveFile(store: ReturnType<typeof createTestStore>): void 
 
 describe('closeFile when activeFileId is not an open file', () => {
   it('closes an editor tab whose file is gone without throwing', () => {
-    const store = createTestStore()
-    seed(
-      store,
+    const store = seededStore(
       ['/a', '/b'],
       [
         ['t-a', '/a'],
@@ -87,9 +88,7 @@ describe('closeFile when activeFileId is not an open file', () => {
   })
 
   it('finishes close-all when the open-file list has a duplicate id', () => {
-    const store = createTestStore()
-    seed(
-      store,
+    const store = seededStore(
       ['/a', '/a', '/b'],
       [
         ['t-a1', '/a'],
@@ -99,12 +98,7 @@ describe('closeFile when activeFileId is not an open file', () => {
       't-a1',
       ['t-a2', 't-a1']
     )
-    const closable = store.getState().openFiles.filter((f) => f.worktreeId === WT)
-    expect(() => {
-      for (const file of closable) {
-        store.getState().closeFile(file.id)
-      }
-    }).not.toThrow()
+    expect(() => closeEveryWorktreeFile(store)).not.toThrow()
     const state = store.getState()
     expect(state.openFiles.map((f) => f.id)).toEqual(['/other'])
     expect(state.unifiedTabsByWorktree[WT] ?? []).toEqual([])
@@ -112,9 +106,7 @@ describe('closeFile when activeFileId is not an open file', () => {
   })
 
   it('does not select another worktree file after close-all clears the active worktree', () => {
-    const store = createTestStore()
-    seed(
-      store,
+    const store = seededStore(
       ['/a', '/b', '/a'],
       [
         ['t-a1', '/a'],
@@ -124,11 +116,7 @@ describe('closeFile when activeFileId is not an open file', () => {
       't-a1',
       ['t-a2', 't-a1']
     )
-    const closable = store.getState().openFiles.filter((f) => f.worktreeId === WT)
-
-    for (const file of closable) {
-      store.getState().closeFile(file.id)
-    }
+    closeEveryWorktreeFile(store)
 
     const state = store.getState()
     expect(state.openFiles.map((f) => f.id)).toEqual(['/other'])

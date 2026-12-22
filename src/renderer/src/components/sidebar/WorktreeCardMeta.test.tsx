@@ -26,31 +26,42 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   )
 }))
 
+type HoverProps = Partial<React.ComponentProps<typeof WorktreeCardDetailsHover>>
+
+const EDITABLE = { onEditIssue: vi.fn(), onEditComment: vi.fn() }
+const githubReview = {
+  provider: 'github',
+  number: 456,
+  title: 'Fix stale GH PR',
+  state: 'open',
+  url: 'https://github.com/acme/quirky/pull/456',
+  status: 'success',
+  updatedAt: '2026-05-17T00:00:00.000Z',
+  mergeable: 'MERGEABLE'
+} as const
+
+function renderHover(child: React.ReactElement, props: HoverProps = {}): string {
+  return renderToStaticMarkup(
+    <WorktreeCardDetailsHover
+      issue={null}
+      linearIssue={null}
+      review={null}
+      comment={null}
+      {...props}
+    >
+      {child}
+    </WorktreeCardDetailsHover>
+  )
+}
+
 describe('WorktreeCardDetailsHover', () => {
   it('puts workspace title before branch identity and metadata details', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        branchName="feature/local-branch"
-        workspaceTitle="Fix stale GH PR"
-        issue={null}
-        linearIssue={null}
-        review={{
-          provider: 'github',
-          number: 456,
-          title: 'Fix stale GH PR',
-          state: 'open',
-          url: 'https://github.com/acme/quirky/pull/456',
-          status: 'success',
-          updatedAt: '2026-05-17T00:00:00.000Z',
-          mergeable: 'MERGEABLE'
-        }}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-      >
-        <span>Fix stale GH PR</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>Fix stale GH PR</span>, {
+      ...EDITABLE,
+      branchName: 'feature/local-branch',
+      workspaceTitle: 'Fix stale GH PR',
+      review: githubReview
+    })
 
     expect(markup).toContain('feature/local-branch')
     expect(markup.indexOf('Fix stale GH PR')).toBeLessThan(markup.indexOf('feature/local-branch'))
@@ -58,30 +69,13 @@ describe('WorktreeCardDetailsHover', () => {
   })
 
   it('puts unlink behind the first PR actions menu and keeps GitHub last', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={null}
-        review={{
-          provider: 'github',
-          number: 456,
-          title: 'Fix stale GH PR',
-          state: 'open',
-          url: 'https://github.com/acme/quirky/pull/456',
-          status: 'success',
-          updatedAt: '2026-05-17T00:00:00.000Z',
-          mergeable: 'MERGEABLE'
-        }}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-        onOpenReviewInQuirky={vi.fn()}
-        onOpenReviewInBrowser={vi.fn()}
-        onUnlinkReview={vi.fn()}
-      >
-        <span>Linked PR</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>Linked PR</span>, {
+      ...EDITABLE,
+      review: githubReview,
+      onOpenReviewInQuirky: vi.fn(),
+      onOpenReviewInBrowser: vi.fn(),
+      onUnlinkReview: vi.fn()
+    })
 
     const moreActionsIndex = markup.indexOf('aria-label="More PR actions"')
     const openInQuirkyIndex = markup.indexOf('aria-label="Open in Quirky"')
@@ -103,26 +97,18 @@ describe('WorktreeCardDetailsHover', () => {
   })
 
   it('puts issue copy menu before edit and open actions and keeps GitHub last', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={{
-          number: 5518,
-          title: 'Agent monitor lists ephemeral headless subprocesses',
-          state: 'closed',
-          url: 'https://github.com/acme/quirky/issues/5518',
-          labels: []
-        }}
-        linearIssue={null}
-        review={null}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-        onOpenGitHubIssueInQuirky={vi.fn()}
-        onOpenIssueInBrowser={vi.fn()}
-      >
-        <span>Linked issue</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>Linked issue</span>, {
+      ...EDITABLE,
+      issue: {
+        number: 5518,
+        title: 'Agent monitor lists ephemeral headless subprocesses',
+        state: 'closed',
+        url: 'https://github.com/acme/quirky/issues/5518',
+        labels: []
+      },
+      onOpenGitHubIssueInQuirky: vi.fn(),
+      onOpenIssueInBrowser: vi.fn()
+    })
 
     const moreActionsIndex = markup.indexOf('aria-label="More issue actions"')
     const copyLinkIndex = markup.indexOf('Copy link')
@@ -142,27 +128,19 @@ describe('WorktreeCardDetailsHover', () => {
   })
 
   it('labels GitLab unlink actions with MR terminology', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={null}
-        review={{
-          provider: 'gitlab',
-          number: 77,
-          title: 'Fix GitLab MR display',
-          state: 'open',
-          url: 'https://gitlab.com/acme/quirky/-/merge_requests/77',
-          status: 'success'
-        }}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-        onUnlinkReview={vi.fn()}
-        onOpenReviewInBrowser={vi.fn()}
-      >
-        <span>Linked MR</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>Linked MR</span>, {
+      ...EDITABLE,
+      review: {
+        provider: 'gitlab',
+        number: 77,
+        title: 'Fix GitLab MR display',
+        state: 'open',
+        url: 'https://gitlab.com/acme/quirky/-/merge_requests/77',
+        status: 'success'
+      },
+      onUnlinkReview: vi.fn(),
+      onOpenReviewInBrowser: vi.fn()
+    })
 
     expect(markup).toContain('aria-label="More MR actions"')
     expect(markup).toContain('Unlink MR from workspace')
@@ -174,71 +152,49 @@ describe('WorktreeCardDetailsHover', () => {
   })
 
   it('hides the embedded-browser action when a linked review has no URL', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={null}
-        review={{
-          provider: 'github',
-          number: 456,
-          title: 'Loading PR...',
-          state: 'open'
-        }}
-        comment={null}
-        onOpenReviewInBrowser={vi.fn()}
-      >
-        <span>Linked PR</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>Linked PR</span>, {
+      review: {
+        provider: 'github',
+        number: 456,
+        title: 'Loading PR...',
+        state: 'open'
+      },
+      onOpenReviewInBrowser: vi.fn()
+    })
 
     expect(markup).not.toContain('Open in Quirky browser')
   })
 
   it('keeps the embedded-browser action provider-neutral for unsupported review URLs', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={null}
-        review={{
-          provider: 'unsupported',
-          number: 12,
-          title: 'Review from an unsupported provider',
-          state: 'open',
-          url: 'https://code.example.test/reviews/12',
-          status: 'neutral',
-          updatedAt: '2026-05-17T00:00:00.000Z',
-          mergeable: 'UNKNOWN'
-        }}
-        comment={null}
-        onOpenReviewInBrowser={vi.fn()}
-      >
-        <span>Linked review</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>Linked review</span>, {
+      review: {
+        provider: 'unsupported',
+        number: 12,
+        title: 'Review from an unsupported provider',
+        state: 'open',
+        url: 'https://code.example.test/reviews/12',
+        status: 'neutral',
+        updatedAt: '2026-05-17T00:00:00.000Z',
+        mergeable: 'UNKNOWN'
+      },
+      onOpenReviewInBrowser: vi.fn()
+    })
 
     expect(markup).toContain('Open in Quirky browser')
   })
 
   it('displays Linear issue details with link', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={{
-          identifier: 'ENG-123',
-          title: 'Add Linear ticket display feature',
-          url: 'https://linear.app/acme/issue/ENG-123',
-          stateName: 'In Progress',
-          labels: ['feature', 'ui']
-        }}
-        review={null}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-        onOpenLinearIssueInQuirky={vi.fn()}
-      >
-        <span>ENG-123</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>ENG-123</span>, {
+      ...EDITABLE,
+      linearIssue: {
+        identifier: 'ENG-123',
+        title: 'Add Linear ticket display feature',
+        url: 'https://linear.app/acme/issue/ENG-123',
+        stateName: 'In Progress',
+        labels: ['feature', 'ui']
+      },
+      onOpenLinearIssueInQuirky: vi.fn()
+    })
 
     expect(markup).toContain('ENG-123')
     expect(markup).toContain('Add Linear ticket display feature')
@@ -262,17 +218,7 @@ describe('WorktreeCardDetailsHover', () => {
         comment={null}
       />
     )
-    const hoverMarkup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={null}
-        jiraIssue={jiraIssue}
-        review={null}
-        comment={null}
-      >
-        <span>KAN-1</span>
-      </WorktreeCardDetailsHover>
-    )
+    const hoverMarkup = renderHover(<span>KAN-1</span>, { jiraIssue })
 
     expect(badgeMarkup).toContain('<svg')
     expect(badgeMarkup).toContain('Linked Jira KAN-1')
@@ -282,21 +228,13 @@ describe('WorktreeCardDetailsHover', () => {
   })
 
   it('shows identifier when Linear issue URL is unavailable', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={{
-          identifier: 'ENG-123',
-          title: 'Loading Linear issue...'
-        }}
-        review={null}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-      >
-        <span>ENG-123</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>ENG-123</span>, {
+      ...EDITABLE,
+      linearIssue: {
+        identifier: 'ENG-123',
+        title: 'Loading Linear issue...'
+      }
+    })
 
     expect(markup).toContain('ENG-123')
     expect(markup).toContain('Loading Linear issue...')
@@ -304,22 +242,14 @@ describe('WorktreeCardDetailsHover', () => {
   })
 
   it('shows link when fallback URL is provided', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardDetailsHover
-        issue={null}
-        linearIssue={{
-          identifier: 'ENG-123',
-          title: 'Loading Linear issue...',
-          url: 'https://linear.app/acme/issue/ENG-123'
-        }}
-        review={null}
-        comment={null}
-        onEditIssue={vi.fn()}
-        onEditComment={vi.fn()}
-      >
-        <span>ENG-123</span>
-      </WorktreeCardDetailsHover>
-    )
+    const markup = renderHover(<span>ENG-123</span>, {
+      ...EDITABLE,
+      linearIssue: {
+        identifier: 'ENG-123',
+        title: 'Loading Linear issue...',
+        url: 'https://linear.app/acme/issue/ENG-123'
+      }
+    })
 
     expect(markup).toContain('ENG-123')
     expect(markup).toContain('Loading Linear issue...')

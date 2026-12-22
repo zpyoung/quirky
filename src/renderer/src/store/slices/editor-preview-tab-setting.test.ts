@@ -1,44 +1,26 @@
 import type { StoreApi } from 'zustand/vanilla'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createEditorTabsStore } from './editor-slice-test-harness'
+import { openRepoFile } from './editor-tab-fixture'
 import type { AppState } from '../types'
 import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
 import { getReplaceablePreviewFileId } from './editor/tabs/workspace-editor-item'
 
-const { toastErrorMock } = vi.hoisted(() => ({
-  toastErrorMock: vi.fn()
-}))
+const openPreview = (store: StoreApi<AppState>, relativePath: string) =>
+  openRepoFile(store, relativePath, {}, { preview: true })
 
-vi.mock('sonner', () => ({
-  toast: { error: toastErrorMock }
-}))
-
-const { notifyHostOfMirroredEditorCloseMock } = vi.hoisted(() => ({
-  notifyHostOfMirroredEditorCloseMock: vi.fn()
-}))
-vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
-  notifyHostOfMirroredEditorClose: (...args: unknown[]) =>
-    notifyHostOfMirroredEditorCloseMock(...args)
-}))
-
-function openPreview(store: StoreApi<AppState>, relativePath: string): void {
-  store.getState().openFile(
-    {
-      filePath: `/repo/${relativePath}`,
-      relativePath,
-      worktreeId: 'wt-1',
-      language: 'typescript',
-      mode: 'edit'
-    },
-    { preview: true }
-  )
+function setPreviewTabs(store: StoreApi<AppState>, enabled: boolean): void {
+  store.setState({ settings: createGlobalSettingsFixture({ editorPreviewTabsEnabled: enabled }) })
 }
 
 function storeWithPreviewTabs(enabled: boolean): StoreApi<AppState> {
   const store = createEditorTabsStore()
-  store.setState({ settings: createGlobalSettingsFixture({ editorPreviewTabsEnabled: enabled }) })
+  setPreviewTabs(store, enabled)
   return store
 }
+
+const openPaths = (store: StoreApi<AppState>) =>
+  store.getState().openFiles.map((file) => file.relativePath)
 
 describe('editor preview tab setting', () => {
   it('replaces the open preview when preview tabs are enabled', () => {
@@ -47,7 +29,7 @@ describe('editor preview tab setting', () => {
     openPreview(store, 'src/a.ts')
     openPreview(store, 'src/b.ts')
 
-    expect(store.getState().openFiles.map((file) => file.relativePath)).toEqual(['src/b.ts'])
+    expect(openPaths(store)).toEqual(['src/b.ts'])
     expect(store.getState().openFiles[0].isPreview).toBe(true)
   })
 
@@ -57,10 +39,7 @@ describe('editor preview tab setting', () => {
     openPreview(store, 'src/a.ts')
     openPreview(store, 'src/b.ts')
 
-    expect(store.getState().openFiles.map((file) => file.relativePath)).toEqual([
-      'src/a.ts',
-      'src/b.ts'
-    ])
+    expect(openPaths(store)).toEqual(['src/a.ts', 'src/b.ts'])
     expect(store.getState().openFiles.every((file) => !file.isPreview)).toBe(true)
     expect(
       (store.getState().unifiedTabsByWorktree?.['wt-1'] ?? []).every((tab) => !tab.isPreview)
@@ -73,36 +52,29 @@ describe('editor preview tab setting', () => {
     openPreview(store, 'src/a.ts')
     openPreview(store, 'src/b.ts')
 
-    expect(store.getState().openFiles.map((file) => file.relativePath)).toEqual(['src/b.ts'])
+    expect(openPaths(store)).toEqual(['src/b.ts'])
   })
 
   it('never evicts a preview restored from before the setting was turned off', () => {
     const store = storeWithPreviewTabs(true)
     openPreview(store, 'src/a.ts')
 
-    store.setState({ settings: createGlobalSettingsFixture({ editorPreviewTabsEnabled: false }) })
+    setPreviewTabs(store, false)
     openPreview(store, 'src/b.ts')
 
-    expect(store.getState().openFiles.map((file) => file.relativePath)).toEqual([
-      'src/a.ts',
-      'src/b.ts'
-    ])
+    expect(openPaths(store)).toEqual(['src/a.ts', 'src/b.ts'])
   })
 
   it('does not reuse a preview for a diff opened while preview tabs are disabled', () => {
     const store = storeWithPreviewTabs(false)
 
-    store.getState().openDiff('wt-1', '/repo/src/a.ts', 'src/a.ts', 'typescript', false, {
-      preview: true
-    })
-    store.getState().openDiff('wt-1', '/repo/src/b.ts', 'src/b.ts', 'typescript', false, {
-      preview: true
-    })
+    for (const path of ['src/a.ts', 'src/b.ts']) {
+      store.getState().openDiff('wt-1', `/repo/${path}`, path, 'typescript', false, {
+        preview: true
+      })
+    }
 
-    expect(store.getState().openFiles.map((file) => file.relativePath)).toEqual([
-      'src/a.ts',
-      'src/b.ts'
-    ])
+    expect(openPaths(store)).toEqual(['src/a.ts', 'src/b.ts'])
   })
 
   it('leaves a flag set before the setting was turned off inert rather than reconciling it', () => {
@@ -120,7 +92,7 @@ describe('editor preview tab setting', () => {
   it('makes the flag live again when the setting is turned back on', () => {
     const store = storeWithPreviewTabs(true)
     openPreview(store, 'src/a.ts')
-    store.setState({ settings: createGlobalSettingsFixture({ editorPreviewTabsEnabled: false }) })
+    setPreviewTabs(store, false)
     store.setState({ settings: createGlobalSettingsFixture({ editorPreviewTabsEnabled: true }) })
 
     expect(getReplaceablePreviewFileId(store.getState(), 'wt-1', undefined)).toBe('/repo/src/a.ts')

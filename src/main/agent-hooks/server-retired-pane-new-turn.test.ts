@@ -123,3 +123,151 @@ describe("retired pane un-retires on each provider's own new-turn event", () => 
     expect(reviveRetiredPane('gemini', 'AfterAgent')).toBe(false)
   })
 })
+
+const working = { agentType: 'omp', state: 'working', prompt: 'new turn' }
+
+describe('OMP retired-pane remote ingress', () => {
+  it('recovers a legacy source-less OMP new turn using validated payload identity', () => {
+    const server = new AgentHookServer()
+    server.retirePaneAuthority(PANE)
+    server.ingestRemote(
+      { paneKey: PANE, hookEventName: 'before_agent_start', payload: working },
+      'ssh'
+    )
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        paneKey: PANE,
+        observation: expect.objectContaining({ boundary: true })
+      })
+    ])
+  })
+
+  it.each([
+    { payload: { ...working, state: 'invalid' } },
+    { payload: { ...working, agentType: 'claude' } },
+    { isReplay: 'true' },
+    { isReplay: null },
+    { launchToken: 42 },
+    { providerSessionOnly: true }
+  ])('rejected metadata leaves retirement intact: %j', (invalid) => {
+    const server = new AgentHookServer()
+    server.retirePaneAuthority(PANE)
+    const input = {
+      paneKey: PANE,
+      source: 'omp',
+      hookEventName: 'before_agent_start',
+      payload: working,
+      ...invalid
+    }
+    // Exercise raw JSON ingress, including malformed fields a typed caller cannot create.
+    server.ingestRemote(JSON.parse(JSON.stringify(input)), 'ssh')
+    expect(server.getStatusSnapshot()).toEqual([])
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'omp',
+        hookEventName: 'agent_end',
+        payload: { ...working, state: 'done' }
+      },
+      'ssh'
+    )
+    expect(server.getStatusSnapshot()).toEqual([])
+  })
+
+  it('a replay cannot restore a retired OMP pane', () => {
+    const server = new AgentHookServer()
+    server.retirePaneAuthority(PANE)
+    server.ingestRemote(
+      { paneKey: PANE, hookEventName: 'before_agent_start', isReplay: true, payload: working },
+      'ssh'
+    )
+    expect(server.getStatusSnapshot()).toEqual([])
+  })
+})
+
+const ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const ompHook = {
+  paneKey: PANE,
+  source: 'omp',
+  hookEventName: 'before_agent_start',
+  payload: { agentType: 'omp', state: 'working', prompt: 'new turn' }
+}
+
+describe('OMP retirement acknowledgement', () => {
+  it('emits a single live acknowledgement and never trusts one in hook input', () => {
+    const server = new AgentHookServer()
+    const listener = vi.fn()
+    server.setListener(listener)
+    server.retirePaneAuthority(PANE, ID)
+    server.ingestRemote(
+      JSON.parse(JSON.stringify({ ...ompHook, authorityRestartId: 'forged' })),
+      null
+    )
+    expect(listener.mock.calls[0][0].authorityRestartId).toBe(ID)
+    server.ingestRemote(ompHook, null)
+    expect(listener.mock.calls[1][0]).not.toHaveProperty('authorityRestartId')
+    expect(server.getStatusSnapshot()[0]).not.toHaveProperty('authorityRestartId')
+    server.stop()
+  })
+
+  it.each(['attach', 'replacement', 'close'])('revokes recovery after %s', (operation) => {
+    const server = new AgentHookServer()
+    const listener = vi.fn()
+    server.setListener(listener)
+    server.retirePaneAuthority(PANE, ID)
+    if (operation === 'attach') {
+      server.restorePaneAuthority(PANE)
+    }
+    if (operation === 'replacement') {
+      server.retirePaneAuthority(PANE)
+    }
+    if (operation === 'close') {
+      server.dropStatusEntriesByTabPrefix('tab-1')
+      // Evict the tab LRU while retaining the pane fence.
+      for (let n = 0; n < 1025; n++) {
+        server.dropStatusEntriesByTabPrefix(`other-${n}`)
+      }
+    }
+    if (operation === 'close') {
+      server.retirePaneAuthority(PANE, ID)
+    }
+    server.ingestRemote(ompHook, null)
+    for (const [event] of listener.mock.calls) {
+      expect(event).not.toHaveProperty('authorityRestartId')
+    }
+    server.stop()
+  })
+})
+
+it.each([false, true])('keeps repeated detached retirement coherent (closed=%s)', (closed) => {
+  const server = new AgentHookServer()
+  const listener = vi.fn()
+  const ownerPane = 'owner:22222222-2222-4222-8222-222222222222'
+  const latestId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  server.setListener(listener)
+  try {
+    server.transferPaneAuthority(PANE, ownerPane, 'pty')
+    server.retirePaneAuthority(ownerPane, ID)
+    server.retirePaneAuthority(ownerPane, latestId)
+    if (closed) {
+      server.dropStatusEntriesByTabPrefix('owner')
+      for (let n = 0; n < 1025; n++) {
+        server.dropStatusEntriesByTabPrefix(`other-${n}`)
+      }
+    }
+    server.ingestRemote(ompHook, null)
+    server.ingestRemote(ompHook, null)
+    if (closed) {
+      expect(server.getStatusSnapshot()).toEqual([])
+      expect(listener).not.toHaveBeenCalled()
+    } else {
+      expect(listener.mock.calls[0][0]).toMatchObject({
+        paneKey: ownerPane,
+        authorityRestartId: latestId
+      })
+      expect(listener.mock.calls[1][0]).not.toHaveProperty('authorityRestartId')
+    }
+  } finally {
+    server.stop()
+  }
+})

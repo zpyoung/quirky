@@ -1,19 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status'
-import { createTestStore, makeWorktree, makeTab, makeLayout } from './store-test-helpers'
+import './store-toast-and-agent-title-mocks-fixture'
 import { createStoreSessionMockApi } from './store-session-test-harness'
-
-// Mock sonner (imported by repos.ts)
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-
-// Mock agent-status (imported by terminal-helpers)
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return {
-    ...actual,
-    detectAgentStatusFromTitle: vi.fn().mockReturnValue(null)
-  }
-})
+import { bootStore } from './store-session-hydration-fixture'
+import { makeLayout, makeTab } from './store-test-helpers'
+import { WT1, WT2, terminalRows } from './store-workspace-scenario-fixture'
 
 const mockApi = createStoreSessionMockApi()
 
@@ -25,36 +15,14 @@ describe('removeProject cascade', () => {
   })
 
   it('cleans up all associated worktrees, tabs, ptys, and filter state', async () => {
-    const store = createTestStore()
-    const wt1 = 'repo1::/path/wt1'
-    const wt2 = 'repo1::/path/wt2'
-
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
+    const store = bootStore([WT1, WT2], {
       activeRepoId: 'repo1',
       filterRepoIds: ['repo1'],
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({ id: wt1, repoId: 'repo1', path: '/path/wt1' }),
-          makeWorktree({ id: wt2, repoId: 'repo1', path: '/path/wt2' })
-        ]
-      },
-      tabsByWorktree: {
-        [wt1]: [makeTab({ id: 'tab1', worktreeId: wt1 })],
-        [wt2]: [makeTab({ id: 'tab2', worktreeId: wt2 })]
-      },
-      ptyIdsByTabId: {
-        tab1: ['pty1'],
-        tab2: ['pty2']
-      },
+      tabsByWorktree: { [WT1]: terminalRows(WT1, 'tab1'), [WT2]: terminalRows(WT2, 'tab2') },
+      ptyIdsByTabId: { tab1: ['pty1'], tab2: ['pty2'] },
       suppressedPtyExitIds: { pty1: true, pty2: true },
       pendingPaneAccountRestarts: { pty1: 'codex', pty2: 'codex' },
-      terminalLayoutsByTabId: {
-        tab1: makeLayout(),
-        tab2: makeLayout()
-      },
+      terminalLayoutsByTabId: { tab1: makeLayout(), tab2: makeLayout() },
       activeTabId: 'tab1'
     })
 
@@ -65,55 +33,35 @@ describe('removeProject cascade', () => {
     expect(s.activeRepoId).toBeNull()
     expect(s.filterRepoIds).not.toContain('repo1')
     expect(s.worktreesByRepo['repo1']).toBeUndefined()
-    expect(s.tabsByWorktree[wt1]).toBeUndefined()
-    expect(s.tabsByWorktree[wt2]).toBeUndefined()
-    expect(s.ptyIdsByTabId['tab1']).toBeUndefined()
-    expect(s.ptyIdsByTabId['tab2']).toBeUndefined()
-    expect(s.terminalLayoutsByTabId['tab1']).toBeUndefined()
-    expect(s.terminalLayoutsByTabId['tab2']).toBeUndefined()
+    expect(s.tabsByWorktree[WT1]).toBeUndefined()
+    expect(s.tabsByWorktree[WT2]).toBeUndefined()
     expect(s.activeTabId).toBeNull()
+    for (const [tabId, ptyId] of [
+      ['tab1', 'pty1'],
+      ['tab2', 'pty2']
+    ]) {
+      expect(s.ptyIdsByTabId[tabId]).toBeUndefined()
+      expect(s.terminalLayoutsByTabId[tabId]).toBeUndefined()
+      expect(mockApi.pty.kill).toHaveBeenCalledWith(ptyId)
+      // Tabs are gone before async exit events fire, so retaining one-shot guards would leak ephemeral PTY ids.
+      expect(s.suppressedPtyExitIds[ptyId]).toBeUndefined()
+      expect(s.pendingPaneAccountRestarts[ptyId]).toBeUndefined()
 
-    // PTYs were killed
-    expect(mockApi.pty.kill).toHaveBeenCalledWith('pty1')
-    expect(mockApi.pty.kill).toHaveBeenCalledWith('pty2')
+      store.getState().clearTabPtyId(tabId, ptyId)
 
-    // Tabs are gone before async exit events fire, so retaining one-shot guards would leak ephemeral PTY ids.
-    expect(s.suppressedPtyExitIds['pty1']).toBeUndefined()
-    expect(s.suppressedPtyExitIds['pty2']).toBeUndefined()
-    expect(s.pendingPaneAccountRestarts['pty1']).toBeUndefined()
-    expect(s.pendingPaneAccountRestarts['pty2']).toBeUndefined()
-
-    store.getState().clearTabPtyId('tab1', 'pty1')
-    store.getState().clearTabPtyId('tab2', 'pty2')
-
-    // Why: exit IPC can arrive after repo purge but before the pane unmounts; a late exit must not recreate an index for an ownerless tab.
-    expect(store.getState().ptyIdsByTabId['tab1']).toBeUndefined()
-    expect(store.getState().ptyIdsByTabId['tab2']).toBeUndefined()
+      // Why: exit IPC can arrive after repo purge but before the pane unmounts; a late exit must not recreate an index for an ownerless tab.
+      expect(store.getState().ptyIdsByTabId[tabId]).toBeUndefined()
+    }
   })
 })
 
 describe('restartCodexTabs', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
   it('queues pane-scoped codex restarts without remounting the whole tab', () => {
-    const store = createTestStore()
-    const wt1 = 'repo1::/path/wt1'
-
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt1, repoId: 'repo1', path: '/path/wt1' })]
-      },
+    const store = bootStore([WT1], {
       tabsByWorktree: {
-        [wt1]: [makeTab({ id: 'tab1', worktreeId: wt1, title: 'codex', generation: 2 })]
+        [WT1]: [makeTab({ id: 'tab1', worktreeId: WT1, title: 'codex', generation: 2 })]
       },
-      ptyIdsByTabId: {
-        tab1: ['pty-a', 'pty-b']
-      },
+      ptyIdsByTabId: { tab1: ['pty-a', 'pty-b'] },
       pendingStartupByTabId: {}
     })
 
@@ -123,6 +71,6 @@ describe('restartCodexTabs', () => {
     expect(state.pendingPaneAccountRestarts).toEqual({ 'pty-b': 'codex' })
     expect(state.pendingStartupByTabId).toEqual({})
     expect(state.suppressedPtyExitIds).toEqual({})
-    expect(state.tabsByWorktree[wt1][0].generation).toBe(2)
+    expect(state.tabsByWorktree[WT1][0].generation).toBe(2)
   })
 })

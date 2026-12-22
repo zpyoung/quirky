@@ -1,48 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
+import { githubMocks, reply, viewPR, QUIRKY_DOTCOM, promptDisabled } from './github-client-fixture'
 
 import { getPRForBranch } from './client/lookup/get-pr-for-branch'
 import { mergePR } from './client/merge/merge-pr'
 import { resetGraphQLRateLimitGuardMocks } from './client-test-harness'
 
-const { ghExecFileAsyncMock, getOwnerRepoMock, acquireMock, releaseMock } = clientMocks
+const { ghExecFileAsyncMock, getOwnerRepoMock, acquireMock, releaseMock } = githubMocks
 
 describe('GitHub GraphQL rate-limit guard', () => {
   beforeEach(() => {
-    resetGraphQLRateLimitGuardMocks(clientMocks)
+    resetGraphQLRateLimitGuardMocks(githubMocks)
   })
 
   afterEach(() => vi.restoreAllMocks())
 
   it('hydrates GitHub-registered stack metadata for exact linked PRs', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky', host: 'github.com' })
+    getOwnerRepoMock.mockResolvedValue(QUIRKY_DOTCOM)
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(
+        reply({
           data: {
             repository: {
               pullRequest: {
@@ -69,9 +45,9 @@ describe('GitHub GraphQL rate-limit guard', () => {
             }
           }
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      )
+      .mockResolvedValueOnce(
+        reply({
           data: {
             repository: {
               autoMergeAllowed: true,
@@ -80,9 +56,9 @@ describe('GitHub GraphQL rate-limit guard', () => {
             }
           }
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      )
+      .mockResolvedValueOnce(
+        reply({
           data: {
             repository: {
               pullRequest: {
@@ -123,7 +99,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
             }
           }
         })
-      })
+      )
 
     const pr = await getPRForBranch('/repo-root', 'stack/api', 202)
 
@@ -160,8 +136,8 @@ describe('GitHub GraphQL rate-limit guard', () => {
     }
   ])('uses async merge only for GitHub-registered stacks using $objectFormat', async (scenario) => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(
+        reply({
           number: 202,
           title: 'Stack API',
           state: 'open',
@@ -171,27 +147,16 @@ describe('GitHub GraphQL rate-limit guard', () => {
             number: 51,
             position: 2,
             size: 2,
-            base: {
-              ref: 'main',
-              ...(scenario.baseSha ? { sha: scenario.baseSha } : {})
-            }
+            base: { ref: 'main', ...(scenario.baseSha ? { sha: scenario.baseSha } : {}) }
           }
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ data: { repository: { mergeQueue: { id: 'MQ_kw' } } } })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ status: 'enqueued', details: { message: 'Queued' } })
-      })
+      )
+      .mockResolvedValueOnce(reply({ data: { repository: { mergeQueue: { id: 'MQ_kw' } } } }))
+      .mockResolvedValueOnce(reply({ status: 'enqueued', details: { message: 'Queued' } }))
 
-    await expect(
-      mergePR('/repo-root', 202, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
+    await expect(mergePR('/repo-root', 202, 'squash', undefined, QUIRKY_DOTCOM)).resolves.toEqual({
+      ok: true
+    })
 
     const mergeCall = ghExecFileAsyncMock.mock.calls.find(([args]) =>
       args.includes('repos/stablyai/quirky/pulls/202/merge-async')
@@ -214,321 +179,98 @@ describe('GitHub GraphQL rate-limit guard', () => {
 
   it('never falls back to legacy merge after an async stack merge transport failure', async () => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(
+        reply({
           number: 202,
           state: 'open',
           head: { ref: 'stack/api', sha: validStackHeadSha },
           base: { ref: 'stack/models', sha: 'models-sha' },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
+          stack: { number: 51, position: 2, size: 2, base: { ref: 'main', sha: validStackBaseSha } }
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({ data: { repository: { mergeQueue: null } } })
-      })
+      )
+      .mockResolvedValueOnce(reply({ data: { repository: { mergeQueue: null } } }))
       .mockRejectedValueOnce(new Error('socket closed after request submission'))
 
-    await expect(
-      mergePR('/repo-root', 202, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: false, error: 'socket closed after request submission' })
+    await expect(mergePR('/repo-root', 202, 'squash', undefined, QUIRKY_DOTCOM)).resolves.toEqual({
+      ok: false,
+      error: 'socket closed after request submission'
+    })
     expect(
       ghExecFileAsyncMock.mock.calls.some(([args]) => args[0] === 'pr' && args[1] === 'merge')
     ).toBe(false)
   })
 
-  const stackMetadataUnavailableError =
-    'Could not verify GitHub pull request stack metadata. Refresh and try again.'
+  const probe = (stack: unknown, head: unknown = { sha: validStackHeadSha }) =>
+    reply({ number: 202, head, stack })
+  const stack = (overrides: Record<string, unknown> = {}) => ({
+    number: 51,
+    position: 2,
+    size: 2,
+    base: { ref: 'main', sha: validStackBaseSha },
+    ...overrides
+  })
+  const row = (
+    failure: string,
+    probeResponse: unknown,
+    expectedDiagnostic = 'malformed stack'
+  ) => ({
+    failure,
+    probeResponse,
+    expectedDiagnostic,
+    repoPath: '/repo-root',
+    connectionId: undefined as string | undefined,
+    expectedOptions: { cwd: '/repo-root', host: 'github.com' } as { cwd?: string; host: string }
+  })
 
   it.each([
+    row(
+      'local transport failure',
+      new Error('stack metadata unavailable'),
+      'stack metadata unavailable'
+    ),
     {
-      failure: 'local transport failure',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: new Error('stack metadata unavailable'),
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'stack metadata unavailable',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'GitHub Enterprise transport failure',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: new Error('enterprise stack metadata unavailable'),
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'enterprise stack metadata unavailable',
+      ...row(
+        'GitHub Enterprise transport failure',
+        new Error('enterprise stack metadata unavailable'),
+        'enterprise stack metadata unavailable'
+      ),
       expectedOptions: { cwd: '/repo-root', host: 'github.enterprise.test' }
     },
     {
-      failure: 'unparsable probe response over SSH',
+      ...row('unparsable probe response over SSH', { stdout: '' }, 'invalid JSON response'),
       repoPath: '/remote/repo-root',
       connectionId: 'ssh-1',
-      probeResponse: { stdout: '' },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'invalid JSON response',
       expectedOptions: { host: 'github.com' }
     },
-    {
-      failure: 'valid JSON with a non-object payload',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: { stdout: 'null' },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'invalid response shape',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'valid JSON with an array payload',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: { stdout: '[]' },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'invalid response shape',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'present primitive stack metadata',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: true
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'malformed stack response',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 51,
-            position: 2,
-            size: '2',
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'incoherent stack position',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 51,
-            position: 3,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'non-positive stack number',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 0,
-            position: 1,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'fractional stack size',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 51,
-            position: 1,
-            size: 1.5,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'unsafe stack number',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: Number.MAX_SAFE_INTEGER + 1,
-            position: 1,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'blank stack base ref',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: '  ', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'invalid stack base SHA',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: 'main', sha: 123 }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'invalid string stack base SHA',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { sha: validStackHeadSha },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: 'main', sha: 'not-a-git-object-id' }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'malformed stack',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'registered stack response without a head SHA',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { ref: 'stack/api' },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'missing head SHA',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'registered stack response with an invalid head SHA',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { ref: 'stack/api', sha: {} },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'missing head SHA',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    },
-    {
-      failure: 'registered stack response with an invalid string head SHA',
-      repoPath: '/repo-root',
-      connectionId: undefined,
-      probeResponse: {
-        stdout: JSON.stringify({
-          number: 202,
-          head: { ref: 'stack/api', sha: 'not-a-git-object-id' },
-          stack: {
-            number: 51,
-            position: 2,
-            size: 2,
-            base: { ref: 'main', sha: validStackBaseSha }
-          }
-        })
-      },
-      expectedError: stackMetadataUnavailableError,
-      expectedDiagnostic: 'missing head SHA',
-      expectedOptions: { cwd: '/repo-root', host: 'github.com' }
-    }
+    row('valid JSON with a non-object payload', { stdout: 'null' }, 'invalid response shape'),
+    row('valid JSON with an array payload', { stdout: '[]' }, 'invalid response shape'),
+    row('present primitive stack metadata', probe(true)),
+    row('malformed stack response', probe(stack({ size: '2' }))),
+    row('incoherent stack position', probe(stack({ position: 3 }))),
+    row('non-positive stack number', probe(stack({ number: 0, position: 1 }))),
+    row('fractional stack size', probe(stack({ position: 1, size: 1.5 }))),
+    row('unsafe stack number', probe(stack({ number: Number.MAX_SAFE_INTEGER + 1, position: 1 }))),
+    row('blank stack base ref', probe(stack({ base: { ref: '  ', sha: validStackBaseSha } }))),
+    row('invalid stack base SHA', probe(stack({ base: { ref: 'main', sha: 123 } }))),
+    row(
+      'invalid string stack base SHA',
+      probe(stack({ base: { ref: 'main', sha: 'not-a-git-object-id' } }))
+    ),
+    row(
+      'registered stack response without a head SHA',
+      probe(stack(), { ref: 'stack/api' }),
+      'missing head SHA'
+    ),
+    row(
+      'registered stack response with an invalid head SHA',
+      probe(stack(), { ref: 'stack/api', sha: {} }),
+      'missing head SHA'
+    ),
+    row(
+      'registered stack response with an invalid string head SHA',
+      probe(stack(), { ref: 'stack/api', sha: 'not-a-git-object-id' }),
+      'missing head SHA'
+    )
   ])('fails closed on $failure', async (scenario) => {
     const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     if (scenario.probeResponse instanceof Error) {
@@ -538,21 +280,17 @@ describe('GitHub GraphQL rate-limit guard', () => {
     }
     // Why: disabling the guard must expose the legacy merge fallthrough, not fail on an unstubbed call.
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 202,
-          title: 'Stack API',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/202',
-          statusCheckRollup: [],
-          updatedAt: '2026-08-10T00:00:00Z',
-          isDraft: false,
-          mergeable: 'MERGEABLE',
-          baseRefName: 'stack/models',
-          headRefName: 'stack/api',
-          headRefOid: 'api-sha'
-        })
-      })
+      .mockResolvedValueOnce(
+        reply(
+          viewPR(202, {
+            title: 'Stack API',
+            url: 'https://github.com/stablyai/quirky/pull/202',
+            baseRefName: 'stack/models',
+            headRefName: 'stack/api',
+            headRefOid: 'api-sha'
+          })
+        )
+      )
       .mockResolvedValueOnce({ stdout: '', stderr: '' })
 
     const result = await mergePR(scenario.repoPath, 202, 'squash', scenario.connectionId, {
@@ -561,7 +299,10 @@ describe('GitHub GraphQL rate-limit guard', () => {
       host: scenario.expectedOptions.host
     })
 
-    expect.soft(result).toEqual({ ok: false, error: scenario.expectedError })
+    expect.soft(result).toEqual({
+      ok: false,
+      error: 'Could not verify GitHub pull request stack metadata. Refresh and try again.'
+    })
     expect
       .soft(ghExecFileAsyncMock.mock.calls.map(([args]) => args))
       .toEqual([['api', 'repos/stablyai/quirky/pulls/202', '--include']])
@@ -594,49 +335,37 @@ describe('GitHub GraphQL rate-limit guard', () => {
     { stackVariant: 'sets stack to null', stackField: { stack: null } }
   ])('keeps legacy merge when an ordinary GitHub response $stackVariant', async (scenario) => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(
+        reply({
           number: 13866,
           title: 'Fail closed on unavailable stack metadata',
           state: 'open',
-          head: {
-            ref: 'sta-3924-stack-merge-fail-closed',
-            sha: validStackHeadSha
-          },
+          head: { ref: 'sta-3924-stack-merge-fail-closed', sha: validStackHeadSha },
           base: { ref: 'main', sha: validStackBaseSha },
           ...scenario.stackField
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 13866,
-          title: 'Fail closed on unavailable stack metadata',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/13866',
-          statusCheckRollup: [],
-          updatedAt: '2026-08-11T00:00:00Z',
-          isDraft: false,
-          mergeable: 'MERGEABLE',
-          baseRefName: 'main',
-          baseRefOid: validStackBaseSha,
-          headRefName: 'sta-3924-stack-merge-fail-closed',
-          headRefOid: validStackHeadSha
-        })
-      })
+      )
+      .mockResolvedValueOnce(
+        reply(
+          viewPR(13866, {
+            title: 'Fail closed on unavailable stack metadata',
+            url: 'https://github.com/stablyai/quirky/pull/13866',
+            baseRefOid: validStackBaseSha,
+            headRefName: 'sta-3924-stack-merge-fail-closed',
+            headRefOid: validStackHeadSha
+          })
+        )
+      )
       .mockResolvedValueOnce({ stdout: '', stderr: '' })
 
-    await expect(
-      mergePR('/repo-root', 13866, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
+    await expect(mergePR('/repo-root', 13866, 'squash', undefined, QUIRKY_DOTCOM)).resolves.toEqual(
+      { ok: true }
+    )
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
       ['pr', 'merge', '13866', '--squash', '--repo', 'stablyai/quirky'],
-      expect.objectContaining({ env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }) })
+      promptDisabled()
     )
     expect(acquireMock).toHaveBeenCalledTimes(1)
     expect(releaseMock).toHaveBeenCalledTimes(1)
@@ -644,8 +373,8 @@ describe('GitHub GraphQL rate-limit guard', () => {
 
   it('keeps legacy merge for unregistered dependent PR chains', async () => {
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(
+        reply({
           number: 202,
           title: 'Dependent API',
           state: 'open',
@@ -653,35 +382,27 @@ describe('GitHub GraphQL rate-limit guard', () => {
           base: { ref: 'feature/models', sha: 'models-sha' },
           stack: null
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 202,
-          title: 'Dependent API',
-          state: 'OPEN',
-          url: 'https://github.com/stablyai/quirky/pull/202',
-          statusCheckRollup: [],
-          updatedAt: '2026-08-10T00:00:00Z',
-          isDraft: false,
-          mergeable: 'MERGEABLE',
-          baseRefName: 'feature/models',
-          headRefOid: 'api-sha'
-        })
-      })
+      )
+      .mockResolvedValueOnce(
+        reply(
+          viewPR(202, {
+            title: 'Dependent API',
+            url: 'https://github.com/stablyai/quirky/pull/202',
+            baseRefName: 'feature/models',
+            headRefOid: 'api-sha'
+          })
+        )
+      )
       .mockResolvedValueOnce({ stdout: '', stderr: '' })
 
-    await expect(
-      mergePR('/repo-root', 202, 'squash', undefined, {
-        owner: 'stablyai',
-        repo: 'quirky',
-        host: 'github.com'
-      })
-    ).resolves.toEqual({ ok: true })
+    await expect(mergePR('/repo-root', 202, 'squash', undefined, QUIRKY_DOTCOM)).resolves.toEqual({
+      ok: true
+    })
 
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
       ['pr', 'merge', '202', '--squash', '--repo', 'stablyai/quirky'],
-      expect.objectContaining({ env: expect.objectContaining({ GH_PROMPT_DISABLED: '1' }) })
+      promptDisabled()
     )
   })
 })

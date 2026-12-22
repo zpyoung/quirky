@@ -1,575 +1,331 @@
-beforeEach(() => {
-  _internals.resetCachesForTests()
-})
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentHookServer, _internals } from './server'
-import { buildBody, PANE } from './server.test-fixtures'
+import { _internals } from './server'
+import { PANE } from './server.test-fixtures'
+import {
+  disposeHookRig,
+  hookPoster,
+  paneRow,
+  startHookServer
+} from './server-hook-rig.test-fixture'
+
+beforeEach(() => _internals.resetCachesForTests())
 
 afterEach(() => {
+  disposeHookRig()
   vi.restoreAllMocks()
 })
 
-describe('AgentHookServer listener replay', () => {
-  it('keeps Claude permission visible when another subagent reports tool activity', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
+async function claudePane() {
+  const server = await startHookServer()
+  return { server, post: hookPoster(server) }
+}
 
-      await expect(
-        postClaudeHook({
-          hook_event_name: 'PermissionRequest',
-          tool_name: 'Bash',
-          tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' }
-        })
-      ).resolves.toMatchObject({ status: 204 })
-      await expect(
-        postClaudeHook({
-          hook_event_name: 'PreToolUse',
-          tool_name: 'Read',
-          tool_input: { file_path: '/tmp/other-subagent.txt' }
-        })
-      ).resolves.toMatchObject({ status: 204 })
+type Fields = Record<string, unknown>
 
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'waiting',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'rm -rf /tmp/quirky-subagent-repro'
-        })
-      ])
-    } finally {
-      server.stop()
+const event = (hook_event_name: string, tool_name: string, tool_input: Fields, extra = {}) => ({
+  hook_event_name,
+  tool_name,
+  tool_input,
+  ...extra
+})
+const REPRO = { command: 'rm -rf /tmp/quirky-subagent-repro' }
+const TARGET = { command: 'rm -rf /tmp/quirky-2824-permission-target' }
+const FAILING = { command: 'rm -rf /tmp/quirky-28186-permission-target' }
+const TEST = { command: 'pnpm test' }
+const OPAQUE = { opaque: 'request-a' }
+const PENDING = { request_id: 'pending-1' }
+const id = (tool_use_id: string) => ({ tool_use_id })
+const review = (agent_id: string) => ({ agent_id, agent_type: 'Review' })
+
+const approvedRequest = [
+  event('PreToolUse', 'Bash', FAILING, id('toolu-approved')),
+  event('PermissionRequest', 'Bash', FAILING)
+]
+const failure = (tool: string, input: Fields, extra: Fields) =>
+  event('PostToolUseFailure', tool, input, { error: 'exit status 1', ...extra })
+
+const waitingRepro = { state: 'waiting', toolName: 'Bash', toolInput: REPRO.command }
+const waitingTest = { state: 'waiting', toolName: 'Bash', toolInput: TEST.command }
+const workingTest = { state: 'working', toolName: 'Bash', toolInput: TEST.command }
+const stillWaiting = { state: 'waiting', toolName: 'Bash' }
+
+const outcomes: { name: string; events: Fields[]; row: Fields }[] = [
+  {
+    name: 'keeps Claude permission visible when another subagent reports tool activity',
+    events: [
+      event('PermissionRequest', 'Bash', REPRO),
+      event('PreToolUse', 'Read', { file_path: '/tmp/other-subagent.txt' })
+    ],
+    row: waitingRepro
+  },
+  {
+    name: 'keeps Claude permission visible when matching tool activity has no execution id',
+    events: [event('PermissionRequest', 'Bash', REPRO), event('PreToolUse', 'Bash', REPRO)],
+    row: waitingRepro
+  },
+  {
+    name: 'keeps Claude permission visible when approved tool execution has no identity',
+    events: [
+      event('PermissionRequest', 'Bash', REPRO),
+      event('PreToolUse', 'Bash', REPRO, id('toolu-approved-1'))
+    ],
+    row: waitingRepro
+  },
+  {
+    name: 'lets Claude permission clear when approved PostToolUse matches the preceding tool use id',
+    events: [
+      event('PreToolUse', 'Bash', TARGET, id('toolu-approved-by-claude')),
+      event('PermissionRequest', 'Bash', TARGET),
+      event('PostToolUse', 'Bash', TARGET, id('toolu-approved-by-claude'))
+    ],
+    row: { state: 'working', toolName: 'Bash', toolInput: TARGET.command }
+  },
+  {
+    name: 'lets Claude permission clear by tool use id when tool input is not previewable',
+    events: [
+      event('PreToolUse', 'BespokeTool', OPAQUE, id('toolu-approved-opaque')),
+      event('PermissionRequest', 'BespokeTool', OPAQUE),
+      event('PostToolUse', 'BespokeTool', OPAQUE, id('toolu-approved-opaque'))
+    ],
+    row: { state: 'working', toolName: 'BespokeTool' }
+  },
+  {
+    name: 'keeps Claude permission visible when another tool use completes after permission',
+    events: [
+      event('PreToolUse', 'Bash', TEST, id('toolu-permission-owner')),
+      event('PermissionRequest', 'Bash', TEST),
+      event('PostToolUse', 'Bash', TEST, id('toolu-other-subagent'))
+    ],
+    row: waitingTest
+  },
+  {
+    name: 'keeps Claude permission visible when an explicit agent type reports another tool use id',
+    events: [
+      event('PreToolUse', 'Bash', TEST, { agent_type: 'main', ...id('toolu-owner-type') }),
+      event('PermissionRequest', 'Bash', TEST, { agent_type: 'main' }),
+      event('PostToolUse', 'Bash', TEST, { agent_type: 'main', ...id('toolu-other-type') })
+    ],
+    row: waitingTest
+  },
+  {
+    name: 'lets Claude permission clear when same explicit agent type starts the approved tool',
+    events: [
+      event('PermissionRequest', 'Bash', REPRO, { agent_type: 'main' }),
+      event('PreToolUse', 'Bash', REPRO, { agent_type: 'main', ...id('toolu-approved-1') })
+    ],
+    row: { state: 'working', toolName: 'Bash', toolInput: REPRO.command }
+  },
+  {
+    name: 'lets Claude subagent permission clear when the same agent starts the approved tool',
+    events: [
+      event('PermissionRequest', 'Bash', TEST, review('agent-subagent-a')),
+      event('PreToolUse', 'Bash', TEST, { ...review('agent-subagent-a'), ...id('toolu-sub') })
+    ],
+    row: workingTest
+  },
+  {
+    name: 'lets same Claude subagent clear an unknown approved tool without an input preview',
+    events: [
+      event('PermissionRequest', 'BespokeTool', PENDING, review('agent-custom-tool')),
+      event('PreToolUse', 'BespokeTool', PENDING, {
+        ...review('agent-custom-tool'),
+        ...id('toolu-custom-approved')
+      })
+    ],
+    row: { state: 'working', toolName: 'BespokeTool', toolInput: undefined }
+  },
+  {
+    name: 'keeps Claude permission visible when another same-type subagent reports the same tool execution',
+    events: [
+      event('PermissionRequest', 'Bash', TEST, review('agent-subagent-a')),
+      event('PreToolUse', 'Bash', TEST, { ...review('agent-subagent-b'), ...id('toolu-other') })
+    ],
+    row: waitingTest
+  },
+  {
+    name: 'lets Claude permission clear when a new explicit prompt starts',
+    events: [
+      event('PermissionRequest', 'Bash', REPRO),
+      { hook_event_name: 'UserPromptSubmit', prompt: 'start a new task' }
+    ],
+    row: {
+      state: 'working',
+      prompt: 'start a new task',
+      toolName: undefined,
+      toolInput: undefined
     }
-  })
-
-  it('keeps Claude permission visible when matching tool activity has no execution id', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' }
+  },
+  {
+    name: 'clears the wait when PostToolUseFailure names the waiting request',
+    events: [...approvedRequest, failure('Bash', FAILING, id('toolu-approved'))],
+    row: { state: 'working' }
+  },
+  {
+    name: 'keeps the wait when another tool use fails',
+    events: [
+      ...approvedRequest,
+      failure('Read', { file_path: '/tmp/other.txt' }, id('toolu-sibling'))
+    ],
+    row: stillWaiting
+  },
+  {
+    name: "keeps a lead's wait when a subagent's tool with the same id fails",
+    events: [
+      ...approvedRequest,
+      failure('Bash', FAILING, {
+        ...id('toolu-approved'),
+        agent_id: 'agent-child',
+        agent_type: 'general-purpose'
       })
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' }
-      })
+    ],
+    row: stillWaiting
+  }
+]
 
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'waiting',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'rm -rf /tmp/quirky-subagent-repro'
-        })
-      ])
-    } finally {
-      server.stop()
+describe('Claude permission visibility', () => {
+  it.each(outcomes)('$name', async ({ events, row }) => {
+    const { server, post } = await claudePane()
+    for (const payload of events) {
+      await post(payload)
     }
-  })
-
-  it('keeps Claude permission visible when approved tool execution has no identity', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' },
-        tool_use_id: 'toolu-approved-1'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'waiting',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'rm -rf /tmp/quirky-subagent-repro'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('lets Claude permission clear when approved PostToolUse matches the preceding tool use id', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-2824-permission-target' },
-        tool_use_id: 'toolu-approved-by-claude'
-      })
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-2824-permission-target' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PostToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-2824-permission-target' },
-        tool_use_id: 'toolu-approved-by-claude'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'rm -rf /tmp/quirky-2824-permission-target'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('lets Claude permission clear by tool use id when tool input is not previewable', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        tool_name: 'BespokeTool',
-        tool_input: { opaque: 'request-a' },
-        tool_use_id: 'toolu-approved-opaque'
-      })
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'BespokeTool',
-        tool_input: { opaque: 'request-a' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PostToolUse',
-        tool_name: 'BespokeTool',
-        tool_input: { opaque: 'request-a' },
-        tool_use_id: 'toolu-approved-opaque'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          agentType: 'claude',
-          toolName: 'BespokeTool'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('keeps Claude permission visible when another tool use completes after permission', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' },
-        tool_use_id: 'toolu-permission-owner'
-      })
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PostToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' },
-        tool_use_id: 'toolu-other-subagent'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'waiting',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'pnpm test'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('keeps Claude permission visible when an explicit agent type reports another tool use id', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        agent_type: 'main',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' },
-        tool_use_id: 'toolu-permission-owner-type'
-      })
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        agent_type: 'main',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PostToolUse',
-        agent_type: 'main',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' },
-        tool_use_id: 'toolu-other-type'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'waiting',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'pnpm test'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('lets Claude permission clear when same explicit agent type starts the approved tool', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        agent_type: 'main',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        agent_type: 'main',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' },
-        tool_use_id: 'toolu-approved-1'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'rm -rf /tmp/quirky-subagent-repro'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('lets Claude subagent permission clear when the same agent starts the approved tool', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        agent_id: 'agent-subagent-a',
-        agent_type: 'Review',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        agent_id: 'agent-subagent-a',
-        agent_type: 'Review',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' },
-        tool_use_id: 'toolu-approved-subagent'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'pnpm test'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('lets same Claude subagent clear an unknown approved tool without an input preview', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        agent_id: 'agent-custom-tool',
-        agent_type: 'Review',
-        tool_name: 'BespokeTool',
-        tool_input: { request_id: 'pending-1' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        agent_id: 'agent-custom-tool',
-        agent_type: 'Review',
-        tool_name: 'BespokeTool',
-        tool_input: { request_id: 'pending-1' },
-        tool_use_id: 'toolu-custom-approved'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          agentType: 'claude',
-          toolName: 'BespokeTool',
-          toolInput: undefined
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('keeps Claude permission visible when another same-type subagent reports the same tool execution', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        agent_id: 'agent-subagent-a',
-        agent_type: 'Review',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'PreToolUse',
-        agent_id: 'agent-subagent-b',
-        agent_type: 'Review',
-        tool_name: 'Bash',
-        tool_input: { command: 'pnpm test' },
-        tool_use_id: 'toolu-other-subagent'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'waiting',
-          agentType: 'claude',
-          toolName: 'Bash',
-          toolInput: 'pnpm test'
-        })
-      ])
-    } finally {
-      server.stop()
-    }
-  })
-
-  it('lets Claude permission clear when a new explicit prompt starts', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      const postClaudeHook = async (payload: Record<string, unknown>): Promise<Response> =>
-        fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/claude`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-          },
-          body: JSON.stringify(buildBody(payload))
-        })
-
-      await postClaudeHook({
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf /tmp/quirky-subagent-repro' }
-      })
-      await postClaudeHook({
-        hook_event_name: 'UserPromptSubmit',
-        prompt: 'start a new task'
-      })
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          paneKey: PANE,
-          state: 'working',
-          agentType: 'claude',
-          prompt: 'start a new task',
-          toolName: undefined,
-          toolInput: undefined
-        })
-      ])
-    } finally {
-      server.stop()
-    }
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({ paneKey: PANE, agentType: 'claude', ...row })
+    ])
   })
 
   it('does not replay cleared pane state to a newly attached listener', async () => {
-    const server = new AgentHookServer()
-    await server.start({ env: 'production' })
-    try {
-      const env = server.buildPtyEnv()
-      await fetch(`http://127.0.0.1:${env.QUIRKY_AGENT_HOOK_PORT}/hook/codex`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Quirky-Agent-Hook-Token': env.QUIRKY_AGENT_HOOK_TOKEN
-        },
-        body: JSON.stringify(
-          buildBody({
-            hook_event_name: 'UserPromptSubmit',
-            prompt: 'clear me'
-          })
-        )
-      })
+    const server = await startHookServer()
+    await hookPoster(server, 'codex')({ hook_event_name: 'UserPromptSubmit', prompt: 'clear me' })
 
-      server.clearPaneState(PANE)
-      const listener = vi.fn()
-      server.setListener(listener)
+    server.clearPaneState(PANE)
+    const listener = vi.fn()
+    server.setListener(listener)
 
-      expect(listener).not.toHaveBeenCalled()
-    } finally {
-      server.stop()
+    expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+const guarded = { hook_event_name: 'UserPromptSubmit', prompt: 'guarded task' }
+const childRequest = (agent_id: string, agent_type: string) =>
+  event('PermissionRequest', 'Bash', { command: 'false' }, { agent_id, agent_type })
+const apiError = (agent_id: string) => ({
+  hook_event_name: 'StopFailure',
+  agent_id,
+  agent_type: 'general-purpose',
+  error: 'rate_limit'
+})
+const idle = (teammate_name: string) => ({ hook_event_name: 'TeammateIdle', teammate_name })
+const leadRead = { hook_event_name: 'PreToolUse', tool_name: 'Read' }
+const subagent = (agentId: string, state: string) => [
+  expect.objectContaining({ id: agentId, state })
+]
+
+describe('Claude child permission lifecycle', () => {
+  async function blockedPane(...events: Fields[]) {
+    const pane = await claudePane()
+    for (const payload of events) {
+      await pane.post(payload)
     }
+    return pane
+  }
+
+  it('clears a child permission when that child stops', async () => {
+    const { server, post } = await blockedPane(
+      guarded,
+      childRequest('a-blocked', 'general-purpose')
+    )
+    await post({ hook_event_name: 'SubagentStop', agent_id: 'a-other' })
+    expect(paneRow(server)).toMatchObject({
+      state: 'waiting',
+      toolName: 'Bash',
+      subagents: subagent('a-blocked', 'working')
+    })
+    await post({ hook_event_name: 'SubagentStop', agent_id: 'a-blocked' })
+
+    const status = paneRow(server)
+    expect(status).toMatchObject({ paneKey: PANE, state: 'working', agentType: 'claude' })
+    expect(status?.toolName).toBeUndefined()
+    expect(status?.toolInput).toBeUndefined()
+    expect(status?.interactivePrompt).toBeUndefined()
+    expect(status?.subagents).toBeUndefined()
+  })
+
+  it('clears a child permission when an API error ends that child', async () => {
+    // Why: the lead's own progress overwrites the listener's wait slot; only the server keeps the prompt.
+    const { server, post } = await blockedPane(
+      guarded,
+      childRequest('a-blocked', 'general-purpose'),
+      leadRead
+    )
+    await post({ hook_event_name: 'StopFailure', agent_id: 'a-other', error: 'rate_limit' })
+    expect(paneRow(server)).toMatchObject({ state: 'waiting', toolName: 'Bash' })
+
+    await post(apiError('a-blocked'))
+
+    const status = paneRow(server)
+    expect(status).toMatchObject({ paneKey: PANE, state: 'working', agentType: 'claude' })
+    expect(status?.toolName).toBe('Read')
+    expect(status?.interactivePrompt).toBeUndefined()
+    expect(status?.subagents).toBeUndefined()
+  })
+
+  it('settles a finished lead when its background child fails on a pending permission', async () => {
+    const child = 'a6324370b7bede0c7'
+    const { server, post } = await blockedPane(
+      { hook_event_name: 'UserPromptSubmit', prompt: 'research in background' },
+      { hook_event_name: 'SubagentStart', agent_id: child, agent_type: 'general-purpose' },
+      {
+        hook_event_name: 'Stop',
+        last_assistant_message: 'Started the research.',
+        background_tasks: [{ id: child, type: 'subagent', status: 'running' }]
+      },
+      childRequest(child, 'general-purpose')
+    )
+    expect(paneRow(server)).toMatchObject({ state: 'waiting', toolName: 'Bash' })
+
+    await post(apiError(child))
+
+    const status = paneRow(server)
+    expect(status).toMatchObject({ paneKey: PANE, state: 'done', agentType: 'claude' })
+    expect(status?.interactivePrompt).toBeUndefined()
+    expect(status?.subagents).toBeUndefined()
+  })
+
+  it('clears a teammate permission when that teammate idles', async () => {
+    const teammate = 'areviewer-6d3cb5b5'
+    const { server, post } = await blockedPane(guarded, childRequest(teammate, 'reviewer'))
+    await post(idle('writer'))
+    expect(paneRow(server)).toMatchObject({
+      state: 'waiting',
+      toolName: 'Bash',
+      subagents: subagent(teammate, 'working')
+    })
+    await post(idle('reviewer'))
+
+    const status = paneRow(server)
+    expect(status).toMatchObject({
+      paneKey: PANE,
+      state: 'working',
+      agentType: 'claude',
+      subagents: subagent(teammate, 'idle')
+    })
+    expect(status?.toolName).toBeUndefined()
+    expect(status?.toolInput).toBeUndefined()
+    expect(status?.interactivePrompt).toBeUndefined()
+  })
+
+  it('keeps a child permission after unrelated lead progress and teammate idle', async () => {
+    const teammate = 'areviewer-6d3cb5b5'
+    const { server } = await blockedPane(
+      guarded,
+      childRequest(teammate, 'reviewer'),
+      leadRead,
+      idle('writer')
+    )
+    expect(paneRow(server)).toMatchObject({
+      state: 'waiting',
+      toolName: 'Bash',
+      subagents: subagent(teammate, 'working')
+    })
   })
 })

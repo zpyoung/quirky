@@ -60,31 +60,28 @@ describe('agent hook extraction boundaries', () => {
     expect(resolveHookSource('/hook/unknown')).toBeNull()
   })
 
-  it('preserves thin provider lifecycle branches and source attribution', () => {
-    const cases = [
-      ['devin', 'UserPromptSubmit', 'working'],
-      ['devin', 'PermissionRequest', 'waiting'],
-      ['devin', 'Stop', 'done'],
-      ['mimo-code', 'MessagePart', 'working'],
-      ['mimo-code', 'AskUserQuestion', 'waiting'],
-      ['prime-agent', 'before_agent_start', 'working'],
-      ['prime-agent', 'agent_end', 'done'],
-      ['kimi', 'PermissionRequest', 'waiting'],
-      ['kimi', 'StopFailure', 'done'],
-      ['hermes', 'on_session_finalize', 'done'],
-      ['hermes', 'on_session_reset', 'done']
-    ] as const
+  it.each([
+    ['devin', 'UserPromptSubmit', 'working'],
+    ['devin', 'PermissionRequest', 'waiting'],
+    ['devin', 'Stop', 'done'],
+    ['mimo-code', 'MessagePart', 'working'],
+    ['mimo-code', 'AskUserQuestion', 'waiting'],
+    ['prime-agent', 'before_agent_start', 'working'],
+    ['prime-agent', 'agent_end', 'done'],
+    ['kimi', 'PermissionRequest', 'waiting'],
+    ['kimi', 'StopFailure', 'done'],
+    ['hermes', 'on_session_finalize', 'done'],
+    ['hermes', 'on_session_reset', 'done']
+  ] as const)('preserves %s attribution on the thin %s branch', (source, eventName, state) => {
+    expect(normalizeProviderState(source, eventName)).toMatchObject({ state, agentType: source })
+  })
 
-    for (const [source, eventName, expectedState] of cases) {
-      expect(normalizeProviderState(source, eventName)).toMatchObject({
-        state: expectedState,
-        agentType: source
-      })
-    }
-    for (const source of ['devin', 'mimo-code', 'prime-agent', 'kimi', 'hermes'] as const) {
+  it.each(['devin', 'mimo-code', 'prime-agent', 'kimi', 'hermes'] as const)(
+    'emits no %s row for an unknown event',
+    (source) => {
       expect(normalizeProviderState(source, 'UnknownEvent')).toBeNull()
     }
-  })
+  )
 
   it('warns before tab rejection and caps version and environment warning keys independently', () => {
     const orderState = createHookListenerState()
@@ -116,9 +113,35 @@ describe('agent hook extraction boundaries', () => {
     warn.mockRestore()
   })
 
+  /** Seeds each map and the status cache under a pane, its NUL sub-key and a prefix sibling. */
+  function seedPaneEntries(
+    state: ReturnType<typeof createHookListenerState>,
+    maps: unknown[],
+    sets: Set<string>[]
+  ): void {
+    for (const [key, value] of [
+      [PANE, 'exact'],
+      [`${PANE}\0child`, 'scoped'],
+      [`${PANE}-sibling`, 'sibling']
+    ]) {
+      for (const map of maps) {
+        // SAFETY: the values are opaque to move and clear, which only look at keys.
+        const cache = map as Map<string, unknown>
+        cache.set(key, value)
+      }
+      for (const set of sets) {
+        set.add(key)
+      }
+      seedLegacyAgentStatusForTests(state, {
+        paneKey: key,
+        connectionId: null,
+        payload: { state: 'working', prompt: value }
+      })
+    }
+  }
+
   it('moves every pane-owned collection and preserves NUL suffixes', () => {
     const state = createHookListenerState()
-    const scoped = `${PANE}\0child`
     const movedScoped = `${MOVED_PANE}\0child`
     const sibling = `${PANE}-sibling`
     const paneMaps = [
@@ -132,34 +155,13 @@ describe('agent hook extraction boundaries', () => {
       state.codexLeadStateByPaneKey,
       state.grokActiveTurnByPaneKey
     ]
-    for (const map of paneMaps) {
-      const cache = map as Map<string, unknown>
-      cache.set(PANE, 'exact')
-      cache.set(scoped, 'scoped')
-      cache.set(sibling, 'sibling')
-    }
-    for (const [paneKey, prompt] of [
-      [PANE, 'exact'],
-      [scoped, 'scoped'],
-      [sibling, 'sibling']
-    ]) {
-      seedLegacyAgentStatusForTests(state, {
-        paneKey,
-        connectionId: null,
-        payload: { state: 'working', prompt }
-      })
-    }
     const paneSets = [
       state.ampCompletedCacheKeys,
       state.claudeUnconfirmedRestoredStatusPaneKeys,
       state.claudeRunningNonAgentTaskPaneKeys,
       state.claudeActiveSessionCronPaneKeys
     ]
-    for (const set of paneSets) {
-      set.add(PANE)
-      set.add(scoped)
-      set.add(sibling)
-    }
+    seedPaneEntries(state, paneMaps, paneSets)
 
     movePaneCacheState(state, PANE, MOVED_PANE)
 
@@ -187,33 +189,14 @@ describe('agent hook extraction boundaries', () => {
 
   it('clears exact and NUL-scoped cache keys but not sibling prefixes', () => {
     const state = createHookListenerState()
-    const scoped = `${PANE}\0thread`
+    const scoped = `${PANE}\0child`
     const sibling = `${PANE}-sibling`
     const paneMaps = [
       state.lastPromptByPaneKey,
       state.lastToolByPaneKey,
       state.antigravityCompletedTranscriptByPaneKey
     ]
-    for (const map of paneMaps) {
-      const cache = map as Map<string, unknown>
-      cache.set(PANE, 'exact')
-      cache.set(scoped, 'scoped')
-      cache.set(sibling, 'sibling')
-    }
-    for (const [paneKey, prompt] of [
-      [PANE, 'exact'],
-      [scoped, 'scoped'],
-      [sibling, 'sibling']
-    ]) {
-      seedLegacyAgentStatusForTests(state, {
-        paneKey,
-        connectionId: null,
-        payload: { state: 'working', prompt }
-      })
-    }
-    state.ampCompletedCacheKeys.add(PANE)
-    state.ampCompletedCacheKeys.add(scoped)
-    state.ampCompletedCacheKeys.add(sibling)
+    seedPaneEntries(state, paneMaps, [state.ampCompletedCacheKeys])
     state.claudeLeadStateByPaneKey.set(PANE, { state: 'working', stateStartedAt: 1 })
     state.codexLeadStateByPaneKey.set(PANE, { state: 'working', stateStartedAt: 1 })
     state.grokActiveTurnByPaneKey.set(PANE, { promptId: 'prompt-1' })

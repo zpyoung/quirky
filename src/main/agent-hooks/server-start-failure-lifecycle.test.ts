@@ -29,47 +29,41 @@ afterEach(() => {
 })
 
 describe('AgentHookServer startup failure lifecycle', () => {
-  it.each(['main'] as const)(
-    'shares one %s listener across concurrent startup requests',
-    async () => {
-      const directory = mkdtempSync(join(tmpdir(), 'quirky-concurrent-hook-start-'))
-      const server = new AgentHookServer()
-      try {
-        await Promise.all([server.start(), server.start()])
-        expect(createServerMock).toHaveBeenCalledTimes(1)
-      } finally {
-        server.stop()
-        for (const result of createServerMock.mock.results) {
-          if (result.type === 'return') {
-            result.value.close()
-          }
+  it('shares one main listener across concurrent startup requests', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'quirky-concurrent-hook-start-'))
+    const server = new AgentHookServer()
+    try {
+      await Promise.all([server.start(), server.start()])
+      expect(createServerMock).toHaveBeenCalledTimes(1)
+    } finally {
+      server.stop()
+      for (const result of createServerMock.mock.results) {
+        if (result.type === 'return') {
+          result.value.close()
         }
-        rmSync(directory, { recursive: true, force: true })
       }
+      rmSync(directory, { recursive: true, force: true })
     }
-  )
+  })
 
-  it.each(['main'] as const)(
-    'does not revive a stopped %s startup and permits its replacement',
-    async () => {
-      const directory = mkdtempSync(join(tmpdir(), 'quirky-stopped-hook-start-'))
-      const server = new AgentHookServer()
-      try {
-        const interrupted = server.start()
-        server.stop()
-        await Promise.all([interrupted, server.start()])
-        expect(createServerMock).toHaveBeenCalledTimes(1)
-      } finally {
-        server.stop()
-        for (const result of createServerMock.mock.results) {
-          if (result.type === 'return') {
-            result.value.close()
-          }
+  it('does not revive a stopped main startup and permits its replacement', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'quirky-stopped-hook-start-'))
+    const server = new AgentHookServer()
+    try {
+      const interrupted = server.start()
+      server.stop()
+      await Promise.all([interrupted, server.start()])
+      expect(createServerMock).toHaveBeenCalledTimes(1)
+    } finally {
+      server.stop()
+      for (const result of createServerMock.mock.results) {
+        if (result.type === 'return') {
+          result.value.close()
         }
-        rmSync(directory, { recursive: true, force: true })
       }
+      rmSync(directory, { recursive: true, force: true })
     }
-  )
+  })
 
   it('rolls back only transport on bind failure and preserves owner state through retry', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-hook-start-failure-'))

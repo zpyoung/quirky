@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildMobileSessionTabSnapshots } from './sync-runtime-graph/mobile-session-snapshots'
 import { registerRuntimeTerminalTab } from './mounted-terminal-tab-registry'
+import { leafLayout, makeAgentStatusEntry, makeGraphState } from './sync-runtime-graph-test-harness'
 import type { AppState } from '../store/types'
 
 // Why: getBrowserTabsByWorktree reads this slice once per worktree inside the build loop,
@@ -18,25 +19,13 @@ function makeCountingState(worktreeCount: number): {
     ]
   }
 
-  const state = {
-    tabsByWorktree,
-    terminalLayoutsByTabId: {},
-    runtimePaneTitlesByTabId: {},
-    groupsByWorktree: {},
-    activeGroupIdByWorktree: {},
-    unifiedTabsByWorktree: {},
-    tabBarOrderByWorktree: {},
-    activeFileId: null,
-    activeFileIdByWorktree: {},
-    openFiles: [],
-    editorDrafts: {},
-    activeTabId: null,
-    agentStatusByPaneKey: {},
+  const state: AppState = {
+    ...makeGraphState({ tabsByWorktree }),
     get browserTabsByWorktree() {
       reads++
       return {}
     }
-  } as unknown as AppState
+  }
 
   return {
     state,
@@ -72,42 +61,17 @@ function makeTitleCountingState(worktreeCount: number): {
   const terminalLayoutsByTabId: Record<string, unknown> = {}
   for (let i = 0; i < worktreeCount; i++) {
     tabsByWorktree[`repo::/title-wt-${i}`] = [makeTab(i, `Agent ${i}`)]
-    terminalLayoutsByTabId[`title-term-${i}`] = {
-      root: { type: 'leaf', leafId: leafIdFor(i) },
-      activeLeafId: leafIdFor(i),
-      expandedLeafId: null
-    }
+    terminalLayoutsByTabId[`title-term-${i}`] = leafLayout(leafIdFor(i))
   }
   const changedPaneKey = `title-term-7:${leafIdFor(7)}`
   const agentStatusByPaneKey: AppState['agentStatusByPaneKey'] = {
-    [changedPaneKey]: {
-      state: 'working',
-      prompt: 'Investigate publication pressure',
-      updatedAt: 1_700_000_000_000,
-      stateStartedAt: 1_699_999_999_000,
-      agentType: 'codex',
+    [changedPaneKey]: makeAgentStatusEntry({
       paneKey: changedPaneKey,
-      terminalTitle: 'codex [working]',
-      stateHistory: []
-    }
+      prompt: 'Investigate publication pressure'
+    })
   }
 
-  const state = {
-    tabsByWorktree,
-    terminalLayoutsByTabId,
-    runtimePaneTitlesByTabId: {},
-    groupsByWorktree: {},
-    activeGroupIdByWorktree: {},
-    unifiedTabsByWorktree: {},
-    tabBarOrderByWorktree: {},
-    activeFileId: null,
-    activeFileIdByWorktree: {},
-    openFiles: [],
-    editorDrafts: {},
-    activeTabId: null,
-    agentStatusByPaneKey,
-    browserTabsByWorktree: {}
-  } as unknown as AppState
+  const state = makeGraphState({ tabsByWorktree, terminalLayoutsByTabId, agentStatusByPaneKey })
 
   return {
     state,
@@ -116,7 +80,7 @@ function makeTitleCountingState(worktreeCount: number): {
       titleReads = 0
     },
     withOneAgentStatusChanged: () =>
-      ({
+      makeGraphState({
         ...state,
         agentStatusByPaneKey: {
           ...agentStatusByPaneKey,
@@ -126,7 +90,7 @@ function makeTitleCountingState(worktreeCount: number): {
             updatedAt: 1_700_000_001_000
           }
         }
-      }) as unknown as AppState
+      })
   }
 }
 
@@ -223,7 +187,7 @@ function makeMountedState(tabIdPrefix: string): {
 } {
   let titleReads = 0
   const mountedTabId = `${tabIdPrefix}-term-0`
-  const state = {
+  const state = makeGraphState({
     tabsByWorktree: {
       [MOUNTED_WT]: [
         {
@@ -241,26 +205,9 @@ function makeMountedState(tabIdPrefix: string): {
       ]
     },
     terminalLayoutsByTabId: {
-      [mountedTabId]: {
-        root: { type: 'leaf', leafId: MOUNTED_LEAF_ID },
-        activeLeafId: MOUNTED_LEAF_ID,
-        expandedLeafId: null,
-        ptyIdsByLeafId: { [MOUNTED_LEAF_ID]: 'pty-saved-1' }
-      }
-    },
-    runtimePaneTitlesByTabId: {},
-    groupsByWorktree: {},
-    activeGroupIdByWorktree: {},
-    unifiedTabsByWorktree: {},
-    tabBarOrderByWorktree: {},
-    activeFileId: null,
-    activeFileIdByWorktree: {},
-    openFiles: [],
-    editorDrafts: {},
-    activeTabId: null,
-    agentStatusByPaneKey: {},
-    browserTabsByWorktree: {}
-  } as unknown as AppState
+      [mountedTabId]: leafLayout(MOUNTED_LEAF_ID, 'pty-saved-1')
+    }
+  })
   return {
     state,
     mountedTabId,

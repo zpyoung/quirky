@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as fs from 'node:fs'
+import * as fsPromises from 'node:fs/promises'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +8,18 @@ import { AgentHookServer, _internals } from './server'
 import { STATUS_PERSIST_MIN_INTERVAL_MS } from './server/server-constants'
 import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
 import { AtomicSnapshotWriter } from '../persistence/atomic-snapshot-writer'
+
+type FsModule = typeof fs
+type FsPromisesModule = typeof fsPromises
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<FsModule>()
+  return { ...actual, renameSync: vi.fn(actual.renameSync) }
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<FsPromisesModule>()
+  return { ...actual, rename: vi.fn(actual.rename) }
+})
 
 class ProbeServer extends AgentHookServer {
   persistTimerArmed(): boolean {
@@ -21,30 +35,25 @@ class ProbeServer extends AgentHookServer {
   }
 }
 
-describe('last-status persist throttle', () => {
-  let userDataPath: string
-  let server: ProbeServer
+let userDataPath: string
+let server: ProbeServer
 
-  const lastStatusPath = (): string => join(userDataPath, 'agent-hooks', 'last-status.json')
-  const readPrompt = (): unknown =>
-    JSON.parse(readFileSync(lastStatusPath(), 'utf8')).entries[PANE]?.payload?.prompt
-  const prompt = (text: string, launchToken?: string): Promise<Response> =>
-    postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'UserPromptSubmit', prompt: text },
-        launchToken ? { launchToken } : {}
-      )
+const lastStatusPath = (): string => join(userDataPath, 'agent-hooks', 'last-status.json')
+const readPrompt = (): unknown =>
+  JSON.parse(readFileSync(lastStatusPath(), 'utf8')).entries[PANE]?.payload?.prompt
+const prompt = (text: string, launchToken?: string): Promise<Response> =>
+  postHookEvent(
+    server,
+    buildBody(
+      { hook_event_name: 'UserPromptSubmit', prompt: text },
+      launchToken ? { launchToken } : {}
     )
+  )
 
+function registerProbeServer(): void {
   beforeEach(async () => {
     _internals.resetCachesForTests()
-    // Why shouldAdvanceTime: the hooks are real loopback POSTs, which need the clock to move.
-    vi.useFakeTimers({
-      shouldAdvanceTime: true,
-      toFake: ['setTimeout', 'clearTimeout', 'Date']
-    })
-    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-persist-throttle-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-persist-'))
     server = new ProbeServer()
     await server.start({ env: 'production', userDataPath })
   })
@@ -55,6 +64,17 @@ describe('last-status persist throttle', () => {
     vi.restoreAllMocks()
     rmSync(userDataPath, { recursive: true, force: true })
   })
+}
+
+describe('last-status persist throttle', () => {
+  beforeEach(() => {
+    // Why shouldAdvanceTime: the hooks are real loopback POSTs, which need the clock to move.
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ['setTimeout', 'clearTimeout', 'Date']
+    })
+  })
+  registerProbeServer()
 
   it('starts an isolated write after idle on the next turn', async () => {
     const write = vi.spyOn(AtomicSnapshotWriter.prototype, 'write')
@@ -194,5 +214,66 @@ describe('last-status persist throttle', () => {
     await write.mock.results[2]?.value
     expect(readPrompt()).toBe('first')
     expect(persistWarnings()).toBe(1)
+  })
+})
+
+// Regression guard for STA-8446 / #22804: a slow last-status rename must not stall hook ingress.
+describe('last-status persistence stays off the main thread', () => {
+  registerProbeServer()
+  afterEach(() => {
+    vi.mocked(fsPromises.rename).mockReset()
+  })
+
+  // Why filter: the endpoint file is written synchronously at start, which is not the status path.
+  const statusRenameSyncCalls = (): number =>
+    vi.mocked(fs.renameSync).mock.calls.filter(([, to]) => String(to) === lastStatusPath()).length
+  it('keeps answering hooks while a status rename is held open', async () => {
+    const actualRename = await vi.importActual<FsPromisesModule>('node:fs/promises')
+    let releaseRename: () => void = () => {}
+    const renameHeld = new Promise<void>((resolve) => {
+      vi.mocked(fsPromises.rename).mockImplementationOnce(async (from, to) => {
+        resolve()
+        await new Promise<void>((release) => {
+          releaseRename = release
+        })
+        return actualRename.rename(from, to)
+      })
+    })
+    vi.mocked(fsPromises.rename).mockImplementation(actualRename.rename)
+    const write = vi.spyOn(AtomicSnapshotWriter.prototype, 'write')
+    const writeSync = vi.spyOn(AtomicSnapshotWriter.prototype, 'writeSync')
+
+    expect((await prompt('first')).status).toBe(204)
+    await Promise.race([
+      renameHeld,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('status write never reached async rename')), 2_000)
+      )
+    ])
+
+    // Hook ingress and timers both progress while the rename is stuck.
+    const timerFired = new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 5))
+    expect((await prompt('while renaming')).status).toBe(204)
+    expect(await timerFired).toBe(true)
+    expect(writeSync).not.toHaveBeenCalled()
+    expect(statusRenameSyncCalls()).toBe(0)
+
+    // Quit flushes while the older rename is still held; releasing it afterwards must not undo that.
+    server.flushStatusPersistSync()
+    expect(writeSync).toHaveBeenCalledTimes(1)
+    expect(readPrompt()).toBe('while renaming')
+    releaseRename()
+    await write.mock.results[0]?.value
+    expect(readPrompt()).toBe('while renaming')
+  })
+
+  it('a burst of status updates never writes synchronously', async () => {
+    const writeSync = vi.spyOn(AtomicSnapshotWriter.prototype, 'writeSync')
+    for (let i = 0; i < 50; i++) {
+      expect((await prompt(`burst ${i}`)).status).toBe(204)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(writeSync).not.toHaveBeenCalled()
+    expect(statusRenameSyncCalls()).toBe(0)
   })
 })

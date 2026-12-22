@@ -1,129 +1,108 @@
 import './unused-default-rpc-methods.test-fixture'
-import { describe, expect, it, vi } from 'vitest'
-import { RpcDispatcher } from './dispatcher'
-import { TERMINAL_METHODS } from './methods/terminal'
-import type { RuntimeTerminalWait } from '../../../shared/runtime-types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   TerminalStreamOpcode,
-  decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
-  decodeTerminalStreamText,
-  encodeTerminalStreamFrame,
-  encodeTerminalStreamJson
+  decodeTerminalStreamText
 } from '../../../shared/terminal-stream-protocol'
 import {
-  makeRequest,
-  sendDesktopMultiplexSubscribe,
-  startDesktopMultiplexSubscribe,
-  stubRuntime
+  decodeFrames,
+  desktopSubscribeParams,
+  framesOf,
+  heldSnapshots,
+  outputText,
+  resultsOfType,
+  snapshotStart,
+  snapshotText,
+  startMultiplex,
+  type MultiplexHarness
 } from './terminal-multiplex-test-harness'
+
+type Snapshot = { data: string; cols: number; rows: number }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+async function subscribeStream(
+  streamId: number,
+  overrides: Parameters<typeof startMultiplex>[0],
+  extra: { viewport?: { cols: number; rows: number }; connectionId?: string } = {}
+) {
+  const harness = startMultiplex(overrides, { connectionId: extra.connectionId })
+  await harness.ready()
+  harness.subscribe({
+    streamId,
+    terminal: 'terminal-1',
+    client: { id: 'desktop-1', type: 'desktop' },
+    viewport: extra.viewport
+  })
+  return harness
+}
+
+const viewport = { cols: 120, rows: 40 }
+
+/** Sends a tagged snapshot request and returns the frames sent from that point on. */
+function requestSnapshot(harness: MultiplexHarness, streamId: number, requestId: number) {
+  const mark = harness.binaryFrames.length
+  harness.send(
+    streamId,
+    TerminalStreamOpcode.SnapshotRequest,
+    { requestId, scrollbackRows: 5000 },
+    2
+  )
+  return () => harness.binaryFrames.slice(mark)
+}
+
+/** Floods 400 distinct rows while the initial snapshot is held, then lets it serialize twice. */
+async function floodDuringInitialSnapshot(streamId: number, filler: string) {
+  vi.useFakeTimers()
+  const held = heldSnapshots<Snapshot>()
+  const harness = await subscribeStream(
+    streamId,
+    { serializeTerminalBuffer: held.serialize },
+    { viewport }
+  )
+  await vi.waitFor(() => expect(harness.listeners.size).toBe(1))
+  for (let index = 0; index < 400; index += 1) {
+    harness.emit(`${String(index).padStart(3, '0')}${filler}`)
+  }
+  await vi.waitFor(() => expect(held.serialize).toHaveBeenCalled())
+  held.pending.shift()?.({ data: '', cols: 120, rows: 40 })
+  await vi.waitFor(() => expect(held.serialize).toHaveBeenCalledTimes(2))
+  held.pending.shift()?.({ data: '399', cols: 120, rows: 40 })
+  await harness.subscribed()
+  await vi.runOnlyPendingTimersAsync()
+  return harness
+}
 
 describe('terminal multiplex RPC', () => {
   it('keeps a limited retained-tail fallback usable for multiplex first paint', async () => {
-    const messages: string[] = []
-    const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const cleanups = new Map<string, () => void>()
-    const runtime = stubRuntime({
-      resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
+    const harness = await subscribeStream(11, {
       readTerminal: vi.fn().mockResolvedValue({
         tail: ['line 120'],
         truncated: false,
         limited: true
       }),
-      serializeTerminalBuffer: vi.fn().mockResolvedValue(null),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-      getTerminalFitOverride: vi.fn().mockReturnValue(null),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-        cleanups.set(id, cleanup)
-      }),
-      cleanupSubscription: vi.fn((id: string) => {
-        const cleanup = cleanups.get(id)
-        cleanups.delete(id)
-        cleanup?.()
-      }),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true })
+      serializeTerminalBuffer: vi.fn().mockResolvedValue(null)
     })
-    const dispatcher = new RpcDispatcher({
-      runtime,
-      methods: TERMINAL_METHODS
-    })
+    await harness.subscribed()
 
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.multiplex', {}),
-      (msg) => messages.push(msg),
-      {
-        connectionId: 'conn-multiplex-limited',
-        sendBinary: (bytes) => {
-          binaryFrames.push(bytes)
-        },
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
-    )
-
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-    )
-    handlers.get(0)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Subscribe,
-          streamId: 0,
-          seq: 1,
-          payload: encodeTerminalStreamJson({
-            streamId: 11,
-            terminal: 'terminal-1',
-            client: { id: 'desktop-1', type: 'desktop' }
-          })
-        })
-      )!
-    )
-
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-    )
-    const subscribed = messages
-      .map((msg) => JSON.parse(msg).result)
-      .find((result) => result?.type === 'subscribed')
-    expect(subscribed).toMatchObject({
+    expect(resultsOfType(harness.messages, 'subscribed')[0]).toMatchObject({
       type: 'subscribed',
       streamId: 11,
       truncated: false
     })
+    const [start] = framesOf(harness.binaryFrames, TerminalStreamOpcode.SnapshotStart)
+    expect(start?.streamId).toBe(11)
+    expect(snapshotStart(harness.binaryFrames)).toMatchObject({ truncated: false })
+    expect(snapshotText(harness.binaryFrames)).toBe('line 120\r\n')
 
-    const decodedFrames = binaryFrames.map((frame) => decodeTerminalStreamFrame(frame))
-    const snapshotStart = decodedFrames.find(
-      (frame) => frame?.opcode === TerminalStreamOpcode.SnapshotStart && frame.streamId === 11
-    )
-    expect(snapshotStart && decodeTerminalStreamJson(snapshotStart.payload)).toMatchObject({
-      truncated: false
-    })
-    const snapshotData = decodedFrames
-      .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-      .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-      .join('')
-    expect(snapshotData).toBe('line 120\r\n')
-
-    runtime.cleanupSubscription('terminal-multiplex:conn-multiplex-limited')
-    await dispatchPromise
+    await harness.close()
   })
 
   it('does not mark a serialized multiplex snapshot truncated from an overflowed read', async () => {
-    const harness = startDesktopMultiplexSubscribe({
+    const harness = startMultiplex({
       readTerminal: vi.fn().mockResolvedValue({
         tail: ['old retained line'],
         truncated: true,
@@ -135,550 +114,210 @@ describe('terminal multiplex RPC', () => {
         rows: 40
       })
     })
+    await harness.ready()
+    harness.subscribe(desktopSubscribeParams())
+    await harness.subscribed()
 
-    await vi.waitFor(() =>
-      expect(harness.messages.some((message) => JSON.parse(message).result?.type === 'ready')).toBe(
-        true
-      )
-    )
-    sendDesktopMultiplexSubscribe(harness.handlers)
-    await vi.waitFor(() =>
-      expect(
-        harness.messages.some((message) => JSON.parse(message).result?.type === 'subscribed')
-      ).toBe(true)
-    )
+    const [start] = framesOf(harness.binaryFrames, TerminalStreamOpcode.SnapshotStart)
+    expect(start?.streamId).toBe(7)
+    expect(snapshotStart(harness.binaryFrames)).toMatchObject({ truncated: false })
+    expect(snapshotText(harness.binaryFrames)).toBe('authoritative current screen\r\n')
 
-    const snapshotStart = harness.binaryFrames
-      .map((bytes) => decodeTerminalStreamFrame(bytes))
-      .find((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotStart && frame.streamId === 7)
-    expect(snapshotStart && decodeTerminalStreamJson(snapshotStart.payload)).toMatchObject({
-      truncated: false
-    })
-    expect(
-      harness.binaryFrames
-        .map((bytes) => decodeTerminalStreamFrame(bytes))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-    ).toBe('authoritative current screen\r\n')
-
-    harness.registry.cleanupSubscription('terminal-multiplex:conn-desktop-first-paint')
-    await harness.dispatchPromise
+    await harness.close()
   })
 
   it('falls back to smaller requested snapshots when serialized data exceeds the send budget', async () => {
-    const messages: string[] = []
-    const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-    const handlers = new Map<
-      number,
-      (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-    >()
-    const cleanups = new Map<string, () => void>()
-    const runtime = stubRuntime({
-      resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-      readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-      serializeTerminalBuffer: vi
-        .fn()
-        .mockResolvedValueOnce({ data: 'initial', cols: 120, rows: 40 })
-        .mockResolvedValueOnce({
-          data: 'x'.repeat(2 * 1024 * 1024 + 1),
-          cols: 120,
-          rows: 40
-        })
-        .mockResolvedValueOnce({
-          data: 'budgeted snapshot',
-          cols: 120,
-          rows: 40
-        }),
-      getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-      getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-      getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-      subscribeToTerminalData: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-      subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-      getTerminalFitOverride: vi.fn().mockReturnValue(null),
-      getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-      registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-        cleanups.set(id, cleanup)
-      }),
-      waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-      sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-      updateDesktopViewport: vi.fn().mockResolvedValue(true)
-    })
-    const dispatcher = new RpcDispatcher({
-      runtime,
-      methods: TERMINAL_METHODS
-    })
+    const serializeTerminalBuffer = vi
+      .fn()
+      .mockResolvedValueOnce({ data: 'initial', cols: 120, rows: 40 })
+      .mockResolvedValueOnce({ data: 'x'.repeat(2 * 1024 * 1024 + 1), cols: 120, rows: 40 })
+      .mockResolvedValueOnce({ data: 'budgeted snapshot', cols: 120, rows: 40 })
+    const harness = await subscribeStream(14, { serializeTerminalBuffer }, { viewport })
+    await harness.subscribed()
 
-    const dispatchPromise = dispatcher.dispatchStreaming(
-      makeRequest('terminal.multiplex', {}),
-      (msg) => messages.push(msg),
-      {
-        connectionId: 'conn-budgeted-request',
-        sendBinary: (bytes) => {
-          binaryFrames.push(bytes)
-        },
-        registerBinaryStreamHandler: (streamId, handler) => {
-          handlers.set(streamId, handler)
-          return () => handlers.delete(streamId)
-        }
-      }
-    )
+    const requested = requestSnapshot(harness, 14, 55)
 
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-    )
-    handlers.get(0)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.Subscribe,
-          streamId: 0,
-          seq: 1,
-          payload: encodeTerminalStreamJson({
-            streamId: 14,
-            terminal: 'terminal-1',
-            client: { id: 'desktop-1', type: 'desktop' },
-            viewport: { cols: 120, rows: 40 }
-          })
-        })
-      )!
-    )
-    await vi.waitFor(() =>
-      expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-    )
-    const frameCountBeforeSnapshotRequest = binaryFrames.length
-
-    handlers.get(14)?.(
-      decodeTerminalStreamFrame(
-        encodeTerminalStreamFrame({
-          opcode: TerminalStreamOpcode.SnapshotRequest,
-          streamId: 14,
-          seq: 2,
-          payload: encodeTerminalStreamJson({
-            requestId: 55,
-            scrollbackRows: 5000
-          })
-        })
-      )!
-    )
-    await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalledTimes(3))
-
-    const requestedFrames = binaryFrames
-      .slice(frameCountBeforeSnapshotRequest)
-      .map((frame) => decodeTerminalStreamFrame(frame))
-    const requestedStart = requestedFrames.find(
-      (frame) => frame?.opcode === TerminalStreamOpcode.SnapshotStart
-    )
-    expect(requestedStart && decodeTerminalStreamJson(requestedStart.payload)).toMatchObject({
+    await vi.waitFor(() => expect(serializeTerminalBuffer).toHaveBeenCalledTimes(3))
+    expect(snapshotStart(requested())).toMatchObject({
       requestId: 55,
       truncatedByByteBudget: true
     })
-    expect(runtime.serializeTerminalBuffer).toHaveBeenNthCalledWith(2, 'pty-1', {
-      scrollbackRows: 5000
-    })
-    expect(runtime.serializeTerminalBuffer).toHaveBeenNthCalledWith(3, 'pty-1', {
-      scrollbackRows: 1000
-    })
-    expect(
-      requestedFrames
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-    ).toBe('budgeted snapshot')
+    expect(serializeTerminalBuffer).toHaveBeenNthCalledWith(2, 'pty-1', { scrollbackRows: 5000 })
+    expect(serializeTerminalBuffer).toHaveBeenNthCalledWith(3, 'pty-1', { scrollbackRows: 1000 })
+    expect(snapshotText(requested())).toBe('budgeted snapshot')
 
-    cleanups.get('terminal-multiplex:conn-budgeted-request')?.()
-    await dispatchPromise
+    await harness.close()
   })
 
   it('bounds live output queued while a multiplex snapshot is loading', async () => {
-    vi.useFakeTimers()
-    try {
-      const messages: string[] = []
-      const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-      const handlers = new Map<
-        number,
-        (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-      >()
-      const cleanups = new Map<string, () => void>()
-      const dataListenerRef: { current?: (data: string) => void } = {}
-      const snapshotResolves: ((value: { data: string; cols: number; rows: number }) => void)[] = []
-      const runtime = stubRuntime({
-        resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-        readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-        serializeTerminalBuffer: vi.fn(
-          () =>
-            new Promise<{ data: string; cols: number; rows: number }>((resolve) => {
-              snapshotResolves.push(resolve)
-            })
-        ),
-        getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-        getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-        getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-        subscribeToTerminalData: vi.fn((_: string, listener: (data: string) => void) => {
-          dataListenerRef.current = listener
-          return vi.fn()
-        }),
-        subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-        subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-        subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-        getTerminalFitOverride: vi.fn().mockReturnValue(null),
-        getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-        registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-          cleanups.set(id, cleanup)
-        }),
-        waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-        sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-        updateDesktopViewport: vi.fn().mockResolvedValue(true)
-      })
-      const dispatcher = new RpcDispatcher({
-        runtime,
-        methods: TERMINAL_METHODS
-      })
+    const harness = await floodDuringInitialSnapshot(9, 'x'.repeat(1021))
 
-      const dispatchPromise = dispatcher.dispatchStreaming(
-        makeRequest('terminal.multiplex', {}),
-        (msg) => messages.push(msg),
-        {
-          connectionId: 'conn-buffered',
-          sendBinary: (bytes) => {
-            binaryFrames.push(bytes)
-          },
-          registerBinaryStreamHandler: (streamId, handler) => {
-            handlers.set(streamId, handler)
-            return () => handlers.delete(streamId)
-          }
-        }
-      )
+    const output = outputText(harness.binaryFrames)
+    expect(output.length).toBeLessThanOrEqual(256 * 1024)
+    expect(output).toBe('')
+    expect(snapshotText(harness.binaryFrames)).toBe('399')
 
-      await vi.waitFor(() =>
-        expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-      )
-      handlers.get(0)?.(
-        decodeTerminalStreamFrame(
-          encodeTerminalStreamFrame({
-            opcode: TerminalStreamOpcode.Subscribe,
-            streamId: 0,
-            seq: 1,
-            payload: encodeTerminalStreamJson({
-              streamId: 9,
-              terminal: 'terminal-1',
-              client: { id: 'desktop-1', type: 'desktop' },
-              viewport: { cols: 120, rows: 40 }
-            })
-          })
-        )!
-      )
-      await vi.waitFor(() => expect(dataListenerRef.current).toBeDefined())
-
-      for (let index = 0; index < 400; index += 1) {
-        dataListenerRef.current?.(`${String(index).padStart(3, '0')}${'x'.repeat(1021)}`)
-      }
-      await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalled())
-      snapshotResolves.shift()?.({ data: '', cols: 120, rows: 40 })
-      await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalledTimes(2))
-      snapshotResolves.shift()?.({ data: '399', cols: 120, rows: 40 })
-      await vi.waitFor(() =>
-        expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-      )
-      await vi.runOnlyPendingTimersAsync()
-
-      const output = binaryFrames
-        .map((frame) => decodeTerminalStreamFrame(frame))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-      expect(output.length).toBeLessThanOrEqual(256 * 1024)
-      expect(output).toBe('')
-      const snapshotPayload = binaryFrames
-        .map((frame) => decodeTerminalStreamFrame(frame))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-      expect(snapshotPayload).toBe('399')
-      expect(output).not.toContain('000')
-
-      cleanups.get('terminal-multiplex:conn-buffered')?.()
-      await dispatchPromise
-    } finally {
-      vi.useRealTimers()
-    }
+    await harness.close()
   })
 
   it('bounds multibyte live output by encoded bytes while a multiplex snapshot is loading', async () => {
-    vi.useFakeTimers()
-    try {
-      const messages: string[] = []
-      const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-      const handlers = new Map<
-        number,
-        (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-      >()
-      const cleanups = new Map<string, () => void>()
-      const dataListenerRef: { current?: (data: string) => void } = {}
-      const snapshotResolves: ((value: { data: string; cols: number; rows: number }) => void)[] = []
-      const runtime = stubRuntime({
-        resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-        readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-        serializeTerminalBuffer: vi.fn(
-          () =>
-            new Promise<{ data: string; cols: number; rows: number }>((resolve) => {
-              snapshotResolves.push(resolve)
-            })
-        ),
-        getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-        getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-        getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-        subscribeToTerminalData: vi.fn((_: string, listener: (data: string) => void) => {
-          dataListenerRef.current = listener
-          return vi.fn()
-        }),
-        subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-        subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-        subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-        getTerminalFitOverride: vi.fn().mockReturnValue(null),
-        getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-        registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-          cleanups.set(id, cleanup)
-        }),
-        waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-        sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-        updateDesktopViewport: vi.fn().mockResolvedValue(true)
-      })
-      const dispatcher = new RpcDispatcher({
-        runtime,
-        methods: TERMINAL_METHODS
-      })
+    const harness = await floodDuringInitialSnapshot(10, '界'.repeat(341))
 
-      const dispatchPromise = dispatcher.dispatchStreaming(
-        makeRequest('terminal.multiplex', {}),
-        (msg) => messages.push(msg),
-        {
-          connectionId: 'conn-buffered-multibyte',
-          sendBinary: (bytes) => {
-            binaryFrames.push(bytes)
-          },
-          registerBinaryStreamHandler: (streamId, handler) => {
-            handlers.set(streamId, handler)
-            return () => handlers.delete(streamId)
-          }
-        }
-      )
+    const output = outputText(harness.binaryFrames)
+    expect(new TextEncoder().encode(output).byteLength).toBeLessThanOrEqual(256 * 1024)
+    expect(output).toBe('')
+    expect(snapshotText(harness.binaryFrames)).toBe('399')
 
-      await vi.waitFor(() =>
-        expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-      )
-      handlers.get(0)?.(
-        decodeTerminalStreamFrame(
-          encodeTerminalStreamFrame({
-            opcode: TerminalStreamOpcode.Subscribe,
-            streamId: 0,
-            seq: 1,
-            payload: encodeTerminalStreamJson({
-              streamId: 10,
-              terminal: 'terminal-1',
-              client: { id: 'desktop-1', type: 'desktop' },
-              viewport: { cols: 120, rows: 40 }
-            })
-          })
-        )!
-      )
-      await vi.waitFor(() => expect(dataListenerRef.current).toBeDefined())
-
-      for (let index = 0; index < 400; index += 1) {
-        dataListenerRef.current?.(`${String(index).padStart(3, '0')}${'界'.repeat(341)}`)
-      }
-      await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalled())
-      snapshotResolves.shift()?.({ data: '', cols: 120, rows: 40 })
-      await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalledTimes(2))
-      snapshotResolves.shift()?.({ data: '399', cols: 120, rows: 40 })
-      await vi.waitFor(() =>
-        expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-      )
-      await vi.runOnlyPendingTimersAsync()
-
-      const output = binaryFrames
-        .map((frame) => decodeTerminalStreamFrame(frame))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-      expect(new TextEncoder().encode(output).byteLength).toBeLessThanOrEqual(256 * 1024)
-      expect(output).toBe('')
-      const snapshotPayload = binaryFrames
-        .map((frame) => decodeTerminalStreamFrame(frame))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-      expect(snapshotPayload).toBe('399')
-      expect(output).not.toContain('000')
-
-      cleanups.get('terminal-multiplex:conn-buffered-multibyte')?.()
-      await dispatchPromise
-    } finally {
-      vi.useRealTimers()
-    }
+    await harness.close()
   })
 
   it('retries requested snapshots after live output overflows during serialization', async () => {
     vi.useFakeTimers()
-    try {
-      const messages: string[] = []
-      const binaryFrames: Uint8Array<ArrayBufferLike>[] = []
-      const handlers = new Map<
-        number,
-        (frame: NonNullable<ReturnType<typeof decodeTerminalStreamFrame>>) => void
-      >()
-      const cleanups = new Map<string, () => void>()
-      const dataListenerRef: { current?: (data: string) => void } = {}
-      let resolveRequestedSnapshot: (value: {
-        data: string
-        cols: number
-        rows: number
-      }) => void = () => {}
-      const runtime = stubRuntime({
-        resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
-        readTerminal: vi.fn().mockResolvedValue({ tail: [], truncated: false }),
-        serializeTerminalBuffer: vi
-          .fn()
-          .mockResolvedValueOnce({ data: 'initial', cols: 120, rows: 40 })
-          .mockImplementationOnce(
-            () =>
-              new Promise<{ data: string; cols: number; rows: number }>((resolve) => {
-                resolveRequestedSnapshot = resolve
-              })
-          )
-          .mockResolvedValueOnce({
-            data: 'retry snapshot',
-            cols: 120,
-            rows: 40
-          }),
-        getTerminalSize: vi.fn().mockReturnValue({ cols: 120, rows: 40 }),
-        getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-        getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-        subscribeToTerminalData: vi.fn((_: string, listener: (data: string) => void) => {
-          dataListenerRef.current = listener
-          return vi.fn()
-        }),
-        subscribeToTerminalResize: vi.fn().mockReturnValue(vi.fn()),
-        subscribeToFitOverrideChanges: vi.fn().mockReturnValue(vi.fn()),
-        subscribeToDriverChanges: vi.fn().mockReturnValue(vi.fn()),
-        getTerminalFitOverride: vi.fn().mockReturnValue(null),
-        getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
-        registerSubscriptionCleanup: vi.fn((id: string, cleanup: () => void) => {
-          cleanups.set(id, cleanup)
-        }),
-        waitForTerminal: vi.fn(() => new Promise<RuntimeTerminalWait>(() => {})),
-        sendTerminal: vi.fn().mockResolvedValue({ accepted: true }),
-        updateDesktopViewport: vi.fn().mockResolvedValue(true)
-      })
-      const dispatcher = new RpcDispatcher({
-        runtime,
-        methods: TERMINAL_METHODS
-      })
-
-      const dispatchPromise = dispatcher.dispatchStreaming(
-        makeRequest('terminal.multiplex', {}),
-        (msg) => messages.push(msg),
-        {
-          connectionId: 'conn-request-overflow',
-          sendBinary: (bytes) => {
-            binaryFrames.push(bytes)
-          },
-          registerBinaryStreamHandler: (streamId, handler) => {
-            handlers.set(streamId, handler)
-            return () => handlers.delete(streamId)
-          }
-        }
-      )
-
-      await vi.waitFor(() =>
-        expect(messages.some((msg) => JSON.parse(msg).result?.type === 'ready')).toBe(true)
-      )
-      handlers.get(0)?.(
-        decodeTerminalStreamFrame(
-          encodeTerminalStreamFrame({
-            opcode: TerminalStreamOpcode.Subscribe,
-            streamId: 0,
-            seq: 1,
-            payload: encodeTerminalStreamJson({
-              streamId: 12,
-              terminal: 'terminal-1',
-              client: { id: 'desktop-1', type: 'desktop' },
-              viewport: { cols: 120, rows: 40 }
-            })
+    let resolveRequestedSnapshot: (value: Snapshot) => void = () => {}
+    const serializeTerminalBuffer = vi
+      .fn()
+      .mockResolvedValueOnce({ data: 'initial', cols: 120, rows: 40 })
+      .mockImplementationOnce(
+        () =>
+          new Promise<Snapshot>((resolve) => {
+            resolveRequestedSnapshot = resolve
           })
-        )!
       )
-      await vi.waitFor(() =>
-        expect(messages.some((msg) => JSON.parse(msg).result?.type === 'subscribed')).toBe(true)
-      )
-      const frameCountBeforeSnapshotRequest = binaryFrames.length
+      .mockResolvedValueOnce({ data: 'retry snapshot', cols: 120, rows: 40 })
+    const harness = await subscribeStream(12, { serializeTerminalBuffer }, { viewport })
+    await harness.subscribed()
 
-      handlers.get(12)?.(
-        decodeTerminalStreamFrame(
-          encodeTerminalStreamFrame({
-            opcode: TerminalStreamOpcode.SnapshotRequest,
-            streamId: 12,
-            seq: 2,
-            payload: encodeTerminalStreamJson({
-              requestId: 44,
-              scrollbackRows: 5000
-            })
-          })
-        )!
-      )
-      await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalledTimes(2))
-      for (let index = 0; index < 400; index += 1) {
-        dataListenerRef.current?.(String(index).padStart(3, '0') + 'x'.repeat(1021))
-      }
-      resolveRequestedSnapshot({ data: 'requested', cols: 120, rows: 40 })
-      await vi.waitFor(() => expect(runtime.serializeTerminalBuffer).toHaveBeenCalledTimes(3))
-      await vi.waitFor(() =>
-        expect(
-          binaryFrames
-            .slice(frameCountBeforeSnapshotRequest)
-            .map((frame) => decodeTerminalStreamFrame(frame))
-            .some((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotEnd)
-        ).toBe(true)
-      )
-
-      const requestedFrames = binaryFrames
-        .slice(frameCountBeforeSnapshotRequest)
-        .map((frame) => decodeTerminalStreamFrame(frame))
-      const requestedStart = requestedFrames.find(
-        (frame) => frame?.opcode === TerminalStreamOpcode.SnapshotStart
-      )
-      expect(requestedStart && decodeTerminalStreamJson(requestedStart.payload)).toMatchObject({
-        requestId: 44,
-        truncated: false
-      })
-      expect(
-        requestedFrames
-          .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotChunk)
-          .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-          .join('')
-      ).toBe('retry snapshot')
-      expect(
-        requestedFrames
-          .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-          .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-          .join('')
-      ).toBe('')
-
-      dataListenerRef.current?.('live-after-overflow')
-      await vi.runOnlyPendingTimersAsync()
-      const outputAfterOverflow = binaryFrames
-        .slice(frameCountBeforeSnapshotRequest)
-        .map((frame) => decodeTerminalStreamFrame(frame))
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-        .map((frame) => (frame ? decodeTerminalStreamText(frame.payload) : ''))
-        .join('')
-      expect(outputAfterOverflow).toBe('live-after-overflow')
-
-      cleanups.get('terminal-multiplex:conn-request-overflow')?.()
-      await dispatchPromise
-    } finally {
-      vi.useRealTimers()
+    const requested = requestSnapshot(harness, 12, 44)
+    await vi.waitFor(() => expect(serializeTerminalBuffer).toHaveBeenCalledTimes(2))
+    for (let index = 0; index < 400; index += 1) {
+      harness.emit(String(index).padStart(3, '0') + 'x'.repeat(1021))
     }
+    resolveRequestedSnapshot({ data: 'requested', cols: 120, rows: 40 })
+
+    await vi.waitFor(() => expect(serializeTerminalBuffer).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() =>
+      expect(framesOf(requested(), TerminalStreamOpcode.SnapshotEnd)).not.toEqual([])
+    )
+    expect(snapshotStart(requested())).toMatchObject({ requestId: 44, truncated: false })
+    expect(snapshotText(requested())).toBe('retry snapshot')
+    expect(outputText(requested())).toBe('')
+
+    harness.emit('live-after-overflow')
+    await vi.runOnlyPendingTimersAsync()
+
+    expect(outputText(requested())).toBe('live-after-overflow')
+
+    await harness.close()
+  })
+})
+
+// An untagged SnapshotRequest is the client's frame-drop resync: its reply
+// resets the client terminal to the snapshot's output high-water. Output
+// buffered while the snapshot serialized is already inside that snapshot up to
+// its seq, so replaying the covered bytes afterward renders the recovered tail
+// twice. A tagged (requestId) snapshot feeds a side consumer instead — the
+// live view still needs every buffered chunk, so that replay must stay whole.
+describe('terminal.multiplex requested-snapshot replay trim', () => {
+  async function resync(request: { requestId?: number }, data: string) {
+    vi.useFakeTimers()
+    let snapshot = { data: 'INITIAL', seq: 0 }
+    let deferSerialize = false
+    let release = (): void => {}
+    const serialize = vi.fn(async () => {
+      if (deferSerialize) {
+        deferSerialize = false
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+      }
+      return { data: snapshot.data, cols: 80, rows: 24, seq: snapshot.seq }
+    })
+    const harness = await subscribeStream(5, {
+      serializeTerminalBuffer: serialize,
+      serializeAuthoritativeTerminalBuffer: serialize,
+      getTerminalSize: vi.fn().mockReturnValue({ cols: 80, rows: 24 })
+    })
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 5; i += 1) {
+        await vi.runOnlyPendingTimersAsync()
+      }
+    }
+    await settle()
+    expect(harness.listeners.size).toBe(1)
+
+    snapshot = { data, seq: 12 }
+    deferSerialize = true
+    harness.send(5, TerminalStreamOpcode.SnapshotRequest, request)
+    // Buffered while the snapshot serialized: fully covered by seq 12, and a
+    // partial chunk straddling the boundary whose tail the client still needs.
+    harness.emit('xxx', { seq: 9, rawLength: 3 })
+    harness.emit('bbbccc', { seq: 15, rawLength: 6 })
+    release()
+    await settle()
+
+    const frames = decodeFrames(harness.binaryFrames)
+    const lastStart = frames.findLast(
+      (frame) => frame.opcode === TerminalStreamOpcode.SnapshotStart
+    )!
+    const lastEnd = frames.findLastIndex(
+      (frame) => frame.opcode === TerminalStreamOpcode.SnapshotEnd
+    )
+    const replayed = frames.slice(lastEnd + 1).flatMap((frame) => {
+      if (frame.opcode === TerminalStreamOpcode.Output) {
+        return [decodeTerminalStreamText(frame.payload)]
+      }
+      if (frame.opcode === TerminalStreamOpcode.OutputSpan) {
+        return [decodeTerminalStreamJson<{ data?: string }>(frame.payload)?.data ?? '']
+      }
+      return []
+    })
+    await harness.close()
+    return { start: decodeTerminalStreamJson(lastStart.payload), replayed: replayed.join('') }
+  }
+
+  it('drops snapshot-covered buffered output after an untagged resync reply', async () => {
+    const { start, replayed } = await resync({}, 'RECOVERED')
+
+    expect(start).toMatchObject({ seq: 12 })
+    expect(replayed).toBe('ccc')
+  })
+
+  it('replays all buffered output untouched after a tagged snapshot reply', async () => {
+    const { start, replayed } = await resync({ requestId: 7 }, 'MANUAL')
+
+    expect(start).toMatchObject({ requestId: 7 })
+    expect(replayed).toBe('xxxbbbccc')
+  })
+})
+
+// Transport-level regression for #7329: the daemon's mid-escape tail
+// (pendingEscapeTailAnsi) must survive the terminal.multiplex wire so the
+// renderer can replay it after the reset. Without threading it through the
+// SnapshotStart JSON frame, the tail is lost and the next live chunk renders
+// literally ("colors/garbage around what I type").
+describe('terminal.multiplex pending-escape-tail threading (#7329)', () => {
+  it('carries the daemon pendingEscapeTailAnsi through the SnapshotStart frame', async () => {
+    const harness = await subscribeStream(5, {
+      serializeTerminalBuffer: vi.fn().mockResolvedValue({
+        data: 'user@host:~$ ',
+        cols: 80,
+        rows: 24,
+        seq: 7,
+        // The dangling partial the emulator could not serialize.
+        pendingEscapeTailAnsi: '\x1b[3',
+        alternateScreen: false,
+        terminalOwner: 'shell'
+      }),
+      getTerminalSize: vi.fn().mockReturnValue({ cols: 80, rows: 24 })
+    })
+    await harness.subscribed()
+
+    expect(snapshotStart(harness.binaryFrames)).toMatchObject({
+      pendingEscapeTailAnsi: '\x1b[3',
+      alternateScreen: false,
+      terminalOwner: 'shell'
+    })
+
+    await harness.close()
   })
 })

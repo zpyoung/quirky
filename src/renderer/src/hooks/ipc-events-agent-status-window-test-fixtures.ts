@@ -1,13 +1,18 @@
-/* oxlint-disable anti-slop/no-module-mocking -- Vitest support module for the 11 agent-status ipc-events specs, not shipped code, and it falls
+/* oxlint-disable anti-slop/no-module-mocking -- Vitest support module for the useIpcEvents specs, not shipped code, and it falls
    outside the *.test / *.spec / tests glob set. Inlining stubReactSyncEffect and stubAuxiliaryModules would duplicate them
-   into all 11 specs and push several past the max-lines ratchet. */
+   into those specs and push several past the max-lines ratchet. */
 import type * as ReactModule from 'react'
-import { vi } from 'vitest'
+import type * as CompletionNotifications from './agent-hook-completion-notifications'
+import { vi, type Mock } from 'vitest'
 import type {
   AgentStatusClearIpcPayload,
   MigrationUnsupportedPtyEntry
 } from '../../../shared/agent-status-types'
-import type { AgentStatusSetData } from './ipc-events-agent-status-store-test-fixtures'
+import type {
+  AgentStatusSetData,
+  StoreLike,
+  StoreSubscribeListener
+} from './ipc-events-agent-status-store-test-fixtures'
 
 export function buildWindowApi(args: {
   onSet: (cb: (data: AgentStatusSetData) => void) => () => void
@@ -21,16 +26,26 @@ export function buildWindowApi(args: {
   runtime?: Record<string, unknown>
   ssh?: Record<string, unknown>
   ui?: Record<string, unknown>
+  browser?: Record<string, unknown>
+  updater?: Record<string, unknown>
+  rateLimits?: Record<string, unknown>
+  worktrees?: Record<string, unknown>
+  runtimeEnvironments?: Record<string, unknown>
+  repos?: Record<string, unknown>
 }): Record<string, unknown> {
   return {
     api: {
-      repos: { onChanged: () => () => {} },
+      repos: { onChanged: () => () => {}, ...args.repos },
       automations: { onChanged: () => () => {} },
       worktrees: {
         onChanged: () => () => {},
+        onGitStatusMetadataChanged: () => () => {},
+        onHeadIdentitiesChanged: () => () => {},
         onBaseStatus: () => () => {},
-        onRemoteBranchConflict: () => () => {}
+        onRemoteBranchConflict: () => () => {},
+        ...args.worktrees
       },
+      ...(args.runtimeEnvironments ? { runtimeEnvironments: args.runtimeEnvironments } : {}),
       ui: {
         onStateChanged: () => () => {},
         onOpenSettings: () => () => {},
@@ -91,7 +106,8 @@ export function buildWindowApi(args: {
       settings: { onChanged: () => () => {} },
       updater: {
         getStatus: () => Promise.resolve({ state: 'idle' }),
-        onStatus: () => () => {}
+        onStatus: () => () => {},
+        ...args.updater
       },
       browser: {
         onGuestLoadFailed: () => () => {},
@@ -99,11 +115,13 @@ export function buildWindowApi(args: {
         onOpenLinkInQuirkyTab: () => () => {},
         onSessionProfilesChanged: () => () => {},
         onNavigationUpdate: () => () => {},
-        onActivateView: () => () => {}
+        onActivateView: () => () => {},
+        ...args.browser
       },
       rateLimits: {
         get: () => Promise.resolve({ limits: {}, lastUpdatedAt: Date.now() }),
-        onUpdate: () => () => {}
+        onUpdate: () => () => {},
+        ...args.rateLimits
       },
       runtime: {
         getTerminalFitOverrides: () => Promise.resolve([]),
@@ -177,4 +195,126 @@ export function stubAuxiliaryModules(): void {
     ZOOM_MAX: 3
   }))
   vi.doMock('@/lib/zoom-events', () => ({ dispatchZoomLevelChanged: vi.fn() }))
+}
+
+type StoreDouble = {
+  getState: () => unknown
+  subscribe?: (listener: StoreSubscribeListener) => () => void
+  setState?: unknown
+}
+
+export type MountIpcEventsOptions = Omit<Parameters<typeof buildWindowApi>[0], 'onSet'> & {
+  onSet?: Parameters<typeof buildWindowApi>[0]['onSet']
+  /** Extra module mocks; registered after the auxiliary stubs so they win. */
+  mocks?: () => void
+  windowMembers?: Record<string, unknown>
+}
+
+/** Runs useIpcEvents once against the given store and a stubbed preload. */
+export async function mountIpcEvents(
+  store: StoreDouble,
+  { mocks, windowMembers, onSet = () => () => {}, ...api }: MountIpcEventsOptions = {}
+): Promise<{ unmount: () => void; mountAgain: () => void }> {
+  let cleanup: void | (() => void)
+  vi.doMock('react', async () => {
+    const actual = await vi.importActual<typeof ReactModule>('react')
+    return {
+      ...actual,
+      useEffect: (effect: () => void | (() => void)) => {
+        cleanup = effect()
+      }
+    }
+  })
+  vi.doMock('../store', () => ({
+    useAppStore: { subscribe: () => () => {}, ...store }
+  }))
+  stubAuxiliaryModules()
+  mocks?.()
+  vi.stubGlobal('window', {
+    dispatchEvent: vi.fn(),
+    ...windowMembers,
+    ...buildWindowApi({ onSet, ...api })
+  })
+  const { useIpcEvents: register } = await import('./useIpcEvents')
+  register()
+  return { unmount: () => cleanup?.(), mountAgain: () => register() }
+}
+
+type ClearListener = (data: AgentStatusClearIpcPayload) => void
+type RecoveryListener = (data: { paneKey: string; resolution: 'adopted' | 'exited' }) => void
+
+function registered<T>(listener: T | undefined, name: string): T {
+  if (!listener) {
+    throw new Error(`Expected the ${name} listener to be registered`)
+  }
+  return listener
+}
+
+type AgentStatusBridge = {
+  unmount: () => void
+  mountAgain: () => void
+  observeCompletion: Mock
+  emit: (data: AgentStatusSetData) => void
+  clear: ClearListener
+  recover: RecoveryListener
+  publish: (previousState: StoreLike) => void
+}
+
+/** Mounts the hook and returns drivers for the agent-status channels it subscribed to. */
+export async function mountAgentStatusBridge(
+  storeState: StoreLike,
+  options: MountIpcEventsOptions = {}
+): Promise<AgentStatusBridge> {
+  const observeCompletion = vi.fn()
+  let setListener: ((data: AgentStatusSetData) => void) | undefined
+  let clearListener: ClearListener | undefined
+  let recoveryListener: RecoveryListener | undefined
+  let storeListener: StoreSubscribeListener | undefined
+  const hook = await mountIpcEvents(
+    {
+      getState: () => storeState,
+      subscribe: (listener) => {
+        storeListener = listener
+        return () => {
+          storeListener = undefined
+        }
+      }
+    },
+    {
+      onSet: (listener) => {
+        setListener = listener
+        return () => {}
+      },
+      onClear: (listener) => {
+        clearListener = listener
+        return () => {}
+      },
+      onLegacyWorkerTerminalRecovery: (listener) => {
+        recoveryListener = listener
+        return () => {}
+      },
+      ...options,
+      mocks: () => {
+        // Spies through, so the real completion tracking still runs under every case.
+        vi.doMock('./agent-hook-completion-notifications', async () => {
+          const actual = await vi.importActual<typeof CompletionNotifications>(
+            './agent-hook-completion-notifications'
+          )
+          observeCompletion.mockImplementation(actual.observeAgentHookCompletionForNotification)
+          return { ...actual, observeAgentHookCompletionForNotification: observeCompletion }
+        })
+        options.mocks?.()
+      }
+    }
+  )
+  await Promise.resolve()
+  return {
+    ...hook,
+    observeCompletion,
+    emit: (data) => registered(setListener, 'agentStatus.onSet')(data),
+    clear: (data) => registered(clearListener, 'agentStatus.onClear')(data),
+    recover: (data) => registered(recoveryListener, 'legacy worker recovery')(data),
+    publish: (previousState) =>
+      registered(storeListener, 'useAppStore.subscribe')(storeState, previousState)
+  }
 }

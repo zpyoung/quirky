@@ -1,102 +1,68 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status'
-import { getDefaultSettings } from '../../../../shared/constants'
-import { createCompatibleRuntimeStatusResponseIfNeeded } from '../../runtime/runtime-compatibility-test-fixture'
-import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import './store-toast-and-agent-title-mocks-fixture'
+import { ptyDispatcherMocks } from './store-pty-dispatcher-mock-fixture'
+import { createStoreCascadesMockApi } from './store-cascades-test-harness'
 import {
-  createTestStore,
-  makeRuntimeOwnedWorktree,
-  makeTab,
-  makeWorktree,
-  seedStore
-} from './store-test-helpers'
-import { shutdownBufferCaptures } from '@/components/terminal-pane/shutdown-buffer-captures'
-import {
-  applySleepRuntimeRpcDefault,
-  createStoreCascadesMockApi
-} from './store-cascades-test-harness'
-
-const mockUnregisterPtyDataHandlers = vi.hoisted(() => vi.fn<() => unknown[]>(() => []))
-const mockRestorePtyDataHandlersAfterFailedShutdown = vi.hoisted(() => vi.fn())
-
-// Mock sonner (imported by repos.ts)
-vi.mock('sonner', () => ({
-  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
-}))
-
-vi.mock('@/components/terminal-pane/pty-dispatcher', () => ({
-  restorePtyDataHandlersAfterFailedShutdown: mockRestorePtyDataHandlersAfterFailedShutdown,
-  unregisterPtyDataHandlers: mockUnregisterPtyDataHandlers
-}))
-
-// Mock agent-status (imported by terminal-helpers)
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return {
-    ...actual,
-    detectAgentStatusFromTitle: vi.fn().mockReturnValue(null)
-  }
-})
+  answerRuntimeRpc,
+  liveResumeAnchor,
+  reportAgent,
+  resetSleepDoubles,
+  seedSleepStore,
+  type SleepSeed
+} from './store-sleep-fixture'
+import { WT1 } from './store-workspace-scenario-fixture'
 
 const mockApi = createStoreCascadesMockApi()
+const { unregisterPtyDataHandlers } = ptyDispatcherMocks
 
-// Why: sleep must drop live + retained agent-status rows, else a mid-turn agent stays "working" until the 30-min stale TTL.
-describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
+type Store = ReturnType<typeof seedSleepStore>
+
+const verified = (ptyIds: string[]) => ({
+  stoppedPtyIds: ptyIds,
+  livePtyIds: ptyIds,
+  postStopVerified: true
+})
+
+function onStopExact(reply: () => unknown = () => verified(['pty-1'])): void {
+  answerRuntimeRpc(mockApi, ({ method }) => (method === 'terminal.stopExact' ? reply() : undefined))
+}
+
+function seedRuntimeCodex(seed: SleepSeed = {}): Store {
+  return seedSleepStore({ runtime: 'runtime-1', ptyIds: [], tab: { title: 'Codex' }, ...seed })
+}
+
+const reportDone = (store: Store, prompt = 'resume live') =>
+  reportAgent(store, 'tab-1:live', { state: 'done', prompt, session: 'live-session' })
+
+const sleepExactly = (
+  store: Store,
+  expectedRuntimePtyIds = ['pty-1'],
+  shutdownReason?: 'auto-hibernate-completed-agent'
+) =>
+  store.getState().shutdownWorktreeTerminals(WT1, {
+    keepIdentifiers: true,
+    sleepingPaneKeys: ['tab-1:live'],
+    expectedRuntimePtyIds,
+    ...(shutdownReason ? { shutdownReason } : {})
+  })
+
+describe('shutdownWorktreeTerminals (sleep) — exact runtime stop', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    clearRuntimeCompatibilityCacheForTests()
-    mockApi.pty.kill.mockResolvedValue(undefined)
-    mockUnregisterPtyDataHandlers.mockReturnValue([])
-    applySleepRuntimeRpcDefault(mockApi)
-    shutdownBufferCaptures.clear()
+    resetSleepDoubles(mockApi)
   })
 
   it('commits sleep state after exact runtime stop for runtime-backed PTYs', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const now = Date.now()
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result:
-            args.method === 'terminal.stopExact'
-              ? { stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'], postStopVerified: true }
-              : {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
-    )
-
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
+    const store = seedRuntimeCodex()
+    onStopExact()
+    reportAgent(store, 'tab-1:live', {
+      state: 'working',
+      prompt: 'resume live',
+      at: Date.now(),
+      session: 'live-session'
     })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'working',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: now, stateStartedAt: now },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
 
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      keepIdentifiers: true,
-      sleepingPaneKeys: ['tab-1:live'],
-      expectedRuntimePtyIds: ['pty-1']
-    })
+    await sleepExactly(store)
 
     expect(mockApi.runtimeEnvironments.call).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -113,174 +79,65 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
     expect(mockApi.pty.kill).not.toHaveBeenCalled()
   })
 
-  it('does not commit sleep state when exact runtime stop post-check is inconclusive', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result:
-            args.method === 'terminal.stopExact'
-              ? {
-                  stoppedPtyIds: ['pty-1'],
-                  livePtyIds: ['pty-1'],
-                  postStopVerified: false,
-                  postStopFailure: 'terminal_liveness_unavailable'
-                }
-              : {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
+  it.each([
+    [
+      'the post-check is inconclusive',
+      () => ({
+        ...verified(['pty-1']),
+        postStopVerified: false,
+        postStopFailure: 'terminal_liveness_unavailable'
+      }),
+      'terminal_liveness_unavailable'
+    ],
+    [
+      'the reply omits post-check proof',
+      () => ({ stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'] }),
+      'exact_terminal_stop_unverified'
+    ],
+    [
+      'the stop fails',
+      () => {
+        throw new Error('stop failed')
+      },
+      'stop failed'
+    ]
+  ])('does not commit sleep state when %s', async (_title, reply, message) => {
+    const store = seedRuntimeCodex()
+    onStopExact(reply)
+    reportDone(store)
+
+    await expect(sleepExactly(store)).rejects.toThrow(message)
+
+    // Why: done resumable agent keeps its origin:'live' anchor (#9454); a failed stop rolls back to it, not undefined, and never commits worktree-sleep.
+    expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toMatchObject(
+      liveResumeAnchor('live-session')
     )
-
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await expect(
-      store.getState().shutdownWorktreeTerminals(wt, {
-        keepIdentifiers: true,
-        sleepingPaneKeys: ['tab-1:live'],
-        expectedRuntimePtyIds: ['pty-1']
-      })
-    ).rejects.toThrow('terminal_liveness_unavailable')
-
-    // Why: done resumable agent keeps its origin:'live' anchor (#9454); an inconclusive stop rolls back to it, not undefined, and never commits worktree-sleep.
-    expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toMatchObject({
-      origin: 'live',
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'live-session' }
-    })
     expect(store.getState().agentStatusByPaneKey['tab-1:live']).toBeDefined()
     expect(store.getState().suppressedPtyExitIds['pty-1']).toBeUndefined()
+    expect(unregisterPtyDataHandlers).not.toHaveBeenCalledWith(['pty-1'])
     expect(mockApi.pty.kill).not.toHaveBeenCalled()
   })
 
-  it('does not commit sleep state when exact runtime stop omits post-check proof', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result:
-            args.method === 'terminal.stopExact'
-              ? { stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'] }
-              : {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
-    )
+  it('does not commit sleep state when exact runtime stop returns the wrong set', async () => {
+    const store = seedRuntimeCodex()
+    onStopExact(() => ({ ...verified(['pty-1']), livePtyIds: ['pty-1', 'pty-shell'] }))
+    store
+      .getState()
+      .setAgentStatus('tab-1:live', { state: 'done', prompt: 'resume live', agentType: 'codex' })
 
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
+    await expect(sleepExactly(store)).rejects.toThrow('exact_terminal_stop_mismatch')
 
-    await expect(
-      store.getState().shutdownWorktreeTerminals(wt, {
-        keepIdentifiers: true,
-        sleepingPaneKeys: ['tab-1:live'],
-        expectedRuntimePtyIds: ['pty-1']
-      })
-    ).rejects.toThrow('exact_terminal_stop_unverified')
-
-    // Why: done resumable agent keeps its origin:'live' anchor (#9454); an unverified stop rolls back to it, not undefined, and never commits worktree-sleep.
-    expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toMatchObject({
-      origin: 'live',
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'live-session' }
-    })
+    expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toBeUndefined()
     expect(store.getState().agentStatusByPaneKey['tab-1:live']).toBeDefined()
-    expect(store.getState().suppressedPtyExitIds['pty-1']).toBeUndefined()
     expect(mockApi.pty.kill).not.toHaveBeenCalled()
   })
 
   it('clears exact-stop exit suppression when a slept PTY ID wakes live again', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result:
-            args.method === 'terminal.stopExact'
-              ? { stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'], postStopVerified: true }
-              : {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
-    )
+    const store = seedRuntimeCodex({ ptyIds: ['remote:runtime-1@@pty-1'] })
+    onStopExact()
+    reportDone(store)
 
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': ['remote:runtime-1@@pty-1'] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      keepIdentifiers: true,
-      sleepingPaneKeys: ['tab-1:live'],
-      expectedRuntimePtyIds: ['pty-1']
-    })
+    await sleepExactly(store)
     expect(store.getState().suppressedPtyExitIds['remote:runtime-1@@pty-1']).toBe(true)
     expect(store.getState().suppressedPtyExitIds['pty-1']).toBeUndefined()
 
@@ -290,132 +147,43 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
   })
 
   it('suppresses only the scoped remote PTY identity before exact runtime stop resolves', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
+    const store = seedRuntimeCodex({ ptyIds: ['remote:env-1@@terminal-1'] })
     let sawWrappedSuppressedDuringStop = false
     let sawRawSuppressedDuringStop = false
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) => {
-      const compatible = createCompatibleRuntimeStatusResponseIfNeeded(args)
-      if (compatible) {
-        return Promise.resolve(compatible)
-      }
-      if (args.method === 'terminal.stopExact') {
-        sawWrappedSuppressedDuringStop = store
-          .getState()
-          .consumeSuppressedPtyExit('remote:env-1@@terminal-1')
-        sawRawSuppressedDuringStop = store.getState().consumeSuppressedPtyExit('terminal-1')
-        return Promise.resolve({
-          id: 'rpc-default',
-          ok: true,
-          result: {
-            stoppedPtyIds: ['terminal-1'],
-            livePtyIds: ['terminal-1'],
-            postStopVerified: true
-          },
-          _meta: { runtimeId: 'remote-runtime' }
-        })
-      }
-      return Promise.resolve({
-        id: 'rpc-default',
-        ok: true,
-        result: {},
-        _meta: { runtimeId: 'remote-runtime' }
-      })
+    onStopExact(() => {
+      sawWrappedSuppressedDuringStop = store
+        .getState()
+        .consumeSuppressedPtyExit('remote:env-1@@terminal-1')
+      sawRawSuppressedDuringStop = store.getState().consumeSuppressedPtyExit('terminal-1')
+      return verified(['terminal-1'])
     })
+    reportDone(store)
 
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': ['remote:env-1@@terminal-1'] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      keepIdentifiers: true,
-      sleepingPaneKeys: ['tab-1:live'],
-      expectedRuntimePtyIds: ['terminal-1']
-    })
+    await sleepExactly(store, ['terminal-1'])
 
     expect(sawWrappedSuppressedDuringStop).toBe(true)
     expect(store.getState().suppressedPtyExitIds['remote:runtime-1@@terminal-1']).toBeUndefined()
     expect(sawRawSuppressedDuringStop).toBe(false)
-    expect(mockUnregisterPtyDataHandlers).toHaveBeenCalledWith(['remote:env-1@@terminal-1'])
-    expect(mockUnregisterPtyDataHandlers).not.toHaveBeenCalledWith(['terminal-1'])
+    expect(unregisterPtyDataHandlers).toHaveBeenCalledWith(['remote:env-1@@terminal-1'])
+    expect(unregisterPtyDataHandlers).not.toHaveBeenCalledWith(['terminal-1'])
   })
 
   it('still kills a local renderer PTY whose id matches a remote exact-stop handle', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result:
-            args.method === 'terminal.stopExact'
-              ? {
-                  stoppedPtyIds: ['terminal-1'],
-                  livePtyIds: ['terminal-1'],
-                  postStopVerified: true
-                }
-              : {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
-    )
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt })]
-      },
-      ptyIdsByTabId: {
-        'tab-1': ['remote:runtime-1@@terminal-1', 'terminal-1']
-      }
-    })
+    const ptyIds = ['remote:runtime-1@@terminal-1', 'terminal-1']
+    const store = seedSleepStore({ runtime: 'runtime-1', ptyIds })
+    onStopExact(() => verified(['terminal-1']))
 
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      expectedRuntimePtyIds: ['terminal-1']
-    })
+    await store.getState().shutdownWorktreeTerminals(WT1, { expectedRuntimePtyIds: ['terminal-1'] })
 
     expect(mockApi.pty.kill).toHaveBeenCalledWith('terminal-1', { keepHistory: false })
-    expect(mockUnregisterPtyDataHandlers).toHaveBeenCalledWith([
+    expect(unregisterPtyDataHandlers).toHaveBeenCalledWith([
       'remote:runtime-1@@terminal-1',
       'terminal-1'
     ])
   })
 
   it('does not consume a colliding raw PTY guard when a scoped remote PTY wakes', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
+    const store = seedSleepStore({ ptyIds: [], tab: { title: 'Codex' } })
     store.getState().suppressPtyExit('remote:env-1@@terminal-1')
     store.getState().suppressPtyExit('terminal-1')
 
@@ -426,30 +194,24 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
   })
 
   it('migrates legacy remote lifecycle state to the scoped PTY identity on attach', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
     const legacyPtyId = 'remote:terminal-1'
     const scopedPtyId = 'remote:env-1@@terminal-1'
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, ptyId: legacyPtyId })]
-      },
-      ptyIdsByTabId: { 'tab-1': [legacyPtyId] },
-      suppressedPtyExitIds: { [legacyPtyId]: true },
-      pendingPaneAccountRestarts: { [legacyPtyId]: 'codex' },
-      codexRestartNoticeByPtyId: {
-        [legacyPtyId]: { previousAccountLabel: 'old', nextAccountLabel: 'new' }
-      },
-      migrationUnsupportedByPtyId: {
-        [legacyPtyId]: {
-          ptyId: legacyPtyId,
-          paneKey: 'tab-1:leaf-1',
-          reason: 'legacy-numeric-pane-key',
-          source: 'local',
-          updatedAt: 1
+    const notice = { previousAccountLabel: 'old', nextAccountLabel: 'new' }
+    const store = seedSleepStore({
+      ptyIds: [legacyPtyId],
+      tab: { ptyId: legacyPtyId },
+      state: {
+        suppressedPtyExitIds: { [legacyPtyId]: true },
+        pendingPaneAccountRestarts: { [legacyPtyId]: 'codex' },
+        codexRestartNoticeByPtyId: { [legacyPtyId]: notice },
+        migrationUnsupportedByPtyId: {
+          [legacyPtyId]: {
+            ptyId: legacyPtyId,
+            paneKey: 'tab-1:leaf-1',
+            reason: 'legacy-numeric-pane-key',
+            source: 'local',
+            updatedAt: 1
+          }
         }
       }
     })
@@ -458,7 +220,7 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
     const state = store.getState()
 
     expect(state.ptyIdsByTabId['tab-1']).toEqual([scopedPtyId])
-    expect(state.tabsByWorktree[wt][0]?.ptyId).toBe(scopedPtyId)
+    expect(state.tabsByWorktree[WT1][0]?.ptyId).toBe(scopedPtyId)
     expect(state.suppressedPtyExitIds[legacyPtyId]).toBeUndefined()
     expect(state.suppressedPtyExitIds[scopedPtyId]).toBeUndefined()
     expect(state.pendingPaneAccountRestarts).toEqual({ [scopedPtyId]: 'codex' })
@@ -470,57 +232,19 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
   })
 
   it('commits the pre-stop sleeping record when exact-stop exit clears live status', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const now = Date.now()
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) => {
-      if (args.method === 'terminal.stopExact') {
-        store.getState().removeAgentStatus('tab-1:live')
-        return Promise.resolve({
-          id: 'rpc-default',
-          ok: true,
-          result: { stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'], postStopVerified: true },
-          _meta: { runtimeId: 'remote-runtime' }
-        })
-      }
-      return Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result: {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
+    const store = seedRuntimeCodex()
+    onStopExact(() => {
+      store.getState().removeAgentStatus('tab-1:live')
+      return verified(['pty-1'])
+    })
+    reportAgent(store, 'tab-1:live', {
+      state: 'working',
+      prompt: 'resume live',
+      at: Date.now(),
+      session: 'live-session'
     })
 
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'working',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: now, stateStartedAt: now },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      keepIdentifiers: true,
-      sleepingPaneKeys: ['tab-1:live'],
-      expectedRuntimePtyIds: ['pty-1']
-    })
+    await sleepExactly(store)
 
     expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toMatchObject({
       origin: 'worktree-sleep',
@@ -529,62 +253,23 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
   })
 
   it('commits pre-stop retained evidence when exact-stop clears live status during hibernation', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) => {
-      if (args.method === 'terminal.stopExact') {
-        store.getState().removeAgentStatus('tab-1:live')
-        return Promise.resolve({
-          id: 'rpc-default',
-          ok: true,
-          result: { stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'], postStopVerified: true },
-          _meta: { runtimeId: 'remote-runtime' }
-        })
-      }
-      return Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result: {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
+    const store = seedRuntimeCodex()
+    onStopExact(() => {
+      store.getState().removeAgentStatus('tab-1:live')
+      return verified(['pty-1'])
+    })
+    reportAgent(store, 'tab-1:live', {
+      state: 'done',
+      prompt: 'resume live',
+      lastAssistantMessage: 'done',
+      session: 'live-session'
     })
 
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'resume live',
-        agentType: 'codex',
-        lastAssistantMessage: 'done'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      keepIdentifiers: true,
-      shutdownReason: 'auto-hibernate-completed-agent',
-      sleepingPaneKeys: ['tab-1:live'],
-      expectedRuntimePtyIds: ['pty-1']
-    })
+    await sleepExactly(store, ['pty-1'], 'auto-hibernate-completed-agent')
 
     expect(store.getState().agentStatusByPaneKey['tab-1:live']).toBeUndefined()
     expect(store.getState().retainedAgentsByPaneKey['tab-1:live']).toMatchObject({
-      worktreeId: wt,
+      worktreeId: WT1,
       entry: {
         prompt: 'resume live',
         lastAssistantMessage: 'done',
@@ -594,182 +279,22 @@ describe('shutdownWorktreeTerminals (sleep) — agent status hygiene', () => {
   })
 
   it('does not commit stale pre-stop evidence when exact-stop changes live status', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) => {
-      if (args.method === 'terminal.stopExact') {
-        store.getState().setAgentStatus(
-          'tab-1:live',
-          {
-            state: 'working',
-            prompt: 'still active',
-            agentType: 'codex'
-          },
-          'Codex',
-          { updatedAt: 1500, stateStartedAt: 1500 },
-          { tabId: 'tab-1', worktreeId: wt },
-          { providerSession: { key: 'session_id', id: 'live-session' } }
-        )
-        return Promise.resolve({
-          id: 'rpc-default',
-          ok: true,
-          result: { stoppedPtyIds: ['pty-1'], livePtyIds: ['pty-1'], postStopVerified: true },
-          _meta: { runtimeId: 'remote-runtime' }
-        })
-      }
-      return Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result: {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
+    const store = seedRuntimeCodex()
+    onStopExact(() => {
+      reportAgent(store, 'tab-1:live', {
+        state: 'working',
+        prompt: 'still active',
+        at: 1500,
+        session: 'live-session'
+      })
+      return verified(['pty-1'])
     })
+    reportDone(store, 'stale done')
 
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'stale done',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await store.getState().shutdownWorktreeTerminals(wt, {
-      keepIdentifiers: true,
-      shutdownReason: 'auto-hibernate-completed-agent',
-      sleepingPaneKeys: ['tab-1:live'],
-      expectedRuntimePtyIds: ['pty-1']
-    })
+    await sleepExactly(store, ['pty-1'], 'auto-hibernate-completed-agent')
 
     expect(store.getState().agentStatusByPaneKey['tab-1:live']).toBeUndefined()
     expect(store.getState().retainedAgentsByPaneKey['tab-1:live']).toBeUndefined()
     expect(store.getState().retentionSuppressedPaneKeys['tab-1:live']).toBe(true)
-  })
-
-  it('does not commit sleep state when exact runtime stop fails', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) => {
-      const compatible = createCompatibleRuntimeStatusResponseIfNeeded(args)
-      if (compatible) {
-        return Promise.resolve(compatible)
-      }
-      if (args.method === 'terminal.stopExact') {
-        return Promise.reject(new Error('stop failed'))
-      }
-      return Promise.resolve({
-        id: 'rpc-default',
-        ok: true,
-        result: {},
-        _meta: { runtimeId: 'remote-runtime' }
-      })
-    })
-
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus(
-      'tab-1:live',
-      {
-        state: 'done',
-        prompt: 'resume live',
-        agentType: 'codex'
-      },
-      'Codex',
-      { updatedAt: 1000, stateStartedAt: 1000 },
-      { tabId: 'tab-1', worktreeId: wt },
-      { providerSession: { key: 'session_id', id: 'live-session' } }
-    )
-
-    await expect(
-      store.getState().shutdownWorktreeTerminals(wt, {
-        keepIdentifiers: true,
-        sleepingPaneKeys: ['tab-1:live'],
-        expectedRuntimePtyIds: ['pty-1']
-      })
-    ).rejects.toThrow('stop failed')
-
-    // Why: done resumable agent keeps its origin:'live' anchor (#9454); a failed stop rolls back to it, not undefined, and never commits worktree-sleep.
-    expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toMatchObject({
-      origin: 'live',
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'live-session' }
-    })
-    expect(store.getState().agentStatusByPaneKey['tab-1:live']).toBeDefined()
-    expect(mockUnregisterPtyDataHandlers).not.toHaveBeenCalledWith(['pty-1'])
-    expect(mockApi.pty.kill).not.toHaveBeenCalled()
-  })
-
-  it('does not commit sleep state when exact runtime stop returns the wrong set', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result:
-            args.method === 'terminal.stopExact'
-              ? {
-                  stoppedPtyIds: ['pty-1'],
-                  livePtyIds: ['pty-1', 'pty-shell'],
-                  postStopVerified: true
-                }
-              : {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
-    )
-
-    seedStore(store, {
-      settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'runtime-1' },
-      worktreesByRepo: {
-        repo1: [makeRuntimeOwnedWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'tab-1', worktreeId: wt, title: 'Codex' })]
-      },
-      ptyIdsByTabId: { 'tab-1': [] }
-    })
-    store.getState().setAgentStatus('tab-1:live', {
-      state: 'done',
-      prompt: 'resume live',
-      agentType: 'codex'
-    })
-
-    await expect(
-      store.getState().shutdownWorktreeTerminals(wt, {
-        keepIdentifiers: true,
-        sleepingPaneKeys: ['tab-1:live'],
-        expectedRuntimePtyIds: ['pty-1']
-      })
-    ).rejects.toThrow('exact_terminal_stop_mismatch')
-
-    expect(store.getState().sleepingAgentSessionsByPaneKey['tab-1:live']).toBeUndefined()
-    expect(store.getState().agentStatusByPaneKey['tab-1:live']).toBeDefined()
-    expect(mockApi.pty.kill).not.toHaveBeenCalled()
   })
 })

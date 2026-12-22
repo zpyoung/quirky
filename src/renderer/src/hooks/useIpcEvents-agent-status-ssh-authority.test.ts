@@ -1,29 +1,50 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildStoreState } from './ipc-events-agent-status-store-test-fixtures'
-import type { StoreLike } from './ipc-events-agent-status-store-test-fixtures'
 import {
-  buildWindowApi,
-  stubReactSyncEffect,
-  stubAuxiliaryModules
+  mountAgentStatusBridge,
+  mountIpcEvents
 } from './ipc-events-agent-status-window-test-fixtures'
 import { buildSshAuthorityReconciliationHarness } from './ipc-events-ssh-authority-test-fixtures'
 
-function stubDirectSshModules(args: { storeState: StoreLike }): void {
-  stubReactSyncEffect()
-  stubAuxiliaryModules()
-  vi.doMock('../store', () => ({
-    useAppStore: {
-      subscribe: vi.fn(() => () => {}),
-      getState: () => args.storeState
-    }
-  }))
+function connectedState(
+  targetId: string,
+  providerEpoch: string | null,
+  connectionGeneration: number | undefined
+) {
+  return {
+    targetId,
+    status: 'connected' as const,
+    error: null,
+    reconnectAttempt: 0,
+    providerEpoch,
+    connectionGeneration
+  }
 }
 
-// Why: end-to-end exercise of startup agent-status restoration through
-// useIpcEvents itself. The main process owns the durable cache; the renderer
-// pulls a snapshot only after workspace tabs are ready so startup pushes
-// cannot be lost while local state is still empty.
-describe('useIpcEvents agent status snapshot integration', () => {
+function portForward(id: string, targetId: string, localPort: number, remotePort: number) {
+  return {
+    id,
+    targetId,
+    localPort,
+    remoteHost: '127.0.0.1',
+    remotePort,
+    status: 'active' as const
+  }
+}
+
+function detectedPortFor(port: number, pid: number) {
+  return { port, pid, processName: 'python', command: `python -m http.server ${port}` }
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
+describe('useIpcEvents agent status and SSH authority', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.unstubAllGlobals()
@@ -31,59 +52,28 @@ describe('useIpcEvents agent status snapshot integration', () => {
 
   it('retires the exact sleeping record after adopted or exited legacy worker recovery', async () => {
     const clearSleepingAgentSession = vi.fn()
-    let listener:
-      | ((data: { paneKey: string; resolution: 'adopted' | 'exited' }) => void)
-      | undefined
-    const storeState = buildStoreState({
-      clearSleepingAgentSession
-    })
+    const bridge = await mountAgentStatusBridge(buildStoreState({ clearSleepingAgentSession }))
 
-    stubReactSyncEffect()
-    vi.doMock('../store', () => ({
-      useAppStore: {
-        subscribe: vi.fn(() => () => {}),
-        getState: () => storeState
-      }
-    }))
-    stubAuxiliaryModules()
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: () => () => {},
-        onLegacyWorkerTerminalRecovery: (callback) => {
-          listener = callback
-          return () => {}
-        }
-      })
-    )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-    useIpcEvents()
-    await Promise.resolve()
-    expect(listener).toBeTypeOf('function')
-
-    listener?.({ paneKey: 'tab-adopted:leaf-adopted', resolution: 'adopted' })
+    bridge.recover({ paneKey: 'tab-adopted:leaf-adopted', resolution: 'adopted' })
     expect(clearSleepingAgentSession).toHaveBeenCalledWith('tab-adopted:leaf-adopted')
 
     clearSleepingAgentSession.mockClear()
-    listener?.({ paneKey: 'tab-exited:leaf-exited', resolution: 'exited' })
+    bridge.recover({ paneKey: 'tab-exited:leaf-exited', resolution: 'exited' })
     expect(clearSleepingAgentSession).toHaveBeenCalledWith('tab-exited:leaf-exited')
   })
 
+  const latestAuthority = { providerEpoch: 'epoch-current', connectionGeneration: 7 }
+
   it.each([
-    { partialAuthority: { providerEpoch: 'epoch-current' } },
-    { partialAuthority: { connectionGeneration: 7 } }
-  ])('fills a same-watermark partial SSH authority', async ({ partialAuthority }) => {
+    { name: 'generation', partialAuthority: { providerEpoch: 'epoch-current' } },
+    { name: 'provider epoch', partialAuthority: { connectionGeneration: 7 } }
+  ])('fills a same-watermark partial SSH authority missing its $name', async (row) => {
     const harness = buildSshAuthorityReconciliationHarness({
-      partialAuthority,
-      latestAuthority: {
-        providerEpoch: 'epoch-current',
-        connectionGeneration: 7
-      }
+      partialAuthority: row.partialAuthority,
+      latestAuthority
     })
-    stubDirectSshModules({ storeState: harness.storeState })
-    const { useIpcEvents } = await import('./useIpcEvents')
-    useIpcEvents()
+    // The harness stubs `window` itself, so hand its SSH channels on to the mount.
+    await mountIpcEvents({ getState: () => harness.storeState }, { ssh: window.api.ssh })
 
     harness.emitPartialState()
 
@@ -96,153 +86,68 @@ describe('useIpcEvents agent status snapshot integration', () => {
       status: 'connected',
       error: null,
       reconnectAttempt: 0,
-      providerEpoch: 'epoch-current',
-      connectionGeneration: 7
+      ...latestAuthority
     })
   })
 
   it.each([
-    { partialAuthority: { providerEpoch: 'epoch-conflict' } },
-    { partialAuthority: { connectionGeneration: 6 } }
-  ])(
-    'rejects a reconciliation reply that conflicts with present authority',
-    async ({ partialAuthority }) => {
-      const harness = buildSshAuthorityReconciliationHarness({
-        partialAuthority,
-        latestAuthority: {
-          providerEpoch: 'epoch-current',
-          connectionGeneration: 7
-        }
-      })
-      stubDirectSshModules({ storeState: harness.storeState })
-      const { useIpcEvents } = await import('./useIpcEvents')
-      useIpcEvents()
+    { name: 'provider epoch', partialAuthority: { providerEpoch: 'epoch-conflict' } },
+    { name: 'generation', partialAuthority: { connectionGeneration: 6 } }
+  ])('rejects a reconciliation reply that conflicts with the present $name', async (row) => {
+    const harness = buildSshAuthorityReconciliationHarness({
+      partialAuthority: row.partialAuthority,
+      latestAuthority
+    })
+    await mountIpcEvents({ getState: () => harness.storeState }, { ssh: window.api.ssh })
 
-      harness.emitPartialState()
+    harness.emitPartialState()
 
-      await vi.waitFor(() => {
-        expect(harness.getState).toHaveBeenCalledOnce()
-      })
-      await Promise.resolve()
-      expect(harness.setSshConnectionState).toHaveBeenCalledOnce()
-      expect(harness.storedState()).toEqual(
-        expect.objectContaining({
-          targetId: 'target-reconciliation',
-          ...partialAuthority
-        })
-      )
-    }
-  )
+    await vi.waitFor(() => {
+      expect(harness.getState).toHaveBeenCalledOnce()
+    })
+    await Promise.resolve()
+    expect(harness.setSshConnectionState).toHaveBeenCalledOnce()
+    expect(harness.storedState()).toEqual(
+      expect.objectContaining({ targetId: 'target-reconciliation', ...row.partialAuthority })
+    )
+  })
 
   it('does not let initial SSH port snapshots overwrite newer push events', async () => {
     const targetId = 'target-ports'
     const secondTargetId = 'target-ports-second'
     const rejectingTargetId = 'target-ports-rejecting'
     const partialTargetId = 'target-ports-partial'
-    const connectedState = {
-      targetId,
-      status: 'connected' as const,
-      error: null,
-      reconnectAttempt: 0,
-      providerEpoch: 'epoch-ports',
-      connectionGeneration: 3
+    const reconciledPartialState = connectedState(partialTargetId, 'epoch-ports-partial', 4)
+    const states: Record<string, unknown> = {
+      [targetId]: connectedState(targetId, 'epoch-ports', 3),
+      [secondTargetId]: connectedState(secondTargetId, 'epoch-ports-second', 3),
+      [rejectingTargetId]: connectedState(rejectingTargetId, 'epoch-ports-rejecting', 3)
     }
-    const secondConnectedState = {
-      ...connectedState,
-      targetId: secondTargetId,
-      providerEpoch: 'epoch-ports-second'
+    const liveForward = portForward('forward-live', targetId, 17860, 7860)
+    const secondForward = portForward('forward-second', secondTargetId, 17861, 7861)
+    const rejectingForward = portForward('forward-rejecting-target', rejectingTargetId, 17862, 7862)
+    const partialForward = portForward('forward-partial-target', partialTargetId, 17863, 7863)
+    const detectedPort = detectedPortFor(7860, 42)
+    const secondDetectedPort = detectedPortFor(7861, 43)
+    const forwards = deferred<[]>()
+    const detected = deferred<(typeof detectedPort)[]>()
+    const secondForwards = deferred<(typeof secondForward)[]>()
+    const secondDetected = deferred<[]>()
+    const forwardSnapshots: Record<string, Promise<unknown>> = {
+      [targetId]: forwards.promise,
+      [secondTargetId]: secondForwards.promise,
+      [rejectingTargetId]: Promise.resolve([rejectingForward]),
+      [partialTargetId]: Promise.resolve([partialForward])
     }
-    const rejectingConnectedState = {
-      ...connectedState,
-      targetId: rejectingTargetId,
-      providerEpoch: 'epoch-ports-rejecting'
-    }
-    const partialConnectedState = {
-      ...connectedState,
-      targetId: partialTargetId,
-      providerEpoch: null,
-      connectionGeneration: undefined
-    }
-    const reconciledPartialState = {
-      ...connectedState,
-      targetId: partialTargetId,
-      providerEpoch: 'epoch-ports-partial',
-      connectionGeneration: 4
-    }
-    const liveForward = {
-      id: 'forward-live',
-      targetId,
-      localPort: 17860,
-      remoteHost: '127.0.0.1',
-      remotePort: 7860,
-      status: 'active' as const
-    }
-    const secondForward = {
-      ...liveForward,
-      id: 'forward-second',
-      targetId: secondTargetId,
-      localPort: 17861,
-      remotePort: 7861
-    }
-    const rejectingTargetForward = {
-      ...liveForward,
-      id: 'forward-rejecting-target',
-      targetId: rejectingTargetId,
-      localPort: 17862,
-      remotePort: 7862
-    }
-    const partialTargetForward = {
-      ...liveForward,
-      id: 'forward-partial-target',
-      targetId: partialTargetId,
-      localPort: 17863,
-      remotePort: 7863
-    }
-    const detectedPort = {
-      port: 7860,
-      pid: 42,
-      processName: 'python',
-      command: 'python -m http.server 7860'
-    }
-    const secondDetectedPort = {
-      ...detectedPort,
-      port: 7861,
-      pid: 43,
-      command: 'python -m http.server 7861'
-    }
-    let resolveForwards: (value: []) => void = () => {}
-    let resolveDetected: (value: (typeof detectedPort)[]) => void = () => {}
-    let resolveSecondForwards: (value: (typeof secondForward)[]) => void = () => {}
-    let resolveSecondDetected: (value: []) => void = () => {}
-    const forwardsSnapshot = new Promise<[]>((resolve) => {
-      resolveForwards = resolve
-    })
-    const detectedSnapshot = new Promise<(typeof detectedPort)[]>((resolve) => {
-      resolveDetected = resolve
-    })
-    const secondForwardsSnapshot = new Promise<(typeof secondForward)[]>((resolve) => {
-      resolveSecondForwards = resolve
-    })
-    const secondDetectedSnapshot = new Promise<[]>((resolve) => {
-      resolveSecondDetected = resolve
-    })
-    const listPortForwards = vi.fn(({ targetId: requestedTargetId }: { targetId: string }) => {
-      if (requestedTargetId === rejectingTargetId) {
-        return Promise.resolve([rejectingTargetForward])
-      }
-      if (requestedTargetId === partialTargetId) {
-        return Promise.resolve([partialTargetForward])
-      }
-      return requestedTargetId === targetId ? forwardsSnapshot : secondForwardsSnapshot
-    })
-    const listDetectedPorts = vi.fn(({ targetId: requestedTargetId }: { targetId: string }) => {
-      if (requestedTargetId === rejectingTargetId) {
+    const listPortForwards = vi.fn((args: { targetId: string }) => forwardSnapshots[args.targetId])
+    const listDetectedPorts = vi.fn((args: { targetId: string }) => {
+      if (args.targetId === rejectingTargetId) {
         return Promise.reject(new Error('detected snapshot unavailable'))
       }
-      if (requestedTargetId === partialTargetId) {
+      if (args.targetId === partialTargetId) {
         return Promise.resolve([])
       }
-      return requestedTargetId === targetId ? detectedSnapshot : secondDetectedSnapshot
+      return args.targetId === targetId ? detected.promise : secondDetected.promise
     })
     let forwardListener:
       | ((data: { targetId: string; forwards: (typeof liveForward)[] }) => void)
@@ -252,31 +157,19 @@ describe('useIpcEvents agent status snapshot integration', () => {
       | undefined
     const setPortForwards = vi.fn()
     const setDetectedPorts = vi.fn()
-    const sshConnectionStates = new Map<
-      string,
-      | typeof connectedState
-      | typeof secondConnectedState
-      | typeof rejectingConnectedState
-      | typeof partialConnectedState
-      | typeof reconciledPartialState
-    >()
+    const callsFor = (spy: typeof setPortForwards, id: string): unknown[][] =>
+      spy.mock.calls.filter(([requestedTargetId]) => requestedTargetId === id)
+    const sshConnectionStates = new Map<string, unknown>()
+    const targets = [
+      { id: rejectingTargetId, label: 'Rejecting Ports Target' },
+      { id: partialTargetId, label: 'Partial Ports Target' },
+      { id: targetId, label: 'Ports Target' },
+      { id: secondTargetId, label: 'Second Ports Target' }
+    ]
     const storeState = buildStoreState({
-      sshTargetLabels: new Map([
-        [targetId, 'Ports Target'],
-        [secondTargetId, 'Second Ports Target'],
-        [rejectingTargetId, 'Rejecting Ports Target'],
-        [partialTargetId, 'Partial Ports Target']
-      ]),
+      sshTargetLabels: new Map(targets.map((target) => [target.id, target.label])),
       sshConnectionStates,
-      setSshConnectionState: (
-        nextTargetId: string,
-        state:
-          | typeof connectedState
-          | typeof secondConnectedState
-          | typeof rejectingConnectedState
-          | typeof partialConnectedState
-          | typeof reconciledPartialState
-      ) => {
+      setSshConnectionState: (nextTargetId: string, state: unknown) => {
         sshConnectionStates.set(nextTargetId, state)
       },
       setPortForwards,
@@ -291,56 +184,35 @@ describe('useIpcEvents agent status snapshot integration', () => {
     })
     let partialTargetStateCalls = 0
 
-    stubDirectSshModules({ storeState })
-    vi.stubGlobal(
-      'window',
-      buildWindowApi({
-        onSet: () => () => {},
+    await mountIpcEvents(
+      { getState: () => storeState },
+      {
         ssh: {
-          listTargets: () =>
-            Promise.resolve([
-              { id: rejectingTargetId, label: 'Rejecting Ports Target' },
-              { id: partialTargetId, label: 'Partial Ports Target' },
-              { id: targetId, label: 'Ports Target' },
-              { id: secondTargetId, label: 'Second Ports Target' }
-            ]),
-          listRemovedTargetLabels: () => Promise.resolve({}),
-          getState: ({ targetId: requestedTargetId }: { targetId: string }) => {
-            if (requestedTargetId === partialTargetId) {
-              partialTargetStateCalls += 1
-              return Promise.resolve(
-                partialTargetStateCalls === 1 ? partialConnectedState : reconciledPartialState
-              )
+          listTargets: () => Promise.resolve(targets),
+          getState: (args: { targetId: string }) => {
+            if (args.targetId !== partialTargetId) {
+              return Promise.resolve(states[args.targetId])
             }
+            partialTargetStateCalls += 1
             return Promise.resolve(
-              requestedTargetId === rejectingTargetId
-                ? rejectingConnectedState
-                : requestedTargetId === targetId
-                  ? connectedState
-                  : secondConnectedState
+              partialTargetStateCalls === 1
+                ? connectedState(partialTargetId, null, undefined)
+                : reconciledPartialState
             )
           },
           listPortForwards,
           listDetectedPorts,
-          onPortForwardsChanged: (
-            listener: (data: { targetId: string; forwards: (typeof liveForward)[] }) => void
-          ) => {
+          onPortForwardsChanged: (listener: typeof forwardListener) => {
             forwardListener = listener
             return () => {}
           },
-          onDetectedPortsChanged: (
-            listener: (data: { targetId: string; ports: (typeof detectedPort)[] }) => void
-          ) => {
+          onDetectedPortsChanged: (listener: typeof detectedListener) => {
             detectedListener = listener
             return () => {}
-          },
-          onTargetRemoved: () => () => {}
+          }
         }
-      })
+      }
     )
-
-    const { useIpcEvents } = await import('./useIpcEvents')
-    useIpcEvents()
 
     await vi.waitFor(() => {
       expect(forwardListener).toBeTypeOf('function')
@@ -349,47 +221,33 @@ describe('useIpcEvents agent status snapshot integration', () => {
       expect(sshConnectionStates.get(partialTargetId)).toEqual(reconciledPartialState)
       expect(listPortForwards).toHaveBeenCalledTimes(4)
       expect(listDetectedPorts).toHaveBeenCalledTimes(4)
-      expect(
-        setPortForwards.mock.calls.filter(
-          ([requestedTargetId]) => requestedTargetId === rejectingTargetId
-        )
-      ).toEqual([[rejectingTargetId, [rejectingTargetForward]]])
-      expect(
-        setPortForwards.mock.calls.filter(
-          ([requestedTargetId]) => requestedTargetId === partialTargetId
-        )
-      ).toEqual([[partialTargetId, [partialTargetForward]]])
+      expect(callsFor(setPortForwards, rejectingTargetId)).toEqual([
+        [rejectingTargetId, [rejectingForward]]
+      ])
+      expect(callsFor(setPortForwards, partialTargetId)).toEqual([
+        [partialTargetId, [partialForward]]
+      ])
     })
     forwardListener?.({ targetId, forwards: [liveForward] })
-    resolveForwards([])
-    resolveDetected([detectedPort])
+    forwards.resolve([])
+    detected.resolve([detectedPort])
 
     await vi.waitFor(() => {
-      expect(
-        setPortForwards.mock.calls.filter(([requestedTargetId]) => requestedTargetId === targetId)
-      ).toEqual([[targetId, [liveForward]]])
-      expect(
-        setDetectedPorts.mock.calls.filter(([requestedTargetId]) => requestedTargetId === targetId)
-      ).toEqual([[targetId, [detectedPort]]])
+      expect(callsFor(setPortForwards, targetId)).toEqual([[targetId, [liveForward]]])
+      expect(callsFor(setDetectedPorts, targetId)).toEqual([[targetId, [detectedPort]]])
       expect(listPortForwards).toHaveBeenCalledTimes(4)
       expect(listDetectedPorts).toHaveBeenCalledTimes(4)
     })
     forwardListener?.({ targetId, forwards: [liveForward] })
     detectedListener?.({ targetId: secondTargetId, ports: [secondDetectedPort] })
-    resolveSecondForwards([secondForward])
-    resolveSecondDetected([])
+    secondForwards.resolve([secondForward])
+    secondDetected.resolve([])
 
     await vi.waitFor(() => {
-      expect(
-        setPortForwards.mock.calls.filter(
-          ([requestedTargetId]) => requestedTargetId === secondTargetId
-        )
-      ).toEqual([[secondTargetId, [secondForward]]])
-      expect(
-        setDetectedPorts.mock.calls.filter(
-          ([requestedTargetId]) => requestedTargetId === secondTargetId
-        )
-      ).toEqual([[secondTargetId, [secondDetectedPort]]])
+      expect(callsFor(setPortForwards, secondTargetId)).toEqual([[secondTargetId, [secondForward]]])
+      expect(callsFor(setDetectedPorts, secondTargetId)).toEqual([
+        [secondTargetId, [secondDetectedPort]]
+      ])
     })
   })
 })

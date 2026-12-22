@@ -1,22 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status'
+import './store-toast-and-agent-title-mocks-fixture'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import { createTestStore, makeWorktree } from './store-test-helpers'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
+import { createTestStore } from './store-test-helpers'
 import { createStoreSessionMockApi } from './store-session-test-harness'
-
-// Mock sonner (imported by repos.ts)
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-
-// Mock agent-status (imported by terminal-helpers)
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return {
-    ...actual,
-    detectAgentStatusFromTitle: vi.fn().mockReturnValue(null)
-  }
-})
+import { bootStore, savedSession } from './store-session-hydration-fixture'
+import { WT1, viewOf, groupOf } from './store-workspace-scenario-fixture'
 
 createStoreSessionMockApi()
+const FLOATING = FLOATING_TERMINAL_WORKTREE_ID
+const NOTE = '/quirky/userData/floating-workspace/note.md'
+const README = '/path/wt1/README.md'
+const INDEX = '/path/wt1/src/index.ts'
+const APP = '/path/wt1/src/app.ts'
 
 function ownedEditorFileId(
   filePath: string,
@@ -27,751 +23,315 @@ function ownedEditorFileId(
   return `editor:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(filePath)}`
 }
 
+type Store = ReturnType<typeof createTestStore>
+
+const floatingStore = (): Store => {
+  const store = createTestStore()
+  store.setState({ activeWorktreeId: FLOATING })
+  return store
+}
+
+const bootActive = (): Store => bootStore([WT1], { activeWorktreeId: WT1 })
+
+function savedFile(
+  filePath: string,
+  relativePath: string,
+  language = 'typescript',
+  worktreeId = WT1
+) {
+  return { filePath, relativePath, worktreeId, language }
+}
+
+const floatingFile = (filePath: string, relativePath: string) => ({
+  ...savedFile(filePath, relativePath, 'markdown', FLOATING),
+  runtimeEnvironmentId: null
+})
+
+function hydrate(store: Store, session: Partial<WorkspaceSessionState>) {
+  store.getState().hydrateEditorSession(savedSession({ activeWorktreeId: WT1, ...session }))
+  return store.getState()
+}
+
+/** One editor workspace whose only group shows `views` in order. */
+function sessionWithViews(
+  worktreeId: string,
+  groupId: string,
+  views: string[],
+  recentTabIds: string[]
+) {
+  return {
+    activeTabTypeByWorktree: { [worktreeId]: 'editor' as const },
+    unifiedTabs: {
+      [worktreeId]: views.map((id, index) => ({
+        ...viewOf(worktreeId, groupId, id, id, 'editor'),
+        sortOrder: index,
+        createdAt: index + 1
+      }))
+    },
+    tabGroups: {
+      [worktreeId]: [{ ...groupOf(worktreeId, groupId, views), recentTabIds }]
+    },
+    activeGroupIdByWorktree: { [worktreeId]: groupId }
+  }
+}
+
+function hydrateTabsAndEditor(store: Store, session: Partial<WorkspaceSessionState>) {
+  const saved = savedSession(session)
+  store.getState().hydrateTabsSession(saved)
+  store.getState().hydrateEditorSession(saved)
+  return store.getState()
+}
+
 describe('hydrateEditorSession', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('restores edit-mode files from persisted session', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      // Why: hydrateEditorSession reads activeWorktreeId from the store (set by hydrateWorkspaceSession), not the raw session.
-      activeWorktreeId: wt
-    })
-
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: wt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
+    // Why the store is preset: hydrateEditorSession reads activeWorktreeId from it (set by hydrateWorkspaceSession), not the raw session.
+    const s = hydrate(bootActive(), {
       openFilesByWorktree: {
-        [wt]: [
-          {
-            filePath: '/path/wt1/src/index.ts',
-            relativePath: 'src/index.ts',
-            worktreeId: wt,
-            language: 'typescript'
-          },
-          {
-            filePath: '/path/wt1/README.md',
-            relativePath: 'README.md',
-            worktreeId: wt,
-            language: 'markdown',
-            isPreview: true
-          }
+        [WT1]: [
+          savedFile(INDEX, 'src/index.ts'),
+          { ...savedFile(README, 'README.md', 'markdown'), isPreview: true }
         ]
       },
-      activeFileIdByWorktree: { [wt]: '/path/wt1/src/index.ts' },
-      activeTabTypeByWorktree: { [wt]: 'editor' },
-      markdownFrontmatterVisible: { '/path/wt1/README.md': false }
+      activeFileIdByWorktree: { [WT1]: INDEX },
+      activeTabTypeByWorktree: { [WT1]: 'editor' },
+      markdownFrontmatterVisible: { [README]: false }
     })
 
-    const s = store.getState()
     expect(s.openFiles).toHaveLength(2)
-    expect(s.openFiles[0].filePath).toBe('/path/wt1/src/index.ts')
+    expect(s.openFiles[0].filePath).toBe(INDEX)
     expect(s.openFiles[0].mode).toBe('edit')
     expect(s.openFiles[0].isDirty).toBe(false)
     expect(s.openFiles[1].isPreview).toBe(true)
-    expect(s.markdownFrontmatterVisible).toEqual({ '/path/wt1/README.md': false })
-    expect(s.activeFileId).toBe('/path/wt1/src/index.ts')
+    expect(s.markdownFrontmatterVisible).toEqual({ [README]: false })
+    expect(s.activeFileId).toBe(INDEX)
     expect(s.activeTabType).toBe('editor')
   })
 
   it('restores floating workspace markdown files without a repo worktree', () => {
-    const store = createTestStore()
-    const filePath = '/quirky/userData/floating-workspace/note.md'
-    const fileId = ownedEditorFileId(filePath, FLOATING_TERMINAL_WORKTREE_ID, null)
+    const fileId = ownedEditorFileId(NOTE, FLOATING, null)
 
-    store.setState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID })
-
-    store.getState().hydrateEditorSession({
+    const s = hydrate(floatingStore(), {
       activeRepoId: null,
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
+      activeWorktreeId: FLOATING,
       openFilesByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            filePath,
-            relativePath: 'note.md',
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            language: 'markdown',
-            runtimeEnvironmentId: null,
-            dirtyDraftContent: ''
-          }
-        ]
+        [FLOATING]: [{ ...floatingFile(NOTE, 'note.md'), dirtyDraftContent: '' }]
       },
-      activeFileIdByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: '/quirky/userData/floating-workspace/note.md'
-      },
-      activeTabTypeByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'editor' }
+      activeFileIdByWorktree: { [FLOATING]: NOTE },
+      activeTabTypeByWorktree: { [FLOATING]: 'editor' }
     })
 
-    const s = store.getState()
     expect(s.openFiles).toEqual([
       expect.objectContaining({
         id: fileId,
-        filePath,
-        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        filePath: NOTE,
+        worktreeId: FLOATING,
         runtimeEnvironmentId: null,
         isDirty: true
       })
     ])
     expect(s.editorDrafts).toEqual({ [fileId]: '' })
     expect(s.markdownFrontmatterVisible).toEqual({})
-    expect(s.activeFileIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBe(fileId)
+    expect(s.activeFileIdByWorktree[FLOATING]).toBe(fileId)
   })
 
-  it('migrates hydrated front-matter visibility to owner-qualified editor file ids', () => {
-    const store = createTestStore()
-    const filePath = '/quirky/userData/floating-workspace/note.md'
-    const fileId = ownedEditorFileId(filePath, FLOATING_TERMINAL_WORKTREE_ID, null)
-
-    store.setState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID })
-
-    store.getState().hydrateEditorSession({
+  // Pre-flip sessions stored `true` for the (then non-default) visible state.
+  it.each([
+    [
+      'migrates hydrated front-matter visibility to owner-qualified editor file ids',
+      false,
+      { [ownedEditorFileId(NOTE, FLOATING, null)]: false }
+    ],
+    [
+      'drops legacy visible=true front-matter entries so upgraded sessions fall back to the visible default',
+      true,
+      {}
+    ]
+  ])('%s', (_title, stored, restored) => {
+    const s = hydrate(floatingStore(), {
       activeRepoId: null,
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            filePath,
-            relativePath: 'note.md',
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            language: 'markdown',
-            runtimeEnvironmentId: null
-          }
-        ]
-      },
-      activeFileIdByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: filePath
-      },
-      activeTabTypeByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'editor' },
-      markdownFrontmatterVisible: { [filePath]: false }
+      activeWorktreeId: FLOATING,
+      openFilesByWorktree: { [FLOATING]: [floatingFile(NOTE, 'note.md')] },
+      activeFileIdByWorktree: { [FLOATING]: NOTE },
+      activeTabTypeByWorktree: { [FLOATING]: 'editor' },
+      markdownFrontmatterVisible: { [NOTE]: stored }
     })
 
-    expect(store.getState().markdownFrontmatterVisible).toEqual({ [fileId]: false })
-  })
-
-  it('drops legacy visible=true front-matter entries so upgraded sessions fall back to the visible default', () => {
-    const store = createTestStore()
-    const filePath = '/quirky/userData/floating-workspace/note.md'
-    const fileId = ownedEditorFileId(filePath, FLOATING_TERMINAL_WORKTREE_ID, null)
-
-    store.setState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID })
-
-    store.getState().hydrateEditorSession({
-      activeRepoId: null,
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            filePath,
-            relativePath: 'note.md',
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            language: 'markdown',
-            runtimeEnvironmentId: null
-          }
-        ]
-      },
-      activeFileIdByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: filePath
-      },
-      activeTabTypeByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'editor' },
-      // Pre-flip sessions stored `true` for the (then non-default) visible state.
-      markdownFrontmatterVisible: { [filePath]: true }
-    })
-
-    expect(store.getState().markdownFrontmatterVisible).toEqual({})
-    expect(fileId in store.getState().markdownFrontmatterVisible).toBe(false)
+    // strict, so a leftover key holding undefined does not pass as absent
+    expect(s.markdownFrontmatterVisible).toStrictEqual(restored)
   })
 
   it('falls back to the floating workspace file id when duplicate paths are owner-qualified', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const sharedPath = '/path/wt1/README.md'
-
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID
-    })
-
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
+    const s = hydrate(bootStore([WT1], { activeWorktreeId: FLOATING }), {
+      activeWorktreeId: FLOATING,
       openFilesByWorktree: {
-        [wt]: [
-          {
-            filePath: sharedPath,
-            relativePath: 'README.md',
-            worktreeId: wt,
-            language: 'markdown'
-          }
-        ],
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            filePath: sharedPath,
-            relativePath: 'README.md',
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            language: 'markdown',
-            runtimeEnvironmentId: null
-          }
-        ]
+        [WT1]: [savedFile(README, 'README.md', 'markdown')],
+        [FLOATING]: [floatingFile(README, 'README.md')]
       },
-      activeFileIdByWorktree: {
-        [wt]: sharedPath,
-        [FLOATING_TERMINAL_WORKTREE_ID]: sharedPath
-      },
-      activeTabTypeByWorktree: {
-        [wt]: 'editor',
-        [FLOATING_TERMINAL_WORKTREE_ID]: 'editor'
-      }
+      activeFileIdByWorktree: { [WT1]: README, [FLOATING]: README },
+      activeTabTypeByWorktree: { [WT1]: 'editor', [FLOATING]: 'editor' }
     })
 
-    const floatingActiveFileId =
-      store.getState().activeFileIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
-    expect(floatingActiveFileId).not.toBe(sharedPath)
+    const floatingActiveFileId = s.activeFileIdByWorktree[FLOATING]
+    expect(floatingActiveFileId).not.toBe(README)
     expect(
-      store
-        .getState()
-        .openFiles.some(
-          (file) =>
-            file.id === floatingActiveFileId && file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-        )
+      s.openFiles.some((file) => file.id === floatingActiveFileId && file.worktreeId === FLOATING)
     ).toBe(true)
   })
 
   it('keeps same-path local and runtime legacy references on their original owners', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const filePath = '/path/wt1/src/app.ts'
     const runtimeEnvironmentId = 'runtime-1'
-    const runtimeFileId = ownedEditorFileId(filePath, wt, runtimeEnvironmentId)
-    const groupId = 'group-same-path-owners'
+    const runtimeFileId = ownedEditorFileId(APP, WT1, runtimeEnvironmentId)
+    const file = savedFile(APP, 'src/app.ts')
 
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
+    const s = hydrateTabsAndEditor(bootActive(), {
+      activeWorktreeId: WT1,
+      openFilesByWorktree: { [WT1]: [file, { ...file, runtimeEnvironmentId }] },
+      activeFileIdByWorktree: { [WT1]: APP },
+      ...sessionWithViews(WT1, 'group-1', [APP, runtimeFileId], [runtimeFileId, APP])
     })
 
-    const session = {
-      activeRepoId: 'repo1',
-      activeWorktreeId: wt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [wt]: [
-          {
-            filePath,
-            relativePath: 'src/app.ts',
-            worktreeId: wt,
-            language: 'typescript'
-          },
-          {
-            filePath,
-            relativePath: 'src/app.ts',
-            worktreeId: wt,
-            language: 'typescript',
-            runtimeEnvironmentId
-          }
-        ]
-      },
-      activeFileIdByWorktree: { [wt]: filePath },
-      activeTabTypeByWorktree: { [wt]: 'editor' as const },
-      unifiedTabs: {
-        [wt]: [
-          {
-            id: filePath,
-            entityId: filePath,
-            groupId,
-            worktreeId: wt,
-            contentType: 'editor' as const,
-            label: 'app.ts',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          },
-          {
-            id: runtimeFileId,
-            entityId: runtimeFileId,
-            groupId,
-            worktreeId: wt,
-            contentType: 'editor' as const,
-            label: 'app.ts',
-            customLabel: null,
-            color: null,
-            sortOrder: 1,
-            createdAt: 2
-          }
-        ]
-      },
-      tabGroups: {
-        [wt]: [
-          {
-            id: groupId,
-            worktreeId: wt,
-            activeTabId: filePath,
-            tabOrder: [filePath, runtimeFileId],
-            recentTabIds: [runtimeFileId, filePath]
-          }
-        ]
-      },
-      activeGroupIdByWorktree: { [wt]: groupId }
-    }
-
-    store.getState().hydrateTabsSession(session)
-    store.getState().hydrateEditorSession(session)
-
-    const s = store.getState()
     expect(s.openFiles).toEqual([
       expect.objectContaining({
-        id: filePath,
-        filePath,
-        worktreeId: wt,
+        id: APP,
+        filePath: APP,
+        worktreeId: WT1,
         runtimeEnvironmentId: undefined
       }),
       expect.objectContaining({
         id: runtimeFileId,
-        filePath,
-        worktreeId: wt,
+        filePath: APP,
+        worktreeId: WT1,
         runtimeEnvironmentId
       })
     ])
-    expect(s.activeFileIdByWorktree[wt]).toBe(filePath)
-    expect(s.unifiedTabsByWorktree[wt]?.map((tab) => tab.id)).toEqual([filePath, runtimeFileId])
-    expect(s.unifiedTabsByWorktree[wt]?.map((tab) => tab.entityId)).toEqual([
-      filePath,
-      runtimeFileId
-    ])
-    expect(s.groupsByWorktree[wt]?.[0]).toEqual(
+    expect(s.activeFileIdByWorktree[WT1]).toBe(APP)
+    expect(s.unifiedTabsByWorktree[WT1]?.map((tab) => tab.id)).toEqual([APP, runtimeFileId])
+    expect(s.unifiedTabsByWorktree[WT1]?.map((tab) => tab.entityId)).toEqual([APP, runtimeFileId])
+    expect(s.groupsByWorktree[WT1]?.[0]).toEqual(
       expect.objectContaining({
-        activeTabId: filePath,
-        tabOrder: [filePath, runtimeFileId],
-        recentTabIds: [runtimeFileId, filePath]
+        activeTabId: APP,
+        tabOrder: [APP, runtimeFileId],
+        recentTabIds: [runtimeFileId, APP]
       })
     )
   })
 
   it('drops a duplicate persisted file that would restore under an already used id', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const filePath = '/path/wt1/src/app.ts'
-    const runtimeEnvironmentId = 'runtime-1'
+    const file = { ...savedFile(APP, 'src/app.ts'), runtimeEnvironmentId: 'runtime-1' }
 
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
-    })
-
-    const persistedFile = {
-      filePath,
-      relativePath: 'src/app.ts',
-      worktreeId: wt,
-      language: 'typescript',
-      runtimeEnvironmentId
-    }
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: wt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      // The schema allows a repeated (path, worktree, runtime) tuple; both entries resolve to one owned id.
-      openFilesByWorktree: { [wt]: [persistedFile, { ...persistedFile }] },
+    // The schema allows a repeated (path, worktree, runtime) tuple; both entries resolve to one owned id.
+    const s = hydrate(bootActive(), {
+      openFilesByWorktree: { [WT1]: [file, { ...file }] },
       activeFileIdByWorktree: {},
-      activeTabTypeByWorktree: { [wt]: 'editor' as const }
+      activeTabTypeByWorktree: { [WT1]: 'editor' }
     })
 
-    const s = store.getState()
-    expect(s.openFiles.map((file) => file.id)).toEqual([
-      ownedEditorFileId(filePath, wt, runtimeEnvironmentId)
-    ])
+    expect(s.openFiles.map((open) => open.id)).toEqual([ownedEditorFileId(APP, WT1, 'runtime-1')])
   })
 
-  it('keeps floating owner-qualified editor ids aligned with restored unified tabs', () => {
-    const store = createTestStore()
-    const sharedPath = '/path/wt1/README.md'
-    const floatingFileId = ownedEditorFileId(sharedPath, FLOATING_TERMINAL_WORKTREE_ID, null)
-    const groupId = 'floating-group-1'
+  const floatingReadme = ownedEditorFileId(README, FLOATING, null)
 
-    store.setState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID })
-
-    const session = {
+  it.each([
+    [
+      'keeps floating owner-qualified editor ids aligned with restored unified tabs',
+      floatingReadme
+    ],
+    ['migrates legacy floating unified tab file-path references to the hydrated owner id', README]
+  ])('%s', (_title, storedId) => {
+    const s = hydrateTabsAndEditor(floatingStore(), {
       activeRepoId: null,
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            filePath: sharedPath,
-            relativePath: 'README.md',
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            language: 'markdown',
-            runtimeEnvironmentId: null
-          }
-        ]
-      },
-      activeFileIdByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: floatingFileId
-      },
-      activeTabTypeByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'editor' as const },
-      unifiedTabs: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            id: floatingFileId,
-            entityId: floatingFileId,
-            groupId,
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            contentType: 'editor' as const,
-            label: 'README.md',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      },
-      tabGroups: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            id: groupId,
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            activeTabId: floatingFileId,
-            tabOrder: [floatingFileId],
-            recentTabIds: [floatingFileId]
-          }
-        ]
-      },
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: groupId }
-    }
+      activeWorktreeId: FLOATING,
+      openFilesByWorktree: { [FLOATING]: [floatingFile(README, 'README.md')] },
+      activeFileIdByWorktree: { [FLOATING]: storedId },
+      ...sessionWithViews(FLOATING, 'floating-group-1', [storedId], [storedId])
+    })
 
-    store.getState().hydrateTabsSession(session)
-    store.getState().hydrateEditorSession(session)
-
-    const s = store.getState()
     expect(s.openFiles).toEqual([
+      expect.objectContaining({ id: floatingReadme, filePath: README, worktreeId: FLOATING })
+    ])
+    expect(s.activeFileIdByWorktree[FLOATING]).toBe(floatingReadme)
+    expect(s.unifiedTabsByWorktree[FLOATING]).toEqual([
+      expect.objectContaining({ id: floatingReadme, entityId: floatingReadme })
+    ])
+    expect(s.groupsByWorktree[FLOATING]).toEqual([
       expect.objectContaining({
-        id: floatingFileId,
-        filePath: sharedPath,
-        worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+        activeTabId: floatingReadme,
+        tabOrder: [floatingReadme],
+        recentTabIds: [floatingReadme]
       })
     ])
-    expect(s.activeFileIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBe(floatingFileId)
-    expect(s.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toEqual([
-      expect.objectContaining({
-        id: floatingFileId,
-        entityId: floatingFileId
-      })
-    ])
-    expect(s.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toEqual([
-      expect.objectContaining({
-        activeTabId: floatingFileId,
-        tabOrder: [floatingFileId],
-        recentTabIds: [floatingFileId]
-      })
-    ])
-  })
-
-  it('migrates legacy floating unified tab file-path references to the hydrated owner id', () => {
-    const store = createTestStore()
-    const filePath = '/quirky/userData/floating-workspace/README.md'
-    const fileId = ownedEditorFileId(filePath, FLOATING_TERMINAL_WORKTREE_ID, null)
-    const groupId = 'floating-group-legacy'
-
-    store.setState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID })
-
-    const session = {
-      activeRepoId: null,
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            filePath,
-            relativePath: 'README.md',
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            language: 'markdown',
-            runtimeEnvironmentId: null
-          }
-        ]
-      },
-      activeFileIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: filePath },
-      activeTabTypeByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'editor' as const },
-      unifiedTabs: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            id: filePath,
-            entityId: filePath,
-            groupId,
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            contentType: 'editor' as const,
-            label: 'README.md',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      },
-      tabGroups: {
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          {
-            id: groupId,
-            worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-            activeTabId: filePath,
-            tabOrder: [filePath],
-            recentTabIds: [filePath]
-          }
-        ]
-      },
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: groupId }
-    }
-
-    store.getState().hydrateTabsSession(session)
-    store.getState().hydrateEditorSession(session)
-
-    const s = store.getState()
-    expect(s.openFiles[0]?.id).toBe(fileId)
-    expect(s.activeFileIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBe(fileId)
-    expect(s.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]).toEqual(
-      expect.objectContaining({ id: fileId, entityId: fileId })
-    )
-    expect(s.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]).toEqual(
-      expect.objectContaining({
-        activeTabId: fileId,
-        tabOrder: [fileId],
-        recentTabIds: [fileId]
-      })
-    )
   })
 
   it('re-detects restored file languages instead of trusting stale session data', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
+    const notebook = '/path/wt1/notebooks/example.ipynb'
 
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
+    const s = hydrate(bootActive(), {
+      openFilesByWorktree: { [WT1]: [savedFile(notebook, 'notebooks/example.ipynb', 'json')] },
+      activeFileIdByWorktree: { [WT1]: notebook },
+      activeTabTypeByWorktree: { [WT1]: 'editor' }
     })
 
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: wt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [wt]: [
-          {
-            filePath: '/path/wt1/notebooks/example.ipynb',
-            relativePath: 'notebooks/example.ipynb',
-            worktreeId: wt,
-            language: 'json'
-          }
-        ]
-      },
-      activeFileIdByWorktree: { [wt]: '/path/wt1/notebooks/example.ipynb' },
-      activeTabTypeByWorktree: { [wt]: 'editor' }
-    })
-
-    expect(store.getState().openFiles[0]).toEqual(
-      expect.objectContaining({
-        filePath: '/path/wt1/notebooks/example.ipynb',
-        language: 'notebook'
-      })
+    expect(s.openFiles[0]).toEqual(
+      expect.objectContaining({ filePath: notebook, language: 'notebook' })
     )
   })
 
   it('does nothing when no editor files are persisted', () => {
-    const store = createTestStore()
+    const s = hydrate(createTestStore(), { activeRepoId: null, activeWorktreeId: null })
 
-    store.getState().hydrateEditorSession({
-      activeRepoId: null,
-      activeWorktreeId: null,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const s = store.getState()
     expect(s.openFiles).toHaveLength(0)
     expect(s.activeFileId).toBeNull()
     expect(s.activeTabType).toBe('terminal')
   })
 
   it('clears stale editor markers when no edit-mode files restore for the active worktree', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt,
-      activeTabType: 'editor'
+    const s = hydrate(bootStore([WT1], { activeWorktreeId: WT1, activeTabType: 'editor' }), {
+      activeFileIdByWorktree: { [WT1]: `${WT1}::diff::unstaged::src/index.ts` },
+      activeTabTypeByWorktree: { [WT1]: 'editor' }
     })
 
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: wt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      activeFileIdByWorktree: { [wt]: `${wt}::diff::unstaged::src/index.ts` },
-      activeTabTypeByWorktree: { [wt]: 'editor' }
-    })
-
-    const s = store.getState()
     expect(s.openFiles).toHaveLength(0)
     expect(s.activeFileId).toBeNull()
     expect(s.activeTabType).toBe('terminal')
-    expect(s.activeFileIdByWorktree[wt]).toBeUndefined()
-    expect(s.activeTabTypeByWorktree[wt]).toBeUndefined()
+    expect(s.activeFileIdByWorktree[WT1]).toBeUndefined()
+    expect(s.activeTabTypeByWorktree[WT1]).toBeUndefined()
   })
 
   it('promotes the first restored edit file if persisted activeFileId is missing', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
-    })
-
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: wt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      openFilesByWorktree: {
-        [wt]: [
-          {
-            filePath: '/path/wt1/src/index.ts',
-            relativePath: 'src/index.ts',
-            worktreeId: wt,
-            language: 'typescript'
-          }
-        ]
-      },
+    const s = hydrate(bootActive(), {
+      openFilesByWorktree: { [WT1]: [savedFile(INDEX, 'src/index.ts')] },
       // Points to a file that no longer exists in the restored set
-      activeFileIdByWorktree: { [wt]: '/path/wt1/gone.ts' },
-      activeTabTypeByWorktree: { [wt]: 'editor' }
+      activeFileIdByWorktree: { [WT1]: '/path/wt1/gone.ts' },
+      activeTabTypeByWorktree: { [WT1]: 'editor' }
     })
 
-    const s = store.getState()
     expect(s.openFiles).toHaveLength(1)
-    expect(s.activeFileId).toBe('/path/wt1/src/index.ts')
+    expect(s.activeFileId).toBe(INDEX)
     expect(s.activeTabType).toBe('editor')
-    expect(s.activeFileIdByWorktree[wt]).toBe('/path/wt1/src/index.ts')
-    expect(s.activeTabTypeByWorktree[wt]).toBe('editor')
+    expect(s.activeFileIdByWorktree[WT1]).toBe(INDEX)
+    expect(s.activeTabTypeByWorktree[WT1]).toBe('editor')
   })
 
   it('filters out files for deleted worktrees', () => {
-    const store = createTestStore()
-    const validWt = 'repo1::/path/wt1'
-    const deletedWt = 'repo1::/path/gone'
+    const gone = 'repo1::/path/gone'
+    const goneFile = '/path/gone/src/app.ts'
 
-    store.setState({
-      repos: [
-        { id: 'repo1', path: '/repo1', displayName: 'Repo 1', badgeColor: '#000', addedAt: 0 }
-      ],
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: validWt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: validWt
-    })
-
-    store.getState().hydrateEditorSession({
-      activeRepoId: 'repo1',
-      activeWorktreeId: validWt,
-      activeTabId: null,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
+    const s = hydrate(bootActive(), {
       openFilesByWorktree: {
-        [validWt]: [
-          {
-            filePath: '/path/wt1/src/index.ts',
-            relativePath: 'src/index.ts',
-            worktreeId: validWt,
-            language: 'typescript'
-          }
-        ],
-        [deletedWt]: [
-          {
-            filePath: '/path/gone/src/app.ts',
-            relativePath: 'src/app.ts',
-            worktreeId: deletedWt,
-            language: 'typescript'
-          }
-        ]
+        [WT1]: [savedFile(INDEX, 'src/index.ts')],
+        [gone]: [savedFile(goneFile, 'src/app.ts', 'typescript', gone)]
       },
-      activeFileIdByWorktree: {
-        [validWt]: '/path/wt1/src/index.ts',
-        [deletedWt]: '/path/gone/src/app.ts'
-      },
-      activeTabTypeByWorktree: { [validWt]: 'editor', [deletedWt]: 'editor' }
+      activeFileIdByWorktree: { [WT1]: INDEX, [gone]: goneFile },
+      activeTabTypeByWorktree: { [WT1]: 'editor', [gone]: 'editor' }
     })
 
-    const s = store.getState()
-    // Only files from the valid worktree should be restored
     expect(s.openFiles).toHaveLength(1)
-    expect(s.openFiles[0].worktreeId).toBe(validWt)
-    // Deleted worktree should not appear in per-worktree maps
-    expect(s.activeFileIdByWorktree[deletedWt]).toBeUndefined()
-    expect(s.activeTabTypeByWorktree[deletedWt]).toBeUndefined()
+    expect(s.openFiles[0].worktreeId).toBe(WT1)
+    expect(s.activeFileIdByWorktree[gone]).toBeUndefined()
+    expect(s.activeTabTypeByWorktree[gone]).toBeUndefined()
   })
 })

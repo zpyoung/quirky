@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { cleanup, renderHook } from '@testing-library/react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PaneWebglCanvasDprRepairState } from '@/lib/pane-manager/terminal-canvas-dpr-repair'
 
@@ -66,25 +66,56 @@ describe('useTerminalWindowWakeRecovery', () => {
   })
 
   afterEach(() => {
+    cleanup()
     vi.unstubAllGlobals()
     delete (window as unknown as { api?: unknown }).api
   })
 
   function renderWakeRecoveryHook(
-    isVisible = true,
-    isChatViewMode = false,
-    wakeManager: PaneManager = manager
+    overrides: Partial<Parameters<typeof useTerminalWindowWakeRecovery>[0]> = {}
   ) {
-    return renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible,
-        isChatViewMode,
-        managerRef: { current: wakeManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
+    const args = {
+      ...focusOwnership,
+      isVisible: true,
+      isChatViewMode: false,
+      managerRef: { current: manager },
+      isActiveRef: { current: true },
+      isVisibleRef: { current: true },
+      ...overrides
+    }
+    return renderHook(() => useTerminalWindowWakeRecovery(args))
+  }
+
+  function paneManager(pane: object): PaneManager {
+    return { getPanes: () => [pane] } as unknown as PaneManager
+  }
+
+  function wakeArgs(clearGlyphAtlases: boolean, woken: PaneManager = manager) {
+    return {
+      ...focusOwnership,
+      manager: woken,
+      isActive: true,
+      isChatViewMode: false,
+      clearGlyphAtlases
+    }
+  }
+
+  const bindingsRef = (reassertPtySizeAfterWindowWake: () => void) => ({
+    current: new Map([[1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake }]])
+  })
+
+  function captureAnimationFrames(): FrameRequestCallback[] {
+    const callbacks: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callbacks.push(callback)
+      return callbacks.length
+    })
+    return callbacks
+  }
+
+  function changeDevicePixelRatio(devicePixelRatio: number): void {
+    vi.stubGlobal('devicePixelRatio', devicePixelRatio)
+    window.dispatchEvent(new Event('resize'))
   }
 
   it('clears the glyph atlas on system resume but not on plain window focus', () => {
@@ -95,25 +126,13 @@ describe('useTerminalWindowWakeRecovery', () => {
 
     window.dispatchEvent(new Event('focus'))
     expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenCalledTimes(1)
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenNthCalledWith(1, {
-      ...focusOwnership,
-      manager,
-      isActive: true,
-      isChatViewMode: false,
-      clearGlyphAtlases: false
-    })
+    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenNthCalledWith(1, wakeArgs(false))
 
     expect(systemResumedCallback).toBeTypeOf('function')
     systemResumedCallback?.()
 
     expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenCalledTimes(2)
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenNthCalledWith(2, {
-      ...focusOwnership,
-      manager,
-      isActive: true,
-      isChatViewMode: false,
-      clearGlyphAtlases: true
-    })
+    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenNthCalledWith(2, wakeArgs(true))
   })
 
   it('preserves the glyph atlas when a fullscreen Space becomes visible', () => {
@@ -125,13 +144,7 @@ describe('useTerminalWindowWakeRecovery', () => {
 
     document.dispatchEvent(new Event('visibilitychange'))
 
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenLastCalledWith({
-      ...focusOwnership,
-      manager,
-      isActive: true,
-      isChatViewMode: false,
-      clearGlyphAtlases: false
-    })
+    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenLastCalledWith(wakeArgs(false))
   })
 
   it.each([
@@ -142,7 +155,7 @@ describe('useTerminalWindowWakeRecovery', () => {
       getActivePane: () => ({ container: { querySelector: () => (covered ? {} : null) } }),
       getPanes: () => []
     } as unknown as PaneManager
-    renderWakeRecoveryHook(true, true, chatManager)
+    renderWakeRecoveryHook({ isChatViewMode: true, managerRef: { current: chatManager } })
 
     window.dispatchEvent(new Event('focus'))
 
@@ -175,19 +188,9 @@ describe('useTerminalWindowWakeRecovery', () => {
 
   it('reasserts pane PTY sizes after the window-focus fit', () => {
     const reassertPtySizeAfterWindowWake = vi.fn()
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: manager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true },
-        panePtyBindingsRef: {
-          current: new Map([[1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake }]]) as never
-        }
-      })
-    )
+    renderWakeRecoveryHook({
+      panePtyBindingsRef: bindingsRef(reassertPtySizeAfterWindowWake)
+    })
 
     window.dispatchEvent(new Event('focus'))
 
@@ -198,31 +201,17 @@ describe('useTerminalWindowWakeRecovery', () => {
   })
 
   it('reasserts once after the settled fit when animation frames are available', () => {
-    const scheduled: { settle: FrameRequestCallback | null } = { settle: null }
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      scheduled.settle = callback
-      return 1
-    })
+    const callbacks = captureAnimationFrames()
     const reassertPtySizeAfterWindowWake = vi.fn()
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: manager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true },
-        panePtyBindingsRef: {
-          current: new Map([[1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake }]]) as never
-        }
-      })
-    )
+    renderWakeRecoveryHook({
+      panePtyBindingsRef: bindingsRef(reassertPtySizeAfterWindowWake)
+    })
 
     window.dispatchEvent(new Event('focus'))
     expect(reassertPtySizeAfterWindowWake).not.toHaveBeenCalled()
-    expect(scheduled.settle).not.toBeNull()
+    expect(callbacks).toHaveLength(1)
 
-    scheduled.settle?.(performance.now())
+    callbacks[0]?.(performance.now())
 
     expect(reassertPtySizeAfterWindowWake).toHaveBeenCalledTimes(1)
     expect(recoverVisibleTerminalWindowWakeMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
@@ -240,7 +229,7 @@ describe('useTerminalWindowWakeRecovery', () => {
   })
 
   it('does not subscribe while the terminal surface is hidden', () => {
-    renderWakeRecoveryHook(false)
+    renderWakeRecoveryHook({ isVisible: false })
 
     expect(onSystemResumed).not.toHaveBeenCalled()
   })
@@ -249,25 +238,14 @@ describe('useTerminalWindowWakeRecovery', () => {
     // Chromium emits resize when devicePixelRatio changes (undock / monitor
     // move) even if the CSS box is unchanged.
     const pane = { id: 1, terminal: {} }
-    const resizeManager = { getPanes: () => [pane] } as unknown as PaneManager
     repairPaneWebglCanvasDprMock.mockReturnValue('repaired')
     vi.stubGlobal('devicePixelRatio', 1)
-    const { unmount } = renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: resizeManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
+    const { unmount } = renderWakeRecoveryHook({ managerRef: { current: paneManager(pane) } })
 
     window.dispatchEvent(new Event('resize'))
     expect(repairPaneWebglCanvasDprMock).not.toHaveBeenCalled()
 
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
+    changeDevicePixelRatio(2)
 
     expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledWith(pane)
     expect(presentPaneViewportMock).toHaveBeenCalledWith(pane)
@@ -276,8 +254,7 @@ describe('useTerminalWindowWakeRecovery', () => {
     expect(recoverVisibleTerminalWindowWakeMock).not.toHaveBeenCalled()
 
     unmount()
-    vi.stubGlobal('devicePixelRatio', 3)
-    window.dispatchEvent(new Event('resize'))
+    changeDevicePixelRatio(3)
     expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledTimes(1)
   })
 
@@ -285,48 +262,24 @@ describe('useTerminalWindowWakeRecovery', () => {
     const pane = { id: 1, terminal: {} }
     const managerRef: { current: PaneManager | null } = { current: null }
     vi.stubGlobal('devicePixelRatio', 1)
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef,
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
+    renderWakeRecoveryHook({ managerRef })
 
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
+    changeDevicePixelRatio(2)
     expect(repairPaneWebglCanvasDprMock).not.toHaveBeenCalled()
 
-    managerRef.current = { getPanes: () => [pane] } as unknown as PaneManager
+    managerRef.current = paneManager(pane)
     window.dispatchEvent(new Event('resize'))
     expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledWith(pane)
   })
 
   it('deduplicates a deferred dpr retry and consumes it after repair succeeds', () => {
     const pane = { id: 1, terminal: {} }
-    const callbacks: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      callbacks.push(callback)
-      return callbacks.length
-    })
+    const callbacks = captureAnimationFrames()
     vi.stubGlobal('devicePixelRatio', 1)
     repairPaneWebglCanvasDprMock.mockReturnValueOnce('deferred').mockReturnValue('repaired')
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: { getPanes: () => [pane] } as unknown as PaneManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
+    renderWakeRecoveryHook({ managerRef: { current: paneManager(pane) } })
 
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
+    changeDevicePixelRatio(2)
     window.dispatchEvent(new Event('resize'))
     expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledTimes(1)
     expect(callbacks).toHaveLength(1)
@@ -339,26 +292,12 @@ describe('useTerminalWindowWakeRecovery', () => {
 
   it('caps a deferred dpr transition at sixteen animation-frame retries', () => {
     const pane = { id: 1, terminal: {} }
-    const callbacks: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      callbacks.push(callback)
-      return callbacks.length
-    })
+    const callbacks = captureAnimationFrames()
     vi.stubGlobal('devicePixelRatio', 1)
     repairPaneWebglCanvasDprMock.mockReturnValue('deferred')
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        ...focusOwnership,
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: { getPanes: () => [pane] } as unknown as PaneManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
+    renderWakeRecoveryHook({ managerRef: { current: paneManager(pane) } })
 
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
+    changeDevicePixelRatio(2)
     let callbackCount = 0
     while (callbacks.length > 0) {
       callbacks.shift()?.(performance.now())

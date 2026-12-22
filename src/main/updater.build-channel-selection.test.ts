@@ -1,361 +1,198 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadUpdaterModule, warmUpdaterModule } from './updater-test-module-loader'
+import { describe, expect, it, vi } from 'vitest'
 import { PROTOCOL_VERSION } from './daemon/daemon-protocol-version'
+import {
+  checkedRecently,
+  expectFeed,
+  LATEST_FEED,
+  scriptChecks,
+  startUpdater,
+  tagFeed,
+  updaterMocks,
+  useUpdaterDefaults,
+  waitForChecks,
+  type CheckStep
+} from './updater-suite-fixture'
 
 const {
   appMock,
   autoUpdaterMock,
   fetchNewerReleaseTagsMock,
   chooseLocalBuildMock,
-  closeLocalBuildFeedMock,
-  moduleFactories,
-  resetUpdaterMocks
-} = await vi.hoisted(async () => (await import('./updater-test-harness')).createUpdaterMocks())
-
-vi.mock('electron', () => moduleFactories.electron())
-vi.mock('electron-updater', () => moduleFactories.electronUpdater())
-vi.mock('./electron-updater-loader', () => moduleFactories.electronUpdaterLoader())
-vi.mock('@electron-toolkit/utils', () => moduleFactories.electronToolkitUtils())
-vi.mock('./ipc/pty/kill-all', () => moduleFactories.ptyKillAll())
-vi.mock('./linux-update-package-type', () => moduleFactories.linuxUpdatePackageType())
-vi.mock('./updater-lifecycle-diagnostics', () => moduleFactories.updaterLifecycleDiagnostics())
-vi.mock('./update-install-exit-watchdog', () => moduleFactories.updateInstallExitWatchdog())
-vi.mock('./updater-prerelease-feed', () => moduleFactories.updaterPrereleaseFeed())
-vi.mock('./local-builds/local-build-switch', () => moduleFactories.localBuildSwitch())
-vi.mock('./local-builds/local-build-feed-server', () => moduleFactories.localBuildFeedServer())
+  closeLocalBuildFeedMock
+} = updaterMocks
 
 /** Mirrors AUTO_UPDATE_CHECK_INTERVAL_MS in updater.ts. */
 const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 
-warmUpdaterModule()
+const LOCAL_VERSION = '0.9.0-local.1'
+const LOCAL_FEED = 'http://127.0.0.1:1234/token/'
+const NOT_NEWER_MESSAGE = "A newer release isn't available for this device yet. Check again later."
+const anyLocalOffer = expect.objectContaining({ state: 'available', source: 'local' })
 
-describe('updater', () => {
-  beforeEach(() => {
-    resetUpdaterMocks()
+const offeringNow = (version: string): CheckStep => ({
+  emit: { event: 'update-available', payload: { version }, after: 'now' }
+})
+const notAvailableNow: CheckStep = { emit: { event: 'update-not-available', after: 'now' } }
+
+function chooseValidLocalBuild(): void {
+  chooseLocalBuildMock.mockResolvedValue({
+    version: LOCAL_VERSION,
+    manifestContent: `version: ${LOCAL_VERSION}`,
+    artifacts: new Map()
+  })
+}
+
+function expectLocalOverrides(active: boolean): void {
+  expect(autoUpdaterMock.allowDowngrade).toBe(active)
+  expect(autoUpdaterMock.disableDifferentialDownload).toBe(active)
+}
+
+/** Sets up, starts a local build check and waits for the offer to reach the window. */
+async function offerLocalBuild() {
+  chooseValidLocalBuild()
+  scriptChecks(offeringNow(LOCAL_VERSION))
+  const updater = await startUpdater(checkedRecently)
+  updater.checkForUpdatesFromMenu({ localBuild: true })
+  await vi.waitFor(() => {
+    expect(updater.send).toHaveBeenCalledWith('updater:status', anyLocalOffer)
+  })
+  return updater
+}
+
+describe.runIf(process.platform === 'darwin')('updater local build session', () => {
+  useUpdaterDefaults()
+
+  it('allows a validated local build to downgrade through the normal updater lifecycle', async () => {
+    const { send, setupAutoUpdater, checkForUpdatesFromMenu } = await offerLocalBuild()
+    expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
+    expectLocalOverrides(true)
+    expectFeed(LOCAL_FEED)
+    expect(send).toHaveBeenCalledWith(
+      'updater:status',
+      expect.objectContaining({ state: 'available', version: LOCAL_VERSION, source: 'local' })
+    )
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the updater only reaches the window through webContents.send.
+    setupAutoUpdater({ webContents: { send } } as never, checkedRecently)
+    expectFeed(LOCAL_FEED)
+    expect(autoUpdaterMock.allowDowngrade).toBe(true)
+
+    autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
+    checkForUpdatesFromMenu()
+    await waitForChecks(2)
+    expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1)
+    expectLocalOverrides(false)
   })
 
-  it.runIf(process.platform === 'darwin')(
-    'allows a validated local build to downgrade through the normal updater lifecycle',
-    async () => {
-      chooseLocalBuildMock.mockResolvedValue({
-        version: '0.9.0-local.1',
-        manifestContent: 'version: 0.9.0-local.1',
-        artifacts: new Map()
-      })
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-available', { version: '0.9.0-local.1' })
-        return Promise.resolve(undefined)
-      })
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
-
-      checkForUpdatesFromMenu({ localBuild: true })
-
-      await vi.waitFor(() => {
-        expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-      })
-      expect(autoUpdaterMock.allowDowngrade).toBe(true)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(true)
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'http://127.0.0.1:1234/token/'
-      })
-      await vi.waitFor(() => {
-        expect(send).toHaveBeenCalledWith(
-          'updater:status',
-          expect.objectContaining({
-            state: 'available',
-            version: '0.9.0-local.1',
-            source: 'local'
-          })
-        )
-      })
-
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'http://127.0.0.1:1234/token/'
-      })
-      expect(autoUpdaterMock.allowDowngrade).toBe(true)
-
-      autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-      checkForUpdatesFromMenu()
-      await vi.waitFor(() => {
-        expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-      })
-      expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1)
-      expect(autoUpdaterMock.allowDowngrade).toBe(false)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(false)
+  it.each<{ name: string; arrange: () => void; status: object; started: boolean }>([
+    {
+      name: 'local build selection fails',
+      arrange: () => chooseLocalBuildMock.mockRejectedValue(new Error('invalid local build')),
+      status: { state: 'error', message: 'invalid local build' },
+      started: false
+    },
+    {
+      name: 'a local build is unavailable',
+      arrange: () => {
+        chooseValidLocalBuild()
+        scriptChecks(notAvailableNow, {})
+      },
+      status: { state: 'not-available' },
+      started: true
+    },
+    {
+      name: 'a local updater failure',
+      arrange: () => {
+        chooseValidLocalBuild()
+        autoUpdaterMock.checkForUpdates.mockRejectedValueOnce(new Error('local feed failed'))
+      },
+      status: { state: 'error', message: 'local feed failed' },
+      started: true
     }
-  )
+  ])('restores ordinary release checks after $name', async ({ arrange, status, started }) => {
+    arrange()
+    const { send, checkForUpdates, checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
 
-  it.runIf(process.platform === 'darwin')(
-    'restores ordinary release checks after local build selection fails',
-    async () => {
-      chooseLocalBuildMock.mockRejectedValue(new Error('invalid local build'))
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdates, checkForUpdatesFromMenu } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
-
-      checkForUpdatesFromMenu({ localBuild: true })
-      await vi.waitFor(() => {
-        expect(send).toHaveBeenCalledWith('updater:status', {
-          state: 'error',
-          message: 'invalid local build',
-          userInitiated: true,
-          source: 'local'
-        })
-      })
-
-      checkForUpdates()
-      await vi.waitFor(() => {
-        expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-      })
-      expect(autoUpdaterMock.allowDowngrade).toBe(false)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(false)
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/latest/download'
-      })
-    }
-  )
-
-  it.runIf(process.platform === 'darwin')(
-    'restores ordinary release checks after a local build is unavailable',
-    async () => {
-      chooseLocalBuildMock.mockResolvedValue({
-        version: '0.9.0-local.1',
-        manifestContent: 'version: 0.9.0-local.1',
-        artifacts: new Map()
-      })
-      autoUpdaterMock.checkForUpdates.mockImplementationOnce(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-not-available')
-        return Promise.resolve(undefined)
-      })
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdates, checkForUpdatesFromMenu } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
-
-      checkForUpdatesFromMenu({ localBuild: true })
-      await vi.waitFor(() => {
-        expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1)
-      })
+    checkForUpdatesFromMenu({ localBuild: true })
+    await vi.waitFor(() => {
       expect(send).toHaveBeenCalledWith('updater:status', {
-        state: 'not-available',
+        ...status,
         userInitiated: true,
         source: 'local'
       })
-      expect(autoUpdaterMock.allowDowngrade).toBe(false)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(false)
-
-      checkForUpdates()
-      await vi.waitFor(() => {
-        expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-      })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/latest/download'
-      })
+    })
+    if (started) {
+      await vi.waitFor(() => expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1))
     }
-  )
+    expectLocalOverrides(false)
 
-  it.runIf(process.platform === 'darwin')(
-    'restores ordinary release checks after a local updater failure',
-    async () => {
-      chooseLocalBuildMock.mockResolvedValue({
-        version: '0.9.0-local.1',
-        manifestContent: 'version: 0.9.0-local.1',
-        artifacts: new Map()
-      })
-      autoUpdaterMock.checkForUpdates.mockRejectedValueOnce(new Error('local feed failed'))
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdates, checkForUpdatesFromMenu } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
+    checkForUpdates()
+    await waitForChecks(started ? 2 : 1)
+    expectLocalOverrides(false)
+    expectFeed(LATEST_FEED)
+  })
 
-      checkForUpdatesFromMenu({ localBuild: true })
-      await vi.waitFor(() => {
-        expect(send).toHaveBeenCalledWith('updater:status', {
-          state: 'error',
-          message: 'local feed failed',
-          userInitiated: true,
-          source: 'local'
-        })
-      })
-      expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1)
-      expect(autoUpdaterMock.allowDowngrade).toBe(false)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(false)
+  it('keeps the automatic check chain alive across a local build session', async () => {
+    vi.useFakeTimers()
+    chooseValidLocalBuild()
+    scriptChecks(offeringNow(LOCAL_VERSION))
+    autoUpdaterMock.downloadUpdate.mockRejectedValue(new Error('local download failed'))
+    const { send, checkForUpdatesFromMenu, downloadUpdate } = await startUpdater(checkedRecently)
 
-      checkForUpdates()
-      await vi.waitFor(() => {
-        expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(2)
-      })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/latest/download'
-      })
-    }
-  )
+    checkForUpdatesFromMenu({ localBuild: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send).toHaveBeenCalledWith('updater:status', anyLocalOffer)
 
-  it.runIf(process.platform === 'darwin')(
-    'keeps the automatic check chain alive across a local build session',
-    async () => {
-      vi.useFakeTimers()
-      chooseLocalBuildMock.mockResolvedValue({
-        version: '0.9.0-local.1',
-        manifestContent: 'version: 0.9.0-local.1',
-        artifacts: new Map()
-      })
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-available', { version: '0.9.0-local.1' })
-        return Promise.resolve(undefined)
-      })
-      autoUpdaterMock.downloadUpdate.mockRejectedValue(new Error('local download failed'))
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdatesFromMenu, downloadUpdate } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
+    // Why: assert through this window rather than the shared updater mock — a status only lands here
+    // when this module instance owns the check attempt, so sibling tests' timers can't fake a pass.
+    autoUpdaterMock.checkForUpdates.mockReset()
+    scriptChecks(notAvailableNow)
 
-      checkForUpdatesFromMenu({ localBuild: true })
-      await vi.advanceTimersByTimeAsync(0)
-      expect(send).toHaveBeenCalledWith(
-        'updater:status',
-        expect.objectContaining({ state: 'available', source: 'local' })
-      )
+    // The scheduled release check fires while the local session still owns the feed, so it defers.
+    send.mockClear()
+    await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_INTERVAL_MS)
+    expect(send).not.toHaveBeenCalledWith('updater:status', { state: 'not-available' })
 
-      // Why: assert through this window rather than the shared updater mock — a status only lands here
-      // when this module instance owns the check attempt, so sibling tests' timers can't fake a pass.
-      autoUpdaterMock.checkForUpdates.mockReset().mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-not-available')
-        return Promise.resolve(undefined)
-      })
+    // A failed local download ends the session and restores the release source.
+    downloadUpdate()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(autoUpdaterMock.allowDowngrade).toBe(false)
 
-      // The scheduled release check fires while the local session still owns the feed, so it defers.
-      send.mockClear()
-      await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_INTERVAL_MS)
-      expect(send).not.toHaveBeenCalledWith('updater:status', { state: 'not-available' })
+    send.mockClear()
+    await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_INTERVAL_MS)
+    expect(send).toHaveBeenCalledWith('updater:status', { state: 'not-available' })
+    expectFeed(LATEST_FEED)
+  })
 
-      // A failed local download ends the session and restores the release source.
-      downloadUpdate()
-      await vi.advanceTimersByTimeAsync(0)
-      expect(autoUpdaterMock.allowDowngrade).toBe(false)
+  it('restores release checks when an offered local build is dismissed', async () => {
+    const { send, checkForUpdates, dismissAvailableUpdate } = await offerLocalBuild()
 
-      send.mockClear()
-      await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_INTERVAL_MS)
-      expect(send).toHaveBeenCalledWith('updater:status', { state: 'not-available' })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/latest/download'
-      })
-    }
-  )
+    dismissAvailableUpdate()
+    expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1)
+    expectLocalOverrides(false)
+    expect(send).toHaveBeenCalledWith('updater:status', { state: 'idle' })
 
-  it.runIf(process.platform === 'darwin')(
-    'restores release checks when an offered local build is dismissed',
-    async () => {
-      chooseLocalBuildMock.mockResolvedValue({
-        version: '0.9.0-local.1',
-        manifestContent: 'version: 0.9.0-local.1',
-        artifacts: new Map()
-      })
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-available', { version: '0.9.0-local.1' })
-        return Promise.resolve(undefined)
-      })
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdates, checkForUpdatesFromMenu, dismissAvailableUpdate } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
+    autoUpdaterMock.checkForUpdates.mockReset().mockResolvedValue(undefined)
+    checkForUpdates()
+    await waitForChecks(1)
+    expectFeed(LATEST_FEED)
+  })
 
-      checkForUpdatesFromMenu({ localBuild: true })
-      await vi.waitFor(() => {
-        expect(send).toHaveBeenCalledWith(
-          'updater:status',
-          expect.objectContaining({ state: 'available', source: 'local' })
-        )
-      })
+  it('keeps the local feed in force when a dismiss lands during a local build download', async () => {
+    autoUpdaterMock.downloadUpdate.mockResolvedValue(undefined)
+    const { dismissAvailableUpdate, downloadUpdate } = await offerLocalBuild()
 
-      dismissAvailableUpdate()
-      expect(closeLocalBuildFeedMock).toHaveBeenCalledTimes(1)
-      expect(autoUpdaterMock.allowDowngrade).toBe(false)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(false)
-      expect(send).toHaveBeenCalledWith('updater:status', { state: 'idle' })
+    downloadUpdate()
+    dismissAvailableUpdate()
 
-      autoUpdaterMock.checkForUpdates.mockReset().mockResolvedValue(undefined)
-      checkForUpdates()
-      await vi.waitFor(() => {
-        expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-      })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/latest/download'
-      })
-    }
-  )
+    expect(closeLocalBuildFeedMock).not.toHaveBeenCalled()
+    expectLocalOverrides(true)
+    expectFeed(LOCAL_FEED)
+  })
+})
 
-  it.runIf(process.platform === 'darwin')(
-    'keeps the local feed in force when a dismiss lands during a local build download',
-    async () => {
-      chooseLocalBuildMock.mockResolvedValue({
-        version: '0.9.0-local.1',
-        manifestContent: 'version: 0.9.0-local.1',
-        artifacts: new Map()
-      })
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-available', { version: '0.9.0-local.1' })
-        return Promise.resolve(undefined)
-      })
-      autoUpdaterMock.downloadUpdate.mockResolvedValue(undefined)
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdatesFromMenu, dismissAvailableUpdate, downloadUpdate } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
-
-      checkForUpdatesFromMenu({ localBuild: true })
-      await vi.waitFor(() => {
-        expect(send).toHaveBeenCalledWith(
-          'updater:status',
-          expect.objectContaining({ state: 'available', source: 'local' })
-        )
-      })
-
-      downloadUpdate()
-      dismissAvailableUpdate()
-
-      expect(closeLocalBuildFeedMock).not.toHaveBeenCalled()
-      expect(autoUpdaterMock.allowDowngrade).toBe(true)
-      expect(autoUpdaterMock.disableDifferentialDownload).toBe(true)
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'http://127.0.0.1:1234/token/'
-      })
-    }
-  )
+describe('updater build channel selection', () => {
+  useUpdaterDefaults()
 
   it.each([
     { version: '1.3.18', protocol: PROTOCOL_VERSION - 1, rejected: true },
@@ -365,20 +202,11 @@ describe('updater', () => {
     'checks terminal compatibility before offering a pinned build $version ($protocol)',
     async ({ version, protocol, rejected }) => {
       appMock.getVersion.mockReturnValue('1.3.17')
-      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-        autoUpdaterMock.emit('checking-for-update')
-        autoUpdaterMock.emit('update-available', {
-          version,
-          ...(protocol === undefined ? {} : { vendor: { daemonProtocolVersion: protocol } })
-        })
-        return Promise.resolve(undefined)
+      const vendor = protocol === undefined ? {} : { vendor: { daemonProtocolVersion: protocol } }
+      scriptChecks({
+        emit: { event: 'update-available', payload: { version, ...vendor }, after: 'now' }
       })
-      const send = vi.fn()
-      const { setupAutoUpdater, checkForUpdatesFromMenu, downloadUpdate } =
-        await loadUpdaterModule()
-      setupAutoUpdater({ webContents: { send } } as never, {
-        getLastUpdateCheckAt: () => Date.now()
-      })
+      const { send, checkForUpdatesFromMenu, downloadUpdate } = await startUpdater(checkedRecently)
 
       checkForUpdatesFromMenu({ channel: 'stable', targetTag: `v${version}` })
 
@@ -396,77 +224,52 @@ describe('updater', () => {
     }
   )
 
-  it('opts into the RC channel when checkForUpdatesFromMenu is called with includePrerelease', async () => {
-    appMock.getVersion.mockReturnValue('1.3.17')
-    fetchNewerReleaseTagsMock.mockResolvedValue(['v1.3.18-rc.1'])
+  it.each([
+    {
+      name: 'opts into the RC channel when checkForUpdatesFromMenu is called with includePrerelease',
+      current: '1.3.17',
+      tag: 'v1.3.18-rc.1',
+      options: { includePrerelease: true },
+      feedQuery: { includePrerelease: true }
+    },
+    {
+      name: 'pins the generic feed to a perf-tagged prerelease when requested',
+      current: '1.4.120',
+      tag: 'v1.4.121-rc.6.perf',
+      options: { includePerfPrerelease: true },
+      feedQuery: { includePrerelease: true, releaseFilter: 'perf' }
+    }
+  ])('$name', async ({ current, tag, options, feedQuery }) => {
+    appMock.getVersion.mockReturnValue(current)
+    fetchNewerReleaseTagsMock.mockResolvedValue([tag])
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const mainWindow = { webContents: { send: vi.fn() } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
     // Why: recent timestamp defers the startup check so we observe updater state before any RC-mode call, without racing.
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    const { checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
     const setupFeedUrlCalls = autoUpdaterMock.setFeedURL.mock.calls.length
     expect(autoUpdaterMock.allowPrerelease).not.toBe(true)
 
-    checkForUpdatesFromMenu({ includePrerelease: true })
+    checkForUpdatesFromMenu(options)
 
     await vi.waitFor(() => {
-      expect(fetchNewerReleaseTagsMock).toHaveBeenCalledWith('1.3.17', 2, {
-        includePrerelease: true
-      })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/download/v1.3.18-rc.1'
-      })
+      expect(fetchNewerReleaseTagsMock).toHaveBeenCalledWith(current, 2, feedQuery)
+      expectFeed(tagFeed(tag))
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
     })
     expect(autoUpdaterMock.allowPrerelease).toBe(true)
     expect(autoUpdaterMock.setFeedURL.mock.calls.length).toBe(setupFeedUrlCalls + 1)
   })
 
-  it('pins the generic feed to a perf-tagged prerelease when requested', async () => {
-    appMock.getVersion.mockReturnValue('1.4.120')
-    fetchNewerReleaseTagsMock.mockResolvedValue(['v1.4.121-rc.6.perf'])
-    autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const mainWindow = { webContents: { send: vi.fn() } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-
-    checkForUpdatesFromMenu({ includePerfPrerelease: true })
-
-    await vi.waitFor(() => {
-      expect(fetchNewerReleaseTagsMock).toHaveBeenCalledWith('1.4.120', 2, {
-        includePrerelease: true,
-        releaseFilter: 'perf'
-      })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/download/v1.4.121-rc.6.perf'
-      })
-      expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1)
-    })
-    expect(autoUpdaterMock.allowPrerelease).toBe(true)
-  })
-
   it('surfaces no-update feedback when no newer perf-tagged prerelease exists', async () => {
     appMock.getVersion.mockReturnValue('1.4.120')
     fetchNewerReleaseTagsMock.mockResolvedValue({ tags: [], state: 'no-newer' })
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    const { send, checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
     const setupFeedUrlCalls = autoUpdaterMock.setFeedURL.mock.calls.length
 
     checkForUpdatesFromMenu({ includePerfPrerelease: true })
 
     await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
+      expect(send).toHaveBeenCalledWith('updater:status', {
         state: 'not-available',
         userInitiated: true
       })
@@ -486,33 +289,24 @@ describe('updater', () => {
       .mockResolvedValueOnce({ tags: [], state: 'not-ready' })
       .mockResolvedValueOnce(['v1.4.121'])
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    const { send, checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
 
     checkForUpdatesFromMenu({ includePerfPrerelease: true })
 
     await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
+      expect(send).toHaveBeenCalledWith('updater:status', {
         state: 'error',
-        message: "A newer release isn't available for this device yet. Check again later.",
+        message: NOT_NEWER_MESSAGE,
         userInitiated: true
       })
     })
-
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
 
     await vi.waitFor(() => {
       expect(fetchNewerReleaseTagsMock).toHaveBeenNthCalledWith(2, '1.4.120', 1, {
         includePrerelease: false
       })
-      expect(autoUpdaterMock.setFeedURL).toHaveBeenLastCalledWith({
-        provider: 'generic',
-        url: 'https://github.com/zpyoung/quirky/releases/download/v1.4.121'
-      })
+      expectFeed(tagFeed('v1.4.121'))
     })
   })
 
@@ -520,18 +314,13 @@ describe('updater', () => {
     appMock.getVersion.mockReturnValue('1.4.120-rc.5')
     fetchNewerReleaseTagsMock.mockResolvedValue({ tags: [], state: 'not-ready' })
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    const { send, checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
     checkForUpdatesFromMenu({ includePrerelease: true })
 
     await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
+      expect(send).toHaveBeenCalledWith('updater:status', {
         state: 'error',
-        message: "A newer release isn't available for this device yet. Check again later.",
+        message: NOT_NEWER_MESSAGE,
         userInitiated: true
       })
     })
@@ -543,11 +332,7 @@ describe('updater', () => {
 
   it('leaves the feed URL alone for a normal user-initiated check', async () => {
     autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
-    const mainWindow = { webContents: { send: vi.fn() } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
+    const { checkForUpdatesFromMenu } = await startUpdater(checkedRecently)
     const initialFeedUrlCalls = autoUpdaterMock.setFeedURL.mock.calls.length
 
     checkForUpdatesFromMenu()

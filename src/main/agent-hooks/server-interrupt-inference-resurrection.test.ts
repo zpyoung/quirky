@@ -1,370 +1,182 @@
-beforeEach(() => {
-  _internals.resetCachesForTests()
-})
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer, _internals } from './server'
-import { PANE } from './server.test-fixtures'
+import { inferInterrupt, relayStatus, statusRow } from './hook-status-row-fixture'
+
+let server: AgentHookServer
+
+beforeEach(() => {
+  _internals.resetCachesForTests()
+  vi.useFakeTimers()
+  vi.setSystemTime(1_000)
+  server = new AgentHookServer()
+})
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
-describe('AgentHookServer listener replay', () => {
-  it('does not let late same-turn working hooks resurrect an inferred interrupt', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'long task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-      const baseline = server.getStatusSnapshot()[0]
+type Turn = {
+  agentType: string
+  prompt: string
+  detail?: { lastAssistantMessage: string }
+  start?: { hasExplicitPrompt?: true; hookEventName?: string }
+}
 
-      vi.setSystemTime(1_500)
-      expect(
-        server.inferInterrupt({
-          paneKey: PANE,
-          baselineUpdatedAt: baseline.receivedAt,
-          baselineStateStartedAt: baseline.stateStartedAt,
-          baselinePrompt: 'long task',
-          baselineAgentType: 'pi',
-          intent: 'ctrl-c'
-        })
-      ).toBe(true)
+/** Starts a working turn at 1s and infers its interrupt at 1.5s. */
+function interruptedTurn({ agentType, prompt, detail, start }: Turn): void {
+  relayStatus(server, { state: 'working', prompt, agentType, ...detail }, start)
+  vi.setSystemTime(1_500)
+  expect(inferInterrupt(server)).toBe(true)
+}
 
-      vi.setSystemTime(6_000)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: {
-            state: 'working',
-            prompt: 'long task',
-            agentType: 'pi',
-            toolName: 'bash',
-            toolInput: '/bin/sleep 90'
-          }
-        },
-        'conn-1'
-      )
+const OPENCODE_RETRY: Turn = {
+  agentType: 'opencode',
+  prompt: 'retryable task',
+  detail: { lastAssistantMessage: 'partial answer' }
+}
 
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'done',
-          prompt: 'long task',
-          agentType: 'pi',
-          interrupted: true,
-          receivedAt: 1_500,
-          stateStartedAt: 1_500
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
+describe('late events after an inferred interrupt', () => {
+  it.each<{
+    name: string
+    turn: Turn
+    at: number
+    late: Record<string, unknown>
+    tool: { toolName?: string; toolInput?: string }
+  }>([
+    {
+      name: 'late same-turn working hooks',
+      turn: { agentType: 'pi', prompt: 'long task' },
+      at: 6_000,
+      late: {},
+      tool: { toolName: 'bash', toolInput: '/bin/sleep 90' }
+    },
+    {
+      name: 'same-turn Claude tool progress after the stale suppression window',
+      turn: {
+        agentType: 'claude',
+        prompt: 'repeat task',
+        start: { hasExplicitPrompt: true, hookEventName: 'UserPromptSubmit' }
+      },
+      at: 16_501,
+      late: { hasExplicitPrompt: true, hookEventName: 'PostToolUse' },
+      tool: { toolName: 'bash', toolInput: '/bin/sleep 90' }
+    },
+    {
+      name: 'replayed same-prompt working events',
+      turn: { ...OPENCODE_RETRY, start: { hasExplicitPrompt: true } },
+      at: 20_000,
+      late: { hasExplicitPrompt: true, isReplay: true },
+      tool: {}
     }
+  ])('suppresses $name', ({ turn, at, late, tool }) => {
+    interruptedTurn(turn)
+
+    vi.setSystemTime(at)
+    const { agentType, prompt, detail } = turn
+    relayStatus(server, { state: 'working', prompt, agentType, ...detail, ...tool }, late)
+
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        state: 'done',
+        prompt,
+        agentType,
+        interrupted: true,
+        receivedAt: 1_500,
+        stateStartedAt: 1_500
+      })
+    ])
   })
 
   it('does not let late Codex tool hooks with explicit prompt resurrect a confirmed interrupt', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          hookEventName: 'UserPromptSubmit',
-          payload: {
-            state: 'working',
-            prompt: 'Run sleep 30, then reply done.',
-            agentType: 'codex'
-          }
-        },
-        'conn-1'
-      )
-      vi.setSystemTime(1_500)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hookEventName: 'Interrupt',
-          payload: {
-            state: 'done',
-            prompt: 'Run sleep 30, then reply done.',
-            agentType: 'codex',
-            interrupted: true
-          }
-        },
-        'conn-1'
-      )
+    const prompt = 'Run sleep 30, then reply done.'
+    const codex = { prompt, agentType: 'codex' }
+    relayStatus(
+      server,
+      { state: 'working', ...codex },
+      { hasExplicitPrompt: true, hookEventName: 'UserPromptSubmit' }
+    )
+    vi.setSystemTime(1_500)
+    relayStatus(
+      server,
+      { state: 'done', ...codex, interrupted: true },
+      { hookEventName: 'Interrupt' }
+    )
 
-      vi.setSystemTime(6_000)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          hookEventName: 'PostToolUse',
-          payload: {
-            state: 'working',
-            prompt: 'Run sleep 30, then reply done.',
-            agentType: 'codex',
-            toolName: 'Bash',
-            toolInput: 'sleep 30'
-          }
-        },
-        'conn-1'
-      )
+    vi.setSystemTime(6_000)
+    relayStatus(
+      server,
+      { state: 'working', ...codex, toolName: 'Bash', toolInput: 'sleep 30' },
+      { hasExplicitPrompt: true, hookEventName: 'PostToolUse' }
+    )
 
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'done',
-          prompt: 'Run sleep 30, then reply done.',
-          agentType: 'codex',
-          interrupted: true,
-          receivedAt: 1_500,
-          stateStartedAt: 1_500
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        state: 'done',
+        prompt,
+        agentType: 'codex',
+        interrupted: true,
+        receivedAt: 1_500,
+        stateStartedAt: 1_500
+      })
+    ])
   })
 
-  it('allows a new prompt after an inferred interrupt', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'first task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-      const baseline = server.getStatusSnapshot()[0]
-
-      vi.setSystemTime(1_500)
-      expect(
-        server.inferInterrupt({
-          paneKey: PANE,
-          baselineUpdatedAt: baseline.receivedAt,
-          baselineStateStartedAt: baseline.stateStartedAt,
-          baselinePrompt: 'first task',
-          baselineAgentType: 'pi',
-          intent: 'ctrl-c'
-        })
-      ).toBe(true)
-
-      vi.setSystemTime(2_000)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'second task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'working',
-          prompt: 'second task',
-          agentType: 'pi',
-          receivedAt: 2_000,
-          stateStartedAt: 2_000
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
+  it.each<{
+    name: string
+    turn: Turn
+    at: number
+    next: { prompt?: string }
+    envelope: { hasExplicitPrompt?: true }
+  }>([
+    {
+      name: 'a new prompt',
+      turn: { agentType: 'pi', prompt: 'first task' },
+      at: 2_000,
+      next: { prompt: 'second task' },
+      envelope: {}
+    },
+    {
+      name: 'an immediate same-prompt retry',
+      turn: { agentType: 'pi', prompt: 'retryable task', start: { hasExplicitPrompt: true } },
+      at: 2_000,
+      next: {},
+      envelope: { hasExplicitPrompt: true }
+    },
+    {
+      name: 'an immediate same-prompt retry that carries cached turn detail',
+      turn: OPENCODE_RETRY,
+      at: 2_000,
+      next: {},
+      envelope: { hasExplicitPrompt: true }
+    },
+    {
+      name: 'generic non-explicit same-prompt working after the stale suppression window',
+      turn: { agentType: 'pi', prompt: 'repeat task' },
+      at: 16_501,
+      next: {},
+      envelope: {}
     }
-  })
+  ])('allows $name', ({ turn, at, next, envelope }) => {
+    interruptedTurn(turn)
 
-  it('allows an immediate same-prompt retry after an inferred interrupt', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          payload: { state: 'working', prompt: 'retryable task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-      const baseline = server.getStatusSnapshot()[0]
-
-      vi.setSystemTime(1_500)
-      expect(
-        server.inferInterrupt({
-          paneKey: PANE,
-          baselineUpdatedAt: baseline.receivedAt,
-          baselineStateStartedAt: baseline.stateStartedAt,
-          baselinePrompt: 'retryable task',
-          baselineAgentType: 'pi',
-          intent: 'ctrl-c'
-        })
-      ).toBe(true)
-
-      vi.setSystemTime(2_000)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          payload: { state: 'working', prompt: 'retryable task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'working',
-          prompt: 'retryable task',
-          agentType: 'pi',
-          receivedAt: 2_000,
-          stateStartedAt: 2_000
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
+    vi.setSystemTime(at)
+    const expected = {
+      prompt: turn.prompt,
+      agentType: turn.agentType,
+      ...turn.detail,
+      ...next
     }
-  })
+    relayStatus(server, { state: 'working', ...expected }, envelope)
 
-  it('suppresses same-turn Claude tool progress after the stale suppression window', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          hookEventName: 'UserPromptSubmit',
-          payload: { state: 'working', prompt: 'repeat task', agentType: 'claude' }
-        },
-        'conn-1'
-      )
-      const baseline = server.getStatusSnapshot()[0]
-
-      vi.setSystemTime(1_500)
-      expect(
-        server.inferInterrupt({
-          paneKey: PANE,
-          baselineUpdatedAt: baseline.receivedAt,
-          baselineStateStartedAt: baseline.stateStartedAt,
-          baselinePrompt: 'repeat task',
-          baselineAgentType: 'claude',
-          intent: 'ctrl-c'
-        })
-      ).toBe(true)
-
-      vi.setSystemTime(16_501)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          hasExplicitPrompt: true,
-          hookEventName: 'PostToolUse',
-          payload: {
-            state: 'working',
-            prompt: 'repeat task',
-            agentType: 'claude',
-            toolName: 'bash',
-            toolInput: '/bin/sleep 90'
-          }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'done',
-          prompt: 'repeat task',
-          agentType: 'claude',
-          interrupted: true,
-          receivedAt: 1_500,
-          stateStartedAt: 1_500
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('allows generic non-explicit same-prompt working after the stale suppression window', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(1_000)
-    try {
-      const server = new AgentHookServer()
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'repeat task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-      const baseline = server.getStatusSnapshot()[0]
-
-      vi.setSystemTime(1_500)
-      expect(
-        server.inferInterrupt({
-          paneKey: PANE,
-          baselineUpdatedAt: baseline.receivedAt,
-          baselineStateStartedAt: baseline.stateStartedAt,
-          baselinePrompt: 'repeat task',
-          baselineAgentType: 'pi',
-          intent: 'ctrl-c'
-        })
-      ).toBe(true)
-
-      vi.setSystemTime(16_501)
-      server.ingestRemote(
-        {
-          paneKey: PANE,
-          tabId: 'tab-1',
-          worktreeId: 'wt-1',
-          payload: { state: 'working', prompt: 'repeat task', agentType: 'pi' }
-        },
-        'conn-1'
-      )
-
-      expect(server.getStatusSnapshot()).toEqual([
-        expect.objectContaining({
-          state: 'working',
-          prompt: 'repeat task',
-          agentType: 'pi',
-          interrupted: undefined,
-          receivedAt: 16_501,
-          stateStartedAt: 16_501
-        })
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(server.getStatusSnapshot()).toEqual([
+      expect.objectContaining({
+        state: 'working',
+        ...expected,
+        receivedAt: at,
+        stateStartedAt: at
+      })
+    ])
+    expect(statusRow(server).interrupted).toBeUndefined()
   })
 })

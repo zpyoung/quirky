@@ -1,119 +1,43 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
-  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
-} from '../../../shared/protocol-version'
-import { createWebRuntimeSessionBrowserTab } from './web-runtime-browser-creation'
-import {
-  ENVIRONMENT_ID,
-  WORKTREE_ID,
-  makeSnapshot,
-  resetBrowserTabCreateEnvironment,
-  stubBrowserTabCreateEnvironment
-} from './web-runtime-session-test-harness'
+  CLIENT_HOSTING_CAPABILITIES,
+  advertiseCapabilities,
+  calledMethods,
+  createBrowser,
+  pageReply,
+  queuedReplies,
+  sessionMocks as mocks,
+  snapshotReply,
+  useBrowserCreateEnvironment,
+  type RuntimeCallMock
+} from './web-runtime-session-module-mocks-fixture'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ENVIRONMENT_ID } from './web-runtime-session-test-harness'
 import { stubRuntimeEnvironmentBridge } from './runtime-environment-bridge-fixture'
 
-const mocks = vi.hoisted(() => ({
-  getState: vi.fn(),
-  setState: vi.fn(),
-  subscribe: vi.fn(),
-  setActiveWorktree: vi.fn(),
-  createBrowserTab: vi.fn(),
-  closeEmptyGroup: vi.fn(),
-  moveUnifiedTabToGroup: vi.fn(),
-  setRemoteBrowserPageHandle: vi.fn(),
-  focusBrowserTabInWorktree: vi.fn(),
-  applyWebSessionTabsSnapshot: vi.fn(),
-  decideWebSessionTabsSnapshot: vi.fn(() => ({ apply: true, settlesHostMirror: true })),
-  getWebSessionTabsTrackingGeneration: vi.fn(() => 0),
-  acceptReplayedWebSessionTabsSnapshot: vi.fn(),
-  resolveHostSessionTabIdForWebSessionTab: vi.fn(),
-  trackTerminalPaneSplit: vi.fn(),
-  deliverLaunchPromptToAgentTab: vi.fn(),
-  seedNativeChatLaunchDraftForAgentTab: vi.fn(),
-  hasMaterializedWebRuntimeBrowserPage: vi.fn()
-}))
+const CLIENT = { kind: 'client', browserHostClientId: 'browser-client-a' }
 
-vi.mock('../store', () => ({
-  useAppStore: {
-    getState: mocks.getState,
-    setState: mocks.setState,
-    subscribe: mocks.subscribe
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-lifecycle', () => ({
-  acceptReplayedWebSessionTabsSnapshot: mocks.acceptReplayedWebSessionTabsSnapshot,
-  getWebSessionTabsTrackingGeneration: mocks.getWebSessionTabsTrackingGeneration
-}))
-vi.mock('./web-session-tabs-sync/snapshot-api', () => ({
-  applyWebSessionTabsSnapshot: mocks.applyWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/tracking-decisions', () => ({
-  decideWebSessionTabsSnapshot: mocks.decideWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/store-patch', () => ({
-  applyWebSessionTabsStorePatch: (buildPatch: (state: unknown) => unknown) => {
-    mocks.setState(buildPatch)
-    // The production caller invokes the returned settle receipt.
-    return () => {}
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-mappings', () => ({
-  resolveHostSessionTabIdForWebSessionTab: mocks.resolveHostSessionTabIdForWebSessionTab
-}))
-vi.mock('@/lib/agent-launch-prompt-delivery', () => ({
-  deliverLaunchPromptToAgentTab: mocks.deliverLaunchPromptToAgentTab,
-  seedNativeChatLaunchDraftForAgentTab: mocks.seedNativeChatLaunchDraftForAgentTab
-}))
-vi.mock('./web-runtime-browser-materialization', () => ({
-  hasMaterializedWebRuntimeBrowserPage: mocks.hasMaterializedWebRuntimeBrowserPage
-}))
+const successfulCreateCalls = (): RuntimeCallMock => queuedReplies(pageReply(), snapshotReply())
+
+function stubRuntimeApi(
+  preparePlacement: ReturnType<typeof vi.fn>,
+  runtimeCall: ReturnType<typeof vi.fn> = successfulCreateCalls()
+): void {
+  stubRuntimeEnvironmentBridge({
+    prepareBrowserClientHostPlacement: preparePlacement,
+    call: runtimeCall
+  })
+}
 
 describe('web runtime browser client placement', () => {
-  beforeEach(() => {
-    stubBrowserTabCreateEnvironment(mocks)
-    mocks.getState.mockReturnValue({
-      ...mocks.getState(),
-      runtimeStatusByEnvironmentId: new Map([
-        [
-          ENVIRONMENT_ID,
-          {
-            status: {
-              capabilities: [
-                BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
-                BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
-                BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-                BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
-                BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY,
-                BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-                BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY
-              ]
-            },
-            checkedAt: 1
-          }
-        ]
-      ])
-    })
-  })
-
-  afterEach(() => resetBrowserTabCreateEnvironment())
+  useBrowserCreateEnvironment()
+  beforeEach(() => advertiseCapabilities(CLIENT_HOSTING_CAPABILITIES))
 
   it('prepares the exact desktop host before requesting client placement', async () => {
-    const preparePlacement = vi.fn().mockResolvedValue({
-      kind: 'client',
-      browserHostClientId: 'browser-client-a'
-    })
+    const preparePlacement = vi.fn().mockResolvedValue(CLIENT)
     const runtimeCall = successfulCreateCalls()
     stubRuntimeApi(preparePlacement, runtimeCall)
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     expect(preparePlacement).toHaveBeenCalledWith(
       expect.objectContaining({ selector: ENVIRONMENT_ID, preference: 'auto' })
@@ -127,13 +51,10 @@ describe('web runtime browser client placement', () => {
   })
 
   it('omits placement when fresh preparation selects the legacy server path', async () => {
-    const preparePlacement = vi.fn().mockResolvedValue({ kind: 'server' })
     const runtimeCall = successfulCreateCalls()
-    stubRuntimeApi(preparePlacement, runtimeCall)
+    stubRuntimeApi(vi.fn().mockResolvedValue({ kind: 'server' }), runtimeCall)
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
-    ).resolves.toBe(true)
+    await expect(createBrowser()).resolves.toBe(true)
 
     expect(runtimeCall.mock.calls[0]?.[0].params).not.toHaveProperty('placement')
   })
@@ -143,13 +64,7 @@ describe('web runtime browser client placement', () => {
     const runtimeCall = successfulCreateCalls()
     stubRuntimeApi(preparePlacement, runtimeCall)
 
-    await expect(
-      createWebRuntimeSessionBrowserTab({
-        worktreeId: WORKTREE_ID,
-        environmentId: ENVIRONMENT_ID,
-        placementPreference: 'server'
-      })
-    ).resolves.toBe(true)
+    await expect(createBrowser({ placementPreference: 'server' })).resolves.toBe(true)
 
     expect(preparePlacement).not.toHaveBeenCalled()
     expect(runtimeCall.mock.calls[0]?.[0].params).not.toHaveProperty('placement')
@@ -157,14 +72,10 @@ describe('web runtime browser client placement', () => {
 
   it('surfaces preparation failure before browser.tabCreate without server fallback', async () => {
     const cause = new Error('browser_client_host_runtime_not_ready')
-    const preparePlacement = vi.fn().mockRejectedValue(cause)
     const runtimeCall = vi.fn()
-    stubRuntimeApi(preparePlacement, runtimeCall)
+    stubRuntimeApi(vi.fn().mockRejectedValue(cause), runtimeCall)
 
-    const creation = createWebRuntimeSessionBrowserTab({
-      worktreeId: WORKTREE_ID,
-      environmentId: ENVIRONMENT_ID
-    })
+    const creation = createBrowser()
     await expect(creation).rejects.toThrow(
       "Couldn't start the remote browser on this desktop. Check the paired connection and try again."
     )
@@ -173,12 +84,8 @@ describe('web runtime browser client placement', () => {
   })
 
   it('waits for the acknowledged client page to reach the renderer store', async () => {
-    const preparePlacement = vi.fn().mockResolvedValue({
-      kind: 'client',
-      browserHostClientId: 'browser-client-a'
-    })
     const runtimeCall = successfulCreateCalls()
-    stubRuntimeApi(preparePlacement, runtimeCall)
+    stubRuntimeApi(vi.fn().mockResolvedValue(CLIENT), runtimeCall)
     let currentState = { ...mocks.getState(), materialized: false }
     let publishStoreState: ((state: typeof currentState) => void) | undefined
     const unsubscribe = vi.fn()
@@ -191,41 +98,13 @@ describe('web runtime browser client placement', () => {
       (state: typeof currentState) => state.materialized
     )
 
-    const creation = createWebRuntimeSessionBrowserTab({
-      worktreeId: WORKTREE_ID,
-      environmentId: ENVIRONMENT_ID,
-      focusOnCreate: false
-    })
+    const creation = createBrowser({ focusOnCreate: false })
     await vi.waitFor(() => expect(publishStoreState).toBeTypeOf('function'))
     currentState = { ...currentState, materialized: true }
     publishStoreState?.(currentState)
 
     await expect(creation).resolves.toBe(true)
     expect(unsubscribe).toHaveBeenCalledOnce()
-    expect(runtimeCall.mock.calls.map(([request]) => request.method)).toEqual([
-      'browser.tabCreate',
-      'session.tabs.list'
-    ])
+    expect(calledMethods(runtimeCall)).toEqual(['browser.tabCreate', 'session.tabs.list'])
   })
 })
-
-function successfulCreateCalls() {
-  return vi
-    .fn()
-    .mockResolvedValueOnce({
-      id: 'create',
-      ok: true,
-      result: { browserPageId: 'remote-browser-page-1' }
-    })
-    .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
-}
-
-function stubRuntimeApi(
-  preparePlacement: ReturnType<typeof vi.fn>,
-  runtimeCall: ReturnType<typeof vi.fn>
-): void {
-  stubRuntimeEnvironmentBridge({
-    prepareBrowserClientHostPlacement: preparePlacement,
-    call: runtimeCall
-  })
-}

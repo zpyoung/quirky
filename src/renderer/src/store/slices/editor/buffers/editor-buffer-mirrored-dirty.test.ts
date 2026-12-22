@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { OpenFile } from '../types/open-file'
 import { assertEditorBufferRecordsMatchViews } from '../../../editor-buffer-record-lifecycle'
+import { editorTab } from '../../editor-tab-fixture'
 import {
   adoptMirroredEditorBuffers,
   editorBufferRecordFromFile,
@@ -8,19 +9,8 @@ import {
 } from './editor-buffer-record'
 import type { EditorBufferViewIndex } from './editor-buffer-views'
 
-function tab(id: string, patch: Partial<OpenFile> = {}): OpenFile {
-  return {
-    id,
-    filePath: '/repo/a.ts',
-    relativePath: 'a.ts',
-    worktreeId: 'wt-1',
-    language: 'typescript',
-    isDirty: false,
-    mode: 'edit',
-    mirroredFromRuntimeSession: true,
-    ...patch
-  }
-}
+const tab = (id: string, patch: Partial<OpenFile> = {}) =>
+  editorTab(id, { mirroredFromRuntimeSession: true, ...patch })
 
 /** Two host-owned views of one record. */
 const SHARED: EditorBufferViewIndex = {

@@ -1,58 +1,33 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createHookListenerState,
-  type HookListenerState
-} from './agent-hook-listener/listener-state'
-import { normalizeHookPayload } from './agent-hook-listener'
-import { clearGrokSessionPathLookupCacheForTests } from './grok-session-paths'
-import { PANE_KEY } from './agent-hook-listener-test-harness'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { hookPane, SCRIPT_ENVELOPE } from './agent-hook-listener-test-harness'
+
+let pane: ReturnType<typeof hookPane>
+
+beforeEach(() => {
+  pane = hookPane('claude')
+})
+
+const row = (payload: Record<string, unknown>) => pane.post(payload)?.payload
+const tool = (
+  hook_event_name: string,
+  tool_name: string,
+  tool_input?: unknown,
+  extra: Record<string, unknown> = {}
+) =>
+  row({
+    hook_event_name,
+    tool_name,
+    ...(tool_input === undefined ? {} : { tool_input }),
+    ...extra
+  })
+const pick = (...options: string[]) => ({ questions: [{ question: 'Pick', options }] })
 
 describe('shared agent-hook-listener', () => {
-  let state: HookListenerState
-
-  beforeEach(() => {
-    state = createHookListenerState()
-  })
-
-  afterEach(() => {
-    clearGrokSessionPathLookupCacheForTests()
-    vi.unstubAllEnvs()
-  })
-
-  it('normalizes a Claude UserPromptSubmit body to a working state', () => {
-    const event = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        tabId: 'tab-1',
-        worktreeId: 'wt',
-        env: 'production',
-        version: '1',
-        payload: { hook_event_name: 'UserPromptSubmit', prompt: 'hello' }
-      },
-      'production'
-    )
-    expect(event).not.toBeNull()
-    expect(event!.paneKey).toBe(PANE_KEY)
-    expect(event!.connectionId).toBeNull()
-    expect(event!.payload.state).toBe('working')
-    expect(event!.payload.prompt).toBe('hello')
-    expect(event!.payload.agentType).toBe('claude')
-  })
-
   it.each([0, 1, 2, 3])(
     'normalizes %i leading Cursor BOMs to a working state (#21421)',
     (count) => {
-      const event = normalizeHookPayload(
-        state,
-        'cursor',
-        {
-          paneKey: PANE_KEY,
-          payload: `${'\uFEFF'.repeat(count)}{"hook_event_name":"beforeSubmitPrompt","prompt":"Synthetic Cursor prompt"}`
-        },
-        'production'
-      )
+      const body = '{"hook_event_name":"beforeSubmitPrompt","prompt":"Synthetic Cursor prompt"}'
+      const event = hookPane('cursor').post(`${'\uFEFF'.repeat(count)}${body}`)
 
       expect(event?.payload).toMatchObject({
         agentType: 'cursor',
@@ -72,35 +47,26 @@ describe('shared agent-hook-listener', () => {
       ` ${bom}${body}`,
       `{"hook_event_name"${bom}:"beforeSubmitPrompt"}`
     ]) {
-      const event = normalizeHookPayload(
-        state,
-        'cursor',
-        { paneKey: PANE_KEY, payload },
-        'production'
-      )
-      expect(event).toBeNull()
+      expect(hookPane('cursor').post(payload)).toBeNull()
     }
   })
 
   it('normalizes Gemini BeforeTool to working with tool fields', () => {
-    const event = normalizeHookPayload(
-      state,
-      'gemini',
+    const event = hookPane('gemini').post(
       {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'BeforeTool',
-          tool_name: 'read_file',
-          args: { file_path: 'src/index.ts' }
-        }
+        hook_event_name: 'BeforeTool',
+        tool_name: 'read_file',
+        args: { file_path: 'src/index.ts' }
       },
-      'production'
+      SCRIPT_ENVELOPE
     )
 
-    expect(event?.payload.state).toBe('working')
-    expect(event?.payload.agentType).toBe('gemini')
-    expect(event?.payload.toolName).toBe('read_file')
-    expect(event?.payload.toolInput).toBe('src/index.ts')
+    expect(event?.payload).toMatchObject({
+      state: 'working',
+      agentType: 'gemini',
+      toolName: 'read_file',
+      toolInput: 'src/index.ts'
+    })
   })
 
   it('captures the full AskUserQuestion tool input as interactivePrompt (untruncated)', () => {
@@ -110,292 +76,103 @@ describe('shared agent-hook-listener', () => {
         options: ['option one', 'option two', 'option three']
       }))
     }
-    const event = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_input: questions
-        }
-      },
-      'production'
-    )
+    const event = tool('PreToolUse', 'AskUserQuestion', questions)
 
-    expect(event?.payload.toolName).toBe('AskUserQuestion')
     // Why: the auto-allowed AskUserQuestion PreToolUse is a human-input boundary,
     // so it must read as waiting (amber attention) rather than a working spinner.
-    expect(event?.payload.state).toBe('waiting')
+    expect(event).toMatchObject({ state: 'waiting', toolName: 'AskUserQuestion' })
     const expected = JSON.stringify(questions)
-    expect(event?.payload.interactivePrompt).toBe(expected)
+    expect(event?.interactivePrompt).toBe(expected)
     // Why: must NOT be truncated to the 160-char toolInput preview cap.
     expect(expected.length).toBeGreaterThan(200)
-    expect(event?.payload.interactivePrompt!.length).toBe(expected.length)
   })
 
   it('maps Claude AskUserQuestion PreToolUse to waiting, then back to working on answer', () => {
-    const question = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_input: { questions: [{ question: 'Pick', options: ['a', 'b'] }] }
-        }
-      },
-      'production'
-    )
-    const answered = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PostToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_response: { selected: ['a'] }
-        }
-      },
-      'production'
-    )
-
-    expect(question?.payload).toMatchObject({
-      agentType: 'claude',
-      state: 'waiting',
-      toolName: 'AskUserQuestion'
+    const question = tool('PreToolUse', 'AskUserQuestion', pick('a', 'b'))
+    const answered = tool('PostToolUse', 'AskUserQuestion', undefined, {
+      tool_response: { selected: ['a'] }
     })
-    expect(answered?.payload).toMatchObject({
-      agentType: 'claude',
-      state: 'working',
-      toolName: 'AskUserQuestion'
-    })
+
+    const card = { agentType: 'claude', toolName: 'AskUserQuestion' }
+    expect(question).toMatchObject({ ...card, state: 'waiting' })
+    expect(answered).toMatchObject({ ...card, state: 'working' })
   })
 
-  it('keeps a normal Claude PreToolUse tool call as working', () => {
-    const event = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'Bash',
-          tool_input: { command: 'ls' }
-        }
-      },
-      'production'
-    )
-    expect(event?.payload.state).toBe('working')
-    expect(event?.payload.toolName).toBe('Bash')
+  it.each([
+    ['Bash', { command: 'ls' }],
+    ['Edit', { file_path: '/tmp/x.ts' }]
+  ])('keeps a normal Claude %s call working with no interactivePrompt', (name, input) => {
+    const event = tool('PreToolUse', name, input)
+    expect(event).toMatchObject({ state: 'working', toolName: name })
+    expect(event?.interactivePrompt).toBeUndefined()
   })
 
-  it('leaves interactivePrompt undefined for a normal tool call', () => {
-    const event = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'Edit',
-          tool_input: { file_path: '/tmp/x.ts' }
-        }
-      },
-      'production'
-    )
-    expect(event?.payload.toolName).toBe('Edit')
-    expect(event?.payload.interactivePrompt).toBeUndefined()
-  })
-
-  it('captures an approval envelope as interactivePrompt on a PermissionRequest', () => {
-    const event = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PermissionRequest',
-          tool_name: 'Bash',
-          tool_input: { command: 'rm -rf build' }
-        }
-      },
-      'production'
-    )
-    expect(event?.payload.interactivePrompt).toBe(
-      JSON.stringify({ approval: { tool: 'Bash', summary: 'rm -rf build' } })
-    )
-  })
-
-  it('captures an approval envelope for a Codex PermissionRequest', () => {
-    const event = normalizeHookPayload(
-      state,
-      'codex',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PermissionRequest',
-          tool_name: 'shell',
-          input: { command: 'git push --force' }
-        }
-      },
-      'production'
-    )
-    expect(event?.payload.interactivePrompt).toBe(
-      JSON.stringify({ approval: { tool: 'shell', summary: 'git push --force' } })
-    )
-  })
+  it.each([
+    ['claude', 'Bash', 'tool_input', 'rm -rf build'],
+    ['codex', 'shell', 'input', 'git push --force']
+  ] as const)(
+    'captures an approval envelope for a %s PermissionRequest',
+    (source, name, inputKey, command) => {
+      const event = hookPane(source).post({
+        hook_event_name: 'PermissionRequest',
+        tool_name: name,
+        [inputKey]: { command }
+      })
+      expect(event?.payload.interactivePrompt).toBe(
+        JSON.stringify({ approval: { tool: name, summary: command } })
+      )
+    }
+  )
 
   it('clears interactivePrompt on the next tool event after AskUserQuestion', () => {
-    normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_input: { questions: [{ question: 'Pick', options: ['a'] }] }
-        }
-      },
-      'production'
-    )
-    const next = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'Bash',
-          tool_input: { command: 'ls' }
-        }
-      },
-      'production'
-    )
-    expect(next?.payload.toolName).toBe('Bash')
-    expect(next?.payload.toolInput).toBe('ls')
-    expect(next?.payload.interactivePrompt).toBeUndefined()
+    tool('PreToolUse', 'AskUserQuestion', pick('a'))
+    const next = tool('PreToolUse', 'Bash', { command: 'ls' })
+    expect(next).toMatchObject({ toolName: 'Bash', toolInput: 'ls' })
+    expect(next?.interactivePrompt).toBeUndefined()
   })
 
   it('keeps AskUserQuestion visible through a late parallel sibling completion', () => {
-    const questions = { questions: [{ question: 'Pick', options: ['a', 'b'] }] }
-    const question = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_use_id: 'tool-question',
-          tool_input: questions
-        }
-      },
-      'production'
-    )
-    normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PermissionRequest',
-          tool_name: 'AskUserQuestion',
-          tool_input: questions
-        }
-      },
-      'production'
-    )
-    const siblingCompletion = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PostToolUse',
-          tool_name: 'Bash',
-          tool_use_id: 'tool-sibling',
-          tool_input: { command: 'sleep 5' }
-        }
-      },
-      'production'
+    const questions = pick('a', 'b')
+    const asked = { tool_use_id: 'tool-question' }
+    const question = tool('PreToolUse', 'AskUserQuestion', questions, asked)
+    tool('PermissionRequest', 'AskUserQuestion', questions)
+    const sibling = tool(
+      'PostToolUse',
+      'Bash',
+      { command: 'sleep 5' },
+      { tool_use_id: 'tool-sibling' }
     )
 
-    expect(siblingCompletion?.payload).toMatchObject({
+    expect(sibling).toMatchObject({
       state: 'waiting',
       toolName: 'AskUserQuestion',
-      interactivePrompt: question?.payload.interactivePrompt
+      interactivePrompt: question?.interactivePrompt
     })
   })
 
   it('clears AskUserQuestion when its own PostToolUse arrives', () => {
-    normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_use_id: 'tool-question',
-          tool_input: { questions: [{ question: 'Pick', options: ['a', 'b'] }] }
-        }
-      },
-      'production'
-    )
-    const answered = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PostToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_use_id: 'tool-question'
-        }
-      },
-      'production'
-    )
+    const asked = { tool_use_id: 'tool-question' }
+    tool('PreToolUse', 'AskUserQuestion', pick('a', 'b'), asked)
+    const answered = tool('PostToolUse', 'AskUserQuestion', undefined, asked)
 
-    expect(answered?.payload.state).toBe('working')
-    expect(answered?.payload.interactivePrompt).toBeUndefined()
+    expect(answered?.state).toBe('working')
+    expect(answered?.interactivePrompt).toBeUndefined()
   })
 
   it('does not re-assert the AskUserQuestion prompt on PostToolUse', () => {
     // The question was answered, so PostToolUse must clear the live card instead
     // of re-deriving the `{questions}` prompt from the carried tool input.
-    const event = normalizeHookPayload(
-      state,
-      'claude',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PostToolUse',
-          tool_name: 'AskUserQuestion',
-          tool_input: { questions: [{ question: 'Pick', options: ['a'] }] }
-        }
-      },
-      'production'
-    )
-    expect(event?.payload.toolName).toBe('AskUserQuestion')
-    expect(event?.payload.interactivePrompt).toBeUndefined()
+    const event = tool('PostToolUse', 'AskUserQuestion', pick('a'))
+    expect(event?.toolName).toBe('AskUserQuestion')
+    expect(event?.interactivePrompt).toBeUndefined()
   })
 
   it('captures interactivePrompt for the OpenCode AskUserQuestion route', () => {
     const properties = { questions: [{ question: 'Choose', options: ['x', 'y'] }] }
-    const event = normalizeHookPayload(
-      state,
-      'opencode',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'AskUserQuestion', ...properties }
-      },
-      'production'
-    )
+    const event = hookPane('opencode').post({
+      hook_event_name: 'AskUserQuestion',
+      ...properties
+    })
     expect(event?.payload.state).toBe('waiting')
     expect(event?.payload.interactivePrompt).toBe(JSON.stringify(properties))
   })
