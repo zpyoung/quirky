@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { isAbsolute, join, posix } from 'node:path'
+import { isAbsolute, posix } from 'node:path'
 import { z } from 'zod'
+import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import {
   PLUGIN_AGENT_ICON_MAX_BYTES,
   type PluginAgentHarness,
@@ -15,6 +15,7 @@ import {
   REACT_INTERNALS_MARKERS
 } from '../../shared/plugins/plugin-chat-view'
 import { buildPiRpcLaunch } from '../pi/rpc-launch'
+import { pluginPiFolder, pluginPiSettingsEnv } from '../pi/rpc-plugin-agent-folder'
 import {
   PLUGIN_PANEL_ENTRY_MAX_BYTES,
   resolveContainedPluginArtifact
@@ -144,7 +145,10 @@ async function readAgentSubject(
     fingerprint,
     ...(harness.driver === 'pi-rpc'
       ? {
-          sharedFolder: loginEnv.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent')
+          sharedFolder: pluginPiFolder(
+            loginEnv,
+            pluginPiSettingsEnv(pluginAgentId(plugin.pluginKey, harness.id))
+          )
         }
       : {}),
     ...(iconDataUrl ? { iconDataUrl } : {})
