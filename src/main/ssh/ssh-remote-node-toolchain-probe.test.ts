@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildPosixNodeToolchainProbe,
-  buildWindowsNodeToolchainProbe,
   nodeToolchainVersionsMeetRequirements
 } from './ssh-remote-node-toolchain-probe'
 
@@ -13,15 +12,6 @@ describe('remote Node/npm toolchain probe', () => {
       "printf '%s\\n' '__QUIRKY_NODE_VERSION__' && '/home/u/My Node/bin/node' --version && " +
         "printf '%s\\n' '__QUIRKY_NPM_VERSION__' && PATH='/home/u/My Node/bin':$PATH npm --version"
     )
-  })
-
-  it('probes bare npm with the selected Windows Node directory prepended to PATH', () => {
-    const probe = buildWindowsNodeToolchainProbe('C:/Program Files/nodejs/node.exe')
-
-    expect(probe).not.toContain('Test-Path')
-    expect(probe).toContain("$env:PATH = 'C:\\Program Files\\nodejs' + ';' + $env:PATH")
-    expect(probe).toContain("& 'C:/Program Files/nodejs/node.exe' --version")
-    expect(probe).toContain('& npm --version')
   })
 
   it('requires marked, parseable Node and npm versions', () => {

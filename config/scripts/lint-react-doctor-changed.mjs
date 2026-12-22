@@ -37,7 +37,7 @@ process.exitCode = await withLocalCheckLock(
     const result = spawnSync(
       command,
       [...prefixArgs, '--config', 'config/oxlint-react-doctor.json', ...lintTargets],
-      { env, stdio: 'inherit', windowsHide: true }
+      { env, stdio: 'inherit' }
     )
     if (result.error) {
       throw result.error

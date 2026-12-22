@@ -8,7 +8,6 @@ export type PaneForegroundAgentTrackerDeps = {
   getPtyId: () => string | null
   /** Local panes only — remote/SSH foreground reads are expensive RPCs and
    *  their replayed OSC streams must not produce process evidence. */
-  isTrackablePtyId: (ptyId: string) => boolean
   readForegroundProcess: (
     ptyId: string,
     options?: { expectedIncarnationId?: string }

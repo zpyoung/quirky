@@ -19,9 +19,6 @@ function getShortcutPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Mac')) {
     return 'darwin'
   }
-  if (navigator.userAgent.includes('Windows')) {
-    return 'win32'
-  }
   return 'linux'
 }
 

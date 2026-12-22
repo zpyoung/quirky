@@ -241,7 +241,7 @@ export class HistoryManager {
     }
 
     try {
-      // Why: tmp+rename is atomic (corrupt checkpoint > stale); async so a sync ~MB write can't stall IPC (worse under Windows AV).
+      // Why: tmp+rename is atomic (corrupt checkpoint > stale); async so a sync ~MB write can't stall IPC.
       // The adapter's per-session checkpoint queue prevents concurrent writes from colliding on the fixed .tmp path.
       const checkpoint = await writer.checkpoint(snapshot, opts)
       if (checkpoint.result === 'retryable') {

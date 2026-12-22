@@ -105,7 +105,7 @@ describe('quirky cli worktree awareness', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'turns on supervision only for an explicit --supervise, and never with --recipe-json',
     async () => {
       serveQuirkyAppMock.mockResolvedValue(0)

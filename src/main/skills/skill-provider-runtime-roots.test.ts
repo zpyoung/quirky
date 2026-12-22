@@ -60,62 +60,9 @@ describe('skill provider runtime roots', () => {
     expect(resolveEnvironmentHermesSkillsRoot({})).toBeNull()
   })
 
-  it('defaults the Hermes skills root to the home dotfolder off Windows', () => {
-    expect(
-      resolveDefaultHermesSkillsRoot({
-        homeDir: join('/users', 'alice'),
-        platform: 'linux',
-        env: { LOCALAPPDATA: join('/local') },
-        directoryExists: () => true
-      })
-    ).toBe(join('/users', 'alice', '.hermes', 'skills'))
-  })
-
-  it('defaults the Hermes skills root under LOCALAPPDATA on Windows', () => {
-    const localAppData = resolve('/local')
-    const resolved = resolveDefaultHermesSkillsRoot({
-      homeDir: join('/users', 'alice'),
-      platform: 'win32',
-      env: { LOCALAPPDATA: localAppData },
-      directoryExists: (candidate) => candidate === join(localAppData, 'hermes')
-    })
-    expect(resolved).toBe(join(localAppData, 'hermes', 'skills'))
-  })
-
-  it('keeps a pre-LOCALAPPDATA Windows dotfolder install discoverable', () => {
-    const resolved = resolveDefaultHermesSkillsRoot({
-      homeDir: join('/users', 'alice'),
-      platform: 'win32',
-      env: { LOCALAPPDATA: join('/local') },
-      directoryExists: (candidate) => candidate === join('/users', 'alice', '.hermes')
-    })
-    expect(resolved).toBe(join('/users', 'alice', '.hermes', 'skills'))
-  })
-
-  it('prefers the LOCALAPPDATA tree on Windows when both layouts exist', () => {
-    const localAppData = resolve('/local')
-    const resolved = resolveDefaultHermesSkillsRoot({
-      homeDir: join('/users', 'alice'),
-      platform: 'win32',
-      env: { LOCALAPPDATA: localAppData },
-      directoryExists: () => true
-    })
-    expect(resolved).toBe(join(localAppData, 'hermes', 'skills'))
-  })
-
-  it('falls back to the dotfolder when Windows exposes no usable LOCALAPPDATA', () => {
-    const seen: string[] = []
-    const resolved = resolveDefaultHermesSkillsRoot({
-      homeDir: join('/users', 'alice'),
-      platform: 'win32',
-      env: { LOCALAPPDATA: 'relative\\local' },
-      directoryExists: (candidate) => {
-        seen.push(candidate)
-        return true
-      }
-    })
-    expect(resolved).toBe(join('/users', 'alice', '.hermes', 'skills'))
-    // A rejected LOCALAPPDATA must not cost a stat: there is nothing to compare.
-    expect(seen).toEqual([])
+  it('defaults the Hermes skills root to the home dotfolder', () => {
+    expect(resolveDefaultHermesSkillsRoot({ homeDir: join('/users', 'alice') })).toBe(
+      join('/users', 'alice', '.hermes', 'skills')
+    )
   })
 })

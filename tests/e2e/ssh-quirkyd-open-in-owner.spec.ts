@@ -22,7 +22,6 @@ import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'Needs a POSIX recorder')
 
 for (const surface of [
   'source-control',

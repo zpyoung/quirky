@@ -27,10 +27,10 @@ export type TerminalPathCandidate = {
 
 const FILE_PATH_RE =
   // oxlint-disable-next-line no-useless-escape -- the document's text is pinned token for token; rewriting this changes the native program
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/]|(?=[A-Za-z0-9._-]*\.[A-Za-z0-9]))[A-Za-z0-9._~\-\/%+@\\()[\]]*(?::\d+)?(?::\d+)?/g
+  /(?:~\/|\/|\.{1,2}\/|[A-Za-z0-9._-]+\/|(?=[A-Za-z0-9._-]*\.[A-Za-z0-9]))[A-Za-z0-9._~\-\/%+@\\()[\]]*(?::\d+)?(?::\d+)?/g
 const SPACED_PATH_RE =
   // oxlint-disable-next-line no-useless-escape -- the document's text is pinned token for token; rewriting this changes the native program
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^()[\]{}'",;<>|\`\r\n]+(?::\d+)?(?::\d+)?/g
+  /(?:~\/|\/|\.{1,2}\/|[A-Za-z0-9._-]+\/)[^()[\]{}'",;<>|\`\r\n]+(?::\d+)?(?::\d+)?/g
 const PATH_LEADING_TRIM: Record<string, number> = { '(': 1, '[': 1, '{': 1, '"': 1, "'": 1 }
 const PATH_TRAILING_TRIM: Record<string, number> = {
   ')': 1,
@@ -50,7 +50,7 @@ export function parsePathLineCol(value: string): TerminalPathCandidate | null {
   }
   const pathText = m[1]
   const last = pathText.charAt(pathText.length - 1)
-  if (!pathText || last === '/' || last === '\\') {
+  if (!pathText || last === '/') {
     return null
   }
   const line = m[2] ? Number.parseInt(m[2], 10) : null
@@ -87,7 +87,7 @@ export function hasSeparatorAfterWhitespace(text: string) {
       sawWhitespace = true
       continue
     }
-    if (sawWhitespace && (ch === '/' || ch === '\\')) {
+    if (sawWhitespace && ch === '/') {
       return true
     }
   }
@@ -114,7 +114,7 @@ export function trimSpacedPathTrailingProse(
     if (
       end < range.text.length ||
       selected === null ||
-      /[\\/]/.test(range.text.slice(selected.length, end))
+      /\//.test(range.text.slice(selected.length, end))
     ) {
       selected = text
     }
@@ -135,7 +135,7 @@ export function trimSpacedPathTrailingProse(
 
 export function countPathStarts(text: string) {
   let count = 0
-  const pathStartPattern = /(?:^|\s)(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/g
+  const pathStartPattern = /(?:^|\s)(?:~\/|\/|\.{1,2}\/)/g
   while (pathStartPattern.exec(text) !== null) {
     count += 1
   }

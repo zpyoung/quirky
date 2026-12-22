@@ -111,10 +111,7 @@ export async function launchSourceControlRecoveryAgentWithDefault({
 
   const store = getStoreState()
   const savedRecipe = getLaunchActionRecipe(actionId)
-  const agentArgsPlan = planAgentCliArgsSuffix(
-    savedRecipe.agentArgs,
-    activeSourceControlLaunchPlatform === 'win32' ? 'powershell' : 'posix'
-  )
+  const agentArgsPlan = planAgentCliArgsSuffix(savedRecipe.agentArgs)
   if (!agentArgsPlan.ok) {
     // Why: saved launch recipes are shared with direct launches; reject bad
     // argv before remote agent detection or terminal creation has side effects.

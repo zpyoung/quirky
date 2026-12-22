@@ -21,19 +21,14 @@ const PYVENV_CFG_MAX_BYTES = 64 * 1024
 export function findWorkspaceInterpreters(
   notebookPath: string,
   rootPath: string | null,
-  platform: NodeJS.Platform = process.platform,
   exists: (path: string) => boolean = existsSync
 ): string[] {
   const interpreters: string[] = []
   for (let dir = dirname(notebookPath); ; dir = dirname(dir)) {
     for (const envDir of WORKSPACE_ENV_DIRS.map((name) => join(dir, name))) {
-      const venvInterpreter = join(envDir, ...venvInterpreterSegments(platform === 'win32'))
-      // Windows conda envs keep python.exe at the env root.
-      const candidates =
-        platform === 'win32' ? [venvInterpreter, join(envDir, 'python.exe')] : [venvInterpreter]
-      const interpreter = candidates.find(exists)
-      if (interpreter) {
-        interpreters.push(interpreter)
+      const venvInterpreter = join(envDir, ...venvInterpreterSegments())
+      if (exists(venvInterpreter)) {
+        interpreters.push(venvInterpreter)
       }
     }
     const fromRoot = rootPath === null ? '' : relative(rootPath, dir)
@@ -71,7 +66,7 @@ async function probe(
 
 /** The environment folder an interpreter lives in, when it lives in one. */
 function environmentDir(executable: string): string | undefined {
-  // venvs keep python in bin/ or Scripts\; Windows conda envs keep it at the env root.
+  // venvs keep python in bin/.
   return [dirname(dirname(executable)), dirname(executable)].find(
     (dir) => existsSync(join(dir, 'pyvenv.cfg')) || existsSync(join(dir, 'conda-meta'))
   )
@@ -142,8 +137,7 @@ export async function listPythonEnvironments(
   rootPath: string | null,
   { runWorkspaceInterpreters }: { runWorkspaceInterpreters: boolean }
 ): Promise<PythonEnvironments> {
-  const pathCommands =
-    process.platform === 'win32' ? [['py', '-3'], ['python']] : [['python3'], ['python']]
+  const pathCommands = [['python3'], ['python']]
   const workspaceInterpreters = findWorkspaceInterpreters(notebookPath, rootPath)
   const [workspace, onPath] = await Promise.all([
     runWorkspaceInterpreters
@@ -213,7 +207,7 @@ export async function createNotebookVenv(
   parent: string
 ): Promise<CreateVenvResult> {
   const venvPath = join(parent, '.venv')
-  const interpreter = join(venvPath, ...venvInterpreterSegments(process.platform === 'win32'))
+  const interpreter = join(venvPath, ...venvInterpreterSegments())
   // Why: re-running venv over an existing one can repoint it to another Python and strand its packages.
   if (!existsSync(interpreter)) {
     try {

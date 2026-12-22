@@ -4,13 +4,11 @@ import type * as LocalPtyUtils from '../providers/local-pty-utils'
 
 const {
   spawnMock,
-  isPwshAvailableMock,
   validateWorkingDirectoryMock,
   resolveUnixShellPathMock,
   resolveAgentForegroundProcessMock
 } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
-  isPwshAvailableMock: vi.fn(),
   resolveUnixShellPathMock: vi.fn((shellPath: string) => shellPath),
   resolveAgentForegroundProcessMock: vi.fn(),
   validateWorkingDirectoryMock: vi.fn((cwd: string) => {
@@ -52,7 +50,6 @@ import { mockPtyProcess, useDaemonPtySubprocessEnv } from './pty-subprocess-test
 describe('createPtySubprocess', () => {
   useDaemonPtySubprocessEnv({
     spawnMock,
-    isPwshAvailableMock,
     resolveUnixShellPathMock,
     resolveAgentForegroundProcessMock,
     validateWorkingDirectoryMock
@@ -206,48 +203,12 @@ describe('createPtySubprocess', () => {
     }
   })
 
-  it('serves daemon Windows wrapper agent foreground from an async cache', async () => {
-    const proc = mockPtyProcess()
-    proc.process = 'node.exe'
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    let resolveForeground!: (processName: string) => void
-    resolveAgentForegroundProcessMock.mockReturnValue(
-      new Promise<string>((resolve) => {
-        resolveForeground = resolve
-      })
-    )
-
-    try {
-      const handle = await createPtySubprocess({
-        sessionId: 'test',
-        cols: 80,
-        rows: 24
-      })
-
-      expect(handle.getForegroundProcess()).toBe('node.exe')
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledWith(
-        proc.pid,
-        'node.exe',
-        expect.any(Object)
-      )
-
-      resolveForeground('codex')
-      await vi.waitFor(() => expect(handle.getForegroundProcess()).toBe('codex'))
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  })
-
   it('serves daemon shell-rooted agent foreground from an async cache', async () => {
     const proc = mockPtyProcess()
-    proc.process = 'powershell.exe'
+    proc.process = 'zsh'
     spawnMock.mockReturnValue(proc)
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
     let resolveForeground!: (processName: string) => void
     resolveAgentForegroundProcessMock.mockReturnValue(
       new Promise<string>((resolve) => {
@@ -262,62 +223,15 @@ describe('createPtySubprocess', () => {
         rows: 24
       })
 
-      expect(handle.getForegroundProcess()).toBe('powershell.exe')
+      expect(handle.getForegroundProcess()).toBe('zsh')
       expect(resolveAgentForegroundProcessMock).toHaveBeenCalledWith(
         proc.pid,
-        'powershell.exe',
+        'zsh',
         expect.any(Object)
       )
 
       resolveForeground('codex')
       await vi.waitFor(() => expect(handle.getForegroundProcess()).toBe('codex'))
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  })
-
-  it('preserves the ordinary fallback when Windows process enumeration is unavailable', async () => {
-    const proc = mockPtyProcess()
-    proc.process = 'powershell.exe'
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    resolveAgentForegroundProcessMock.mockResolvedValue({
-      available: false,
-      processName: 'powershell.exe'
-    })
-
-    try {
-      const handle = await createPtySubprocess({ sessionId: 'test', cols: 80, rows: 24 })
-
-      expect(handle.getForegroundProcess()).toBe('powershell.exe')
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(handle.getForegroundProcess()).toBe('powershell.exe')
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  })
-
-  it('returns null when a fresh Windows confirmation scan is unavailable', async () => {
-    const proc = mockPtyProcess()
-    proc.process = 'powershell.exe'
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    resolveAgentForegroundProcessMock.mockResolvedValue({
-      available: false,
-      processName: 'powershell.exe'
-    })
-
-    try {
-      const handle = await createPtySubprocess({ sessionId: 'test', cols: 80, rows: 24 })
-      await expect(handle.confirmForegroundProcess!()).resolves.toBeNull()
     } finally {
       if (platform) {
         Object.defineProperty(process, 'platform', platform)
@@ -363,10 +277,10 @@ describe('createPtySubprocess', () => {
 
   it('does not let stale shell enrichment clear a newer direct agent foreground cache', async () => {
     const proc = mockPtyProcess()
-    proc.process = 'powershell.exe'
+    proc.process = 'zsh'
     spawnMock.mockReturnValue(proc)
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
     let resolveForeground!: (processName: string) => void
     resolveAgentForegroundProcessMock.mockReturnValue(
       new Promise<string>((resolve) => {
@@ -381,15 +295,15 @@ describe('createPtySubprocess', () => {
         rows: 24
       })
 
-      expect(handle.getForegroundProcess()).toBe('powershell.exe')
+      expect(handle.getForegroundProcess()).toBe('zsh')
       proc.process = 'codex'
       expect(handle.getForegroundProcess()).toBe('codex')
 
-      resolveForeground('powershell.exe')
+      resolveForeground('zsh')
       await Promise.resolve()
       await Promise.resolve()
 
-      proc.process = 'powershell.exe'
+      proc.process = 'zsh'
       expect(handle.getForegroundProcess()).toBe('codex')
     } finally {
       if (platform) {
@@ -402,25 +316,25 @@ describe('createPtySubprocess', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-06-16T12:00:00.000Z'))
     const proc = mockPtyProcess()
-    proc.process = 'powershell.exe'
+    proc.process = 'zsh'
     spawnMock.mockReturnValue(proc)
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    resolveAgentForegroundProcessMock.mockResolvedValue('powershell.exe')
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    resolveAgentForegroundProcessMock.mockResolvedValue('zsh')
 
     try {
       const handle = await createPtySubprocess({
         sessionId: 'test',
         cols: 80,
         rows: 24,
-        cwd: 'C:\\repo\\quirky',
+        cwd: '/repo/quirky',
         command: 'codex'
       })
 
       expect(handle.getForegroundProcess()).toBe('codex')
       expect(resolveAgentForegroundProcessMock).toHaveBeenCalledWith(
         proc.pid,
-        'powershell.exe',
+        'zsh',
         expect.any(Object)
       )
 
@@ -431,86 +345,9 @@ describe('createPtySubprocess', () => {
       expect(handle.getForegroundProcess()).toBe('codex')
 
       vi.advanceTimersByTime(2)
-      expect(handle.getForegroundProcess()).toBe('powershell.exe')
+      expect(handle.getForegroundProcess()).toBe('zsh')
     } finally {
       vi.useRealTimers()
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  })
-
-  it('keeps menu startup agent foreground during a slow Windows shell enrichment window', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-06-16T12:00:00.000Z'))
-    const proc = mockPtyProcess()
-    proc.process = 'powershell.exe'
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    let resolveForeground!: (processName: string) => void
-    resolveAgentForegroundProcessMock.mockReturnValue(
-      new Promise<string>((resolve) => {
-        resolveForeground = resolve
-      })
-    )
-
-    try {
-      const handle = await createPtySubprocess({
-        sessionId: 'repo::C:\\repo\\quirky@@deadbeef',
-        cols: 80,
-        rows: 24,
-        cwd: 'C:\\repo\\quirky',
-        command: 'codex'
-      })
-
-      expect(handle.getForegroundProcess()).toBe('codex')
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledWith(
-        proc.pid,
-        'powershell.exe',
-        expect.objectContaining({
-          contextPaths: expect.arrayContaining(['C:\\repo\\quirky'])
-        })
-      )
-
-      vi.advanceTimersByTime(2_500)
-      expect(handle.getForegroundProcess()).toBe('codex')
-
-      resolveForeground('powershell.exe')
-      await vi.runAllTimersAsync()
-    } finally {
-      vi.useRealTimers()
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  })
-
-  it('uses the spawned Windows shell when node-pty reports only the terminal name', async () => {
-    const proc = mockPtyProcess()
-    proc.process = 'xterm-256color'
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    resolveAgentForegroundProcessMock.mockResolvedValue('codex')
-
-    try {
-      const handle = await createPtySubprocess({
-        sessionId: 'test',
-        cols: 80,
-        rows: 24,
-        shellOverride: 'powershell.exe'
-      })
-
-      expect(handle.getForegroundProcess()).toBe('powershell.exe')
-      expect(resolveAgentForegroundProcessMock).toHaveBeenCalledWith(
-        proc.pid,
-        'powershell.exe',
-        expect.any(Object)
-      )
-
-      await vi.waitFor(() => expect(handle.getForegroundProcess()).toBe('codex'))
-    } finally {
       if (platform) {
         Object.defineProperty(process, 'platform', platform)
       }

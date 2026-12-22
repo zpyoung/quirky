@@ -1,5 +1,5 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
 import { readStreamedSessionDocument } from './session-document-stream'
-import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { FileWithMtime, SessionAccumulator } from './session-scanner-types'
@@ -32,7 +32,7 @@ export async function parseHermesSessionFile(
 ): Promise<AiVaultSession | null> {
   return parseHermesSessionDocument(
     file,
-    openTranscriptReadStream(file.path, {}, 'scan'),
+    openTranscriptReadStream(file.path, {}),
     platform,
     {},
     signal,

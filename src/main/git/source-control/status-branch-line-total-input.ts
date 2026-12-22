@@ -5,10 +5,8 @@ import {
   GIT_BRANCH_LINE_TOTAL_TIMEOUT_MS,
   type GitBranchLineTotal
 } from '../../../shared/git-branch-line-total'
-import type { GitRuntimeOptions } from '../git-runtime-options'
-import { gitReadOptionsForWorktree } from '../git-runtime-options'
+import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../runner'
-import { resolveWorktreeFilesystemPath } from './worktree-filesystem-path'
 import type { GetStatusOptions } from './get-status-options'
 
 /** Undefined — and therefore zero extra work — unless status succeeded and the caller asked for a valid base. */
@@ -31,17 +29,15 @@ export function createBranchLineTotalInput(
     compute: () =>
       computeGitBranchLineTotal({
         worktreePath,
-        // Why: the untracked tally reads files directly, so it needs Node's spelling, not git's.
-        filesystemWorktreePath: resolveWorktreeFilesystemPath(worktreePath, options),
-        // Why: the same path can be a different filesystem per WSL distro.
-        hostKey: options.wslDistro ?? 'native',
+        filesystemWorktreePath: worktreePath,
+        hostKey: 'native',
         mergeBase,
         untrackedPaths: entries
           .filter((entry) => entry.area === 'untracked')
           .map((entry) => entry.path),
         runDiffNumstat: (args, signal) =>
           gitExecFileAsync(args, {
-            ...gitReadOptionsForWorktree(worktreePath, options),
+            ...gitOptionsForWorktree(worktreePath, options),
             // Why: after the spread, so the shared lease signal wins over this caller's own.
             signal,
             env: gitOptionalLocksDisabledEnv(),
@@ -52,10 +48,6 @@ export function createBranchLineTotalInput(
   }
 }
 
-export function getStatusLineStatsCacheKey(
-  worktreePath: string,
-  options: GitRuntimeOptions = {}
-): string {
-  // Why: identical paths can map to different WSL-distro filesystems, so key stats by Git's execution host.
-  return `${options.wslDistro ?? 'native'}\0${worktreePath}`
+export function getStatusLineStatsCacheKey(worktreePath: string): string {
+  return `native\0${worktreePath}`
 }

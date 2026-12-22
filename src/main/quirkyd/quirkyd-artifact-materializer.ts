@@ -22,14 +22,9 @@ import {
 import { pinnedNodeRuntimeAsset, type NodeRuntimeTarget } from '../../shared/node-runtime-pin'
 import { findQuirkydCachePath } from '../node-runtime/quirkyd-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../node-runtime/pinned-runtime-materializer'
-import { readQuirkydArtifactVerificationRecord } from './quirkyd-artifact-verification-record'
 import { quirkydArtifactSlotName } from './quirkyd-artifact-slot-name'
 import {
   isCompleteArtifact,
-  rememberVerification,
-  sameHashes,
-  signSlot,
-  slotMatchesRecord,
   verifiedArtifactIdentity,
   type ArtifactSource,
   type ExpectedSha256
@@ -46,8 +41,6 @@ import {
 type MaterializeOptions = PinnedRuntimeMaterializeOptions & {
   templateDir?: string
   cacheRoot?: string
-  /** WSL wake path only: reuse digests recorded by stat signature instead of re-hashing. */
-  trustVerificationRecord?: boolean
 }
 
 const materializations = new Map<string, Promise<string>>()
@@ -67,20 +60,15 @@ export async function materializeQuirkydArtifact(
   const templateDir = options.templateDir ?? resolveQuirkydTemplateDir()
   const cacheRoot =
     options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'quirkyd-artifacts')
-  const trustVerificationRecord = options.trustVerificationRecord === true
-  // Why the trust bit is keyed: an SSH or local caller must never join a record-trusting fill.
-  const key = `${templateDir}\0${cacheRoot}\0${target}\0${trustVerificationRecord}`
+  const key = `${templateDir}\0${cacheRoot}\0${target}`
   const existing = materializations.get(key)
   if (existing) {
     return waitForPromiseWithSignal(existing, options.signal)
   }
   // Cancellation detaches one caller; the bounded cache fill still serves other deployments.
-  const pending = assembleQuirkydArtifact({
-    templateDir,
-    cacheRoot,
-    target,
-    trustVerificationRecord
-  }).finally(() => materializations.delete(key))
+  const pending = assembleQuirkydArtifact({ templateDir, cacheRoot, target }).finally(() =>
+    materializations.delete(key)
+  )
   materializations.set(key, pending)
   return waitForPromiseWithSignal(pending, options.signal)
 }
@@ -90,33 +78,17 @@ export async function assembleQuirkydArtifact(args: {
   cacheRoot: string
   target: NodeRuntimeTarget
   manifest?: QuirkydTemplateManifest
-  /** Test seam for deciding when a file's stat signature is old enough to trust. */
-  now?: () => number
-  /** Off (SSH, local serve): every launch hashes, and no record is read or written. */
-  trustVerificationRecord?: boolean
 }): Promise<string> {
-  const trust = args.trustVerificationRecord === true
   const manifest = args.manifest ?? (await readTemplateManifest(args.templateDir))
   const mobileWebAssets = templateMobileWebAssets(manifest)
   const sources = artifactSources(args.templateDir, args.target, manifest, mobileWebAssets)
   const expected = expectedTemplateSha256(args.target, manifest, mobileWebAssets)
   const targetRoot = join(args.cacheRoot, args.target)
-  const nowMs = (args.now ?? Date.now)()
-  const record = trust ? await readQuirkydArtifactVerificationRecord(targetRoot) : null
-  const identity = await verifiedArtifactIdentity(sources, expected, record, nowMs, trust)
+  const { fullVersion, sourceHashes } = await verifiedArtifactIdentity(sources, expected)
   await verifyTemplateMarkers(args.templateDir, args.target)
-  const { fullVersion, sourceHashes } = identity
-  const recordedSlot =
-    record && record.contentDigest === identity.contentDigest && sameHashes(record, sourceHashes)
-      ? record.slot
-      : null
-  let slotFromRecord = false
   const cached = await findQuirkydCachePath(
     (attempt) => join(targetRoot, quirkydArtifactSlotName(fullVersion, attempt)),
-    async (path) => {
-      slotFromRecord = await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)
-      return slotFromRecord || isCompleteArtifact(path, fullVersion, sources, sourceHashes)
-    }
+    (path) => isCompleteArtifact(path, fullVersion, sources, sourceHashes)
   )
   const targetDir = cached.path
   materializedVersions.add(fullVersion)
@@ -124,10 +96,6 @@ export async function assembleQuirkydArtifact(args: {
     // Retention evicts by recency, so a reused slot counts as recently used.
     const now = new Date()
     await utimes(targetDir, now, now).catch(() => undefined)
-    if (trust) {
-      const slot = slotFromRecord ? recordedSlot : await signSlot(targetDir, sources, nowMs)
-      await rememberVerification(targetRoot, record, identity, slot)
-    }
     return targetDir
   }
   await mkdir(targetRoot, { recursive: true })
@@ -137,7 +105,7 @@ export async function assembleQuirkydArtifact(args: {
       const destination = join(stagingDir, source.filename)
       await mkdir(dirname(destination), { recursive: true })
       await copyFile(source.path, destination)
-      if (source.executable && !args.target.startsWith('win32-')) {
+      if (source.executable) {
         await chmod(destination, 0o755)
       }
     }
@@ -153,10 +121,6 @@ export async function assembleQuirkydArtifact(args: {
           cause: error
         })
       }
-    }
-    if (trust) {
-      // Fresh copies are not settled yet, so the next launch hashes this slot once more.
-      await rememberVerification(targetRoot, record, identity, null)
     }
     return targetDir
   } finally {
@@ -250,7 +214,7 @@ function expectedTemplateSha256(
 
 /**
  * The page's asset names, from the template manifest (verify-packaged-quirkyd-template.cjs pins them
- * to the page's own manifest), so a WSL wake that trusts its record reads no extra file.
+ * to the page's own manifest).
  */
 function templateMobileWebAssets(manifest: QuirkydTemplateManifest): string[] {
   const prefix = `${QUIRKYD_MOBILE_WEB_DIR}/`

@@ -64,7 +64,6 @@ vi.mock('./codex-auth-presence', () => ({
 
 import { fetchCodexRateLimits } from './codex-fetcher'
 import { probeCodexAuthPresence } from './codex-auth-presence'
-import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 
 function makeRpcChild() {
   const child = new EventEmitter() as EventEmitter & {
@@ -647,97 +646,5 @@ describe('fetchCodexRateLimits', () => {
     })
     expect(readFileMock).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
-  })
-
-  it('routes Windows host Codex homes through the host RPC path', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', {
-      configurable: true,
-      value: 'win32'
-    })
-    const codexCommand = 'C:\\Users\\alice\\AppData\\Roaming\\npm\\codex.cmd'
-    resolveCodexCommandMock.mockReturnValue(codexCommand)
-    const rpcChild = makeRpcChild()
-    childSpawnMock.mockReturnValue(rpcChild)
-    rpcChild.stdin.write.mockImplementation((line: string) => {
-      const msg = JSON.parse(line) as { id?: number; method?: string }
-      if (msg.method === 'initialize') {
-        setTimeout(() => {
-          rpcChild.stdout.emit(
-            'data',
-            Buffer.from(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: {} })}\n`)
-          )
-        }, 0)
-      }
-      if (msg.method === 'account/rateLimits/read') {
-        setTimeout(() => {
-          rpcChild.stdout.emit(
-            'data',
-            Buffer.from(
-              `${JSON.stringify({
-                jsonrpc: '2.0',
-                id: msg.id,
-                result: { rateLimits: { primary: { usedPercent: 13 } } }
-              })}\n`
-            )
-          )
-        }, 0)
-      }
-    })
-
-    try {
-      const resultPromise = fetchCodexRateLimits({ codexHomePath: 'C:\\Users\\alice\\.codex' })
-      await vi.advanceTimersByTimeAsync(1)
-      await vi.advanceTimersByTimeAsync(1)
-      await resultPromise
-
-      const [spawnFile, spawnArgs, spawnOptions] = childSpawnMock.mock.calls[0]
-      // Pre-wrapping in cmd.exe would hide the npm shim from spawnProcess's resolver.
-      expect(spawnFile).toBe(codexCommand)
-      expect(spawnArgs).toEqual([...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS])
-      expect(spawnOptions).toEqual(
-        expect.objectContaining({
-          env: expect.objectContaining({ CODEX_HOME: 'C:\\Users\\alice\\.codex' })
-        })
-      )
-    } finally {
-      Object.defineProperty(process, 'platform', {
-        configurable: true,
-        value: originalPlatform
-      })
-    }
-  })
-
-  it('does not retry HTTP after RPC fails for a WSL home, since WSL already tried HTTP first', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', {
-      configurable: true,
-      value: 'win32'
-    })
-    const rpcChild = makeRpcChild()
-    childSpawnMock.mockReturnValue(rpcChild)
-    readFileMock.mockResolvedValue(
-      JSON.stringify({ tokens: { access_token: 'access-token', account_id: 'account-id' } })
-    )
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 503 }))
-
-    try {
-      const resultPromise = fetchCodexRateLimits({
-        codexHomePath:
-          '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.local\\share\\quirky\\account\\home'
-      })
-      await vi.advanceTimersByTimeAsync(0)
-      rpcChild.emit('close')
-
-      await expect(resultPromise).resolves.toMatchObject({ status: 'error' })
-      expect(fetch).toHaveBeenCalledTimes(1)
-      expect(childSpawnMock).toHaveBeenCalledTimes(1)
-      expect(ptySpawnMock).not.toHaveBeenCalled()
-    } finally {
-      Object.defineProperty(process, 'platform', {
-        configurable: true,
-        value: originalPlatform
-      })
-    }
   })
 })

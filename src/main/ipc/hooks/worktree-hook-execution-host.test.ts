@@ -34,9 +34,6 @@ vi.mock('../../issue-command-file', () => ({
   readIssueCommandWithTrust: mocks.localRead,
   writeIssueCommand: mocks.localWrite
 }))
-vi.mock('../../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: () => ({})
-}))
 vi.mock('node:fs/promises', () => ({
   readFile: mocks.localFileRead,
   stat: mocks.localStat
@@ -181,8 +178,7 @@ describe.each(owners)('runtime hooks: $label', ({ fields, target }) => {
       const repo = makeRepo(fields)
       const hooks = new RuntimeRepositoryHooksCommands({ resolveRepo: async () => repo })
       const issue = new RuntimeRepositoryIssueCommand({
-        resolveRepo: async () => repo,
-        getLocalGitArgs: () => []
+        resolveRepo: async () => repo
       })
       if (method === 'get') {
         await hooks.getRepoHooks(repo.id)

@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import type { PreflightRuntimeContext, PreloadApi, RefreshAgentsResult } from '../api-types'
+import type { PreloadApi, RefreshAgentsResult } from '../api-types'
 import type { ZCodeInteractiveCapability } from '../../shared/zcode-missing-tui'
 
 export const preflightApi = {
@@ -11,21 +11,10 @@ export const preflightApi = {
     glab?: { installed: boolean; authenticated: boolean }
     linear: { connected: boolean }
   }> => ipcRenderer.invoke('preflight:check', args),
-  detectAgents: (args?: PreflightRuntimeContext): Promise<string[]> =>
-    ipcRenderer.invoke('preflight:detectAgents', args),
+  detectAgents: (): Promise<string[]> => ipcRenderer.invoke('preflight:detectAgents'),
   zcodeInteractiveCapability: (): Promise<ZCodeInteractiveCapability> =>
     ipcRenderer.invoke('preflight:zcodeInteractiveCapability'),
-  refreshAgents: (args?: PreflightRuntimeContext): Promise<RefreshAgentsResult> =>
-    ipcRenderer.invoke('preflight:refreshAgents', args),
+  refreshAgents: (): Promise<RefreshAgentsResult> => ipcRenderer.invoke('preflight:refreshAgents'),
   detectRemoteAgents: (args: { connectionId: string }): Promise<string[]> =>
-    ipcRenderer.invoke('preflight:detectRemoteAgents', args),
-  detectRemoteWindowsTerminalCapabilities: (args: {
-    connectionId: string
-  }): Promise<{
-    wslAvailable: boolean
-    wslDistros: string[]
-    pwshAvailable: boolean
-    gitBashAvailable: boolean
-    hostPlatform: NodeJS.Platform | null
-  }> => ipcRenderer.invoke('preflight:detectRemoteWindowsTerminalCapabilities', args)
+    ipcRenderer.invoke('preflight:detectRemoteAgents', args)
 } satisfies PreloadApi['preflight']

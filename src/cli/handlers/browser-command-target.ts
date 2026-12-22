@@ -7,7 +7,7 @@ import { RuntimeClientError } from '../runtime/types'
 import {
   assertLocalCwdWorktreeSelector,
   getBrowserWorktreeSelector,
-  normalizeWorktreeSelectorForCaller,
+  normalizeWorktreeSelector,
   resolveCurrentWorktreeSelector
 } from '../selectors'
 
@@ -79,6 +79,6 @@ async function getBrowserPageTarget(
   }
   return {
     page,
-    worktree: await normalizeWorktreeSelectorForCaller(explicitWorktree, cwd, client)
+    worktree: normalizeWorktreeSelector(explicitWorktree, cwd)
   }
 }

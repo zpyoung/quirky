@@ -19,10 +19,6 @@ export type AgentBackgroundSessionTestState = {
   }
   projects: {
     id: string
-    localWindowsRuntimePreference:
-      | { kind: 'inherit-global' }
-      | { kind: 'windows-host' }
-      | { kind: 'wsl'; distro: string | null }
   }[]
   repos: {
     id: string
@@ -80,15 +76,10 @@ export function createAgentBackgroundSessionTestState(mocks: {
     },
     projects: [
       {
-        id: 'repo-1',
-        localWindowsRuntimePreference: { kind: 'inherit-global' as const }
+        id: 'repo-1'
       }
     ] as {
       id: string
-      localWindowsRuntimePreference:
-        | { kind: 'inherit-global' }
-        | { kind: 'windows-host' }
-        | { kind: 'wsl'; distro: string | null }
     }[],
     repos: [{ id: 'repo-1', connectionId: null as string | null, path: '/repo' }],
     worktreesByRepo: {
@@ -138,7 +129,7 @@ export function resetAgentBackgroundSessionTestState(state: AgentBackgroundSessi
     activeRuntimeEnvironmentId: null,
     terminalMainSideEffectAuthority: undefined
   }
-  state.projects = [{ id: 'repo-1', localWindowsRuntimePreference: { kind: 'inherit-global' } }]
+  state.projects = [{ id: 'repo-1' }]
   state.repos = [{ id: 'repo-1', connectionId: null, path: '/repo' }]
   state.folderWorkspaces = []
   state.projectGroups = []

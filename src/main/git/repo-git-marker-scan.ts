@@ -1,6 +1,5 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative } from 'node:path'
-import { normalizeRuntimePathSeparators } from '../../shared/cross-platform-path'
 import { resolveGitMetadataPath } from '../../shared/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../shared/gitdir-marker-payload'
 import { resolveRealPathSync } from '../../shared/real-path-sync'
@@ -80,11 +79,9 @@ function pathsReferToSameEntry(leftPath: string, rightPath: string): boolean {
     if (leftStat.ino !== 0 && leftStat.dev === rightStat.dev && leftStat.ino === rightStat.ino) {
       return true
     }
-    const leftRealPath = normalizeRuntimePathSeparators(realpathSync.native(leftPath))
-    const rightRealPath = normalizeRuntimePathSeparators(realpathSync.native(rightPath))
-    return process.platform === 'win32'
-      ? leftRealPath.toLowerCase() === rightRealPath.toLowerCase()
-      : leftRealPath === rightRealPath
+    const leftRealPath = realpathSync.native(leftPath)
+    const rightRealPath = realpathSync.native(rightPath)
+    return leftRealPath === rightRealPath
   } catch {
     return false
   }

@@ -28,7 +28,7 @@ async function waitUntil(predicate: () => boolean, timeoutMs: number): Promise<b
   return predicate()
 }
 
-describe.skipIf(process.platform === 'win32')('runAutomationPrecheck abort', () => {
+describe.skipIf(false)('runAutomationPrecheck abort', () => {
   it('kills the spawned process tree when the signal aborts', async () => {
     const controller = new AbortController()
     const pending = runAutomationPrecheck({

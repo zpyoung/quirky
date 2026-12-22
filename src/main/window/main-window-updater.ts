@@ -74,7 +74,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
   store: Store,
   options?: UpdaterSetupHooks
 ): void {
-  // Why: setupAutoUpdater sync-require()s electron-updater (slow on cold Windows w/ Defender, #7225), so defer past first paint; timer fallback covers crash-looping renderers.
+  // Why: setupAutoUpdater sync-require()s electron-updater (slow on a cold start, #7225), so defer past first paint; timer fallback covers crash-looping renderers.
   let updaterSetupDone = false
   let updaterSetupFallback: ReturnType<typeof setTimeout> | null = null
   const clearDeferredSetup = (): void => {

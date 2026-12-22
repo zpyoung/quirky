@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Readable } from 'node:stream'
 import type * as NodeReadlineModule from 'node:readline'
-import type * as WslFsAccessModule from '../native-chat/wsl-transcript-fs-access'
+import type * as TranscriptFsAccessModule from '../native-chat/transcript-fs-access'
+import type * as NodeFsPromisesModule from 'node:fs/promises'
 import type { FileWithMtime } from './session-scanner-types'
 
 // readline.close() leaves its input open, so a parser that stops consuming
-// mid-file (a throw, a break) strands the gated transcript handle until the
-// gate's deadline and delays every later scan. These pin the finally blocks.
+// mid-file (a throw, a break) strands the transcript handle. These pin the
+// finally blocks.
 const mocks = vi.hoisted(() => ({
   openStream: vi.fn(),
   readFile: vi.fn(),
@@ -14,11 +15,15 @@ const mocks = vi.hoisted(() => ({
   createInterface: vi.fn()
 }))
 
-vi.mock('../native-chat/wsl-transcript-fs-access', async (importOriginal) => ({
-  ...(await importOriginal<typeof WslFsAccessModule>()),
-  openTranscriptReadStream: mocks.openStream,
-  wslGatedReadFile: mocks.readFile,
-  wslGatedStat: mocks.stat
+vi.mock('../native-chat/transcript-fs-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof TranscriptFsAccessModule>()),
+  openTranscriptReadStream: mocks.openStream
+}))
+
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof NodeFsPromisesModule>()),
+  readFile: mocks.readFile,
+  stat: mocks.stat
 }))
 
 vi.mock('node:readline', async (importOriginal) => ({
@@ -88,7 +93,7 @@ beforeEach(() => {
   })
 })
 
-describe('session parsers that stop consuming a gated transcript early', () => {
+describe('session parsers that stop consuming a transcript early', () => {
   it('destroys the bounded Antigravity stream when its read fails', async () => {
     const stream = Readable.from(
       (async function* () {

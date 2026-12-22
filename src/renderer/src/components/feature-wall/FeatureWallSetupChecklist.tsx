@@ -207,17 +207,13 @@ function DefaultAgentAction(): React.JSX.Element {
           if (isTuiAgent(agent)) {
             const modelDefault = normalizeAgentLaunchDefault(overrides)
             void updateSettings({
-              ...agentLaunchSettingsMutationUpdates(
-                settings ?? {},
-                { type: 'default', agent },
-                'darwin'
-              ),
+              ...agentLaunchSettingsMutationUpdates(settings ?? {}, { type: 'default', agent }),
               ...(modelDefault
-                ? agentLaunchSettingsMutationUpdates(
-                    settings ?? {},
-                    { type: 'model-default', agent, value: modelDefault },
-                    'darwin'
-                  )
+                ? agentLaunchSettingsMutationUpdates(settings ?? {}, {
+                    type: 'model-default',
+                    agent,
+                    value: modelDefault
+                  })
                 : {})
             })
           }

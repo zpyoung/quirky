@@ -380,7 +380,7 @@ describe('performance watchdog failure precedence and completeness', () => {
       )
     ).toThrow('Missing verified initial')
   })
-  describe.each(['win32', 'linux', 'darwin'])('%s watchdog evidence', (platform) => {
+  describe.each(['linux', 'darwin'])('%s watchdog evidence', (platform) => {
     describe.each(['adverse', 'watchdog'])('%s classifier and parent audit', (mode) => {
       it.each(watchdogExits)(
         'classifies $label through the actual launcher result',

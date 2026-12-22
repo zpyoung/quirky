@@ -14,7 +14,6 @@ describe('shouldUseRendererBackedCodexTerminal', () => {
     expect(shouldUseRendererBackedCodexTerminal('codex login')).toBe(true)
     expect(shouldUseRendererBackedCodexTerminal('codex cloud')).toBe(true)
     expect(shouldUseRendererBackedCodexTerminal('codex -c active=cloud cloud')).toBe(true)
-    expect(shouldUseRendererBackedCodexTerminal('codex.cmd resume --last')).toBe(true)
     expect(shouldUseRendererBackedCodexTerminal('env OPENAI_API_KEY=stub codex')).toBe(true)
   })
 

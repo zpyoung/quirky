@@ -9,13 +9,9 @@ import {
 describe('legacy worker renderer recovery', () => {
   it('waits for daemon adoption before renderer recovery can continue', async () => {
     let resolveFirstWindow!: () => void
-    let resolveWslBarrier!: () => void
     let resolveProvider!: () => void
     const firstWindowReady = new Promise<void>((resolve) => {
       resolveFirstWindow = resolve
-    })
-    const wslBarrierReady = new Promise<void>((resolve) => {
-      resolveWslBarrier = resolve
     })
     const providerReady = new Promise<void>((resolve) => {
       resolveProvider = resolve
@@ -23,17 +19,12 @@ describe('legacy worker renderer recovery', () => {
     const reconcile = vi.fn().mockResolvedValue(undefined)
     const startup = recoverLegacyWorkerTerminalsForRendererStartup({
       firstWindowStartupServicesReady: firstWindowReady,
-      managedWslCliStartupBarrierReady: wslBarrierReady,
       localPtyProviderStartupReady: providerReady,
       reconcile,
       onDeferredRecoveryError: vi.fn()
     })
 
     resolveFirstWindow()
-    await Promise.resolve()
-    expect(reconcile).not.toHaveBeenCalled()
-
-    resolveWslBarrier()
     await Promise.resolve()
     expect(reconcile).not.toHaveBeenCalled()
 
@@ -47,7 +38,6 @@ describe('legacy worker renderer recovery', () => {
 
     await recoverLegacyWorkerTerminalsForRendererStartup({
       firstWindowStartupServicesReady: Promise.resolve(),
-      managedWslCliStartupBarrierReady: Promise.resolve(),
       localPtyProviderStartupReady: Promise.resolve(),
       reconcile,
       onDeferredRecoveryError: vi.fn()
@@ -66,7 +56,6 @@ describe('legacy worker renderer recovery', () => {
 
     await recoverLegacyWorkerTerminalsForRendererStartup({
       firstWindowStartupServicesReady: Promise.resolve(),
-      managedWslCliStartupBarrierReady: Promise.resolve(),
       localPtyProviderStartupReady: Promise.reject(providerError),
       reconcile,
       onDeferredRecoveryError: reportError
@@ -86,7 +75,6 @@ describe('legacy worker renderer recovery', () => {
 
     await recoverLegacyWorkerTerminalsForRendererStartup({
       firstWindowStartupServicesReady: Promise.resolve(),
-      managedWslCliStartupBarrierReady: Promise.resolve(),
       localPtyProviderStartupReady: Promise.resolve(),
       reconcile,
       onDeferredRecoveryError: reportError
@@ -112,7 +100,6 @@ describe('legacy worker renderer recovery', () => {
       const reconcile = vi.fn().mockResolvedValue(undefined)
       const startup = recoverLegacyWorkerTerminalsForRendererStartup({
         firstWindowStartupServicesReady: services.firstWindowReady,
-        managedWslCliStartupBarrierReady: Promise.resolve(),
         localPtyProviderStartupReady: services.localPtyProviderReady,
         reconcile,
         onDeferredRecoveryError: vi.fn()

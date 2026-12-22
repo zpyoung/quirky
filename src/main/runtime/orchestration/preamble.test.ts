@@ -140,15 +140,6 @@ describe('buildDispatchPreamble', () => {
     }
   })
 
-  it('uses the exact quirky-ide command for packaged WSL workers', () => {
-    const result = buildDispatchPreamble(baseParams({ cliCommand: 'quirky-ide' }))
-
-    expect(result).toContain('quirky-ide orchestration send')
-    expect(result).toContain('quirky-ide orchestration check')
-    expect(result).toContain('quirky-ide orchestration ask')
-    expect(result).not.toMatch(/(^|\s)quirky orchestration/m)
-  })
-
   it('appends a BASE DRIFT section when baseDrift.behind > 0', () => {
     const result = buildDispatchPreamble({
       taskId: 'task_x',

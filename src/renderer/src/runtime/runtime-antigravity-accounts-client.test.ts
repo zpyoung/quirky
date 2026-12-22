@@ -35,14 +35,14 @@ describe('Antigravity account execution-host routing', () => {
   it('sends selection only to the specified owning host and includes the exact distro', async () => {
     await callAntigravityAccounts(
       { kind: 'environment', environmentId: 'host-b' },
-      { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      { runtime: 'wsl' },
       'Select',
       'account-b'
     )
     expect(callRuntimeRpc).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'host-b' },
       'accounts.antigravitySelect',
-      { target: { runtime: 'wsl', wslDistro: 'Ubuntu' }, accountId: 'account-b' },
+      { target: { runtime: 'wsl' }, accountId: 'account-b' },
       { timeoutMs: 20_000 }
     )
   })
@@ -62,11 +62,7 @@ describe('Antigravity account execution-host routing', () => {
 
   it('keeps host and distro lists separate and never drops the target', async () => {
     await callAntigravityAccounts({ kind: 'local' }, { runtime: 'host' }, 'List')
-    await callAntigravityAccounts(
-      { kind: 'local' },
-      { runtime: 'wsl', wslDistro: 'Debian' },
-      'AddCurrent'
-    )
+    await callAntigravityAccounts({ kind: 'local' }, { runtime: 'wsl' }, 'AddCurrent')
     expect(callRuntimeRpc).toHaveBeenNthCalledWith(
       1,
       { kind: 'local' },
@@ -78,7 +74,7 @@ describe('Antigravity account execution-host routing', () => {
       2,
       { kind: 'local' },
       'accounts.antigravityAddCurrent',
-      { runtime: 'wsl', wslDistro: 'Debian' },
+      { runtime: 'wsl' },
       { timeoutMs: 20_000 }
     )
   })

@@ -59,23 +59,18 @@ async function unlessUnconfirmed<T>(work: Promise<T>, fallback: T): Promise<T> {
 
 export async function isRelayInstallLockStale(
   conn: RemoteInstallTransport,
-  lockDir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  lockDir: string
 ): Promise<boolean> {
   // Why: remote time avoids clock skew between Quirky clients making a live
   // repair lock look old enough for GC or another installer to recover.
-  const out = await unlessUnconfirmed(
-    execHostCommand(conn, host, lockAgeSecondsCommand(host, lockDir)),
-    ''
-  )
+  const out = await unlessUnconfirmed(execHostCommand(conn, lockAgeSecondsCommand(lockDir)), '')
   const ageSec = Number.parseInt(out.trim(), 10)
   return Number.isFinite(ageSec) && ageSec >= 0 && ageSec * 1000 > INSTALL_LOCK_STALE_MS
 }
 
 /**
  * Acquire the per-version install lock via a host-native exclusive create.
- * Why: POSIX mkdir and a Windows directory plus atomic owner file each give
- * one winner while keeping the marker visible to older Windows Quirky clients.
+ * Why mkdir: it gives one winner while keeping the marker visible to older clients.
  */
 export async function acquireInstallLock(
   conn: RemoteInstallTransport,
@@ -95,23 +90,21 @@ export async function acquireInstallLock(
     exitedOwner?: InstallLockExitedOwnerProof
   }
 ): Promise<void> {
-  const lockDir = joinRemotePath(host, remoteRelayDir, options?.lockName ?? RELAY_INSTALL_LOCK_NAME)
+  const lockDir = joinRemotePath(remoteRelayDir, options?.lockName ?? RELAY_INSTALL_LOCK_NAME)
   const waitTimeoutMs = options?.waitTimeoutMs ?? INSTALL_LOCK_TIMEOUT_MS
   if (!Number.isSafeInteger(waitTimeoutMs) || waitTimeoutMs < 0) {
     throw new Error('Install lock wait timeout must be a non-negative integer.')
   }
   const relayGcClaim = options?.relayGcClaim ?? true
   const isClaimed = (): Promise<boolean> =>
-    relayGcClaim
-      ? isRelayGcClaimed(conn, remoteRelayDir, host, options?.signal)
-      : Promise.resolve(false)
+    relayGcClaim ? isRelayGcClaimed(conn, remoteRelayDir, options?.signal) : Promise.resolve(false)
   // Why: GC may claim the sibling path between our probe and taking the lock.
   // Recheck while holding the in-tree lock; one side backs off.
   const keptAfterGcRecheck = async (): Promise<boolean> => {
     if (!(await unlessUnconfirmed(isClaimed(), true)) && !options?.signal?.aborted) {
       return true
     }
-    await unlessUnconfirmed(execHostCommand(conn, host, removeRemoteTreeCommand(host, lockDir)), '')
+    await unlessUnconfirmed(execHostCommand(conn, removeRemoteTreeCommand(lockDir)), '')
     options?.signal?.throwIfAborted()
     return false
   }
@@ -129,12 +122,12 @@ export async function acquireInstallLock(
       await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal)
     }
     options?.signal?.throwIfAborted()
-    await execHostCommand(conn, host, acquireInstallLockParentCommand(host, remoteRelayDir), {
+    await execHostCommand(conn, acquireInstallLockParentCommand(remoteRelayDir), {
       signal: options?.signal
     })
     try {
       const createCommand = tryCreateInstallLockCommand(host, lockDir, options?.owner)
-      const result = await execHostCommand(conn, host, createCommand, {
+      const result = await execHostCommand(conn, createCommand, {
         signal: options?.signal
       })
       if (result.trim().endsWith('OK') && (await keptAfterGcRecheck())) {
@@ -160,7 +153,6 @@ export async function acquireInstallLock(
       const steal = await unlessUnconfirmed(
         execHostCommand(
           conn,
-          host,
           tryStealInstallLockCommand(
             host,
             lockDir,

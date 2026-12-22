@@ -37,7 +37,7 @@ export type WindowCloseRunningWork =
  *   unambiguous instruction to end this machine's processes (#524), and turning the
  *   "closing a running terminal" confirmation off consents to the same, but neither is an
  *   instruction to end execution on someone else's: an SSH relay (`ssh:` ids) keeps its terminals only for its grace period after the client
- *   detaches, then kills them. A paired runtime (`remote:` ids: `quirky serve`, managed SSH/WSL
+ *   detaches, then kills them. A paired runtime (`remote:` ids: `quirky serve`, managed SSH
  *   quirkyd) owns its terminals outright and keeps them across window close and quit,
  *   so neither endangers anything there, reachable or not (#29916).
  * - **Only a remote `unverifiable` warns.** A local probe has no transport to lose, so its failure

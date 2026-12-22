@@ -179,21 +179,17 @@ it('does not found a record whose account namespace its agent cannot drive', asy
 })
 
 it.each([
-  { executionHostId: 'local', wslDistro: null },
-  { executionHostId: 'ssh:host-1', wslDistro: null },
-  { executionHostId: 'local', wslDistro: 'Ubuntu' },
-  { executionHostId: 'runtime:paired-host', wslDistro: null }
-] as const)(
-  'preserves folder execution identity at rest: $executionHostId $wslDistro',
-  async (location) => {
-    const params = createTestParams(undefined, {
-      location: { ...location, workspaceId: 'folder-1', workspaceKind: 'folder' }
-    })
-    expect(await rig.host.create(CALLER, params)).toMatchObject({ ok: true })
-    expect(rig.store.getRecord(SESSION)?.location).toEqual(params.location)
-    expect(rig.adapter.acquire).not.toHaveBeenCalled()
-  }
-)
+  { executionHostId: 'local' },
+  { executionHostId: 'ssh:host-1' },
+  { executionHostId: 'runtime:paired-host' }
+] as const)('preserves folder execution identity at rest: $executionHostId', async (location) => {
+  const params = createTestParams(undefined, {
+    location: { ...location, wslDistro: null, workspaceId: 'folder-1', workspaceKind: 'folder' }
+  })
+  expect(await rig.host.create(CALLER, params)).toMatchObject({ ok: true })
+  expect(rig.store.getRecord(SESSION)?.location).toEqual(params.location)
+  expect(rig.adapter.acquire).not.toHaveBeenCalled()
+})
 
 it('pins the host-resolved directory of a floating chat before any acquire', async () => {
   const params = createTestParams(undefined, {

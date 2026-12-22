@@ -2,7 +2,6 @@
 
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/constants'
 import type { CliInstallStatus } from '../../../../shared/cli-install-types'
 import { CliSection } from './CliSection'
 
@@ -30,8 +29,6 @@ vi.mock('@/hooks/useActiveProjectSkillRuntime', () => ({
 vi.mock('./AgentSkillSetupPanel', () => ({
   AgentSkillSetupPanel: () => <div data-testid="agent-skill-setup-panel" />
 }))
-
-vi.mock('./WslCliRegistration', () => ({ WslCliRegistration: () => null }))
 
 vi.mock('./CliRegistrationDialog', () => ({
   CliRegistrationDialog: function CliRegistrationDialog(props: {
@@ -74,7 +71,7 @@ async function renderCliSectionAndInstall(install: () => Promise<CliInstallStatu
     }
   })
 
-  render(<CliSection currentPlatform="darwin" settings={getDefaultSettings('/tmp')} />)
+  render(<CliSection currentPlatform="darwin" />)
   await screen.findByRole('switch')
   await act(async () => {
     await dialog.props?.onInstall()

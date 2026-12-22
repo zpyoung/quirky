@@ -31,8 +31,7 @@ export function registerSkillDeleteIpcHandlers(
     repos: () => store.getRepos(),
     ...(runtime
       ? {
-          resolveProviderRootOverrides: (target) =>
-            runtime.resolveSkillDiscoveryProviderRoots(target)
+          resolveProviderRootOverrides: () => runtime.resolveSkillDiscoveryProviderRoots()
         }
       : {}),
     userDataPath: app.getPath('userData')

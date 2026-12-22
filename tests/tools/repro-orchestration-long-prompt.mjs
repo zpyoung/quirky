@@ -43,9 +43,6 @@ function parsePositiveInteger(name, fallback) {
 }
 
 function shellQuote(value) {
-  if (process.platform === 'win32') {
-    return `"${String(value).replace(/"/g, '\\"')}"`
-  }
   return `'${String(value).replace(/'/g, "'\\''")}'`
 }
 
@@ -54,8 +51,7 @@ function runCommand(command, args, options = {}) {
     const child = spawn(command, args, {
       cwd: options.cwd,
       env: options.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
+      stdio: ['ignore', 'pipe', 'pipe']
     })
     let stdout = ''
     let stderr = ''

@@ -84,7 +84,7 @@ export function spawnManagedProviderProcess(
 ): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
   const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
-  const spec = createProviderSpawnSpec(launch, options.inheritedEnv ?? process.env, platform, {
+  const spec = createProviderSpawnSpec(launch, options.inheritedEnv ?? process.env, {
     // A gone owner gets the close this provider's own close would make under the supervisor.
     closeRequest: closePolicy(true).signalSupervisorOnClose ? 'stdin-end-and-sigterm' : 'stdin-end',
     ...(options.lifetime ? { lifetime: options.lifetime } : {})

@@ -94,7 +94,7 @@ test('restores the exact file and live extra terminal after quit and relaunch @g
     await expect(second.page.getByRole('button', { name: /Reconnect/i })).toHaveCount(0)
     await focusActiveTerminalInput(second.page)
     const marker = `GOLDEN_RELAUNCH_LIVE_${Date.now()}`
-    const command = process.platform === 'win32' ? `Write-Output ${marker}` : `echo ${marker}`
+    const command = `echo ${marker}`
     await second.page.keyboard.type(command)
     await second.page.keyboard.press('Enter')
     await waitForTerminalOutput(second.page, marker, 20_000)

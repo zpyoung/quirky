@@ -64,39 +64,33 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
 
-it.skipIf(process.platform === 'win32')(
-  'runs a notebook opened through a project link in its real folder, as the project check resolves it',
-  async () => {
-    await symlink(join(project, 'analysis', 'real.ipynb'), join(project, 'nb.ipynb'))
-    const owner = Object.assign(new EventEmitter(), { send: vi.fn(), isDestroyed: () => false })
+it('runs a notebook opened through a project link in its real folder, as the project check resolves it', async () => {
+  await symlink(join(project, 'analysis', 'real.ipynb'), join(project, 'nb.ipynb'))
+  const owner = Object.assign(new EventEmitter(), { send: vi.fn(), isDestroyed: () => false })
 
-    await handlers.get('notebook:startKernel')!(
-      { sender: owner },
-      { filePath: join(project, 'nb.ipynb'), python: '/py' }
-    )
+  await handlers.get('notebook:startKernel')!(
+    { sender: owner },
+    { filePath: join(project, 'nb.ipynb'), python: '/py' }
+  )
 
-    expect(startNotebookKernelMock).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: join(project, 'analysis') })
-    )
-  }
-)
+  expect(startNotebookKernelMock).toHaveBeenCalledWith(
+    expect.objectContaining({ cwd: join(project, 'analysis') })
+  )
+})
 
-it.skipIf(process.platform === 'win32')(
-  'runs a linked notebook outside every project in its real folder, as before',
-  async () => {
-    const notes = join(base, 'notes')
-    await mkdir(join(notes, 'analysis'), { recursive: true })
-    await writeFile(join(notes, 'analysis', 'real.ipynb'), '{}')
-    await symlink(join(notes, 'analysis', 'real.ipynb'), join(notes, 'nb.ipynb'))
-    const owner = Object.assign(new EventEmitter(), { send: vi.fn(), isDestroyed: () => false })
+it('runs a linked notebook outside every project in its real folder, as before', async () => {
+  const notes = join(base, 'notes')
+  await mkdir(join(notes, 'analysis'), { recursive: true })
+  await writeFile(join(notes, 'analysis', 'real.ipynb'), '{}')
+  await symlink(join(notes, 'analysis', 'real.ipynb'), join(notes, 'nb.ipynb'))
+  const owner = Object.assign(new EventEmitter(), { send: vi.fn(), isDestroyed: () => false })
 
-    await handlers.get('notebook:startKernel')!(
-      { sender: owner },
-      { filePath: join(notes, 'nb.ipynb'), python: '/py' }
-    )
+  await handlers.get('notebook:startKernel')!(
+    { sender: owner },
+    { filePath: join(notes, 'nb.ipynb'), python: '/py' }
+  )
 
-    expect(startNotebookKernelMock).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: join(notes, 'analysis') })
-    )
-  }
-)
+  expect(startNotebookKernelMock).toHaveBeenCalledWith(
+    expect.objectContaining({ cwd: join(notes, 'analysis') })
+  )
+})

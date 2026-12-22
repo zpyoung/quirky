@@ -6,7 +6,6 @@ import {
   buildMobileAiVaultResumeCommand,
   createMobileAiVaultResumeMutationRegistry,
   readMobileAiVaultResumeHost,
-  readMobileRuntimeTerminalWindowsShell,
   resolveMobileAiVaultResumePlatform,
   resumeAiVaultSessionInTerminal
 } from './ai-vault-resume-launch'
@@ -40,13 +39,6 @@ function session(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
   }
 }
 
-const codex = {
-  agent: 'codex',
-  sessionId: 'codex-1',
-  cwd: 'C:\\repo app',
-  codexHome: 'C:\\Users\\Ada\\.codex'
-} satisfies Partial<AiVaultSession>
-
 describe('buildMobileAiVaultResumeCommand', () => {
   it.each<
     [
@@ -62,12 +54,6 @@ describe('buildMobileAiVaultResumeCommand', () => {
       { hostPlatform: 'darwin' },
       "cd '/Users/ada/repo' 2>/dev/null; claude --resume 'session 1'"
     ],
-    [
-      'uses PowerShell-safe queued command construction for default local Windows terminals',
-      codex,
-      { hostPlatform: 'win32' },
-      "Set-Location -LiteralPath 'C:\\repo app' -ErrorAction SilentlyContinue; $env:CODEX_HOME='C:\\Users\\Ada\\.codex'; codex resume 'codex-1'"
-    ],
     // Custom OMP stores miss on an id lookup, so the transcript path must win over the id.
     [
       'resumes OMP sessions by absolute transcript path like desktop',
@@ -80,20 +66,13 @@ describe('buildMobileAiVaultResumeCommand', () => {
       { hostPlatform: 'darwin' },
       "cd '/Users/ada/repo' 2>/dev/null; omp --resume '/Users/ada/.omp/agent/sessions/repo/sess.jsonl'"
     ],
-    // Resume text is typed into the live host tab, where nested cmd wrappers break quoting.
     [
-      'uses direct cmd syntax when the host Windows terminal is already cmd',
-      codex,
-      { hostPlatform: 'win32', hostTerminalWindowsShell: 'cmd.exe' },
-      'cd /d "C:\\repo app" && set "CODEX_HOME=C:\\Users\\Ada\\.codex" && codex resume "codex-1"'
-    ],
-    [
-      'uses POSIX command construction and converts Codex home for WSL targets',
+      'prefixes the session Codex home on Linux targets',
       {
         agent: 'codex',
         sessionId: 'codex-1',
         cwd: '/home/ada/repo',
-        codexHome: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex'
+        codexHome: '/home/ada/.codex'
       },
       { hostPlatform: 'linux' },
       "cd '/home/ada/repo' 2>/dev/null; CODEX_HOME='/home/ada/.codex' codex resume 'codex-1'"
@@ -249,7 +228,7 @@ const inputSent = rpcOk({ send: { accepted: true } })
 const timeout = { timeoutMs: RESUME_RPC_TIMEOUT_MS }
 
 describe('resumeAiVaultSessionInTerminal', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'lets the %s execution host select the Qoder resume command at creation',
     async (hostPlatform) => {
       const launch = buildMobileAiVaultResumeLaunch({
@@ -278,7 +257,7 @@ describe('resumeAiVaultSessionInTerminal', () => {
 
   it.each(
     [undefined, [], ['aiVault.v1']].flatMap((hostCapabilities) =>
-      (['darwin', 'linux', 'win32'] as const).map((hostPlatform) => ({
+      (['darwin', 'linux'] as const).map((hostPlatform) => ({
         hostCapabilities,
         hostPlatform
       }))
@@ -414,28 +393,14 @@ describe('createMobileAiVaultResumeMutationRegistry', () => {
 
 describe('resume platform helpers', () => {
   it('reads a valid host platform from status.get', () => {
-    expect(readMobileRuntimeHostPlatform({ hostPlatform: 'win32' })).toBe('win32')
+    expect(readMobileRuntimeHostPlatform({ hostPlatform: 'linux' })).toBe('linux')
     expect(readMobileRuntimeHostPlatform({ hostPlatform: 'not-a-platform' })).toBeNull()
   })
 
-  it('reads the host Windows terminal shell from status.get', () => {
-    expect(readMobileRuntimeTerminalWindowsShell({ terminalWindowsShell: 'wsl.exe' })).toBe(
-      'wsl.exe'
-    )
-    expect(readMobileRuntimeTerminalWindowsShell({ terminalWindowsShell: '' })).toBeNull()
-  })
-
   it('uses Linux/POSIX construction for SSH targets and host platform for local targets', () => {
-    expect(resolveMobileAiVaultResumePlatform('ssh', 'win32')).toBe('linux')
+    expect(resolveMobileAiVaultResumePlatform('ssh', 'darwin')).toBe('linux')
     expect(resolveMobileAiVaultResumePlatform('local', 'darwin')).toBe('darwin')
-    expect(
-      resolveMobileAiVaultResumePlatform(
-        'local',
-        'win32',
-        '\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo'
-      )
-    ).toBe('linux')
-    expect(resolveMobileAiVaultResumePlatform('local', 'win32', 'C:\\repo', 'linux')).toBe('linux')
+    expect(resolveMobileAiVaultResumePlatform('local', 'linux')).toBe('linux')
     expect(resolveMobileAiVaultResumePlatform('runtime', 'linux')).toBeNull()
   })
 })
@@ -450,8 +415,8 @@ it.each([null, {}, { capabilities: 'session.tabs.qoderOwnedCreate.v1' }, { capab
 it('reads the execution platform and advertised safe-create capability together', () => {
   expect(
     readMobileAiVaultResumeHost({
-      hostPlatform: 'win32',
+      hostPlatform: 'linux',
       capabilities: ['session.tabs.qoderOwnedCreate.v1']
     })
-  ).toEqual({ platform: 'win32', capabilities: ['session.tabs.qoderOwnedCreate.v1'] })
+  ).toEqual({ platform: 'linux', capabilities: ['session.tabs.qoderOwnedCreate.v1'] })
 })

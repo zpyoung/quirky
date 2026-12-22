@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { posix, resolve, win32 } from 'node:path'
+import { posix, resolve } from 'node:path'
 import { runProcessSync } from '@quirky/process-host'
 import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '../../shared/cli-argument-boundary'
 import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '../../shared/electron-no-sandbox-request'
@@ -45,7 +45,7 @@ export function maybeRedirectCliLaunch(
   const execPath = options.execPath ?? process.execPath
   const exists = options.exists ?? existsSync
   const run = options.run ?? runProcessSync
-  const cliEntryPath = buildPackagedCliEntryPath(platform, resourcesPath)
+  const cliEntryPath = buildPackagedCliEntryPath(resourcesPath)
   const cliArgs = getCliLaunchArgs(argv, cliEntryPath, {
     platform,
     isPackaged,
@@ -189,10 +189,10 @@ function getEntryPathLaunchArgs(
   cliEntryPath: string,
   options: { platform: NodeJS.Platform; commandNames: readonly string[] }
 ): string[] | null {
-  const expectedCliPath = normalizePathForPlatform(cliEntryPath, options.platform)
+  const expectedCliPath = normalizePathForPlatform(cliEntryPath)
   // The packaged launcher always passes the entrypoint as Electron's first argument.
   // Matching later positional arguments can mistake a normal desktop launch for the CLI.
-  if (!argv[1] || normalizePathForPlatform(argv[1], options.platform) !== expectedCliPath) {
+  if (!argv[1] || normalizePathForPlatform(argv[1]) !== expectedCliPath) {
     return null
   }
   const args = argv.slice(2)
@@ -312,19 +312,12 @@ function flagName(arg: string): string {
   return equalsIndex === -1 ? arg : arg.slice(0, equalsIndex)
 }
 
-function buildPackagedCliEntryPath(platform: NodeJS.Platform, resourcesPath: string): string {
-  return getPathApi(platform).join(resourcesPath, 'app.asar.unpacked', 'out', 'cli', 'index.js')
+function buildPackagedCliEntryPath(resourcesPath: string): string {
+  return posix.join(resourcesPath, 'app.asar.unpacked', 'out', 'cli', 'index.js')
 }
 
-function normalizePathForPlatform(value: string, platform: NodeJS.Platform): string {
-  const pathApi = getPathApi(platform)
-  const normalized = pathApi.normalize(pathApi.isAbsolute(value) ? value : pathApi.resolve(value))
-  // Windows path comparisons are case-insensitive.
-  return platform === 'win32' ? normalized.toLowerCase() : normalized
-}
-
-function getPathApi(platform: NodeJS.Platform): typeof win32 | typeof posix {
-  return platform === 'win32' ? win32 : posix
+function normalizePathForPlatform(value: string): string {
+  return posix.normalize(posix.isAbsolute(value) ? value : posix.resolve(value))
 }
 
 function buildElectronRunAsNodeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

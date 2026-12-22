@@ -1,12 +1,11 @@
 import type { AiVaultSession } from './ai-vault-types'
-import { sessionFileExecutionNamespace } from './ai-vault-scope-cwd-match'
 import { normalizeRuntimePathForComparison } from './cross-platform-path'
 import { normalizeExecutionHostId } from './execution-host'
 
 /** A relationship or provider id alone does not prove that two rows recorded the same directory. */
 export function withAiVaultSessionCwdAliases(
   session: AiVaultSession,
-  source: Pick<AiVaultSession, 'agent' | 'cwd' | 'cwdAliases' | 'executionHostId' | 'filePath'>
+  source: Pick<AiVaultSession, 'agent' | 'cwd' | 'cwdAliases' | 'executionHostId'>
 ): AiVaultSession {
   if (
     !source.cwdAliases?.length ||
@@ -15,8 +14,6 @@ export function withAiVaultSessionCwdAliases(
     session.agent !== source.agent ||
     normalizeExecutionHostId(session.executionHostId) !==
       normalizeExecutionHostId(source.executionHostId) ||
-    sessionFileExecutionNamespace(session.filePath) !==
-      sessionFileExecutionNamespace(source.filePath) ||
     normalizeRuntimePathForComparison(session.cwd) !== normalizeRuntimePathForComparison(source.cwd)
   ) {
     return session

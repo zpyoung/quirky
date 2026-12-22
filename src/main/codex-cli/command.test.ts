@@ -19,17 +19,13 @@ function makeCommandFixture(prefix: string): string {
 function makeExecutable(path: string): void {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, '')
-  if (process.platform !== 'win32') {
-    chmodSync(path, 0o755)
-  }
+  chmodSync(path, 0o755)
 }
 
 function makeNonExecutableFile(path: string): void {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, '')
-  if (process.platform !== 'win32') {
-    chmodSync(path, 0o644)
-  }
+  chmodSync(path, 0o644)
 }
 
 describe('resolveCodexCommand', () => {
@@ -49,26 +45,23 @@ describe('resolveCodexCommand', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'skips non-runnable PATH entries and keeps scanning',
-    () => {
-      const root = makeCommandFixture('quirky-codex-command-')
-      const badDir = join(root, 'bad-bin')
-      const goodDir = join(root, 'good-bin')
-      const badCommandPath = join(badDir, 'codex')
-      const goodCommandPath = join(goodDir, 'codex')
-      makeNonExecutableFile(badCommandPath)
-      makeExecutable(goodCommandPath)
+  it('skips non-runnable PATH entries and keeps scanning', () => {
+    const root = makeCommandFixture('quirky-codex-command-')
+    const badDir = join(root, 'bad-bin')
+    const goodDir = join(root, 'good-bin')
+    const badCommandPath = join(badDir, 'codex')
+    const goodCommandPath = join(goodDir, 'codex')
+    makeNonExecutableFile(badCommandPath)
+    makeExecutable(goodCommandPath)
 
-      expect(
-        resolveCodexCommand({
-          platform: 'linux',
-          pathEnv: [badDir, goodDir].join(delimiter),
-          homePath: root
-        })
-      ).toBe(goodCommandPath)
-    }
-  )
+    expect(
+      resolveCodexCommand({
+        platform: 'linux',
+        pathEnv: [badDir, goodDir].join(delimiter),
+        homePath: root
+      })
+    ).toBe(goodCommandPath)
+  })
 
   it('skips PATH directories named like the command', () => {
     const root = makeCommandFixture('quirky-codex-command-')
@@ -113,14 +106,6 @@ describe('resolveCodexCommand', () => {
     expect(resolveCodexCommand({ platform: 'linux', pathEnv: '', homePath: root })).toBe(pnpmPath)
   })
 
-  it('finds Codex in pnpm global bin on Windows', () => {
-    const root = makeCommandFixture('quirky-codex-command-')
-    const pnpmPath = join(root, 'AppData', 'Local', 'pnpm', 'codex.cmd')
-    makeExecutable(pnpmPath)
-
-    expect(resolveCodexCommand({ platform: 'win32', pathEnv: '', homePath: root })).toBe(pnpmPath)
-  })
-
   it('finds Codex in yarn global bin on macOS', () => {
     const root = makeCommandFixture('quirky-codex-command-')
     const yarnPath = join(root, '.yarn', 'bin', 'codex')
@@ -129,28 +114,12 @@ describe('resolveCodexCommand', () => {
     expect(resolveCodexCommand({ platform: 'darwin', pathEnv: '', homePath: root })).toBe(yarnPath)
   })
 
-  it('finds Codex in yarn global bin on Windows', () => {
-    const root = makeCommandFixture('quirky-codex-command-')
-    const yarnPath = join(root, 'AppData', 'Local', 'Yarn', 'bin', 'codex.cmd')
-    makeExecutable(yarnPath)
-
-    expect(resolveCodexCommand({ platform: 'win32', pathEnv: '', homePath: root })).toBe(yarnPath)
-  })
-
   it('finds Codex in bun global bin', () => {
     const root = makeCommandFixture('quirky-codex-command-')
     const bunPath = join(root, '.bun', 'bin', 'codex')
     makeExecutable(bunPath)
 
     expect(resolveCodexCommand({ platform: 'linux', pathEnv: '', homePath: root })).toBe(bunPath)
-  })
-
-  it('finds Codex in bun global bin on Windows', () => {
-    const root = makeCommandFixture('quirky-codex-command-')
-    const bunPath = join(root, '.bun', 'bin', 'codex.exe')
-    makeExecutable(bunPath)
-
-    expect(resolveCodexCommand({ platform: 'win32', pathEnv: '', homePath: root })).toBe(bunPath)
   })
 
   it('finds Codex in mise shims directory', () => {
@@ -217,16 +186,6 @@ describe('resolveClaudeCommand', () => {
     makeExecutable(bunPath)
 
     expect(resolveClaudeCommand({ platform: 'darwin', pathEnv: '', homePath: root })).toBe(bunPath)
-  })
-
-  it('finds native Windows claude.exe in user-local bin', () => {
-    const root = makeCommandFixture('quirky-claude-command-')
-    const nativePath = join(root, '.local', 'bin', 'claude.exe')
-    makeExecutable(nativePath)
-
-    expect(resolveClaudeCommand({ platform: 'win32', pathEnv: '', homePath: root })).toBe(
-      nativePath
-    )
   })
 
   it('returns the bare command when no filesystem candidate exists', () => {
@@ -311,14 +270,6 @@ describe('getVersionManagerBinPaths', () => {
     expect(paths).toContain(join(root, '.local', 'share', 'pnpm'))
     expect(paths).not.toContain(join(root, 'Library', 'pnpm'))
   })
-
-  it('includes Windows user-local bin for native CLI installers', () => {
-    const root = makeCommandFixture('quirky-vm-paths-')
-    const paths = getVersionManagerBinPaths({ platform: 'win32', pathEnv: '', homePath: root })
-
-    expect(paths).toContain(join(root, '.local', 'bin'))
-    expect(paths).toContain(join(root, 'AppData', 'Roaming', 'npm'))
-  })
 })
 
 describe('withCliRuntimeOnPath', () => {
@@ -335,7 +286,7 @@ describe('withCliRuntimeOnPath', () => {
     const codex = resolveCodexCommand({ platform: 'darwin', pathEnv: env.PATH, homePath: root })
     expect(codex).toBe(join(v20, 'codex'))
 
-    const paired = withCliRuntimeOnPath(codex, env, { platform: 'darwin' })
+    const paired = withCliRuntimeOnPath(codex, env)
     // the shebang's `node` must now come from v20, not v22
     expect(paired.PATH.split(delimiter)[0]).toBe(v20)
   })
@@ -346,12 +297,12 @@ describe('withCliRuntimeOnPath', () => {
     makeExecutable(join(brew, 'codex'))
     const env = { PATH: '/usr/bin' }
 
-    expect(withCliRuntimeOnPath(join(brew, 'codex'), env, { platform: 'darwin' })).toBe(env)
+    expect(withCliRuntimeOnPath(join(brew, 'codex'), env)).toBe(env)
   })
 
   it('leaves PATH untouched for a bare command name', () => {
     const env = { PATH: '/usr/bin' }
-    expect(withCliRuntimeOnPath('codex', env, { platform: 'darwin' })).toBe(env)
+    expect(withCliRuntimeOnPath('codex', env)).toBe(env)
   })
 
   it('is a no-op when the runtime directory already leads PATH', () => {
@@ -361,38 +312,6 @@ describe('withCliRuntimeOnPath', () => {
     makeExecutable(join(v20, 'codex'))
     const env = { PATH: [v20, '/usr/bin'].join(delimiter) }
 
-    expect(withCliRuntimeOnPath(join(v20, 'codex'), env, { platform: 'darwin' })).toBe(env)
-  })
-
-  it('reads the Windows path key the child will actually use, whatever its casing', () => {
-    const root = makeCommandFixture('quirky-pair-')
-    const v20 = join(root, '.nvm', 'versions', 'node', 'v20.11.0', 'bin')
-    makeExecutable(join(v20, 'node.exe'))
-    makeExecutable(join(v20, 'codex.cmd'))
-    // Why: win32 resolves env names case-insensitively, so a block may spell it
-    // any way. Reading a narrower set than the twin-dedupe deletes would drop
-    // this entry unread and hand the child a PATH containing only our directory.
-    const env = { path: 'C:\\Windows;C:\\Windows\\System32', HOME: 'x' }
-
-    const paired = withCliRuntimeOnPath(join(v20, 'codex.cmd'), env, { platform: 'win32' })
-    expect(paired.path).toBe([v20, 'C:\\Windows', 'C:\\Windows\\System32'].join(';'))
-    expect(Object.keys(paired).filter((key) => key.toLowerCase() === 'path')).toEqual(['path'])
-  })
-
-  it('writes the Windows Path key without leaving a differently-cased twin', () => {
-    const root = makeCommandFixture('quirky-pair-')
-    const v20 = join(root, '.nvm', 'versions', 'node', 'v20.11.0', 'bin')
-    makeExecutable(join(v20, 'node.exe'))
-    makeExecutable(join(v20, 'codex.cmd'))
-    // Why both keys: with only `Path` seeded the assertion is vacuous — the
-    // helper cannot invent a `PATH` key, so the dedupe loop could be deleted
-    // wholesale and this test would still pass.
-    const env = { Path: 'C:\\Windows;C:\\Windows\\System32', PATH: 'C:\\Stale' }
-
-    const paired = withCliRuntimeOnPath(join(v20, 'codex.cmd'), env, { platform: 'win32' })
-    expect(Object.keys(paired)).toEqual(['Path'])
-    // Why the whole string: splitting on the host delimiter while joining on ';'
-    // shredded every drive letter into `C;\\Windows`.
-    expect(paired.Path).toBe([v20, 'C:\\Windows', 'C:\\Windows\\System32'].join(';'))
+    expect(withCliRuntimeOnPath(join(v20, 'codex'), env)).toBe(env)
   })
 })

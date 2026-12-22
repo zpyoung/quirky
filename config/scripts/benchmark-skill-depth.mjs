@@ -72,7 +72,7 @@ try {
       await fs.symlink(
         brokenLinks ? join(target, 'missing') : target,
         join(edge, `link${index}`),
-        process.platform === 'win32' ? 'junction' : 'dir'
+        'dir'
       )
     }
     for (const depth of [4, 5]) {

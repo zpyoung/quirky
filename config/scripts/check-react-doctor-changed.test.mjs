@@ -9,8 +9,7 @@ const script = path.join(repoRoot, 'config', 'scripts', 'check-react-doctor-chan
 function runWithBase(base) {
   return spawnSync(process.execPath, [script, base], {
     cwd: repoRoot,
-    encoding: 'utf8',
-    windowsHide: true
+    encoding: 'utf8'
   })
 }
 

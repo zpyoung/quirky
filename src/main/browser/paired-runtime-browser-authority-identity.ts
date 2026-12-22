@@ -19,7 +19,7 @@ export function derivePairedRuntimeBrowserAuthorityIdentity(input: {
     connection
   )
   return {
-    // Why: Quirky re-pairs its own deployments (managed SSH, WSL) in place on updates and
+    // Why: Quirky re-pairs its own deployments (managed SSH) in place on updates and
     // refusals, so their jar must outlive the pairing; it still ends with the server's key.
     authorityConnectionIdentity: environment.quirkydDeployment
       ? deployedAuthorityConnectionIdentity(quirkyProfileId, environment.id, connection)

@@ -13,15 +13,12 @@ import { tmpdir } from 'node:os'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveCodexShellLaunchPreflightCommand } from './codex-shell-launch-preflight'
 import {
   CODEX_COMMAND_IDENTITY_ENV_KEYS,
   getFishCodexShellLaunchPreflight,
-  getPosixCodexShellLaunchPreflight,
-  getPowerShellCodexShellLaunchPreflight
+  getPosixCodexShellLaunchPreflight
 } from '../../shared/codex-shell-function'
 import { fishRequirementViolation, resolveFishBinary } from '../../shared/fish-binary-requirement'
-import { getPowerShellAgentWrappers } from '../../shared/powershell-agent-wrappers'
 
 const roots: string[] = []
 const zshAvailable = existsSync('/bin/zsh')
@@ -30,8 +27,6 @@ const bashAvailable = existsSync('/bin/bash')
 // carries the QUIRKY_REQUIRE_FISH contract asserted below.
 const fishLookup = resolveFishBinary()
 const fishAvailable = fishLookup.available
-const pwshAvailable =
-  spawnSync('pwsh', ['-NoLogo', '-NoProfile', '-Command', 'exit 0']).status === 0
 // Sandboxing needs an absolute path to symlink; the lookup may report a bare name.
 const fishBinary = fishLookup.available
   ? isAbsolute(fishLookup.path)
@@ -198,7 +193,7 @@ afterEach(() => {
   }
 })
 
-describe.skipIf(process.platform === 'win32')('Codex shell launch preflight', () => {
+describe('Codex shell launch preflight', () => {
   it('repairs trust invalidated after shell creation before an alias launches Codex', () => {
     const beforeRoot = mkdtempSync(join(tmpdir(), 'quirky-codex-shell-before-'))
     const afterRoot = mkdtempSync(join(tmpdir(), 'quirky-codex-shell-after-'))
@@ -365,142 +360,8 @@ describe.skipIf(process.platform === 'win32')('Codex shell launch preflight', ()
   })
 })
 
-describe('PowerShell Codex shell launch preflight', () => {
-  it('preserves a user-defined command', () => {
-    expect(getPowerShellCodexShellLaunchPreflight()).toContain(
-      '$quirkyCodexCommand.CommandType -in @("Application", "ExternalScript")'
-    )
-  })
-
-  it.skipIf(!pwshAvailable)('fails open when native errors are promoted', () => {
-    const root = mkdtempSync(join(tmpdir(), 'quirky-codex-pwsh-failure-'))
-    const bin = join(root, 'bin')
-    roots.push(root)
-    mkdirSync(bin)
-    const executableSuffix = process.platform === 'win32' ? '.cmd' : ''
-    writeExecutable(
-      join(bin, `quirky-test${executableSuffix}`),
-      process.platform === 'win32' ? '@exit /b 7\r\n' : '#!/bin/sh\nexit 7\n'
-    )
-    writeExecutable(
-      join(bin, `codex${executableSuffix}`),
-      process.platform === 'win32' ? '@echo launched\r\n' : '#!/bin/sh\nprintf "launched\\n"\n'
-    )
-
-    const result = spawnSync(
-      'pwsh',
-      [
-        '-NoLogo',
-        '-NoProfile',
-        '-Command',
-        [
-          '$ErrorActionPreference = "Stop"',
-          '$PSNativeCommandUseErrorActionPreference = $true',
-          getPowerShellAgentWrappers(),
-          'codex'
-        ].join('\n')
-      ],
-      {
-        encoding: 'utf-8',
-        env: {
-          ...process.env,
-          PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
-          QUIRKY_CODEX_LAUNCH_PREFLIGHT: join(bin, `quirky-test${executableSuffix}`)
-        }
-      }
-    )
-
-    expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout.trim()).toBe('launched')
-  })
-})
-
-describe('Codex shell launch preflight command', () => {
-  function makeCliRoot(): { resourcesPath: string } {
-    const root = mkdtempSync(join(tmpdir(), 'quirky-codex-preflight-cli-'))
-    roots.push(root)
-    const resourcesPath = join(root, 'resources')
-    mkdirSync(join(resourcesPath, 'bin'), { recursive: true })
-    return { resourcesPath }
-  }
-
-  function wslOptions(resourcesPath: string | null) {
-    return {
-      hooksEnabled: true,
-      isPackaged: true,
-      isWsl: true,
-      managedHomePath: '/home/jin/.local/share/quirky/codex-runtime-home/home',
-      resourcesPath,
-      platform: 'win32' as const
-    }
-  }
-
-  it.each([
-    { platform: 'darwin' as const, bundled: 'quirky', isPackaged: true },
-    { platform: 'linux' as const, bundled: 'quirky-ide', isPackaged: true },
-    { platform: 'win32' as const, bundled: 'quirky.exe', isPackaged: true },
-    { platform: 'darwin' as const, bundled: 'quirky', isPackaged: false }
-  ])(
-    'gives a native $platform pane no preflight: the app prepares its Codex home (packaged $isPackaged)',
-    (config) => {
-      const { resourcesPath } = makeCliRoot()
-      writeExecutable(join(resourcesPath, 'bin', config.bundled), '#!/bin/sh\nexit 0\n')
-
-      expect(
-        resolveCodexShellLaunchPreflightCommand({
-          hooksEnabled: true,
-          isPackaged: config.isPackaged,
-          managedHomePath: '/managed/home',
-          resourcesPath,
-          platform: config.platform
-        })
-      ).toBeNull()
-    }
-  )
-
-  it('carries the packaged Windows launcher, as an absolute path, for WSLENV path translation', () => {
-    const { resourcesPath } = makeCliRoot()
-    const launcherPath = join(resourcesPath, 'bin', 'quirky.exe')
-    writeExecutable(launcherPath, '#!/bin/sh\nexit 0\n')
-
-    const command = resolveCodexShellLaunchPreflightCommand(wslOptions(resourcesPath))
-
-    expect(command).toBe(launcherPath)
-    expect(isAbsolute(command as string)).toBe(true)
-  })
-
-  it.each([
-    { label: 'the launcher file is missing', create: null },
-    { label: 'the launcher path is a directory', create: 'directory' as const }
-  ])('skips the preflight when $label', (config) => {
-    const { resourcesPath } = makeCliRoot()
-    if (config.create === 'directory') {
-      mkdirSync(join(resourcesPath, 'bin', 'quirky.exe'))
-    }
-
-    expect(resolveCodexShellLaunchPreflightCommand(wslOptions(resourcesPath))).toBeNull()
-  })
-
-  it('skips the preflight when the packaged build exposes no resources root', () => {
-    expect(resolveCodexShellLaunchPreflightCommand(wslOptions(null))).toBeNull()
-  })
-
-  it.each([{ hooksEnabled: false }, { isPackaged: false }, { managedHomePath: null }])(
-    'does not enable an unsupported WSL preflight for %o',
-    (override) => {
-      const { resourcesPath } = makeCliRoot()
-      writeExecutable(join(resourcesPath, 'bin', 'quirky.exe'), '#!/bin/sh\nexit 0\n')
-
-      expect(
-        resolveCodexShellLaunchPreflightCommand({ ...wslOptions(resourcesPath), ...override })
-      ).toBeNull()
-    }
-  )
-})
-
-// Why: the resolved value is now an absolute path, and app bundles (macOS) and
-// Program Files (Windows) both put spaces in it.
-describe.skipIf(process.platform === 'win32')('Codex preflight paths containing spaces', () => {
+// Why: the resolved value is an absolute path, and macOS app bundles can put spaces in it.
+describe('Codex preflight paths containing spaces', () => {
   function writeSpacedPreflight(root: string): { preflightPath: string; markerPath: string } {
     const dir = join(root, 'Quirky.app', 'Contents', 'Resources', 'bin')
     mkdirSync(dir, { recursive: true })
@@ -554,32 +415,4 @@ describe.skipIf(process.platform === 'win32')('Codex preflight paths containing 
 
     expect(existsSync(markerPath)).toBe(true)
   })
-
-  it.skipIf(!pwshAvailable)(
-    'invokes a PowerShell preflight whose absolute path contains spaces',
-    () => {
-      const root = mkdtempSync(join(tmpdir(), 'quirky-codex-spaced-pwsh-'))
-      roots.push(root)
-      const bin = join(root, 'bin')
-      mkdirSync(bin)
-      writeExecutable(join(bin, 'codex'), '#!/bin/sh\nprintf launched\n')
-      const { preflightPath, markerPath } = writeSpacedPreflight(root)
-
-      const result = spawnSync(
-        'pwsh',
-        ['-NoLogo', '-NoProfile', '-Command', `${getPowerShellAgentWrappers()}\ncodex`],
-        {
-          encoding: 'utf-8',
-          env: {
-            ...process.env,
-            PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
-            QUIRKY_CODEX_LAUNCH_PREFLIGHT: preflightPath
-          }
-        }
-      )
-
-      expect(result.status, result.stderr).toBe(0)
-      expect(existsSync(markerPath)).toBe(true)
-    }
-  )
 })

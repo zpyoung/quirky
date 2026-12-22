@@ -85,7 +85,7 @@ function RightSidebarInner(): React.JSX.Element {
       {/* Why: sidebar panels no longer use key={activeWorktreeId} because
           the full unmount/remount cycle on every worktree switch triggered
           an IPC storm (watchWorktree + readDir + git:branchCompare + …)
-          that froze the app for seconds on Windows.  Each panel now reacts
+          that froze the app for seconds. Each panel now reacts
           to activeWorktreeId changes via store subscriptions and reset
           effects, keeping the component instance alive across switches. */}
       {/* Why: live agent activity now renders inline inside each workspace

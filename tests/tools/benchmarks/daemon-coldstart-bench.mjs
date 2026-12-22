@@ -1,24 +1,23 @@
 #!/usr/bin/env node
 /**
- * Quirky daemon cold-start benchmark (Windows-focused).
+ * Quirky daemon cold-start benchmark.
  *
  * Reproduces the "daemon was force-killed / machine rebooted" launch path:
  * every daemon pid file (current protocol + all legacy versions) is planted
- * pointing at a live unrelated process, simulating Windows pid recycling —
- * the case where `process.kill(pid, 0)` says alive and startup must spawn
- * PowerShell (Get-CimInstance) to disambiguate. Measures how long daemon init
- * takes and, critically, how long the Electron main thread stalls
- * (event-loop-stall probe) while pid identity checks run.
+ * pointing at a live unrelated process, simulating pid recycling, the case
+ * where `process.kill(pid, 0)` says alive and startup must disambiguate.
+ * Measures how long daemon init takes and how long the Electron main thread
+ * stalls while pid identity checks run.
  *
  * Usage:
  *   node tests/tools/benchmarks/daemon-coldstart-bench.mjs --label baseline
  *     [--iterations 3] [--linger-ms 15000] [--timeout-ms 240000]
- *     [--exe <path-to-packaged-Quirky.exe>]
+ *     [--exe <path-to-packaged-Quirky>]
  *
  * Prereq (when not using --exe): `pnpm build:electron-vite` so out/ exists.
  * Results: tests/tools/benchmarks/results/daemon-coldstart-<label>-<timestamp>.json
  */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { join, resolve } from 'node:path'
@@ -106,14 +105,10 @@ function killPid(pid) {
   if (!Number.isFinite(pid)) {
     return
   }
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  } else {
-    try {
-      process.kill(pid, 'SIGKILL')
-    } catch {
-      // already gone
-    }
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch {
+    // already gone
   }
 }
 

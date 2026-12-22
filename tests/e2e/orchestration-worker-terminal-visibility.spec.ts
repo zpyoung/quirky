@@ -2,10 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os'
 import path from 'node:path'
 import { test as base, expect } from './helpers/quirky-app'
-import {
-  buildFakeAgentCommandOverride,
-  FAKE_AGENT_WINDOWS_SHELL
-} from './helpers/fake-agent-command-override'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import {
   ensureTerminalVisible,
   getActiveTabId,
@@ -22,7 +19,7 @@ import { FAKE_CODEX_LAUNCH_PROBES_SOURCE } from './helpers/fake-codex-launch-pro
 const fakeCliDir = mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-orchestration-worker-'))
 const spawnLedgerPath = path.join(fakeCliDir, 'spawn.jsonl')
 const interruptionLedgerPath = path.join(fakeCliDir, 'interruption.jsonl')
-const fakeCodexPath = path.join(fakeCliDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
+const fakeCodexPath = path.join(fakeCliDir, 'codex')
 const fakeCodexCommand = buildFakeAgentCommandOverride(fakeCodexPath)
 const fakeCodexSource = `
 const { appendFileSync } = require('node:fs')
@@ -57,17 +54,9 @@ process.stdin.resume()
 setInterval(() => {}, 60_000)
 `
 
-if (process.platform === 'win32') {
-  writeFileSync(path.join(fakeCliDir, 'fake-codex.js'), fakeCodexSource)
-  writeFileSync(
-    path.join(fakeCliDir, 'codex.cmd'),
-    '@echo off\r\nnode "%~dp0\\fake-codex.js" %*\r\n'
-  )
-} else {
-  const executable = path.join(fakeCliDir, 'codex')
-  writeFileSync(executable, `#!/usr/bin/env node\n${fakeCodexSource}`)
-  chmodSync(executable, 0o755)
-}
+const executable = path.join(fakeCliDir, 'codex')
+writeFileSync(executable, `#!/usr/bin/env node\n${fakeCodexSource}`)
+chmodSync(executable, 0o755)
 
 const test = base.extend({
   launchEnv: [
@@ -116,13 +105,12 @@ test('worker-start preserves one live inactive worker across workspace re-entry'
 }) => {
   await waitForSessionReady(quirkyPage)
   await quirkyPage.evaluate(
-    async ({ agentCommand, terminalWindowsShell }) => {
+    async ({ agentCommand }) => {
       await window.__store?.getState().updateSettings({
-        agentCmdOverrides: { codex: agentCommand },
-        terminalWindowsShell
+        agentCmdOverrides: { codex: agentCommand }
       })
     },
-    { agentCommand: fakeCodexCommand, terminalWindowsShell: FAKE_AGENT_WINDOWS_SHELL }
+    { agentCommand: fakeCodexCommand }
   )
   const worktreeId = await waitForActiveWorktree(quirkyPage)
   await ensureTerminalVisible(quirkyPage)

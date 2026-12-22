@@ -18,7 +18,6 @@ body:
       label: Operating system
       options:
         - macOS
-        - Windows
         - Linux
         - Other
     validations:

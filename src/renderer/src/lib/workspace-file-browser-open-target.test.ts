@@ -38,12 +38,12 @@ describe('getWorkspaceFileBrowserOpenTarget', () => {
   it('returns a reusable browser navigation target for local files', () => {
     expect(
       getWorkspaceFileBrowserOpenTarget({
-        filePath: 'C:\\repo\\demo page.html',
+        filePath: '/repo/demo page.html',
         worktreeId: 'wt-1'
       })
     ).toEqual({
       status: 'ready',
-      url: 'file:///C:/repo/demo%20page.html',
+      url: 'file:///repo/demo%20page.html',
       title: 'demo page.html'
     })
   })

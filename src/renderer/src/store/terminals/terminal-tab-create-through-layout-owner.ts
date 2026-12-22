@@ -24,7 +24,7 @@ import type { AppState } from '../types'
 /**
  * The row a tab main made itself is drawn with: main's time, title and the creation fields main
  * recorded. A field main's copy lacks keeps the window's: a runtime create records a shell only
- * when its launch named one, so a WSL worktree's resolved shell lives only here.
+ * when its launch named one, so the resolved shell lives only here.
  */
 export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
   const main = layoutFrameTerminalTab(tab.worktreeId, tab.id)

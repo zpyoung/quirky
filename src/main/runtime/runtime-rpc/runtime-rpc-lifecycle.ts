@@ -58,19 +58,16 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       ensureDaemonSocketDir(transportMeta.endpoint)
     }
 
-    // Why: SIGKILL/OOM skip stop(), orphaning `o-<pid>-*.sock` files; sweep them. Skipped on Windows: named pipes leave no filesystem entries.
-    if (this.platform !== 'win32') {
-      for (const dir of runtimeSocketDirs(this.userDataPath)) {
-        if (
-          dir === this.userDataPath ||
-          ((await stat(dir).then(
-            () => true,
-            () => false
-          )) &&
-            daemonSocketDirIsTrusted(join(dir, basename(transportMeta.endpoint))))
-        ) {
-          sweepOrphanedRuntimeSockets(dir, this.pid)
-        }
+    for (const dir of runtimeSocketDirs(this.userDataPath)) {
+      if (
+        dir === this.userDataPath ||
+        ((await stat(dir).then(
+          () => true,
+          () => false
+        )) &&
+          daemonSocketDirIsTrusted(join(dir, basename(transportMeta.endpoint))))
+      ) {
+        sweepOrphanedRuntimeSockets(dir, this.pid)
       }
     }
 

@@ -4,7 +4,6 @@ import {
   normalizeAgentStatusPayload,
   type AgentStatusIpcPayload
 } from '../../shared/agent-status-types'
-import { wslHookRelayConnectionId } from '../../shared/wsl-hook-relay-contract'
 import { evaluateHookTurn, readTuiIdleHookTurn } from './tui-idle-hook-lane'
 
 const PANE = 'tab:11111111-1111-4111-8111-111111111111'
@@ -77,6 +76,27 @@ describe('Claude task wake-up readiness authority', () => {
     expect(verdict(pendingRow(overrides))).toBeNull()
   })
 
+  it('joins native and SSH execution hosts without accepting another host', () => {
+    for (const [connectionId, rowConnectionId, held] of [
+      [null, null, true],
+      ['ssh-a', 'ssh-a', true],
+      [null, 'ssh-a', false],
+      ['ssh-a', 'ssh-b', false],
+      ['ssh-a', null, false]
+    ] as const) {
+      const turn = readTuiIdleHookTurn({
+        agent: 'claude',
+        handles: [],
+        paneKeys: [PANE],
+        hookRows: [pendingRow({ connectionId: rowConnectionId })],
+        connectionId,
+        launchToken: 'launch-a',
+        resolveBlockedText: () => null
+      })
+      expect(evaluateHookTurn('claude', () => turn)).toEqual(held ? { kind: 'working' } : null)
+    }
+  })
+
   it('allows a finishing turn’s fresh native rest when its Stop was lost, while owing still holds', () => {
     const finishing = pendingRow({ claudeTaskWakeupPending: 'finishing-turn', turnStartedAt: 10 })
     expect(verdict(finishing, false, 9)).toEqual({ kind: 'working' })
@@ -87,28 +107,6 @@ describe('Claude task wake-up readiness authority', () => {
     expect(verdict(replay)).toEqual({ kind: 'working' })
     expect(verdict(replay, false, replay.receivedAt)).toEqual({ kind: 'working' })
     expect(verdict(replay, false, replay.receivedAt + 1)).toBeNull()
-  })
-
-  it('joins native, SSH and WSL execution hosts without accepting another distro', () => {
-    for (const [connectionId, wslDistro, rowConnectionId, held] of [
-      [null, null, null, true],
-      ['ssh-a', 'Ubuntu', 'ssh-a', true],
-      [null, 'Ubuntu', wslHookRelayConnectionId('Ubuntu'), true],
-      [null, 'Ubuntu', wslHookRelayConnectionId('Debian'), false],
-      ['ssh-a', 'Ubuntu', wslHookRelayConnectionId('Ubuntu'), false]
-    ] as const) {
-      const turn = readTuiIdleHookTurn({
-        agent: 'claude',
-        handles: [],
-        paneKeys: [PANE],
-        hookRows: [pendingRow({ connectionId: rowConnectionId })],
-        connectionId,
-        wslDistro,
-        launchToken: 'launch-a',
-        resolveBlockedText: () => null
-      })
-      expect(evaluateHookTurn('claude', () => turn)).toEqual(held ? { kind: 'working' } : null)
-    }
   })
 
   it('uses evidence age rather than a reconnect receipt clock', () => {

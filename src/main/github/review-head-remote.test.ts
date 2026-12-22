@@ -92,13 +92,13 @@ describe('resolveGitHubReviewHeadRemote', () => {
 
     const remote = await resolveGitHubReviewHeadRemote({
       repoPath: '/repo',
-      localGitOptions: { wslDistro: 'Ubuntu' },
+      localGitOptions: {},
       gitExec: gitExecWithRemotes(['origin'])
     })
 
     expect(remote).toBe('origin')
     expect(getGitHubApiRepositoryForRemoteMock).not.toHaveBeenCalled()
-    expect(getDefaultRemoteMock).toHaveBeenCalledWith('/repo', { wslDistro: 'Ubuntu' }, ['origin'])
+    expect(getDefaultRemoteMock).toHaveBeenCalledWith('/repo', {}, ['origin'])
   })
 
   it('prefers origin over other remotes on SSH repos when no identity resolves', async () => {
@@ -112,24 +112,5 @@ describe('resolveGitHubReviewHeadRemote', () => {
 
     expect(remote).toBe('origin')
     expect(getDefaultRemoteMock).not.toHaveBeenCalled()
-  })
-
-  it('threads connection and WSL options through the identity probe', async () => {
-    getGitHubApiRepositoryForRemoteMock.mockResolvedValue({ owner: 'org', repo: 'project' })
-
-    await resolveGitHubReviewHeadRemote({
-      repoPath: '/repo',
-      connectionId: 'ssh-1',
-      localGitOptions: {
-        wslDistro: 'Ubuntu',
-        ghAccount: { host: 'github.acme.com', user: 'alice' }
-      },
-      gitExec: gitExecWithRemotes(['origin', 'upstream'])
-    })
-
-    expect(getGitHubApiRepositoryForRemoteMock).toHaveBeenCalledWith('/repo', 'upstream', 'ssh-1', {
-      wslDistro: 'Ubuntu',
-      ghAccount: { host: 'github.acme.com', user: 'alice' }
-    })
   })
 })

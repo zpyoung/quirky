@@ -160,8 +160,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     }
     try {
       const restoreInfo = await this.historyReader.detectColdRestore(sessionId, {
-        ignoreCleanEnd: true,
-        wslDistro: this.wslDistrosBySessionId.get(sessionId)
+        ignoreCleanEnd: true
       })
       if (
         (!restoreInfo && !opts.isFirstTake) ||

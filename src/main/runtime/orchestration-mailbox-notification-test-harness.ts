@@ -89,7 +89,6 @@ export function createRuntime(
   db: OrchestrationDb,
   options: {
     connectionId?: string
-    isWsl?: boolean
     /** A headless serve: no window, only the empty headless graph. */
     headless?: boolean
     getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
@@ -113,21 +112,15 @@ export function createRuntime(
     kill: vi.fn(),
     getForegroundProcess: async () => null
   })
-  runtime.registerPty(
-    PTY_ID,
-    WORKTREE_ID,
-    options.connectionId ?? null,
-    {
-      tabId: TAB_ID,
-      leafId: LEAF_ID,
-      incarnationId: 'mailbox-incarnation',
-      agentLaunchAuthority: {
-        launchToken: LAUNCH_TOKEN,
-        launchAgent: options.launchAgent ?? 'codex'
-      }
-    },
-    options.isWsl
-  )
+  runtime.registerPty(PTY_ID, WORKTREE_ID, options.connectionId ?? null, {
+    tabId: TAB_ID,
+    leafId: LEAF_ID,
+    incarnationId: 'mailbox-incarnation',
+    agentLaunchAuthority: {
+      launchToken: LAUNCH_TOKEN,
+      launchAgent: options.launchAgent ?? 'codex'
+    }
+  })
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
     publishHeadlessRuntimeGraph(runtime)

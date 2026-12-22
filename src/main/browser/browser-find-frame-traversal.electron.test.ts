@@ -42,7 +42,7 @@ it('finishes and wraps guest searches in both directions beside host iframes', a
       args,
       env: { ...env, QUIRKY_BACKGROUND_LAUNCH: '1' },
       timeoutMs: 20_000,
-      detached: process.platform !== 'win32',
+      detached: true,
       maxOutputBytes: 64 * 1024
     })
     expect(result.timedOut, result.stdout + result.stderr).toBe(false)

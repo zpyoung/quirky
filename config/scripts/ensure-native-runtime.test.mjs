@@ -1,13 +1,6 @@
+import { removeTreeSync } from '../../src/shared/tree-removal'
 import { spawnSync } from 'node:child_process'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { isAbsolute, join, parse } from 'node:path'
@@ -16,22 +9,11 @@ import { describe, expect, it } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
 import { DEFAULT_MAX_OUTPUT_BYTES } from '@quirky/process-host/process-spec'
 import { resolveCliCommand } from '../../src/shared/node-cli-command-resolution.ts'
-import { removeTreeSync } from '../../src/shared/windows-transient-lock-removal.ts'
 import { resolvePnpmCliInvocation } from './pnpm-cli-invocation.mjs'
 import { copyScriptWithLocalModules } from './script-module-dependencies.mjs'
-import {
-  nodeGypRebuildInvocation,
-  nodeGypRebuildTimeoutMs
-} from './windows-process-tree-gyp-rebuild.mjs'
+import { NODE_GYP_REBUILD_TIMEOUT_MS, nodeGypRebuildInvocation } from './node-gyp-rebuild.mjs'
 
 const sourceScriptPath = fileURLToPath(new URL('./ensure-native-runtime.mjs', import.meta.url))
-// The import walk sees `from './x.mjs'` only, so the createRequire'd CJS
-// siblings have to be named. Without them the temp project cannot even load.
-const REQUIRED_CJS_SIBLINGS = [
-  'node-pty-job-ownership.cjs',
-  'windows-process-tree-creation-time.cjs'
-]
-
 describe('ensure-native-runtime', () => {
   it('rechecks Node native modules in fresh child processes after rebuilding', () => {
     const projectDir = mkTempProject()
@@ -62,162 +44,107 @@ describe('ensure-native-runtime', () => {
       expect(result.stderr).toContain('node-gyp stderr complete\n')
       const log = readFileSync(logPath, 'utf8')
       expect(log).toContain(`node-gyp rebuild --arch=${process.arch}\n`)
-      expect(log).toContain(`node-gyp timeout=${nodeGypRebuildTimeoutMs('node-pty')}\n`)
-      expect(log).toContain(`trackFileAccess=${process.platform === 'win32' ? 'false' : ''}\n`)
+      expect(log).toContain(`node-gyp timeout=${NODE_GYP_REBUILD_TIMEOUT_MS}\n`)
       expect(log).toContain(join('node_modules', 'node-pty'))
       if (process.platform === 'linux') {
         expect(log).toMatch(/^cxxflags=(?:.*\s)?-std=gnu\+\+2a$/m)
       }
       expect(log.split('\n').filter((line) => line.startsWith('node-pty child '))).toEqual([
-        expect.stringMatching(/^node-pty child (?:conpty|pty) marker=false$/),
-        expect.stringMatching(/^node-pty child (?:conpty|pty) marker=true$/)
+        expect.stringMatching(/^node-pty child pty marker=false$/),
+        expect.stringMatching(/^node-pty child pty marker=true$/)
       ])
     } finally {
       rmSync(projectDir, { recursive: true, force: true })
     }
   })
 
-  it.skipIf(process.platform !== 'win32').each([
-    { trackingEnv: {}, tracking: 'false' },
-    { trackingEnv: { TrackFileAccess: 'true' }, tracking: 'true' },
-    { trackingEnv: { trackfileaccess: 'true' }, tracking: 'true' },
-    { trackingEnv: { tRaCkFiLeAcCeSs: 'false' }, tracking: 'false' }
-  ])(
-    'rebuilds patched node-pty with the requested tracking=$tracking',
-    ({ trackingEnv, tracking }) => {
-      const projectDir = mkTempProject()
+  it('rebuilds patched node-pty artifacts even when the Node load check passes', () => {
+    const projectDir = mkTempProject()
 
-      try {
-        const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
-        const logPath = join(projectDir, 'native-runtime.log')
-        const markerPath = join(projectDir, 'rebuilt.marker')
-        writeFakeNativeModules(projectDir)
-        writeNodePtyPatchFile(projectDir)
-        writeFakeNodeGyp(projectDir)
+    try {
+      const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
+      const logPath = join(projectDir, 'native-runtime.log')
+      const markerPath = join(projectDir, 'rebuilt.marker')
+      writeLoadableNativeModules(projectDir)
+      writeNodePtyPatchFile(projectDir)
+      writeFakeNodeGyp(projectDir)
 
-        const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
-          cwd: projectDir,
-          encoding: 'utf8',
-          env: envForNativeFixture(projectDir, {
-            ...trackingEnv,
-            QUIRKY_NATIVE_TEST_LOG: logPath,
-            QUIRKY_NATIVE_TEST_MARKER: markerPath
-          })
+      const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
+        cwd: projectDir,
+        encoding: 'utf8',
+        env: envForNativeFixture(projectDir, {
+          QUIRKY_NATIVE_TEST_LOG: logPath,
+          QUIRKY_NATIVE_TEST_MARKER: markerPath
         })
+      })
 
-        expect(result.status, result.stderr).toBe(0)
-        const log = readFileSync(logPath, 'utf8')
-        expect(
-          log.split('\n').filter((line) => line === `node-gyp rebuild --arch=${process.arch}`)
-        ).toHaveLength(1)
-        expect(
-          log.split('\n').filter((line) => line === `trackFileAccess=${tracking}`)
-        ).toHaveLength(1)
-        expect(log).toContain(join('node_modules', 'node-pty'))
-      } finally {
-        rmSync(projectDir, { recursive: true, force: true })
-      }
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stderr).toContain(
+        'Patched node-pty build artifacts are missing; rebuilding native deps.'
+      )
+      expect(readFileSync(logPath, 'utf8')).toContain(`node-gyp rebuild --arch=${process.arch}\n`)
+    } finally {
+      rmSync(projectDir, { recursive: true, force: true })
     }
-  )
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'rebuilds patched node-pty artifacts even when the Node load check passes',
-    () => {
-      const projectDir = mkTempProject()
+  it('rebuilds when patched artifacts exist but node-pty resolves to prebuilds', () => {
+    const projectDir = mkTempProject()
 
-      try {
-        const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
-        const logPath = join(projectDir, 'native-runtime.log')
-        const markerPath = join(projectDir, 'rebuilt.marker')
-        writeLoadableNativeModules(projectDir)
-        writeNodePtyPatchFile(projectDir)
-        writeFakeNodeGyp(projectDir)
+    try {
+      const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
+      const logPath = join(projectDir, 'native-runtime.log')
+      const markerPath = join(projectDir, 'rebuilt.marker')
+      writeLoadableNativeModules(projectDir)
+      writeNodePtyPatchFile(projectDir)
+      writePatchedNodePtyBuildArtifacts(projectDir)
+      writeFakeNodeGyp(projectDir)
 
-        const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
-          cwd: projectDir,
-          encoding: 'utf8',
-          env: envForNativeFixture(projectDir, {
-            QUIRKY_NATIVE_TEST_LOG: logPath,
-            QUIRKY_NATIVE_TEST_MARKER: markerPath
-          })
+      const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
+        cwd: projectDir,
+        encoding: 'utf8',
+        env: envForNativeFixture(projectDir, {
+          QUIRKY_NATIVE_TEST_LOG: logPath,
+          QUIRKY_NATIVE_TEST_MARKER: markerPath
         })
+      })
 
-        expect(result.status, result.stderr).toBe(0)
-        expect(result.stderr).toContain(
-          'Patched node-pty build artifacts are missing; rebuilding native deps.'
-        )
-        expect(readFileSync(logPath, 'utf8')).toContain(`node-gyp rebuild --arch=${process.arch}\n`)
-      } finally {
-        rmSync(projectDir, { recursive: true, force: true })
-      }
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stderr).toContain("expected build/Release so Quirky's node-pty patch is active")
+      expect(readFileSync(logPath, 'utf8')).toContain(`node-gyp rebuild --arch=${process.arch}\n`)
+    } finally {
+      rmSync(projectDir, { recursive: true, force: true })
     }
-  )
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'rebuilds when patched artifacts exist but node-pty resolves to prebuilds',
-    () => {
-      const projectDir = mkTempProject()
+  it('keeps the fast path when the platform-specific patched artifacts exist', () => {
+    const projectDir = mkTempProject()
 
-      try {
-        const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
-        const logPath = join(projectDir, 'native-runtime.log')
-        const markerPath = join(projectDir, 'rebuilt.marker')
-        writeLoadableNativeModules(projectDir)
-        writeNodePtyPatchFile(projectDir)
-        writePatchedNodePtyBuildArtifacts(projectDir)
-        writeFakeNodeGyp(projectDir)
+    try {
+      const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
+      const logPath = join(projectDir, 'native-runtime.log')
+      const markerPath = join(projectDir, 'rebuilt.marker')
+      writeLoadableNativeModules(projectDir, { nativeDir: '../build/Release/' })
+      writeNodePtyPatchFile(projectDir)
+      writePatchedNodePtyBuildArtifacts(projectDir)
+      writeFakeNodeGyp(projectDir)
 
-        const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
-          cwd: projectDir,
-          encoding: 'utf8',
-          env: envForNativeFixture(projectDir, {
-            QUIRKY_NATIVE_TEST_LOG: logPath,
-            QUIRKY_NATIVE_TEST_MARKER: markerPath
-          })
+      const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
+        cwd: projectDir,
+        encoding: 'utf8',
+        env: envForNativeFixture(projectDir, {
+          QUIRKY_NATIVE_TEST_LOG: logPath,
+          QUIRKY_NATIVE_TEST_MARKER: markerPath
         })
+      })
 
-        expect(result.status, result.stderr).toBe(0)
-        expect(result.stderr).toContain(
-          "expected build/Release so Quirky's node-pty patch is active"
-        )
-        expect(readFileSync(logPath, 'utf8')).toContain(`node-gyp rebuild --arch=${process.arch}\n`)
-      } finally {
-        rmSync(projectDir, { recursive: true, force: true })
-      }
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stderr).not.toContain('Patched node-pty build artifacts are missing')
+      expect(readFileSync(logPath, 'utf8')).not.toContain('node-gyp rebuild')
+    } finally {
+      rmSync(projectDir, { recursive: true, force: true })
     }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'keeps the fast path when the platform-specific patched artifacts exist',
-    () => {
-      const projectDir = mkTempProject()
-
-      try {
-        const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
-        const logPath = join(projectDir, 'native-runtime.log')
-        const markerPath = join(projectDir, 'rebuilt.marker')
-        writeLoadableNativeModules(projectDir, { nativeDir: '../build/Release/' })
-        writeNodePtyPatchFile(projectDir)
-        writePatchedNodePtyBuildArtifacts(projectDir)
-        writeFakeNodeGyp(projectDir)
-
-        const result = spawnSync(process.execPath, [scriptPath, '--runtime=node'], {
-          cwd: projectDir,
-          encoding: 'utf8',
-          env: envForNativeFixture(projectDir, {
-            QUIRKY_NATIVE_TEST_LOG: logPath,
-            QUIRKY_NATIVE_TEST_MARKER: markerPath
-          })
-        })
-
-        expect(result.status, result.stderr).toBe(0)
-        expect(result.stderr).not.toContain('Patched node-pty build artifacts are missing')
-        expect(readFileSync(logPath, 'utf8')).not.toContain('node-gyp rebuild')
-      } finally {
-        rmSync(projectDir, { recursive: true, force: true })
-      }
-    }
-  )
+  })
   it('finds the installed node-gyp entry from an addon without build tools on PATH', () => {
     const { command, prefixArgs } = resolvePnpmCliInvocation()
     const program = isAbsolute(command) ? command : resolveCliCommand(parse(command).name)
@@ -274,7 +201,7 @@ describe('ensure-native-runtime', () => {
 
 function mkTempProject() {
   const projectDir = mkdtempSync(join(tmpdir(), 'quirky-native-runtime-'))
-  // Walked, not listed: the script imports windows-process-tree-gyp-rebuild.mjs, and a fixture
+  // Walked, not listed: the script imports node-gyp-rebuild.mjs, and a fixture
   // missing it fails every case with a module-resolution error instead of the defect under test.
   copyScriptWithLocalModules(sourceScriptPath, join(projectDir, 'config', 'scripts'))
   const processPackage = join(projectDir, 'node_modules', '@quirky', 'process-host')
@@ -293,22 +220,12 @@ export function runProcessSync(options) {
 }
 `
   )
-  for (const name of REQUIRED_CJS_SIBLINGS) {
-    copyFileSync(
-      fileURLToPath(new URL(`./${name}`, import.meta.url)),
-      join(projectDir, 'config', 'scripts', name)
-    )
-  }
   return projectDir
 }
 
 function envForNativeFixture(projectDir, extraEnv) {
-  // An inherited tracking preference would mask the Windows default under test.
-  const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'trackfileaccess')
-  )
   return {
-    ...inherited,
+    ...process.env,
     ...extraEnv,
     npm_config_node_gyp: join(projectDir, 'node_modules', 'node-gyp', 'bin', 'node-gyp.js')
   }
@@ -339,23 +256,10 @@ exports.loadNativeModule = function loadNativeModule(nativeName) {
   if (!markerExists) {
     throw new Error('ABI mismatch sentinel')
   }
-  return {
-    dir: '../build/Release/',
-    module: {
-      listJobProcessIds() {},
-      terminateJob() {},
-      assignCurrentProcessToJob() {}
-    }
-  }
+  return { dir: '../build/Release/', module: {} }
 }
 `
   )
-  writeFakeWindowsProcessTree(projectDir)
-  if (process.platform === 'win32') {
-    const buildDir = join(nodePtyDir, 'build', 'Release')
-    writePatchedNodePtyBuildArtifacts(projectDir)
-    writeFileSync(join(buildDir, 'conpty.node'), Buffer.from('msys-2.0.dll', 'utf16le'))
-  }
 }
 
 function writeLoadableNativeModules(projectDir, { nativeDir = null } = {}) {
@@ -379,29 +283,9 @@ exports.loadNativeModule = function loadNativeModule(nativeName) {
   const dir = ${JSON.stringify(nativeDir)} ??
     (rebuilt ? '../build/Release/' : '../prebuilds/' + process.platform + '-' + process.arch + '/')
   appendFileSync(process.env.QUIRKY_NATIVE_TEST_LOG, \`node-pty load \${nativeName} dir=\${dir}\\n\`)
-  return {
-    dir,
-    module: {
-      listJobProcessIds: () => [],
-      terminateJob: () => true,
-      assignCurrentProcessToJob: () => true
-    }
-  }
+  return { dir, module: {} }
 }
 `
-  )
-  writeFakeWindowsProcessTree(projectDir)
-}
-
-function writeFakeWindowsProcessTree(projectDir) {
-  if (process.platform !== 'win32') {
-    return
-  }
-  const processTreeDir = join(projectDir, 'node_modules', '@vscode', 'windows-process-tree')
-  mkdirSync(processTreeDir, { recursive: true })
-  writeFileSync(
-    join(processTreeDir, 'index.js'),
-    'exports.supportedProcessDataFlags = 4; exports.getProcessCreationTime = () => 1\n'
   )
 }
 
@@ -413,13 +297,6 @@ function writeNodePtyPatchFile(projectDir) {
 function writePatchedNodePtyBuildArtifacts(projectDir) {
   const buildDir = join(projectDir, 'node_modules', 'node-pty', 'build', 'Release')
   mkdirSync(buildDir, { recursive: true })
-  if (process.platform === 'win32') {
-    writeFileSync(join(buildDir, 'conpty.node'), '')
-    mkdirSync(join(buildDir, 'conpty'), { recursive: true })
-    writeFileSync(join(buildDir, 'conpty', 'conpty.dll'), '')
-    writeFileSync(join(buildDir, 'conpty', 'OpenConsole.exe'), '')
-    return
-  }
   writeFileSync(join(buildDir, 'pty.node'), '')
   if (process.platform === 'darwin') {
     writeFileSync(join(buildDir, 'spawn-helper'), '')
@@ -436,7 +313,6 @@ const { appendFileSync, writeFileSync, writeSync } = require('node:fs')
 appendFileSync(process.env.QUIRKY_NATIVE_TEST_LOG, \`node-gyp \${process.argv.slice(2).join(' ')}\\n\`)
 appendFileSync(process.env.QUIRKY_NATIVE_TEST_LOG, \`cwd=\${process.cwd()}\\n\`)
 appendFileSync(process.env.QUIRKY_NATIVE_TEST_LOG, \`cxxflags=\${process.env.CXXFLAGS || ''}\\n\`)
-appendFileSync(process.env.QUIRKY_NATIVE_TEST_LOG, \`trackFileAccess=\${process.env.TrackFileAccess ?? ''}\\n\`)
 if (process.env.QUIRKY_NATIVE_TEST_VERBOSE_OUTPUT_BYTES) {
   const output = Buffer.alloc(Number(process.env.QUIRKY_NATIVE_TEST_VERBOSE_OUTPUT_BYTES), 'x')
   for (let offset = 0; offset < output.length;) {

@@ -17,10 +17,7 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../src/shared/tui-agent-launch-defaults'
 import { managedDataAccountResumeEnv } from '../../../src/shared/managed-data-account-resume'
-import { normalizeAiVaultResumeFilePath } from '../../../src/shared/ai-vault-resume-path'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
-import { parseWslUncPath } from '../../../src/shared/wsl-paths'
-import { resolveWindowsShellStartupFamily } from '../../../src/shared/windows-terminal-shell'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
 import { reviewTerminalCreateRun, reviewTerminalSendRun } from './mobile-review-terminal-operations'
@@ -42,26 +39,18 @@ export function buildMobileAiVaultResumeCommand(args: {
   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'cwd' | 'codexHome'> &
     Partial<Pick<AiVaultSession, 'filePath'>>
   hostPlatform: NodeJS.Platform
-  hostTerminalWindowsShell?: string | null
   commandOverride?: string | null
 }): string {
-  // Why: this command is typed into the freshly created host terminal, so on
-  // Windows it must match the host's live shell instead of the phone platform.
-  const shell =
-    args.hostPlatform === 'win32'
-      ? resolveWindowsShellStartupFamily(args.hostTerminalWindowsShell)
-      : undefined
   return buildAiVaultResumeCommand({
     agent: args.session.agent,
     sessionId: args.session.sessionId,
-    // Why: OMP resumes by absolute transcript path (custom OMP dir / WSL-store
-    // sessions miss on an id lookup), so mobile forwards it like desktop does.
-    resumeFilePath: normalizeAiVaultResumeFilePath(args.session.filePath, args.hostPlatform),
+    // Why: OMP resumes by absolute transcript path (a custom OMP dir misses on an id
+    // lookup), so mobile forwards it like desktop does.
+    resumeFilePath: args.session.filePath,
     cwd: args.session.cwd,
     platform: args.hostPlatform,
     commandOverride: args.commandOverride,
-    codexHome: getMobileAiVaultResumeCodexHome(args.session.codexHome, args.hostPlatform),
-    shell
+    codexHome: args.session.codexHome
   })
 }
 
@@ -85,26 +74,19 @@ export function buildMobileAiVaultResumeLaunch(args: {
   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'cwd' | 'codexHome'> &
     Partial<Pick<AiVaultSession, 'filePath'>>
   hostPlatform: NodeJS.Platform
-  hostTerminalWindowsShell?: string | null
   settings?: MobileAiVaultResumeSettings | null
 }): MobileAiVaultResumeLaunch {
-  const shell =
-    args.hostPlatform === 'win32'
-      ? resolveWindowsShellStartupFamily(args.hostTerminalWindowsShell)
-      : undefined
-  const codexHome = getMobileAiVaultResumeCodexHome(args.session.codexHome, args.hostPlatform)
   const cmdOverrides = normalizeMobileAiVaultResumeCommandOverrides(
     args.settings?.agentCmdOverrides
   )
   const commandOverride = cmdOverrides[args.session.agent] ?? null
-  const resumeFilePath = normalizeAiVaultResumeFilePath(args.session.filePath, args.hostPlatform)
+  const resumeFilePath = args.session.filePath
   if (isResumableTuiAgent(args.session.agent)) {
     const startupPlan = buildAgentResumeStartupPlan({
       agent: args.session.agent,
       providerSession: { key: 'session_id', id: args.session.sessionId },
       cmdOverrides,
       platform: args.hostPlatform,
-      shell,
       agentArgs: resolveTuiAgentLaunchArgs(args.session.agent, args.settings?.agentDefaultArgs),
       agentEnv: {
         ...resolveTuiAgentLaunchEnv(args.session.agent, args.settings?.agentDefaultEnv),
@@ -115,28 +97,20 @@ export function buildMobileAiVaultResumeLaunch(args: {
         : {})
     })
     if (startupPlan) {
-      const resumeProviderSession = getAiVaultAgentProviderSession({
-        ...args.session,
-        ...(resumeFilePath ? { filePath: resumeFilePath } : {})
-      })
+      const resumeProviderSession = getAiVaultAgentProviderSession(args.session)
       return {
         command:
           args.session.agent === 'omp'
             ? buildMobileAiVaultResumeCommand({
-                session: {
-                  ...args.session,
-                  ...(resumeFilePath ? { filePath: resumeFilePath } : {})
-                },
+                session: args.session,
                 hostPlatform: args.hostPlatform,
-                hostTerminalWindowsShell: args.hostTerminalWindowsShell,
                 commandOverride: startupPlan.launchConfig.agentCommand
               })
             : buildAiVaultResumeShellCommand({
                 resumeCommand: startupPlan.launchCommand,
                 cwd: args.session.cwd,
                 platform: args.hostPlatform,
-                codexHome,
-                shell
+                codexHome: args.session.codexHome
               }),
         ...(startupPlan.env ? { env: startupPlan.env } : {}),
         // Why: the resume command is typed into the created pane, so the bare
@@ -152,7 +126,6 @@ export function buildMobileAiVaultResumeLaunch(args: {
     command: buildMobileAiVaultResumeCommand({
       session: args.session,
       hostPlatform: args.hostPlatform,
-      hostTerminalWindowsShell: args.hostTerminalWindowsShell,
       commandOverride
     }),
     ...realHomeCodexResumeEnvDeletion(args.session)
@@ -268,46 +241,14 @@ export function createMobileAiVaultResumeMutationRegistry(
   }
 }
 
-export function readMobileRuntimeTerminalWindowsShell(statusResult: unknown): string | null {
-  if (!statusResult || typeof statusResult !== 'object') {
-    return null
-  }
-  const shell = (statusResult as { terminalWindowsShell?: unknown }).terminalWindowsShell
-  return typeof shell === 'string' && shell.trim().length > 0 ? shell : null
-}
-
 export function resolveMobileAiVaultResumePlatform(
   targetStatus: MobileAiVaultResumeTargetStatus,
-  hostPlatform: NodeJS.Platform | null,
-  workspacePath?: string | null,
-  terminalPlatform?: NodeJS.Platform | null
+  hostPlatform: NodeJS.Platform | null
 ): NodeJS.Platform | null {
   if (targetStatus === 'ssh') {
     // Why: desktop builds SSH resume commands for the remote POSIX execution
     // host instead of the phone or local desktop platform.
     return 'linux'
   }
-  if (targetStatus === 'local') {
-    if (terminalPlatform === 'linux' && hostPlatform === 'win32') {
-      // Why: Windows-hosted WSL project terminals run a POSIX shell even when
-      // the visible workspace path is a normal Windows path.
-      return 'linux'
-    }
-    if (workspacePath && parseWslUncPath(workspacePath)) {
-      // Why: a WSL UNC workspace on a Windows host runs in a Linux shell.
-      return 'linux'
-    }
-    return hostPlatform
-  }
-  return null
-}
-
-function getMobileAiVaultResumeCodexHome(
-  codexHome: string | null,
-  platform: NodeJS.Platform
-): string | null {
-  if (!codexHome || platform !== 'linux') {
-    return codexHome
-  }
-  return parseWslUncPath(codexHome)?.linuxPath ?? codexHome
+  return targetStatus === 'local' ? hostPlatform : null
 }

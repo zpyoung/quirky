@@ -1,33 +1,38 @@
-// Why: the E2EE auth handshake used to persist `lastSeenAt` inline, and on Windows every secure-file
-// write blocked the main thread on synchronous icacls spawns (~1-1.5s cold each). The ACL now
-// rides on the file's creation in-process; these tests pin how many secure writes land on the auth
-// critical path, not wall-clock, so they are deterministic under load.
+// Why: the E2EE auth handshake used to persist `lastSeenAt` inline, stalling the main thread; these
+// tests pin how many secure writes land on the auth critical path, not wall-clock, so they are
+// deterministic under load.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebSocket } from 'ws'
 
-import { runProcess, runProcessSync } from '@quirky/process-host'
-import {
-  resetWindowsSecurityLoadForTests,
-  setWindowsSecurityForTests
-} from '../../../shared/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../shared/windows-security-addon.test-fixture'
 import { DEVICE_REGISTRY_FILENAME } from '../mobile-pairing-files'
 import { DeviceRegistry, type DeviceEntry } from '../device-registry'
 import { decrypt, deriveSharedKey, encrypt, generateKeyPair } from '../../../shared/e2ee-crypto'
 import { MobileSocketWiring, type MobileSocketTransport } from './mobile-socket-wiring'
+import type * as SecureFile from '../../../shared/secure-file'
 
-vi.mock('@quirky/process-host', () => ({
-  runProcess: vi.fn(),
-  runProcessSync: vi.fn()
-}))
+const secureWrites = vi.hoisted(() => ({ record: (): void => {} }))
+vi.mock('../../../shared/secure-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof SecureFile>()
+  return {
+    ...actual,
+    writeSecureJsonFile: (...args: Parameters<typeof actual.writeSecureJsonFile>) => {
+      secureWrites.record()
+      return actual.writeSecureJsonFile(...args)
+    },
+    writeDurableSecureJsonFile: (...args: Parameters<typeof actual.writeDurableSecureJsonFile>) => {
+      secureWrites.record()
+      return actual.writeDurableSecureJsonFile(...args)
+    }
+  }
+})
 
-/** One secure write is one born-restricted create: no verify-then-rewrite passes around it. */
-const RESTRICTED_CREATES_PER_WRITE = 1
+/** One registry save is one secure write: no verify-then-rewrite passes around it. */
+const WRITES_PER_SAVE = 1
 
-type TimelineEntry = 'restricted-create' | 'e2ee_ready' | 'e2ee_authenticated' | 'other-frame'
+type TimelineEntry = 'secure-write' | 'e2ee_ready' | 'e2ee_authenticated' | 'other-frame'
 
 class FakeSocket {
   readonly OPEN = 1
@@ -57,34 +62,17 @@ class FakeTransport implements MobileSocketTransport {
 }
 
 describe('mobile auth critical path', () => {
-  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
   const timeline: TimelineEntry[] = []
   let userDataPath = ''
 
   beforeEach(() => {
     timeline.length = 0
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-auth-acl-'))
-    vi.mocked(runProcessSync).mockReset()
-    vi.mocked(runProcess).mockReset()
-    const fake = createFakeWindowsSecurity()
-    const create = fake.createFileWithDacl
-    fake.createFileWithDacl = (path, sddl, data) => {
-      timeline.push('restricted-create')
-      create(path, sddl, data)
-    }
-    setWindowsSecurityForTests(fake)
+    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-auth-writes-'))
+    secureWrites.record = () => timeline.push('secure-write')
   })
 
   afterEach(() => {
-    // The ACL work never starts a process, on or off the critical path.
-    expect(runProcess).not.toHaveBeenCalled()
-    expect(runProcessSync).not.toHaveBeenCalled()
     vi.useRealTimers()
-    resetWindowsSecurityLoadForTests()
-    if (originalPlatform) {
-      Object.defineProperty(process, 'platform', originalPlatform)
-    }
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
@@ -148,10 +136,8 @@ describe('mobile auth critical path', () => {
     expect(timeline).toEqual(['e2ee_ready', 'e2ee_authenticated'])
 
     registry.flushPendingLastSeen()
-    // The write is deferred, never dropped, and still born restricted.
-    expect(timeline.filter((entry) => entry === 'restricted-create')).toHaveLength(
-      RESTRICTED_CREATES_PER_WRITE
-    )
+    // The write is deferred, never dropped.
+    expect(timeline.filter((entry) => entry === 'secure-write')).toHaveLength(WRITES_PER_SAVE)
     expect(readPersistedDevices()[0]?.lastSeenAt).toBe(
       registry.getDevice(device.deviceId)?.lastSeenAt
     )
@@ -167,7 +153,7 @@ describe('mobile auth critical path', () => {
     // Why: rotatePendingDevice drops entries disk says were never scanned, so this write stays inline.
     expect(timeline).toEqual([
       'e2ee_ready',
-      ...Array<TimelineEntry>(RESTRICTED_CREATES_PER_WRITE).fill('restricted-create'),
+      ...Array<TimelineEntry>(WRITES_PER_SAVE).fill('secure-write'),
       'e2ee_authenticated'
     ])
     expect(readPersistedDevices()[0]?.lastSeenAt).toBeGreaterThan(0)
@@ -184,11 +170,9 @@ describe('mobile auth critical path', () => {
       authenticate(registry, device)
     }
 
-    expect(timeline.filter((entry) => entry === 'restricted-create')).toHaveLength(0)
+    expect(timeline.filter((entry) => entry === 'secure-write')).toHaveLength(0)
     vi.advanceTimersByTime(250)
-    expect(timeline.filter((entry) => entry === 'restricted-create')).toHaveLength(
-      RESTRICTED_CREATES_PER_WRITE
-    )
+    expect(timeline.filter((entry) => entry === 'secure-write')).toHaveLength(WRITES_PER_SAVE)
   })
 
   it('cancels the deferred rewrite when another registry save persists the timestamp', () => {
@@ -200,13 +184,9 @@ describe('mobile auth critical path', () => {
 
     registry.updateLastSeenDeferred(device.deviceId)
     registry.addDevice('Other client', 'runtime')
-    expect(timeline.filter((entry) => entry === 'restricted-create')).toHaveLength(
-      RESTRICTED_CREATES_PER_WRITE
-    )
+    expect(timeline.filter((entry) => entry === 'secure-write')).toHaveLength(WRITES_PER_SAVE)
 
     vi.advanceTimersByTime(250)
-    expect(timeline.filter((entry) => entry === 'restricted-create')).toHaveLength(
-      RESTRICTED_CREATES_PER_WRITE
-    )
+    expect(timeline.filter((entry) => entry === 'secure-write')).toHaveLength(WRITES_PER_SAVE)
   })
 })

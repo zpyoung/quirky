@@ -34,11 +34,7 @@ const ONBOARDING_FLOW_VERSION = 2
 
 function forceKillProcessTree(pid) {
   try {
-    if (process.platform === 'win32') {
-      execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-    } else {
-      process.kill(-pid, 'SIGKILL')
-    }
+    process.kill(-pid, 'SIGKILL')
   } catch {}
 }
 

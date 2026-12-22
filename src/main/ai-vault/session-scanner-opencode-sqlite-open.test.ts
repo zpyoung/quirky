@@ -7,7 +7,6 @@ import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
 import Database from '../sqlite/sync-database'
 import { listOpenCodeSqliteSessions } from './session-scanner-opencode-sqlite-list'
 import {
-  openCodeBusyTimeoutMs,
   openCodeDatabaseScanIssue,
   readOpenCodeDatabase
 } from './session-scanner-opencode-sqlite-open'
@@ -230,58 +229,13 @@ describe('readOpenCodeDatabase', () => {
   })
 })
 
-describe('openCodeBusyTimeoutMs', () => {
-  // Measured on a real Windows host against a real distro: a read over
-  // \\wsl.localhost fails whatever the timeout, and the wait is not bounded by
-  // it -- 1500 took ~2400 ms, 5000 took ~7250 ms, 0 failed in ~21 ms. Waiting
-  // there is dead time on every scan, and enough such databases would spend the
-  // list worker's whole deadline.
-  it('does not wait on a share where the wait provably cannot succeed', () => {
-    expect(openCodeBusyTimeoutMs('\\\\wsl.localhost\\Ubuntu\\home\\ada\\opencode.db')).toBe(0)
-    expect(openCodeBusyTimeoutMs('\\\\wsl$\\Ubuntu\\home\\ada\\opencode.db')).toBe(0)
-  })
-
-  it('still waits on a path where a writer really can be holding the lock', () => {
-    expect(openCodeBusyTimeoutMs('C:\\Users\\ada\\opencode.db')).toBe(1_500)
-    expect(openCodeBusyTimeoutMs('/home/ada/.local/share/opencode/opencode.db')).toBe(1_500)
-  })
-})
-
 describe('openCodeDatabaseScanIssue', () => {
   const cantOpen = Object.assign(new Error('unable to open database file'), { errcode: 14 })
 
-  it('states the WSL share as a known limitation rather than an error to act on', () => {
-    const dbPath = '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.local\\share\\opencode\\opencode.db'
-    const issue = openCodeDatabaseScanIssue(dbPath, cantOpen)
-
-    expect(issue.kind).toBe('scope')
-    expect(issue.path).toBe(dbPath)
-    expect(issue.message).toBe("OpenCode sessions inside WSL can't be searched from Windows yet.")
-    // Checkpointing cannot fix a share that refuses SQLite's locks, so the copy
-    // must not send the user after the write-ahead log.
-    expect(issue.message).not.toContain('write-ahead log')
-  })
-
-  it('keeps the advice generic for a non-WSL path', () => {
+  it('keeps the advice generic when a database cannot be opened', () => {
     const issue = openCodeDatabaseScanIssue('/home/ada/.local/share/opencode/opencode.db', cantOpen)
 
-    expect(issue.message).not.toContain('wsl.localhost')
     expect(issue.message).toContain('write-ahead log')
-  })
-
-  // Measured against a real Ubuntu-24.04 distro: Windows cannot take SQLite's
-  // locks over \\wsl.localhost at all. An idle, never-WAL database answers
-  // SQLITE_BUSY the same way, while the identical bytes read fine once copied
-  // to local disk — so no busy timeout and no journal mode changes the outcome.
-  it('does not blame a live writer for a lock-family error over a WSL share', () => {
-    const busy = Object.assign(new Error('database is locked'), { errcode: 5 })
-    const issue = openCodeDatabaseScanIssue(
-      '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.local\\share\\opencode\\opencode.db',
-      busy
-    )
-
-    expect(issue.message).not.toContain('is writing to')
-    expect(issue.message).toBe("OpenCode sessions inside WSL can't be searched from Windows yet.")
   })
 
   it('still blames a live writer for the same error on a local path', () => {

@@ -71,7 +71,6 @@ const projectGroups = [
   { id: 'group-runtime', executionHostId: 'runtime:devbox' as const }
 ]
 
-const WSL_TRANSCRIPT = '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.claude\\projects\\app\\s.jsonl'
 const REMOTE_TRANSCRIPT = '/home/ada/.claude/projects/app/s.jsonl'
 const SSH_CWD = '/home/ada/ssh-repo/feature/src'
 const sshSessionWorktree = worktree({
@@ -125,16 +124,6 @@ const OPEN_LOCAL = {
 }
 
 describe('mobile AI Vault resume target guards', () => {
-  it('resumes a WSL-stored session in an SSH workspace into that distro (#26818)', () => {
-    expect(inSshWorktree({ filePath: WSL_TRANSCRIPT })).toEqual({
-      status: 'ready',
-      worktreeId: 'ssh-session-wt',
-      targetStatus: 'ssh',
-      workspacePath: '/home/ada/ssh-repo/feature',
-      terminalPlatform: null
-    })
-  })
-
   it('resumes a session scanned on the same SSH host in that host workspace', () => {
     const target = inSshWorktree({ executionHostId: 'ssh:builder', filePath: REMOTE_TRANSCRIPT })
     expect(target).toMatchObject({ status: 'ready', targetStatus: 'ssh' })
@@ -143,24 +132,6 @@ describe('mobile AI Vault resume target guards', () => {
   it('blocks a session scanned on another SSH host', () => {
     const target = inSshWorktree({ executionHostId: 'ssh:other', filePath: REMOTE_TRANSCRIPT })
     expect(target.status).toBe('blocked')
-  })
-
-  it('blocks a WSL Antigravity IDE transcript in an SSH workspace', () => {
-    const target = inSshWorktree({
-      agent: 'antigravity',
-      filePath:
-        '//wsl.localhost/Ubuntu/home/ada/.gemini/antigravity-ide/brain/id/transcript_full.jsonl'
-    })
-    expect(target.status).toBe('blocked')
-  })
-
-  it('resumes a WSL-stored session in an SSH folder workspace', () => {
-    const target = resolve(
-      { cwd: '/home/ada/folder/src', filePath: WSL_TRANSCRIPT },
-      folderWorktree('folder-ssh', '/home/ada/folder'),
-      folders
-    )
-    expect(target).toMatchObject({ status: 'ready', targetStatus: 'ssh' })
   })
 
   it('resolves project-scope rows to the matched session worktree before the route worktree', () => {

@@ -23,7 +23,7 @@ export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait'
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
   // Worker start waits for readiness and then verifies the submitted prompt;
   // the complete operation can run for 90–110s. Keep every local transport
-  // (Unix sockets and Windows named pipes) alive for that long poll.
+  // (Unix sockets) alive for that long poll.
   if (request.method === 'orchestration.workerStart') {
     return 'wait'
   }

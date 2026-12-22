@@ -1,17 +1,14 @@
 import { worktreePreparationGit } from './git/worktree-create-git-executor'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../shared/cross-platform-path'
+import { posix } from 'node:path'
 import {
   WORKTREE_CREATE_PREPARATION_DIRECTORY,
   createWorktreePreparationLockReason
 } from '../shared/worktree/create-preparation'
-import type { AddWorktreeOptions } from './git/worktree'
 import { prepareWorktreeCreateCheckout } from './git/worktree-create-preparation'
 import { WorktreePreparationLockOwnershipError } from './git/worktree-preparation-lock'
 import { queuePreparedWorktreeTipRefresh } from './worktree-preparation-refresh-queue'
-import { toHostFilesystemPath } from './host-tree-removal'
 import { createPreparationActivity } from './worktree-create-preparation-activity'
 import { profileStateAccessMachineIdentity } from './persistence/profile-state/profile-state-access-identity'
 import type { PreparationActivity } from './worktree-create-preparation-activity'
@@ -32,7 +29,6 @@ import {
 } from './worktree-create-preparation-stale-cleanup'
 import {
   discardPreparationEntry,
-  preparationHostKey,
   resetPendingPreparationDiscardsForTests,
   trackPreparationDiscard
 } from './worktree-preparation-discard-retry'
@@ -52,12 +48,10 @@ export type PreparationEntry = {
   repoPathKey: string
   workspaceRoot: string
   workspaceRootKey: string
-  wslDistro: string
   baseBranch: string
   canonicalBase: string
   preparedPath: string
   lockReason: string
-  options: AddWorktreeOptions
   createdAt: number
   ready: Promise<void>
   expiration: NodeJS.Timeout
@@ -72,7 +66,6 @@ export type StartPreparationArgs = {
   workspaceRoot: string
   baseBranch: string
   canonicalBase: string
-  options: AddWorktreeOptions
   beforeMaterialization?: Promise<void>
 }
 
@@ -98,19 +91,12 @@ function expireEntry(entry: PreparationEntry): void {
 }
 
 /** Bound full-checkout disk use, evicting the requesting workspace's oldest preparation first. */
-function enforcePreparationLimit(
-  repoPathKey: string,
-  workspaceRootKey: string,
-  wslDistro: string
-): void {
+function enforcePreparationLimit(repoPathKey: string, workspaceRootKey: string): void {
   while (preparations.size >= WORKTREE_CREATE_PREPARATION_LIMIT) {
     const byAge = [...preparations.values()].sort((left, right) => left.createdAt - right.createdAt)
     const victim =
       byAge.find(
-        (entry) =>
-          entry.repoPathKey === repoPathKey &&
-          entry.workspaceRootKey === workspaceRootKey &&
-          entry.wslDistro === wslDistro
+        (entry) => entry.repoPathKey === repoPathKey && entry.workspaceRootKey === workspaceRootKey
       ) ?? byAge[0]
     if (!victim) {
       return
@@ -129,12 +115,9 @@ export function listPreparations(): PreparationEntry[] {
 export function findPreparation(
   repoPathKey: string,
   workspaceRootKey: string,
-  canonicalBase: string,
-  wslDistro: string
+  canonicalBase: string
 ): PreparationEntry | undefined {
-  return preparations.get(
-    preparationEntryKey(repoPathKey, workspaceRootKey, canonicalBase, wslDistro)
-  )
+  return preparations.get(preparationEntryKey(repoPathKey, workspaceRootKey, canonicalBase))
 }
 
 /** Removes an entry from the pool so no other create can claim it. Callers must run this in the
@@ -148,8 +131,7 @@ export function takePreparation(
   const requestedKey = preparationEntryKey(
     entry.repoPathKey,
     entry.workspaceRootKey,
-    requestedCanonicalBase,
-    entry.wslDistro
+    requestedCanonicalBase
   )
   return registerClaim(entry, requestedKey)
 }
@@ -161,8 +143,7 @@ export function startPreparation(
   const existing = findPreparation(
     preparationPathKey(args.repoPath),
     preparationPathKey(args.workspaceRoot),
-    args.canonicalBase,
-    args.options.wslDistro ?? ''
+    args.canonicalBase
   )
   if (existing) {
     if (kind === 'explicit') {
@@ -206,27 +187,23 @@ function startBackgroundPreparation({
   workspaceRoot,
   baseBranch,
   canonicalBase,
-  options,
   beforeMaterialization,
   kind
 }: StartPreparationArgs & { kind: DeferredPreparation['kind'] }): Promise<void> {
   const repoPathKey = preparationPathKey(repoPath)
   const workspaceRootKey = preparationPathKey(workspaceRoot)
-  const wslDistro = options.wslDistro ?? ''
-  const key = preparationEntryKey(repoPathKey, workspaceRootKey, canonicalBase, wslDistro)
-  enforcePreparationLimit(repoPathKey, workspaceRootKey, wslDistro)
+  const key = preparationEntryKey(repoPathKey, workspaceRootKey, canonicalBase)
+  enforcePreparationLimit(repoPathKey, workspaceRootKey)
   const preparationId = `${process.pid}-${randomUUID()}`
   const lockReason = createWorktreePreparationLockReason(
     preparationId,
     profileStateAccessMachineIdentity()
   )
-  const paths = isWindowsAbsolutePathLike(workspaceRoot) ? win32 : posix
+  const paths = posix
   const preparationRoot = paths.join(workspaceRoot, WORKTREE_CREATE_PREPARATION_DIRECTORY)
   const preparedPath = paths.join(preparationRoot, preparationId)
   const controller = new AbortController()
-  const signal = options.signal
-    ? AbortSignal.any([options.signal, controller.signal])
-    : controller.signal
+  const signal = controller.signal
   const expiration = setTimeout(() => expireEntry(entry), WORKTREE_CREATE_PREPARATION_TTL_MS)
   expiration.unref()
   const entry: PreparationEntry = {
@@ -235,12 +212,10 @@ function startBackgroundPreparation({
     repoPathKey,
     workspaceRoot,
     workspaceRootKey,
-    wslDistro,
     baseBranch,
     canonicalBase,
     preparedPath,
     lockReason,
-    options,
     createdAt: Date.now(),
     expiration,
     controller,
@@ -249,13 +224,9 @@ function startBackgroundPreparation({
     ready: Promise.resolve()
   }
   entry.ready = (async () => {
-    await startStalePreparationCleanup(
-      preparationHostKey(repoPathKey, wslDistro),
-      repoPath,
-      options
-    )
+    await startStalePreparationCleanup(repoPathKey, repoPath)
     signal.throwIfAborted()
-    await mkdir(toHostFilesystemPath(preparationRoot), { recursive: true })
+    await mkdir(preparationRoot, { recursive: true })
     signal.throwIfAborted()
     // Already canonical, so the add re-resolves nothing.
     entry.checkoutStarted = true
@@ -265,7 +236,7 @@ function startBackgroundPreparation({
         preparedPath,
         canonicalBase,
         lockReason,
-        { ...options, signal },
+        { signal },
         beforeMaterialization
       )
     } catch (error) {

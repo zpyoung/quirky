@@ -80,7 +80,7 @@ describe('detachTerminalPaneToTab, main moving the pane (layout-owner build)', (
   })
 
   it('shows main’s new terminal tab holding the moved pane and its terminal', async () => {
-    const store = await seeded(splitLayout(), { shellOverride: 'powershell.exe', sshRepo: true })
+    const store = await seeded(splitLayout(), { shellOverride: '/bin/zsh', sshRepo: true })
     const manager = twoPaneManager()
     const persistLayoutSnapshot = vi.fn()
 
@@ -105,7 +105,7 @@ describe('detachTerminalPaneToTab, main moving the pane (layout-owner build)', (
     const movedId = mainMovedTabId()
     expect(result).toMatchObject({ tab: { id: movedId }, ptyId: 'remote:env-1@@terminal-1' })
     expect(manager.detachPaneForExternalMove).toHaveBeenCalledWith(2)
-    expect(movedRow(store)).toMatchObject({ shellOverride: 'powershell.exe' })
+    expect(movedRow(store)).toMatchObject({ shellOverride: '/bin/zsh' })
     const state = store.getState()
     expect(state.terminalLayoutsByTabId[SOURCE]).toMatchObject({
       root: { type: 'leaf', leafId: LEAF_1 },
@@ -128,7 +128,7 @@ describe('detachTerminalPaneToTab, main moving the pane (layout-owner build)', (
     expect(persistLayoutSnapshot).toHaveBeenCalled()
   })
 
-  it.each(['powershell.exe', 'wsl.exe'])(
+  it.each(['/bin/zsh', '/bin/bash'])(
     'preserves the moved PTY shell override when the source uses %s',
     async (shellOverride) => {
       const store = await seeded(splitLayout(), { shellOverride })
@@ -196,7 +196,7 @@ describe('detachTerminalPaneToTab, main moving the pane (layout-owner build)', (
   })
 
   it('carries resolved cwd when detaching an unbound non-deferred pane', async () => {
-    const store = await seeded(unboundSplitLayout(), { shellOverride: 'powershell.exe' })
+    const store = await seeded(unboundSplitLayout(), { shellOverride: '/bin/zsh' })
 
     const result = await detachFrom(store, {
       sourcePaneCwd: { cwd: '/remote/repo/packages/app', confirmed: false }
@@ -209,7 +209,7 @@ describe('detachTerminalPaneToTab, main moving the pane (layout-owner build)', (
     expect(result?.ptyId).toBeNull()
     expect(movedRow(store)).toMatchObject({
       ptyId: null,
-      shellOverride: 'powershell.exe',
+      shellOverride: '/bin/zsh',
       startupCwd: '/remote/repo/packages/app',
       pendingActivationSpawn: true
     })

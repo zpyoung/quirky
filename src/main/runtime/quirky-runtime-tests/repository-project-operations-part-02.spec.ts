@@ -27,7 +27,7 @@ import {
   createRuntime,
   store
 } from '../quirky-runtime-test-fixtures.spec'
-import { normalizeRuntimePathSeparators } from '../../../shared/cross-platform-path'
+import { collapseRuntimePathSlashes } from '../../../shared/cross-platform-path'
 
 describe('QuirkyRuntimeService', () => {
   it('adopts public clone repos into host-qualified project setup', async () => {
@@ -35,7 +35,7 @@ describe('QuirkyRuntimeService', () => {
       await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
     )
     const clonePath = join(destination, 'quirky')
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const repos: Record<string, unknown>[] = []
     getRepoUpstreamMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
     const runtimeStore = {
@@ -107,7 +107,7 @@ describe('QuirkyRuntimeService', () => {
       await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
     )
     const clonePath = join(destination, 'quirky')
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const repos: Record<string, unknown>[] = [
       {
         id: 'repo-host-a',
@@ -279,7 +279,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('defaults runtime cloneRepo badgeColor to DEFAULT_REPO_BADGE_COLOR', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const added: Record<string, unknown>[] = []
     const colorStore = {
       ...store,
@@ -318,7 +318,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('drops a same-path negative submodule cache before runtime cloneRepo', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const destination = await realpath(await mkdtemp(join(tmpdir(), 'quirky-runtime-reclone-')))
     const clonePath = join(destination, 'reclone')
     const added: Record<string, unknown>[] = []
@@ -359,7 +359,7 @@ describe('QuirkyRuntimeService', () => {
       join(await realpath(tmpdir()), 'quirky-runtime-folder-upgrade-')
     )
     const clonePath = join(destination, 'repo-badge-color')
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     spawnSpy.mockImplementation(() => {
       const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
       proc.stderr = new EventEmitter()
@@ -397,7 +397,7 @@ describe('QuirkyRuntimeService', () => {
           id: existing.id,
           updates: {
             kind: 'git',
-            folderUpgradeGitRootPath: normalizeRuntimePathSeparators(existing.path)
+            folderUpgradeGitRootPath: collapseRuntimePathSlashes(existing.path)
           }
         }
       ])
@@ -470,7 +470,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('rejects runtime cloneRepo dot-segment URLs before spawning git', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const runtime = createRuntime()
     const tempRoot = await mkdtemp(join(tmpdir(), 'quirky-runtime-clone-'))
     const destination = join(tempRoot, 'destination')
@@ -487,7 +487,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('rejects runtime cloneRepo parent-segment URLs before spawning git', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const runtime = createRuntime()
     const tempRoot = await mkdtemp(join(tmpdir(), 'quirky-runtime-clone-'))
     const destination = join(tempRoot, 'destination')
@@ -504,7 +504,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('removes an owned runtime clone target when git exits unsuccessfully', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
     proc.stderr = new EventEmitter()
     spawnSpy.mockResolvedValue(proc as never)
@@ -531,7 +531,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('preserves an existing runtime clone target when git exits unsuccessfully', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
     proc.stderr = new EventEmitter()
     spawnSpy.mockResolvedValue(proc as never)
@@ -558,7 +558,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('skips runtime clone failure cleanup when the owned target is replaced', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
     proc.stderr = new EventEmitter()
     spawnSpy.mockResolvedValue(proc as never)
@@ -587,7 +587,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('serializes concurrent runtime clones for the same target', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const firstProc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
     firstProc.stderr = new EventEmitter()
     spawnSpy.mockResolvedValueOnce(firstProc as never)
@@ -643,7 +643,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('refuses a saved project at the clone path whose folder is not a clone of the URL', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const destination = await mkdtemp(join(tmpdir(), 'quirky-runtime-clone-'))
     const saved = {
       id: 'saved-project',
@@ -667,7 +667,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('clones past a saved SSH project that shares the clone path', async () => {
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const destination = await mkdtemp(join(tmpdir(), 'quirky-runtime-clone-'))
     const sshProject = {
       id: 'ssh-project',

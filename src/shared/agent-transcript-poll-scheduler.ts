@@ -3,7 +3,6 @@ import {
   createTranscriptNativeWatcher,
   type TranscriptNativeWatcher
 } from './transcript-native-watcher'
-import { isWslUncPath } from './wsl-paths'
 
 const ROOT_RECONCILIATION_MS = 5_000
 
@@ -64,7 +63,7 @@ export class AgentTranscriptPollScheduler<T> {
         initialCheck: true
       }
       this.entries.set(key, entry)
-      if (filePath && !isWslUncPath(filePath)) {
+      if (filePath) {
         const watchedEntry = entry
         const wake = (): void => {
           if (this.entries.get(key) !== watchedEntry) {

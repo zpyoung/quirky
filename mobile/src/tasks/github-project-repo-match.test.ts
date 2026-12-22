@@ -44,22 +44,16 @@ describe('GitHub project repo matching', () => {
   it.each([
     [
       'falls back to exact display/path slug matching when slug resolution is unavailable',
-      PATH_REPO.path,
-      undefined
-    ],
-    [
-      'normalizes Windows paths before path slug fallback matching',
-      'C:\\Users\\me\\stablyai\\quirky',
       undefined
     ],
     [
       'leaves a failed slug lookup matchable by the path fallback',
-      PATH_REPO.path,
       { 'repo-1': { path: PATH_REPO.path, repository: null, failed: true } }
     ]
-  ])('%s', (_name, path, slugs) => {
-    const repo = { ...PATH_REPO, path }
-    expect(findRepoForGitHubProjectRepository('stablyai/quirky', [repo], slugs)).toEqual(repo)
+  ])('%s', (_name, slugs) => {
+    expect(findRepoForGitHubProjectRepository('stablyai/quirky', [PATH_REPO], slugs)).toEqual(
+      PATH_REPO
+    )
   })
 
   it('does not path-match a repo whose resolved slug points somewhere else', () => {

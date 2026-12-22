@@ -152,7 +152,7 @@ it.each([
 
     cli.probe.mockResolvedValueOnce({ code: 0, stdout: `  ${flag} <config>`, stderr: '' })
     const result = await planAgentMcpLaunch(launch)
-    const tokens = result ? tokenizeStartupCommand(result, 'posix') : null
+    const tokens = result ? tokenizeStartupCommand(result) : null
     if (!tokens?.ok) {
       throw new Error('The supported CLI did not get a valid launch command')
     }
@@ -251,7 +251,7 @@ it('launches only MCP-compatible Pi versions without replacing user extensions',
     stdout: args[0] === '--version' ? '0.99.0' : '  --extension <file>'
   }))
   const planned = await planAgentMcpLaunch(launch)
-  const tokens = planned ? tokenizeStartupCommand(planned, 'posix') : null
+  const tokens = planned ? tokenizeStartupCommand(planned) : null
   if (!tokens?.ok) {
     throw new Error('Could not read Pi’s planned launch')
   }

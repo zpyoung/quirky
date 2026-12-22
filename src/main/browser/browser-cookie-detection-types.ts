@@ -32,7 +32,6 @@ export type ChromiumBrowserDef = {
   keychainAccount: string
   // Per-platform data-dir roots, resolved at detection time via browserRootPath().
   macRoot?: string
-  winRoot?: string
   linuxRoot?: string
 }
 
@@ -43,7 +42,6 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainService: 'Chrome Safe Storage',
     keychainAccount: 'Chrome',
     macRoot: 'Google/Chrome',
-    winRoot: 'Google/Chrome/User Data',
     linuxRoot: 'google-chrome'
   },
   {
@@ -52,7 +50,6 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainService: 'Microsoft Edge Safe Storage',
     keychainAccount: 'Microsoft Edge',
     macRoot: 'Microsoft Edge',
-    winRoot: 'Microsoft/Edge/User Data',
     linuxRoot: 'microsoft-edge'
   },
   {
@@ -68,7 +65,6 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainService: 'Brave Safe Storage',
     keychainAccount: 'Brave',
     macRoot: 'BraveSoftware/Brave-Browser',
-    winRoot: 'BraveSoftware/Brave-Browser/User Data',
     linuxRoot: 'BraveSoftware/Brave-Browser'
   },
   {
@@ -76,8 +72,7 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     label: 'Comet',
     keychainService: 'Comet Safe Storage',
     keychainAccount: 'Comet',
-    macRoot: 'Comet',
-    winRoot: 'Perplexity/Comet/User Data'
+    macRoot: 'Comet'
     // linuxRoot intentionally omitted — Comet does not ship a Linux build as of 2026-05-15
   },
   {
@@ -87,7 +82,7 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     keychainService: 'Helium Storage Key',
     keychainAccount: 'Helium',
     macRoot: 'net.imput.helium'
-    // winRoot/linuxRoot intentionally omitted — only the macOS install is verified
+    // linuxRoot intentionally omitted — only the macOS install is verified
   },
   {
     family: 'vivaldi',
@@ -105,16 +100,6 @@ export function browserRootPath(def: ChromiumBrowserDef): string | null {
     }
     const home = process.env.HOME ?? ''
     return join(home, 'Library', 'Application Support', def.macRoot)
-  }
-  if (process.platform === 'win32') {
-    if (!def.winRoot) {
-      return null
-    }
-    const localAppData = process.env.LOCALAPPDATA ?? ''
-    if (!localAppData) {
-      return null
-    }
-    return join(localAppData, def.winRoot)
   }
   // Linux
   if (!def.linuxRoot) {

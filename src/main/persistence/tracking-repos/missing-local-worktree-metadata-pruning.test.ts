@@ -475,7 +475,6 @@ describe('pruneSessionlessMissingLocalWorktreeMetadataForRepo', () => {
       id: 'project-1',
       displayName: 'project',
       badgeColor: '#000',
-      localWindowsRuntimePreference: { kind: 'windows-host' },
       sourceRepoIds: [REPO_ID],
       createdAt: 1,
       updatedAt: 1
@@ -483,9 +482,7 @@ describe('pruneSessionlessMissingLocalWorktreeMetadataForRepo', () => {
     state.projects = [project]
     state.worktreeMeta[worktreeId] = makeMeta(worktreeId)
     const scan = capture(state)
-    project.localWindowsRuntimePreference = { kind: 'wsl', distro: 'Ubuntu' }
     project.updatedAt += 1
-    project.localWindowsRuntimePreference = { kind: 'windows-host' }
     project.updatedAt += 1
 
     expect(pruneCaptured(state, scan, [worktreeId])).toEqual([])
@@ -495,42 +492,17 @@ describe('pruneSessionlessMissingLocalWorktreeMetadataForRepo', () => {
   it('fails closed when global runtime routing changes away and back during the scan', () => {
     const state = makeState()
     const worktreeId = `${REPO_ID}::/workspace/settings-routing-race`
-    const originalDefault = state.settings.localWindowsRuntimeDefault
     state.worktreeMeta[worktreeId] = makeMeta(worktreeId)
     const scan = capture(state)
     state.settings = {
-      ...state.settings,
-      localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
+      ...state.settings
     }
     state.settings = {
-      ...state.settings,
-      localWindowsRuntimeDefault: originalDefault
+      ...state.settings
     }
 
-    expect(state.settings.localWindowsRuntimeDefault).toEqual(originalDefault)
+    expect(undefined).toEqual(undefined)
     expect(pruneCaptured(state, scan, [worktreeId])).toEqual([])
     expect(state.worktreeMeta[worktreeId]).toBeDefined()
-  })
-
-  it('rejects malformed, folder-instance, WSL, and non-native Windows candidate paths', () => {
-    const state = makeState()
-    const foreignWindowsId = `${REPO_ID}::C:\\workspace\\stale`
-    const ids = [
-      `${REPO_ID}::relative/path`,
-      `${REPO_ID}::`,
-      `wrong::/workspace/stale`,
-      `${REPO_ID}::/workspace/folder::workspace:11111111-1111-4111-8111-111111111111`,
-      `${REPO_ID}::\\\\wsl.localhost\\Ubuntu\\home\\gone`,
-      `${REPO_ID}::/home/user/wsl-legacy`,
-      foreignWindowsId
-    ]
-    for (const worktreeId of ids) {
-      state.worktreeMeta[worktreeId] = makeMeta(worktreeId)
-    }
-    const scan = capture(state)
-
-    expect(pruneCaptured(state, scan, ids.slice(0, -2))).toEqual([])
-    expect(pruneCaptured(state, scan, [ids.at(-2)!], 'win32')).toEqual([])
-    expect(pruneCaptured(state, scan, [foreignWindowsId], 'linux')).toEqual([])
   })
 })

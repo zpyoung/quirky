@@ -26,15 +26,7 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildRemoteSettingsSections(
-  {
-    isMac,
-    isWindowsTerminalHost,
-    isWebClient,
-    isDev,
-    repos,
-    plugins,
-    projectGrouping
-  }: SettingsNavigationBuildOptions,
+  { isMac, isWebClient, isDev, repos, plugins, projectGrouping }: SettingsNavigationBuildOptions,
   runtimeEnvironmentsSearchEntry: SettingsNavSection['searchEntries'][number],
   reposById: ReadonlyMap<string, Repo>
 ): SettingsNavSection[] {
@@ -164,7 +156,7 @@ export function buildRemoteSettingsSections(
             !isWebClient && plugins
               ? projectSettingEntries(representativeRepo, plugins, i18n.language ?? '')
               : [],
-          windowsRuntimeSupported: isWindowsTerminalHost
+          windowsRuntimeSupported: false
         }),
         group: 'repositories'
       }

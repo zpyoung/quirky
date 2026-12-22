@@ -9,8 +9,7 @@ import { buildCounterbalancedSchedule } from './counterbalanced-benchmark-schedu
 const sourcePath = 'src/renderer/src/components/dashboard/agent-row-lineage-model.ts'
 const baseline = process.argv[2] ?? '20ab9950654'
 const beforeSource = execFileSync('git', ['show', `${baseline}:${sourcePath}`], {
-  encoding: 'utf8',
-  windowsHide: true
+  encoding: 'utf8'
 })
 async function load(source) {
   const { code } = await transform(source, { loader: 'ts', format: 'esm' })

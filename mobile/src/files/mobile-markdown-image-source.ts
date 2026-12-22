@@ -1,8 +1,4 @@
-import {
-  isWindowsAbsolutePathLike,
-  relativePathInsideRoot,
-  resolveRuntimePath
-} from '../../../src/shared/cross-platform-path'
+import { relativePathInsideRoot, resolveRuntimePath } from '../../../src/shared/cross-platform-path'
 import { isSvgFilePath, svgMarkupDataUri } from '../../../src/shared/svg-document'
 import { routeMarkdownHref } from '../components/markdown-href-routing'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
@@ -23,11 +19,10 @@ export async function loadMarkdownPreviewImage(
     throw new Error('Unsupported image location')
   }
   const path = link.pathText
-  if (/^[\\/]/.test(path) || isWindowsAbsolutePathLike(path) || path.includes('\0')) {
+  if (path.startsWith('/') || path.includes('\0')) {
     throw new Error('Image must be inside this workspace')
   }
-  const source = documentPath.replaceAll('\\', '/')
-  const directory = source.slice(0, source.lastIndexOf('/') + 1)
+  const directory = documentPath.slice(0, documentPath.lastIndexOf('/') + 1)
   const relativePath = relativePathInsideRoot(
     '/workspace',
     resolveRuntimePath(`/workspace/${directory}`, path)

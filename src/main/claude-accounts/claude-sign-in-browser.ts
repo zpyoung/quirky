@@ -1,5 +1,5 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   CLAUDE_SIGN_IN_FAILED_MESSAGE,
@@ -17,7 +17,7 @@ const HELPER_SCRIPT = `#!/bin/sh\nprintf '%s' "$1" > "$0.tmp" && mv "$0.tmp" "$0
 const CLAUDE_AUTHORIZE_HOSTS = new Set(['claude.com', 'claude.ai'])
 const LOCAL_CALLBACK_HOSTS = new Set(['localhost', '127.0.0.1'])
 
-export type ClaudeSignInBrowser = {
+type ClaudeSignInBrowser = {
   /** BROWSER as the Claude process sees it. */
   path: string
   /** The localhost-callback link Claude handed BROWSER; null if stopped, late, or not one. */
@@ -46,11 +46,10 @@ export function isClaudeLocalSignInLink(signInLink: string): boolean {
 export async function prepareClaudeSignInBrowser(
   folder: ClaudeCommandConfig
 ): Promise<ClaudeSignInBrowser> {
-  const isWsl = folder.linuxPath !== null && folder.wslDistro !== null
-  if (!canCopyClaudeSignInLink(process.platform === 'win32', isWsl ? 'wsl' : 'host')) {
+  if (!canCopyClaudeSignInLink(false)) {
     throw new Error(CLAUDE_SIGN_IN_FAILED_MESSAGE)
   }
-  const helperPath = join(folder.windowsPath, HELPER_NAME)
+  const helperPath = join(folder.configDir, HELPER_NAME)
   const linkPath = `${helperPath}${LINK_SUFFIX}`
   const dispose = async (): Promise<void> => {
     await Promise.all(
@@ -66,7 +65,7 @@ export async function prepareClaudeSignInBrowser(
     throw new Error(CLAUDE_SIGN_IN_FAILED_MESSAGE)
   }
   return {
-    path: isWsl && folder.linuxPath ? posix.join(folder.linuxPath, HELPER_NAME) : helperPath,
+    path: helperPath,
     nextLink: (signal, waitMs = LINK_WAIT_MS) => pollForLink(linkPath, signal, waitMs),
     dispose
   }

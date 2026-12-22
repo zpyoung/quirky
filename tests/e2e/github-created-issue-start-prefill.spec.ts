@@ -78,14 +78,6 @@ setInterval(() => {}, 60_000)
 `
 
 function installFakeCli(name: 'gh' | 'claude', source: string): void {
-  if (process.platform === 'win32') {
-    writeFileSync(path.join(fakeCliDir, `fake-${name}.js`), source)
-    writeFileSync(
-      path.join(fakeCliDir, `${name}.cmd`),
-      `@echo off\r\nnode "%~dp0\\fake-${name}.js" %*\r\n`
-    )
-    return
-  }
   const executable = path.join(fakeCliDir, name)
   writeFileSync(executable, `#!/usr/bin/env node\n${source}`)
   chmodSync(executable, 0o755)
@@ -160,8 +152,7 @@ test('starting a just-created GitHub issue launches Claude with its URL prefille
     })
     await state.updateSettings({
       defaultTuiAgent: 'claude',
-      disabledTuiAgents: [],
-      ...(navigator.userAgent.includes('Windows') ? { terminalWindowsShell: 'git-bash' } : {})
+      disabledTuiAgents: []
     })
     store.getState().openTaskPage({ taskSource: 'github' })
   })

@@ -28,7 +28,7 @@ export function buildAgentLaunchStartupBase(
     agent,
     settings: store.settings ?? {},
     platform: executionContext.resolvedLaunchPlatform,
-    shell: executionContext.queuedShell,
+    shell: undefined,
     isRemote: executionContext.isRemote,
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions

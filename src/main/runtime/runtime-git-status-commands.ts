@@ -8,7 +8,6 @@ import type {
 import type { RuntimeGitCheckoutResult, RuntimeGitLocalBranches } from '../../shared/runtime-types'
 import type { GitProviderStatusOptions } from '../providers/git-provider-contract'
 import {
-  localGitOptionsForTarget,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
@@ -84,7 +83,6 @@ export class RuntimeGitStatusCommands {
     if (guard) {
       requireLocalRuntimeGitRoute(target)
       await switchGitScmBranch(target.worktree.path, branch, 'local', {
-        ...localGitOptionsForTarget(target),
         assertCheckoutIdle: () => guard(target.worktree.id)
       })
     } else {

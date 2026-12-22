@@ -6,7 +6,7 @@ import { getGlabKnownHosts } from '../gitlab/gl-utils'
 export async function resolveRuntimeGitLabIssueSourceRemote(
   repoPath: string,
   preference?: Repo['issueSourcePreference'],
-  localGitOptions: { wslDistro?: string } = {}
+  localGitOptions: {} = {}
 ): Promise<string> {
   const knownHosts = await getGlabKnownHosts(null, localGitOptions)
   const localGitOptionArgs =

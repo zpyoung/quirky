@@ -313,15 +313,6 @@ describe('retirementHostIdentity', () => {
 })
 
 describe('retirementNamespaceKey', () => {
-  it('keeps Windows paths case- and separator-insensitive without colliding with a POSIX path', () => {
-    expect(retirementNamespaceKey('local', 'C:\\Workspaces\\Probe')).toBe(
-      retirementNamespaceKey('local', 'C:/workspaces/probe')
-    )
-    expect(retirementNamespaceKey('local', 'C:\\workspaces\\probe')).not.toBe(
-      retirementNamespaceKey('local', '/workspaces/probe')
-    )
-  })
-
   it('keeps POSIX paths case-sensitive, matching the filesystems they name', () => {
     expect(retirementNamespaceKey('local', '/srv/Probe')).not.toBe(
       retirementNamespaceKey('local', '/srv/probe')

@@ -18,8 +18,6 @@ import type { SkillProviderRootOverrides } from '../skill-provider-destinations'
 export type SkillDeleteRootSet = {
   roots: SkillScanRoot[]
   semantics: SkillPathSemantics
-  /** Translates a host-owned path into the spelling the filesystem accepts. */
-  toFilesystemPath: (path: string) => string
 }
 
 export async function buildSkillDeleteRootSet(input: {
@@ -43,7 +41,6 @@ export async function buildSkillDeleteRootSet(input: {
       }),
       ...(cwd ? await discoverClaudePluginSkillSources({ homeDir: home, cwd }).catch(() => []) : [])
     ],
-    semantics: nativeSkillPathSemantics(),
-    toFilesystemPath: (path) => path
+    semantics: nativeSkillPathSemantics()
   }
 }

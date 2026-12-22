@@ -9,7 +9,6 @@ import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-it
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { prepareStructuredChatCliFork } from './structured-chat-cli-fork'
 import { prepareLegacySharedCodexSessionResume } from '../codex/codex-legacy-session-resume'
-import { AiVaultPrepareSessionResumeParams } from '../../shared/rpc-contract/ai-vault-params'
 
 let root: string | undefined
 const request = {
@@ -185,26 +184,4 @@ it('uses the Pi file handle and refuses a mismatched saved header or missing han
   await expect(prepareStructuredChatCliFork(request, prepare)).rejects.toThrow(
     'no saved conversation'
   )
-})
-
-it('refuses a foreign workspace or WSL record and rejects mixed chat/row requests', async () => {
-  root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
-  const record = agentSessionRecordFixture()
-  install(record)
-  await expect(
-    prepareStructuredChatCliFork(
-      { ...request, sourceChat: { ...request.sourceChat, workspaceId: 'other' } },
-      prepare
-    )
-  ).rejects.toThrow('on this host')
-  record.location.wslDistro = 'Ubuntu'
-  await expect(prepareStructuredChatCliFork(request, prepare)).rejects.toThrow('on this host')
-  expect(
-    AiVaultPrepareSessionResumeParams.safeParse({
-      ...request,
-      agent: 'claude',
-      filePath: '/foreign'
-    }).success
-  ).toBe(false)
-  expect(prepare).not.toHaveBeenCalled()
 })

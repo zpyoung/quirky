@@ -15,7 +15,6 @@ describe('routeMarkdownHref', () => {
     ['docs/plan.md#usage', file('docs/plan.md')],
     ['file:///Users/me/wt/src/app.tsx', file('/Users/me/wt/src/app.tsx')],
     ['file:///Users/me/wt/src/app.tsx#L12', file('/Users/me/wt/src/app.tsx:12')],
-    ['file:///C:/repo/src/index.ts', file('C:/repo/src/index.ts')],
     ['#section', { kind: 'none' }],
     ['', { kind: 'none' }],
     ['editor://file/x.ts', { kind: 'none' }],

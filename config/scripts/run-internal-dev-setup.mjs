@@ -3,11 +3,7 @@ import { accessSync, constants, existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
-function isExecutable(filePath, platform, access = accessSync) {
-  if (platform === 'win32') {
-    return true
-  }
-
+function isExecutable(filePath, access = accessSync) {
   try {
     access(filePath, constants.X_OK)
     return true
@@ -16,39 +12,7 @@ function isExecutable(filePath, platform, access = accessSync) {
   }
 }
 
-function quoteWindowsArg(value) {
-  return `"${value.replace(/"/g, '""')}"`
-}
-
-// Why: under a Git Bash setup runner, Quirky exports QUIRKY_WORKTREE_PATH in MSYS form (/c/...), which
-// cmd.exe cannot resolve. This is the migration pattern for any setup script feeding a native exe.
-function posixShellPathToNativeWindowsPath(value) {
-  const driveMatch = value.match(/^\/([A-Za-z])\/(.*)$/)
-  if (driveMatch) {
-    return `${driveMatch[1].toUpperCase()}:\\${driveMatch[2].replace(/\//g, '\\')}`
-  }
-  return value
-}
-
-function spawnOptionalSetup(spawn, setupPath, worktreePath, platform, env) {
-  if (platform === 'win32') {
-    const nativeWorktreePath = posixShellPathToNativeWindowsPath(worktreePath)
-    spawn(
-      env.ComSpec || 'cmd.exe',
-      [
-        '/d',
-        '/s',
-        '/c',
-        `call ${quoteWindowsArg(setupPath)} ${quoteWindowsArg(nativeWorktreePath)}`
-      ],
-      {
-        stdio: 'inherit',
-        windowsVerbatimArguments: true
-      }
-    )
-    return
-  }
-
+function spawnOptionalSetup(spawn, setupPath, worktreePath) {
   spawn(setupPath, [worktreePath], {
     stdio: 'inherit'
   })
@@ -57,19 +21,18 @@ function spawnOptionalSetup(spawn, setupPath, worktreePath, platform, env) {
 export function runInternalDevSetup({
   env = process.env,
   cwd = process.cwd(),
-  platform = process.platform,
   exists = existsSync,
   access = accessSync,
   spawn = spawnSync
 } = {}) {
   const setupPath = env.QUIRKY_INTERNAL_DEV_SETUP?.trim()
-  if (!setupPath || !exists(setupPath) || !isExecutable(setupPath, platform, access)) {
+  if (!setupPath || !exists(setupPath) || !isExecutable(setupPath, access)) {
     return 0
   }
 
   // Why: this hook is an optional local accelerator; failures should not block
   // creating a worktree or running the normal dependency install.
-  spawnOptionalSetup(spawn, setupPath, env.QUIRKY_WORKTREE_PATH || cwd, platform, env)
+  spawnOptionalSetup(spawn, setupPath, env.QUIRKY_WORKTREE_PATH || cwd)
 
   return 0
 }

@@ -98,7 +98,7 @@ async function newChatCatalogKey(
     return null
   }
   return {
-    fingerprint: agentModelCatalogFingerprint({ agent, accountHome, wslDistro: null, folder }),
+    fingerprint: agentModelCatalogFingerprint({ agent, accountHome, folder }),
     accountHome
   }
 }
@@ -209,11 +209,7 @@ export function createAgentModelCatalogService(
       let probeHome: AgentSessionAccountHome | null
       if (scoped) {
         fingerprint = agentModelCatalogFingerprintForRecord(scoped, folder)
-        // Probes spawn natively; a WSL-pinned record has no host-side lister.
-        probeHome =
-          scoped.location.wslDistro === null
-            ? (agentSessionLaunchedAccount(scoped)?.home ?? scoped.accountHome)
-            : null
+        probeHome = agentSessionLaunchedAccount(scoped)?.home ?? scoped.accountHome
       } else {
         const key = await newChatCatalogKey(deps, params.agent, folder)
         if (!key) {

@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { win32 } from 'node:path'
 import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import { OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE } from '../../shared/fork-heimdall/objective-git-exec-shapes'
 import { OBJECTIVE_REPORT_SUMMARY_MAX_LENGTH } from '../../shared/fork-heimdall-objective/contract-types'
 import { isObjectiveGitObjectId } from '../../shared/fork-heimdall-objective/git-object-id'
 import { extractExecError } from '../git/exec-error'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import { runCriterionCheck, type CriterionCheckResult } from './check-runner'
 import { findIntegratedObjectiveCommit } from './merge-train-recovery'
 import { findReportedIgnoredPaths } from './merge-train-ignored-paths'
@@ -149,21 +147,13 @@ async function isAncestor(
   }
 }
 
-function caseInsensitivePaths(target: ObjectiveWorkspaceTarget): boolean {
-  return resolveLeasePathFlavor(target.executionHostId, target.workspacePath) === win32
-}
-
-async function objectiveDirtyPaths(
-  runGit: ObjectiveGitCommand,
-  target: ObjectiveWorkspaceTarget
-): Promise<string[]> {
+async function objectiveDirtyPaths(runGit: ObjectiveGitCommand): Promise<string[]> {
   const { stdout } = await runGit(['status', '--porcelain=v2', '-z', '--untracked-files=all', '--'])
-  const insensitive = caseInsensitivePaths(target)
   return [
     ...new Set(
-      parseObjectiveDirtyPaths(stdout, insensitive)
+      parseObjectiveDirtyPaths(stdout)
         .entries.map((entry) => entry.path)
-        .filter((path) => !isObjectiveMetadataPath(path, insensitive))
+        .filter((path) => !isObjectiveMetadataPath(path))
     )
   ].sort()
 }
@@ -184,12 +174,8 @@ async function rawUnmergedPaths(runGit: ObjectiveGitCommand): Promise<string[]> 
   return [...new Set(paths)].sort()
 }
 
-function visibleObjectivePaths(
-  target: ObjectiveWorkspaceTarget,
-  paths: readonly string[]
-): string[] {
-  const insensitive = caseInsensitivePaths(target)
-  return paths.filter((path) => !isObjectiveMetadataPath(path, insensitive)).sort()
+function visibleObjectivePaths(paths: readonly string[]): string[] {
+  return paths.filter((path) => !isObjectiveMetadataPath(path)).sort()
 }
 
 function boundedPaths(paths: readonly string[]): ObjectiveMergeTrainPathReport {
@@ -206,7 +192,7 @@ async function readCherryPickHead(runGit: ObjectiveGitCommand): Promise<string |
 
 // a nonexistent hooksPath is a no-op hook lookup for Git, so this needs no directory to be created;
 // resolving it via the repository's own git-dir keeps it correct for worktrees and portable across
-// native, WSL and SSH hosts without touching the filesystem directly. the name carries a fresh
+// native and SSH hosts without touching the filesystem directly. the name carries a fresh
 // random component so a worker cannot pre-plant a hook at a path it can predict
 async function normalizationCommitHooksPath(runGit: ObjectiveGitCommand): Promise<string> {
   const { stdout } = await runGit(['rev-parse', '--absolute-git-dir'])
@@ -251,12 +237,9 @@ async function assertNoInProgressOperation(runGit: ObjectiveGitCommand): Promise
   }
 }
 
-async function assertCleanAfterCherryPickAbort(
-  runGit: ObjectiveGitCommand,
-  target: ObjectiveWorkspaceTarget
-): Promise<void> {
+async function assertCleanAfterCherryPickAbort(runGit: ObjectiveGitCommand): Promise<void> {
   const [dirty, unmerged, cherryPickHead] = await Promise.all([
-    objectiveDirtyPaths(runGit, target),
+    objectiveDirtyPaths(runGit),
     rawUnmergedPaths(runGit),
     readCherryPickHead(runGit)
   ])
@@ -265,14 +248,10 @@ async function assertCleanAfterCherryPickAbort(
   }
 }
 
-async function abortCherryPick(
-  runGit: ObjectiveGitCommand,
-  target: ObjectiveWorkspaceTarget,
-  lease: LeaseGuard
-): Promise<void> {
+async function abortCherryPick(runGit: ObjectiveGitCommand, lease: LeaseGuard): Promise<void> {
   await lease.assertHeld()
   await runGit(['cherry-pick', '--abort'])
-  await assertCleanAfterCherryPickAbort(runGit, target)
+  await assertCleanAfterCherryPickAbort(runGit)
 }
 
 /**
@@ -309,11 +288,10 @@ export async function createObjectiveNodeCommit(
   await lease.assertHeld()
   await runGit(['reset', '--mixed', baseCommit])
   const [paths, ignoredPaths] = await Promise.all([
-    objectiveDirtyPaths(runGit, target),
+    objectiveDirtyPaths(runGit),
     findReportedIgnoredPaths({
       runGit,
-      reportedPaths: input.reportedPaths,
-      caseInsensitivePaths: caseInsensitivePaths(target)
+      reportedPaths: input.reportedPaths
     })
   ])
   for (let index = 0; index < paths.length; index += OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE) {
@@ -349,7 +327,7 @@ export async function createObjectiveNodeCommit(
   const [commitSha, parentSha, remainingDirty] = await Promise.all([
     readRequiredCommit(runGit, 'HEAD'),
     readRequiredCommit(runGit, 'HEAD^'),
-    objectiveDirtyPaths(runGit, target)
+    objectiveDirtyPaths(runGit)
   ])
   if (parentSha !== baseCommit) {
     throw new ObjectiveNodeIngestRejectedError(
@@ -365,7 +343,6 @@ export async function createObjectiveNodeCommit(
 }
 
 async function applyCleanObjectiveNodeCommit(
-  target: ObjectiveWorkspaceTarget,
   runGit: ObjectiveGitCommand,
   commitSha: string,
   lease: LeaseGuard
@@ -386,15 +363,15 @@ async function applyCleanObjectiveNodeCommit(
     if (!cherryPickHead && unmerged.length === 0) {
       throw cherryPickError
     }
-    const paths = visibleObjectivePaths(target, unmerged)
-    await abortCherryPick(runGit, target, lease)
+    const paths = visibleObjectivePaths(unmerged)
+    await abortCherryPick(runGit, lease)
     if (cherryPickHead && cherryPickHead !== commitSha) {
       throw new Error('Cherry-pick failed while applying a different objective node commit')
     }
     return { kind: 'conflict', allConflictPaths: paths, ...boundedPaths(paths) }
   }
 
-  const remainingDirty = await objectiveDirtyPaths(runGit, target)
+  const remainingDirty = await objectiveDirtyPaths(runGit)
   if (remainingDirty.length > 0) {
     throw new Error('Successful objective node cherry-pick left the enrolled worktree dirty')
   }
@@ -415,11 +392,11 @@ export async function applyObjectiveNodeCommit(
   const runGit = objectiveGitCommandForTarget(enrolledTarget)
   await readRequiredCommit(runGit, commitSha)
   await assertNoInProgressOperation(runGit)
-  const dirty = await objectiveDirtyPaths(runGit, enrolledTarget)
+  const dirty = await objectiveDirtyPaths(runGit)
   if (dirty.length > 0) {
     return { kind: 'paused-dirty', ...boundedPaths(dirty) }
   }
-  return applyCleanObjectiveNodeCommit(enrolledTarget, runGit, commitSha, lease)
+  return applyCleanObjectiveNodeCommit(runGit, commitSha, lease)
 }
 
 /**
@@ -445,8 +422,8 @@ export async function recoverObjectiveNodeApply(
       throw new Error('Enrolled worktree is applying a different objective node commit')
     }
     const unmerged = await rawUnmergedPaths(runGit)
-    const conflictPaths = visibleObjectivePaths(enrolledTarget, unmerged)
-    await abortCherryPick(runGit, enrolledTarget, lease)
+    const conflictPaths = visibleObjectivePaths(unmerged)
+    await abortCherryPick(runGit, lease)
     if (unmerged.length > 0) {
       if (options.retry === false) {
         return { kind: 'not-applied' }
@@ -460,7 +437,7 @@ export async function recoverObjectiveNodeApply(
   }
   await assertNoInProgressOperation(runGit)
 
-  const dirty = await objectiveDirtyPaths(runGit, enrolledTarget)
+  const dirty = await objectiveDirtyPaths(runGit)
   if (dirty.length > 0) {
     return { kind: 'paused-dirty', ...boundedPaths(dirty) }
   }
@@ -486,7 +463,7 @@ export async function recoverObjectiveNodeApply(
   if (options.retry === false) {
     return { kind: 'not-applied' }
   }
-  return applyCleanObjectiveNodeCommit(enrolledTarget, runGit, commitSha, lease)
+  return applyCleanObjectiveNodeCommit(runGit, commitSha, lease)
 }
 
 function checkFailureFromError(

@@ -4,21 +4,17 @@ import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { runProcess, runProcessSync } from './run-process'
 import { resolveSpawn } from './spawn-resolution'
-import { WINDOWS_ARGUMENT_CORPUS } from './__fixtures__/windows-argument-corpus'
-
-const SPEC = { program: 'C:\\bin\\agent.cmd', args: ['--prompt', 'hi'] }
 
 describe('resolveSpawn', () => {
-  it('always hides the console and never uses a shell', () => {
-    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+  it('never uses a shell', () => {
+    for (const platform of ['darwin', 'linux'] as const) {
       const resolved = resolveSpawn({ program: 'git', args: ['status'] }, platform)
-      expect(resolved.options.windowsHide).toBe(true)
       expect(resolved.options.shell).toBe(false)
     }
   })
 
-  it('preserves IPC serialization while hiding the worker on every platform', () => {
-    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+  it('preserves IPC serialization on every platform', () => {
+    for (const platform of ['darwin', 'linux'] as const) {
       for (const serialization of ['json', 'advanced'] as const) {
         const resolved = resolveSpawn(
           { program: process.execPath, stdio: ['pipe', 'pipe', 'pipe', 'ipc'], serialization },
@@ -26,59 +22,12 @@ describe('resolveSpawn', () => {
         )
         expect(resolved.options.serialization).toBe(serialization)
         expect(resolved.options.stdio).toEqual(['pipe', 'pipe', 'pipe', 'ipc'])
-        expect(resolved.options.windowsHide).toBe(true)
         expect(resolved.options.shell).toBe(false)
       }
     }
     expect(
       resolveSpawn({ program: process.execPath }, 'linux').options.serialization
     ).toBeUndefined()
-  })
-
-  it('spawns a non-cmd program directly, letting Node do the argv quoting', () => {
-    // Node's own Windows quoting is already CommandLineToArgvW-correct for real
-    // executables; re-implementing it here would add risk for no gain.
-    const resolved = resolveSpawn({ program: 'C:\\bin\\agent.exe', args: ['a b'] }, 'win32')
-    expect(resolved.file).toBe('C:\\bin\\agent.exe')
-    expect(resolved.args).toEqual(['a b'])
-    expect(resolved.options.windowsVerbatimArguments).toBeUndefined()
-  })
-
-  it('routes a .cmd target through cmd.exe with a verbatim line', () => {
-    const resolved = resolveSpawn({ ...SPEC, env: { ComSpec: 'C:\\W\\cmd.exe' } }, 'win32')
-    expect(resolved.file).toBe('C:\\W\\cmd.exe')
-    expect(resolved.args).toHaveLength(1)
-    expect(resolved.args[0]).toContain('/d /v:off /s /c')
-    expect(resolved.options.windowsVerbatimArguments).toBe(true)
-    expect(resolved.options.windowsHide).toBe(true)
-  })
-
-  it('treats a .cmd path as an ordinary program off Windows', () => {
-    // A POSIX host running a file that happens to end in .cmd must not gain a
-    // cmd.exe hop; the extension carries no meaning there.
-    const resolved = resolveSpawn(SPEC, 'linux')
-    expect(resolved.file).toBe(SPEC.program)
-    expect(resolved.args).toEqual(SPEC.args)
-  })
-
-  it('never lets a corpus argument reach cmd as an operator', () => {
-    for (const { name, value } of WINDOWS_ARGUMENT_CORPUS) {
-      const line = resolveSpawn({ program: 'C:\\a.cmd', args: [value] }, 'win32').args[0]!
-      const body = line.slice('/d /v:off /s /c "'.length, -1)
-      // Every `&`/`|`/`<`/`>` must sit inside a quoted run. Walking the parity
-      // is the same thing cmd does, so this is the property that matters.
-      let quoted = false
-      for (const char of body) {
-        if (char === '"') {
-          quoted = !quoted
-          continue
-        }
-        if ('&|<>'.includes(char)) {
-          expect(quoted, `${name}: bare ${char} would parse as a cmd operator`).toBe(true)
-        }
-      }
-      expect(quoted, `${name}: line ends mid-quote`).toBe(false)
-    }
   })
 })
 
@@ -123,9 +72,7 @@ describe('runProcessSync', () => {
       args: ['-e', 'process.kill(process.pid, "SIGTERM")'],
       timeoutMs: 30_000
     })
-    // Why not assert the signal: Windows has no signals, so the same deliberate
-    // kill reports an exit code there and a signal on POSIX. What must hold on
-    // both is that neither shape reads as a timeout.
+    // What must hold is that a signal exit does not read as a timeout.
     expect(result.timedOut).toBe(false)
     expect(result.code === 0 && result.signal === null).toBe(false)
   })
@@ -206,42 +153,38 @@ describe('abort', () => {
     expect(result.timedOut).toBe(false)
   }, 20_000)
 
-  it.skipIf(process.platform === 'win32')(
-    'kills the process group and waits for confirmed root exit with a termination barrier',
-    async () => {
-      const root = await mkdtemp(path.join(tmpdir(), 'run-process-barrier-'))
-      const marker = path.join(root, 'descendant-state')
-      const descendantScript =
-        // Trap before ready: an abort right after ready must not hit sh's default TERM action.
-        `trap 'printf signaled > "$1"' TERM;printf ready > "$1";` + `while :;do sleep 1;done`
-      const controller = new AbortController()
-      const pending = runProcess({
-        program: process.execPath,
-        args: [
-          '-e',
-          `const {spawn}=require('node:child_process');` +
-            `spawn('/bin/sh',${JSON.stringify(['-c', descendantScript, 'sh', marker])},{stdio:'ignore'});` +
-            `setInterval(()=>{},1000)`
-        ],
-        timeoutMs: 60_000,
-        signal: controller.signal,
-        terminationBarrier: true
-      })
-      try {
-        await expect
-          .poll(() => readFile(marker, 'utf8').catch(() => ''), { timeout: 10_000 })
-          .toBe('ready')
-        controller.abort()
-        await pending
-        await expect.poll(() => readFile(marker, 'utf8')).toBe('signaled')
-      } finally {
-        controller.abort()
-        await pending
-        await rm(root, { recursive: true, force: true })
-      }
-    },
-    30_000
-  )
+  it('kills the process group and waits for confirmed root exit with a termination barrier', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'run-process-barrier-'))
+    const marker = path.join(root, 'descendant-state')
+    const descendantScript =
+      // Trap before ready: an abort right after ready must not hit sh's default TERM action.
+      `trap 'printf signaled > "$1"' TERM;printf ready > "$1";` + `while :;do sleep 1;done`
+    const controller = new AbortController()
+    const pending = runProcess({
+      program: process.execPath,
+      args: [
+        '-e',
+        `const {spawn}=require('node:child_process');` +
+          `spawn('/bin/sh',${JSON.stringify(['-c', descendantScript, 'sh', marker])},{stdio:'ignore'});` +
+          `setInterval(()=>{},1000)`
+      ],
+      timeoutMs: 60_000,
+      signal: controller.signal,
+      terminationBarrier: true
+    })
+    try {
+      await expect
+        .poll(() => readFile(marker, 'utf8').catch(() => ''), { timeout: 10_000 })
+        .toBe('ready')
+      controller.abort()
+      await pending
+      await expect.poll(() => readFile(marker, 'utf8')).toBe('signaled')
+    } finally {
+      controller.abort()
+      await pending
+      await rm(root, { recursive: true, force: true })
+    }
+  }, 30_000)
 })
 
 describe('stdin delivery failures', () => {

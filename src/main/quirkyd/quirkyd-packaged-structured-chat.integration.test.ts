@@ -8,7 +8,6 @@ import {
   realpathSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -170,14 +169,12 @@ function envelope(
   }
 }
 
-describe.skipIf(skip || process.platform === 'win32')('packaged plain-Node structured chat', () => {
+describe.skipIf(skip || false)('packaged plain-Node structured chat', () => {
   it('creates, streams and settles a Claude turn through the real paired RPC', async () => {
     if (!pinnedNode) {
       throw new Error('Missing pinned Node runtime')
     }
-    const root = realpathSync(
-      mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'quirky-chat-'))
-    )
+    const root = realpathSync(mkdtempSync(join('/tmp', 'quirky-chat-')))
     roots.push(root)
     const home = join(root, 'home')
     const userData = join(root, 'data')

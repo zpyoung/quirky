@@ -120,7 +120,7 @@ export async function fetchPullRequestWorkItem(
       const mapped = mapPullRequestWorkItem(item, ownerRepo)
       // Why: merge-metadata GraphQL is best-effort — don't fall through to REST, which drops latestReviews and blanks bot-only reviewer lists.
       const baseRefName = typeof item.baseRefName === 'string' ? item.baseRefName : undefined
-      const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
+      const executionScope = githubPRStackExecutionScope(connectionId)
       try {
         const [mergeMetadata, stack] = await Promise.all([
           detectRepositoryMergeMetadata(ownerRepo, baseRefName, ghOptions, executionScope),

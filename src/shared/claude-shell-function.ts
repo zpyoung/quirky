@@ -13,7 +13,7 @@ export function getPosixClaudeShellFunction(): string {
 if [[ -n "\${QUIRKY_CLAUDE_PROFILE_POINTER:-}" && -n "\${__quirky_claude_binary:-}" && -x "\${__quirky_claude_binary}" ]]; then
   function claude {
     local __quirky_claude_home __quirky_claude_pointer="\${QUIRKY_CLAUDE_PROFILE_POINTER:-}"
-    # Why: a WSL pane's pointer is relative to the guest home, which the host cannot know at spawn.
+    # Why: a pointer can be relative to the pane's home, which the host cannot know at spawn.
     case "$__quirky_claude_pointer" in '~/'*) __quirky_claude_pointer="\${HOME:-}/\${__quirky_claude_pointer#??}" ;; esac
     __quirky_claude_home="$(cat "$__quirky_claude_pointer" 2>/dev/null || :)"
     if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${QUIRKY_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
@@ -43,7 +43,7 @@ export function getFishClaudeShellFunction(): string {
 set -l __quirky_claude_type (type -t claude 2>/dev/null)
 if test -n "$QUIRKY_CLAUDE_PROFILE_POINTER"; and test "$__quirky_claude_type" = file
   function claude
-    # Why: a WSL pane's pointer is relative to the guest home, which the host cannot know at spawn.
+    # Why: a pointer can be relative to the pane's home, which the host cannot know at spawn.
     set -l pointer (string replace -r '^~/' "$HOME/" -- "$QUIRKY_CLAUDE_PROFILE_POINTER")
     set -l profile (cat "$pointer" 2>/dev/null)
     set -l own (string trim -r -c / -- "$QUIRKY_CLAUDE_USER_CONFIG_DIR")
@@ -69,53 +69,5 @@ if test -n "$QUIRKY_CLAUDE_PROFILE_POINTER"; and test "$__quirky_claude_type" = 
   end
 end
 set -e __quirky_claude_type
-`
-}
-
-export function getPowerShellClaudeShellFunction(): string {
-  return `$quirkyClaudeCommand = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($env:QUIRKY_CLAUDE_PROFILE_POINTER -and $quirkyClaudeCommand -and
-    $quirkyClaudeCommand.CommandType -in @("Application", "ExternalScript")) {
-function Global:claude {
-    $names = @('CLAUDE_CONFIG_DIR', 'QUIRKY_CLAUDE_INJECTED_CONFIG_DIR')
-    $saved = @{}
-    foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
-    try {
-        $quirkyClaudeHome = ''
-        if ($env:QUIRKY_CLAUDE_PROFILE_POINTER -and (Test-Path -LiteralPath $env:QUIRKY_CLAUDE_PROFILE_POINTER -PathType Leaf)) {
-            $quirkyClaudeHome = [IO.File]::ReadAllText($env:QUIRKY_CLAUDE_PROFILE_POINTER).TrimEnd()
-        }
-        # Why the separator swap: Windows names one folder with either separator.
-        $own = ("$env:QUIRKY_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
-        if ($env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:QUIRKY_CLAUDE_INJECTED_CONFIG_DIR -and
-            (-not $own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own)) {
-            # A value set in this pane, other than the user's own, wins.
-        } elseif (-not $quirkyClaudeHome) {
-            Remove-Item Env:QUIRKY_CLAUDE_INJECTED_CONFIG_DIR -ErrorAction SilentlyContinue
-            if ($env:CLAUDE_CONFIG_DIR -and $env:QUIRKY_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:QUIRKY_CLAUDE_USER_CONFIG_DIR }
-            else { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
-        } elseif (-not [IO.Path]::IsPathRooted($quirkyClaudeHome)) {
-            $global:LASTEXITCODE = 1
-            return
-        } else {
-            if (-not [IO.Directory]::Exists($quirkyClaudeHome)) { $null = New-Item -ItemType Directory -Path $quirkyClaudeHome -Force -ErrorAction SilentlyContinue }
-            $env:CLAUDE_CONFIG_DIR = $quirkyClaudeHome
-            $env:QUIRKY_CLAUDE_INJECTED_CONFIG_DIR = $quirkyClaudeHome
-        }
-        $binary = Get-Command claude -CommandType Application,ExternalScript -ErrorAction Stop | Select-Object -First 1
-        $claudeArgs = @(__QuirkyEscapeNativeArgs $binary.Source $args)
-        if ($MyInvocation.ExpectingInput) { $input | & $binary.Source @claudeArgs } else { & $binary.Source @claudeArgs }
-        $global:LASTEXITCODE = $LASTEXITCODE
-    } catch { $global:LASTEXITCODE = 1; Write-Error $_ -ErrorAction Continue }
-    finally {
-        # Why Remove-Item: on .NET 9+ a $null value (passed as "") creates the variable empty instead of deleting it.
-        foreach ($name in $names) {
-            if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
-            else { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
-        }
-    }
-}
-}
-Remove-Variable quirkyClaudeCommand -ErrorAction SilentlyContinue
 `
 }

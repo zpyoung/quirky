@@ -9,7 +9,6 @@ import type * as ProjectGroupsModule from '../../shared/project-groups'
 import { buildProjectGroupChildIndex, getProjectGroupSubtreeIds } from '../../shared/project-groups'
 import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
 import type * as CrossPlatformPathModule from '../../shared/cross-platform-path'
-import { getWorktreeMirrorDistro } from '../project-runtime-git-options'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import type { Project } from '../../shared/project-types'
@@ -140,12 +139,7 @@ function referenceAllowedRoots(store: Store): string[] {
     } else {
       for (const repo of localRepos) {
         roots.push(
-          resolve(
-            computeWorkspaceRoot(
-              repo.path,
-              getWorktreePathSettings(repo, settings as never, getWorktreeMirrorDistro(store, repo))
-            )
-          )
+          resolve(computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings as never)))
         )
       }
     }
@@ -294,8 +288,6 @@ describe('getAllowedRoots', () => {
     expect.soft(counts.getRepos).toBe(1)
     expect.soft(counts.getProjectGroups).toBe(1)
     expect.soft(counts.getFolderWorkspaces).toBe(1)
-    // Batched runtime resolution scans the project list once, not once per local repo.
-    expect.soft(counts.getProjects).toBe(1)
     // The per-scope subtree walk no longer rebuilds the parent->children index.
     expect.soft(vi.mocked(buildProjectGroupChildIndex)).toHaveBeenCalledTimes(1)
     expect.soft(vi.mocked(getProjectGroupSubtreeIds)).not.toHaveBeenCalled()
@@ -337,7 +329,6 @@ describe('resolveAuthorizedPath allowed-root reuse', () => {
     // One build per authorization, not one per raw-path check plus one per realpath check.
     expect.soft(counts.getFolderWorkspaces).toBe(buildCount)
     expect.soft(counts.getRepos).toBe(buildCount)
-    expect.soft(counts.getProjects).toBe(buildCount)
     expect.soft(vi.mocked(buildProjectGroupChildIndex)).toHaveBeenCalledTimes(buildCount)
     expect.soft(vi.mocked(getProjectGroupSubtreeIds)).not.toHaveBeenCalled()
   })
@@ -345,31 +336,25 @@ describe('resolveAuthorizedPath allowed-root reuse', () => {
   // Why (both symlink cases): creating a symlink on Windows needs elevation or
   // Developer Mode, so these would fail EPERM in setup rather than exercise the
   // escape check. Every non-symlink case still runs there.
-  it.skipIf(process.platform === 'win32')(
-    'still refuses a symlink that escapes every allowed root',
-    async () => {
-      const secret = join(outsideRoot, 'secret.txt')
-      await writeFile(secret, 'secret\n')
-      const escape = join(repoRoot, 'escape.txt')
-      await symlink(secret, escape)
+  it('still refuses a symlink that escapes every allowed root', async () => {
+    const secret = join(outsideRoot, 'secret.txt')
+    await writeFile(secret, 'secret\n')
+    const escape = join(repoRoot, 'escape.txt')
+    await symlink(secret, escape)
 
-      await expect(resolveAuthorizedPath(escape, store)).rejects.toThrow('Access denied')
-      expect(vi.mocked(listRepoWorktreeGraph)).toHaveBeenCalled()
-    }
-  )
+    await expect(resolveAuthorizedPath(escape, store)).rejects.toThrow('Access denied')
+    expect(vi.mocked(listRepoWorktreeGraph)).toHaveBeenCalled()
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'still refuses a directory symlink that escapes every allowed root',
-    async () => {
-      const outsideDir = join(outsideRoot, 'nested')
-      await mkdir(outsideDir)
-      await writeFile(join(outsideDir, 'file.txt'), 'secret\n')
-      const escape = join(repoRoot, 'escape-dir')
-      await symlink(outsideDir, escape)
+  it('still refuses a directory symlink that escapes every allowed root', async () => {
+    const outsideDir = join(outsideRoot, 'nested')
+    await mkdir(outsideDir)
+    await writeFile(join(outsideDir, 'file.txt'), 'secret\n')
+    const escape = join(repoRoot, 'escape-dir')
+    await symlink(outsideDir, escape)
 
-      await expect(resolveAuthorizedPath(join(escape, 'file.txt'), store)).rejects.toThrow(
-        'Access denied'
-      )
-    }
-  )
+    await expect(resolveAuthorizedPath(join(escape, 'file.txt'), store)).rejects.toThrow(
+      'Access denied'
+    )
+  })
 })

@@ -140,8 +140,7 @@ describe('QuirkyRuntimeService', () => {
         terminalHandle: 'term_ssh_retained',
         title: 'SSH worker',
         cwd: TEST_WORKTREE_PATH,
-        worktreeId: TEST_WORKTREE_ID,
-        wslDistro: null
+        worktreeId: TEST_WORKTREE_ID
       }
     ])
     runtime.setPtyController({
@@ -542,43 +541,10 @@ describe('QuirkyRuntimeService', () => {
     expect(spawnCall?.env).toMatchObject({ CURSOR_PROFILE: 'captured' })
   })
 
-  it('resolves a startupAgent to the CLI binary on Windows, where `cursor` is the IDE', async () => {
-    setPlatform('win32')
-    const spawn = vi.fn().mockResolvedValue({ id: 'pty-bg' })
-    const runtimeStore = {
-      ...store,
-      getSettings: () => ({
-        ...store.getSettings(),
-        disabledTuiAgents: [],
-        terminalWindowsShell: 'cmd.exe',
-        agentCmdOverrides: {},
-        // Why: pin the arg here rather than inherit the shared yolo default, so
-        // this test tracks Windows quoting and not an unrelated default's value.
-        agentDefaultArgs: { cursor: '--force' },
-        agentDefaultEnv: {}
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore)
-    runtime.setPtyController({
-      spawn,
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null
-    })
-
-    await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, { startupAgent: 'cursor' })
-
-    const spawnCall = spawn.mock.calls[0]?.[0] as { command?: string } | undefined
-    // Why: assert the cmd.exe double quoting too — a platform-insensitive prefix
-    // match would pass on any OS and prove nothing about the reported platform.
-    expect(spawnCall?.command).toBe('cursor-agent "--force"')
-  })
-
   // Why: claude-agent-teams is the only agent whose launcher name varies by
   // platform (launchCmdByPlatform), so it is what proves resolution is
   // platform-aware rather than a fixed string.
   it.each([
-    { platform: 'win32' as const, expected: 'quirky.cmd claude-teams' },
     { platform: 'linux' as const, expected: 'quirky-ide claude-teams' },
     { platform: 'darwin' as const, expected: 'quirky claude-teams' }
   ])(
@@ -811,36 +777,5 @@ describe('QuirkyRuntimeService', () => {
       runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, { startupAgent: 'cursor' })
     ).rejects.toThrow(/disabled/)
     expect(spawn).not.toHaveBeenCalled()
-  })
-
-  it('quotes local Windows bare agent command defaults for cmd.exe terminal creates', async () => {
-    setPlatform('win32')
-    const spawn = vi.fn().mockResolvedValue({ id: 'pty-bg' })
-    const runtimeStore = {
-      ...store,
-      getSettings: () => ({
-        ...store.getSettings(),
-        disabledTuiAgents: [],
-        terminalWindowsShell: 'cmd.exe',
-        agentCmdOverrides: {},
-        agentDefaultArgs: { claude: '--dangerously-skip-permissions' },
-        agentDefaultEnv: {}
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore)
-    runtime.setPtyController({
-      spawn,
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null
-    })
-
-    await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, {
-      command: 'claude',
-      title: 'worker'
-    })
-
-    const spawnCall = spawn.mock.calls[0]?.[0] as { command?: string } | undefined
-    expect(spawnCall?.command).toBe('claude "--dangerously-skip-permissions"')
   })
 })

@@ -22,7 +22,7 @@ export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
       'Answers "what can I target and what do I pass" in one place: this machine, the SSH targets registered on it, and the Quirky servers paired with it.',
       'The three kinds are reached differently. A paired Quirky server is a connection, selected with --environment <name>. An SSH target is a machine the connected Quirky host reaches, selected with --host ssh:<id>. Passing one where the other belongs is the most common way to get an empty or missing-host answer.',
       'Commands that take --host also accept any name this list prints, such as --host "this machine" or --host <ssh-target-name> (except `quirky host rm`, which takes only the ssh:<target-id> form). A name two hosts share is refused with the exact flag for each.',
-      'SSH rows include the detected remote platform after that target has connected (linux, darwin, or win32); disconnected or older targets report platform unknown.',
+      'SSH rows include the detected remote platform after that target has connected (linux or darwin); disconnected or older targets report platform unknown.',
       'SSH rows also include whether the target is currently connected and its lifecycle status when known.',
       'Paired-server rows come from the pairing store and report platform unknown; ask one server directly with `quirky host name --environment <name>`.',
       "SSH targets are read from this machine's own Quirky runtime, so this lists that machine's targets and not another server's. Run `quirky host list` on the other machine to see the targets registered there.",

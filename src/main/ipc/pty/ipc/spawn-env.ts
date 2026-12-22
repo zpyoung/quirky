@@ -6,7 +6,6 @@ import {
 import { isOpaqueRemintedPaneKey } from '../../../../shared/pane-key-alias'
 import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
 import { LocalPtyProvider } from '../../../providers/local-pty-provider'
-import { resolvePathEnvKey } from '../../../pty/windows-path-segment-merge'
 import { routesFreshSpawnsToLocalProvider } from '../host-env/fresh-spawn-routing'
 import { parseValidPaneKey } from '../pane/key-state'
 import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority'
@@ -113,7 +112,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     }
   }
   ctx.requestedAgentTeamsPath = ctx.baseEnv?.QUIRKY_AGENT_TEAMS_TEAM_ID
-    ? ctx.baseEnv[resolvePathEnvKey(ctx.baseEnv, process.platform)]
+    ? ctx.baseEnv['PATH']
     : undefined
   ctx.agentTeamsEnvToDelete = shouldRefreshAgentTeamsEnv ? ['TERM_PROGRAM'] : undefined
   stampPtySpawnPaneEnv(ctx.baseEnv, {
@@ -140,7 +139,6 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     launchAgent: args.launchAgent,
     command: args.command ?? args.launchConfig?.agentCommand,
     connectionId: args.connectionId,
-    isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
     env: ctx.spawnEnv ?? ctx.baseEnv,
     envToDelete: args.envToDelete,
     hostOwnedFreshLaunch:

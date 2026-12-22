@@ -71,12 +71,10 @@ it.each([
     '/repo/other/note.md',
     './a%20b%23c.md?version=2#part',
     '../notes/a%20b%23c.md?version=2#part'
-  ],
-  ['C:\\repo\\notes\\note.md', 'C:\\repo\\other\\note.md', './guide.md', '../notes/guide.md']
+  ]
 ])('keeps the resolved target from %s into %s for %s', (from, to, link, expected) => {
-  const root = from.startsWith('C:') ? 'C:\\repo' : '/repo'
-  const source = createEditor(from, link, workspace(root))
-  const target = createEditor(to, './old.md', workspace(root))
+  const source = createEditor(from, link, workspace('/repo'))
+  const target = createEditor(to, './old.md', workspace('/repo'))
   paste(target, copy(source))
   expect(href(target)).toBe(expected)
   expect(resolveMarkdownPreviewHref(href(target) ?? '', to)?.toString()).toBe(

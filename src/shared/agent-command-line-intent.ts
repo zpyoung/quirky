@@ -29,11 +29,11 @@ export function getAgentLaunchCommandToken(command: string | null | undefined): 
   return getFirstCommandToken(extractAgentLaunchCommand(command ?? ''))
 }
 
-/** Lowercased executable basename without a Windows/shell launcher extension. */
+/** Lowercased executable basename without a shell script extension. */
 export function getAgentLaunchExecutableName(command: string | null | undefined): string {
   return getCommandTokenPathBasename(getAgentLaunchCommandToken(command))
     .toLowerCase()
-    .replace(/\.(?:exe|cmd|bat|ps1|sh)$/, '')
+    .replace(/\.sh$/, '')
 }
 
 /** Launch intent may include shell prefixes; process-table readers use the strict matcher. */

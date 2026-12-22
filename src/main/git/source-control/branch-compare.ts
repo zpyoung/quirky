@@ -43,7 +43,7 @@ export async function getBranchCompare(
   }
 
   // Never rejects; read alongside ref resolution so cache hits add no latency.
-  const pairScopePromise = readCommitPairScope(worktreePath, options)
+  const pairScopePromise = readCommitPairScope(worktreePath)
   // The base-ref probe peels to a commit. Only branch refs are guaranteed to store
   // commits; remote-tracking refs may store annotated tags whose raw oid must be preserved.
   const reusableProbedOidByRef = new Map<string, string>()
@@ -109,7 +109,7 @@ export async function getBranchCompare(
 
   // Polls re-resolve only the refs; history walks rerun when a tip moves.
   const pairScope = await pairScopePromise
-  const rereadPairScope = (): Promise<string | null> => readCommitPairScope(worktreePath, options)
+  const rereadPairScope = (): Promise<string | null> => readCommitPairScope(worktreePath)
   let mergeBase = ''
   try {
     mergeBase = await rememberCommitPair(

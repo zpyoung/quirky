@@ -55,7 +55,6 @@ function start(reportsChildExitStatus = true) {
     spawnCwd: process.cwd(),
     sessionId: 'native-env-retention',
     startupAgentRecognition: null,
-    startupCommandDeliveredInShellArgs: true,
     reportsChildExitStatus,
     env
   }
@@ -84,7 +83,6 @@ describe('native PTY spawn environment lifetime', () => {
       expect(fixture.refs.args.deref()).toBeUndefined()
       expect(fixture.refs.env.deref()).toBeUndefined()
       expect(fixture.handle.shellPathEnv).toBe('audit-path')
-      expect(fixture.handle.startupCommandDeliveredInShellArgs).toBe(true)
       expect(fixture.handle.getForegroundProcess?.({ rawFallback: true })).toBe('audit-shell')
 
       fixture.native.emitData('early-output')

@@ -138,7 +138,7 @@ async function rejectionFrom(operation: Promise<unknown>): Promise<Error> {
   throw new Error('Expected the operation to reject.')
 }
 
-describe.skipIf(process.platform === 'win32')('CLI command filesystem races', () => {
+describe.skipIf(false)('CLI command filesystem races', () => {
   it('replaces and removes an unchanged stale symlink through the real filesystem', async () => {
     const fixture = await createMacCommandFixture()
     await symlink(fixture.staleLauncherPath, fixture.commandPath)

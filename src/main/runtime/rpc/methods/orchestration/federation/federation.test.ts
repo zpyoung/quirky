@@ -37,12 +37,12 @@ describe('orchestration federation', () => {
       methods: ORCHESTRATION_METHODS
     })
     workerCapabilities = [...(workerRuntime.getStatus().capabilities ?? [])]
-    workerPeerFingerprint = 'windows_peer_fingerprint'
+    workerPeerFingerprint = 'linux_peer_fingerprint'
     loseNextAckResponse = false
     const transport: OrchestrationEnvironmentTransport = {
       resolve: () => ({
-        environmentId: 'environment_windows',
-        name: 'windows',
+        environmentId: 'environment_linux',
+        name: 'linux',
         peerFingerprint: workerPeerFingerprint,
         pairingRevision: 73
       }),
@@ -93,11 +93,11 @@ describe('orchestration federation', () => {
 
   function createHomeTask() {
     const run = homeDb.createRun({
-      objective: 'Mac to Windows',
+      objective: 'Mac to Linux',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     })
-    return homeDb.createTask({ spec: 'Audit Windows behavior', runId: run.id })
+    return homeDb.createTask({ spec: 'Audit Linux behavior', runId: run.id })
   }
 
   function restartWorkerRuntime(): void {
@@ -121,27 +121,27 @@ describe('orchestration federation', () => {
       result: {
         taskId: task.id,
         state: 'ready',
-        server: { environmentId: 'environment_windows', name: 'windows' },
+        server: { environmentId: 'environment_linux', name: 'linux' },
         setup: { requested: 'skip', effective: 'skip', source: 'orchestration_default' },
-        mutation: { requestId: 'request_windows_worker' }
+        mutation: { requestId: 'request_linux_worker' }
       }
     })
     const dispatch = homeDb.getDispatchContext(task.id)!
     expect(homeDb.getTask(task.id)?.status).toBe('dispatched')
     expect(homeDb.getFederatedDispatch(dispatch.id)).toMatchObject({
-      environment_id: 'environment_windows',
-      environment_name: 'windows',
-      peer_fingerprint: 'windows_peer_fingerprint',
-      remote_worktree_id: 'repo::windows-worktree',
-      remote_terminal_handle: 'term_windows_worker'
+      environment_id: 'environment_linux',
+      environment_name: 'linux',
+      peer_fingerprint: 'linux_peer_fingerprint',
+      remote_worktree_id: 'repo::linux-worktree',
+      remote_terminal_handle: 'term_linux_worker'
     })
     const attachment = workerDb.getRemoteDispatchAttachment(dispatch.id)
     expect(attachment).toMatchObject({
       task_id: task.id,
       protocol_version: 3,
       state: 'ready',
-      worktree_id: 'repo::windows-worktree',
-      terminal_handle: 'term_windows_worker'
+      worktree_id: 'repo::linux-worktree',
+      terminal_handle: 'term_linux_worker'
     })
     const fx = JSON.parse(attachment?.effects ?? '[]') as { kind?: string; state?: string }[]
     expect(fx.some((x) => x.kind === 'dispatch_input' && x.state === 'accepted')).toBe(true)
@@ -149,7 +149,7 @@ describe('orchestration federation', () => {
     const create = vi.mocked(workerRuntime.createManagedWorktree).mock.calls[0]?.[0]
     expect([create.activate, create.runHooks]).toEqual([false, false])
     expect(workerRuntime.sendTerminalAgentPrompt).toHaveBeenCalledWith(
-      'term_windows_worker',
+      'term_linux_worker',
       expect.stringContaining(`Your task ID is: ${task.id}`),
       expect.objectContaining(dispatchPreambleSendOptions(expect.any(String)))
     )
@@ -158,11 +158,11 @@ describe('orchestration federation', () => {
   it('carries an explicit worker label as user display-name provenance', async () => {
     const task = createHomeTask()
 
-    await homeDispatcher.dispatch(startRequest(task.id, { displayName: 'Windows release audit' }))
+    await homeDispatcher.dispatch(startRequest(task.id, { displayName: 'Linux release audit' }))
 
     expect(workerRuntime.createManagedWorktree).toHaveBeenCalledWith(
       expect.objectContaining({
-        displayName: 'Windows release audit',
+        displayName: 'Linux release audit',
         displayNameKind: 'user'
       })
     )
@@ -189,8 +189,8 @@ describe('orchestration federation', () => {
 
   it('preserves wait-for-setup gating on the connected worker server', async () => {
     vi.mocked(workerRuntime.createManagedWorktree).mockResolvedValueOnce({
-      worktree: { id: 'repo::windows-worktree', repoId: 'repo' },
-      startupTerminal: { spawned: true, handle: 'term_windows_worker' },
+      worktree: { id: 'repo::linux-worktree', repoId: 'repo' },
+      startupTerminal: { spawned: true, handle: 'term_linux_worker' },
       setupReceipt: {
         requested: 'run',
         hookFound: true,
@@ -219,8 +219,8 @@ describe('orchestration federation', () => {
 
   it('fails before remote task input when wait-for-setup fails', async () => {
     vi.mocked(workerRuntime.createManagedWorktree).mockResolvedValueOnce({
-      worktree: { id: 'repo::windows-worktree', repoId: 'repo' },
-      startupTerminal: { spawned: true, handle: 'term_windows_worker' },
+      worktree: { id: 'repo::linux-worktree', repoId: 'repo' },
+      startupTerminal: { spawned: true, handle: 'term_linux_worker' },
       setupReceipt: {
         requested: 'run',
         hookFound: true,
@@ -229,7 +229,7 @@ describe('orchestration federation', () => {
       }
     } as never)
     vi.mocked(workerRuntime.waitForTerminal).mockResolvedValueOnce({
-      handle: 'term_windows_worker',
+      handle: 'term_linux_worker',
       condition: 'tui-idle',
       satisfied: false,
       status: 'exited',
@@ -274,7 +274,7 @@ describe('orchestration federation', () => {
     expect(homeDb.listPendingFederationRelay(dispatch.id, 'to_worker')).toHaveLength(0)
     expect(workerRuntime.createManagedWorktree).toHaveBeenCalledOnce()
     expect(call).toHaveBeenCalledWith(
-      'environment_windows',
+      'environment_linux',
       'orchestration.federationAttachStart',
       expect.objectContaining({ setup: 'skip', setupSource: 'orchestration_default' }),
       expect.any(Number),
@@ -297,9 +297,9 @@ describe('orchestration federation', () => {
       orchestrationRequestId: 'worker_done_request',
       method: 'orchestration.send',
       params: {
-        from: 'term_windows_worker',
-        subject: 'Windows audit complete',
-        body: 'Audited Windows behavior. Found no blocker. Nothing remains.',
+        from: 'term_linux_worker',
+        subject: 'Linux audit complete',
+        body: 'Audited Linux behavior. Found no blocker. Nothing remains.',
         type: 'worker_done',
         payload: JSON.stringify({
           taskId: task.id,
@@ -321,7 +321,7 @@ describe('orchestration federation', () => {
         expect.objectContaining({
           id: expect.stringMatching(/^relay_/),
           type: 'worker_done',
-          subject: 'Windows audit complete'
+          subject: 'Linux audit complete'
         })
       ])
     )
@@ -345,7 +345,7 @@ describe('orchestration federation', () => {
       orchestrationRequestId: 'remote_question_request',
       method: 'orchestration.ask',
       params: {
-        from: 'term_windows_worker',
+        from: 'term_linux_worker',
         question: 'Should I include slow integration tests?',
         options: 'yes,no',
         timeoutMs: 60_000
@@ -411,7 +411,7 @@ describe('orchestration federation', () => {
       orchestrationRequestId: 'remote_question_timeout_request',
       method: 'orchestration.ask',
       params: {
-        from: 'term_windows_worker',
+        from: 'term_linux_worker',
         question: 'Resume this later?',
         timeoutMs: 1
       }
@@ -440,7 +440,7 @@ describe('orchestration federation', () => {
       orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
       orchestrationRequestId: 'remote_question_resume_request',
       method: 'orchestration.ask',
-      params: { from: 'term_windows_worker', resume: questionId, timeoutMs: 5_000 }
+      params: { from: 'term_linux_worker', resume: questionId, timeoutMs: 5_000 }
     })
     await syncFederationBarrier(homeRuntime, homeDb)
 
@@ -461,7 +461,7 @@ describe('orchestration federation', () => {
       orchestrationRequestId: 'remote_status_request',
       method: 'orchestration.send',
       params: {
-        from: 'term_windows_worker',
+        from: 'term_linux_worker',
         subject: 'Checkpoint',
         body: 'One durable update',
         type: 'status'
@@ -577,7 +577,7 @@ describe('orchestration federation', () => {
       orchestrationRequestId: 'restart_status_request',
       method: 'orchestration.send',
       params: {
-        from: 'term_windows_worker',
+        from: 'term_linux_worker',
         subject: 'After home restart',
         body: 'Relay me after worker-show',
         type: 'status'
@@ -623,7 +623,7 @@ describe('orchestration federation', () => {
         // The execution host answered; the push-fed status snapshot only covers local panes,
         // so this projection used to contradict the observation printed beside it.
         projection: {
-          host: { kind: 'remote', id: 'environment_windows' },
+          host: { kind: 'remote', id: 'environment_linux' },
           liveness: { verdict: 'live', source: 'execution_host' },
           nextAction: { kind: 'none', argv: [] }
         }
@@ -631,7 +631,7 @@ describe('orchestration federation', () => {
     })
     expect(homeDb.getFederatedDispatch(dispatch.id)?.remote_runtime_epoch).not.toBe(oldEpoch)
     expect(homeDb.getFederatedDispatch(dispatch.id)?.peer_fingerprint).toBe(
-      'windows_peer_fingerprint'
+      'linux_peer_fingerprint'
     )
   })
 
@@ -654,12 +654,12 @@ describe('orchestration federation', () => {
       result: { state: 'stopped', processAction: 'closed_agent_terminal' }
     })
     expect(workerRuntime.closeTerminal).toHaveBeenCalledTimes(1)
-    expect(workerRuntime.closeTerminal).toHaveBeenCalledWith('term_windows_worker')
+    expect(workerRuntime.closeTerminal).toHaveBeenCalledWith('term_linux_worker')
     expect(homeDb.getTask(task.id)?.status).toBe('blocked')
 
     vi.mocked(workerRuntime.showTerminal).mockResolvedValue({
-      handle: 'term_windows_worker',
-      worktreeId: 'repo::windows-worktree',
+      handle: 'term_linux_worker',
+      worktreeId: 'repo::linux-worktree',
       connected: false,
       writable: false
     } as never)
@@ -680,7 +680,7 @@ describe('orchestration federation', () => {
     const task = createHomeTask()
     await homeDispatcher.dispatch(startRequest(task.id))
     const dispatch = homeDb.getDispatchContext(task.id)!
-    workerPeerFingerprint = 'replacement_windows_peer'
+    workerPeerFingerprint = 'replacement_linux_peer'
 
     const shown = await homeDispatcher.dispatch({
       id: 'rpc_changed_peer_show',
@@ -795,7 +795,7 @@ describe('orchestration federation', () => {
     await homeDispatcher.dispatch(startRequest(task.id))
     const dispatch = homeDb.getDispatchContext(task.id)!
     vi.mocked(workerRuntime.getTerminalProcessIncarnation).mockReturnValue(
-      'windows_runtime:pty:replacement'
+      'linux_runtime:pty:replacement'
     )
 
     const read = await homeDispatcher.dispatch({

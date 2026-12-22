@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 
 const { platformMock, homedirMock, statMock } = vi.hoisted(() => ({
@@ -90,18 +89,6 @@ describe('getGhosttyConfigPaths', () => {
     expect(paths).toEqual([
       '/custom/config/ghostty/config',
       '/custom/config/ghostty/config.ghostty'
-    ])
-  })
-
-  it('returns Windows paths', () => {
-    homedirMock.mockReturnValue('C:\\Users\\Charlie')
-    platformMock.mockReturnValue('win32')
-    process.env.APPDATA = 'C:\\Users\\Charlie\\AppData\\Roaming'
-
-    const paths = getGhosttyConfigPaths()
-    expect(paths).toEqual([
-      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config'),
-      path.win32.join('C:\\Users\\Charlie\\AppData\\Roaming', 'ghostty', 'config.ghostty')
     ])
   })
 
@@ -281,48 +268,6 @@ describe('findGhosttyConfigPath', () => {
 
     const result = await findGhosttyConfigPath()
     expect(result).toBeNull()
-  })
-
-  it('returns Windows path when file exists', async () => {
-    homedirMock.mockReturnValue('C:\\Users\\Charlie')
-    platformMock.mockReturnValue('win32')
-    process.env.APPDATA = 'C:\\Users\\Charlie\\AppData\\Roaming'
-    const expectedPath = path.win32.join(
-      'C:\\Users\\Charlie\\AppData\\Roaming',
-      'ghostty',
-      'config'
-    )
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === expectedPath) {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe(expectedPath)
-  })
-
-  it('returns Windows config.ghostty fallback when config is missing', async () => {
-    homedirMock.mockReturnValue('C:\\Users\\Charlie')
-    platformMock.mockReturnValue('win32')
-    process.env.APPDATA = 'C:\\Users\\Charlie\\AppData\\Roaming'
-    const expectedPath = path.win32.join(
-      'C:\\Users\\Charlie\\AppData\\Roaming',
-      'ghostty',
-      'config.ghostty'
-    )
-
-    statMock.mockImplementation(async (p: string) => {
-      if (p === expectedPath) {
-        return { isFile: () => true }
-      }
-      throw enoent()
-    })
-
-    const result = await findGhosttyConfigPath()
-    expect(result).toBe(expectedPath)
   })
 
   it('returns null for unsupported platforms', async () => {

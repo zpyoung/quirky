@@ -120,25 +120,6 @@ describe('ScannedSessionCollection', () => {
     expect(checkBatches([[older], [invalid], [newer]])).toEqual([newer])
   })
 
-  it('isolates execution hosts, WSL distros, parsed ids and rollout names', () => {
-    const native = session()
-    const ssh = session({ executionHostId: 'ssh:dev' })
-    const ubuntu = session({ filePath: '\\\\wsl$\\Ubuntu\\home\\ada\\rollout-session.jsonl' })
-    const ubuntuAlias = session({
-      filePath: '\\\\wsl.localhost\\ubuntu\\home\\ada\\rollout-session.jsonl',
-      codexHome: '/custom'
-    })
-    const debian = session({ filePath: '\\\\wsl$\\Debian\\home\\ada\\rollout-session.jsonl' })
-    const otherId = session({ sessionId: 'other' })
-    const otherName = session({ filePath: '/tmp/rollout-other.jsonl' })
-    expect(
-      checkBatches([
-        [native, ssh, ubuntu],
-        [ubuntuAlias, debian, otherId, otherName]
-      ])
-    ).toEqual([native, ssh, ubuntu, debian, otherId, otherName])
-  })
-
   it('does not rescan retained rows on admission', () => {
     let pathReads = 0
     const collection = new ScannedSessionCollection()

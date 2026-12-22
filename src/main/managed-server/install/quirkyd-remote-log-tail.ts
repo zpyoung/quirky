@@ -7,16 +7,7 @@ import { redactString } from '../../observability/redactor'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { QUIRKYD_LOG_FILENAME } from './quirkyd-remote-host-support'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
-import {
-  quirkydWindowsSlotOpCommand,
-  readQuirkydWindowsEncodedAnswer
-} from './quirkyd-remote-windows-node'
-import { QUIRKYD_WINDOWS_LOG_TAIL_MARKER } from '../host-state/quirkyd-windows-host-script'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 import type { QuirkydRemoteExecTarget } from './quirkyd-remote-runtime-control'
 
 export const QUIRKYD_LOG_TAIL_LINES = 40
@@ -24,22 +15,14 @@ export const QUIRKYD_LOG_TAIL_MAX_BYTES = 8 * 1024
 // Short, because it only decorates an error the caller already has.
 const QUIRKYD_LOG_TAIL_TIMEOUT_MS = 10_000
 
-export function quirkydLogTailCommand(host: RemoteHostPlatform, slotDir: string): string {
-  const log = joinRemotePath(host, slotDir, QUIRKYD_LOG_FILENAME)
-  if (isWindowsRemoteHost(host)) {
-    return quirkydWindowsSlotOpCommand(host, slotDir, 'log-tail', [
-      log,
-      String(QUIRKYD_LOG_TAIL_MAX_BYTES)
-    ])
-  }
+export function quirkydLogTailCommand(slotDir: string): string {
+  const log = joinRemotePath(slotDir, QUIRKYD_LOG_FILENAME)
   return `tail -c ${QUIRKYD_LOG_TAIL_MAX_BYTES} ${quotePosixShell(log)} 2>/dev/null || true`
 }
 
 /** The last lines of what the host printed, redacted; null when the log is empty or absent. */
-export function parseQuirkydLogTail(host: RemoteHostPlatform, output: string): string | null {
-  const raw = isWindowsRemoteHost(host)
-    ? (readQuirkydWindowsEncodedAnswer(output, QUIRKYD_WINDOWS_LOG_TAIL_MARKER) ?? '')
-    : output
+export function parseQuirkydLogTail(output: string): string | null {
+  const raw = output
   const bounded = Buffer.from(raw, 'utf8').subarray(-QUIRKYD_LOG_TAIL_MAX_BYTES).toString('utf8')
   const lines = bounded.replace(/\s+$/u, '').split(/\r?\n/u).slice(-QUIRKYD_LOG_TAIL_LINES)
   const tail = redactString(lines.join('\n'))
@@ -52,11 +35,11 @@ export async function readQuirkydLogTail(
 ): Promise<string | null> {
   try {
     // No abort signal: the failure being reported may be the cancellation itself.
-    const output = await execCommand(target.conn, quirkydLogTailCommand(target.host, slotDir), {
-      wrapCommand: target.host.commandDialect !== 'powershell',
+    const output = await execCommand(target.conn, quirkydLogTailCommand(slotDir), {
+      wrapCommand: true,
       timeoutMs: QUIRKYD_LOG_TAIL_TIMEOUT_MS
     })
-    return parseQuirkydLogTail(target.host, output)
+    return parseQuirkydLogTail(output)
   } catch (error) {
     console.warn('[ssh] Could not read the quirkyd.log tail:', error)
     return null

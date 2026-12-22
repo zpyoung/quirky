@@ -6,7 +6,6 @@ import {
   adviceFor,
   collectSyncLaunchUses,
   countSyncSpawnUses,
-  gatedSymbolsFor,
   main,
   prune
 } from './check-main-sync-spawn-ratchet.mjs'
@@ -48,9 +47,9 @@ describe('main sync-spawn ratchet', () => {
   })
 
   it('retains exports whose module name is inherited from the containing directory', () => {
-    expect(uses("export * from '.'", 'src/main/wsl/consumer.ts')).toEqual({
-      count: 4,
-      symbols: ['getWslHome', 'isWslAvailable', 'listWslDistros', 'wslUncDirectoryExists']
+    expect(uses("export * from '.'", 'src/main/git/runner/consumer.ts')).toEqual({
+      count: 1,
+      symbols: ['gitExecFileSync']
     })
   })
 
@@ -86,15 +85,11 @@ describe('main sync-spawn ratchet', () => {
       ['runProcessSync']
     ],
     [
-      "import { getWslHome, listWslDistros } from './wsl.ts'\nconst read = sync ? getWslHome : listWslDistros\nread()",
+      "import { execSync, spawnSync } from 'node:child_process'\nconst read = sync ? execSync : spawnSync\nread()",
       3,
-      ['getWslHome', 'listWslDistros']
+      ['execSync', 'spawnSync']
     ],
-    [
-      "import * as acl from '..\\\\shared\\\\secure-path-windows-acl'\nacl.restrictWindowsPathSync(p, true)",
-      1,
-      ['restrictWindowsPathSync']
-    ],
+    ["import * as git from './git/runner.ts'\ngit.gitExecFileSync([])", 1, ['gitExecFileSync']],
     [
       "const { execSync } = require('child_process')\nconst run = execSync\nrun('a')",
       2,
@@ -146,18 +141,7 @@ describe('main sync-spawn ratchet', () => {
     [
       "import { gitExecFileSync as git } from './git/command-runner/git-exec-file.js'\ngit([])",
       'gitExecFileSync'
-    ],
-    [
-      "import { restrictWindowsPathSync } from '../shared/secure-path-windows-acl'\nrestrictWindowsPathSync(p, true)",
-      'restrictWindowsPathSync'
-    ],
-    ["import { getWslHome } from './wsl'\ngetWslHome(distro)", 'getWslHome'],
-    ["import { listWslDistros } from './wsl'\nlistWslDistros()", 'listWslDistros'],
-    [
-      "import { wslUncDirectoryExists } from './wsl'\nwslUncDirectoryExists(p)",
-      'wslUncDirectoryExists'
-    ],
-    ["import { isWslAvailable } from './wsl'\nisWslAvailable()", 'isWslAvailable']
+    ]
   ])('gates the repo sync wrapper in %s', (source, symbol) => {
     expect(uses(source)).toEqual({ count: 1, symbols: [symbol] })
   })
@@ -171,26 +155,19 @@ describe('main sync-spawn ratchet', () => {
     ).toEqual({ count: 1, symbols: ['gitExecFileSync'] })
     expect(
       uses(
-        'export function listWslDistros() { return [] }\nexport function first() { return listWslDistros()[0] }',
-        'src/main/wsl.ts'
+        'export function gitExecFileSync() {}\nexport function first() { return gitExecFileSync() }',
+        'src/main/git/runner.ts'
       )
-    ).toEqual({ count: 1, symbols: ['listWslDistros'] })
+    ).toEqual({ count: 1, symbols: ['gitExecFileSync'] })
   })
 
   it('resolves imports by the module they point at, not by name', () => {
     expect(
       uses(
-        "import { restrictWindowsPathSync } from './secure-path-windows-acl'\nrestrictWindowsPathSync(p, true)",
-        'src/shared/store.ts'
+        "import { gitExecFileSync } from './runner'\ngitExecFileSync([])",
+        'src/main/git/store.ts'
       )
-    ).toEqual({
-      count: 1,
-      symbols: ['restrictWindowsPathSync']
-    })
-  })
-
-  it('resolves backslash paths in both the importing file and the specifier', () => {
-    expect([...(gatedSymbolsFor('src\\main\\foo\\x.ts', '..\\wsl') ?? [])]).toContain('getWslHome')
+    ).toEqual({ count: 1, symbols: ['gitExecFileSync'] })
   })
 
   it.each(['import {', 'const broken = ;'])(
@@ -227,11 +204,8 @@ describe('main sync-spawn ratchet', () => {
     expect(adviceFor(['execFileSync', 'runProcessSync'])).toBe(
       'execFileSync, runProcessSync: use runProcess or spawnProcess from @quirky/process-host.'
     )
-    expect(adviceFor(['restrictWindowsPathSync'])).toContain(
-      "use restrictWindowsDirectory for a directory, or raise this file's count in config/main-sync-spawn-baseline.txt"
-    )
-    expect(adviceFor(['gitExecFileSync', 'getWslHome'])).toBe(
-      'gitExecFileSync: use gitExecFileAsync. getWslHome: use getWslHomeAsync.'
+    expect(adviceFor(['gitExecFileSync', 'runProcessSync'])).toBe(
+      'gitExecFileSync: use gitExecFileAsync. runProcessSync: use runProcess or spawnProcess from @quirky/process-host.'
     )
   })
 
@@ -257,13 +231,12 @@ describe('main sync-spawn ratchet', () => {
   })
 
   it('fails a lowered or stale count until it is pruned, and prune never raises', () => {
-    const write =
-      "import { restrictWindowsPathSync } from '../shared/secure-path-windows-acl'\nrestrictWindowsPathSync(a, b)\n"
+    const write = "import { gitExecFileSync } from './git/runner'\ngitExecFileSync(a)\n"
     const root = tree({
       'src/main/store.ts': write,
       'src/main/clean.ts': 'export const done = true\n',
       'src/main/new.ts': write,
-      'src/main/grown.ts': `${write}restrictWindowsPathSync(c, d)\n`,
+      'src/main/grown.ts': `${write}gitExecFileSync(c)\n`,
       [BASELINE]:
         '# old header\n3 src/main/store.ts # tracked in #26754\n1 src/main/clean.ts\n1 src/main/grown.ts\n'
     })
@@ -272,7 +245,7 @@ describe('main sync-spawn ratchet', () => {
     const lines = error.mock.calls.map(([line]) => line)
     expect(lines[0]).toContain('src/main/grown.ts::2 synchronous launch use(s), baseline allows 1.')
     expect(lines[1]).toContain('src/main/new.ts::1 synchronous launch use(s), baseline allows 0.')
-    expect(lines[1]).toContain('restrictWindowsPathSync: rewrites a DACL on the calling thread')
+    expect(lines[1]).toContain('gitExecFileSync: use gitExecFileAsync')
     expect(lines.slice(2)).toEqual([
       '::error file=src/main/clean.ts::0 synchronous launch use(s), baseline still allows 1. Run: pnpm check:main-sync-spawn-ratchet --prune',
       '::error file=src/main/store.ts::1 synchronous launch use(s), baseline still allows 3. Run: pnpm check:main-sync-spawn-ratchet --prune'

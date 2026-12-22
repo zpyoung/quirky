@@ -139,12 +139,11 @@ describe('keybindings', () => {
       alt: false,
       shift: false
     }
-    expect(keybindingMatchesAction('browser.grabElement', cyrillicCtrlC, 'win32')).toBe(true)
     expect(keybindingMatchesAction('browser.grabElement', cyrillicCtrlC, 'linux')).toBe(true)
 
     // Ctrl+Shift+C on the same layout (terminal copy) must match too.
     expect(
-      keybindingMatchesAction('terminal.copySelection', { ...cyrillicCtrlC, shift: true }, 'win32')
+      keybindingMatchesAction('terminal.copySelection', { ...cyrillicCtrlC, shift: true }, 'linux')
     ).toBe(true)
 
     // Greek layout: physical P produces 'π' (U+03C0); Ctrl+P must still match.
@@ -152,7 +151,7 @@ describe('keybindings', () => {
       keybindingMatchesAction(
         'worktree.quickOpen',
         { key: 'π', code: 'KeyP', control: true, meta: false, alt: false, shift: false },
-        'win32'
+        'linux'
       )
     ).toBe(true)
 
@@ -162,13 +161,13 @@ describe('keybindings', () => {
       keybindingMatchesAction(
         'browser.grabElement',
         { key: 'м', code: 'KeyV', control: true, meta: false, alt: false, shift: false },
-        'win32'
+        'linux'
       )
     ).toBe(false)
   })
 
   it('does not let non-Latin physical fallback hijack AltGr text input (issue #6274)', () => {
-    // Windows/Linux AltGr arrives as Ctrl+Alt. A composed character typed via
+    // Linux AltGr arrives as Ctrl+Alt. A composed character typed via
     // AltGr (e.g. AltGr+C) must remain text input, never an app shortcut.
     // editor.copyContext is Mod+Alt+C, so the modifier state otherwise matches —
     // only the AltGr key gating may keep this from firing.
@@ -183,7 +182,7 @@ describe('keybindings', () => {
           alt: true,
           shift: false
         },
-        'win32'
+        'linux'
       )
     ).toBe(false)
   })

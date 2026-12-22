@@ -341,7 +341,7 @@ parses as JSON; if the process dies first, dump its stderr log and fail.
 `QUIRKY vm recipe doctor <recipe-id> --repo-path <repo> --json` validates static wiring only; it boots
 nothing. It checks local-host execution, the repo path, that the recipe id exists, that the create,
 destroy, suspend, and resume command paths resolve, that suspend and resume are paired, and that
-each script is executable (the POSIX exec bit, skipped on Windows).
+each script is executable (the POSIX exec bit).
 
 **The free gate is clear only with no `fail` and no `warn`.** A `warn` keeps `ok: true`, so `ok`
 alone proves nothing. Resolve each `warn`, or say why you accept it, before spending money on
@@ -372,5 +372,4 @@ rejected too, keep these rules, use the command's `--help`, and do not guess fla
 | Writing the base-snapshot, auth, or create script for a snapshot-capable cloud provider     | `references/provider-vercel.md` |
 | The recipe connects over SSH instead of starting `quirky serve`, including provisioned root | `references/ssh-host.md`        |
 | The environment is a local Docker container reached over SSH                                | `references/docker-ssh.md`      |
-| The user's desktop is Windows and you are scaffolding local-side scripts                    | `references/windows-scripts.md` |
 | A doctor, provision, clone, login, or snapshot step failed                                  | `references/failure-modes.md`   |

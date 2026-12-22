@@ -24,7 +24,6 @@ type ChecksPanelGitStatusEffectsInput = Pick<
   | 'gitStatusRefreshNonce'
   | 'gitStatusSnapshotRetryTimerRef'
   | 'isPanelVisible'
-  | 'localExecutionScope'
   | 'ownerTarget'
   | 'panelContextKey'
   | 'panelContextKeyRef'
@@ -81,7 +80,6 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     linkedGitLabMR,
     linkedPR,
     fallbackGitHubPRNumber,
-    localExecutionScope,
     ownerTarget,
     panelContextKey,
     panelContextKeyRef,
@@ -286,8 +284,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       behind: remoteStatus?.behind,
       base: repo.worktreeBaseRef ?? null,
       runtimeEnvironmentId,
-      repoConnectionId,
-      localExecutionScope
+      repoConnectionId
     })
     void getHostedReviewCreationEligibility({
       repoPath: repo.path,
@@ -337,7 +334,6 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     hasUncommittedChanges,
     hostedReviewCreationRequestKey,
     eligibilityRefreshNonce,
-    localExecutionScope,
     isFolder,
     isPanelVisible,
     linkedPR,

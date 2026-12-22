@@ -25,11 +25,6 @@ import {
   QUIRKYD_CANCEL_MANAGED_STOP_FLAG,
   QUIRKYD_COMPLETE_MANAGED_STOP_FLAG
 } from '../../shared/quirkyd-stop-request'
-import {
-  QUIRKYD_WINDOWS_BREAKAWAY_CONTRACT,
-  WINDOWS_BREAKAWAY_LAUNCH_FLAG
-} from '../../shared/windows-breakaway-launch'
-import { runWindowsBreakawayLaunchIfRequested } from '../../shared/windows-breakaway-launcher'
 import { parseArgs } from './quirkyd-command-arguments'
 import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/quirkyd-stale-lock-reclaim'
 import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
@@ -61,8 +56,6 @@ if (process.argv[2] === '--quirkyd-structured-provider-load-check') {
     .then(({ smokeLoadQuirkydStructuredProviders }) => smokeLoadQuirkydStructuredProviders())
     .then(() => process.exit(0))
     .catch(failStartup)
-} else if (process.argv[2] === WINDOWS_BREAKAWAY_LAUNCH_FLAG) {
-  runWindowsBreakawayLaunchIfRequested(QUIRKYD_WINDOWS_BREAKAWAY_CONTRACT, process.argv)
 } else if (
   process.argv[2] === QUIRKYD_COMPLETE_MANAGED_STOP_FLAG ||
   process.argv[2] === QUIRKYD_CANCEL_MANAGED_STOP_FLAG

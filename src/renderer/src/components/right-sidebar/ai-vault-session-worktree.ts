@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   getRepoExecutionHostId,
@@ -261,19 +260,13 @@ function makeWorktreeCandidate(
   source: WorktreeCandidate['source']
 ): WorktreeCandidate {
   const ownsCwd = createNormalizedPathInsideOrEqualMatcher(path)
-  // A WSL UNC root also owns sessions recorded under its Linux-native cwd.
-  const wslPath = parseWslUncPath(path)
-  const ownsCwdViaWslAlias = wslPath
-    ? createNormalizedPathInsideOrEqualMatcher(wslPath.linuxPath)
-    : null
   return {
     worktree,
     path,
     hostId,
     status: worktree.isArchived ? 'archived' : 'active',
     source,
-    ownsNormalizedCwd: (normalizedCwd) =>
-      ownsCwd(normalizedCwd) || (ownsCwdViaWslAlias?.(normalizedCwd) ?? false),
+    ownsNormalizedCwd: ownsCwd,
     normalizedPath: normalizeRuntimePathForComparison(path),
     normalizedPathLength: normalizeRuntimePathForComparison(path).length
   }

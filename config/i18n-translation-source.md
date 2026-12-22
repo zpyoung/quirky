@@ -235,7 +235,7 @@ must reconcile to one current English translation source. CI must reject
 missing declarations and incompatible defaults rather than creating a
 permanent exception database.
 
-Renderer, Electron main, web, SSH, WSL, and packaged execution continue to
+Renderer, Electron main, web, SSH, and packaged execution continue to
 consume the same logical runtime bundles. The compiler and build paths must use
 cross-platform path handling and deterministic line endings.
 
@@ -451,7 +451,7 @@ PR B PO proof fails, adopt this — not XLIFF — before PR C.
 
 Platform-native string catalogs provide strong translation state on their
 own platform but are not a suitable authority for Quirky's macOS, Linux,
-Windows, web, WSL, and SSH surfaces.
+web and SSH surfaces.
 
 ### Proprietary translation platform
 

@@ -19,27 +19,21 @@ async function fileExists(filePath: string): Promise<boolean> {
 const OAUTH2_SUBPATH = path.join('dist', 'src', 'code_assist', 'oauth2.js')
 
 async function resolveGeminiBinary(): Promise<string | null> {
-  const [lookup, args] =
-    process.platform === 'win32' ? ['where.exe', ['gemini']] : ['which', ['gemini']]
   try {
-    // execFile, not exec: `exec` implies `shell: true`, which silently makes
-    // windowsHide a no-op (see run-process.ts, #14543), so the console-subsystem
-    // `where` would still flash a conhost (#10488).
-    const { stdout } = await execFileAsync(lookup, args, {
-      encoding: 'utf-8',
-      windowsHide: true
+    const { stdout } = await execFileAsync('which', ['gemini'], {
+      encoding: 'utf-8'
     })
     const fromPath = stdout.trim().split(/\r?\n/)[0]
     if (fromPath && (await fileExists(fromPath))) {
       return fromPath
     }
   } catch {
-    // ignore which/where failure
+    // ignore which failure
   }
 
   // Why: on macOS/Linux GUI apps, the PATH might not include the binary.
   // Checking common installation prefixes as fallbacks.
-  if (process.platform !== 'win32') {
+  {
     const fallbacks = [
       '/usr/local/bin/gemini',
       '/opt/homebrew/bin/gemini',
@@ -207,18 +201,6 @@ async function findGeminiPackageRoot(realGeminiPath: string): Promise<string | n
     )
     if (await fileExists(globalPkg)) {
       return path.join(current, 'lib', 'node_modules', '@google', 'gemini-cli')
-    }
-
-    // Windows global install layout: <current>/node_modules/@google/gemini-cli
-    const windowsGlobalPkg = path.join(
-      current,
-      'node_modules',
-      '@google',
-      'gemini-cli',
-      'package.json'
-    )
-    if (await fileExists(windowsGlobalPkg)) {
-      return path.join(current, 'node_modules', '@google', 'gemini-cli')
     }
 
     const parent = path.dirname(current)

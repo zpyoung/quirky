@@ -58,10 +58,6 @@ function groupSweepFor(proc: pty.IPty): PendingPtyGroupSweep {
 }
 
 function killLocalPtyProcess(proc: pty.IPty, immediate: boolean): void {
-  if (process.platform === 'win32') {
-    proc.kill()
-    return
-  }
   if (!immediate) {
     proc.kill('SIGTERM')
     return
@@ -109,14 +105,8 @@ function armLocalPtyForceKill(
 /**
  * Disposes the native PTY handle while avoiding recycled-pid signals on POSIX.
  */
-export function destroyPtyProcess(proc: pty.IPty, options: { alreadyKilled?: boolean } = {}): void {
-  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd (docs/fix-pty-fd-leak.md); on Windows destroy() is itself kill().
-  if (process.platform === 'win32' && options.alreadyKilled) {
-    return
-  }
-  if (process.platform !== 'win32') {
-    ;(proc as unknown as { kill: (sig?: string) => void }).kill = () => {}
-  }
+export function destroyPtyProcess(proc: pty.IPty): void {
+  ;(proc as unknown as { kill: (sig?: string) => void }).kill = () => {}
   try {
     ;(proc as unknown as { destroy?: () => void }).destroy?.()
   } catch {
@@ -137,7 +127,7 @@ function requestPtyTermination(id: string, proc: pty.IPty): void {
 function finishPtyTermination(id: string, proc: pty.IPty): void {
   if (ptyProcesses.get(id) !== proc) {
     // Exited while the sweep ran: its pid may be reused, so only release the handle.
-    destroyPtyProcess(proc, { alreadyKilled: true })
+    destroyPtyProcess(proc)
     return
   }
   const previousMode = ptyTerminationMode.get(id)
@@ -162,13 +152,12 @@ function finishPtyTermination(id: string, proc: pty.IPty): void {
     }
   }
   // Why: shutdown and orphan cleanup can race; keep onExit + tracker installed until the OS proves the child was reaped.
-  destroyPtyProcess(proc, { alreadyKilled: true })
+  destroyPtyProcess(proc)
 }
 
 function requestTrackedPtyShutdown(id: string, proc: pty.IPty, immediate: boolean): void {
   const previousMode = ptyTerminationMode.get(id)
-  // Why: ConPTY has no graceful signal — its first bare kill closes the pseudoconsole, so treat it as a final force request.
-  const requestedMode = immediate || process.platform === 'win32' ? 'force' : 'graceful'
+  const requestedMode = immediate ? 'force' : 'graceful'
   if (!previousMode || (requestedMode === 'force' && previousMode !== 'force')) {
     ptyTerminationMode.set(id, requestedMode)
     try {
@@ -274,21 +263,19 @@ export function killAllLocalPtys(): void {
     runPtyCleanup(id)
     disposePtyListeners(id)
     disposePtyExitListener(id)
-    if (!(process.platform === 'win32' && ptyTerminationMode.has(id))) {
-      try {
-        if (ptyAgentSessionIds.has(id) && process.platform !== 'win32') {
-          // App quit is synchronous, so sweep attached agent process groups before
-          // releasing node-pty; otherwise OMP workers can outlive the foreground PTY.
-          forceKillPosixPtyProcessGroupsSync(proc.pid, () => proc.kill('SIGKILL'))
-        } else {
-          proc.kill()
-        }
-      } catch {
-        /* Process may already be dead. */
+    try {
+      if (ptyAgentSessionIds.has(id)) {
+        // App quit is synchronous, so sweep attached agent process groups before
+        // releasing node-pty; otherwise OMP workers can outlive the foreground PTY.
+        forceKillPosixPtyProcessGroupsSync(proc.pid, () => proc.kill('SIGKILL'))
+      } else {
+        proc.kill()
       }
+    } catch {
+      /* Process may already be dead. */
     }
     // Why: app quit can't retain NAPI callbacks into FreeEnvironment; process exit is the final handle boundary here.
-    destroyPtyProcess(proc, { alreadyKilled: true })
+    destroyPtyProcess(proc)
     // Why: app quit replaces node-pty's onExit as final owner; overlapping shutdown waiters must join this boundary.
     ptyPhysicalExits.get(id)?.markExited()
     clearPtyState(id)

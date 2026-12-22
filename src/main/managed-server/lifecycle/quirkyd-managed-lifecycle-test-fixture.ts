@@ -83,7 +83,6 @@ export function managedReadiness(deviceToken = 'device-token'): ServeReadiness {
     runtimeId: 'runtime-1',
     boundEndpoint: endpoint,
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: {
       available: true,
       url: encodePairingOffer({

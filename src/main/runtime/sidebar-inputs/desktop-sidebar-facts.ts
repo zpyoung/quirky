@@ -3,7 +3,6 @@ import {
   getRepoExecutionHostId,
   getSettingsFocusedExecutionHostId,
   normalizeExecutionHostOrder,
-  toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host'
@@ -12,7 +11,6 @@ import type { DesktopSidebarFacts } from '../../../shared/sidebar-list/desktop-s
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { getHostDisplayLabelOverrides } from '../../../shared/host-setting-overrides'
 import type { SshConnectionState, SshTarget } from '../../../shared/ssh-types'
-import type { WslHostStatus } from '../../../shared/wsl-host-types'
 import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
@@ -42,8 +40,6 @@ export type DesktopSidebarFactSources = {
   /** The registry's list, which leaves out targets a paired server owns; the window lists the same. */
   sshTargets: readonly Pick<SshTarget, 'id' | 'label'>[]
   sshStateOf: (targetId: string) => Pick<SshConnectionState, 'status'> | undefined
-  /** Empty where WSL hosts cannot exist. */
-  wslStatuses: readonly Pick<WslHostStatus, 'environmentId' | 'distro' | 'state'>[]
 }
 
 /** Read on demand: every fact already lives in this host's store or connection registries. */
@@ -81,16 +77,12 @@ export function readDesktopSidebarFacts(sources: DesktopSidebarFactSources): Des
       repoId: repo.id
     })),
     workspaceHostOrder: normalizeExecutionHostOrder(ui?.workspaceHostOrder),
+    // Released clients require the key.
+    wslHosts: {},
     sshHosts: Object.fromEntries(
       sources.sshTargets.map((target) => [
         toSshExecutionHostId(target.id),
         { label: target.label, status: sources.sshStateOf(target.id)?.status ?? null }
-      ])
-    ),
-    wslHosts: Object.fromEntries(
-      sources.wslStatuses.map((status) => [
-        toRuntimeExecutionHostId(status.environmentId),
-        { distro: status.distro, state: status.state }
       ])
     ),
     focusedHostId: getSettingsFocusedExecutionHostId(settings),

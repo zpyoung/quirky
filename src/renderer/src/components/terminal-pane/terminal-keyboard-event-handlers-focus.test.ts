@@ -24,7 +24,6 @@ describe('terminal keyboard pane ownership', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This fixture supplies the complete Enter path; unused runtime dependencies intentionally remain absent.
     const handlers = createTerminalKeyboardEventHandlers({
       isMac: false,
-      isWindows: false,
       shortcutPlatform: 'linux',
       keyboardScopeRef: { current: scope },
       resolveShortcutEvent: () => ({ type: 'sendInput', data: '\r' }),
@@ -33,21 +32,12 @@ describe('terminal keyboard pane ownership', () => {
         prepareKeyDown: vi.fn(),
         armKeyDown: vi.fn()
       },
-      observedEnterKeydownTimeStamps: new Map(),
-      modifiedEnterChordOwner: {
-        ownsRedispatchedEnter: () => false,
-        absorb: () => false,
-        claim: () => true
-      },
       deferredNewlineSender: {
         absorbRedispatchedEnter: () => false,
         defer: vi.fn()
       },
       deferredChordSender: createTerminalImeDeferredChordSender(),
-      getModifiedEnterChord: () => null,
-      reconcileHeldImeEnterModifiers: vi.fn(),
       optionKittyReleases: { arm: vi.fn(), armNativeDeadKey: vi.fn() },
-      terminalImeEnterModifierKeydowns: new Set(),
       paneKittyKeyboardModesRef: { current: new Map() },
       managerRef: {
         current: {

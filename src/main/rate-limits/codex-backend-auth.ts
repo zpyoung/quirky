@@ -35,7 +35,7 @@ function getBackendAuthRead(
     return existing
   }
   // Why: dedupe UNC reads because Node cannot cancel an in-flight read.
-  const read = createAuthFilesystemOperation(authPath, () =>
+  const read = createAuthFilesystemOperation(() =>
     readFile(authPath, 'utf8').then(
       (content) => ({ content }),
       (error: unknown) => ({ error })

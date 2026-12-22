@@ -17,7 +17,6 @@ import {
 } from './pty-launch-parity.test-fixture'
 import {
   POSIX_PATH,
-  WIN_PATH,
   WINDOW_LAUNCH_CASES
 } from '../../shared/launch-parity-window-cases.test-fixture'
 import { PLUS_LAUNCH_CASES } from '../../shared/launch-parity-plus-cases.test-fixture'
@@ -61,7 +60,6 @@ import {
   resolveOpenCodeDirectModelExecutable
 } from '../opencode/opencode-model-availability'
 import { probeOpenCodeLaunchModelContext } from '../opencode/opencode-launch-model-context'
-import { readOpenSshDefaultShell } from '../../shared/openssh-default-shell'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -80,10 +78,6 @@ vi.mock('../agent-hooks/server', () =>
 )
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
-)
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
 )
 vi.mock('node:fs/promises', async (importOriginal) =>
   (await import('./pty-ipc-mock-registry')).fsPromisesModuleMock(await importOriginal())
@@ -126,9 +120,6 @@ vi.mock('../antigravity/native-account-launch', () => ({
 vi.mock('../codex/codex-state-db-backfill-recovery', () =>
   import('./pty-ipc-mock-registry').then((m) => m.codexBackfillRecoveryModuleMock())
 )
-// Why: the OpenSSH DefaultShell registry read; only a managed SSH host's case answers it.
-vi.mock('../../shared/openssh-default-shell', () => ({ readOpenSshDefaultShell: vi.fn(() => '') }))
-
 type WindowLaneCase = {
   label: string
   client: NodeJS.Platform
@@ -743,8 +734,6 @@ describe('launch facts outside the tables', () => {
   })
 })
 
-const LOGIN_SHELL = String.raw`C:\Program Files\PowerShell\7\pwsh.exe`
-
 // Pins main's current spawn preflight (row 3, C5b): where the two lanes resolve a plain terminal's
 // start differently today. Row 13b removes the runtime split.
 describe('spawn preflight: where the lanes differ today', () => {
@@ -789,19 +778,5 @@ describe('spawn preflight: where the lanes differ today', () => {
       expect.anything(),
       expect.not.objectContaining({ startupCwdFallback: expect.anything() })
     )
-  })
-
-  // One resolution reads it for both lanes. Only an SSH-launched quirkyd has this env, and it has no
-  // window (no pty:spawn), so the window lane never meets it in practice.
-  it('Windows managed SSH host: both lanes open the OpenSSH login shell', async () => {
-    setMainPlatform('win32')
-    vi.stubEnv('QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT', '/activation')
-    vi.mocked(readOpenSshDefaultShell).mockReturnValue(LOGIN_SHELL)
-    const workspace = { kind: 'repo', path: WIN_PATH } satisfies LaunchWorkspace
-    const lanes = startParityLanes(suite, { workspace })
-    const facts = await spawnBoth(lanes, workspace, {})
-
-    expect(facts.window).toMatchObject({ shellOverride: LOGIN_SHELL })
-    expect(facts.host).toMatchObject({ shellOverride: LOGIN_SHELL })
   })
 })

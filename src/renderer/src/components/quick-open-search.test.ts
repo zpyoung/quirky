@@ -220,7 +220,7 @@ describe('quick-open-search', () => {
     ).toEqual([])
   })
 
-  it('matches Windows-style path queries against slash-normalized file paths', () => {
+  it('matches backslash-separated path queries against slash-normalized file paths', () => {
     const files = prepareQuickOpenFiles([
       'src/components/Button.tsx',
       'src/components/ButtonGroup.tsx',

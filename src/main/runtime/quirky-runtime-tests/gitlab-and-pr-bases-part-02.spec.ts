@@ -7,17 +7,10 @@ import {
   REVIEW_HEAD_FETCH_TIMEOUT_MS,
   getGitLabProjectRefForRemoteMock,
   getGitLabWorkItemByProjectRefMock,
-  getGlabKnownHostsMock,
   getPullRequestPushTargetMock,
-  gitRunner,
-  setPlatform
+  gitRunner
 } from '../quirky-runtime-test-mocks.spec'
-import {
-  TEST_REPO_ID,
-  TEST_REPO_PATH,
-  isOriginMainBaseRefProbe,
-  store
-} from '../quirky-runtime-test-fixtures.spec'
+import { TEST_REPO_ID, TEST_REPO_PATH, store } from '../quirky-runtime-test-fixtures.spec'
 
 describe('QuirkyRuntimeService', () => {
   it('records GitLab pasted-project recents only after successful runtime lookup', async () => {
@@ -73,109 +66,6 @@ describe('QuirkyRuntimeService', () => {
     )
 
     expect(updateSettings).not.toHaveBeenCalled()
-  })
-
-  it('threads explicit origin preference through runtime WSL PR base resolution', async () => {
-    setPlatform('win32')
-    const localRepo = {
-      id: TEST_REPO_ID,
-      path: TEST_REPO_PATH,
-      displayName: 'repo',
-      badgeColor: 'blue',
-      addedAt: 1,
-      issueSourcePreference: 'origin' as const
-    }
-    const runtimeStore = {
-      ...store,
-      getRepos: () => [localRepo],
-      getRepo: (id: string) => (id === localRepo.id ? localRepo : undefined),
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore as never)
-    const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args) => {
-      if (args[0] === 'symbolic-ref') {
-        return { stdout: 'refs/remotes/origin/main\n', stderr: '' }
-      }
-      if (isOriginMainBaseRefProbe(args)) {
-        return { stdout: 'main-sha\n', stderr: '' }
-      }
-      if (args[0] === 'config') {
-        return { stdout: 'origin\n', stderr: '' }
-      }
-      if (args[0] === 'remote' && args[1] === 'get-url') {
-        if (args[2] !== 'origin' && args[2] !== 'upstream') {
-          throw new Error(`unexpected remote: ${String(args[2])}`)
-        }
-        const url =
-          args[2] === 'origin'
-            ? 'git@github.com:org/repo.git'
-            : 'git@github.com:org/upstream-repo.git'
-        return { stdout: `${url}\n`, stderr: '' }
-      }
-      if (args[0] === 'remote') {
-        return { stdout: 'origin\nupstream\n', stderr: '' }
-      }
-      if (args[0] === 'fetch') {
-        return { stdout: '', stderr: '' }
-      }
-      if (
-        args[0] === 'rev-parse' &&
-        args[1] === '--verify' &&
-        args[2] === 'origin/feature/add-feature'
-      ) {
-        return { stdout: 'pr-head-sha\n', stderr: '' }
-      }
-      throw new Error(`unexpected git call: ${args.join(' ')}`)
-    })
-    gitSpy.mockClear()
-    try {
-      const result = await runtime.resolveManagedPrBase({
-        repoSelector: 'id:repo-1',
-        prNumber: 42,
-        headRefName: 'feature/add-feature',
-        isCrossRepository: false
-      })
-
-      expect(result).toMatchObject({
-        baseBranch: 'pr-head-sha',
-        headSha: 'pr-head-sha',
-        branchNameOverride: 'feature/add-feature'
-      })
-      expect(gitSpy).toHaveBeenCalledWith(
-        [
-          'fetch',
-          'origin',
-          '+refs/heads/feature/add-feature:refs/remotes/origin/feature/add-feature'
-        ],
-        { cwd: TEST_REPO_PATH, wslDistro: 'Ubuntu' }
-      )
-      expect(gitSpy).toHaveBeenCalledWith(['rev-parse', '--verify', 'origin/feature/add-feature'], {
-        cwd: TEST_REPO_PATH,
-        wslDistro: 'Ubuntu'
-      })
-      // Why: the explicit origin preference must short-circuit before any
-      // identity probe, so no remote — not just upstream — gets a get-url.
-      expect(gitSpy).not.toHaveBeenCalledWith(
-        ['remote', 'get-url', expect.anything()],
-        expect.anything()
-      )
-    } finally {
-      gitSpy.mockRestore()
-    }
   })
 
   it('refuses SSH GitHub fork PR heads instead of resolving them on this machine', async () => {
@@ -470,97 +360,6 @@ describe('QuirkyRuntimeService', () => {
           `refs/quirky/merge-requests/${ORIGIN_HEAD_COMPONENT}/42^{commit}`
         ],
         expect.anything()
-      )
-    } finally {
-      gitSpy.mockRestore()
-    }
-  })
-
-  it('routes runtime GitLab fork MR base git calls through the selected WSL project runtime', async () => {
-    setPlatform('win32')
-    const localRepo = {
-      id: TEST_REPO_ID,
-      path: TEST_REPO_PATH,
-      displayName: 'repo',
-      badgeColor: 'blue',
-      addedAt: 1,
-      issueSourcePreference: 'origin' as const
-    }
-    const runtimeStore = {
-      ...store,
-      getRepos: () => [localRepo],
-      getRepo: (id: string) => (id === localRepo.id ? localRepo : undefined),
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore as never)
-    const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args) => {
-      if (args[0] === 'remote' && args[1] === 'get-url') {
-        return { stdout: `${ORIGIN_REMOTE_URL}\n`, stderr: '' }
-      }
-      if (args[0] === 'fetch') {
-        return { stdout: '', stderr: '' }
-      }
-      if (
-        args[0] === 'rev-parse' &&
-        args[1] === '--verify' &&
-        args[2] === `refs/quirky/merge-requests/${ORIGIN_HEAD_COMPONENT}/42^{commit}`
-      ) {
-        return { stdout: 'fork-mr-sha\n', stderr: '' }
-      }
-      throw new Error(`unexpected git call: ${args.join(' ')}`)
-    })
-    gitSpy.mockClear()
-    getGlabKnownHostsMock.mockResolvedValue(['gitlab.com', 'git.internal'])
-    try {
-      const result = await runtime.resolveManagedMrBase({
-        repoSelector: 'id:repo-1',
-        mrIid: 42,
-        sourceBranch: 'contrib/fix',
-        isCrossRepository: true
-      })
-
-      expect(result).toEqual({ baseBranch: 'fork-mr-sha' })
-      expect(getGitLabProjectRefForRemoteMock).toHaveBeenCalledWith(
-        TEST_REPO_PATH,
-        'origin',
-        ['gitlab.com', 'git.internal'],
-        null,
-        { wslDistro: 'Ubuntu' }
-      )
-      expect(gitSpy).toHaveBeenCalledWith(['remote', 'get-url', 'origin'], {
-        cwd: TEST_REPO_PATH,
-        wslDistro: 'Ubuntu'
-      })
-      expect(gitSpy).toHaveBeenCalledWith(
-        [
-          'fetch',
-          '--no-tags',
-          'origin',
-          `+refs/merge-requests/42/head:refs/quirky/merge-requests/${ORIGIN_HEAD_COMPONENT}/42`
-        ],
-        { cwd: TEST_REPO_PATH, wslDistro: 'Ubuntu', timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS }
-      )
-      expect(gitSpy).toHaveBeenCalledWith(
-        [
-          'rev-parse',
-          '--verify',
-          `refs/quirky/merge-requests/${ORIGIN_HEAD_COMPONENT}/42^{commit}`
-        ],
-        { cwd: TEST_REPO_PATH, wslDistro: 'Ubuntu' }
       )
     } finally {
       gitSpy.mockRestore()

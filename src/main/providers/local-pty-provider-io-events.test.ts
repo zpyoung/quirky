@@ -10,10 +10,7 @@ const {
   spawnMock,
   prepareMacosTccLoginShellMock,
   resolveAgentForegroundProcessMock,
-  readWindowsPtyJobProcessIdsMock,
   killWithDescendantSweepMock,
-  isWslAvailableAsyncMock,
-  wslUncDirectoryExistsAsyncMock,
   createShellPromptReadinessProbeMock
 } = vi.hoisted(() => ({
   existsSyncMock: vi.fn(),
@@ -24,10 +21,7 @@ const {
   spawnMock: vi.fn(),
   prepareMacosTccLoginShellMock: vi.fn(),
   resolveAgentForegroundProcessMock: vi.fn(),
-  readWindowsPtyJobProcessIdsMock: vi.fn(),
   killWithDescendantSweepMock: vi.fn(),
-  isWslAvailableAsyncMock: vi.fn(),
-  wslUncDirectoryExistsAsyncMock: vi.fn(),
   createShellPromptReadinessProbeMock: vi.fn()
 }))
 
@@ -67,27 +61,6 @@ vi.mock('./agent-foreground-process', () => ({
     resolveAgentForegroundProcessMock(...args)
 }))
 
-vi.mock('../wsl', () => ({
-  parseWslPath: (path: string) => {
-    const match = path.match(/^\\\\wsl\.localhost\\([^\\]+)(.*)$/)
-    if (!match) {
-      return null
-    }
-    return {
-      distro: match[1],
-      linuxPath: (match[2] || '').replace(/\\/g, '/') || '/'
-    }
-  },
-  toLinuxPath: (path: string) => path.replace(/^C:\\/i, '/mnt/c/').replace(/\\/g, '/'),
-  toWindowsWslPath: (path: string, distro: string) =>
-    `\\\\wsl.localhost\\${distro}${path.replace(/\//g, '\\')}`,
-  getDefaultWslDistro: () => 'Ubuntu',
-  isWslAvailableAsync: () => isWslAvailableAsyncMock(),
-  // Why: WSL worktree validation now asks the distro; these tests use WSL UNC
-  // cwds that are meant to exist, so report them present without spawning wsl.exe.
-  wslUncDirectoryExistsAsync: (...args: unknown[]) => wslUncDirectoryExistsAsyncMock(...args)
-}))
-
 vi.mock('../shell-prompt-readiness-probe', () => ({
   createShellPromptReadinessProbe: createShellPromptReadinessProbeMock
 }))
@@ -116,10 +89,7 @@ describe('LocalPtyProvider', () => {
       writeFileSyncMock,
       prepareMacosTccLoginShellMock,
       resolveAgentForegroundProcessMock,
-      readWindowsPtyJobProcessIdsMock,
       killWithDescendantSweepMock,
-      isWslAvailableAsyncMock,
-      wslUncDirectoryExistsAsyncMock,
       createShellPromptReadinessProbeMock
     })
 
@@ -203,7 +173,6 @@ describe('LocalPtyProvider', () => {
     })
 
     it('classifies startup queries before runtime and public data listeners', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
       const runtimeData = vi.fn()
       const dataHandler = vi.fn()
       provider.configure({ onData: runtimeData })
@@ -218,7 +187,7 @@ describe('LocalPtyProvider', () => {
       })
       const onDataCb = mockProc.onData.mock.calls[0][0]
       const query = '\x1b]10;?\x07'
-      const echo = ']10;rgb:2e2e/3434/3434\\'
+      const echo = '^[]10;rgb:2e2e/3434/3434^[\\'
 
       onDataCb(query)
       onDataCb(echo)
@@ -249,52 +218,6 @@ describe('LocalPtyProvider', () => {
         },
         { id, data: 'prompt', runtimeFed: true }
       ])
-    })
-
-    it('answers a native Windows OSC color query from pushed colours before renderer delivery', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const dataHandler = vi.fn()
-      provider.onData(dataHandler)
-      const { id } = await provider.spawn({
-        cols: 80,
-        rows: 24,
-        shellOverride: 'powershell.exe'
-      })
-      const onDataCb = mockProc.onData.mock.calls[0][0]
-      const query = '\x1b]10;?\x07'
-
-      onDataCb(query)
-      provider.setColorQueryReplyColors({ foreground: '#123456', background: '#000000' })
-      onDataCb(query)
-
-      expect(dataHandler).toHaveBeenCalledWith({
-        id,
-        data: '',
-        sequenceChars: query.length,
-        seq: query.length,
-        transformed: true
-      })
-      expect(mockProc.write.mock.calls).toEqual([
-        ['\x1b]10;rgb:ecec/eeee/f2f2\x1b\\'],
-        ['\x1b]10;rgb:1212/3434/5656\x1b\\']
-      ])
-    })
-
-    it('keeps forwarded OSC color replies for a Windows-owned WSL PTY', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const { id } = await provider.spawn({
-        cols: 80,
-        rows: 24,
-        shellOverride: 'wsl.exe',
-        terminalWindowsWslDistro: 'Ubuntu'
-      })
-      const onDataCb = mockProc.onData.mock.calls[0][0]
-      const reply = '\x1b]11;rgb:ffff/ffff/ffff\x1b\\'
-
-      onDataCb('\x1b]11;?\x07')
-      provider.write(id, reply)
-
-      expect(mockProc.write).toHaveBeenCalledWith(reply)
     })
 
     it('notifies exit listeners when PTY exits', async () => {

@@ -197,7 +197,7 @@ describe('migrated pane restore cwd at terminal create', () => {
     expect(hintStore.peek(PANE, WORKTREE_ID, Date.now())).toBeNull()
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'falls back to the worktree root for a folder the shell cannot search',
     async () => {
       chmodSync(hinted, 0o600)

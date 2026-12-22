@@ -34,13 +34,11 @@ export function spawnCodexBackfillRecoveryProcess(
       ...process.env,
       CODEX_HOME: codexHomePath
     }),
-    process.platform,
     { lifetime: 'session', closeRequest: BACKFILL_RECOVERY_CLOSE_REQUEST }
   )
   const child = spawnProcess(spawnSpec.program, spawnSpec.args, {
     cwd: codexHomePath,
     stdio: ['pipe', 'ignore', 'ignore', ...spawnSpec.groupReportStdio],
-    windowsHide: true,
     env: spawnSpec.env,
     ...(spawnSpec.supervised ? { detached: true } : {})
   })

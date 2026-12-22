@@ -18,7 +18,6 @@ export function useChecksPanelReviewLinkActions(
     fetchHostedReviewForBranch,
     linkedGitLabMR,
     linkedPR,
-    localExecutionScope,
     openModal,
     repo,
     repoConnectionId,
@@ -35,8 +34,7 @@ export function useChecksPanelReviewLinkActions(
     activeWorktree?.hostId ?? null,
     repo?.executionHostId ?? null,
     repoConnectionId,
-    runtimeEnvironmentId,
-    localExecutionScope
+    runtimeEnvironmentId
   ])
   const reviewLinkScopeKeyRef = useRef(reviewLinkScopeKey)
   const reviewLinkActionGenerationRef = useRef(0)

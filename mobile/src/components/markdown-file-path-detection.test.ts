@@ -32,7 +32,6 @@ describe('detectFilePathSegments', () => {
     ],
     ['a POSIX absolute path', '/repo/src/index.ts', [file('/repo/src/index.ts')]],
     ['a file at the POSIX root', '/root.ts', [file('/root.ts')]],
-    ['a file at a drive root', String.raw`C:\root.ts`, [file(String.raw`C:\root.ts`)]],
     ['a file under ./', './root.ts', [file('./root.ts', 'root.ts')]],
     ['a file under ../', '../root.ts', [file('../root.ts')]],
     [
@@ -67,18 +66,9 @@ describe('detectFilePathSegments', () => {
   it.each([
     ['multiple paths in one run', 'a/b.ts and c/d/e.json', ['a/b.ts', 'c/d/e.json']],
     [
-      'Windows relative, drive, and UNC paths',
-      String.raw`Edit src\app\Main.tsx, C:\repo\config.json, and \\server\share\docs\readme.md`,
-      [
-        String.raw`src\app\Main.tsx`,
-        String.raw`C:\repo\config.json`,
-        String.raw`\\server\share\docs\readme.md`
-      ]
-    ],
-    [
-      'paths with :line:col and drive :line suffixes',
-      '/wt/src/app.tsx:120:7 and C:\\repo\\a.ts:3',
-      ['/wt/src/app.tsx:120:7', 'C:\\repo\\a.ts:3']
+      'paths with :line:col and :line suffixes',
+      '/wt/src/app.tsx:120:7 and /repo/a.ts:3',
+      ['/wt/src/app.tsx:120:7', '/repo/a.ts:3']
     ],
     [
       'a scope below node_modules',
@@ -114,9 +104,6 @@ describe('detectFilePathSegments', () => {
 describe('isFilePathCodeSpan', () => {
   it.each([
     'src/app/Main.tsx',
-    String.raw`src\app\Main.tsx`,
-    String.raw`C:\repo\Main.tsx`,
-    String.raw`\\server\share\Main.tsx`,
     'package.json',
     '@types/react/index.d.ts',
     'node_modules/@scope/pkg/file.ts',
@@ -124,7 +111,7 @@ describe('isFilePathCodeSpan', () => {
     'src/foo.ts:42',
     'src/foo.ts:42:7',
     'MobileNativeChatComposer.tsx:23',
-    String.raw`C:\repo\Main.tsx:12`
+    '/repo/Main.tsx:12'
   ])('accepts %s', (span) => {
     expect(isFilePathCodeSpan(span)).toBe(true)
   })
@@ -144,8 +131,6 @@ describe('splitFilePathLineSuffix', () => {
   it.each([
     ['src/foo.ts:42', 'src/foo.ts', 42, null],
     ['src/foo.ts:42:7', 'src/foo.ts', 42, 7],
-    [String.raw`C:\repo\a.ts`, String.raw`C:\repo\a.ts`, null, null],
-    [String.raw`C:\repo\a.ts:12`, String.raw`C:\repo\a.ts`, 12, null],
     ['src/foo.ts', 'src/foo.ts', null, null],
     ['src/foo.ts:0', 'src/foo.ts:0', null, null]
   ])('splits %s', (input, path, line, column) => {
@@ -156,7 +141,6 @@ describe('splitFilePathLineSuffix', () => {
 describe('normalizeFilePath', () => {
   it.each([
     ['./a/b.ts', 'a/b.ts'],
-    [String.raw`.\a\b.ts`, String.raw`a\b.ts`],
     ['../a/b.ts', '../a/b.ts'],
     ['a/b.ts', 'a/b.ts']
   ])('normalizes %s to %s', (input, normalized) => {

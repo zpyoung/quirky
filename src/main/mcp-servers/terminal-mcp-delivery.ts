@@ -96,7 +96,7 @@ async function withAgentMcpServers(
   input: AgentMcpLaunchInput
 ): Promise<string> {
   try {
-    const parsed = tokenizeStartupCommand(command, 'posix')
+    const parsed = tokenizeStartupCommand(command)
     const executableSpan = parsed.ok ? parsed.spans[0] : undefined
     if (
       !parsed.ok ||
@@ -174,7 +174,7 @@ async function withAgentMcpServers(
         return command
       }
       // Use the binary that answered the probe; a shell profile can change PATH before the launch.
-      executable = quoteStartupArg(program, 'posix')
+      executable = quoteStartupArg(program)
       const file = sessionMcpLaunchFile(agent, servers)
       args = file.args(await launchFile(agent, file.content, file.extension))
     }
@@ -184,7 +184,7 @@ async function withAgentMcpServers(
       }
       return command
     }
-    const inserted = args.map((arg) => quoteStartupArg(arg, 'posix')).join(' ')
+    const inserted = args.map((arg) => quoteStartupArg(arg)).join(' ')
     if (receipt) {
       input.onTerminalDelivery?.(receipt)
     }

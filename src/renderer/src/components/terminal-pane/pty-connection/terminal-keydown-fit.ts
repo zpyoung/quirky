@@ -237,11 +237,7 @@ export function installTerminalKeydownFit(session: ConnectPanePtySession): void 
       }
       if (meta?.terminalIdleConfirmed === true) {
         // Why: an agent can crash before its done hook; confirmed process death
-        // must still restore cursor and native Windows Kitty keyboard modes.
-        const currentAgentStatus = useAppStore.getState().agentStatusByPaneKey[session.cacheKey]
-        if (!isFreshNonDoneAgentStatus(currentAgentStatus)) {
-          session.setFocusReportSuppressionForAgentCompletion(title, meta.agentStatus?.agentType)
-        }
+        // must still restore the cursor and keyboard modes.
         session.queueAgentIdleTerminalModeReset()
       }
       session.scheduleAgentTaskCompleteNotification(title, {

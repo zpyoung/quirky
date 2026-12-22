@@ -56,10 +56,7 @@ export function createPaneForegroundAgentTracker(deps: PaneForegroundAgentTracke
     hasAgentExpectation = false
   }
 
-  const trackablePtyId = (): string | null => {
-    const ptyId = deps.getPtyId()
-    return ptyId && deps.isTrackablePtyId(ptyId) ? ptyId : null
-  }
+  const trackablePtyId = (): string | null => deps.getPtyId() || null
 
   const cancelPendingRead = (): void => {
     readGeneration += 1
@@ -181,8 +178,6 @@ export function createPaneForegroundAgentTracker(deps: PaneForegroundAgentTracke
         (processName !== null &&
           (reason === 'command' || isAgentForegroundWrapperProcess(processName))))
     if (shouldRetry) {
-      // Why: provisional PowerShell may hide a live agent; the bounded ladder
-      // spans PowerShell-to-WMIC enrichment without becoming a polling loop.
       scheduleRead(retryDelay, retryIndex + 1, reason)
       return
     }

@@ -13,7 +13,7 @@ import {
   type LoginShellHarness
 } from './structured-session-login-shell-test-harness'
 
-describe.runIf(process.platform !== 'win32')('a structured session in a bash login shell', () => {
+describe.runIf(true)('a structured session in a bash login shell', () => {
   let harness: LoginShellHarness
 
   beforeEach(() => {

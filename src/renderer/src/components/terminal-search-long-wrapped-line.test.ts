@@ -12,7 +12,7 @@ import {
 import { safeFind } from './terminal-search-safe-find'
 
 /**
- * Regression for crash report 012eb5be (Quirky 1.4.194, win32): searching a pane
+ * Regression for crash report 012eb5be (Quirky 1.4.194): searching a pane
  * that held one un-newlined line — base64, a minified bundle, a single huge log
  * record — threw `RangeError: Maximum call stack size exceeded` out of
  * TerminalSearch's effect and tripped the `terminal.workbench` error boundary.

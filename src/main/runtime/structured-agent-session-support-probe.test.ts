@@ -26,8 +26,7 @@ function stubStructuredHostInstall(runtime: QuirkyRuntimeService): {
   // still returns the right answer and fails on the install effects alone.
   const host = {
     reconcileRestartLeases: vi.fn(async () => {}),
-    supportsCreate: (location: { executionHostId: string; wslDistro: string | null }) =>
-      location.executionHostId === 'local' && location.wslDistro === null
+    supportsCreate: (location: { executionHostId: string }) => location.executionHostId === 'local'
   }
   const ensure = vi.fn(async () => {
     effects.storeOpened = true
@@ -39,7 +38,6 @@ function stubStructuredHostInstall(runtime: QuirkyRuntimeService): {
 
 type TestLocation = {
   executionHostId: string
-  wslDistro: string | null
   workspaceKind?: 'folder' | 'git-worktree'
 }
 
@@ -55,7 +53,7 @@ function createRuntime(location: TestLocation): QuirkyRuntimeService {
   }
   internal.resolveStructuredAgentSessionLocation = vi.fn(async () => ({
     executionHostId: location.executionHostId,
-    wslDistro: location.wslDistro,
+    wslDistro: null,
     workspaceId: 'workspace-1',
     workspaceKind: location.workspaceKind ?? 'git-worktree'
   }))
@@ -96,7 +94,7 @@ describe('structured agent-session create-support probe', () => {
     async (agent) => {
       await expectSupportWithoutInstall({
         agent,
-        location: { executionHostId: 'local', wslDistro: null },
+        location: { executionHostId: 'local' },
         expected: { supported: true },
         repetitions: 3
       })
@@ -108,55 +106,9 @@ describe('structured agent-session create-support probe', () => {
     async (agent) => {
       await expectSupportWithoutInstall({
         agent,
-        location: { executionHostId: 'ssh-host-1', wslDistro: null },
+        location: { executionHostId: 'ssh-host-1' },
         expected: { supported: false, reason: 'remote' }
       })
     }
   )
-
-  it.each(['codex', 'claude'] as const)(
-    'still reports an unsupported WSL %s location without installing the host',
-    async (agent) => {
-      await expectSupportWithoutInstall({
-        agent,
-        location: { executionHostId: 'local', wslDistro: 'Ubuntu' },
-        expected: { supported: false, reason: 'wsl' }
-      })
-    }
-  )
-
-  it.each(['codex', 'claude'] as const)(
-    'supports a local folder workspace for %s without installing the host',
-    async (agent) => {
-      await expectSupportWithoutInstall({
-        agent,
-        location: {
-          executionHostId: 'local',
-          wslDistro: null,
-          workspaceKind: 'folder'
-        },
-        expected: { supported: true }
-      })
-    }
-  )
-
-  it('still installs and reconciles on startup when a store is already persisted', async () => {
-    const runtime = createRuntime({ executionHostId: 'local', wslDistro: null })
-    const { effects, ensure } = stubStructuredHostInstall(runtime)
-    const internal = runtime as unknown as {
-      hasPersistedStructuredAgentSessionStore: () => boolean
-      refreshMobileSessionPtyRecords: () => Promise<void>
-    }
-    internal.hasPersistedStructuredAgentSessionStore = () => true
-    internal.refreshMobileSessionPtyRecords = vi.fn(async () => {})
-
-    await runtime.prepareStructuredAgentSessionStartupRestoration()
-
-    expect(ensure).toHaveBeenCalledTimes(1)
-    expect(effects).toEqual({ storeOpened: true })
-    expect(
-      (getStructuredAgentSessionHost() as unknown as { reconcileRestartLeases: () => void })
-        .reconcileRestartLeases
-    ).toHaveBeenCalledTimes(1)
-  })
 })

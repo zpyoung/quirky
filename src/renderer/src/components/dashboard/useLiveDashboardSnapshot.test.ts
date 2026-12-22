@@ -138,11 +138,11 @@ describe('useLiveDashboardSnapshot', () => {
     useAppStore.setState({
       repos: [{ ...repo(), connectionId: 'conn-1', executionHostId: 'ssh:conn-1' }],
       sshConnectionStates: new Map([
-        ['conn-1', { remotePlatform: 'win32' }]
+        ['conn-1', { remotePlatform: 'darwin' }]
       ]) as unknown as ReturnType<typeof useAppStore.getState>['sshConnectionStates']
     })
     const { result: sshResult } = renderHook(() => useLiveDashboardSnapshot())
-    expect(sshResult.current.cards[0].terminalInput?.hostPlatform).toBe('win32')
+    expect(sshResult.current.cards[0].terminalInput?.hostPlatform).toBe('darwin')
   })
 
   // Why: a fresh renderHook always recomputes, so only re-rendering the SAME
@@ -158,11 +158,11 @@ describe('useLiveDashboardSnapshot', () => {
 
     useAppStore.setState({
       sshConnectionStates: new Map([
-        ['conn-1', { remotePlatform: 'win32' }]
+        ['conn-1', { remotePlatform: 'darwin' }]
       ]) as unknown as ReturnType<typeof useAppStore.getState>['sshConnectionStates']
     })
     rerender()
-    expect(result.current.cards[0].terminalInput?.hostPlatform).toBe('win32')
+    expect(result.current.cards[0].terminalInput?.hostPlatform).toBe('darwin')
   })
 
   it('re-derives saved SSH labels when the target catalog changes', () => {

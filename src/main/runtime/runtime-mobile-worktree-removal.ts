@@ -4,7 +4,6 @@ import { assertWorktreeCleanForRemoval } from '../git/worktree'
 import { DirtyWorktreeRemovalError } from '../git/worktree-removal-preflight'
 import { formatWorktreeRemovalError, isOrphanCompatiblePreflightError } from '../ipc/worktree-logic'
 import { findExistingWorktreeSymlinkPaths } from '../ipc/worktree-symlinks'
-import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
 
 export type MobileWorktreeRemovalReview = {
@@ -47,7 +46,6 @@ function confirmReviewedDirtyWorktree({
 export async function preflightRegisteredWorktreeRemoval(
   args: {
     target: RuntimeWorktreeRemovalTarget
-    localOptions: LocalProjectWorktreeGitOptions | undefined
     markerMissing: boolean
     linkedPaths: readonly string[]
     force: boolean
@@ -56,7 +54,7 @@ export async function preflightRegisteredWorktreeRemoval(
   worktree: GitWorktreeInfo,
   archiveHookRan = false
 ): Promise<boolean> {
-  const { target, localOptions, linkedPaths, markerMissing, mobileReview } = args
+  const { target, linkedPaths, markerMissing, mobileReview } = args
   const force = !mobileReview && args.force
   if (markerMissing) {
     return force
@@ -65,11 +63,8 @@ export async function preflightRegisteredWorktreeRemoval(
     ? []
     : await findExistingWorktreeSymlinkPaths(worktree.path, linkedPaths)
   try {
-    await (localOptions || ignoredUntrackedPaths.length > 0
-      ? assertWorktreeCleanForRemoval(worktree.path, force, {
-          ...localOptions,
-          ...(ignoredUntrackedPaths.length > 0 ? { ignoredUntrackedPaths } : {})
-        })
+    await (ignoredUntrackedPaths.length > 0
+      ? assertWorktreeCleanForRemoval(worktree.path, force, { ignoredUntrackedPaths })
       : assertWorktreeCleanForRemoval(worktree.path, force))
   } catch (error) {
     if (mobileReview && error instanceof DirtyWorktreeRemovalError) {

@@ -122,11 +122,11 @@ describe('MobileHostCard', () => {
   it('keeps a phone rename above a disagreeing machine descriptor', async () => {
     recordHostDescriptor('desk', { machineName: 'm4airs-Air', platform: 'darwin' })
     const renderer = await renderCard({
-      host: { ...desk, name: 'Windows-Low Spec', personalName: 'Windows-Low Spec' }
+      host: { ...desk, name: 'Studio-Low Spec', personalName: 'Studio-Low Spec' }
     })
 
     const texts = joinedTexts(renderer)
-    expect(texts).toContain('Windows-Low Spec')
+    expect(texts).toContain('Studio-Low Spec')
     expect(texts).toContain('macOS · m4airs-Air')
   })
 

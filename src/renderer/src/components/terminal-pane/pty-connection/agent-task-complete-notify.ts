@@ -1,5 +1,5 @@
 import type { AgentIdleEdgeMeta } from '../../../../../shared/terminal-output-side-effects'
-import { idleEdgeSettledAtRest, isClaudeIdleEdge } from '@/lib/agent-idle-edge'
+import { isClaudeIdleEdge } from '@/lib/agent-idle-edge'
 import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import { useAppStore } from '@/store'
 import { isFreshNonDoneAgentStatus } from '../../../../../shared/agent-status-types'
@@ -175,14 +175,11 @@ export function installAgentTaskCompleteNotify(session: ConnectPanePtySession): 
     ) {
       session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
     }
-    if (idleEdgeSettledAtRest(title, meta)) {
-      session.setFocusReportSuppressionForAgentCompletion(title, activeHookStatus?.agentType)
-    }
     if (session.syncAgentTaskCompleteTrackingEnabled()) {
       session.agentCompletionCoordinator.observeClassifiedTitleCompletion(title)
     }
     // Why: some agent TUIs leave xterm renderer modes active after a turn.
-    // Reset cursor everywhere, and Kitty keyboard state on native Windows.
+    // Reset cursor state.
     session.queueAgentIdleTerminalModeReset()
   }
   installAgentIdleWorkingHandlers(session)

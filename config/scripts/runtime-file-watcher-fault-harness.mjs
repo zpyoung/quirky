@@ -65,10 +65,6 @@ function watcherSlot(supervisor) {
 }
 
 async function main() {
-  if (process.platform === 'win32') {
-    console.log('[runtime-file-watcher-fault] SKIP: SIGSEGV oracle is macOS/Linux only')
-    return
-  }
   if (packagedResources) {
     // RunAsNode does not initialize Electron's app object. Use the signed bundle's actual Resources.
     if (process.resourcesPath === undefined) {

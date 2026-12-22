@@ -16,7 +16,6 @@ test('paired terminal fills a pane wider than 240 columns', async ({
   quirkyPage,
   testRepoPath
 }, testInfo) => {
-  test.skip(process.platform === 'win32', 'The width probe uses POSIX stty')
   test.setTimeout(180_000)
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)

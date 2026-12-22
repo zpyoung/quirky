@@ -30,7 +30,6 @@ afterEach(() => {
 })
 
 it('loads nothing and asks nothing for a native pane', async () => {
-  vi.stubEnv('WSL_DISTRO_NAME', '')
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   await main(['agent', 'hooks', 'prepare-codex'])
   expect(error).not.toHaveBeenCalled()

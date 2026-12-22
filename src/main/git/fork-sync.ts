@@ -43,7 +43,7 @@ export async function gitSyncForkDefaultBranch(
           if (!alias) {
             return null
           }
-          const context = { repoPath: worktreePath, wslDistro: options.wslDistro }
+          const context = { repoPath: worktreePath }
           return (await resolveSshConfigHostname(alias, context)).hostname
         },
         ...(resolveForkParent

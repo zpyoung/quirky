@@ -14,7 +14,7 @@ describe('scanLocalRepoWorktreesForResolution', () => {
       Object.assign(new Error('spawn git EAGAIN'), { code: 'EAGAIN' })
     )
 
-    await expect(scanLocalRepoWorktreesForResolution('/repo', {})).resolves.toEqual({
+    await expect(scanLocalRepoWorktreesForResolution('/repo')).resolves.toEqual({
       ok: false,
       worktrees: [],
       error: expect.objectContaining({ message: 'spawn git EAGAIN' })
@@ -24,9 +24,10 @@ describe('scanLocalRepoWorktreesForResolution', () => {
   it('preserves a successful empty scan verdict', async () => {
     vi.mocked(listWorktreesStrict).mockResolvedValue([])
 
-    await expect(
-      scanLocalRepoWorktreesForResolution('/repo', { wslDistro: 'Ubuntu' })
-    ).resolves.toEqual({ ok: true, worktrees: [] })
-    expect(listWorktreesStrict).toHaveBeenCalledWith('/repo', { wslDistro: 'Ubuntu' })
+    await expect(scanLocalRepoWorktreesForResolution('/repo')).resolves.toEqual({
+      ok: true,
+      worktrees: []
+    })
+    expect(listWorktreesStrict).toHaveBeenCalledWith('/repo')
   })
 })

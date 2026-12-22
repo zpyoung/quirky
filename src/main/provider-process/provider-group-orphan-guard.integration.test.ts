@@ -54,7 +54,6 @@ function launch(): {
   const spec = createProviderSpawnSpec(
     { command: process.execPath, args: ['-e', PROVIDER] },
     process.env,
-    process.platform,
     { lifetime: 'session' }
   )
   const supervisor = spawnProcess({
@@ -102,7 +101,7 @@ afterEach(() => {
   recordedPids.clear()
 })
 
-describe.runIf(process.platform !== 'win32')('provider group orphan guard', () => {
+describe.runIf(true)('provider group orphan guard', () => {
   it('kills the provider group a SIGKILLed supervisor leaves behind', async () => {
     const { supervisor, proven, swept, pids } = launch()
     const { provider, grandchild } = await pids

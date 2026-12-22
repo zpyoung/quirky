@@ -14,7 +14,7 @@ function merged(
   if (!result.ok) {
     throw new Error(result.error)
   }
-  const tokens = tokenizeStartupCommand(result.agentArgs, shell)
+  const tokens = tokenizeStartupCommand(result.agentArgs)
   if (!tokens.ok) {
     throw new Error(tokens.error)
   }
@@ -207,27 +207,10 @@ const ROUND_TRIP_FIXTURES: Record<AgentStartupShell, readonly (readonly [string,
     ['"it\'s"', "it's"],
     ["'C:\\dir\\'", 'C:\\dir\\'],
     ["'日本語 🚀'", '日本語 🚀']
-  ],
-  powershell: [
-    ["'docs/my specs'", 'docs/my specs'],
-    ["'a$b'", 'a$b'],
-    ["'%PATH%'", '%PATH%'],
-    ['"it\'s"', "it's"],
-    ["'C:\\dir\\'", 'C:\\dir\\'],
-    ["'日本語 🚀'", '日本語 🚀']
-  ],
-  cmd: [
-    ['"docs/my specs"', 'docs/my specs'],
-    ['"a$b"', 'a$b'],
-    ["'tick`tock'", 'tick`tock'],
-    ['"%PATH%"', '%PATH%'],
-    ['"it\'s"', "it's"],
-    ["'C:\\dir'", 'C:\\dir'],
-    ['"日本語 🚀"', '日本語 🚀']
   ]
 }
 
-describe.each(['posix', 'powershell', 'cmd'] as const)('round trip on %s', (shell) => {
+describe.each(['posix'] as const)('round trip on %s', (shell) => {
   it('uses the same saved quoting for every execution shell', () => {
     expect(merged('claude', '', "--add-dir 'C:\\work\\my docs' --model opus", shell)).toEqual([
       '--add-dir',
@@ -262,11 +245,11 @@ describe.each(['posix', 'powershell', 'cmd'] as const)('round trip on %s', (shel
       agent: 'claude',
       prompt: 'do the thing',
       cmdOverrides: {},
-      platform: shell === 'posix' ? 'linux' : 'win32',
+      platform: 'linux',
       shell,
       agentArgs: agentArgs.agentArgs
     })
-    const argv = tokenizeStartupCommand(plan?.launchCommand ?? '', shell)
+    const argv = tokenizeStartupCommand(plan?.launchCommand ?? '')
     expect(argv).toMatchObject({
       ok: true,
       tokens: [

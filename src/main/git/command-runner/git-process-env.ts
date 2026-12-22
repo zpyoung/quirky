@@ -29,11 +29,8 @@ export function untranslatedGitOutputEnv(env: NodeJS.ProcessEnv = process.env): 
   return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV }
 }
 
-export function promptGuardGitEnv(
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(untranslatedGitOutputEnv(env), platform)
+export function promptGuardGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return gitCredentialPromptGuardEnv(untranslatedGitOutputEnv(env))
 }
 
 /**
@@ -41,11 +38,8 @@ export function promptGuardGitEnv(
  * like promptGuardGitEnv but without the issue-7808 locale pins, which would
  * change the locale of every child process, not just git's.
  */
-export function promptGuardShellEnv(
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(env, platform)
+export function promptGuardShellEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return gitCredentialPromptGuardEnv(env)
 }
 
 /**
@@ -59,11 +53,8 @@ export function promptGuardShellEnv(
  * - GIT_SSH_COMMAND BatchMode=yes: SSH errors instead of prompting (doesn't change
  *   host trust); only added when the caller hasn't set its own.
  */
-export function nonInteractiveGitEnv(
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
-  const next = promptGuardGitEnv(env, platform)
+export function nonInteractiveGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const next = promptGuardGitEnv(env)
   if (!next.GIT_SSH_COMMAND && !next.GIT_SSH) {
     next.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes'
   }

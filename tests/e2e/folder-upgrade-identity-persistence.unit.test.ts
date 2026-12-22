@@ -26,7 +26,7 @@ afterEach(() => {
 
 it('retains the folder instance and metadata through upgrade, listing, and Store reload', async () => {
   const store = createStore()
-  const owner = makeRepo({ id: 'folder', path: 'C:\\projects\\draft', kind: 'folder' })
+  const owner = makeRepo({ id: 'folder', path: '/projects/draft', kind: 'folder' })
   store.addRepo(owner)
   const id = `folder::${owner.path}`
   const before = store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), {
@@ -42,16 +42,16 @@ it('retains the folder instance and metadata through upgrade, listing, and Store
     activeTabId: 'omp-tab',
     tabsByWorktree: { [id]: [makeTerminalTab({ id: 'omp-tab', worktreeId: id })] }
   })
-  store.updateRepo(owner, { kind: 'git', folderUpgradeGitRootPath: 'C:/projects/draft' })
+  store.updateRepo(owner, { kind: 'git', folderUpgradeGitRootPath: '/projects/draft' })
   store.flush()
   const reloaded = createStore()
   const repo = reloaded.getRepo(owner.id)
-  expect(repo?.folderUpgradeGitRootPath).toBe('C:/projects/draft')
+  expect(repo?.folderUpgradeGitRootPath).toBe('/projects/draft')
   if (!repo) {
     throw new Error('registered repo missing')
   }
   const worktrees = [
-    { path: 'C:/projects/draft', branch: 'main', head: 'abc', isMainWorktree: true, isBare: false }
+    { path: '/projects/draft', branch: 'main', head: 'abc', isMainWorktree: true, isBare: false }
   ]
   const detected = buildDetectedGitWorktrees(reloaded, repo, worktrees)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The purge reader only reads these catalog fields when session hydration is complete.
@@ -81,8 +81,7 @@ it('retains the folder instance and metadata through upgrade, listing, and Store
       listFolderWorkspaces: () => []
     },
     repo,
-    reloaded.getAllWorktreeMeta(),
-    new Map()
+    reloaded.getAllWorktreeMeta()
   )
   for (const rows of [detected, runtime]) {
     expect(rows[0]).toMatchObject({
@@ -99,8 +98,8 @@ it('retains the folder instance and metadata through upgrade, listing, and Store
 
 it('drops upgrade path evidence when execution ownership changes', () => {
   const store = createStore()
-  store.addRepo(makeRepo({ id: 'folder', path: 'C:\\projects\\draft', kind: 'git' }))
-  store.updateRepo({ id: 'folder' }, { folderUpgradeGitRootPath: 'C:/projects/draft' })
+  store.addRepo(makeRepo({ id: 'folder', path: '/projects/draft', kind: 'git' }))
+  store.updateRepo({ id: 'folder' }, { folderUpgradeGitRootPath: '/projects/draft' })
   store.updateRepo({ id: 'folder' }, { executionHostId: 'ssh:builder' })
   expect(store.getRepo('folder')?.folderUpgradeGitRootPath).toBeUndefined()
 })

@@ -41,13 +41,10 @@ function admissibleTree(
 }
 
 export type ClaudeChildTreeReaperDeps = {
-  platform?: NodeJS.Platform
   /** Whether the root's exit has been observed; only a live root can be walked. */
   exited?: () => boolean
   captureDescendants?: (rootPid: number) => Promise<DescendantSnapshot | null>
   terminateDescendants?: (snapshot: DescendantSnapshot) => Promise<DescendantTreeVerdict>
-  /** `taskkill /T /F` on the held root; true only when taskkill reports the tree terminated. */
-  terminateWindowsTree?: (rootPid: number) => Promise<boolean>
 }
 
 export type ClaudeChildTreeReaper = {
@@ -66,9 +63,8 @@ export type ClaudeChildTreeReaper = {
    */
   reap(): Promise<DescendantTreeVerdict>
   /**
-   * `unverifiable` until a reap answers otherwise. `exited` is observed on POSIX
-   * and is taskkill's own report on Windows; `live` names a descendant that was
-   * seen still running, which no later caller may collapse into "unknown".
+   * `unverifiable` until a reap answers otherwise. `exited` is observed; `live`
+   * names a descendant that was seen still running, which no later caller may collapse into "unknown".
    */
   readonly treeVerdict: DescendantTreeVerdict
   /** A reap has reached the root while it lived: its exit since then is no longer its own. */
@@ -76,9 +72,8 @@ export type ClaudeChildTreeReaper = {
 }
 
 /**
- * The same shared primitives the Codex structured provider composes: a raw
- * pipe child owns no PTY job, so there is nothing for the PTY job sweep to
- * terminate on Windows and no unref'd timer is allowed to outlive the proof.
+ * The same shared primitives the Codex structured provider composes: no unref'd
+ * timer is allowed to outlive the proof.
  *
  * The proof is unproven by default. `treeVerdict` is assigned in exactly one
  * place, from the verdict of `judgeTree`, so a code path that never reaches a
@@ -88,10 +83,7 @@ export function createClaudeChildTreeReaper(
   child: ReapableChild,
   deps: ClaudeChildTreeReaperDeps = {}
 ): ClaudeChildTreeReaper {
-  const platform = deps.platform ?? process.platform
   const exited = deps.exited ?? (() => false)
-  // Windows reaches the tree through the held root instead, so it never snapshots.
-  const snapshots = platform !== 'win32'
   const capture = deps.captureDescendants ?? captureDescendantSnapshot
   // Undefined until captured; null when no admissible snapshot exists — the root
   // was already gone, or the table could not be read while it was alive — which
@@ -105,9 +97,6 @@ export function createClaudeChildTreeReaper(
   let forcedReapAttempted = false
 
   function captureOnce(): Promise<void> {
-    if (!snapshots) {
-      return Promise.resolve()
-    }
     if (refreshing) {
       const pending = refreshing
       return pending.then(() => queuedRefresh ?? undefined)
@@ -216,9 +205,6 @@ export function createClaudeChildTreeReaper(
   }
 
   async function refresh(): Promise<void> {
-    if (!snapshots) {
-      return
-    }
     const pending = capturing ?? refreshing
     if (pending) {
       await queueRefreshAfter(pending)
@@ -235,21 +221,7 @@ export function createClaudeChildTreeReaper(
     }
   }
 
-  /** The common pattern: one `taskkill /T /F` addressed through the root Quirky still holds. */
-  async function judgeWindowsTree(rootPid: number): Promise<DescendantTreeVerdict> {
-    if (exited()) {
-      // The root's pid left with it, so its tree can no longer be addressed.
-      return 'unverifiable'
-    }
-    const terminateTree = deps.terminateWindowsTree ?? (async () => false)
-    const terminated = await terminateTree(rootPid).catch(() => false)
-    terminateClaudeRoot({ child, exited })
-    // Only taskkill's clean exit reports the whole tree terminated.
-    return terminated ? 'exited' : 'unverifiable'
-  }
-
-  /** The only source of a tree verdict: `exited` is observed on POSIX and is taskkill's report
-   *  on Windows. */
+  /** The only source of a tree verdict. */
   async function judgeTree(): Promise<DescendantTreeVerdict> {
     const killRoot = (): boolean => terminateClaudeRoot({ child, exited })
     const rootPid = child.pid
@@ -259,9 +231,6 @@ export function createClaudeChildTreeReaper(
     }
     if (!exited()) {
       forcedReapAttempted = true
-    }
-    if (!snapshots) {
-      return judgeWindowsTree(rootPid)
     }
     await captureOnce()
     if (!snapshot) {
@@ -328,10 +297,8 @@ export function createClaudeChildTreeReaper(
  * Quirky's own shutdown ladder on the child it spawned, kept because the SDK's
  * close path returns no proof and Quirky never releases a lease on an assumed exit.
  *
- * Resolves true only after the child actually emitted exit and, on POSIX, its
- * snapshotted descendants were observed gone; on Windows, after it left on its
- * own once its stdin ended with no forced reap before, or a forced
- * `taskkill /T /F` reported its tree terminated. False is unproven. On POSIX a
+ * Resolves true only after the child actually emitted exit and its snapshotted
+ * descendants were observed gone. False is unproven. A
  * root that left on its own before a snapshot could be armed stays unproven:
  * its descendants had already reparented out of reach when the ladder first
  * looked.

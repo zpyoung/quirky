@@ -90,7 +90,7 @@ describe('WebSocketTransport static web client', () => {
     expect(response.status).toBe(404)
   })
 
-  it('rejects encoded Windows separators in static paths', async () => {
+  it('rejects encoded backslash separators in static paths', async () => {
     const staticRoot = mkdtempSync(join(tmpdir(), 'ws-transport-static-'))
     mkdirSync(join(staticRoot, 'assets'))
     writeFileSync(join(staticRoot, 'package.json'), '{}')

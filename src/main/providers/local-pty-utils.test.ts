@@ -3,21 +3,15 @@ import type * as fs from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 
-const {
-  existsSyncMock,
-  statSyncMock,
-  statMock,
-  accessSyncMock,
-  wslUncDirectoryExistsAsyncMock,
-  wrapSpawnMock
-} = vi.hoisted(() => ({
-  existsSyncMock: vi.fn(),
-  statSyncMock: vi.fn(),
-  statMock: vi.fn(),
-  accessSyncMock: vi.fn(),
-  wslUncDirectoryExistsAsyncMock: vi.fn(),
-  wrapSpawnMock: vi.fn()
-}))
+const { existsSyncMock, statSyncMock, statMock, accessSyncMock, wrapSpawnMock } = vi.hoisted(
+  () => ({
+    existsSyncMock: vi.fn(),
+    statSyncMock: vi.fn(),
+    statMock: vi.fn(),
+    accessSyncMock: vi.fn(),
+    wrapSpawnMock: vi.fn()
+  })
+)
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>()
@@ -38,10 +32,6 @@ function dirStats(isDirectory: boolean): Stats {
   return { isDirectory: () => isDirectory } as Stats
 }
 
-vi.mock('../wsl', () => ({
-  wslUncDirectoryExistsAsync: wslUncDirectoryExistsAsyncMock
-}))
-
 vi.mock('./macos-tcc-login-shell', () => ({
   wrapShellSpawnForMacosTccAttribution: wrapSpawnMock,
   hostReportsChildExitStatus: (file: string) => file !== '/usr/bin/login'
@@ -55,14 +45,13 @@ import {
 import { _resetWorkingDirectoryValidationStateForTest } from './working-directory-validation'
 import { getFishXdgDataDirsLaunchEnv } from '../fish-xdg-data-dirs-handoff'
 
-const NATIVE_DIR = 'C:\\Users\\jin\\repo'
+const NATIVE_DIR = '/Users/jin/repo'
 
 describe('validateWorkingDirectory', () => {
   beforeEach(() => {
     existsSyncMock.mockReset()
     statSyncMock.mockReset()
     statMock.mockReset()
-    wslUncDirectoryExistsAsyncMock.mockReset()
     _resetWorkingDirectoryValidationStateForTest()
   })
 
@@ -70,35 +59,15 @@ describe('validateWorkingDirectory', () => {
     vi.restoreAllMocks()
   })
 
-  it('validates native Windows paths via fs without consulting the distro', async () => {
+  it('validates an existing directory via fs', async () => {
     existsSyncMock.mockReturnValue(true)
     statSyncMock.mockReturnValue(dirStats(true))
 
     await expect(validateWorkingDirectory(NATIVE_DIR)).resolves.toBeUndefined()
-    expect(wslUncDirectoryExistsAsyncMock).not.toHaveBeenCalled()
     expect(existsSyncMock).toHaveBeenCalledWith(NATIVE_DIR)
   })
 
-  it('rejects a missing native Windows path', async () => {
-    existsSyncMock.mockReturnValue(false)
-    const previousVersion = process.env.QUIRKY_APP_VERSION
-    process.env.QUIRKY_APP_VERSION = '1.4.178-test'
-
-    try {
-      await expect(validateWorkingDirectory(NATIVE_DIR)).rejects.toThrow(
-        /does not exist.*quirky: 1\.4\.178-test/
-      )
-      expect(wslUncDirectoryExistsAsyncMock).not.toHaveBeenCalled()
-    } finally {
-      if (previousVersion === undefined) {
-        delete process.env.QUIRKY_APP_VERSION
-      } else {
-        process.env.QUIRKY_APP_VERSION = previousVersion
-      }
-    }
-  })
-
-  it('rejects a native Windows path that exists but is not a directory', async () => {
+  it('rejects a path that exists but is not a directory', async () => {
     existsSyncMock.mockReturnValue(true)
     statSyncMock.mockReturnValue(dirStats(false))
 

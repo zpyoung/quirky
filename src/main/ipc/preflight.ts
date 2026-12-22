@@ -1,16 +1,11 @@
 import { ipcMain } from 'electron'
 import {
   agentCommandOverrideDetectionOptions,
-  detectRemoteWindowsTerminalCapabilities,
   runPreflightCheck
 } from '../preflight/agent-detection'
 import { detectAgentsOnHost, refreshAgentsOnHost } from '../preflight/workspace-agent-detection'
 import type { Store } from '../persistence'
-import type {
-  PreflightRuntimeContext,
-  PreflightStatus,
-  RemoteWindowsTerminalCapabilities
-} from '../preflight/agent-detection'
+import type { PreflightRuntimeContext, PreflightStatus } from '../preflight/agent-detection'
 
 import { readZCodeInteractiveCapability } from '../zcode/interactive-capability'
 
@@ -46,12 +41,5 @@ export function registerPreflightHandlers(store?: Pick<Store, 'getSettings'>): v
     'preflight:detectRemoteAgents',
     async (_event, args: { connectionId: string }): Promise<string[]> =>
       detectAgentsOnHost({ kind: 'ssh', connectionId: args.connectionId })
-  )
-
-  ipcMain.handle(
-    'preflight:detectRemoteWindowsTerminalCapabilities',
-    async (_event, args: { connectionId: string }): Promise<RemoteWindowsTerminalCapabilities> => {
-      return detectRemoteWindowsTerminalCapabilities(args)
-    }
   )
 }

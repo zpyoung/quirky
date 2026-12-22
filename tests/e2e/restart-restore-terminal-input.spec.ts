@@ -19,8 +19,6 @@
  *   3. daemon killed between launches — cold-restore + fresh spawn must yield
  *      a typeable pane
  */
-
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
@@ -79,26 +77,13 @@ async function terminateDaemonForColdRestart(pid: number): Promise<void> {
   if (!isProcessAlive(pid)) {
     return
   }
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-        stdio: 'pipe',
-        timeout: 10_000
-      })
-    } catch (error) {
-      if (isProcessAlive(pid)) {
-        throw error
-      }
-    }
-  } else {
-    try {
-      process.kill(pid, 'SIGKILL')
-    } catch (error) {
-      // Why: the daemon can self-exit between the liveness guard and this
-      // signal; tolerate ESRCH like the Windows branch re-checks liveness.
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-        throw error
-      }
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch (error) {
+    // Why: the daemon can self-exit between the liveness guard and this
+    // signal; tolerate ESRCH like the Windows branch re-checks liveness.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      throw error
     }
   }
   await expect
@@ -219,7 +204,6 @@ test('restored pane accepts typing after a clean restart with a live daemon sess
 
 test('restored pane recovers input after the daemon un-wedges', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
 {}, testInfo) => {
-  test.skip(process.platform === 'win32', 'SIGSTOP/SIGCONT are POSIX-only')
   test.setTimeout(300_000)
   const repoPath = seededRepoPathOrSkip()
   const session = createRestartSession(testInfo)

@@ -5,7 +5,6 @@ import {
 } from '../../shared/agent-status-types'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '../../shared/stable-pane-id'
 import { agentVerdictFields } from '../../shared/agent-main-agent-verdict'
-import { isLocalHookConnectionId } from '../../shared/wsl-hook-relay-contract'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session-wire'
 import {
   structuredAgentSessionPaneKey,
@@ -105,7 +104,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       source.structuredHost === undefined &&
       tabId !== undefined &&
       mirroredWorktreeId === undefined &&
-      isLocalHookConnectionId(source.connectionId) &&
+      source.connectionId === null &&
       !hasLivePty
     ) {
       continue

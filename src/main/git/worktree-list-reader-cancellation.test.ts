@@ -13,8 +13,7 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
   stat: statProbe
 }))
 vi.mock('./runner', () => ({
-  gitExecFileAsync: gitExec,
-  translateWslOutputPaths: (output: string) => output
+  gitExecFileAsync: gitExec
 }))
 vi.mock('../../shared/git-worktree-admin', () => ({
   annotateWorktreeLocksFromAdmin: async (_repoPath: string, rows: GitWorktreeInfo[]) => rows

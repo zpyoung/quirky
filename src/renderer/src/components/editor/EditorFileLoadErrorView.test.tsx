@@ -26,12 +26,12 @@ describe('EditorFileLoadErrorView', () => {
   it('drops the IPC wrapper from a stored host error', () => {
     render(
       <EditorFileLoadErrorView
-        message="Error invoking remote method 'runtimeEnvironments:call': Error: WSL hosts are turned off in Settings → Experimental."
+        message="Error invoking remote method 'runtimeEnvironments:call': Error: SSH hosts are turned off in Settings → Experimental."
         onRetry={vi.fn()}
       />
     )
 
-    screen.getByText('WSL hosts are turned off in Settings → Experimental.')
+    screen.getByText('SSH hosts are turned off in Settings → Experimental.')
     expect(screen.queryByText(/Error invoking remote method/)).toBeNull()
   })
 

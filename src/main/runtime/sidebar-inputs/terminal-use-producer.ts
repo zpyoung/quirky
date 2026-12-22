@@ -19,7 +19,6 @@ export type TerminalUseSources = {
   store: () => TerminalUseStore | null
   /** The workspace a PTY belongs to on this host, or null when this host does not know it. */
   workspaceOfPty: (ptyId: string) => AgentPaneWorkspace | null
-  isWriteFenced: (worktreeId: string) => boolean
 }
 
 /**
@@ -41,12 +40,8 @@ export class TerminalUseProducer {
     if (last !== undefined && now - last < TERMINAL_USE_THROTTLE_MS) {
       return
     }
-    // Throttled even when nothing is written, so a fenced or recordless workspace stays cheap.
+    // Throttled even when nothing is written, so a recordless workspace stays cheap.
     this.writtenAt.set(key, now)
-    // A WSL move only takes this machine's projects.
-    if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
-      return
-    }
     const store = this.sources.store()
     // Only a workspace with a record is written; writing would create one for a stale id.
     if (readWorkspaceRecord(store, workspace)) {

@@ -3,7 +3,7 @@ import { buildAgentStartupPlan } from './tui-agent-startup'
 import { TUI_AGENT_CONFIG } from './tui-agent-config'
 
 describe('DSH first launch', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'selects the current workspace before pasting the task on %s',
     (platform) => {
       const plan = buildAgentStartupPlan({

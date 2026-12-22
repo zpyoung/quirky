@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
  */
 export const SERVE_USER_DATA_PATH_ENV = 'QUIRKY_SERVE_USER_DATA_PATH'
 
-function canonicalUserDataPath(path: string, platform: NodeJS.Platform): string {
+function canonicalUserDataPath(path: string): string {
   let canonical = resolve(path)
   try {
     // Why: /tmp vs /private/tmp style aliases must not read as two profiles.
@@ -15,13 +15,9 @@ function canonicalUserDataPath(path: string, platform: NodeJS.Platform): string 
   } catch {
     // Not created yet; the resolved spelling is all there is to compare.
   }
-  return platform === 'win32' ? canonical.toLowerCase() : canonical
+  return canonical
 }
 
-export function isSameUserDataPath(
-  left: string,
-  right: string,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  return canonicalUserDataPath(left, platform) === canonicalUserDataPath(right, platform)
+export function isSameUserDataPath(left: string, right: string): boolean {
+  return canonicalUserDataPath(left) === canonicalUserDataPath(right)
 }

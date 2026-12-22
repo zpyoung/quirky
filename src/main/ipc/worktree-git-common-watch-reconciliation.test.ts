@@ -109,7 +109,6 @@ describe('Git common watcher reconciliation ownership', () => {
       { key: 'git-common', kind: 'git-common', path: commonDirPath, repos: new Map() },
       vi.fn(),
       10,
-      'darwin',
       visibility
     )
     starts.push(starting)

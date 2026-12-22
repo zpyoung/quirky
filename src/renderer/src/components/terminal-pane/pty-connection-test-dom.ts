@@ -125,11 +125,7 @@ export function createMeasuredElement(args: {
 
 export function temporarilySetNavigatorUserAgent(userAgent: string): () => void {
   const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
-  const platform = userAgent.includes('Windows')
-    ? 'Win32'
-    : userAgent.includes('Macintosh')
-      ? 'MacIntel'
-      : 'Linux x86_64'
+  const platform = userAgent.includes('Macintosh') ? 'MacIntel' : 'Linux x86_64'
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: { platform, userAgent }

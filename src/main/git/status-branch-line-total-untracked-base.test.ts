@@ -72,7 +72,7 @@ it.each(['one\ntwo\n', 'one\nchanged\n'])(
 
 it('detects untracked overlaps with the source of a rename, including unusual filenames', async () => {
   const repo = await createRepo()
-  const oldPath = process.platform === 'win32' ? 'old name.txt' : 'old\tname.txt'
+  const oldPath = 'old\tname.txt'
   await writeFile(join(repo, oldPath), 'one\ntwo\n')
   await git(repo, 'add', oldPath)
   await git(repo, 'commit', '-qm', 'base file')

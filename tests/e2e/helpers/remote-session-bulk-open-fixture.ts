@@ -5,9 +5,7 @@ import { quotePosixShell } from '../../../src/shared/shell-argument-quoting'
 
 function fixtureCommand(fixturePath: string, marker: string): string {
   const command = [process.execPath, fixturePath, marker]
-  return process.platform === 'win32'
-    ? command.map((value) => `"${value.replaceAll('"', '""')}"`).join(' ')
-    : command.map(quotePosixShell).join(' ')
+  return command.map(quotePosixShell).join(' ')
 }
 
 /**

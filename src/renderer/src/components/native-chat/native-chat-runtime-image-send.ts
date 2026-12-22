@@ -2,7 +2,6 @@ import { agentImagePasteWrites, formatAgentImagePath } from '../../../../shared/
 import type { AgentType } from '../../../../shared/agent-status-types'
 import { buildNativeChatImagePasteBytes } from './native-chat-send'
 import { formatImageDropPasteText } from '../terminal-pane/terminal-drop-image-path'
-import { isTerminalDropWindowsPathLike } from '../terminal-pane/terminal-drop-shell'
 import type { NativeChatResolvedTarget } from './native-chat-composer-target'
 import {
   NATIVE_CHAT_IMAGE_ATTACHMENT_SETTLE_MS,
@@ -20,8 +19,7 @@ export function agentImagePastePath(agent: AgentType, path: string): string {
   if (formatted !== path) {
     return formatted
   }
-  const targetShell = isTerminalDropWindowsPathLike(path) ? 'windows' : 'posix'
-  return formatImageDropPasteText(path, targetShell) ?? path
+  return formatImageDropPasteText(path) ?? path
 }
 
 /** Agent-aware image pastes on the quarantine-scoped send path, which observes every write. */

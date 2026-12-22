@@ -116,7 +116,7 @@ describe('runtime file target execution host', () => {
 
     await runtime.listRuntimeMarkdownDocuments(`id:${WORKTREE_ID}`)
 
-    expect(mocks.listMarkdownDocuments).toHaveBeenCalledWith(REMOTE_PATH, {})
+    expect(mocks.listMarkdownDocuments).toHaveBeenCalledWith(REMOTE_PATH)
   })
 
   // A `runtime:` row's `connectionId` names a target in the *server's* namespace, never this client's.

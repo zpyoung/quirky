@@ -18,7 +18,7 @@ import {
 import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
 import { translate } from '@/i18n/i18n'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './status-bar-context-menu-policy'
-import { AccountRuntimeToggle, CodexRestartStatusPrompt } from './StatusBarAccountControls'
+import { CodexRestartStatusPrompt } from './StatusBarAccountControls'
 import {
   InlineUsageBars,
   InlineUsageSignInAction,
@@ -55,7 +55,6 @@ export function CodexSwitcherMenu({
     handleOpenChange,
     handleResetMenuSelect,
     handleSelectAccount,
-    handleSelectRuntime,
     handleSignInAccount,
     hasActiveRuntimeEnvironment,
     inactiveCodexAccounts,
@@ -68,14 +67,12 @@ export function CodexSwitcherMenu({
     resetConfirmOpen,
     resetCreditCount,
     resetCreditExpiry,
-    selectedGroup,
-    selectedRuntimeKey,
     setResetConfirmOpen,
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     suppressNextAccountSelect,
     suppressNextAccountSelectRef,
-    switchGroups
+    switchTargets
   } = useCodexSwitcherController(codex, ownerUsage)
 
   return (
@@ -92,17 +89,6 @@ export function CodexSwitcherMenu({
         'auto.components.status.bar.StatusBar.ba55303942',
         'Open Codex details and account switcher'
       )}
-      topContent={
-        <AccountRuntimeToggle
-          groups={switchGroups}
-          value={selectedGroup?.key ?? selectedRuntimeKey}
-          onChange={(group) => void handleSelectRuntime(group)}
-          ariaLabel={translate(
-            'auto.components.status.bar.StatusBar.38b5647724',
-            'Codex usage runtime'
-          )}
-        />
-      }
       open={open}
       onOpenChange={handleOpenChange}
     >
@@ -216,80 +202,73 @@ export function CodexSwitcherMenu({
       {accountsExpanded ? (
         <div className="px-1 pb-1">
           <div className="max-h-[220px] overflow-y-auto rounded-md border border-border/60 bg-accent/5 p-1 scrollbar-sleek">
-            {selectedGroup ? (
-              <>
-                {selectedGroup.targets.map((target) => {
-                  const inactiveUsage =
-                    !target.active && target.id
-                      ? inactiveCodexAccounts.find((a) => a.accountId === target.id)
-                      : null
-                  const limits = target.active ? activeUsage : inactiveUsage?.rateLimits
-                  const isFetching = target.active
-                    ? activeUsage?.status === 'fetching'
-                    : inactiveUsage?.isFetching === true
-                  // Why: sign-in spawns a local `codex login`, so a remote-owned account can't be re-authed from this desktop.
-                  const showSignInAction =
-                    !hasActiveRuntimeEnvironment &&
-                    !target.active &&
-                    target.id !== null &&
-                    isUnavailableInactiveUsage(inactiveUsage?.rateLimits)
-                  const isSigningIn = reauthenticatingAccountId === target.id
-                  const isBusy = isSwitching || reauthenticatingAccountId !== null
+            {switchTargets.map((target) => {
+              const inactiveUsage =
+                !target.active && target.id
+                  ? inactiveCodexAccounts.find((a) => a.accountId === target.id)
+                  : null
+              const limits = target.active ? activeUsage : inactiveUsage?.rateLimits
+              const isFetching = target.active
+                ? activeUsage?.status === 'fetching'
+                : inactiveUsage?.isFetching === true
+              // Why: sign-in spawns a local `codex login`, so a remote-owned account can't be re-authed from this desktop.
+              const showSignInAction =
+                !hasActiveRuntimeEnvironment &&
+                !target.active &&
+                target.id !== null &&
+                isUnavailableInactiveUsage(inactiveUsage?.rateLimits)
+              const isSigningIn = reauthenticatingAccountId === target.id
+              const isBusy = isSwitching || reauthenticatingAccountId !== null
 
-                  return (
-                    <DropdownMenuItem
-                      key={`${selectedGroup.key}:${target.id ?? 'system'}`}
-                      onSelect={(event) => {
-                        // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
-                        event.preventDefault()
-                        if (suppressNextAccountSelectRef.current) {
-                          suppressNextAccountSelectRef.current = false
-                          return
-                        }
-                        if (!target.active) {
-                          void handleSelectAccount(target.id, target.runtimeTarget)
-                        }
-                      }}
-                      disabled={isBusy || target.active}
-                    >
-                      <div className="flex w-full min-w-0 flex-col gap-0.5">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 flex-1 whitespace-normal break-words">
-                            {target.label}
-                          </span>
-                          {target.active ? (
-                            <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
-                              {translate(
-                                'auto.components.status.bar.StatusBar.ff0fbe9311',
-                                'Active'
-                              )}
-                            </span>
-                          ) : null}
-                        </div>
-                        {isFetching && !limits ? (
-                          <InlineUsageSkeleton />
-                        ) : showSignInAction ? (
-                          <InlineUsageSignInAction
-                            isFetching={inactiveUsage?.isFetching ?? false}
-                            isSigningIn={isSigningIn}
-                            disabled={isBusy}
-                            onSignInPointerDown={suppressNextAccountSelect}
-                            onSignIn={() => {
-                              suppressNextAccountSelect()
-                              if (target.id !== null) {
-                                void handleSignInAccount(target.id, target.runtimeTarget)
-                              }
-                            }}
-                          />
-                        ) : limits ? (
-                          <InlineUsageBars limits={limits} isFetching={isFetching} />
-                        ) : null}
-                      </div>
-                    </DropdownMenuItem>
-                  )
-                })}
-              </>
-            ) : null}
+              return (
+                <DropdownMenuItem
+                  key={target.id ?? 'system'}
+                  onSelect={(event) => {
+                    // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
+                    event.preventDefault()
+                    if (suppressNextAccountSelectRef.current) {
+                      suppressNextAccountSelectRef.current = false
+                      return
+                    }
+                    if (!target.active) {
+                      void handleSelectAccount(target.id)
+                    }
+                  }}
+                  disabled={isBusy || target.active}
+                >
+                  <div className="flex w-full min-w-0 flex-col gap-0.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 whitespace-normal break-words">
+                        {target.label}
+                      </span>
+                      {target.active ? (
+                        <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
+                          {translate('auto.components.status.bar.StatusBar.ff0fbe9311', 'Active')}
+                        </span>
+                      ) : null}
+                    </div>
+                    {isFetching && !limits ? (
+                      <InlineUsageSkeleton />
+                    ) : showSignInAction ? (
+                      <InlineUsageSignInAction
+                        isFetching={inactiveUsage?.isFetching ?? false}
+                        isSigningIn={isSigningIn}
+                        disabled={isBusy}
+                        onSignInPointerDown={suppressNextAccountSelect}
+                        onSignIn={() => {
+                          suppressNextAccountSelect()
+                          if (target.id !== null) {
+                            void handleSignInAccount(target.id)
+                          }
+                        }}
+                      />
+                    ) : limits ? (
+                      <InlineUsageBars limits={limits} isFetching={isFetching} />
+                    ) : null}
+                  </div>
+                </DropdownMenuItem>
+              )
+            })}
           </div>
         </div>
       ) : null}

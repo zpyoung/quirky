@@ -17,8 +17,7 @@ describe('per-job path classification', () => {
       mobile_web_app: false,
       'cross-version-wire': false,
       managed_hook_node18: false,
-      package: false,
-      package_windows: false
+      package: false
     }
     expect(classifyPrJobs([unit])).toMatchObject(expected)
     expect(

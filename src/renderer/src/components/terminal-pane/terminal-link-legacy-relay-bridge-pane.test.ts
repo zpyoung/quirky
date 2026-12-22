@@ -66,7 +66,7 @@ function hover(runtimeEnvironmentId: string | null): Promise<ILink[]> {
 
 describe('file links in a relay-era pane the legacy relay bridge serves', () => {
   beforeEach(() => {
-    setPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    setPlatform('Mozilla/5.0 (X11; Linux x86_64)')
     bridged.ptyIds = new Set([relayPtyId])
     storeState.worktreesByRepo = {
       'repo-1': [

@@ -210,10 +210,8 @@ export function registerPtyHandlers(
     mainWindow.webContents.on('did-finish-load', finishLoadHandler)
   }
 
-  const assertWorkspaceAcceptsNewPty = (
-    worktreeId: string | undefined,
-    sessionId?: string
-  ): Promise<void> | void => assertWorkspaceAcceptsNewPtyImpl(store, worktreeId, sessionId)
+  const assertWorkspaceAcceptsNewPty = (worktreeId: string | undefined): Promise<void> | void =>
+    assertWorkspaceAcceptsNewPtyImpl(store, worktreeId)
   const resolvePtySpawnStartupCwd = (
     worktreeId: string | undefined,
     cwd: string | undefined,

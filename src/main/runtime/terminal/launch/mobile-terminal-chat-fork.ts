@@ -3,15 +3,11 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch-runtime
 import type { AiVaultResumeLaunchSettings } from '../../../../shared/ai-vault-resume-startup'
 import type { MobileTerminalCommand } from './mobile-terminal-startup'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session-resume'
-import { agentLaunchQuotingShell } from '../../../../shared/agent-launch-runtime'
-import { isWslShellName } from '../../../../shared/local-windows-terminal-runtime'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import {
   assertAiVaultCopiedSessionStoreAllowed,
   buildAiVaultForkStartup,
   buildAiVaultLocalResumeStartup,
-  getAiVaultResumeCodexHome,
   resolveAiVaultCopiedSessionAgentArgs
 } from '../../../../shared/ai-vault-resume-startup'
 
@@ -30,22 +26,14 @@ export function buildMobileTerminalChatFork(args: {
   if (!source) {
     throw new Error('chat_fork_source_unavailable')
   }
-  if (
-    source.executionHostPlatform !== process.platform ||
-    runtime.platform !== process.platform ||
-    isWslUncPath(source.cwd ?? '') ||
-    isWslUncPath(source.filePath) ||
-    runtime.pty.terminalWindowsWslDistro ||
-    isWslShellName(runtime.pty.shellOverride)
-  ) {
+  if (source.executionHostPlatform !== process.platform || runtime.platform !== process.platform) {
     throw new Error('chat_fork_runtime_incompatible')
   }
   const startupArgs = {
     session: source,
     host: {
       platform: runtime.platform,
-      codexHome: getAiVaultResumeCodexHome(source.codexHome, runtime.platform),
-      liveShell: agentLaunchQuotingShell(runtime)
+      codexHome: source.codexHome
     },
     settings
   }

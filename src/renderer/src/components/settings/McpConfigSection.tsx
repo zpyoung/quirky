@@ -26,7 +26,6 @@ import {
 import { joinPath } from '../../lib/path'
 import { extractIpcErrorMessage } from '../../lib/ipc-error'
 import { Button } from '../ui/button'
-import { isWindowsUserAgent } from '../terminal-pane/pane-helpers'
 import { McpConfigFileRow, type LoadedMcpConfigInspection } from './McpConfigFileRow'
 import { McpMissingConfigList } from './McpMissingConfigList'
 import { loadMcpConfigInspections } from './mcp-config-inspection'
@@ -82,8 +81,6 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
   const [inspectionUnavailableMessage, setInspectionUnavailableMessage] = useState<string | null>(
     null
   )
-
-  const isWindows = isWindowsUserAgent()
   const targetWorktree = useMemo((): Pick<Worktree, 'id' | 'path' | 'hostId'> => {
     if (activeWorktreeId && getRepoIdFromWorktreeId(activeWorktreeId) === repo.id) {
       const active = worktreesForRepo.find((worktree) => worktree.id === activeWorktreeId)
@@ -159,7 +156,7 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
       }
 
       const isDesktopPath = !connectionId && !runtimeEnvironmentId
-      if (isDesktopPath && !canInspectLocalMcpConfigRoot(targetRootPath, isWindows)) {
+      if (isDesktopPath && !canInspectLocalMcpConfigRoot(targetRootPath)) {
         if (mountedRef.current) {
           setConfigs(missingInspections)
           setInspectionUnavailableMessage('This workspace path is not available from this host.')
@@ -194,7 +191,6 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
   }, [
     connectionId,
     fileContext,
-    isWindows,
     missingInspections,
     mountedRef,
     runtimeEnvironmentId,

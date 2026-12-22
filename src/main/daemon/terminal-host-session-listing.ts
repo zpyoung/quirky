@@ -35,7 +35,6 @@ export function listLiveTerminalHostSessions(
       isAlive: true,
       ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
       ...(paneKey ? { paneKey } : {}),
-      wslDistro: session.wslDistro,
       pid: session.pid,
       cwd: session.getCwd(),
       cols: size?.cols ?? 0,

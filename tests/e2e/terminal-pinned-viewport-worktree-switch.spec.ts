@@ -25,7 +25,6 @@ function scrollbackFixtureScript(runId: string): string {
   return `
 async function writeStdout(chunk) {
   await new Promise((resolve) => process.stdout.write(chunk, resolve))
-  if (process.platform === 'win32') await new Promise((resolve) => setTimeout(resolve, 8))
 }
 await writeStdout('\\x1b[?2026h\\x1b[2J\\x1b[H')
 for (let index = 0; index < 180; index += 1) {

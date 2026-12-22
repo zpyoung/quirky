@@ -3,15 +3,13 @@ import { USAGE_UTILITY_PROCESS_NAME } from '../usage/usage-service-protocol'
 
 export type ProcessGoneSource = 'renderer' | 'child'
 export type ExpectedTeardownScope = 'none' | 'renderer-reload' | 'app-shutdown'
-
-const WINDOWS_CONTROL_TERMINATION_EXIT_CODES = new Set([0xc000013a, 0x40010004])
 // Chromium's PID-namespace SIGTERM handler exits 241; waitpid reports 241 << 8.
 const LINUX_NAMESPACE_SIGTERM_WAIT_STATUS = 0xf100
 const RECOVERABLE_CHILD_PROCESS_TYPES = new Set(['gpu'])
 const RECOVERABLE_UTILITY_SERVICE_NAMES = new Set([
   'audio.mojom.AudioService',
   'network.mojom.NetworkService',
-  // Why: Windows media/screen capture can churn this Chromium utility without
+  // Why: media/screen capture can churn this Chromium utility without
   // taking down Quirky; prompting users for those child exits is noise.
   'video_capture.mojom.VideoCaptureService'
 ])
@@ -32,13 +30,6 @@ export function childProcessNames(details: Record<string, unknown>): {
     serviceName: typeof details.serviceName === 'string' ? details.serviceName : undefined,
     name: typeof details.name === 'string' ? details.name : undefined
   }
-}
-
-function isWindowsControlTerminationExitCode(exitCode: number | null): boolean {
-  if (exitCode === null) {
-    return false
-  }
-  return WINDOWS_CONTROL_TERMINATION_EXIT_CODES.has(exitCode >>> 0)
 }
 
 function isRecoverableChildProcess({
@@ -109,11 +100,10 @@ export function shouldRecordProcessGoneCrash({
     return true
   }
   // Why: Electron reports expected Chromium teardown during reload/update as
-  // `killed` + SIGTERM or Windows control termination statuses. Treat real
+  // `killed` + SIGTERM. Treat real
   // crash reasons as reportable, but skip these normal termination shapes.
   if (
     exitCode === 15 ||
-    isWindowsControlTerminationExitCode(exitCode) ||
     (platform === 'linux' && exitCode === LINUX_NAMESPACE_SIGTERM_WAIT_STATUS)
   ) {
     return false

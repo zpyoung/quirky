@@ -8,37 +8,17 @@ export const LOOP_CHECK_OUTPUT_TAIL_CHARS = 4000
 
 export type LoopCheckTarget =
   | { type: 'local'; cwd: string }
-  | {
-      type: 'ssh'
-      cwd: string
-      connectionId: string
-      /** Undefined while the host's platform is not yet known. */
-      remotePlatform: string | undefined
-    }
+  | { type: 'ssh'; cwd: string; connectionId: string }
 
 export type LoopCheckDeps = {
   runPrecheck: (args: {
     precheck: { command: string; timeoutSeconds: number }
-    target: { type: 'local'; cwd: string } | { type: 'ssh'; cwd: string; connectionId: string }
+    target: LoopCheckTarget
     signal?: AbortSignal
   }) => Promise<AutomationPrecheckResult>
 }
 
-export type LoopCheckHostVerdict =
-  | { ok: true }
-  | { ok: false; code: 'loop_check_unsupported_host'; message: string }
-
-const WINDOWS_SSH_UNSUPPORTED = 'Loop checks do not support the Windows SSH command dialect.'
-
 const defaultDeps: LoopCheckDeps = { runPrecheck: runAutomationPrecheck }
-
-/** Whether a check can run on this host; `create` rejects with the returned code when it cannot. */
-export function validateLoopCheckHost(target: LoopCheckTarget): LoopCheckHostVerdict {
-  if (target.type === 'ssh' && target.remotePlatform === 'win32') {
-    return { ok: false, code: 'loop_check_unsupported_host', message: WINDOWS_SSH_UNSUPPORTED }
-  }
-  return { ok: true }
-}
 
 function clampTimeoutSeconds(value: number): number {
   if (!Number.isFinite(value) || value < 1) {
@@ -76,24 +56,16 @@ export async function runLoopCheck(
   if (!check) {
     return notRun('no-check-configured')
   }
-  const hostVerdict = validateLoopCheckHost(target)
-  if (!hostVerdict.ok) {
-    return notRun(hostVerdict.message)
-  }
   if (signal?.aborted) {
     return notRun(CHECK_ABORTED)
   }
   try {
-    const executionTarget =
-      target.type === 'ssh'
-        ? { type: 'ssh' as const, cwd: target.cwd, connectionId: target.connectionId }
-        : target
     const result = await deps.runPrecheck({
       precheck: {
         command: check.command,
         timeoutSeconds: clampTimeoutSeconds(check.timeoutSeconds)
       },
-      target: executionTarget,
+      target,
       signal
     })
     if (signal?.aborted) {

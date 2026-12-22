@@ -18,7 +18,7 @@ import { KeybindingService } from './keybinding-service'
 // that a pre-existing install's behavior is byte-identical to what it was before
 // the swap, on every platform and every customization state.
 
-const PLATFORMS: NodeJS.Platform[] = ['darwin', 'linux', 'win32']
+const PLATFORMS: NodeJS.Platform[] = ['darwin', 'linux']
 const SWAPPED_ACTIONS = Object.keys(LEGACY_TAB_SWITCH_BINDINGS) as KeybindingActionId[]
 
 function makeCohort(pending: boolean): {

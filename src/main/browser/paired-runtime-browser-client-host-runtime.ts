@@ -195,7 +195,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     quirkyProfileId,
     storageScope,
     ...authorityIdentity,
-    // Why: settings-level operations target the server's own machine, not a nested SSH/WSL host.
+    // Why: settings-level operations target the server's own machine, not a nested SSH host.
     executionHostIdentity: browserAuthorityExecutionHostStorageIdentity(storageScope),
     legacyExecutionHostIdentity: legacyBrowserNativeExecutionHostStorageIdentity(
       options.authorityRuntimeId

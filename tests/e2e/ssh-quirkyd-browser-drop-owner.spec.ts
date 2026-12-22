@@ -21,7 +21,6 @@ import { getWorktreeHostIdentity } from '../../src/shared/worktree/host-qualifie
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
 
 async function dropExplorerFile(page: Page, name: string, tabId: string) {
   const row = page.locator('[data-file-explorer-row]').filter({ hasText: name })

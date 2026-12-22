@@ -23,7 +23,7 @@ function planFor(platform: NodeJS.Platform, agentArgs?: string): string {
 
 describe('dropAgentResumeArgvFromCommand', () => {
   it('drops the resume argv the shared builder appended on every platform', () => {
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       const command = planFor(platform)
       expect(command).toContain(CODEX_SESSION.id)
       expect(

@@ -3,7 +3,7 @@ import {
   type AgentProviderSessionMetadata,
   type ResumableTuiAgent
 } from './agent-session-resume'
-import { quoteStartupArg, type AgentStartupShell } from './tui-agent-startup-shell'
+import { quoteStartupArg } from './tui-agent-startup-shell'
 
 /** `dropped` carries the plain launch command; `unrecognized` means the resume
  *  locator is still in there and the caller must refuse the launch rather than
@@ -13,14 +13,9 @@ export type AgentResumeArgvDrop =
   | { status: 'absent' }
   | { status: 'unrecognized' }
 
-const RESUME_ARGV_SHELLS: readonly AgentStartupShell[] = ['posix', 'powershell', 'cmd']
-
 function resumeArgvSuffixCandidates(resumeArgs: readonly string[]): string[] {
-  const candidates = new Set<string>([resumeArgs.join(' ')])
-  for (const shell of RESUME_ARGV_SHELLS) {
-    candidates.add(resumeArgs.map((arg) => quoteStartupArg(arg, shell)).join(' '))
-  }
-  return [...candidates]
+  const quoted = resumeArgs.map((arg) => quoteStartupArg(arg)).join(' ')
+  return [...new Set([resumeArgs.join(' '), quoted])]
 }
 
 function stripSuffix(command: string, suffix: string): string | null {

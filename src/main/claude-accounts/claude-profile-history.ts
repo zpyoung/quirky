@@ -5,10 +5,10 @@ import {
   rmdirSync,
   statSync,
   symlinkSync,
-  unlinkSync
+  unlinkSync,
+  renameSync
 } from 'node:fs'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetry } from '../codex-accounts/fs-utils'
 import { resolveClaudeDefaultHome } from './claude-profile-paths'
 import {
   ClaudeProfileSurfaceError,
@@ -48,7 +48,7 @@ function moveHistoryTree(source: string, destination: string, result: MoveResult
     try {
       const existing = lstatIfPresent(to)
       if (!existing) {
-        renameFileWithWindowsRetry(from, to)
+        renameSync(from, to)
       } else if (item.isDirectory() && existing.isDirectory()) {
         moveHistoryTree(from, to, result)
       } else {
@@ -84,7 +84,6 @@ function mergeDirectory(
   profile: string,
   home: string,
   name: (typeof CLAUDE_PROFILE_HISTORY_DIRS)[number],
-  platform: NodeJS.Platform,
   report: ClaudeProfileReport
 ): ClaudeProfileSurfaceOutcome {
   const source = join(profile, name)
@@ -95,7 +94,7 @@ function mergeDirectory(
   if (lstatIfPresent(pending)?.isDirectory()) {
     if (!sameDevice(pending)) {
       if (!lstatIfPresent(source)) {
-        renameFileWithWindowsRetry(pending, source)
+        renameSync(pending, source)
       }
       throw crossFilesystem()
     }
@@ -123,15 +122,14 @@ function mergeDirectory(
         `Earlier conflicts kept in ${pending}`
       )
     }
-    renameFileWithWindowsRetry(source, pending)
+    renameSync(source, pending)
   }
   try {
-    // Why: a junction needs no Windows privilege; Node's lstat reports it as a symlink.
-    symlinkSync(destination, source, platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(destination, source, 'dir')
   } catch (error) {
     if (current) {
       if (!lstatIfPresent(source)) {
-        renameFileWithWindowsRetry(pending, source)
+        renameSync(pending, source)
       } else if (lstatIfPresent(source)?.isDirectory()) {
         moveHistoryTree(pending, source, { retained: 0, failed: [] })
       }
@@ -153,12 +151,7 @@ function unlinkSharedSessions(profile: string, home: string): ClaudeProfileSurfa
   if (realpathSync(source) !== realpathSync(join(home, 'sessions'))) {
     return 'user-owned'
   }
-  try {
-    unlinkSync(source)
-  } catch {
-    // A Windows junction is removed as a directory.
-    rmdirSync(source)
-  }
+  unlinkSync(source)
   return 'synced'
 }
 
@@ -174,19 +167,18 @@ export async function shareClaudeProfileHistory(args: {
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileReport> {
   const report = createClaudeProfileReport()
-  const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
   mkdirSync(defaultHome, { recursive: true, mode: 0o700 })
   for (const name of CLAUDE_PROFILE_HISTORY_DIRS) {
     await runClaudeProfileSurface(report, name, () =>
-      mergeDirectory(args.profileHome, defaultHome, name, platform, report)
+      mergeDirectory(args.profileHome, defaultHome, name, report)
     )
   }
   await runClaudeProfileSurface(report, 'sessions', () =>
     unlinkSharedSessions(args.profileHome, defaultHome)
   )
   await runClaudeProfileSurface(report, 'history.jsonl', () =>
-    mergeClaudeProfilePromptHistory(args.profileHome, defaultHome, platform, report)
+    mergeClaudeProfilePromptHistory(args.profileHome, defaultHome, report)
   )
   return report
 }

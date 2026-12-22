@@ -2,13 +2,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as WslFsAccessModule from '../native-chat/wsl-transcript-fs-access'
+import type * as FsAccessModule from '../native-chat/transcript-fs-access'
 import { readCodexRolloutSessionMetaId } from './codex-rollout-session-meta'
 
 const mocks = vi.hoisted(() => ({ readTranscriptSlice: vi.fn() }))
 
-vi.mock('../native-chat/wsl-transcript-fs-access', async (importOriginal) => {
-  const original = await importOriginal<typeof WslFsAccessModule>()
+vi.mock('../native-chat/transcript-fs-access', async (importOriginal) => {
+  const original = await importOriginal<typeof FsAccessModule>()
   mocks.readTranscriptSlice.mockImplementation(original.readTranscriptSlice)
   return { ...original, readTranscriptSlice: mocks.readTranscriptSlice }
 })
@@ -42,37 +42,6 @@ describe('readCodexRolloutSessionMetaId', () => {
 
     await expect(readCodexRolloutSessionMetaId(join(root, 'missing.jsonl'))).resolves.toBeNull()
     await expect(readCodexRolloutSessionMetaId(malformed)).resolves.toBeNull()
-  })
-
-  // Why: AI Vault hands this every scan candidate, so a `\\wsl.localhost\...`
-  // rollout must fail on the transcript gate's deadline rather than block the
-  // scan behind a stalled distro (#15453).
-  it('reads through the gated transcript filesystem at interactive priority', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'quirky-codex-session-meta-'))
-    tempRoots.push(root)
-    const rollout = join(root, 'rollout.jsonl')
-    await writeFile(rollout, JSON.stringify({ type: 'session_meta', payload: { id: 'gated' } }))
-    const controller = new AbortController()
-
-    await expect(readCodexRolloutSessionMetaId(rollout, controller.signal)).resolves.toBe('gated')
-
-    // Default `exact`: the live-resume proof is interactive and must not queue
-    // behind an AI Vault sweep of the same WSL distro.
-    expect(mocks.readTranscriptSlice).toHaveBeenCalledWith(
-      rollout,
-      0,
-      expect.any(Number),
-      'exact',
-      controller.signal
-    )
-    await expect(readCodexRolloutSessionMetaId(rollout, undefined, 'scan')).resolves.toBe('gated')
-    expect(mocks.readTranscriptSlice).toHaveBeenLastCalledWith(
-      rollout,
-      0,
-      expect.any(Number),
-      'scan',
-      undefined
-    )
   })
 
   it('surfaces an aborted read instead of reporting an unprovable rollout', async () => {

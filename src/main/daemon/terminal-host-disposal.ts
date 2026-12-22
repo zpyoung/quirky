@@ -42,9 +42,6 @@ export async function disposeTerminalHostSessions({
 
 /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
 export function killLiveSessionGroupsSync(sessions: Iterable<Session>): void {
-  if (process.platform === 'win32') {
-    return
-  }
   for (const session of sessions) {
     // Exited roots are reaped, so their pids may already belong to someone else.
     if (session.isAlive) {

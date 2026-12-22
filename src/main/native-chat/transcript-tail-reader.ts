@@ -1,3 +1,9 @@
+import {
+  openTranscriptFile,
+  readTranscriptFile,
+  closeTranscriptHandle,
+  transcriptFileStat
+} from './transcript-fs-access'
 import { readOpenCodeNativeChatTranscriptTail } from './transcript-opencode'
 import { isENOENT } from '../ipc/filesystem-path-containment'
 import type { AgentType, NativeChatMessage } from '../../shared/native-chat-types'
@@ -25,13 +31,6 @@ import {
   readTranscriptByteAt,
   TAIL_CHUNK_BYTES
 } from './transcript-tail-boundary'
-import {
-  closeTranscriptHandle,
-  openTranscriptFile,
-  readTranscriptFile,
-  transcriptFileStat
-} from './wsl-transcript-fs-access'
-import { wslTranscriptFsRefusal } from './wsl-transcript-fs-gate'
 
 export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
@@ -76,14 +75,14 @@ export async function readNativeChatTranscriptTailFile(
 }> {
   signal?.throwIfAborted()
   const end = Math.min(
-    (await transcriptFileStat(filePath, 'exact', signal)).size,
+    (await transcriptFileStat(filePath)).size,
     endOffset ?? Number.MAX_SAFE_INTEGER
   )
   signal?.throwIfAborted()
   if (end === 0) {
     return { messages: [], consumedTo: 0, hasMore: false, beforeOffset: 0 }
   }
-  const handle = await openTranscriptFile(filePath, 'exact', signal)
+  const handle = await openTranscriptFile(filePath)
   const lineParts: Buffer[] = []
   let lineBytes = 0
   let lineOversized = false
@@ -95,12 +94,12 @@ export async function readNativeChatTranscriptTailFile(
     signal?.throwIfAborted()
     const consumedTo = includeTrailingLine
       ? end
-      : await findLastCompleteLineEnd(handle, filePath, end, signal)
+      : await findLastCompleteLineEnd(handle, end, signal)
     if (consumedTo === 0) {
       return { messages: [], consumedTo: 0, hasMore: false, beforeOffset: 0 }
     }
     const newestFirst: { message: NativeChatMessage; offset: number }[] = []
-    const finalByte = await readTranscriptByteAt(handle, filePath, consumedTo - 1, signal)
+    const finalByte = await readTranscriptByteAt(handle, consumedTo - 1, signal)
     if (finalByte === null) {
       // File shrank between stat and probe: report empty, the next poll re-stats.
       return { messages: [], consumedTo: 0, hasMore: false, beforeOffset: 0 }
@@ -116,16 +115,7 @@ export async function readNativeChatTranscriptTailFile(
       signal?.throwIfAborted()
       const start = Math.max(0, cursor - TAIL_CHUNK_BYTES)
       const buffer = Buffer.allocUnsafe(cursor - start)
-      const { bytesRead } = await readTranscriptFile(
-        handle,
-        filePath,
-        buffer,
-        0,
-        buffer.length,
-        start,
-        'exact',
-        signal
-      )
+      const { bytesRead } = await readTranscriptFile(handle, buffer, 0, buffer.length, start)
       signal?.throwIfAborted()
       // A short read means the file shrank mid-walk: stop paging back rather
       // than stitch non-adjacent bytes into records.
@@ -176,7 +166,7 @@ export async function readNativeChatTranscriptTailFile(
       ...(oversizedRecordCount > 0 ? { oversizedRecordCount } : {})
     }
   } finally {
-    await closeTranscriptHandle(handle, filePath)
+    await closeTranscriptHandle(handle)
   }
 
   function retainPart(part: Buffer): void {
@@ -268,16 +258,8 @@ export async function readNativeChatTranscriptTail(
   if (!decode) {
     return { error: 'Transcript unavailable' }
   }
-  let filePath: string | null
-  try {
-    filePath =
-      args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, args, signal))
-  } catch (error) {
-    signal?.throwIfAborted()
-    // Why: gate refusal is transient unavailability with retry guidance —
-    // `notFound` would settle callers into a false "missing" state.
-    return { error: wslTranscriptFsRefusal(error).message }
-  }
+  const filePath =
+    args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, args, signal))
   signal?.throwIfAborted()
   // Why: a new agent session can report its id before the first JSONL flush;
   // callers keep that miss in loading/retry rather than showing a false error.

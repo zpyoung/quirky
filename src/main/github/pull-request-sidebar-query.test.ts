@@ -491,7 +491,7 @@ describe('sidebar PR query', () => {
 
   it.each([
     { ghAccount: { host: 'github.com', user: 'reviewer' }, env: { GH_TOKEN: 'fixture' } },
-    { wslDistro: 'Ubuntu' },
+    {},
     {}
   ])('retains the caller execution and account options: %j', async (execution) => {
     exec.mockResolvedValueOnce(

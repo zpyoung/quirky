@@ -22,7 +22,6 @@ export async function startGitCommonNarrowWatch(
   target: WorktreeBaseWatchTarget,
   onEvents: (events: WorktreeBasePollEvent[]) => void,
   pollIntervalMs: number,
-  platform: NodeJS.Platform,
   visibility: WorktreePollerWindowVisibility,
   onFullScan?: () => void,
   onWatchError?: (error: Error) => void,
@@ -33,7 +32,7 @@ export async function startGitCommonNarrowWatch(
   onOverflow?: () => void
 ): Promise<WorktreeBaseSubscription> {
   const worktreesDir = join(target.path, 'worktrees')
-  const watcherOptions = platform === 'win32' ? { backend: 'windows' as const } : {}
+  const watcherOptions = {}
   let disposed = false
   let subscription: WorktreeBaseSubscription | null = null
   let existenceTimer: ReturnType<typeof setInterval> | null = null

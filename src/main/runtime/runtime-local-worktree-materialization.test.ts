@@ -66,7 +66,6 @@ describe('materializeRuntimeLocalWorktree', () => {
         branchName: 'feature/app',
         effectiveRequestedName: 'app',
         effectiveSanitizedName: 'app',
-        localWorktreeGitOptions: {},
         onMetadataPersisted: () => {
           order.push('metadata')
           return null

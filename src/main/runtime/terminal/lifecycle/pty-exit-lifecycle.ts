@@ -177,7 +177,6 @@ export abstract class QuirkyRuntimeWithOnPtyExit extends QuirkyRuntimeWithOnClie
       this.osc7ScanTailByPtyId.delete(ptyId)
       this.terminalCwdByPtyId.delete(ptyId)
       this.terminalFileUriHostnameByPtyId.delete(ptyId)
-      this.wslDistroByPtyId.delete(ptyId)
       // Why: a Claude agent-team leader whose PTY exits naturally (agent finished,
       // process died, renderer reload) must release its team + nested panes map.
       // Previously only explicit closeTerminal evicted it, so natural exits leaked

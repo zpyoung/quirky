@@ -37,11 +37,6 @@ const FILE_URL_TAP_CASES: FileTapResolverCase[] = [
     at('/tmp/report:8:2')
   ],
   [
-    'Windows drive path with hash line',
-    'file:///C:/repo/src/app.ts#L4',
-    at('C:/repo/src/app.ts', 4)
-  ],
-  [
     'host-qualified POSIX authority is preserved',
     'file://remote-host/tmp/result.json#L12',
     at('//remote-host/tmp/result.json', 12)
@@ -53,7 +48,7 @@ const FILE_URL_TAP_CASES: FileTapResolverCase[] = [
   ],
   ['IPv4 loopback is local', 'file://127.0.0.1/tmp/result.json#L12', at('/tmp/result.json', 12)],
   [
-    'UNC authority is preserved',
+    'remote authority is preserved',
     'file://server/share/repo/app.ts#L12',
     at('//server/share/repo/app.ts', 12)
   ],

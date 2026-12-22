@@ -21,7 +21,7 @@ import {
 // source table discovery reads, never by splitting the label -- a directory may
 // legally contain the delimiter.
 
-const CAN_DENY_READ = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_DENY_READ = process.getuid?.() !== 0
 const INTERVAL_MS = 20_000
 
 let harness: SessionSearchIndexerHarness

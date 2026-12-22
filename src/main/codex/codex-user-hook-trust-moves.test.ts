@@ -171,63 +171,54 @@ describe('real-home user hook trust rebasing', () => {
   })
 
   // Why POSIX only: the expected bytes spell the key the way a POSIX path is written.
-  it.skipIf(process.platform === 'win32')(
-    'rewrites only the moved blocks, carrying each body verbatim and computing nothing',
-    () => {
-      const quirky = command('quirky-hook')
-      const user = command('user-hook')
-      const other = command('other-event-hook')
-      const userBody =
-        'trusted_hash = "sha256:written-by-codex"\nnote = "a field Quirky does not know"'
-      const unrelated = [
-        'model = "user-model" # the user\'s own comment',
-        '',
-        '[projects."/work/app"]',
-        'trust_level = "trusted"',
-        '',
-        `[hooks.state."${hooksPath}:post_tool_use:0:0"]`,
-        'trusted_hash = "sha256:untouched"',
-        ''
-      ].join('\n')
-      writeFileSync(
-        configPath,
-        `${unrelated}\n[hooks.state."${hooksPath}:stop:1:0"]\n${userBody}\n`
-      )
+  it('rewrites only the moved blocks, carrying each body verbatim and computing nothing', () => {
+    const quirky = command('quirky-hook')
+    const user = command('user-hook')
+    const other = command('other-event-hook')
+    const userBody =
+      'trusted_hash = "sha256:written-by-codex"\nnote = "a field Quirky does not know"'
+    const unrelated = [
+      'model = "user-model" # the user\'s own comment',
+      '',
+      '[projects."/work/app"]',
+      'trust_level = "trusted"',
+      '',
+      `[hooks.state."${hooksPath}:post_tool_use:0:0"]`,
+      'trusted_hash = "sha256:untouched"',
+      ''
+    ].join('\n')
+    writeFileSync(configPath, `${unrelated}\n[hooks.state."${hooksPath}:stop:1:0"]\n${userBody}\n`)
 
-      mutate(
-        { Stop: [{ hooks: [quirky] }, { hooks: [user] }], PostToolUse: [{ hooks: [other] }] },
-        { Stop: [{ hooks: [user] }], PostToolUse: [{ hooks: [other] }] }
-      )
+    mutate(
+      { Stop: [{ hooks: [quirky] }, { hooks: [user] }], PostToolUse: [{ hooks: [other] }] },
+      { Stop: [{ hooks: [user] }], PostToolUse: [{ hooks: [other] }] }
+    )
 
-      const after = readFileSync(configPath, 'utf-8')
-      expect(after.startsWith(unrelated)).toBe(true)
-      expect(after.slice(unrelated.length)).toBe(
-        `\n[hooks.state."${hooksPath}:stop:0:0"]\n${userBody}\n`
-      )
-    }
-  )
+    const after = readFileSync(configPath, 'utf-8')
+    expect(after.startsWith(unrelated)).toBe(true)
+    expect(after.slice(unrelated.length)).toBe(
+      `\n[hooks.state."${hooksPath}:stop:0:0"]\n${userBody}\n`
+    )
+  })
 
   // Why: Codex's own writes spell the key path quoted (#22592); a missed spelling here leaves a stale table.
-  it.skipIf(process.platform === 'win32')(
-    'moves a block in Codex quoted spelling verbatim, leaving no second table behind',
-    () => {
-      const quirky = command('quirky-hook')
-      const user = command('user-hook')
-      const userBody = 'enabled = false\ntrusted_hash = "sha256:written-by-codex"'
-      const unrelated = ['model = "user-model"', '', '["hooks"."state"]', ''].join('\n')
-      writeFileSync(
-        configPath,
-        `${unrelated}\n["hooks"."state"."${hooksPath}:stop:1:0"]\n${userBody}\n`
-      )
+  it('moves a block in Codex quoted spelling verbatim, leaving no second table behind', () => {
+    const quirky = command('quirky-hook')
+    const user = command('user-hook')
+    const userBody = 'enabled = false\ntrusted_hash = "sha256:written-by-codex"'
+    const unrelated = ['model = "user-model"', '', '["hooks"."state"]', ''].join('\n')
+    writeFileSync(
+      configPath,
+      `${unrelated}\n["hooks"."state"."${hooksPath}:stop:1:0"]\n${userBody}\n`
+    )
 
-      mutate({ Stop: [{ hooks: [quirky] }, { hooks: [user] }] }, { Stop: [{ hooks: [user] }] })
+    mutate({ Stop: [{ hooks: [quirky] }, { hooks: [user] }] }, { Stop: [{ hooks: [user] }] })
 
-      const after = readFileSync(configPath, 'utf-8')
-      expect(after).toBe(`${unrelated}\n[hooks.state."${hooksPath}:stop:0:0"]\n${userBody}\n`)
-      expect(readHookTrustEntries(configPath).get(computeTrustKey(stopEntry(0, user)))).toEqual({
-        trustedHash: 'sha256:written-by-codex',
-        enabled: false
-      })
-    }
-  )
+    const after = readFileSync(configPath, 'utf-8')
+    expect(after).toBe(`${unrelated}\n[hooks.state."${hooksPath}:stop:0:0"]\n${userBody}\n`)
+    expect(readHookTrustEntries(configPath).get(computeTrustKey(stopEntry(0, user)))).toEqual({
+      trustedHash: 'sha256:written-by-codex',
+      enabled: false
+    })
+  })
 })

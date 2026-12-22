@@ -11,7 +11,6 @@ export async function resolveSkillProviderRoots(
     scope: 'global' | 'workspace'
     homeDirectory: string
     workspaceDirectory?: string
-    wslDistro?: string
   }
 ): Promise<SkillProviderRootOverrides> {
   if (destination.scope !== 'global') {

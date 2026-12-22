@@ -73,8 +73,7 @@ const command = (program, args, label) =>
     label,
     root,
     output,
-    env,
-    ...(process.platform === 'win32' ? { timeoutMs: 900_000 } : {})
+    env
   })
 const version = await command(bun, ['--version'], 'bun-version')
 if (version.code !== 0 || version.stdout.trim() !== '1.4.3') {

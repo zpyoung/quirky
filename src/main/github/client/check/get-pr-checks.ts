@@ -32,7 +32,7 @@ export async function getPRChecksViaRestFallback(
     return null
   }
   try {
-    await assertRateLimitBudget('core', ownerRepo, ghOptions)
+    await assertRateLimitBudget('core', ownerRepo)
   } catch (err) {
     console.warn('getPRChecks skipped REST fallback, falling back to gh pr checks:', err)
     return null
@@ -56,7 +56,7 @@ export async function getPRChecksViaRestFallback(
         ],
         ghOptions
       )
-      noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+      noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
       const statusData = JSON.parse(statusResult.stdout) as {
         statuses?: RestCommitStatus[]
       }
@@ -120,7 +120,7 @@ async function readPRChecks(
     throw new Error(GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE)
   }
   const fallbackToPRChecks = async (): Promise<PRCheckDetail[]> => {
-    await assertRateLimitBudget('graphql', ownerRepo, ghOptions)
+    await assertRateLimitBudget('graphql', ownerRepo)
     await acquire()
     try {
       const readFallback = (fields: string) => {
@@ -146,7 +146,7 @@ async function readPRChecks(
           return readFallback('name,state,link')
         }
       )
-      noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+      noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
       const parsed: unknown = JSON.parse(stdout)
       const data: {
         name: string
@@ -171,7 +171,7 @@ async function readPRChecks(
   if (ownerRepo) {
     let canUseGraphQLRollup = true
     try {
-      await assertRateLimitBudget('graphql', ownerRepo, ghOptions)
+      await assertRateLimitBudget('graphql', ownerRepo)
     } catch (err) {
       canUseGraphQLRollup = false
       console.warn('getPRChecks skipped GraphQL rollup, falling back to gh pr checks:', err)

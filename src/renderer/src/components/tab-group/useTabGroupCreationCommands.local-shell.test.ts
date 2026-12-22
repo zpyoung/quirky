@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stubHeadlessReact } from '../tab-bar/tab-bar-windows-shell-launch-render-stubs'
+import { stubHeadlessReact } from '../tab-bar/tab-bar-headless-render-stubs'
 import { stubRuntimeEnvironmentBridge } from '../../runtime/runtime-environment-bridge-fixture'
 import { createActiveWorkspaceTerminalActions } from '@/store/terminals/terminal-active-workspace-creation'
 import type { AppState } from '@/store/types'
@@ -84,18 +84,16 @@ const useAppStore = Object.assign(
 vi.mock('../../store', () => ({ useAppStore }))
 
 /**
- * The "+" menu's shell rows on a workspace that no runtime environment owns. The remote
+ * The "+" menu's new terminal on a workspace that no runtime environment owns. The remote
  * runtime is connected and focused, which is the whole trap: an unowned workspace must
  * still open its shell locally instead of asking that runtime to resolve a selector it
  * has never heard of (#16444).
  */
-describe('tab group "+" menu shell launch on a locally-owned workspace', () => {
+describe('tab group "+" menu new terminal on a locally-owned workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     storeState.activeWorkspaceExecutionHostId = 'local'
-    mocks.createTab.mockImplementation((_worktreeId, _groupId, _shell, options) => ({
-      id: options.id
-    }))
+    mocks.createTab.mockReturnValue({ id: 'terminal-1' })
     mocks.runtimeEnvironmentIdWithLegacyFallbackUnlessTwin.mockReturnValue(null)
     stubRuntimeEnvironmentBridge({ call: mocks.runtimeCall })
   })
@@ -112,14 +110,12 @@ describe('tab group "+" menu shell launch on a locally-owned workspace', () => {
       worktreeState: { mobileEmulatorEnabled: false } as never
     })
 
-    commands.newTerminalWithShell('/bin/bash')
+    commands.newTerminalTab()
     await vi.waitFor(() => expect(mocks.createTab).toHaveBeenCalled())
 
     expect(mocks.runtimeCall).not.toHaveBeenCalled()
-    expect(mocks.createTab).toHaveBeenCalledWith(WORKTREE_ID, GROUP_ID, '/bin/bash', {
-      id: expect.any(String)
-    })
-    expect(mocks.setActiveTab).toHaveBeenCalledWith(mocks.createTab.mock.calls[0][3].id)
+    expect(mocks.createTab).toHaveBeenCalledWith(WORKTREE_ID, GROUP_ID)
+    expect(mocks.setActiveTab).toHaveBeenCalledWith('terminal-1')
   })
 
   it('leaves the workspace on its own execution host', async () => {
@@ -130,7 +126,7 @@ describe('tab group "+" menu shell launch on a locally-owned workspace', () => {
       worktreeState: { mobileEmulatorEnabled: false } as never
     })
 
-    commands.newTerminalWithShell('/bin/bash')
+    commands.newTerminalTab()
     await vi.waitFor(() => expect(mocks.createTab).toHaveBeenCalled())
 
     // Latching the workspace onto the focused runtime is what silently broke the next Ctrl+T.

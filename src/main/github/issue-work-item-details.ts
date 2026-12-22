@@ -133,11 +133,11 @@ export async function getIssueDetailsViaGraphQL(
   if (!repository) {
     return null
   }
-  if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(repository, 'graphql').blocked) {
     return null
   }
   try {
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(repository, 'graphql', 1)
     const { stdout } = await ghExecFileAsync(
       [
         'api',
@@ -254,10 +254,10 @@ export async function getIssueBodyAndComments(
   }
   try {
     if (repository) {
-      if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
+      if (repositoryRateLimitGuard(repository, 'core').blocked) {
         return { body: '', comments: [], assignees: [], timelineItems: [] }
       }
-      noteRepositoryRateLimitSpend(repository, 'core', 2, ghOptions)
+      noteRepositoryRateLimitSpend(repository, 'core', 2)
       const [issueResult, commentsResult, timelineItems] = await Promise.all([
         ghExecFileAsync(
           [

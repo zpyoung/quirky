@@ -248,7 +248,7 @@ describe('detachTerminalPaneToTab rolls a committed move forward', () => {
       expect(store.createTab).toHaveBeenCalledWith(
         WORKTREE_ID,
         TARGET_GROUP_ID,
-        'powershell.exe',
+        '/bin/zsh',
         expect.objectContaining({ id: request?.targetTabId, initialLeafId: LEAF_2 })
       )
     }

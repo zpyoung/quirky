@@ -150,7 +150,7 @@ describe('the model catalog contract on every registration', () => {
     rmSync(rig, { recursive: true, force: true })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'rereads the environment once, as a launch does, for a program installed since it was read',
     async () => {
       const rig = mkdtempSync(join(tmpdir(), 'quirky-catalog-installed-'))

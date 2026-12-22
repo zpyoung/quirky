@@ -5,7 +5,6 @@ import {
   listOpenCodeDatabases
 } from '../opencode-usage/opencode-database-discovery'
 import { tableExists } from '../opencode-usage/schema-helpers'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../opencode/opencode-data-directory'
 import Database from '../sqlite/sync-database'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
@@ -172,10 +171,8 @@ export async function readOpenCodeCredentialDatabaseGoKey(
   let paths: string[]
   try {
     const listed = await listOpenCodeDatabases(
-      undefined,
-      (path, error) => {
-        // A UNC location is never opened here (below), so failing to list it is no evidence either.
-        if (!isWslUncPath(path) && !isMissingPathError(error)) {
+      (_path, error) => {
+        if (!isMissingPathError(error)) {
           sawUnreadable = true
         }
       },
@@ -187,11 +184,6 @@ export async function readOpenCodeCredentialDatabaseGoKey(
     return { status: 'missing' }
   }
   for (const path of paths) {
-    // A synchronous open against a 9p/UNC share can hang the main process, and
-    // the status bar is never worth that; the other tiers still apply.
-    if (isWslUncPath(path)) {
-      continue
-    }
     let database: Database.Database | null = null
     try {
       database = new Database(path, { readonly: true, fileMustExist: true })

@@ -26,9 +26,7 @@ describe('migration cutover journal sidecar', () => {
   it('round-trips a cutover in an owner-only file', () => {
     writeQuirkydMigrationSourceCutover(userDataPath, cutover())
     expect(findQuirkydMigrationSourceCutoverForTarget(userDataPath, 'ssh-1')).toEqual(cutover())
-    if (process.platform !== 'win32') {
-      expect(statSync(journalPath('migration-1')).mode & 0o077).toBe(0)
-    }
+    expect(statSync(journalPath('migration-1')).mode & 0o077).toBe(0)
     removeQuirkydMigrationSourceCutover(userDataPath, 'migration-1')
     expect(listQuirkydMigrationSourceCutovers(userDataPath)).toEqual([])
   })

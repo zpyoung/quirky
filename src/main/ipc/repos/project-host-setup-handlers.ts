@@ -15,7 +15,7 @@ import type {
 import { getProjectHostSetupForRepo } from '../../../shared/project-host-setup-lookup'
 import { resolveImportedFolderProjectLink } from '../../../shared/imported-folder-project-identity'
 import { readCurrentGitRemoteIdentity } from '../../repo-git-remote-identity'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../shared/execution-host'
 import { prepareLocalWorktreeRootForRepo } from '../../worktree-root-preparation'
 import { updateProjectHostSetupWithProvenKind } from '../../folder-repo-git-conversion'
 import { invalidateAuthorizedRootsCache } from '../registered-worktree-roots-cache'
@@ -30,10 +30,6 @@ import {
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { sshHostWithoutServerMessage } from '../../../shared/project-host-setup-target'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
-import {
-  assertWslMoveHostSetupIdWritable,
-  assertWslMoveHostSetupWritable
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 function buildProjectHostSetupResult(store: Store, repo: Repo): ProjectHostSetupResult {
   const setup = getProjectHostSetupForRepo(store.getProjectHostSetups(), repo)
@@ -52,11 +48,6 @@ function alignRepoWithRequestedProject(
   setupMethod: ProjectHostSetupExistingFolderArgs['setupMethod'] = 'imported-existing-folder',
   requestedProviderIdentity?: ProjectHostSetupExistingFolderArgs['projectProviderIdentity']
 ): ProjectHostSetupResult {
-  assertWslMoveHostSetupWritable(store, {
-    projectId,
-    hostId: getRepoExecutionHostId(repo),
-    repoId: repo.id
-  })
   let setup = getProjectHostSetupForRepo(store.getProjectHostSetups(), repo)
   if (setup.projectId !== projectId) {
     const project = store.getProjects().find((entry) => entry.id === projectId)
@@ -94,7 +85,6 @@ export function registerProjectHostSetupHandlers(mainWindow: BrowserWindow, stor
         rawArgs,
         'project_host_setup_create_invalid_args'
       )
-      assertWslMoveHostSetupWritable(store, args)
       const result = store.createProjectHostSetup(args)
       if (!result) {
         throw new Error(`Project not found: ${args.projectId}`)
@@ -112,11 +102,9 @@ export function registerProjectHostSetupHandlers(mainWindow: BrowserWindow, stor
         rawArgs,
         'project_host_setup_update_invalid_args'
       )
-      assertWslMoveHostSetupIdWritable(store, args)
       const result = await updateProjectHostSetupWithProvenKind(
         store,
         (setupArgs) => {
-          assertWslMoveHostSetupIdWritable(store, setupArgs)
           return store.updateProjectHostSetup(setupArgs)
         },
         args
@@ -141,7 +129,6 @@ export function registerProjectHostSetupHandlers(mainWindow: BrowserWindow, stor
         rawArgs,
         'project_host_setup_delete_invalid_args'
       )
-      assertWslMoveHostSetupIdWritable(store, args)
       const result = store.deleteProjectHostSetup(args)
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)

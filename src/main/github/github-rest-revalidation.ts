@@ -77,7 +77,7 @@ export async function revalidateGitHubRestJson(
     if (response.status !== 200) {
       throw new Error(`Unexpected GitHub REST response: HTTP ${response.status}`)
     }
-    noteRepositoryRateLimitSpend(repository, 'core', 1, execution)
+    noteRepositoryRateLimitSpend(repository, 'core', 1)
     JSON.parse(response.body)
     if (ownsKey()) {
       representations.delete(key)

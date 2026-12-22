@@ -37,7 +37,7 @@ afterEach(async () => {
   }
 })
 
-describe.skipIf(process.platform === 'win32')('workspace-relative Codex selection', () => {
+describe('workspace-relative Codex selection', () => {
   it.each(['bin', 'node_modules/.bin', '.'])(
     'admits the child selected through PATH=%s and recovers once it is updated',
     async (entry) => {

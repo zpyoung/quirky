@@ -24,9 +24,7 @@ import { isOmpConversationDirectory } from './session-scanner-omp-subagent-trans
 import {
   claudeProjectsRootDirs,
   codexHomeSessionsDir,
-  ompSessionsRootDirs,
-  sessionRootDirs,
-  wslHomeSessionDirs
+  ompSessionsRootDirs
 } from './session-scanner-roots'
 import { SUBAGENT_DIR_NAME } from './session-scanner-subagent-transcripts'
 import type { AiVaultScanOptions } from './session-scanner-types'
@@ -53,17 +51,11 @@ export function piSessionHistorySessionsDir(): string {
 // as well as in variable name.
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
 // Why: Devin ATIF transcripts live under <DEVIN_HOME>/transcripts; the cli
-// data dir is %APPDATA%\devin\cli on Windows, $XDG_DATA_HOME/devin/cli elsewhere.
+// data dir is $XDG_DATA_HOME/devin/cli.
 const DEVIN_TRANSCRIPTS_DIR = join(
   resolveAbsoluteDirOverride(
     process.env.DEVIN_HOME,
-    process.platform === 'win32'
-      ? join(process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'), 'devin', 'cli')
-      : join(
-          process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
-          'devin',
-          'cli'
-        )
+    join(process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'), 'devin', 'cli')
   ),
   'transcripts'
 )
@@ -83,8 +75,8 @@ const CLINE_SESSIONS_DIR =
 export type AiVaultAgentSource = {
   // A function, not a value: grok resolves its root lazily because a
   // module-scope call binds across chunks at init time and breaks on bundle
-  // ordering. Returns the local host root plus one per WSL distro home.
-  rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
+  // ordering.
+  rootDirs: (options: AiVaultScanOptions) => string[]
   extensions: readonly string[]
   filePredicate?: (filePath: string) => boolean
   // A sibling whose stat participates in candidate freshness and recency; async
@@ -107,10 +99,9 @@ type AiVaultAgentSourceTable = Record<AiVaultDeletableAgent, AiVaultAgentSource>
 // instead: opencode (SQLite plus legacy files) and antigravity (brain dirs).
 export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   claude: {
-    rootDirs: (options, wslHomeDirs) =>
+    rootDirs: (options) =>
       claudeProjectsRootDirs({
         claudeProjectsDir: options.claudeProjectsDir,
-        wslHomeDirs,
         claudeProfileProjectsDirs: options.claudeProfileProjectsDirs
       }),
     extensions: ['.jsonl'],
@@ -121,81 +112,48 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
   qoder: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(
-        options.qoderProjectsDir ?? join(homedir(), '.qoder', 'projects'),
-        wslHomeDirs,
-        ['.qoder', 'projects']
-      ),
+    rootDirs: (options) => [options.qoderProjectsDir ?? join(homedir(), '.qoder', 'projects')],
     extensions: ['.jsonl'],
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
   codebuddy: {
-    rootDirs: (options, wslHomeDirs) => [
-      options.codebuddyProjectsDir ?? CODEBUDDY_PROJECTS_DIR,
-      ...wslHomeDirs.map((homeDir) => join(homeDir, '.codebuddy', 'projects'))
-    ],
+    rootDirs: (options) => [options.codebuddyProjectsDir ?? CODEBUDDY_PROJECTS_DIR],
     extensions: ['.jsonl'],
     // Nested subagent transcripts are not independent top-level conversations.
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
   codex: {
-    rootDirs: (options, wslHomeDirs) =>
+    rootDirs: (options) =>
       uniqueCodexSessionsDirs([
         options.codexSessionsDir ?? codexHomeSessionsDir(),
-        ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
       ]),
     extensions: ['.jsonl']
   },
   gemini: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR, wslHomeDirs, [
-        '.gemini',
-        'tmp'
-      ]),
+    rootDirs: (options) => [options.geminiSessionsDir ?? GEMINI_SESSIONS_DIR],
     extensions: ['.json', '.jsonl']
   },
   copilot: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.copilotSessionsDir ?? COPILOT_SESSIONS_DIR, wslHomeDirs, [
-        '.copilot',
-        'session-state'
-      ]),
+    rootDirs: (options) => [options.copilotSessionsDir ?? COPILOT_SESSIONS_DIR],
     extensions: ['.jsonl']
   },
   cursor: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.cursorProjectsDir ?? CURSOR_PROJECTS_DIR, wslHomeDirs, [
-        '.cursor',
-        'projects'
-      ]),
+    rootDirs: (options) => [options.cursorProjectsDir ?? CURSOR_PROJECTS_DIR],
     extensions: ['.jsonl'],
     filePredicate: (filePath) => pathSegments(filePath).includes('agent-transcripts'),
     contentDependencyPath: cursorChatMetaPath
   },
   grok: {
-    rootDirs: (options, wslHomeDirs) => [
-      options.grokSessionsDir ?? resolveGrokSessionsDir(),
-      ...wslHomeSessionDirs('grok', wslHomeDirs)
-    ],
+    rootDirs: (options) => [options.grokSessionsDir ?? resolveGrokSessionsDir()],
     extensions: ['.json'],
     filePredicate: (filePath) => basename(filePath) === 'summary.json'
   },
   devin: {
-    rootDirs: (options, wslHomeDirs) => [
-      ...sessionRootDirs(options.devinTranscriptsDir ?? DEVIN_TRANSCRIPTS_DIR, wslHomeDirs, [
-        '.local',
-        'share',
-        'devin',
-        'cli',
-        'transcripts'
-      ]),
+    rootDirs: (options) => [
+      options.devinTranscriptsDir ?? DEVIN_TRANSCRIPTS_DIR,
       // Devin 3000.10.31 exports ATIF to agent_logs by default.
-      ...(options.devinTranscriptsDir ? [] : [join(dirname(DEVIN_TRANSCRIPTS_DIR), 'agent_logs')]),
-      ...wslHomeDirs.map((homeDir) =>
-        join(homeDir, '.local', 'share', 'devin', 'cli', 'agent_logs')
-      )
+      ...(options.devinTranscriptsDir ? [] : [join(dirname(DEVIN_TRANSCRIPTS_DIR), 'agent_logs')])
     ],
     mergeRootDiscoveries: true,
     extensions: ['.json'],
@@ -205,33 +163,21 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     contentDependencyPath: devinSessionsDbDependencyPath
   },
   hermes: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.hermesSessionsDir ?? HERMES_SESSIONS_DIR, wslHomeDirs, [
-        '.hermes',
-        'sessions'
-      ]),
+    rootDirs: (options) => [options.hermesSessionsDir ?? HERMES_SESSIONS_DIR],
     extensions: ['.json'],
     filePredicate: (filePath) => basename(filePath).startsWith('session_')
   },
   jcode: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(
-        options.jcodeSessionsDir ??
-          join(process.env.JCODE_HOME?.trim() || join(homedir(), '.jcode'), 'sessions'),
-        wslHomeDirs,
-        ['.jcode', 'sessions']
-      ),
+    rootDirs: (options) => [
+      options.jcodeSessionsDir ??
+        join(process.env.JCODE_HOME?.trim() || join(homedir(), '.jcode'), 'sessions')
+    ],
     extensions: ['.json'],
     // Why: skip the live .journal.jsonl appends and consolidated backups.
     filePredicate: (filePath) => basename(filePath).startsWith('session_')
   },
   kiro: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.kiroSessionsDir ?? KIRO_SESSIONS_DIR, wslHomeDirs, [
-        '.kiro',
-        'sessions',
-        'cli'
-      ]),
+    rootDirs: (options) => [options.kiroSessionsDir ?? KIRO_SESSIONS_DIR],
     extensions: ['.json'],
     filePredicate: isKiroSessionMetadataPath,
     // Why: turns append to the .jsonl transcript; its stat must refresh the cached row.
@@ -240,28 +186,18 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: () => false
   },
   rovo: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.rovoSessionsDir ?? ROVO_SESSIONS_DIR, wslHomeDirs, [
-        '.rovodev',
-        'sessions'
-      ]),
+    rootDirs: (options) => [options.rovoSessionsDir ?? ROVO_SESSIONS_DIR],
     extensions: ['.json'],
     filePredicate: (filePath) => basename(filePath) === 'metadata.json'
   },
   pi: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.piSessionsDir ?? piSessionHistorySessionsDir(), wslHomeDirs, [
-        '.pi',
-        'agent',
-        'sessions'
-      ]),
+    rootDirs: (options) => [options.piSessionsDir ?? piSessionHistorySessionsDir()],
     extensions: ['.jsonl'],
     // OMP inherits PI_CODING_AGENT_DIR, so Pi's folder can hold OMP's task artifacts.
     directoryPredicate: isOmpConversationDirectory
   },
   omp: {
-    rootDirs: (options, wslHomeDirs) =>
-      ompSessionsRootDirs({ ompSessionsDir: options.ompSessionsDir, wslHomeDirs }),
+    rootDirs: (options) => ompSessionsRootDirs({ ompSessionsDir: options.ompSessionsDir }),
     extensions: ['.jsonl'],
     // Why: task subagent transcripts live inside the session's same-named
     // artifact directory (`<stamp>_<uuid>/`); surfaced as top-level rows they
@@ -273,35 +209,19 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: isOmpConversationDirectory
   },
   'prime-agent': {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.primeAgentSessionsDir ?? PRIME_AGENT_SESSIONS_DIR, wslHomeDirs, [
-        '.prime',
-        'agent',
-        'sessions'
-      ]),
+    rootDirs: (options) => [options.primeAgentSessionsDir ?? PRIME_AGENT_SESSIONS_DIR],
     extensions: ['.jsonl']
   },
   openclaw: OPENCLAW_AGENT_SOURCE,
   droid: {
-    rootDirs: (options, wslHomeDirs) => [
-      ...sessionRootDirs(options.droidSessionsDir ?? DROID_SESSIONS_DIR, wslHomeDirs, [
-        '.factory',
-        'sessions'
-      ]),
-      ...sessionRootDirs(options.droidProjectsDir ?? DROID_PROJECTS_DIR, wslHomeDirs, [
-        '.factory',
-        'projects'
-      ])
+    rootDirs: (options) => [
+      options.droidSessionsDir ?? DROID_SESSIONS_DIR,
+      options.droidProjectsDir ?? DROID_PROJECTS_DIR
     ],
     extensions: ['.jsonl']
   },
   cline: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.clineSessionsDir ?? CLINE_SESSIONS_DIR, wslHomeDirs, [
-        '.cline',
-        'data',
-        'sessions'
-      ]),
+    rootDirs: (options) => [options.clineSessionsDir ?? CLINE_SESSIONS_DIR],
     extensions: ['.json'],
     filePredicate: isClineSessionMetadataPath,
     contentDependencyPath: clineMessagesPathForMetadata,
@@ -309,11 +229,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: (_name, depth) => depth === 0
   },
   kimi: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(resolveKimiSessionsDir(options.kimiSessionsDir), wslHomeDirs, [
-        '.kimi-code',
-        'sessions'
-      ]),
+    rootDirs: (options) => [resolveKimiSessionsDir(options.kimiSessionsDir)],
     extensions: ['.json'],
     // Why: each Kimi session is <sessions>/wd_*/session_*/state.json; match
     // only those (not the sibling agents/*/wire.jsonl transcripts).
@@ -321,13 +237,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       basename(filePath) === 'state.json' && basename(dirname(filePath)).startsWith('session_')
   },
   muse: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(resolveMuseSessionsDir(options.museSessionsDir), wslHomeDirs, [
-        '.local',
-        'share',
-        'muse',
-        'sessions'
-      ]),
+    rootDirs: (options) => [resolveMuseSessionsDir(options.museSessionsDir)],
     extensions: ['.jsonl'],
     // Why: each Muse session is <root>/YYYY/MM/DD/<uuid>/session.jsonl;
     // match only those (not sibling .log/.sqlite3 sidecars or the .msp-view
@@ -346,13 +256,10 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
 // The Pi walk labels the OMP transcripts it reads, so an OMP row can sit under Pi's roots too.
 export function sessionRowRootDirs(
   agent: AiVaultDeletableAgent,
-  options: AiVaultScanOptions,
-  wslHomeDirs: readonly string[]
+  options: AiVaultScanOptions
 ): string[] {
-  const roots = AI_VAULT_AGENT_SOURCES[agent].rootDirs(options, wslHomeDirs)
-  return agent === 'omp'
-    ? [...roots, ...AI_VAULT_AGENT_SOURCES.pi.rootDirs(options, wslHomeDirs)]
-    : roots
+  const roots = AI_VAULT_AGENT_SOURCES[agent].rootDirs(options)
+  return agent === 'omp' ? [...roots, ...AI_VAULT_AGENT_SOURCES.pi.rootDirs(options)] : roots
 }
 
 export { isDiscoverableSessionFile } from './session-file-discovery'

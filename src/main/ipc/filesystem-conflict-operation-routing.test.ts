@@ -8,8 +8,6 @@ import {
   resetFilesystemIpcMocks
 } from './filesystem-test-harness'
 
-const getLocalGitOptionsForRegisteredWorktreeMock = vi.hoisted(() => vi.fn())
-
 vi.mock('electron', async () => (await import('./filesystem-test-harness')).electronMock)
 vi.mock('fs/promises', async () => (await import('./filesystem-test-harness')).fsPromisesMock)
 vi.mock(
@@ -30,8 +28,6 @@ vi.mock(
   async () => (await import('./filesystem-test-harness')).sshFilesystemDispatchMock
 )
 vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: getLocalGitOptionsForRegisteredWorktreeMock,
-  getLocalGitOptionsForRepo: vi.fn(() => ({})),
   getLocalRepoForRegisteredWorktree: vi.fn(() => undefined)
 }))
 
@@ -41,18 +37,14 @@ import {
   invalidateAuthorizedRootsCache
 } from './registered-worktree-roots-cache'
 
-// Why: `git:conflictOperation` reads the worktree's `.git` pointer directly, so it has to run in
-// the same host namespace as that worktree's git — a WSL project answers in the guest namespace.
 describe('git:conflictOperation local routing', () => {
   beforeEach(() => {
     resetFilesystemIpcMocks()
     invalidateAuthorizedRootsCache()
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReset()
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({ wslDistro: 'Ubuntu' })
     detectConflictOperationMock.mockResolvedValue('merge')
   })
 
-  it("probes with the registered worktree's local git options", async () => {
+  it('probes the registered worktree', async () => {
     registerWorktreeRootsForRepo(store as never, 'repo-1', [REPO_PATH, WORKTREE_FEATURE_PATH])
 
     registerFilesystemHandlers(store as never)
@@ -61,14 +53,7 @@ describe('git:conflictOperation local routing', () => {
       handlers.get('git:conflictOperation')!(null, { worktreePath: WORKTREE_FEATURE_PATH })
     ).resolves.toBe('merge')
 
-    expect(getLocalGitOptionsForRegisteredWorktreeMock).toHaveBeenCalledWith(
-      store,
-      WORKTREE_FEATURE_PATH,
-      WORKTREE_FEATURE_PATH
-    )
-    expect(detectConflictOperationMock).toHaveBeenCalledWith(WORKTREE_FEATURE_PATH, {
-      wslDistro: 'Ubuntu'
-    })
+    expect(detectConflictOperationMock).toHaveBeenCalledWith(WORKTREE_FEATURE_PATH)
   })
 })
 

@@ -75,8 +75,7 @@ export async function bootAndroidDevice(
 // running after the pipes close.
 function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
   const child = spawn(emulatorPath, [...bootAvdArgs(avdName), '-no-window'], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true
+    stdio: ['ignore', 'pipe', 'pipe']
   })
   const output = createOutputSink(OUTPUT_TAIL_BYTES, 'tail')
   let endReason: string | null = null

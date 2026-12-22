@@ -123,7 +123,7 @@ describe('detachTerminalPaneToTab in a layout-owner build', () => {
     expect(store.createTab).toHaveBeenCalledWith(
       WORKTREE_ID,
       TARGET_GROUP_ID,
-      'powershell.exe',
+      '/bin/zsh',
       expect.objectContaining({ id: 'tab-main', initialLeafId: LEAF_2 })
     )
     expect(legacyMove).not.toHaveBeenCalled()

@@ -93,8 +93,7 @@ describe('sftp-upload', () => {
     const realDir = await mkdtemp(join(tmpdir(), 'quirky-sftp-upload-'))
     await writeFile(join(realDir, 'asset.txt'), 'asset')
     const aliasDir = `${realDir}-alias`
-    // Why a junction on Windows: directory symlinks need Developer Mode or admin there.
-    await symlink(realDir, aliasDir, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(realDir, aliasDir, 'dir')
     const sftp = createSftpMock()
 
     await uploadDirectory(sftp, aliasDir, '/remote/assets')
@@ -107,30 +106,27 @@ describe('sftp-upload', () => {
     await rm(realDir, { recursive: true, force: true })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'uploads a root reached through a symlinked parent',
-    async () => {
-      const realParent = await mkdtemp(join(tmpdir(), 'quirky-sftp-upload-'))
-      await mkdir(join(realParent, 'root'))
-      await writeFile(join(realParent, 'root', 'asset.txt'), 'asset')
-      const linkedParent = `${realParent}-link`
-      await symlink(realParent, linkedParent)
-      try {
-        const localDir = join(linkedParent, 'root')
-        const sftp = createSftpMock()
+  it.skipIf(false)('uploads a root reached through a symlinked parent', async () => {
+    const realParent = await mkdtemp(join(tmpdir(), 'quirky-sftp-upload-'))
+    await mkdir(join(realParent, 'root'))
+    await writeFile(join(realParent, 'root', 'asset.txt'), 'asset')
+    const linkedParent = `${realParent}-link`
+    await symlink(realParent, linkedParent)
+    try {
+      const localDir = join(linkedParent, 'root')
+      const sftp = createSftpMock()
 
-        await uploadDirectory(sftp, localDir, '/remote/assets', localDir)
+      await uploadDirectory(sftp, localDir, '/remote/assets', localDir)
 
-        expect(sftp.createWriteStream).toHaveBeenCalledWith('/remote/assets/asset.txt', {
-          flags: 'w',
-          highWaterMark: 64 * 1024
-        })
-      } finally {
-        await rm(linkedParent, { force: true })
-        await rm(realParent, { recursive: true, force: true })
-      }
+      expect(sftp.createWriteStream).toHaveBeenCalledWith('/remote/assets/asset.txt', {
+        flags: 'w',
+        highWaterMark: 64 * 1024
+      })
+    } finally {
+      await rm(linkedParent, { force: true })
+      await rm(realParent, { recursive: true, force: true })
     }
-  )
+  })
 
   it('rejects sibling directories outside the upload root', async () => {
     const localDir = await mkdtemp(join(tmpdir(), 'quirky-sftp-upload-'))
@@ -151,17 +147,10 @@ describe('sftp-upload', () => {
 
   it('does not create the remote file when the local source is a symlink', async () => {
     const localDir = await mkdtemp(join(tmpdir(), 'quirky-sftp-upload-'))
-    const targetPath = join(localDir, process.platform === 'win32' ? 'target-dir' : 'target.txt')
-    const linkPath = join(localDir, process.platform === 'win32' ? 'link-dir' : 'link.txt')
-    if (process.platform === 'win32') {
-      await mkdir(targetPath)
-      // Why: file symlinks often require Developer Mode/admin on Windows, while
-      // junctions still exercise the symlink rejection branch.
-      await symlink(targetPath, linkPath, 'junction')
-    } else {
-      await writeFile(targetPath, 'secret')
-      await symlink(targetPath, linkPath)
-    }
+    const targetPath = join(localDir, 'target.txt')
+    const linkPath = join(localDir, 'link.txt')
+    await writeFile(targetPath, 'secret')
+    await symlink(targetPath, linkPath)
     const sftp = createSftpMock()
 
     await expect(uploadFile(sftp, linkPath, '/remote/link.txt')).rejects.toThrow()
@@ -188,15 +177,13 @@ describe('sftp-upload', () => {
       controller.abort()
 
       await expect(upload).rejects.toMatchObject({ name: 'AbortError' })
-      if (process.platform !== 'win32') {
-        const descriptorProbe = spawnSync(
-          'lsof',
-          ['-a', '-p', String(process.pid), '--', localPath],
-          { encoding: 'utf8' }
-        )
-        if (!descriptorProbe.error) {
-          expect(descriptorProbe.stdout).not.toContain(localPath)
-        }
+      const descriptorProbe = spawnSync(
+        'lsof',
+        ['-a', '-p', String(process.pid), '--', localPath],
+        { encoding: 'utf8' }
+      )
+      if (!descriptorProbe.error) {
+        expect(descriptorProbe.stdout).not.toContain(localPath)
       }
     } finally {
       await rm(localDir, { recursive: true, force: true })

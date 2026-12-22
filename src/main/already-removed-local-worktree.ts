@@ -1,10 +1,7 @@
 import type { RemoveWorktreeResult } from '../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { deleteBranchOfUnregisteredWorktree } from './git/worktree-removal'
-import {
-  normalizeLocalBranchRef,
-  type GitWorktreeExecOptions
-} from './git/worktree-operation-options'
+import { normalizeLocalBranchRef } from './git/worktree-operation-options'
 import { isWorktreePathMissing } from './worktree-removal-safety'
 import { runWorktreeChangeInvalidators } from './ipc/worktree-change-invalidators'
 
@@ -31,7 +28,6 @@ export async function finishAlreadyRemovedLocalWorktree(args: {
   repoPath: string
   worktree: Pick<GitWorktreeInfo, 'path' | 'branch' | 'head'>
   deleteBranch: boolean
-  localOptions: GitWorktreeExecOptions
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   teardown: () => Promise<void>
 }): Promise<RemoveWorktreeResult> {
@@ -45,7 +41,7 @@ export async function finishAlreadyRemovedLocalWorktree(args: {
       args.repoPath,
       path,
       branchName ? { name: branchName, head } : null,
-      { ...args.localOptions, deleteBranch: args.deleteBranch }
+      { deleteBranch: args.deleteBranch }
     )
     removed = true
     runWorktreeChangeInvalidators(args.repoId)

@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path, { isAbsolute, join, resolve, type posix } from 'node:path'
 import { SKILL_INSTALL_PROVIDERS } from '../../shared/skill-install-providers'
@@ -62,36 +61,9 @@ export function resolveEnvironmentHermesSkillsRoot(
   return hermesHome ? join(hermesHome, 'skills') : null
 }
 
-function isExistingDirectory(candidate: string): boolean {
-  return statSync(candidate, { throwIfNoEntry: false })?.isDirectory() === true
-}
-
-/**
- * The Hermes home when `HERMES_HOME` is unset. Windows installs land in
- * `%LOCALAPPDATA%\hermes`, not a dotfolder in the user profile, so the POSIX
- * `~/.hermes` default discovers nothing there. The dotfolder still wins on
- * Windows when it exists and the LOCALAPPDATA tree does not, which is the
- * pre-LOCALAPPDATA install Hermes itself keeps honouring rather than orphaning.
- */
-export function resolveDefaultHermesSkillsRoot(input: {
-  homeDir: string
-  env?: NodeJS.ProcessEnv
-  platform?: NodeJS.Platform
-  directoryExists?: (candidate: string) => boolean
-}): string {
-  const dotfolderHome = join(input.homeDir, '.hermes')
-  if ((input.platform ?? process.platform) !== 'win32') {
-    return join(dotfolderHome, 'skills')
-  }
-  const localAppData = normalizedRoot((input.env ?? process.env).LOCALAPPDATA)
-  if (!localAppData) {
-    return join(dotfolderHome, 'skills')
-  }
-  const localAppDataHome = join(localAppData, 'hermes')
-  const directoryExists = input.directoryExists ?? isExistingDirectory
-  return !directoryExists(localAppDataHome) && directoryExists(dotfolderHome)
-    ? join(dotfolderHome, 'skills')
-    : join(localAppDataHome, 'skills')
+/** The Hermes skills root when `HERMES_HOME` is unset. */
+export function resolveDefaultHermesSkillsRoot(input: { homeDir: string }): string {
+  return join(input.homeDir, '.hermes', 'skills')
 }
 
 export function withClaudeSkillProviderRoot(

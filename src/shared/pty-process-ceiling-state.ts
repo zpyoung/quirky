@@ -50,7 +50,7 @@ export function parsePtyProcessCeilingState(value: unknown): PtyProcessCeilingSt
     'limit' in value &&
     typeof value.limit === 'number' &&
     'mechanism' in value &&
-    (value.mechanism === 'systemd-slice' || value.mechanism === 'windows-job')
+    value.mechanism === 'systemd-slice'
   ) {
     const unit = 'unit' in value && typeof value.unit === 'string' ? value.unit : null
     const controlGroup =

@@ -179,7 +179,6 @@ export function registerWorkerStartTerminalTargetTests(): void {
       h.setup()
       const writes: string[] = []
       vi.spyOn(h.runtime, 'readLaunchedAgentForeground').mockResolvedValue(foreground)
-      vi.spyOn(h.runtime, 'launchedAgentHostProvesAgent').mockReturnValue(true)
       vi.spyOn(h.runtime, 'subscribeToTerminalData').mockReturnValue(() => {})
       vi.mocked(h.runtime.sendTerminalAgentPrompt).mockImplementation(
         async (handle, text, options) => {

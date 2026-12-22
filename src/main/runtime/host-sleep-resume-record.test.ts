@@ -211,7 +211,6 @@ describe('host-driven worktree sleep keeps the slept agent resumable', () => {
 
   it.each([
     [null, null],
-    ['wsl:Ubuntu', null],
     ['ssh-target', 'ssh-target']
   ] as const)('stamps hook connection %s as host %s', async (rowConnectionId, stamped) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the capture reads only these row fields.

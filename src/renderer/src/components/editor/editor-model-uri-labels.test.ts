@@ -35,11 +35,4 @@ describe('owned model labels', () => {
       'a.ts'
     ])
   })
-
-  it('show a remote Windows path with a leading slash', () => {
-    expect(snippetPathVariables('C:/repo/a.ts', OWNER).slice(0, 2)).toEqual([
-      '/c:/repo/a.ts',
-      '/c:/repo'
-    ])
-  })
 })

@@ -88,7 +88,6 @@ const DAEMON_OUT_FILE = childOutFile('daemon')
 const OUT_FILE = join(OUT_DIR, QUIRKYD_LAUNCHER_FILENAME)
 const SERVER_OUT_FILE = join(OUT_DIR, QUIRKYD_SERVER_ENTRY_FILENAME)
 const [targetPlatform, targetArch] = BUILD_TARGET.split('-')
-const targetIsWindows = targetPlatform === 'win32'
 const runtimeAsset = NODE_RUNTIME_ASSETS[BUILD_TARGET]
 // Set only when the build host can run this target's runtime.
 const nodeRuntimePath = process.env.QUIRKYD_NODE_RUNTIME_PATH || null
@@ -188,9 +187,7 @@ await stageQuirkydLinearSdk(ROOT, OUT_DIR)
 // The desktop template omits it: ~10 MB per target, and quirkyd already treats it as optional.
 if (existsSync(AGENT_BROWSER_SOURCE) && process.env.QUIRKYD_OMIT_AGENT_BROWSER !== '1') {
   copyFileSync(AGENT_BROWSER_SOURCE, AGENT_BROWSER_OUTPUT)
-  if (!targetIsWindows) {
-    chmodSync(AGENT_BROWSER_OUTPUT, 0o755)
-  }
+  chmodSync(AGENT_BROWSER_OUTPUT, 0o755)
 }
 {
   const [, ripgrepPlatform, ripgrepName] = quirkydRipgrepArtifact(BUILD_TARGET).split('/')
@@ -201,9 +198,7 @@ if (existsSync(AGENT_BROWSER_SOURCE) && process.env.QUIRKYD_OMIT_AGENT_BROWSER !
     join(ROOT, 'node_modules', '@vscode', 'ripgrep-universal', 'bin', ripgrepPlatform, ripgrepName),
     outputPath
   )
-  if (!targetIsWindows) {
-    chmodSync(outputPath, 0o755)
-  }
+  chmodSync(outputPath, 0o755)
 }
 cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(OUT_DIR, 'ripgrep', 'licenses'), {
   recursive: true
@@ -451,8 +446,7 @@ async function smokeLoadWatcherChild(runtimePath) {
   const probeDir = mkdtempSync(join(tmpdir(), 'quirkyd-watcher-smoke-'))
   const child = fork(WATCHER_OUT_FILE, [], {
     execPath: runtimePath,
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    windowsHide: true
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc']
   })
   let stderr = ''
   let subscribed = false

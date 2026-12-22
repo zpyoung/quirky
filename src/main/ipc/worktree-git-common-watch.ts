@@ -8,15 +8,14 @@ import { startGitCommonNarrowWatch } from './worktree-git-common-narrow-watch'
 import { startGitCommonPrimaryWatch } from './worktree-git-common-primary-watch'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 
-// Local macOS, Linux, and Windows use the crash-isolated native stream for the
+// Local macOS and Linux use the crash-isolated native stream for the
 // narrow `worktrees/` tree and primary metadata leaves. Selected upstream refs
 // stay on the scheduler's bounded stat path. Unsupported platforms retain the
 // full polling fallback.
 
 const NARROW_WATCH_PLATFORMS: Partial<Record<NodeJS.Platform, true>> = {
   darwin: true,
-  linux: true,
-  win32: true
+  linux: true
 }
 
 function supportsNarrowWatch(platform: NodeJS.Platform): boolean {
@@ -40,7 +39,6 @@ export async function startGitCommonWatch(
         target,
         onEvents,
         pollIntervalMs,
-        platform,
         visibility,
         onFullScan,
         onWatchError,
@@ -62,7 +60,7 @@ export async function startGitCommonWatch(
       }
     }
   }
-  // Why: Electron only ships darwin/linux/win32, all covered by NARROW_WATCH_PLATFORMS
+  // Why: Electron only ships darwin/linux, all covered by NARROW_WATCH_PLATFORMS
   // above, so this branch is defensive dead code in production, not a reachable fallback.
   return startGitCommonPolling(
     target.path,

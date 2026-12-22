@@ -5,7 +5,6 @@ import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
 import { moveWorktree } from '../git/worktree'
-import { isWslMoveFolderWorkspaceBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
 import type { Store } from '../persistence'
 import type { RuntimeStore } from '../runtime/runtime-store-contract'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -48,12 +47,6 @@ export function firstWorkRenameDeps(
       return scope?.type === 'folder'
         ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.folderPath
         : undefined
-    },
-    isFolderWorkspaceWslMoveBlocked: (worktreeId) => {
-      const scope = parseWorkspaceKey(worktreeId)
-      const folder =
-        scope?.type === 'folder' ? store.getFolderWorkspace!(scope.folderWorkspaceId) : undefined
-      return !!folder && isWslMoveFolderWorkspaceBlocked(folder)
     },
     isPendingFirstAgentMessageRename: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)

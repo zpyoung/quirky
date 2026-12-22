@@ -100,7 +100,7 @@ export function migrateMobilePairingDataToCanonicalUserDataPath(sourceUserDataDi
     for (const { sourcePath, targetPath } of migrations) {
       copyFileSync(sourcePath, targetPath)
       copied.push(targetPath)
-      // Why: copyFileSync drops Windows ACLs, so re-assert current-user-only on these credential copies (device tokens, E2EE key).
+      // Why: re-assert current-user-only on these credential copies (device tokens, E2EE key).
       hardenExistingSecureFile(targetPath)
     }
   } catch (error) {

@@ -9,13 +9,11 @@ export {
 export type { GitExec } from '../../shared/git-default-base-ref'
 
 export type LocalGitExecOptions = {
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
 export type LocalDefaultBaseRefGitOptions = {
   cwd: string
-  wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
@@ -27,7 +25,6 @@ export function gitExecOptions(
 ): LocalDefaultBaseRefGitOptions {
   return {
     cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
   }
 }

@@ -57,11 +57,6 @@ function status(overrides: Partial<AgentStatusIpcPayload> = {}) {
 }
 
 describe('resumeStatusFromHookRow', () => {
-  it('keeps an SSH connection id and drops a WSL relay tag', () => {
-    expect(status({ connectionId: 'ssh-1' }).connectionId).toBe('ssh-1')
-    expect(status({ connectionId: 'wsl:Ubuntu' }).connectionId).toBeNull()
-  })
-
   it('reads no pane status from identity-only or chat rows', () => {
     expect(resumeStatusFromHookRow(row({ providerSessionOnly: true }), undefined)).toBeNull()
     expect(resumeStatusFromHookRow(row({ structuredHost: 'owned' }), undefined)).toBeNull()

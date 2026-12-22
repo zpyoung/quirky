@@ -4,7 +4,6 @@ import { basename, dirname, join } from 'node:path'
 import { lock } from 'proper-lockfile'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { filesystemErrorCode } from '../fork-heimdall/filesystem-error-code'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 
 // Quirky must never break Claude's lock; large enough that proper-lockfile never judges it stale.
 const NEVER_STALE_MS = 2 ** 30
@@ -36,7 +35,7 @@ export async function createClaudeGlobalConfig(
   configFile: string,
   config: Record<string, unknown>
 ): Promise<'updated' | 'exists' | 'missing-config' | 'locked'> {
-  if (parseWslUncPath(configFile) || hasClaudeConfigBackup(configFile)) {
+  if (hasClaudeConfigBackup(configFile)) {
     return 'missing-config'
   }
   const staged = `${configFile}.quirky-trust-${randomUUID()}.tmp`

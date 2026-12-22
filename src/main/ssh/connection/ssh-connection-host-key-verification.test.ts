@@ -122,10 +122,10 @@ describe('SshConnection host key verification', () => {
 
   // A known_hosts that exists and will not open is the absence of evidence, so by product decision
   // we connect as ssh does — it warns and treats the host as unknown — rather than refusing an
-  // ordinary offline Windows laptop whose OneDrive-backed file is a cloud placeholder. That we
+  // ordinary offline laptop whose cloud-synced file is a cloud placeholder. That we
   // record NOTHING in that state is covered end to end in
   // ssh-connection-host-key-store-wiring.test.ts, where the store is actually bound.
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'still connects when a known_hosts file exists but cannot be read',
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'quirky-ssh-home-'))

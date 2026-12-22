@@ -11,7 +11,7 @@ function normalizeProcessName(processName: string | null): string | null {
   if (!processName) {
     return null
   }
-  return processName.toLowerCase().replace(/\.exe$/, '')
+  return processName.toLowerCase()
 }
 
 export function isCodexForegroundProcess(processName: string | null): boolean {
@@ -29,15 +29,14 @@ export function isCodexForegroundProcess(processName: string | null): boolean {
 /**
  * Decides whether a pane may be shown a Codex account-restart prompt.
  *
- * Why this is not just a foreground-name match: Windows reports the DEEPEST
- * process in the PTY tree, so an Quirky "Codex" pane running a subagent reads as
- * `pwsh -> node -> codex.exe -> claude.exe` => "claude" and was filtered out
+ * Why this is not just a foreground-name match: an Quirky "Codex" pane running a
+ * subagent can read as that deeper agent ("claude") and be filtered out
  * before the stale-account registry was ever consulted. `launchAgent` is
  * recorded metadata (Quirky started Codex in this tab), not a repaintable label,
  * so it survives that. A restart notice makes the pane drop every keystroke, so
  * the fallback is deliberately paired with a foreground that can only be a
  * deeper *agent* (or the node/python wrapper that has not resolved to one yet):
- * both the Windows descendant scan and the POSIX `ps` walk only ever surface a
+ * the `ps` walk only ever surfaces a
  * recognized agent or the shell/tty foreground, so `less`, `vim` or `ssh` in
  * that pane means the user exited Codex and is typing at their own program.
  */

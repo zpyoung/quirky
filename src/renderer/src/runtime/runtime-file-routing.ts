@@ -1,7 +1,4 @@
-import {
-  isWindowsAbsolutePathLike,
-  relativePathInsideRoot
-} from '../../../shared/cross-platform-path'
+import { relativePathInsideRoot } from '../../../shared/cross-platform-path'
 import { normalizeRelativePath } from '@/lib/path'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
@@ -75,7 +72,7 @@ export function workspaceOrScratchFileAddress(
 }
 
 function isAbsolutePathLike(value: string): boolean {
-  return value.startsWith('/') || isWindowsAbsolutePathLike(value)
+  return value.startsWith('/')
 }
 
 export function getRemoteFileArgs(

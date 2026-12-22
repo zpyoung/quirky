@@ -62,28 +62,23 @@ describe('converted host fixture teardown', () => {
     await expect(callback(owned)).resolves.toMatchObject({ outcome: 'unlinked', verdict: 'exited' })
   })
 
-  it.each(['missing', 'different-target', 'wsl', 'duplicate'])(
-    'refuses %s ownership',
-    async (kind) => {
-      const { list, close, stop } = fixture()
-      const correct = {
-        id: owned.environmentId,
-        quirkydDeployment: { sshTargetId: owned.targetId }
-      }
-      list.mockResolvedValue(
-        kind === 'missing'
-          ? []
-          : kind === 'different-target'
-            ? [{ ...correct, quirkydDeployment: { sshTargetId: 'another-target' } }]
-            : kind === 'wsl'
-              ? [{ ...correct, quirkydDeployment: { ...correct.quirkydDeployment, kind: 'wsl' } }]
-              : [correct, correct]
-      )
-      await expect(decommissionConvertedHost(owned)).rejects.toThrow('verify its environment')
-      expect(close).not.toHaveBeenCalled()
-      expect(stop).not.toHaveBeenCalled()
+  it.each(['missing', 'different-target', 'duplicate'])('refuses %s ownership', async (kind) => {
+    const { list, close, stop } = fixture()
+    const correct = {
+      id: owned.environmentId,
+      quirkydDeployment: { sshTargetId: owned.targetId }
     }
-  )
+    list.mockResolvedValue(
+      kind === 'missing'
+        ? []
+        : kind === 'different-target'
+          ? [{ ...correct, quirkydDeployment: { sshTargetId: 'another-target' } }]
+          : [correct, correct]
+    )
+    await expect(decommissionConvertedHost(owned)).rejects.toThrow('verify its environment')
+    expect(close).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+  })
 
   it.each([
     { ok: false, error: { code: 'disconnected' } },

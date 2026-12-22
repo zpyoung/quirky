@@ -60,11 +60,11 @@ export async function getWorkItemParticipants(
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
   }
-  if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(repository, 'graphql').blocked) {
     return []
   }
   try {
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(repository, 'graphql', 1)
     const { stdout } = await ghExecFileAsync(
       [
         'api',
@@ -126,7 +126,7 @@ async function getGitHubUsersByLogin(
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
   }
-  if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(repository, 'graphql').blocked) {
     console.warn(
       `getGitHubUsersByLogin skipped: GraphQL rate-limit budget exhausted (${uniqueLogins.length} logins unresolved)`
     )
@@ -139,7 +139,7 @@ async function getGitHubUsersByLogin(
     )
     .join('\n')
   try {
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(repository, 'graphql', 1)
     const { stdout } = await ghExecFileAsync(
       ['api', 'graphql', '-f', `query=query { ${fields} }`],
       ghOptions

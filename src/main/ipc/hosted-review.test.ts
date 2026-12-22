@@ -83,7 +83,7 @@ describe('registerHostedReviewHandlers', () => {
     getRepo: vi.fn((repoId: string) => (repoId === repo.id ? repo : null)),
     getRepos: vi.fn(() => [repo]),
     getProjects: vi.fn((): Record<string, unknown>[] => []),
-    getSettings: vi.fn(() => ({ localWindowsRuntimeDefault: { kind: 'windows-host' } }))
+    getSettings: vi.fn(() => ({}))
   }
   const stats = {
     hasCountedPR: vi.fn(() => false),
@@ -114,66 +114,8 @@ describe('registerHostedReviewHandlers', () => {
     store.getRepo.mockImplementation((repoId: string) => (repoId === repo.id ? repo : null))
     store.getRepos.mockReturnValue([repo])
     store.getProjects.mockReturnValue([])
-    store.getSettings.mockReturnValue({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
+    store.getSettings.mockReturnValue({})
     listRepoWorktreeGraphMock.mockResolvedValue([{ path: worktreePath }])
-  })
-
-  it('routes local WSL project review creation through main-process runtime options', async () => {
-    setPlatform('win32')
-    const localRepo = {
-      id: 'repo-local',
-      path: '/workspace/repo',
-      displayName: 'local',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    store.getRepo.mockImplementation((repoId: string) =>
-      repoId === localRepo.id ? localRepo : null
-    )
-    store.getRepos.mockReturnValue([localRepo])
-    store.getProjects.mockReturnValue([
-      {
-        id: 'project-1',
-        displayName: 'local',
-        badgeColor: '#000',
-        sourceRepoIds: [localRepo.id],
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-        createdAt: 0,
-        updatedAt: 0
-      }
-    ])
-    const resolvedWorktreePath = resolve('/workspace/feature')
-    resolveRegisteredWorktreePathMock.mockResolvedValue(resolvedWorktreePath)
-    listRepoWorktreeGraphMock.mockResolvedValue([{ path: resolvedWorktreePath }])
-    createHostedReviewMock.mockResolvedValueOnce({
-      ok: true,
-      number: 42,
-      url: 'https://github.com/acme/quirky/pull/42'
-    })
-
-    registerHostedReviewHandlers(store as never, stats as never)
-
-    await handlers['hostedReview:create'](null, {
-      repoPath: localRepo.path,
-      repoId: localRepo.id,
-      worktreePath: '/workspace/feature',
-      provider: 'github',
-      base: 'main',
-      head: 'feature/pr',
-      title: 'Feature PR'
-    })
-
-    expect(listRepoWorktreeGraphMock).toHaveBeenCalledWith(localRepo, { wslDistro: 'Ubuntu' })
-    expect(createHostedReviewMock).toHaveBeenCalledWith(
-      resolvedWorktreePath,
-      expect.objectContaining({
-        provider: 'github',
-        head: 'feature/pr',
-        title: 'Feature PR'
-      }),
-      'local',
-      { localGitExecOptions: { wslDistro: 'Ubuntu', admissionTier: 'interactive' } }
-    )
   })
 
   // Why: without this the dirty preflight counts Quirky's own shared symlinks as
@@ -248,63 +190,6 @@ describe('registerHostedReviewHandlers', () => {
         localGitExecOptions: { admissionTier: 'interactive' }
       }
     )
-  })
-
-  it('routes local WSL project review status through main-process runtime options', async () => {
-    setPlatform('win32')
-    const localRepo = {
-      id: 'repo-local',
-      path: '/workspace/repo',
-      displayName: 'local',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    store.getRepo.mockImplementation((repoId: string) =>
-      repoId === localRepo.id ? localRepo : null
-    )
-    store.getRepos.mockReturnValue([localRepo])
-    store.getProjects.mockReturnValue([
-      {
-        id: 'project-1',
-        displayName: 'local',
-        badgeColor: '#000',
-        sourceRepoIds: [localRepo.id],
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-        createdAt: 0,
-        updatedAt: 0
-      }
-    ])
-    getHostedReviewForBranchMock.mockResolvedValueOnce({
-      provider: 'github',
-      number: 42,
-      title: 'Feature PR',
-      state: 'open',
-      url: 'https://github.com/acme/quirky/pull/42',
-      status: 'success',
-      updatedAt: '2026-06-16T00:00:00.000Z',
-      mergeable: 'MERGEABLE'
-    })
-
-    registerHostedReviewHandlers(store as never, stats as never)
-
-    await handlers['hostedReview:forBranch'](null, {
-      repoPath: localRepo.path,
-      repoId: localRepo.id,
-      branch: 'feature/wsl',
-      linkedGitHubPR: 42
-    })
-
-    expect(getHostedReviewForBranchMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        repoPath: localRepo.path,
-        executionHostId: 'local',
-        branch: 'feature/wsl',
-        linkedGitHubPR: 42,
-        localGitExecOptions: { wslDistro: 'Ubuntu', admissionTier: 'background' }
-      })
-    )
-    // Card-list polling is the O(N) tier and must not claim the fast one.
-    expect(getHostedReviewForBranchMock.mock.calls[0][0]).not.toHaveProperty('active')
   })
 
   it('carries a selected-worktree claim and explicit refresh through to the branch lookup', async () => {

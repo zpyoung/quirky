@@ -72,7 +72,6 @@ function createHandle(loginWrapper = false, shellPath = '/bin/zsh') {
     shellPath,
     spawnCwd: '/tmp',
     env: {},
-    startupCommandDeliveredInShellArgs: false,
     reportsChildExitStatus: true,
     sessionId: 'static-name',
     startupAgentRecognition: null

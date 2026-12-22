@@ -52,27 +52,6 @@ describe('runtime browser network execution host', () => {
     ).toThrow('browser_tunnel_execution_host_unavailable')
   })
 
-  it('binds WSL routes to the exact runtime incarnation and distro', () => {
-    expect(
-      resolveRuntimeBrowserNetworkExecutionHost({
-        runtimeId: 'runtime-a',
-        runtimeRevision: 7,
-        executionHostId: 'local',
-        projectRuntime: {
-          status: 'resolved',
-          runtime: {
-            kind: 'wsl',
-            hostPlatform: 'wsl',
-            projectId: 'project-a',
-            distro: 'Ubuntu',
-            reason: 'project-override',
-            cacheKey: 'wsl:Ubuntu'
-          }
-        }
-      })
-    ).toEqual({ kind: 'wsl', runtimeId: 'runtime-a', revision: 7, distro: 'Ubuntu' })
-  })
-
   it('rejects a nested runtime execution owner instead of silently using this runtime', () => {
     expect(() =>
       resolveRuntimeBrowserNetworkExecutionHost({

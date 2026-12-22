@@ -150,7 +150,7 @@ it('applies packaged single-file releases only while the offered bytes still mat
   expect((await data.scan()).eligibleUpdateNames).toEqual([])
 })
 
-const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+const linkType = 'dir'
 
 describe('read-only skill freshness inventory', () => {
   it('reads an older official copy as outdated and offers it', async () => {
@@ -552,7 +552,7 @@ describe('read-only skill freshness inventory', () => {
     ])
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'invents no installations when the plugin cache trips the entry budget (#10918)',
     async () => {
       const test = await fixture()

@@ -8,7 +8,7 @@ import { sweepStaleAgentHookEndpointTemps } from '../agent-hook-endpoint-temp-cl
 
 export function getEndpointFileName(): string {
   // Why: per-platform extension lets hook scripts source the file natively (POSIX `. "$file"` / Windows `call "%file%"`); the OpenCode plugin regex accepts both shapes.
-  return process.platform === 'win32' ? 'endpoint.cmd' : 'endpoint.env'
+  return 'endpoint.env'
 }
 
 export function isShellSafeEndpointValue(value: string): boolean {
@@ -34,7 +34,7 @@ export function writeEndpointFile(
   fields: EndpointFileFields
 ): boolean {
   const tmpPath = join(endpointDir, `.endpoint-${process.pid}-${randomUUID()}.tmp`)
-  const prefix = process.platform === 'win32' ? 'set ' : ''
+  const prefix = ''
   const valuesToWrite: [string, string][] = [
     ['QUIRKY_AGENT_HOOK_PORT', String(fields.port)],
     ['QUIRKY_AGENT_HOOK_TOKEN', fields.token],
@@ -61,17 +61,15 @@ export function writeEndpointFile(
   try {
     // Why: 0o700 owner-only so the dir doesn't leak this install's existence to other local users.
     mkdirSync(endpointDir, { recursive: true, mode: 0o700 })
-    if (process.platform !== 'win32') {
-      // Why: mkdirSync mode only applies on creation; chmod fixes perms on a pre-existing dir (POSIX-only).
-      try {
-        chmodSync(endpointDir, 0o700)
-      } catch {
-        // best-effort
-      }
+    // Why: mkdirSync mode only applies on creation; chmod fixes perms on a pre-existing dir (POSIX-only).
+    try {
+      chmodSync(endpointDir, 0o700)
+    } catch {
+      // best-effort
     }
     // Why: crash-orphan cleanup must not materialize a tampered, enormous directory.
     sweepStaleAgentHookEndpointTemps(endpointDir)
-    const separator = process.platform === 'win32' ? '\r\n' : '\n'
+    const separator = '\n'
     writeFileSync(tmpPath, lines.join(separator), { mode: 0o600 })
     tmpWritten = true
     renameSync(tmpPath, finalPath)

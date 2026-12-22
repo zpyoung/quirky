@@ -11,8 +11,8 @@ export type SessionSearchDegradedRoot = { root: string; reason: string }
  * passes: "degraded" now means one of two things this pass observed, both of
  * which are readdir results.
  *
- * 1. Discovery recorded a scan issue against the root itself — a stalled WSL
- *    distro, a gate refusal, an unreadable tree.
+ * 1. Discovery recorded a scan issue against the root itself — a stalled
+ *    mount, an unreadable tree.
  * 2. The retirement walk could not prove a file the index holds under that root
  *    either present or gone, because a directory between the file and the root
  *    refused to list, or because the root itself is not there.

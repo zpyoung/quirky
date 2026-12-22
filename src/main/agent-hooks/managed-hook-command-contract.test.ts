@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  CLAUDE_HOOK_SETTINGS,
-  OPENCLAUDE_HOOK_SETTINGS,
   getManagedEventHook,
   getManagedLifecycleHook,
   getRemoteManagedCommand as getClaudeRemoteCommand,
@@ -28,8 +26,7 @@ import { getDshManagedCommand, getDshRemoteManagedCommand } from '../dsh/hook-se
 import { getZCodeManagedCommand, getZCodeRemoteManagedCommand } from '../zcode/hook-settings'
 import { getJcodeManagedCommand, getJcodeRemoteManagedCommand } from '../jcode/hook-settings'
 import { getKiroManagedCommand, getKiroRemoteManagedCommand } from '../kiro/hook-settings'
-import { wrapPosixHookCommand, wrapWindowsHookCommand } from './installer-utils'
-import { wrapWindowsBatchHookCommand } from './windows-direct-cmd-hook-command'
+import { wrapPosixHookCommand } from './installer-utils'
 import { MANAGED_AGENT_HOOK_INSTALLERS } from './managed-agent-hook-registry'
 import { REMOTE_MANAGED_HOOK_INSTALLER_AGENTS } from './remote-managed-hook-installers'
 import {
@@ -48,9 +45,7 @@ type CommandBuilders = {
 
 // Why: Gemini/Droid/Command Code keep their thin builders private; exercise the wrappers they call.
 const standardCommands: CommandBuilders = {
-  local: (path) => [
-    process.platform === 'win32' ? wrapWindowsHookCommand(path) : wrapPosixHookCommand(path)
-  ],
+  local: (path) => [wrapPosixHookCommand(path)],
   remote: (path) => [wrapPosixHookCommand(path)]
 }
 
@@ -66,99 +61,33 @@ function antigravityPosixCommands(path: string): string[] {
   )
 }
 
-function claudeFamilyBuilders(settings: typeof CLAUDE_HOOK_SETTINGS): CommandBuilders {
-  return {
-    local: (path) => [
-      getManagedLifecycleHook(path, settings).command,
-      getManagedEventHook('PostCompact', path, settings).command
-    ],
-    remote: (path) => [
-      getClaudeRemoteCommand(path),
-      getRemoteManagedEventCommand('PostCompact', path)
-    ]
-  }
+const claudeFamilyBuilders: CommandBuilders = {
+  local: (path) => [
+    getManagedLifecycleHook(path).command,
+    getManagedEventHook('PostCompact', path).command
+  ],
+  remote: (path) => [
+    getClaudeRemoteCommand(path),
+    getRemoteManagedEventCommand('PostCompact', path)
+  ]
 }
 
 const buildersByAgent = new Map<string, CommandBuilders>([
-  ['claude', claudeFamilyBuilders(CLAUDE_HOOK_SETTINGS)],
-  ['openclaude', claudeFamilyBuilders(OPENCLAUDE_HOOK_SETTINGS)],
-  [
-    'qoder',
-    {
-      local: (path) => [
-        getManagedLifecycleHook(path, {
-          configDirName: '.qoder',
-          scriptBaseName: 'qoder-hook',
-          usesWindowsCompatLauncher: true,
-          windowsHookShell: 'powershell'
-        }).command
-      ],
-      remote: (path) => [getClaudeRemoteCommand(path)]
-    }
-  ],
-  [
-    'qoder-cn',
-    {
-      local: (path) => [
-        getManagedLifecycleHook(path, {
-          configDirName: '.qoder-cn',
-          scriptBaseName: 'qoder-cn-hook',
-          usesWindowsCompatLauncher: true,
-          windowsHookShell: 'powershell'
-        }).command
-      ],
-      remote: (path) => [getClaudeRemoteCommand(path)]
-    }
-  ],
-  [
-    'qwen-code',
-    {
-      local: (path) => [
-        getManagedLifecycleHook(path, {
-          configDirName: '.qwen',
-          scriptBaseName: 'qwen-code-hook',
-          usesWindowsCompatLauncher: true,
-          windowsHookShell: 'powershell'
-        }).command
-      ],
-      remote: (path) => [getClaudeRemoteCommand(path)]
-    }
-  ],
-  [
-    'codebuddy',
-    {
-      local: (path) => [
-        getManagedLifecycleHook(path, {
-          configDirName: '.codebuddy',
-          scriptBaseName: 'codebuddy-hook',
-          usesWindowsCompatLauncher: true
-        }).command
-      ],
-      remote: (path) => [getClaudeRemoteCommand(path)]
-    }
-  ],
+  ['claude', claudeFamilyBuilders],
+  ['openclaude', claudeFamilyBuilders],
+  ['qoder', claudeFamilyBuilders],
+  ['qoder-cn', claudeFamilyBuilders],
+  ['qwen-code', claudeFamilyBuilders],
+  ['codebuddy', claudeFamilyBuilders],
   [
     'codex',
     {
-      local: (path) => [getCodexCommand(path), wrapReadablePosixHookCommand(path)],
+      local: (path) => [getCodexCommand(), wrapReadablePosixHookCommand(path)],
       remote: (path) => [wrapPosixHookCommand(path), wrapReadablePosixHookCommand(path)]
     }
   ],
   ['gemini', standardCommands],
-  [
-    'antigravity',
-    {
-      local: (path) =>
-        process.platform === 'win32'
-          ? ANTIGRAVITY_EVENTS.map((event) =>
-              wrapWindowsBatchHookCommand(
-                path.replace('antigravity-hook.cmd', event.windowsWrapperFileName)
-              )
-            )
-          : antigravityPosixCommands(path),
-      remote: antigravityPosixCommands
-    }
-  ],
+  ['antigravity', { local: antigravityPosixCommands, remote: antigravityPosixCommands }],
   [
     'cursor',
     {
@@ -196,7 +125,7 @@ const buildersByAgent = new Map<string, CommandBuilders>([
   [
     'kimi',
     {
-      local: (path) => [wrapPosixHookCommand(path.replaceAll('\\', '/'))],
+      local: (path) => [wrapPosixHookCommand(path)],
       remote: (path) => [wrapPosixHookCommand(path)]
     }
   ],
@@ -263,31 +192,17 @@ describe('managed hook command contract', () => {
     }
   })
 
-  describe.each(['darwin', 'linux', 'win32'] as const)('%s host', (platform) => {
+  describe.each(['darwin', 'linux'] as const)('%s host', (platform) => {
     it.each([...buildersByAgent])('%s emits no bare variable references', (agent, builders) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
-      const extension = platform === 'win32' && agent !== 'kimi' ? 'cmd' : 'sh'
-      const homes =
-        platform === 'win32' ? ['C:/Users/test', 'C:/Users/test user'] : ['/home/test user']
-      const paths = homes.map((home) => `${home}/.quirky/agent-hooks/${agent}-hook.${extension}`)
       const commands = [
-        ...paths.flatMap((path) => builders.local(path)),
+        ...builders.local(`/home/test user/.quirky/agent-hooks/${agent}-hook.sh`),
         ...builders.remote(`/home/remote user/.quirky/agent-hooks/${agent}-hook.sh`)
       ]
       expect(commands.length).toBeGreaterThan(0)
       for (const command of commands) {
         expect(command.length).toBeGreaterThan(0)
-        // Native PowerShell hooks evaluate these variables without Grok's dollar-byte scanner.
-        const scannedCommand =
-          platform === 'win32' &&
-          (agent === 'qoder' || agent === 'qoder-cn' || agent === 'qwen-code') &&
-          command.startsWith('$scriptPath = Join-Path')
-            ? command
-                .replaceAll('$LASTEXITCODE', '')
-                .replaceAll('$env:', '')
-                .replaceAll('$scriptPath', '')
-            : command
-        expect(findBareHookCommandVariables(scannedCommand), command).toEqual([])
+        expect(findBareHookCommandVariables(command), command).toEqual([])
       }
     })
   })

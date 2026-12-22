@@ -116,7 +116,7 @@ async function runSearchBaseRefsGit(
   limit: number,
   options: { remoteNames: readonly string[]; patternGroup?: RefSearchPatternGroup }
 ): Promise<{ stdout: string }> {
-  return getLocalGitCapabilityCache({ cwd: path }).runWithFallback(
+  return getLocalGitCapabilityCache().runWithFallback(
     'for-each-ref-exclude',
     () =>
       gitExecFileAsync(

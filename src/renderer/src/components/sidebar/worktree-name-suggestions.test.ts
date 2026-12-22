@@ -93,12 +93,6 @@ describe('getSuggestedCreatureName', () => {
     ).toBe(lower(1))
   })
 
-  it('handles Windows-style worktree paths when deriving used basenames', () => {
-    expect(
-      getSuggestedCreatureName({ 'repo-1': [{ path: 'C:\\worktrees\\Nautilus' }] }, pickFirst)
-    ).toBe(lower(1))
-  })
-
   it('handles stored worktree paths with trailing separators', () => {
     expect(
       getSuggestedCreatureName(

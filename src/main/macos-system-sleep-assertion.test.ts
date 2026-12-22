@@ -33,8 +33,7 @@ describe('MacosSystemSleepAssertion', () => {
     assertion.start('status-change')
 
     expect(spawn).toHaveBeenCalledWith('/usr/bin/caffeinate', ['-i', '-s'], {
-      stdio: 'ignore',
-      windowsHide: true
+      stdio: 'ignore'
     })
   })
 

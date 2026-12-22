@@ -8,13 +8,13 @@ has no Electron, so it seals them itself, on the machine it runs on
 ## Where the key lives
 
 Each credential is encrypted with AES-256-GCM. The master key is created on first start and kept
-in `~/.quirky/quirkyd-secret-store-<machine>.json`, mode `0600` (an owner-only ACL on Windows), mixed
-with the machine ID (`/etc/machine-id`, macOS hardware UUID, Windows `MachineGuid`). That is the
+in `~/.quirky/quirkyd-secret-store-<machine>.json`, mode `0600`, mixed
+with the machine ID (`/etc/machine-id` or the macOS hardware UUID). That is the
 directory the credentials live in, whatever `QUIRKY_USER_DATA` says, so the key lasts exactly as
 long as the credentials it seals. There is one record per machine, so hosts that share a home
 each keep their own key.
 
-This is the same on every host: macOS, Linux, Windows and WSL. The server does not use the macOS
+This is the same on every host, macOS or Linux. The server does not use the macOS
 Keychain or a Secret Service keyring. A Mac reached only over SSH keeps its login Keychain locked
 after a reboot, which made credentials unreadable until someone signed in at the screen. A later
 design is expected to keep secrets on the client, as VS Code and Zed do.
@@ -22,9 +22,6 @@ design is expected to keep secrets on the client, as VS Code and Zed do.
 A server started with `QUIRKY_USER_DATA` under a temporary directory (tests, smoke launchers)
 keeps the old behavior. It stores credentials unencrypted and never creates a key in the real
 `~/.quirky`, or re-seals what is there.
-
-Windows does not use DPAPI. Reaching it from Node takes PowerShell or a native addon, and running
-PowerShell for each operation is an EDR signal.
 
 On startup the server also deletes key-record staging files (`*.staging`) that a crashed write
 left in the credential directory. It deletes only this machine's record's staging files owned by
@@ -69,7 +66,7 @@ after it ships (`src/main/quirkyd/quirkyd-legacy-keyring-key.ts`).
   seal with their own key, so a credential one of them saves can't be read by the others. To keep
   the old shared plaintext behavior on such hosts, set `QUIRKY_HEADLESS_SECRET_STORE=plaintext`.
 - **Rolling back to an older server.** A server from before this change can't read credentials a
-  newer one sealed. An SSH or WSL rollback restores profile state, not `~/.quirky`, so after a
+  newer one sealed. An SSH rollback restores profile state, not `~/.quirky`, so after a
   rollback the old server shows "Could not decrypt saved Linear credential… reconnect Linear".
   Connect each integration again on that server. Plaintext copies are deliberately not kept for
   rollback.

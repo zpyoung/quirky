@@ -40,7 +40,6 @@ function readiness(overrides: Partial<ServeReadiness> = {}): ServeReadiness {
     runtimeId: 'runtime-1',
     boundEndpoint: 'ws://127.0.0.1:7777',
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: { available: false, reason: 'disabled_by_operator', guidance: 'n/a' },
     health: health(),
     ...overrides
@@ -145,7 +144,6 @@ describe('evaluateQuirkydActivation', () => {
     const verdict = evaluateQuirkydActivation(
       readiness({
         health: health({
-          platform: 'win32',
           terminalDaemon: daemon({
             selfTest: { ok: true, coverage: 'handshake', verdict: 'healthy', durationMs: 5 }
           })

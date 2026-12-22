@@ -92,12 +92,12 @@ describe('probeAnyExactRef', () => {
     expect(runGit.mock.calls.length).toBeLessThanOrEqual(8)
   })
   it('treats exit 1 with stderr as an inconclusive probe, not an absent ref', async () => {
-    // Why: `wsl.exe` exits 1 for its own launch failures. Reading that as
-    // absence would collapse `unverifiable` into `exited`.
+    // Why: a launch failure can also exit 1. Reading that as absence would
+    // collapse `unverifiable` into `exited`.
     const runGit = vi.fn(async () => {
-      throw Object.assign(new Error('wsl fail'), {
+      throw Object.assign(new Error('launch failed'), {
         code: 1,
-        stderr: 'There is no distribution with the supplied name.'
+        stderr: 'git: unable to launch'
       })
     })
 

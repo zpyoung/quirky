@@ -16,7 +16,6 @@ import { resolveGitAdmissionTier } from '../git/command-runner/git-operation-exe
 
 const mocks = vi.hoisted(() => ({
   rearm: vi.fn(),
-  routing: vi.fn<() => { wslDistro?: string }>(),
   defaultBase: vi.fn(),
   hasBase: vi.fn(),
   branchName: vi.fn(),
@@ -46,9 +45,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../project-runtime-git-options', () => ({
-  getLocalProjectGitExecOptions: () => ({ cwd: '/repo', ...mocks.routing() }),
-  getLocalProjectWorktreeGitOptions: mocks.routing,
-  getWorktreeMirrorDistro: () => undefined
+  getLocalProjectGitExecOptions: () => ({ cwd: '/repo' })
 }))
 vi.mock('../git/repo', () => ({
   getBaseRefDefault: mocks.defaultBase,
@@ -61,9 +58,9 @@ vi.mock('../git/worktree-base-ref-probe', () => ({ hasLocalWorktreeBaseRef: mock
 vi.mock('./runtime-worktree-create-git', () => ({
   resolveCreateBranchName: mocks.branchName,
   canCheckoutExistingLocalBranch: mocks.canCheckout,
-  getLocalGitHubPrForBranch: mocks.githubPr,
   getSelectedHostedReviewForBranch: vi.fn()
 }))
+vi.mock('../github/client', () => ({ getPRForBranch: mocks.githubPr }))
 vi.mock('./runtime-worktree-filesystem', () => ({ runtimePathExists: async () => false }))
 vi.mock('../worktree-create-preparation', () => ({ consumePreparedWorktreeCreate: mocks.consume }))
 vi.mock('../git/worktree', () => ({ addWorktree: mocks.add, addSparseWorktree: mocks.addSparse }))
@@ -155,7 +152,6 @@ function createWorktree(
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.created.path = worktreePath
-  mocks.routing.mockReturnValue({})
   mocks.defaultBase.mockImplementation(async () => {
     expect(resolveGitAdmissionTier()).toBe('interactive')
     return 'main'
@@ -368,43 +364,23 @@ describe('runtime create timing', () => {
 })
 
 describe('runtime create Git priority', () => {
-  it.each([undefined, 'Ubuntu'])(
-    'preserves interactive priority and routing on %s',
-    async (wslDistro) => {
-      const routing = wslDistro ? { wslDistro } : {}
-      mocks.routing.mockReturnValue(routing)
-      const options = routing
-      const target = { remoteName: 'origin', branchName: 'app' }
-      await createWorktree({ baseBranch: undefined, branchNameOverride: 'app', pushTarget: target })
+  it('preserves interactive priority across the create steps', async () => {
+    const target = { remoteName: 'origin', branchName: 'app' }
+    await createWorktree({ baseBranch: undefined, branchNameOverride: 'app', pushTarget: target })
 
-      expect(mocks.defaultBase).toHaveBeenCalledWith({ cwd: '/repo', ...options })
-      expect(mocks.branchName).toHaveBeenCalledWith(
-        '/repo',
-        'app',
-        'app',
-        expect.anything(),
-        '',
-        options
-      )
-      expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'main', options)
-      expect(mocks.branchConflict).toHaveBeenCalledWith(
-        '/repo',
-        'app',
-        'main',
-        options,
-        undefined,
-        true
-      )
-      expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app', routing)
-      expect(mocks.remoteBase).toHaveBeenCalledWith('/repo', 'main', options)
-      expect(mocks.hasBase).toHaveBeenCalledWith('/repo', 'main', options)
-      expect(mocks.consume).toHaveBeenCalledWith(expect.objectContaining({ options }))
-      expect(mocks.pushTarget).toHaveBeenCalledWith(worktreePath, 'app', target, options)
-      expect(mocks.listing).toHaveBeenCalledWith('/repo', worktreePath, 'app', options)
-      expect(mocks.resolveShared).toHaveBeenCalledWith('/repo', options)
-      expect(mocks.resolveInclude).toHaveBeenCalledWith('/repo', options)
-    }
-  )
+    expect(mocks.defaultBase).toHaveBeenCalledWith({ cwd: '/repo' })
+    expect(mocks.branchName).toHaveBeenCalledWith('/repo', 'app', 'app', expect.anything(), '')
+    expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'main')
+    expect(mocks.branchConflict).toHaveBeenCalledWith('/repo', 'app', 'main', {}, undefined, true)
+    expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app')
+    expect(mocks.remoteBase).toHaveBeenCalledWith('/repo', 'main')
+    expect(mocks.hasBase).toHaveBeenCalledWith('/repo', 'main')
+    expect(mocks.consume).toHaveBeenCalledWith(expect.objectContaining({ options: {} }))
+    expect(mocks.pushTarget).toHaveBeenCalledWith(worktreePath, 'app', target)
+    expect(mocks.listing).toHaveBeenCalledWith('/repo', worktreePath, 'app')
+    expect(mocks.resolveShared).toHaveBeenCalledWith('/repo')
+    expect(mocks.resolveInclude).toHaveBeenCalledWith('/repo')
+  })
 
   it('creates through interactive headroom when regular Git capacity is occupied', async () => {
     mocks.consume.mockResolvedValue({ status: 'miss', reason: 'none_armed' })
@@ -473,9 +449,8 @@ describe('runtime create Git priority', () => {
     }
     mocks.remoteBase.mockResolvedValue(base)
     await createWorktree({ baseBranch: 'origin/main', sparseCheckout: { directories: ['src'] } })
-    const options = {}
-    expect(mocks.hasRemoteRef).toHaveBeenCalledWith('/repo', base, options)
-    expect(mocks.refresh).toHaveBeenCalledWith('/repo', base, options)
+    expect(mocks.hasRemoteRef).toHaveBeenCalledWith('/repo', base)
+    expect(mocks.refresh).toHaveBeenCalledWith('/repo', base)
     expect(mocks.addSparse).toHaveBeenCalledWith(
       '/repo',
       worktreePath,
@@ -483,7 +458,7 @@ describe('runtime create Git priority', () => {
       ['src'],
       'origin/main',
       false,
-      expect.objectContaining(options)
+      expect.any(Object)
     )
     expect(mocks.consume).not.toHaveBeenCalled()
   })
@@ -519,7 +494,7 @@ describe('runtime create PR conflict probe', () => {
     await createWorktree()
 
     expect(fetchPendingAtLookup).toBe(true)
-    expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app', {})
+    expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app')
     expect(mocks.consume).toHaveBeenCalledWith(
       expect.objectContaining({
         branch: 'app',
@@ -537,19 +512,14 @@ describe('runtime create PR conflict probe', () => {
     expect(mocks.consume).toHaveBeenCalledWith(expect.objectContaining({ branch: 'app-2' }))
   })
 
-  it.each([undefined, 'Ubuntu'])(
-    'probes the next name for a PR once the first name collides, routed for %s',
-    async (wslDistro) => {
-      const routing = wslDistro ? { wslDistro } : {}
-      mocks.routing.mockReturnValue(routing)
-      mocks.branchConflict.mockResolvedValueOnce('local').mockResolvedValue(null)
+  it('probes the next name for a PR once the first name collides', async () => {
+    mocks.branchConflict.mockResolvedValueOnce('local').mockResolvedValue(null)
 
-      await createWorktree()
+    await createWorktree()
 
-      expect(mocks.githubPr).toHaveBeenCalledOnce()
-      expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app-2', routing)
-    }
-  )
+    expect(mocks.githubPr).toHaveBeenCalledOnce()
+    expect(mocks.githubPr).toHaveBeenCalledWith('/repo', 'app-2')
+  })
 
   it('skips a later name that already has a PR', async () => {
     mocks.branchConflict.mockResolvedValueOnce('local').mockResolvedValue(null)
@@ -596,7 +566,7 @@ describe('runtime create PR conflict probe', () => {
     await createWorktree()
 
     expect(fetchPendingAtLookup).toBe(true)
-    expect(mocks.fetch).toHaveBeenCalledWith('/repo', 'origin', {})
+    expect(mocks.fetch).toHaveBeenCalledWith('/repo', 'origin')
     expect(mocks.consume).toHaveBeenCalledWith(expect.objectContaining({ branch: 'app' }))
   })
 
@@ -669,7 +639,7 @@ describe('runtime create base without a tracking ref', () => {
     await createWorktree({ baseBranch: 'origin/main', branchNameOverride: 'app' })
 
     expect(settledAtNaming).toEqual([true])
-    expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'origin/main', {})
+    expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'origin/main')
     expect(mocks.branchConflict).toHaveBeenCalledWith(
       '/repo',
       'app',
@@ -718,7 +688,7 @@ describe('runtime create base without a tracking ref', () => {
     expect(mocks.refresh.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.canCheckout.mock.invocationCallOrder[0]
     )
-    expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'main', {})
+    expect(mocks.canCheckout).toHaveBeenCalledWith('/repo', 'app', 'main')
     expect(mocks.branchConflict).toHaveBeenCalledWith('/repo', 'app', 'main', {}, undefined, true)
   })
 

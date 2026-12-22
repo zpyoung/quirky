@@ -10,8 +10,6 @@ export type DaemonSpawnCall = {
   envToDelete?: string[]
   isNewSession?: boolean
   shellOverride?: string
-  terminalWindowsWslDistro?: string | null
-  terminalWindowsPowerShellImplementation?: string
 }
 
 /** Daemon-backed provider doubles for the "daemon-active provider" spawn-env suites. */
@@ -22,7 +20,6 @@ export function createDaemonActiveProviderFixtures(ctx: {
   const { handlers, mainWindow } = ctx
   function setupDaemonAdapter(
     supportsGitCredentialGuardHost = true,
-    reportedWslDistro?: string | null,
     supportsAgentSessionClaims = true,
     supportsAgentSessionCreateOperations = supportsAgentSessionClaims
   ) {
@@ -33,10 +30,7 @@ export function createDaemonActiveProviderFixtures(ctx: {
         isNewSession?: boolean
         agentSessionCreateOperationId?: string
         command?: string
-      }) => ({
-        id: options.sessionId ?? 'daemon-pty',
-        ...(reportedWslDistro !== undefined ? { wslDistro: reportedWslDistro } : {})
-      })
+      }) => ({ id: options.sessionId ?? 'daemon-pty' })
     )
     setLocalPtyProvider({
       spawn: daemonSpawn,
@@ -54,48 +48,10 @@ export function createDaemonActiveProviderFixtures(ctx: {
     } as never)
     return daemonSpawn
   }
-  async function withWin32Platform<T>(fn: () => Promise<T>): Promise<T> {
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', {
-      configurable: true,
-      value: 'win32'
-    })
-    try {
-      return await fn()
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-  }
-
-  function makeProjectRuntimeStore(args: {
-    projectRuntimePreference: unknown
-    settings?: Record<string, unknown>
-  }) {
-    const settings = {
-      localWindowsRuntimeDefault: { kind: 'windows-host' },
-      ...args.settings
-    }
-    return {
-      getRepo: vi.fn((repoId: string) =>
-        repoId === 'repo-1' ? { id: 'repo-1', path: 'C:\\repo' } : undefined
-      ),
-      getProjects: vi.fn(() => [
-        {
-          id: 'project-1',
-          sourceRepoIds: ['repo-1'],
-          localWindowsRuntimePreference: args.projectRuntimePreference
-        }
-      ]),
-      getSettings: vi.fn(() => settings)
-    }
-  }
-
   async function daemonSpawnAndGetOptions(
     argsEnv?: Record<string, string>,
     getSelectedCodexHomePath?: (
-      target?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null },
+      target?: { runtime?: 'host' | 'wsl' },
       launchEnv?: NodeJS.ProcessEnv,
       launchContext?: { unavailableManagedHomePath?: string }
     ) => string | null,
@@ -104,7 +60,7 @@ export function createDaemonActiveProviderFixtures(ctx: {
       httpProxyBypassRules?: string
     },
     processEnvOverrides?: Record<string, string | undefined>,
-    // Why: daemon spawn tests exercise both WSL launch metadata from main and PR #2662 command threading for OMP.
+    // Why: daemon spawn tests exercise PR #2662 command threading for OMP.
     spawnArgs?: {
       cwd?: string
       worktreeId?: string
@@ -156,7 +112,7 @@ export function createDaemonActiveProviderFixtures(ctx: {
   async function daemonSpawnAndGetEnv(
     argsEnv?: Record<string, string>,
     getSelectedCodexHomePath?: (
-      target?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null },
+      target?: { runtime?: 'host' | 'wsl' },
       launchEnv?: NodeJS.ProcessEnv,
       launchContext?: { unavailableManagedHomePath?: string }
     ) => string | null,
@@ -187,8 +143,6 @@ export function createDaemonActiveProviderFixtures(ctx: {
 
   return {
     setupDaemonAdapter,
-    withWin32Platform,
-    makeProjectRuntimeStore,
     daemonSpawnAndGetOptions,
     daemonSpawnAndGetEnv
   }

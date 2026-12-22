@@ -17,7 +17,7 @@ export type ProcessIdentityRow = {
   /** ms epoch the process started. */
   startedAtMs: number
   /**
-   * Kernel-reported executable name (`comm=` on POSIX, `name` on Windows).
+   * Kernel-reported executable name (`comm=`).
    * Unlike `args=`, this is not a reconstructed string, so an install path
    * containing spaces cannot split it. Empty when the sweep could not read it;
    * classification then falls back to argv[0].
@@ -119,7 +119,7 @@ export function parsePsCommLine(line: string): { pid: number; executable: string
 
 function executableBaseName(value: string): string {
   const bare = value.split(/[\\/]/).at(-1) ?? ''
-  return bare.toLowerCase().replace(/\.exe$/, '')
+  return bare.toLowerCase()
 }
 
 function argvZeroBase(argv: readonly string[]): string {

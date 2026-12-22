@@ -10,9 +10,6 @@ import { createWatcherSender } from './filesystem-watcher-test-sender'
  * watcher, subscribes to a temp directory, mutates a file, and asserts a
  * 'fs:changed' event actually fires end-to-end. Only 'electron' is mocked
  * (it cannot load under vitest); the watcher itself is real.
- *
- * On a Linux host isWslPath() is always false, so a native /tmp path routes to
- * createWatcher() -> real @parcel/watcher (not the inotifywait WSL fallback).
  */
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

@@ -31,7 +31,6 @@ function prepareGate(startupCommand: string) {
   const sequenced = createSequencedSetupAgentCommands({
     runnerScriptPath: runner,
     startupCommand,
-    platform: 'posix',
     nonce: 'n1',
     // Why: a failed assertion must not leave a gate polling for the default two hours.
     waitTimeoutSeconds: 5
@@ -61,7 +60,7 @@ function runGate(startupCommand: string, help: string, env: Record<string, strin
   }).stdout
 }
 
-describe.skipIf(process.platform === 'win32')('sequenced setup gate runs codex', () => {
+describe.skipIf(false)('sequenced setup gate runs codex', () => {
   it('with --no-daemon when the binary supports it', () => {
     expect(runGate('codex --yolo', '--no-daemon')).toBe('ARGV:--no-daemon --yolo\n')
   })

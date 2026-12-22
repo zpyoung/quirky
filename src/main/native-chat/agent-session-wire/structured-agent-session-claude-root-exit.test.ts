@@ -44,9 +44,9 @@ describe('Claude root-exit stop', () => {
       sessionId: 'session-1',
       location: {
         executionHostId: 'local',
+        wslDistro: null,
         workspaceId: 'folder-1',
-        workspaceKind: 'folder',
-        wslDistro: null
+        workspaceKind: 'folder'
       },
       provider: 'claude',
       accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: root },
@@ -95,9 +95,9 @@ describe('Claude root-exit stop', () => {
       },
       location: {
         executionHostId: 'local',
+        wslDistro: null,
         workspaceId: 'folder-1',
-        workspaceKind: 'folder',
-        wslDistro: null
+        workspaceKind: 'folder'
       },
       provider: 'claude',
       agent: 'claude',

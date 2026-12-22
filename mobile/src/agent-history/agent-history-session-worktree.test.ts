@@ -43,15 +43,6 @@ describe('resolveMobileAgentHistorySessionWorktree', () => {
       worktrees: [worktree({ worktreeId: 'root', path: '/Users/ada/repo' }), app('app')],
       activeWorktreeId: 'root',
       expected: { status: 'active', worktreeId: 'app' }
-    },
-    {
-      title: 'matches WSL UNC worktree paths against Linux transcript paths',
-      cwd: '/home/ada/repo/app',
-      worktrees: [
-        worktree({ worktreeId: 'wsl', path: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo' })
-      ],
-      activeWorktreeId: 'wsl',
-      expected: { status: 'current', worktreeId: 'wsl' }
     }
   ])('$title', ({ cwd, worktrees, activeWorktreeId, expected }) => {
     const resolved = resolveMobileAgentHistorySessionWorktree({

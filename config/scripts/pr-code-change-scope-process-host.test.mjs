@@ -11,7 +11,6 @@ it.each([
     test: true,
     typecheck: true,
     package: true,
-    package_windows: true,
     mobile_web_app: true
   })
 })

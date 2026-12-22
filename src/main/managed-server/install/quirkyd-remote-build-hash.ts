@@ -2,22 +2,15 @@
 import { QUIRKYD_LAUNCHER_FILENAME } from '../../../shared/quirkyd-artifacts'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { execQuirkydRemote, type QuirkydRemoteExecTarget } from './quirkyd-remote-runtime-control'
-import { quirkydWindowsSlotOpCommand } from './quirkyd-remote-windows-node'
-import { QUIRKYD_BUILD_HASH_MARKER as BUILD_HASH_MARKER } from '../host-state/quirkyd-windows-host-script'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
+
+const BUILD_HASH_MARKER = '__QUIRKYD_BUILD_HASH__'
 
 export async function readRemoteQuirkydBuildHash(
   target: QuirkydRemoteExecTarget,
   remoteInstallDir: string
 ): Promise<string> {
-  const output = await execQuirkydRemote(
-    target,
-    remoteQuirkydBuildHashCommand(target.host, remoteInstallDir)
-  )
+  const output = await execQuirkydRemote(target, remoteQuirkydBuildHashCommand(remoteInstallDir))
   const match = output.match(new RegExp(`${BUILD_HASH_MARKER}\\s+([a-fA-F0-9]{16})`, 'u'))
   if (!match?.[1]) {
     throw new Error('Could not verify the installed quirkyd build hash.')
@@ -25,16 +18,8 @@ export async function readRemoteQuirkydBuildHash(
   return match[1].toLowerCase()
 }
 
-export function remoteQuirkydBuildHashCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string
-): string {
-  if (isWindowsRemoteHost(host)) {
-    return quirkydWindowsSlotOpCommand(host, remoteInstallDir, 'build-hash', [
-      joinRemotePath(host, remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME)
-    ])
-  }
-  const path = quotePosixShell(joinRemotePath(host, remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME))
+export function remoteQuirkydBuildHashCommand(remoteInstallDir: string): string {
+  const path = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME))
   // Why both tools: GNU/busybox ship sha256sum, macOS ships shasum; either prints the digest first.
   return [
     `[ -f ${path} ] && [ -r ${path} ] || exit 1;`,

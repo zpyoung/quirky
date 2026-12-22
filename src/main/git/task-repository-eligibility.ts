@@ -76,7 +76,7 @@ export async function isTaskRepositoryIneligible(
       const defaultOther = remotes.filter(({ url }) => !parseGitLabProjectRef(url))
       const knownHosts =
         defaultOther.length > 0 ? await getGlabKnownHosts(null, localGitOptions) : []
-      const partialHosts = getGlabPartialHosts(null, localGitOptions)
+      const partialHosts = getGlabPartialHosts(null)
       const otherRemotes = defaultOther.filter(
         ({ url }) =>
           !parseGitLabProjectRef(url, knownHosts) && !parseGitLabProjectRef(url, partialHosts)

@@ -1,7 +1,6 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
@@ -28,9 +27,9 @@ function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<C
     return existing
   }
   // Why: aborting a Node fs promise does not necessarily cancel an already
-  // issued UNC operation. Share the raw probe until it really settles so a
-  // disconnected WSL home cannot accumulate native requests across polls.
-  const probe = createAuthFilesystemOperation(authPath, async () => {
+  // issued operation. Share the raw probe until it really settles so a stalled
+  // home cannot accumulate native requests across polls.
+  const probe = createAuthFilesystemOperation(async () => {
     try {
       await access(authPath)
       return 'present'
@@ -65,18 +64,10 @@ export async function probeCodexAuthPresence(
   const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? AUTH_PRESENCE_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal
   try {
-    // Why: managed WSL homes are UNC paths. A synchronous stat can park
-    // Electron main while Windows wakes or reconnects the distro; the race
-    // also keeps a disconnected distro from serializing all later refreshes.
+    // Why raced, not a synchronous stat: a stalled filesystem would park Electron main and
+    // hold up all later refreshes.
     const authPresence = await getAuthPresenceProbe(authPath).wait(signal)
-    if (authPresence !== 'absent' || !parseWslUncPath(home)) {
-      return authPresence
-    }
-
-    // Why: ENOENT on a WSL UNC auth path can mean either a missing auth file or
-    // an unavailable distro. Only an accessible Codex home proves signed-out.
-    const homePresence = await getAuthPresenceProbe(home).wait(signal)
-    return homePresence === 'present' ? 'absent' : 'unavailable'
+    return authPresence
   } catch {
     return timeoutSignal.aborted && !options.signal?.aborted ? 'timeout' : 'unavailable'
   }

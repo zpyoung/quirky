@@ -32,12 +32,8 @@ vi.mock('./AgentTerminalPreview', () => ({
 }))
 
 const TERMINAL_INPUT: DashboardCardTerminalInput = {
-  hostPlatform: 'win32',
-  localWindowsConpty: true,
-  osRelease: '10.0.22631',
-  windowsShiftEnterEncoding: 'csi-u',
-  ctrlEnterCsiU: false,
-  kittyKeyboardAdvertised: false
+  hostPlatform: 'linux',
+  forceBracketedMultilineTextPaste: true
 }
 
 function card(overrides: Partial<DashboardCard> = {}): DashboardCard {

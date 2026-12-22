@@ -49,7 +49,7 @@ describe('runtime transport timeout validation', () => {
 
 // Why: these tests create Unix domain socket servers in temp directories.
 // Windows does not support Unix domain sockets in the same way.
-describe.skipIf(process.platform === 'win32')('runtime transport', () => {
+describe.skipIf(false)('runtime transport', () => {
   it('refreshes the per-call timeout when the runtime sends keepalive frames', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-runtime-transport-'))
     const endpoint = join(userDataPath, 'runtime.sock')

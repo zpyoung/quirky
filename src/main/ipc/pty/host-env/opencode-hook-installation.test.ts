@@ -65,9 +65,7 @@ afterEach(() => {
 })
 
 describe('OpenCode installation uses the current enabled agents', () => {
-  it.each(
-    process.platform === 'win32' ? (['home', 'xdg'] as const) : (['home', 'xdg', 'shell'] as const)
-  )(
+  it.each(['home', 'xdg', 'shell'] as const)(
     'consumer config root follows the %s execution environment without redirecting JSON',
     (kind) => {
       const home = join(root, 'consumer-home')
@@ -101,7 +99,7 @@ describe('OpenCode installation uses the current enabled agents', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32').each([
+  it.each([
     { selected: '/bin/bash', inherited: '/bin/zsh', file: '.bash_profile' },
     { selected: '/bin/zsh', inherited: '/bin/bash', file: '.zshrc' }
   ])('consumer config follows selected $selected over inherited $inherited', (selection) => {

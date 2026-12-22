@@ -20,7 +20,6 @@ function readiness(runtimeId: string, port: number): ServeReadiness {
     runtimeId,
     boundEndpoint: endpoint,
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: {
       available: true,
       url: encodePairingOffer({

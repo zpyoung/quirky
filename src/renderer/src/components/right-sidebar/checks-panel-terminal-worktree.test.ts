@@ -126,15 +126,6 @@ describe('resolveChecksPanelWorktreeFromTerminalCwd', () => {
     expect(resolveChecksPanelWorktreeFromTerminalCwd('/old/path/src', [renamed])).toBe(renamed)
   })
 
-  it('matches Linux cwd under a WSL UNC worktree path', () => {
-    const wsl = worktree({
-      id: 'repo-1:://wsl.localhost/Ubuntu/home/me/project',
-      path: '//wsl.localhost/Ubuntu/home/me/project'
-    })
-
-    expect(resolveChecksPanelWorktreeFromTerminalCwd('/home/me/project/src', [wsl])).toBe(wsl)
-  })
-
   it('does not match relative or empty cwd values', () => {
     const target = worktree({ path: '/repo' })
 

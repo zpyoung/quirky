@@ -152,80 +152,74 @@ describe('acquireQuirkydInstanceLock', () => {
     expect(acquireQuirkydInstanceLock(root, hooks(reused)).record.nonce).not.toBe('stale')
   })
 
-  // The platform hook also drives data-root privacy, whose POSIX mode check a Windows temp dir fails.
-  describe.runIf(process.platform !== 'win32')(
-    'an older Linux record whose wall-clock start time disagrees',
-    () => {
-      const olderRecord = persistedRecord({
-        identity: '1000',
-        acquiredAt: '2026-01-01T00:00:00.000Z'
+  describe('an older Linux record whose wall-clock start time disagrees', () => {
+    const olderRecord = persistedRecord({
+      identity: '1000',
+      acquiredAt: '2026-01-01T00:00:00.000Z'
+    })
+    const liveMismatch = (ownerUid: number | null): QuirkydInstanceLockHooks =>
+      hooks({
+        identity: () => '1000',
+        processIsAlive: () => true,
+        holderIdentity: undefined,
+        startedAtMs: () => 9e9,
+        ownerUid: () => ownerUid,
+        processName: () => 'postgres',
+        platform: 'linux'
       })
-      const liveMismatch = (ownerUid: number | null): QuirkydInstanceLockHooks =>
-        hooks({
-          identity: () => '1000',
-          processIsAlive: () => true,
-          holderIdentity: undefined,
-          startedAtMs: () => 9e9,
-          ownerUid: () => ownerUid,
-          processName: () => 'postgres',
-          platform: 'linux'
+
+    // Same boot or not, btime drift alone can produce this mismatch, so it proves nothing.
+    it.each([
+      ['the same uid', 1000],
+      ['root, which a non-dumpable process also shows as', 0],
+      ['an unreadable owner', null]
+    ])('stays held when the live PID is owned by %s', (_owner, ownerUid) => {
+      const root = makeRoot()
+      const lockPath = join(root, QUIRKYD_LOCK_FILE_NAME)
+      writeFileSync(lockPath, JSON.stringify(olderRecord))
+      let error: unknown
+      try {
+        acquireQuirkydInstanceLock(root, liveMismatch(ownerUid))
+      } catch (caught) {
+        error = caught
+      }
+      expect(error).toEqual(expect.objectContaining({ code: 'quirkyd_instance_lock_held' }))
+      const message = error instanceof Error ? error.message : ''
+      expect(message).toContain('pid 424242')
+      expect(message).toContain('"postgres"')
+      expect(message).toContain('reused the PID')
+      expect(message).toContain(`delete ${lockPath}`)
+      expect(readQuirkydInstanceLockRecord(lockPath)?.nonce).toBe('stale')
+    })
+
+    it('is reclaimed when another non-root uid now owns the PID', () => {
+      const root = makeRoot()
+      writeFileSync(join(root, QUIRKYD_LOCK_FILE_NAME), JSON.stringify(olderRecord))
+      expect(acquireQuirkydInstanceLock(root, liveMismatch(1001)).record.nonce).not.toBe('stale')
+    })
+
+    it('says "an unknown program" when the live process name cannot be read', () => {
+      const root = makeRoot()
+      writeFileSync(join(root, QUIRKYD_LOCK_FILE_NAME), JSON.stringify(olderRecord))
+      expect(() =>
+        acquireQuirkydInstanceLock(root, { ...liveMismatch(1000), processName: () => null })
+      ).toThrow(expect.objectContaining({ message: expect.stringContaining('an unknown program') }))
+    })
+
+    it('keeps the plain refusal for a record that carries a boot id', () => {
+      const root = makeRoot()
+      writeFileSync(
+        join(root, QUIRKYD_LOCK_FILE_NAME),
+        JSON.stringify({ ...olderRecord, bootId: 'boot-a' })
+      )
+      expect(() => acquireQuirkydInstanceLock(root, liveMismatch(1000))).toThrow(
+        expect.objectContaining({
+          code: 'quirkyd_instance_lock_held',
+          message: expect.stringContaining('already owns the data root')
         })
-
-      // Same boot or not, btime drift alone can produce this mismatch, so it proves nothing.
-      it.each([
-        ['the same uid', 1000],
-        ['root, which a non-dumpable process also shows as', 0],
-        ['an unreadable owner', null]
-      ])('stays held when the live PID is owned by %s', (_owner, ownerUid) => {
-        const root = makeRoot()
-        const lockPath = join(root, QUIRKYD_LOCK_FILE_NAME)
-        writeFileSync(lockPath, JSON.stringify(olderRecord))
-        let error: unknown
-        try {
-          acquireQuirkydInstanceLock(root, liveMismatch(ownerUid))
-        } catch (caught) {
-          error = caught
-        }
-        expect(error).toEqual(expect.objectContaining({ code: 'quirkyd_instance_lock_held' }))
-        const message = error instanceof Error ? error.message : ''
-        expect(message).toContain('pid 424242')
-        expect(message).toContain('"postgres"')
-        expect(message).toContain('reused the PID')
-        expect(message).toContain(`delete ${lockPath}`)
-        expect(readQuirkydInstanceLockRecord(lockPath)?.nonce).toBe('stale')
-      })
-
-      it('is reclaimed when another non-root uid now owns the PID', () => {
-        const root = makeRoot()
-        writeFileSync(join(root, QUIRKYD_LOCK_FILE_NAME), JSON.stringify(olderRecord))
-        expect(acquireQuirkydInstanceLock(root, liveMismatch(1001)).record.nonce).not.toBe('stale')
-      })
-
-      it('says "an unknown program" when the live process name cannot be read', () => {
-        const root = makeRoot()
-        writeFileSync(join(root, QUIRKYD_LOCK_FILE_NAME), JSON.stringify(olderRecord))
-        expect(() =>
-          acquireQuirkydInstanceLock(root, { ...liveMismatch(1000), processName: () => null })
-        ).toThrow(
-          expect.objectContaining({ message: expect.stringContaining('an unknown program') })
-        )
-      })
-
-      it('keeps the plain refusal for a record that carries a boot id', () => {
-        const root = makeRoot()
-        writeFileSync(
-          join(root, QUIRKYD_LOCK_FILE_NAME),
-          JSON.stringify({ ...olderRecord, bootId: 'boot-a' })
-        )
-        expect(() => acquireQuirkydInstanceLock(root, liveMismatch(1000))).toThrow(
-          expect.objectContaining({
-            code: 'quirkyd_instance_lock_held',
-            message: expect.stringContaining('already owns the data root')
-          })
-        )
-      })
-    }
-  )
+      )
+    })
+  })
 
   it('records the incarnation in a lock an older reader still parses', () => {
     const root = makeRoot()
@@ -374,31 +368,25 @@ describe('acquireQuirkydInstanceLock', () => {
     expect(statSync(lockPath).size).toBe(64 * 1024 + 1)
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'tightens a group/world-accessible data root rather than refusing when it can',
-    () => {
-      const root = makeRoot()
-      chmodSync(root, 0o755)
-      acquireQuirkydInstanceLock(root, hooks())
-      expect(statSync(root).mode & 0o777).toBe(0o700)
-    }
-  )
+  it('tightens a group/world-accessible data root rather than refusing when it can', () => {
+    const root = makeRoot()
+    chmodSync(root, 0o755)
+    acquireQuirkydInstanceLock(root, hooks())
+    expect(statSync(root).mode & 0o777).toBe(0o700)
+  })
 
   // Not as root: root owns /tmp, so "a root this process does not own" has no stand-in there.
-  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
-    'refuses a data root owned by another uid',
-    () => {
-      const root = makeRoot()
-      // /tmp itself is root-owned and sticky on every supported platform, so it stands in for
-      // "a data root this process does not own" without needing privileges to create one.
-      expect(() => acquireQuirkydInstanceLock('/tmp', hooks())).toThrow(
-        expect.objectContaining({ code: 'quirkyd_data_root_wrong_owner' })
-      )
-      // And the private root this test made is still acceptable, so the refusal is about
-      // ownership rather than a blanket rejection.
-      expect(acquireQuirkydInstanceLock(root, hooks()).record.identity).toBe('uid-1000')
-    }
-  )
+  it.runIf(process.getuid?.() !== 0)('refuses a data root owned by another uid', () => {
+    const root = makeRoot()
+    // /tmp itself is root-owned and sticky on every supported platform, so it stands in for
+    // "a data root this process does not own" without needing privileges to create one.
+    expect(() => acquireQuirkydInstanceLock('/tmp', hooks())).toThrow(
+      expect.objectContaining({ code: 'quirkyd_data_root_wrong_owner' })
+    )
+    // And the private root this test made is still acceptable, so the refusal is about
+    // ownership rather than a blanket rejection.
+    expect(acquireQuirkydInstanceLock(root, hooks()).record.identity).toBe('uid-1000')
+  })
 
   it('leaves the terminal daemon alone: the lock covers only the runtime role', () => {
     const root = makeRoot()
@@ -414,39 +402,6 @@ describe('acquireQuirkydInstanceLock', () => {
     const next = acquireQuirkydInstanceLock(root, hooks())
     expect(next.record.pid).toBe(process.pid)
   })
-
-  it('restricts a Windows data root by ACL, and refuses when the ACL cannot be applied', () => {
-    const root = makeRoot()
-    const restricted: string[] = []
-    const windows = (applied: boolean) =>
-      hooks({
-        platform: 'win32',
-        restrictWindowsDataRoot: (path) => {
-          restricted.push(path)
-          return applied
-        }
-      })
-    expect(() => acquireQuirkydInstanceLock(root, windows(false))).toThrow(
-      expect.objectContaining({ code: 'quirkyd_data_root_shared' })
-    )
-    // Refused before any record was published.
-    expect(() => readFileSync(join(root, QUIRKYD_LOCK_FILE_NAME))).toThrow()
-    expect(acquireQuirkydInstanceLock(root, windows(true)).record.pid).toBe(process.pid)
-    expect(restricted).toEqual([root, root])
-  })
-
-  it.runIf(process.platform === 'win32')(
-    'records a real creation time and leaves a really restricted data root on Windows',
-    () => {
-      const root = makeRoot()
-      const lock = acquireQuirkydInstanceLock(root, { identity: () => 'uid-1000' })
-      expect(lock.record.startedAtMs).toEqual(expect.any(Number))
-      expect(
-        Math.abs(lock.record.startedAtMs! - (Date.now() - process.uptime() * 1000))
-      ).toBeLessThan(5_000)
-      lock.release()
-    }
-  )
 
   it('makes the desktop app and quirkyd refuse each other on one profile', () => {
     const root = makeRoot()
@@ -695,23 +650,10 @@ describe('acquireQuirkydInstanceLock', () => {
     expect(readdirSync(root)).toHaveLength(3)
   })
 
-  it.runIf(process.platform !== 'win32')(
-    "leaves the desktop profile's permissions as they were",
-    () => {
-      const root = makeRoot()
-      chmodSync(root, 0o755)
-      const restricted: string[] = []
-      acquireQuirkydInstanceLock(root, hooks({ role: 'desktop' })).release()
-      acquireQuirkydInstanceLock(
-        root,
-        hooks({
-          role: 'desktop',
-          platform: 'win32',
-          restrictWindowsDataRoot: (path) => restricted.push(path) > 0
-        })
-      ).release()
-      expect(restricted).toEqual([])
-      expect(statSync(root).mode & 0o777).toBe(0o755)
-    }
-  )
+  it("leaves the desktop profile's permissions as they were", () => {
+    const root = makeRoot()
+    chmodSync(root, 0o755)
+    acquireQuirkydInstanceLock(root, hooks({ role: 'desktop' })).release()
+    expect(statSync(root).mode & 0o777).toBe(0o755)
+  })
 })

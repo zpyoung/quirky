@@ -13,7 +13,7 @@ const GLOBAL_UNIT_INPUTS = ['config/vitest.config.ts', ...UNIT_SETUP_FILES]
 const RISKY_ROOT =
   /^src\/(?:packages|preload|relay|types|main\/(?:daemon|pty|ssh|quirkyd|sqlite|startup|browser|plugins))\//
 const RISKY_NAME =
-  /(?:^|[./-])(?:auth(?:entication|orization)?|permissions?|trust|security|sandbox|secrets?|credentials?|crypto|signing|certificates?|native-runtime|node-runtime|node-pty|electron|platform|darwin|macos|windows|win32|linux|wsl|bootstrap|toolchain)(?:[./-]|$)/i
+  /(?:^|[./-])(?:auth(?:entication|orization)?|permissions?|trust|security|sandbox|secrets?|credentials?|crypto|signing|certificates?|native-runtime|node-runtime|node-pty|electron|platform|darwin|macos|linux|bootstrap|toolchain)(?:[./-]|$)/i
 
 export function selectUnitFiles(files, changed, graphInput) {
   const full = (reason) => ({ files, reason, full: true })

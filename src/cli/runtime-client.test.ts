@@ -80,7 +80,7 @@ function findUnusedPid(seed = 200_000): number {
 // Why: these tests create Unix domain socket servers in temp directories.
 // Windows does not support Unix domain sockets in the same way, causing
 // EACCES errors on listen(), so the suite is skipped on that platform.
-describe.skipIf(process.platform === 'win32')('RuntimeClient', () => {
+describe.skipIf(false)('RuntimeClient', () => {
   it('adds an opaque durable request ID only to orchestration mutations', async () => {
     const userDataPath = makeRuntimeClientFixture()
     const endpoint = join(userDataPath, 'runtime.sock')

@@ -14,21 +14,7 @@ export function registerAgentStatusNestedResumeTests(): void {
       [undefined, null, 'wt-1', 'wt-1', 'claude'],
       [undefined, 'ssh-b', 'wt-1', 'wt-1', 'codex'],
       ['ssh-a', 'ssh-a', 'wt-1', 'wt-2', 'codex'],
-      ['ssh-a', 'ssh-a', 'wt-1', 'wt-1', 'claude'],
-      [
-        null,
-        'wsl:Ubuntu',
-        'repo:://wsl.localhost/Ubuntu/home/user/project',
-        'repo:://wsl.localhost/Ubuntu/home/user/project',
-        'claude'
-      ],
-      [
-        'wsl:Ubuntu',
-        null,
-        'repo:://wsl.localhost/Ubuntu/home/user/project',
-        'repo:://wsl.localhost/Ubuntu/home/user/project',
-        'claude'
-      ]
+      ['ssh-a', 'ssh-a', 'wt-1', 'wt-1', 'claude']
     ] as const)(
       'scopes resume ownership across %s to %s in %s to %s',
       (before, after, oldWorkspace, newWorkspace, agent) => {

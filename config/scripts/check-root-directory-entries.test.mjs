@@ -130,7 +130,7 @@ describe('root directory guard', () => {
 
   // Why: git escapes odd paths unless it is read NUL-delimited, so dropping -z
   // (or decoding the bytes wrong) reports a mangled name nobody can act on.
-  it.skipIf(process.platform === 'win32')('reports a blocked entry byte-for-byte', () => {
+  it.skipIf(false)('reports a blocked entry byte-for-byte', () => {
     const awkwardName = '日本 root file\nwith newline.txt'
     const fixture = makeFixture()
     const head = commitFiles(fixture.root, [[awkwardName, 'too prominent\n']])

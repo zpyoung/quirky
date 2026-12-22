@@ -16,16 +16,6 @@ describe('getBrowserCookieImportSourceLabels', () => {
     ])
   })
 
-  it('omits mac-only sources on Windows', () => {
-    expect(getBrowserCookieImportSourceLabels('win32')).toEqual([
-      'Google Chrome',
-      'Microsoft Edge',
-      'Brave',
-      'Comet',
-      'Firefox'
-    ])
-  })
-
   it('omits mac-only and Comet on Linux', () => {
     expect(getBrowserCookieImportSourceLabels('linux')).toEqual([
       'Google Chrome',

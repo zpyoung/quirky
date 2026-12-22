@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -233,23 +233,6 @@ describe('patchPackagedProcessPath', () => {
     patchPackagedProcessPath()
 
     expect(process.env.PATH).toBe('/usr/bin:/bin')
-  })
-
-  it('prepends Windows user-local CLI dirs for packaged Start Menu launches', async () => {
-    const { app } = await import('electron')
-    const { patchPackagedProcessPath } = await import('./configure-process')
-
-    setPlatform('win32')
-    Object.defineProperty(app, 'isPackaged', { configurable: true, value: true })
-    const pathDelimiter = process.platform === 'win32' ? ';' : ':'
-    process.env.PATH = `C:\\Windows\\System32${pathDelimiter}C:\\Windows`
-
-    patchPackagedProcessPath()
-
-    const segments = (process.env.PATH ?? '').split(pathDelimiter)
-    const userLocalBin = join(homedir(), '.local', 'bin')
-    expect(segments).toContain(userLocalBin)
-    expect(segments.indexOf(userLocalBin)).toBeLessThan(segments.indexOf('C:\\Windows\\System32'))
   })
 })
 
@@ -719,7 +702,7 @@ describe('enableMainProcessGpuFeatures', () => {
     delete process.env.QUIRKY_E2E_USER_DATA_DIR
     vi.mocked(app.disableHardwareAcceleration).mockClear()
 
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       setPlatform(platform)
       vi.mocked(app.commandLine.appendSwitch).mockClear()
 
@@ -834,7 +817,7 @@ describe('enableMainProcessGpuFeatures', () => {
       delete process.env.XDG_SESSION_TYPE
       delete process.env.ELECTRON_OZONE_PLATFORM_HINT
 
-      for (const platform of ['linux', 'darwin', 'win32'] as const) {
+      for (const platform of ['linux', 'darwin'] as const) {
         setPlatform(platform)
         vi.mocked(app.commandLine.appendSwitch).mockClear()
         vi.mocked(app.commandLine.getSwitchValue).mockImplementation((switchName: string) =>

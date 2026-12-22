@@ -81,7 +81,7 @@ export type RuntimePtyController = {
     tabId?: string
     leafId?: string
     sessionId?: string
-    /** Windows shell to spawn AS this PTY, instead of the host default. */
+    /** Shell to spawn AS this PTY, instead of the host default. */
     shellOverride?: string
     /** The agent launch's runtime fact; when present the PTY shell comes only from it. */
     launchRuntime?: AgentLaunchRuntime
@@ -118,7 +118,6 @@ export type RuntimePtyController = {
     id: string
     pid?: number | null
     incarnationId?: PtyIncarnationId
-    wslDistro?: string
     stablePaneOwner?: { handle: string; tabId: string; leafId: string }
     agentSessionEnsure?: AgentSessionClaimedSpawnResult
     /** The host started this process at the workspace root because the requested folder is gone. */
@@ -211,7 +210,6 @@ export type RuntimePtyController = {
 export type PtyControllerTerminalIdentity = Readonly<{
   handle: string
   incarnationId: string
-  wslDistro?: string | null
 }>
 
 export type PtyControllerInventory = Readonly<{

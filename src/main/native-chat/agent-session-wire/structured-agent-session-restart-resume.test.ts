@@ -667,6 +667,7 @@ describe('spending a marker', () => {
     recordedAt: NOW,
     latestPrompt: '',
     executionHostId: 'local' as const,
+    wslDistro: null,
     workspaceKind: 'git-worktree' as const
   })
 

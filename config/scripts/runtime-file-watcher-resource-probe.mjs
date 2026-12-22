@@ -170,23 +170,6 @@ async function sampleResources(pids) {
 }
 
 async function sampleProcess(pid) {
-  if (process.platform === 'win32') {
-    const command =
-      `$p=Get-Process -Id ${pid};` +
-      `[pscustomobject]@{rssKiB=[math]::Round($p.WorkingSet64/1KB);cpuSeconds=$p.CPU}|ConvertTo-Json -Compress`
-    const first = JSON.parse(
-      (await execFileAsync('powershell.exe', ['-NoProfile', '-Command', command])).stdout.trim()
-    )
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 250))
-    const second = JSON.parse(
-      (await execFileAsync('powershell.exe', ['-NoProfile', '-Command', command])).stdout.trim()
-    )
-    return {
-      pid,
-      rssKiB: second.rssKiB,
-      cpuPercent: Math.max(0, (second.cpuSeconds - first.cpuSeconds) * 400)
-    }
-  }
   const { stdout } = await execFileAsync('ps', ['-o', 'rss=', '-o', '%cpu=', '-p', String(pid)], {
     env: { ...process.env, LC_ALL: 'C' }
   })

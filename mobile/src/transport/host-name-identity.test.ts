@@ -49,7 +49,7 @@ const GENERATED_HOST = {
 
 const TYPED_HOST = {
   id: 'host-2',
-  name: 'Windows-Low Spec',
+  name: 'Studio-Low Spec',
   endpoint: 'ws://127.0.0.1:2',
   publicKeyB64: 'key-2',
   lastConnected: 0
@@ -94,7 +94,7 @@ describe('host name identity', () => {
     it('treats a typed legacy name as a phone override and a generated one as none', async () => {
       const hosts = await loadHosts()
       expect(hosts.find(({ id }) => id === GENERATED_HOST.id)?.personalName).toBeUndefined()
-      expect(hosts.find(({ id }) => id === TYPED_HOST.id)?.personalName).toBe('Windows-Low Spec')
+      expect(hosts.find(({ id }) => id === TYPED_HOST.id)?.personalName).toBe('Studio-Low Spec')
     })
 
     it('does not re-classify an adopted machine name once identity fields exist', async () => {
@@ -127,7 +127,7 @@ describe('host name identity', () => {
       expect(records.map(({ id }) => id)).toEqual([GENERATED_HOST.id, TYPED_HOST.id])
       expect(records[0]).not.toHaveProperty('lastKnownHostPlatform')
       expect(records[1]).not.toHaveProperty('lastKnownMachineName')
-      expect(records[1]?.personalName).toBe('Windows-Low Spec')
+      expect(records[1]?.personalName).toBe('Studio-Low Spec')
     })
   })
 
@@ -144,8 +144,8 @@ describe('host name identity', () => {
     it('records the descriptor under an override without touching the display name', async () => {
       await report(TYPED_HOST.id)
       expect(storedRecord(TYPED_HOST.id)).toMatchObject({
-        name: 'Windows-Low Spec',
-        personalName: 'Windows-Low Spec',
+        name: 'Studio-Low Spec',
+        personalName: 'Studio-Low Spec',
         lastKnownMachineName: 'm4airs-Air'
       })
     })
@@ -178,8 +178,8 @@ describe('host name identity', () => {
       await report(TYPED_HOST.id)
       await rePair(TYPED_HOST, { endpoint: 'ws://10.0.0.9:6768' })
       expect(storedRecord(TYPED_HOST.id)).toMatchObject({
-        name: 'Windows-Low Spec',
-        personalName: 'Windows-Low Spec',
+        name: 'Studio-Low Spec',
+        personalName: 'Studio-Low Spec',
         lastKnownMachineName: 'm4airs-Air',
         lastKnownHostPlatform: 'darwin',
         endpoint: 'ws://10.0.0.9:6768'

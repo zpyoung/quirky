@@ -31,7 +31,6 @@ export type FixtureProject = {
   displayName: string
   badgeColor: string
   sourceRepoIds: string[]
-  localWindowsRuntimePreference?: { kind: 'wsl'; distro: string }
   createdAt: number
   updatedAt: number
 }
@@ -43,7 +42,7 @@ export type GitHubIpcHarness = {
   store: {
     getRepos: () => FixtureRepo[]
     getProjects: () => FixtureProject[]
-    getSettings: () => { localWindowsRuntimeDefault: { kind: string } }
+    getSettings: () => {}
   }
   stats: { hasCountedPR: () => boolean; record: () => void }
   reset: () => void
@@ -70,7 +69,7 @@ export function createGitHubIpcHarness(mocks: GitHubIpcMocks): GitHubIpcHarness 
     store: {
       getRepos: () => harness.repos,
       getProjects: () => harness.projects,
-      getSettings: () => ({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
+      getSettings: () => ({})
     },
     stats: {
       hasCountedPR: () => false,

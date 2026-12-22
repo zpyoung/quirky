@@ -212,13 +212,13 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
   /**
    * The execution-host key a client-hosted page in this workspace would be created under now.
    *
-   * Adoption cannot reuse the key an inventory entry reports: native and WSL keys name the runtime
+   * Adoption cannot reuse the key an inventory entry reports: native keys name the runtime
    * that minted them, and an SSH key carries a per-process provider epoch, so a restart always
    * invalidates them.
    *
    * The two failure modes are not the same answer. A workspace that no longer resolves is gone and
    * its pages have nothing left to be restored into; an execution host that is merely not up yet --
-   * an SSH provider mid-reconnect, a project runtime still repairing -- is a "not now", and must
+   * an SSH provider mid-reconnect -- is a "not now", and must
    * never be read as permission to retire the page.
    */
   async resolveBrowserExecutionHostKeyForWorkspace(

@@ -12,7 +12,7 @@ import {
 } from './daemon-pty-adapter-test-harness'
 import { createDaemonPtySubprocessHandle } from './pty-subprocess/subprocess-handle'
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
+const describePosix = describe
 const SESSION_ID = 'adapter-input-closed'
 
 // #33021: `orca terminal send` reported delivery while the child received nothing.
@@ -65,7 +65,6 @@ describePosix('daemon adapter writes to a live session whose PTY stopped taking 
         shellPath: '/bin/sh',
         spawnCwd: root,
         env: {},
-        startupCommandDeliveredInShellArgs: false,
         reportsChildExitStatus: true,
         sessionId: SESSION_ID,
         startupAgentRecognition: null

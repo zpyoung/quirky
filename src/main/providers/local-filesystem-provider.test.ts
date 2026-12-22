@@ -72,7 +72,7 @@ describe('createLocalFilesystemProvider', () => {
   })
 
   // Why: creating symlinks needs elevated rights on Windows runners.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'renames, copies and deletes a symlink itself rather than its target',
     async () => {
       const target = join(root, 'target.txt')
@@ -93,7 +93,7 @@ describe('createLocalFilesystemProvider', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'follows symlinked directories by the store setting unless the caller overrides it',
     async () => {
       await mkdir(join(root, 'real'))

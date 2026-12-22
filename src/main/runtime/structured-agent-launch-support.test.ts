@@ -107,7 +107,7 @@ describe('structuredAgentSupportsLaunch', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'shares one shell reread between create checks and launches that find no OpenCode',
     async () => {
       installedVersion('1.18.31')
@@ -156,37 +156,34 @@ describe('structuredAgentSupportsLaunch', () => {
     expect(await structuredAgentSupportsLaunch('opencode', workspace, runtime)).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'asks about the same binary the launch then spawns',
-    async () => {
-      installedVersion('1.18.31')
-      await structuredAgentSupportsLaunch('opencode', workspace, runtime)
-      const launch = await createAcpStructuredLaunchResolver(acpLaunchSpecFor('opencode')!, {
-        store: {
-          getRecord: () => ({
-            ...agentSessionRecordFixture(),
-            provider: 'opencode',
-            providerHandleChain: [],
-            accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } }
-          }),
-          pinLaunchDirectory: vi.fn()
-        },
-        readJournal: () => null,
-        resolveWorkspacePath: async () => '/repo/worktree',
-        resolveEnvironment: async () => loginShell.env,
-        resolveLaunchEnv: () => settings.agentDefaultEnv.opencode,
-        inheritedEnv: {}
-      })({
-        identity: {
-          sessionId: 'session-alpha-1',
-          workspaceId: 'workspace-1',
-          hostId: 'local',
-          agent: 'opencode',
-          providerHandle: null
-        }
-      })
-      expect(launch.command).toBe(join(bin, 'opencode'))
-      expect(asked.map(({ program }) => program)).toEqual([launch.command, launch.command])
-    }
-  )
+  it.skipIf(false)('asks about the same binary the launch then spawns', async () => {
+    installedVersion('1.18.31')
+    await structuredAgentSupportsLaunch('opencode', workspace, runtime)
+    const launch = await createAcpStructuredLaunchResolver(acpLaunchSpecFor('opencode')!, {
+      store: {
+        getRecord: () => ({
+          ...agentSessionRecordFixture(),
+          provider: 'opencode',
+          providerHandleChain: [],
+          accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } }
+        }),
+        pinLaunchDirectory: vi.fn()
+      },
+      readJournal: () => null,
+      resolveWorkspacePath: async () => '/repo/worktree',
+      resolveEnvironment: async () => loginShell.env,
+      resolveLaunchEnv: () => settings.agentDefaultEnv.opencode,
+      inheritedEnv: {}
+    })({
+      identity: {
+        sessionId: 'session-alpha-1',
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'opencode',
+        providerHandle: null
+      }
+    })
+    expect(launch.command).toBe(join(bin, 'opencode'))
+    expect(asked.map(({ program }) => program)).toEqual([launch.command, launch.command])
+  })
 })

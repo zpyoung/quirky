@@ -66,7 +66,7 @@ async function probe(script: string, listening = false) {
   }
 }
 // Each probe owns its socket, shim and process group; overlap the real lsof deadlines.
-describe.skipIf(process.platform === 'win32').concurrent('real generated incumbent probe', () => {
+describe.skipIf(false).concurrent('real generated incumbent probe', () => {
   it('bounds hung lsof and preserves live connect evidence', async () => {
     const p = await probe('echo $$ > "$FIXTURE_PID"\nexec sleep 60\n', true)
     expect(p.result.timedOut).toBe(false)

@@ -1,3 +1,4 @@
+import { openTranscriptReadStream } from './transcript-fs-access'
 import { readOpenCodeNativeChatTranscriptFull } from './transcript-opencode'
 import { isENOENT } from '../ipc/filesystem-path-containment'
 import type {
@@ -8,8 +9,6 @@ import type {
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat-agent-support'
 import { errorMessage } from '../ai-vault/session-scanner-values'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
-import { openTranscriptReadStream } from './wsl-transcript-fs-access'
-import { wslTranscriptFsRefusal } from './wsl-transcript-fs-gate'
 import {
   decodeClaudeTranscriptLine,
   decodeCodexTranscriptLine,
@@ -54,13 +53,7 @@ export async function readNativeChatTranscript(
     )
   }
   let filePath: string | null
-  try {
-    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, options))
-  } catch (err) {
-    // Why: gate refusal is transient unavailability with retry guidance —
-    // `notFound` would settle callers into a false "missing" state.
-    return { error: wslTranscriptFsRefusal(err).message }
-  }
+  filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, options))
   if (!filePath) {
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
@@ -93,7 +86,7 @@ async function readTranscript(
   filePath: string,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null
 ): Promise<NativeChatMessage[]> {
-  const stream = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'exact')
+  const stream = openTranscriptReadStream(filePath, { encoding: 'utf-8' })
   const { messages } = await decodeTranscriptStream(stream, filePath, 0, decode, true)
   return messages
 }

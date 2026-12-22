@@ -60,7 +60,6 @@ import {
   clearSubmodulePathsCacheForTests,
   getDiff,
   getSubmoduleStatus,
-  listSubmodulePaths,
   resolveSubmoduleWorktreePath
 } from './status'
 
@@ -126,11 +125,11 @@ describe('submodule diff routing', () => {
 
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
       ['cat-file', 'blob', '--', `${OLD_OID}^{tree}:lib/main.dart`],
-      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
+      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024 }
     )
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
       ['cat-file', 'blob', '--', `${NEW_OID}^{tree}:lib/main.dart`],
-      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
+      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024 }
     )
     expect(result.kind).toBe('text')
     expect(result.originalContent).toBe('v1\n')
@@ -170,11 +169,11 @@ describe('submodule diff routing', () => {
 
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
       ['cat-file', 'blob', '--', `${OLD_OID}^{tree}:lib/main.dart`],
-      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
+      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024 }
     )
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
       ['cat-file', 'blob', '--', `${NEW_OID}^{tree}:lib/main.dart`],
-      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
+      { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024 }
     )
     expect(result.kind).toBe('text')
     expect(result.originalContent).toBe('v1\n')
@@ -207,8 +206,7 @@ describe('submodule diff routing', () => {
       ['cat-file', 'blob', '--', ':lib/main.dart'],
       {
         cwd: SUBMODULE,
-        maxBuffer: 10 * 1024 * 1024,
-        preferWslDirectGit: true
+        maxBuffer: 10 * 1024 * 1024
       }
     )
     expect(readFileMock).toHaveBeenCalledWith(path.join(SUBMODULE, 'lib/main.dart'))
@@ -258,33 +256,6 @@ describe('resolveSubmoduleWorktreePath', () => {
       'Access denied'
     )
     expect(() => resolveSubmoduleWorktreePath('/repo', '../outside')).toThrow('Access denied')
-  })
-})
-
-describe('listSubmodulePaths', () => {
-  beforeEach(() => {
-    clearSubmodulePathsCacheForTests()
-    gitExecFileAsyncMock.mockReset()
-  })
-
-  it('keeps cached .gitmodules paths separate per WSL distro', async () => {
-    gitExecFileAsyncMock.mockImplementation((_args: string[], options?: { wslDistro?: string }) =>
-      Promise.resolve({
-        stdout:
-          options?.wslDistro === 'debian'
-            ? 'submodule.lib.path\ndebian-lib\0'
-            : 'submodule.lib.path\nubuntu-lib\0'
-      })
-    )
-
-    await expect(listSubmodulePaths('/repo', { wslDistro: 'ubuntu' })).resolves.toEqual([
-      'ubuntu-lib'
-    ])
-    await expect(listSubmodulePaths('/repo', { wslDistro: 'debian' })).resolves.toEqual([
-      'debian-lib'
-    ])
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
   })
 })
 

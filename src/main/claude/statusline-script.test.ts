@@ -3,24 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS } from '../../shared/claude-statusline-rate-limits'
 import { getManagedStatusLineScript } from './statusline-script'
 
-const ORIGINAL_PLATFORM = process.platform
-
-function stubPlatform(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-}
-
-afterEach(() => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: ORIGINAL_PLATFORM })
-})
-
-describe('getManagedStatusLineScript (posix)', () => {
+describe('getManagedStatusLineScript', () => {
   it('guards on rate_limits before sourcing the endpoint or spawning curl', () => {
-    stubPlatform('darwin')
-    const script = getManagedStatusLineScript('local')
-    expect(script).toBe(getManagedStatusLineScript('posix'))
+    const script = getManagedStatusLineScript()
     const guardIndex = script.indexOf('*\'"rate_limits"\'*')
     const endpointIndex = script.indexOf('QUIRKY_AGENT_HOOK_ENDPOINT')
     const curlIndex = script.indexOf('curl -sS')
@@ -31,112 +18,15 @@ describe('getManagedStatusLineScript (posix)', () => {
     expect(script).toContain('--data-urlencode "payload@-"')
   })
 
-  it('returns the posix script even on win32 when targeting a remote', () => {
-    stubPlatform('win32')
-    const script = getManagedStatusLineScript('posix')
-    expect(script).toContain('#!/bin/sh')
-    expect(script).not.toContain('curl.exe')
-  })
-})
-
-describe('getManagedStatusLineScript (win32 local)', () => {
-  it('guards on rate_limits via findstr before the endpoint call and curl spawn', () => {
-    stubPlatform('win32')
-    const script = getManagedStatusLineScript('local')
-    const captureIndex = script.indexOf('more.com')
-    // Why: the \"-escaped needle makes findstr match the quoted JSON key, not any path containing rate_limits.
-    const guardIndex = script.indexOf('findstr.exe" /c:\\"rate_limits\\"')
-    const endpointIndex = script.indexOf('call "%QUIRKY_AGENT_HOOK_ENDPOINT%"')
-    const curlIndex = script.indexOf('curl.exe')
-    expect(captureIndex).toBeGreaterThan(-1)
-    expect(guardIndex).toBeGreaterThan(captureIndex)
-    expect(guardIndex).toBeLessThan(endpointIndex)
-    expect(endpointIndex).toBeLessThan(curlIndex)
-    expect(script).toContain('if errorlevel 1 goto :quirky_statusline_cleanup')
-  })
-
-  it('posts the buffered payload file and deletes it afterwards', () => {
-    stubPlatform('win32')
-    const script = getManagedStatusLineScript('local')
-    // Why: the stable leaf UUID stays filename-safe even when a host-supplied tab id does not,
-    // while the delimiter replacement keeps a surviving legacy numeric key valid on Windows.
-    expect(script).toContain('set "QUIRKY_STATUSLINE_PANE_ID=%QUIRKY_PANE_KEY:~-36%"')
-    expect(script).toContain('set "QUIRKY_STATUSLINE_PANE_ID=%QUIRKY_STATUSLINE_PANE_ID::=_%"')
-    expect(script).toContain(
-      'set "QUIRKY_STATUSLINE_PAYLOAD_FILE=%TEMP%\\quirky-claude-statusline-%QUIRKY_STATUSLINE_PANE_ID%.tmp"'
-    )
-    expect(script).toContain('--data-urlencode "payload@%QUIRKY_STATUSLINE_PAYLOAD_FILE%"')
-    expect(script).not.toContain('payload@-')
-    const curlIndex = script.indexOf('curl.exe')
-    const delIndex = script.indexOf('del "%QUIRKY_STATUSLINE_PAYLOAD_FILE%"')
-    expect(delIndex).toBeGreaterThan(curlIndex)
-  })
-
-  it('never posts a literal %CLAUDE_CONFIG_DIR% token when the var is unset', () => {
-    stubPlatform('win32')
-    const script = getManagedStatusLineScript('local')
-    // Why: the posted field comes from an always-defined variable so an unset
-    // CLAUDE_CONFIG_DIR yields "configDir=" (matching POSIX + the null snapshot).
-    expect(script).toContain('set "QUIRKY_STATUSLINE_CONFIG_DIR_FIELD=configDir="')
-    expect(script).toContain(
-      'if defined CLAUDE_CONFIG_DIR set "QUIRKY_STATUSLINE_CONFIG_DIR_FIELD=configDir=%CLAUDE_CONFIG_DIR%"'
-    )
-    expect(script).toContain('--data-urlencode "%QUIRKY_STATUSLINE_CONFIG_DIR_FIELD%"')
-    expect(script).not.toContain('"configDir=%CLAUDE_CONFIG_DIR%"')
-  })
-
   it('drains stdin before exiting when the pane key is missing', () => {
-    stubPlatform('win32')
-    const script = getManagedStatusLineScript('local')
-    const paneGuardIndex = script.indexOf(
-      'if "%QUIRKY_PANE_KEY%"=="" goto :quirky_agent_hook_drain_stdin'
-    )
-    const captureIndex = script.indexOf('more.com')
-    expect(paneGuardIndex).toBeGreaterThan(-1)
-    expect(paneGuardIndex).toBeLessThan(captureIndex)
-    expect(script).toContain(':quirky_agent_hook_drain_stdin')
-  })
-
-  it('throttles with an all-builtin seconds-of-day stamp that fails open to posting', () => {
-    stubPlatform('win32')
-    const script = getManagedStatusLineScript('local')
-    const captureIndex = script.indexOf('more.com')
-    const stampIndex = script.indexOf(
-      'set "QUIRKY_STATUSLINE_STAMP_FILE=%TEMP%\\quirky-claude-statusline-last-%QUIRKY_STATUSLINE_PANE_ID%.tmp"'
-    )
-    const throttleIndex = script.indexOf(
-      `if %QUIRKY_STATUSLINE_ELAPSED% GEQ 0 if %QUIRKY_STATUSLINE_ELAPSED% LSS ${CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS} goto :quirky_statusline_cleanup`
-    )
-    const findstrIndex = script.indexOf('findstr.exe')
-    const stampWriteIndex = script.indexOf(
-      'if defined QUIRKY_STATUSLINE_NOW (>"%QUIRKY_STATUSLINE_STAMP_FILE%" echo %QUIRKY_STATUSLINE_NOW%)'
-    )
-    const tokenGuardIndex = script.indexOf('if "%QUIRKY_AGENT_HOOK_TOKEN%"=="" goto')
-    const curlIndex = script.indexOf('curl.exe')
-    // Why: the check precedes findstr so throttled ticks skip that spawn too, but the stamp
-    // only advances after every post guard passes — skipped ticks must not defer the next post.
-    expect(stampIndex).toBeGreaterThan(captureIndex)
-    expect(throttleIndex).toBeGreaterThan(stampIndex)
-    expect(throttleIndex).toBeLessThan(findstrIndex)
-    expect(stampWriteIndex).toBeGreaterThan(tokenGuardIndex)
-    expect(stampWriteIndex).toBeLessThan(curlIndex)
-    // Fail-open shape: undefined elapsed (unparseable time/stamp) proceeds to the probe.
-    expect(script).toContain(
-      'if not defined QUIRKY_STATUSLINE_ELAPSED goto :quirky_statusline_probe'
-    )
-    expect(script).toContain(
-      'for /f "delims=0123456789" %%d in ("%QUIRKY_STATUSLINE_LAST%") do set "QUIRKY_STATUSLINE_LAST="'
-    )
-    expect(script).toContain(
-      'if defined QUIRKY_STATUSLINE_NOW if defined QUIRKY_STATUSLINE_LAST set /a "QUIRKY_STATUSLINE_ELAPSED=QUIRKY_STATUSLINE_NOW-QUIRKY_STATUSLINE_LAST" 2>nul'
-    )
-    // cmd parses leading-zero numbers as octal; 1%%x %% 100 defuses 08/09.
-    expect(script).toContain('(1%%a %% 100)*3600+(1%%b %% 100)*60+(1%%c %% 100)')
-    expect(script).toContain('set "QUIRKY_STATUSLINE_TIME=%TIME: =0%"')
+    const script = getManagedStatusLineScript()
+    const captureIndex = script.indexOf('while IFS= read -r quirky_statusline_line')
+    expect(captureIndex).toBeGreaterThan(-1)
+    expect(captureIndex).toBeLessThan(script.indexOf('[ -z "$QUIRKY_PANE_KEY" ]'))
   })
 })
 
-describe.skipIf(process.platform === 'win32')('statusline curl throttle (posix behavioral)', () => {
+describe('statusline curl throttle (posix behavioral)', () => {
   const LEAF_ID = '00000000-0000-4000-8000-000000000000'
   const PANE_KEY = 'tab-1:00000000-0000-4000-8000-000000000000'
   const dirs: string[] = []
@@ -169,7 +59,7 @@ describe.skipIf(process.platform === 'win32')('statusline curl throttle (posix b
     const dateLog = join(dir, 'date.log')
     const catLog = join(dir, 'cat.log')
     const scriptPath = join(dir, 'statusline.sh')
-    writeFileSync(scriptPath, getManagedStatusLineScript('posix'))
+    writeFileSync(scriptPath, getManagedStatusLineScript())
     const binDir = join(dir, 'stub-bin')
     mkdirSync(binDir, { recursive: true })
     writeFileSync(

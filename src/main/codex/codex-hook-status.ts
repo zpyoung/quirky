@@ -14,8 +14,7 @@ import {
   buildCodexManagedHook,
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
-  getManagedCommand,
-  getManagedScriptPath
+  getManagedCommand
 } from './codex-hook-definition'
 import {
   approvalsAtQuirkyEntries,
@@ -98,7 +97,7 @@ function readHomeStatus(
   answer: CodexHookAnswer | null
 ): AgentHookInstallStatus {
   const configPath = home.hooksJsonPath
-  const command = getManagedCommand(getManagedScriptPath())
+  const command = getManagedCommand()
   const status = (
     state: AgentHookInstallState,
     managedHooksPresent: boolean,
@@ -120,7 +119,7 @@ function readHomeStatus(
     trustStates = new Map()
     trustReadError = error instanceof Error ? error.message : String(error)
   }
-  // Why every spelling: Codex on Windows ignores an approval kept only under the forward-slash key.
+  // Why as spelled: Codex ignores an approval kept under any other spelling of the key.
   const approvals = new Map(
     [...approvalsAtQuirkyEntries(trustStates, slots, home.keySourcePaths, command)].map(
       ([eventLabel, held]) => [eventLabel, held.filter((approval) => spelled(approval.key))]
@@ -202,7 +201,7 @@ function describeInlineApprovals(
   if (!existsSync(home.tomlPath)) {
     return null
   }
-  const command = getManagedCommand(getManagedScriptPath())
+  const command = getManagedCommand()
   const hooks = readHooksJson(home.hooksJsonPath)?.hooks
   const slots = findQuirkyEntrySlots(hooks, command)
   const probes: CodexTrustEntry[] = CODEX_EVENTS.flatMap((eventName) => {

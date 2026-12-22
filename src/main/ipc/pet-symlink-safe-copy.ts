@@ -1,15 +1,10 @@
-import { copyFile, lstat, open } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { constants as fsConstants, createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 
-// Why: TOCTOU symlink-swap defense — O_NOFOLLOW makes open() fail on a symlink; Windows lacks it, so fall back to copyFile.
+// Why: TOCTOU symlink-swap defense — O_NOFOLLOW makes open() fail on a symlink.
 export async function copyFileNoFollow(src: string, dest: string): Promise<void> {
-  const noFollow = typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0
-  if (noFollow === 0) {
-    await copyFile(src, dest)
-    return
-  }
-  const fh = await open(src, fsConstants.O_RDONLY | noFollow)
+  const fh = await open(src, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
   try {
     await pipeline(fh.createReadStream({ autoClose: false }), createWriteStream(dest))
   } finally {

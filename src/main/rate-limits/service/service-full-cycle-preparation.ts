@@ -17,17 +17,13 @@ import type { SettledProviderResult } from './service-sibling-provider-result'
 import type {
   ClaudeRuntimeAuthPreparation,
   InternalRateLimitState,
-  NormalizedClaudeAccountSelectionTarget,
-  NormalizedCodexAccountSelectionTarget,
   ProviderRateLimits
 } from './service-types'
 
 export type FetchAllCyclePrepared = {
-  claudeTarget: NormalizedClaudeAccountSelectionTarget
   claudeGeneration: number
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   claudeProvenance: string
-  codexTarget: NormalizedCodexAccountSelectionTarget
   previousState: InternalRateLimitState
   codexFetchGated: boolean
   codexStateBeforeFetch: ProviderRateLimits | null
@@ -62,29 +58,25 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (signal.aborted) {
       return null
     }
-    const claudeTarget = this.claudeFetchTarget
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
+    const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.()
     if (signal.aborted) {
       return null
     }
-    this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
+    this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration)
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
-    const codexTarget = this.codexFetchTarget
     // Why: capture before the resolver await; a reset during it bumps the generation and this cycle's result is stale.
     const codexGeneration = this.codexFetchGeneration
     const previousState = this.state
     // Why: a skipped Codex poll must not stop the other providers' cycle, so gate
     // only the Codex slot instead of returning early (#STA-4422).
-    const codexHome = await this.resolveCodexHome(codexTarget)
+    const codexHome = await this.resolveCodexHome()
     const codexFetchGated = codexHome.skip
     const codexHomePath = codexHome.homePath
     const codexStateBeforeFetch =
       previousState.codex?.status === 'fetching' ? null : previousState.codex
-    const codexProvenance = codexFetchGated
-      ? null
-      : this.getCodexProvenance(codexTarget, codexHomePath)
+    const codexProvenance = codexFetchGated ? null : this.getCodexProvenance(codexHomePath)
     const openCodeGoConfig = this.resolveOpenCodeGoConfig()
     const cookie = openCodeGoConfig.sessionCookie
     const workspaceIdOverride = openCodeGoConfig.workspaceIdOverride
@@ -214,8 +206,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       (reason) => ({ status: 'rejected', reason }) as const
     )
 
-    const missingWslCodexHome =
-      codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
     const grokResultPromise = fetchGrokRateLimits({
       signal,
       authReadResult: grokAuthReadResult
@@ -237,12 +227,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
             }),
         codexFetchGated
           ? Promise.resolve(previousState.codex as ProviderRateLimits)
-          : (missingWslCodexHome ??
-            fetchCodexRateLimits({
+          : fetchCodexRateLimits({
               codexHomePath,
               networkProxySettings: this.networkProxySettingsResolver?.(),
               signal
-            })),
+            }),
         fetchGeminiRateLimits(geminiCliOAuthEnabled),
         fetchOpenCodeGoUsage({
           settingsApiKey: openCodeGoApiKey,
@@ -292,11 +281,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       }
     }
     return {
-      claudeTarget,
       claudeGeneration,
       claudeAuthPreparation,
       claudeProvenance,
-      codexTarget,
       previousState,
       codexFetchGated,
       codexStateBeforeFetch,

@@ -344,15 +344,7 @@ describe('dashboard payload validation', () => {
   })
 
   it('validates the preview terminal input profile', () => {
-    const terminalInput = {
-      hostPlatform: 'win32',
-      localWindowsConpty: true,
-      osRelease: '10.0.22631',
-      windowsShiftEnterEncoding: 'alt-enter',
-      windowsInputRecordPasteNewline: 'alt-enter',
-      ctrlEnterCsiU: false,
-      kittyKeyboardAdvertised: false
-    }
+    const terminalInput = { hostPlatform: 'linux' }
     expect(
       isDashboardSnapshot({
         ...SNAPSHOT,
@@ -361,13 +353,7 @@ describe('dashboard payload validation', () => {
     ).toBe(true)
     for (const invalid of [
       { ...terminalInput, hostPlatform: 'windows' },
-      { ...terminalInput, localWindowsConpty: 'true' },
-      { ...terminalInput, osRelease: 'x'.repeat(1_025) },
-      { ...terminalInput, windowsShiftEnterEncoding: 'enter' },
-      { ...terminalInput, forceBracketedMultilineTextPaste: false },
-      { ...terminalInput, windowsInputRecordPasteNewline: 'enter' },
-      { ...terminalInput, ctrlEnterCsiU: 'true' },
-      { ...terminalInput, kittyKeyboardAdvertised: 1 }
+      { ...terminalInput, forceBracketedMultilineTextPaste: false }
     ]) {
       expect(
         isDashboardSnapshot({

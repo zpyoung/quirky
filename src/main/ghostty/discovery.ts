@@ -33,20 +33,7 @@ export function getGhosttyConfigPaths(): string[] {
     case 'linux': {
       return withFilenames(xdgConfigDirs(home))
     }
-    case 'win32': {
-      const appData = process.env.APPDATA || home
-      const base = path.win32.join(appData, 'ghostty')
-      // Why: path.win32.join preserves backslashes even when tests run on macOS/Linux.
-      return [path.win32.join(base, 'config'), path.win32.join(base, 'config.ghostty')]
-    }
-    case 'aix':
-    case 'android':
-    case 'cygwin':
-    case 'freebsd':
-    case 'haiku':
-    case 'netbsd':
-    case 'openbsd':
-    case 'sunos':
+    default:
       return []
   }
 }

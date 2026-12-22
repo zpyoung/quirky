@@ -430,7 +430,6 @@ describe('agent hooks CLI handler', () => {
     const home = '/Users/jin/Library/Application Support/quirky/codex-runtime-home/home'
     vi.stubEnv('CODEX_HOME', home)
     vi.stubEnv('QUIRKY_CODEX_HOME', home)
-    vi.stubEnv('WSL_DISTRO_NAME', '')
 
     await main(['agent', 'hooks', 'prepare-codex'], userDataPath)
 

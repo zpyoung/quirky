@@ -28,155 +28,149 @@ type HostReply = { result: unknown } | { error: { code: string; message: string 
  * The real `quirky status` handler and CLI client over a real Unix socket. The host's side of
  * `orchestration.callerShow` is covered against the real dispatcher in orchestration-caller-show.
  */
-describe.skipIf(process.platform === 'win32')(
-  "quirky status reports a session caller's Quirky session ID",
-  () => {
-    let server: Server
-    const sockets = new Set<Socket>()
-    const received: ReceivedRequest[] = []
-    const savedEnv = new Map<string, string | undefined>()
-    let userDataPath: string
-    let callerShowReply: HostReply
+describe.skipIf(false)("quirky status reports a session caller's Quirky session ID", () => {
+  let server: Server
+  const sockets = new Set<Socket>()
+  const received: ReceivedRequest[] = []
+  const savedEnv = new Map<string, string | undefined>()
+  let userDataPath: string
+  let callerShowReply: HostReply
 
-    beforeEach(async () => {
-      for (const key of IDENTITY_ENV) {
-        savedEnv.set(key, process.env[key])
+  beforeEach(async () => {
+    for (const key of IDENTITY_ENV) {
+      savedEnv.set(key, process.env[key])
+      delete process.env[key]
+    }
+    received.length = 0
+    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-status-caller-'))
+    const endpoint = join(userDataPath, 'runtime.sock')
+    server = createServer((socket) => {
+      sockets.add(socket)
+      socket.once('close', () => sockets.delete(socket))
+      socket.once('data', (data) => answer(socket, String(data).trim()))
+    })
+    await new Promise<void>((resolve) => server.listen(endpoint, resolve))
+    writeFileSync(
+      getRuntimeMetadataPath(userDataPath),
+      JSON.stringify({
+        runtimeId: RUNTIME_ID,
+        pid: process.pid,
+        transport: { kind: 'unix', endpoint },
+        authToken: 'token',
+        startedAt: Date.now()
+      })
+    )
+  })
+
+  afterEach(async () => {
+    for (const socket of sockets) {
+      socket.destroy()
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    vi.restoreAllMocks()
+    for (const [key, value] of savedEnv) {
+      if (value === undefined) {
         delete process.env[key]
+      } else {
+        process.env[key] = value
       }
-      received.length = 0
-      userDataPath = mkdtempSync(join(tmpdir(), 'quirky-status-caller-'))
-      const endpoint = join(userDataPath, 'runtime.sock')
-      server = createServer((socket) => {
-        sockets.add(socket)
-        socket.once('close', () => sockets.delete(socket))
-        socket.once('data', (data) => answer(socket, String(data).trim()))
-      })
-      await new Promise<void>((resolve) => server.listen(endpoint, resolve))
-      writeFileSync(
-        getRuntimeMetadataPath(userDataPath),
-        JSON.stringify({
-          runtimeId: RUNTIME_ID,
-          pid: process.pid,
-          transport: { kind: 'unix', endpoint },
-          authToken: 'token',
-          startedAt: Date.now()
-        })
-      )
-    })
+    }
+  })
 
-    afterEach(async () => {
-      for (const socket of sockets) {
-        socket.destroy()
-      }
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-      vi.restoreAllMocks()
-      for (const [key, value] of savedEnv) {
-        if (value === undefined) {
-          delete process.env[key]
-        } else {
-          process.env[key] = value
-        }
-      }
-    })
-
-    function answer(socket: Socket, line: string): void {
-      const request: ReceivedRequest = JSON.parse(line)
-      received.push(request)
-      const reply: HostReply =
-        request.method === 'status.get'
-          ? {
-              result: {
-                runtimeId: RUNTIME_ID,
-                rendererGraphEpoch: 1,
-                graphStatus: 'ready',
-                authoritativeWindowId: null,
-                liveTabCount: 0
-              }
+  function answer(socket: Socket, line: string): void {
+    const request: ReceivedRequest = JSON.parse(line)
+    received.push(request)
+    const reply: HostReply =
+      request.method === 'status.get'
+        ? {
+            result: {
+              runtimeId: RUNTIME_ID,
+              rendererGraphEpoch: 1,
+              graphStatus: 'ready',
+              authoritativeWindowId: null,
+              liveTabCount: 0
             }
-          : callerShowReply
-      const ok = 'result' in reply
-      socket.write(
-        `${JSON.stringify({ id: request.id, ok, ...reply, _meta: { runtimeId: RUNTIME_ID } })}\n`
-      )
-    }
-
-    async function status(json: boolean): Promise<string> {
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-      await CORE_HANDLERS.status({
-        client: new RuntimeClient(userDataPath),
-        flags: new Map(),
-        cwd: userDataPath,
-        json
-      })
-      return String(log.mock.calls.at(-1)?.[0])
-    }
-
-    async function statusCaller(): Promise<unknown> {
-      const printed: { result: Record<string, unknown> } = JSON.parse(await status(true))
-      return printed.result.caller
-    }
-
-    function callerShowRequests(): ReceivedRequest[] {
-      return received.filter((request) => request.method === 'orchestration.callerShow')
-    }
-
-    it('asks the host as the session its environment names, and prints the Quirky session ID it resolved', async () => {
-      process.env.QUIRKY_AGENT_SESSION_ID = SESSION
-      process.env.QUIRKY_TERMINAL_HANDLE = 'term_tui'
-      const caller = { quirkySessionId: `quirky_session_id:${SESSION}`, live: true }
-      callerShowReply = { result: { caller } }
-
-      expect(await statusCaller()).toEqual(caller)
-      const [request] = callerShowRequests()
-      // Nothing names the caller in params: the host reads the envelope, as every verb's entry does.
-      expect(request?.params).toBeUndefined()
-      expect(request?.orchestrationCompatibilityEvidence).toMatchObject({
-        agentSessionId: SESSION,
-        terminalHandle: 'term_tui'
-      })
-      expect(await status(false)).toContain(`\nquirkySessionId: quirky_session_id:${SESSION}`)
-    })
-
-    it.each([
-      [
-        'a terminal agent',
-        { QUIRKY_TERMINAL_HANDLE: 'term_mine', QUIRKY_PANE_KEY: 'tab_1:leaf_1' }
-      ],
-      ['a pane key alone', { QUIRKY_PANE_KEY: 'tab_1:leaf_1' }],
-      ['a plain shell', {}]
-    ])('prints exactly the readiness status for %s, without asking the host', async (_who, env) => {
-      Object.assign(process.env, env)
-
-      const printed: { result: Record<string, unknown> } = JSON.parse(await status(true))
-      const text = await status(false)
-
-      expect(printed.result).not.toHaveProperty('caller')
-      // The status text ends where main's does, with nothing about the caller.
-      expect(text.split('\n').at(-1)).toMatch(/^graphState: /)
-      expect(text).not.toMatch(/^(?:quirkySessionId|caller):/m)
-      expect(callerShowRequests()).toHaveLength(0)
-    })
-
-    it("reports the host's refusal of the session instead of an Quirky session ID", async () => {
-      process.env.QUIRKY_AGENT_SESSION_ID = SESSION
-      callerShowReply = {
-        error: { code: 'session_caller_not_live', message: `Agent session ${SESSION} has ended.` }
-      }
-
-      expect(await statusCaller()).toEqual({
-        live: false,
-        refusal: { code: 'session_caller_not_live', message: `Agent session ${SESSION} has ended.` }
-      })
-      expect(await status(false)).toContain(
-        '\nquirkySessionId: none (refused: session_caller_not_live)'
-      )
-    })
-
-    it('leaves the caller out when the host predates the method', async () => {
-      process.env.QUIRKY_AGENT_SESSION_ID = SESSION
-      callerShowReply = { error: { code: 'method_not_found', message: 'Unknown method' } }
-
-      expect(JSON.parse(await status(true)).result).not.toHaveProperty('caller')
-    })
+          }
+        : callerShowReply
+    const ok = 'result' in reply
+    socket.write(
+      `${JSON.stringify({ id: request.id, ok, ...reply, _meta: { runtimeId: RUNTIME_ID } })}\n`
+    )
   }
-)
+
+  async function status(json: boolean): Promise<string> {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await CORE_HANDLERS.status({
+      client: new RuntimeClient(userDataPath),
+      flags: new Map(),
+      cwd: userDataPath,
+      json
+    })
+    return String(log.mock.calls.at(-1)?.[0])
+  }
+
+  async function statusCaller(): Promise<unknown> {
+    const printed: { result: Record<string, unknown> } = JSON.parse(await status(true))
+    return printed.result.caller
+  }
+
+  function callerShowRequests(): ReceivedRequest[] {
+    return received.filter((request) => request.method === 'orchestration.callerShow')
+  }
+
+  it('asks the host as the session its environment names, and prints the Quirky session ID it resolved', async () => {
+    process.env.QUIRKY_AGENT_SESSION_ID = SESSION
+    process.env.QUIRKY_TERMINAL_HANDLE = 'term_tui'
+    const caller = { quirkySessionId: `quirky_session_id:${SESSION}`, live: true }
+    callerShowReply = { result: { caller } }
+
+    expect(await statusCaller()).toEqual(caller)
+    const [request] = callerShowRequests()
+    // Nothing names the caller in params: the host reads the envelope, as every verb's entry does.
+    expect(request?.params).toBeUndefined()
+    expect(request?.orchestrationCompatibilityEvidence).toMatchObject({
+      agentSessionId: SESSION,
+      terminalHandle: 'term_tui'
+    })
+    expect(await status(false)).toContain(`\nquirkySessionId: quirky_session_id:${SESSION}`)
+  })
+
+  it.each([
+    ['a terminal agent', { QUIRKY_TERMINAL_HANDLE: 'term_mine', QUIRKY_PANE_KEY: 'tab_1:leaf_1' }],
+    ['a pane key alone', { QUIRKY_PANE_KEY: 'tab_1:leaf_1' }],
+    ['a plain shell', {}]
+  ])('prints exactly the readiness status for %s, without asking the host', async (_who, env) => {
+    Object.assign(process.env, env)
+
+    const printed: { result: Record<string, unknown> } = JSON.parse(await status(true))
+    const text = await status(false)
+
+    expect(printed.result).not.toHaveProperty('caller')
+    // The status text ends where main's does, with nothing about the caller.
+    expect(text.split('\n').at(-1)).toMatch(/^graphState: /)
+    expect(text).not.toMatch(/^(?:quirkySessionId|caller):/m)
+    expect(callerShowRequests()).toHaveLength(0)
+  })
+
+  it("reports the host's refusal of the session instead of an Quirky session ID", async () => {
+    process.env.QUIRKY_AGENT_SESSION_ID = SESSION
+    callerShowReply = {
+      error: { code: 'session_caller_not_live', message: `Agent session ${SESSION} has ended.` }
+    }
+
+    expect(await statusCaller()).toEqual({
+      live: false,
+      refusal: { code: 'session_caller_not_live', message: `Agent session ${SESSION} has ended.` }
+    })
+    expect(await status(false)).toContain(
+      '\nquirkySessionId: none (refused: session_caller_not_live)'
+    )
+  })
+
+  it('leaves the caller out when the host predates the method', async () => {
+    process.env.QUIRKY_AGENT_SESSION_ID = SESSION
+    callerShowReply = { error: { code: 'method_not_found', message: 'Unknown method' } }
+
+    expect(JSON.parse(await status(true)).result).not.toHaveProperty('caller')
+  })
+})

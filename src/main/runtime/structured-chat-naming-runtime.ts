@@ -46,10 +46,6 @@ export function structuredChatNamingDeps(
     },
     workerTaskTitle: runtime.workerTaskTitle,
     generate: async (record, firstPrompt) => {
-      // Unsupported execution contexts keep the seed regardless of native naming settings.
-      if (record.location.wslDistro !== null) {
-        return null
-      }
       const workspace = await runtime.resolveWorkspace(record.location.workspaceId)
       if (workspace.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
         return null

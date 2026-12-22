@@ -54,15 +54,10 @@ function resolveForPane(event: TerminalShortcutEvent, modes: TerminalKittyKeyboa
     true,
     'false',
     0,
-    false,
-    undefined,
     undefined,
     () => modes.flags,
     undefined,
-    undefined,
-    () => false,
     'quirky-first',
-    undefined,
     () => modes.modifyOtherKeys
   )
 }

@@ -57,8 +57,7 @@ const {
     context.connectionId
       ? {}
       : {
-          cwd: context.repoPath,
-          ...(context.wslDistro ? { wslDistro: context.wslDistro } : {})
+          cwd: context.repoPath
         }
   ),
   githubRepoContextMock: vi.fn((repoPath, connectionId, localGitOptions) => ({

@@ -82,7 +82,7 @@ export async function probeClaudeCliVersion(
   launch?: { cwd: string; env: Record<string, string>; timeoutMs?: number }
 ): Promise<string | null> {
   try {
-    const pathKey = process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
+    const pathKey = 'PATH'
     const executableDir = path.dirname(executablePath)
     const inheritedPath = process.env[pathKey]
     const result = await runProcess({

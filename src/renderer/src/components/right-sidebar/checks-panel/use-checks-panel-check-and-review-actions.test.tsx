@@ -166,7 +166,6 @@ function makeInput(overrides: Partial<Input> = {}): Input {
     linkedGitLabMR: 42,
     linkedPR: null,
     suppressedGitHubPR: null,
-    localExecutionScope: null,
     openModal: vi.fn(),
     panelContextKey: 'context',
     panelContextKeyRef: { current: 'context' },

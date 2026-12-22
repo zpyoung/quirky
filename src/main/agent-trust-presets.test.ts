@@ -158,9 +158,6 @@ describe('markCopilotFolderTrusted', () => {
   })
 
   it('keeps a token-bearing config.json owner-only', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const workspace = mkdtempSync(join(tmpdir(), 'quirky-copilot-ws-'))
     const configPath = join(testState.fakeHomeDir, '.copilot', 'config.json')
     // Why: a restrictive runner umask would mask a dropped mode.
@@ -180,9 +177,6 @@ describe('markCopilotFolderTrusted', () => {
   })
 
   it('creates a missing config.json owner-only', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const workspace = mkdtempSync(join(tmpdir(), 'quirky-copilot-ws-'))
     const originalUmask = process.umask(0o022)
     try {

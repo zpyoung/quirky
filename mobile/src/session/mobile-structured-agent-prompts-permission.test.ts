@@ -14,7 +14,7 @@ function approvalPrompt(): StructuredApprovalItem {
       kind: 'approval',
       title: 'Claude wants to run git push',
       decisionReason: 'Pushing changes the remote',
-      blockedPath: 'C:\\qa\\demo\\.git\\config',
+      blockedPath: '/qa/demo/.git/config',
       matchedAskRule: {
         source: 'projectSettings',
         toolName: 'Bash',
@@ -36,7 +36,7 @@ describe('structured permission projection', () => {
     const permission = projectStructuredPermission(approvalPrompt())
     expect(permission).toMatchObject({
       decisionReason: 'Pushing changes the remote',
-      blockedPath: 'C:\\qa\\demo\\.git\\config',
+      blockedPath: '/qa/demo/.git/config',
       detail: 'git push origin main'
     })
     expect(permission).not.toHaveProperty('matchedAskRule')

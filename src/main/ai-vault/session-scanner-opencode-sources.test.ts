@@ -36,9 +36,9 @@ describe('opencodeDiscoveries', () => {
   it('checks the shared database for v2 sessions as well as the beta databases', async () => {
     const dbPaths = [join('/data', 'opencode.db'), join('/data', 'opencode-next.db')]
     listOpenCode2SessionsMock.mockResolvedValue([])
-    await Promise.all(opencodeDiscoveries({ opencodeDbPaths: dbPaths }, [], 25, []))
+    await Promise.all(opencodeDiscoveries({ opencodeDbPaths: dbPaths }, 25, []))
     expect(listOpenCode2SessionsMock).toHaveBeenCalledWith({ dbPaths, limit: 25, issues: [] })
-    await Promise.all(opencodeDiscoveries({ opencodeDbPaths: dbPaths }, [], 25, []))
+    await Promise.all(opencodeDiscoveries({ opencodeDbPaths: dbPaths }, 25, []))
     expect(discoverOpenCodeSessionsMock).toHaveBeenCalledWith(
       expect.objectContaining({
         dbPaths: [dbPaths[0]]
@@ -57,7 +57,7 @@ describe('opencodeDiscoveries', () => {
     })
     const issues = []
 
-    await Promise.all(opencodeDiscoveries({}, [], 25, issues))
+    await Promise.all(opencodeDiscoveries({}, 25, issues))
 
     expect(discoverOpenCodeSessionsMock).toHaveBeenCalledWith({
       storageDir: join('/xdg/data', 'opencode', 'storage'),
@@ -85,7 +85,6 @@ describe('opencodeDiscoveries', () => {
     await Promise.all(
       opencodeDiscoveries(
         { opencodeAccountDataDirs: [accountDir, join('/xdg/data', 'opencode')] },
-        [],
         25,
         []
       )

@@ -2,49 +2,21 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { fitAndFocusPanes, isWindowsUserAgent, shellEscapePath } from './pane-helpers'
-
-describe('isWindowsUserAgent', () => {
-  it('detects Windows user agents', () => {
-    expect(isWindowsUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe(true)
-  })
-
-  it('ignores non-Windows user agents', () => {
-    expect(isWindowsUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe(false)
-  })
-})
+import { fitAndFocusPanes, shellEscapePath } from './pane-helpers'
 
 describe('shellEscapePath', () => {
   it('keeps safe POSIX paths unquoted', () => {
-    expect(shellEscapePath('/tmp/file.txt', 'posix')).toBe('/tmp/file.txt')
+    expect(shellEscapePath('/tmp/file.txt')).toBe('/tmp/file.txt')
   })
 
   it('single-quotes POSIX paths with shell-special characters', () => {
-    expect(shellEscapePath("/tmp/it's here.txt", 'posix')).toBe("'/tmp/it'\\''s here.txt'")
-  })
-
-  it('keeps safe Windows paths unquoted', () => {
-    expect(shellEscapePath('C:\\Users\\quirky\\file.txt', 'windows')).toBe(
-      'C:\\Users\\quirky\\file.txt'
-    )
-  })
-
-  it('double-quotes Windows paths with spaces', () => {
-    expect(shellEscapePath('C:\\Users\\quirky\\my file.txt', 'windows')).toBe(
-      '"C:\\Users\\quirky\\my file.txt"'
-    )
-  })
-
-  it('double-quotes Windows paths with cmd separators', () => {
-    expect(shellEscapePath('C:\\Users\\quirky\\a&b.txt', 'windows')).toBe(
-      '"C:\\Users\\quirky\\a&b.txt"'
-    )
+    expect(shellEscapePath("/tmp/it's here.txt")).toBe("'/tmp/it'\\''s here.txt'")
   })
 
   it('uses POSIX escaping for SSH drops regardless of client OS', () => {
-    // A Windows client dropping into a Linux SSH worktree must produce POSIX
-    // quoting, not Windows double-quotes (see docs/terminal-drop-ssh.md).
-    expect(shellEscapePath("/home/u/wt/.quirky/drops/my file's $draft.txt", 'posix')).toBe(
+    // A client dropping into a Linux SSH worktree must produce POSIX
+    // quoting, not double-quotes (see docs/terminal-drop-ssh.md).
+    expect(shellEscapePath("/home/u/wt/.quirky/drops/my file's $draft.txt")).toBe(
       "'/home/u/wt/.quirky/drops/my file'\\''s $draft.txt'"
     )
   })

@@ -1,4 +1,4 @@
-import { win32 } from 'node:path'
+import { basename, dirname, extname } from 'node:path'
 import { GROK_CHAT_HISTORY_FILE } from '../../shared/grok-session-paths'
 import { GROK_AGENT_TRANSCRIPTS_DIR } from '../../shared/grok-agent-host-paths'
 import { isOmpConversationDirectory } from '../ai-vault/session-scanner-omp-subagent-transcripts'
@@ -12,14 +12,13 @@ export type SessionFileIdLayout = {
   directoryPredicate?: (name: string, depth: number, wanted: (id: string) => boolean) => boolean
 }
 
-// win32 path parsing splits on both separators, so host and `\\wsl.localhost` paths match alike.
 function stem(path: string): string {
-  return win32.basename(path, win32.extname(path))
+  return basename(path, extname(path))
 }
 
 export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileIdLayout> = {
   // `<projects>/<slug>/<id>.jsonl`
-  claude: { fileMatchesId: (path, id) => win32.basename(path) === `${id}.jsonl` },
+  claude: { fileMatchesId: (path, id) => basename(path) === `${id}.jsonl` },
   // `rollout-<ts>-<id>.jsonl`, date-nested
   codex: {
     fileMatchesId: (path, id) => {
@@ -30,15 +29,15 @@ export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileId
   // `<sessions>/<cwd group>/<id>/chat_history.jsonl`
   grok: {
     fileMatchesId: (path, id) =>
-      win32.basename(path) === GROK_CHAT_HISTORY_FILE && win32.basename(win32.dirname(path)) === id,
+      basename(path) === GROK_CHAT_HISTORY_FILE && basename(dirname(path)) === id,
     directoryPredicate: (name, depth, wanted) => depth === 0 || (depth === 1 && wanted(name))
   },
   // `<projects>/<slug>/agent-transcripts/<id>/<id>.jsonl`
   'grok-agent-host': {
     fileMatchesId: (path, id) =>
-      win32.basename(path) === `${id}.jsonl` &&
-      win32.basename(win32.dirname(path)) === id &&
-      win32.basename(win32.dirname(win32.dirname(path))) === GROK_AGENT_TRANSCRIPTS_DIR,
+      basename(path) === `${id}.jsonl` &&
+      basename(dirname(path)) === id &&
+      basename(dirname(dirname(path))) === GROK_AGENT_TRANSCRIPTS_DIR,
     directoryPredicate: (name, depth, wanted) =>
       depth === 0 ||
       (depth === 1 && name === GROK_AGENT_TRANSCRIPTS_DIR) ||

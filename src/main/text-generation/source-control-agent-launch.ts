@@ -28,7 +28,7 @@ function spawnSupervisedAgent(
   input: SourceControlAgentSpawnInput,
   spawnEnv: NodeJS.ProcessEnv
 ): SpawnedSourceControlAgentProcess {
-  const cwd = input.useCwdForNative ? input.cwd : undefined
+  const { cwd } = input
   // match native chats' install discovery from the agent's cwd, not Quirky's
   const binary = input.binary.includes('/')
     ? input.binary
@@ -39,7 +39,6 @@ function spawnSupervisedAgent(
   const spec = createProviderSpawnSpec(
     { command: binary, args: input.args, ...(cwd !== undefined ? { cwd } : {}) },
     withCliRuntimeOnPath(binary, spawnEnv),
-    process.platform,
     { lifetime: 'one-shot' }
   )
   const child = spawnProcess({

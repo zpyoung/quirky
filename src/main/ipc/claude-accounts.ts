@@ -1,15 +1,13 @@
 import { ipcMain } from 'electron'
 import type { ClaudeAccountService } from '../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../claude-accounts/runtime-selection'
-import { openAccountSignInLink } from './account-sign-in-link-opener'
 
 export function registerClaudeAccountHandlers(claudeAccounts: ClaudeAccountService): void {
-  claudeAccounts.setWslSignInLinkOpener((signInLink) => openAccountSignInLink('claude', signInLink))
   ipcMain.handle('claudeAccounts:list', () => claudeAccounts.listAccounts())
   ipcMain.handle(
     'claudeAccounts:add',
     (_event, args?: ClaudeAccountSelectionTarget & { copyLink?: boolean }) =>
-      claudeAccounts.addAccount(args, args?.copyLink)
+      claudeAccounts.addAccount(args?.copyLink)
   )
   ipcMain.handle('claudeAccounts:cancelPendingLogin', () => claudeAccounts.cancelPendingLogin())
   ipcMain.handle(
@@ -24,8 +22,6 @@ export function registerClaudeAccountHandlers(claudeAccounts: ClaudeAccountServi
   ipcMain.handle(
     'claudeAccounts:select',
     (_event, args: { accountId: string | null } & ClaudeAccountSelectionTarget) =>
-      args.runtime
-        ? claudeAccounts.selectAccountForTarget(args.accountId, args)
-        : claudeAccounts.selectAccount(args.accountId)
+      claudeAccounts.selectAccount(args.accountId)
   )
 }

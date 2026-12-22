@@ -23,7 +23,7 @@ describe('resolveOpenCodeDataDirectory', () => {
     )
   })
 
-  it.each<NodeJS.Platform>(['win32', 'darwin', 'linux'])(
+  it.each<NodeJS.Platform>(['darwin', 'linux'])(
     'uses the OpenCode cross-platform default instead of app-data directories on %s',
     (platform) => {
       stubPlatform(platform)

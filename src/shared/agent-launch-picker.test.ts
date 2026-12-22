@@ -49,7 +49,7 @@ describe('picker launches', () => {
       'ask',
       '--dangerously-skip-permissions --permission-mode=bypassPermissions --add-dir "/tmp/my repo" -- "--dangerously-skip-permissions"'
     )
-    expect(tokenizeStartupCommand(args, 'posix')).toMatchObject({
+    expect(tokenizeStartupCommand(args)).toMatchObject({
       ok: true,
       tokens: [
         '--permission-mode',
@@ -65,7 +65,7 @@ describe('picker launches', () => {
       'ask',
       '--dangerously-bypass-approvals-and-sandbox -c approval_policy=never -c unrelated=true'
     )
-    expect(tokenizeStartupCommand(codexArgs, 'posix')).toMatchObject({
+    expect(tokenizeStartupCommand(codexArgs)).toMatchObject({
       ok: true,
       tokens: [
         '--ask-for-approval',

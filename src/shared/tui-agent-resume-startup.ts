@@ -8,13 +8,12 @@ import type { SessionOptionValue } from './native-chat-session-options'
 import { buildSleepingAgentLaunchConfig } from './sleeping-agent-launch-config'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import type { AgentStartupPlan } from './tui-agent-startup'
-import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
+import type { AgentStartupShell } from './tui-agent-startup-shell'
 import { TUI_AGENT_CONFIG } from './tui-agent-config'
 import type { TuiAgent } from './tui-agent'
 import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
 import { buildAiVaultResumeShellCommand } from './ai-vault-resume-command'
 import { normalizeRuntimePathForComparison } from './cross-platform-path'
-import { parseWslUncPath } from './wsl-paths'
 import { applyClaudeSuppressionFlagsToResumeCommand } from './fork-ask-question-tool/claude-suppression-flag-composition'
 
 export function buildAgentResumeStartupPlan(args: {
@@ -50,7 +49,7 @@ export function buildAgentResumeStartupPlan(args: {
     args.agent === 'codex' && args.resumeInLaunchCwd
       ? [resumeArgv[0], '-c', 'tui.resume_cwd=current', ...resumeArgv.slice(1)]
       : resumeArgv
-  const shell = resolveStartupShell(args.platform, args.shell)
+  const shell = args.shell ?? 'posix'
   const resolvedAgentCommand = args.agentCommand?.trim()
   const baseCommand = resolvedAgentCommand
     ? ({
@@ -83,15 +82,14 @@ export function buildAgentResumeStartupPlan(args: {
     ...args,
     agentCommand: baseCommand.commandWithoutSessionOptions
   })
-  const resumeCommand = buildAgentResumeLaunchCommand(args.agent, baseCommand.command, argv, shell)
+  const resumeCommand = buildAgentResumeLaunchCommand(args.agent, baseCommand.command, argv)
   const agentCwd = args.providerSession.cwd
   const launchCommand =
     agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
       ? buildAiVaultResumeShellCommand({
           resumeCommand,
           cwd: agentCwd,
-          platform: args.platform,
-          shell
+          platform: args.platform
         })
       : resumeCommand
   const applied = baseCommand.appliedSessionOptions
@@ -109,7 +107,7 @@ export function buildAgentResumeStartupPlan(args: {
 
 /** WSL panes start at a UNC path while the agent reports its Linux path. */
 function isSameFolder(agentCwd: string, launchCwd: string): boolean {
-  const launchPath = parseWslUncPath(launchCwd)?.linuxPath ?? launchCwd
+  const launchPath = launchCwd
   return (
     normalizeRuntimePathForComparison(agentCwd) === normalizeRuntimePathForComparison(launchPath)
   )

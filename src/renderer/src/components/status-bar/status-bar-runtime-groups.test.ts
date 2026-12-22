@@ -6,162 +6,32 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../shared/managed-account-types'
 import {
-  buildClaudeStatusSwitchGroups,
+  buildClaudeStatusSwitchTargets,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
 import {
-  buildCodexStatusSwitchGroups,
+  buildCodexStatusSwitchTargets,
   resolveCodexStatusAccountState
 } from './status-bar-codex-accounts'
-import { getStatusBarPreferredWslDistro } from './status-bar-runtime-targets'
 
-const hostLabel = navigator.userAgent.includes('Windows') ? 'Windows' : 'This device'
-
-describe('status bar runtime switch groups', () => {
-  it.each(['host', 'wsl'] as const)(
-    'keeps same-email accounts independently selectable in the %s runtime',
-    (runtime) => {
-      const state: CodexRateLimitAccountsState = {
-        accounts: ['account-a', 'account-b'].map((id) => ({
-          id,
-          email: 'same@example.com',
-          managedHomeRuntime: runtime,
-          wslDistro: runtime === 'wsl' ? 'Ubuntu' : null,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        })),
-        activeAccountId: runtime === 'host' ? 'account-b' : null,
-        activeAccountIdsByRuntime: {
-          host: runtime === 'host' ? 'account-b' : null,
-          wsl: runtime === 'wsl' ? { Ubuntu: 'account-b' } : {}
-        }
-      }
-      const target = { runtime, wslDistro: runtime === 'wsl' ? 'Ubuntu' : null }
-      const group = buildCodexStatusSwitchGroups(state, target).find(
-        (entry) => entry.runtimeTarget.runtime === runtime
-      )!
-      expect(group.targets.slice(1)).toEqual([
-        {
-          id: 'account-a',
-          label: 'same@example.com (account-a)',
-          active: false,
-          runtimeTarget: target
-        },
-        {
-          id: 'account-b',
-          label: 'same@example.com (account-b)',
-          active: true,
-          runtimeTarget: target
-        }
-      ])
-    }
-  )
-
-  it('keeps one email plain when its only same-email peer sits in another runtime group', () => {
+describe('status bar account switch targets', () => {
+  it('keeps same-email accounts independently selectable', () => {
     const state: CodexRateLimitAccountsState = {
-      accounts: [
-        {
-          id: 'account-host',
-          email: 'same@example.com',
-          managedHomeRuntime: 'host',
-          wslDistro: null,
-          workspaceLabel: 'Personal (Plus)',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        },
-        {
-          id: 'account-wsl',
-          email: 'same@example.com',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Ubuntu',
-          workspaceLabel: 'Personal (Plus)',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ],
-      activeAccountId: null,
-      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
-    }
-    const groups = buildCodexStatusSwitchGroups(state, { runtime: 'host', wslDistro: null })
-    expect(groups.flatMap((group) => group.targets.slice(1).map((target) => target.label))).toEqual(
-      ['same@example.com (Personal (Plus))', 'same@example.com (Personal (Plus))']
-    )
-  })
-
-  it('collapses WSL default into the single concrete Codex distro', () => {
-    const state: CodexRateLimitAccountsState = {
-      accounts: [
-        {
-          id: 'codex-wsl',
-          email: 'wsl@example.com',
-          managedHomeRuntime: 'wsl',
-          wslDistro: 'Ubuntu',
-          providerAccountId: null,
-          workspaceLabel: null,
-          workspaceAccountId: null,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ],
-      activeAccountId: null,
-      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'codex-wsl' } }
+      accounts: ['account-a', 'account-b'].map((id) => ({
+        id,
+        email: 'same@example.com',
+        managedHomeRuntime: 'host',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      })),
+      activeAccountId: 'account-b',
+      activeAccountIdsByRuntime: { host: 'account-b', wsl: {} }
     }
 
-    expect(
-      buildCodexStatusSwitchGroups(state, { runtime: 'wsl', wslDistro: null }).map((group) => ({
-        key: group.key,
-        label: group.label
-      }))
-    ).toEqual([
-      { key: 'host', label: hostLabel },
-      { key: 'wsl:Ubuntu', label: 'WSL Ubuntu' }
-    ])
-  })
-
-  it('keeps the Claude WSL toggle available when Windows is selected', () => {
-    const state: ClaudeRateLimitAccountsState = {
-      accounts: [
-        {
-          id: 'claude-host',
-          email: 'host@example.com',
-          managedAuthRuntime: 'host',
-          wslDistro: null,
-          authMethod: 'subscription-oauth',
-          organizationUuid: null,
-          organizationName: null,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        },
-        {
-          id: 'claude-wsl',
-          email: 'wsl@example.com',
-          managedAuthRuntime: 'wsl',
-          wslDistro: 'Ubuntu',
-          authMethod: 'subscription-oauth',
-          organizationUuid: null,
-          organizationName: null,
-          createdAt: 2,
-          updatedAt: 2,
-          lastAuthenticatedAt: 2
-        }
-      ],
-      activeAccountId: 'claude-host',
-      activeAccountIdsByRuntime: { host: 'claude-host', wsl: { Ubuntu: 'claude-wsl' } }
-    }
-
-    expect(
-      buildClaudeStatusSwitchGroups(state, { runtime: 'host', wslDistro: null }).map((group) => ({
-        key: group.key,
-        label: group.label
-      }))
-    ).toEqual([
-      { key: 'host', label: hostLabel },
-      { key: 'wsl:Ubuntu', label: 'WSL Ubuntu' }
+    expect(buildCodexStatusSwitchTargets(state).slice(1)).toEqual([
+      { id: 'account-a', label: 'same@example.com (account-a)', active: false },
+      { id: 'account-b', label: 'same@example.com (account-b)', active: true }
     ])
   })
 
@@ -174,7 +44,6 @@ describe('status bar runtime switch groups', () => {
       id,
       email,
       managedAuthRuntime: 'host' as const,
-      wslDistro: null,
       authMethod: 'subscription-oauth' as const,
       createdAt: 1,
       updatedAt: 1,
@@ -200,95 +69,14 @@ describe('status bar runtime switch groups', () => {
       activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} }
     }
     const state = resolveClaudeStatusAccountState(settings, runtimeState, null)
-    const [host] = buildClaudeStatusSwitchGroups(state, { runtime: 'host', wslDistro: null })
+    const targets = buildClaudeStatusSwitchTargets(state)
     expect(
-      host.targets.map((target) => [target.label, target.disabled ?? false, target.hint ?? null])
+      targets.map((target) => [target.label, target.disabled ?? false, target.hint ?? null])
     ).toEqual([
       ['System default', false, null],
       ['old@example.test', true, 'Sign in again to use this account'],
       ['now@example.test', false, null]
     ])
-  })
-
-  it('keeps Claude WSL system-default available without managed Claude accounts', () => {
-    const state: ClaudeRateLimitAccountsState = {
-      accounts: [],
-      activeAccountId: null,
-      activeAccountIdsByRuntime: { host: null, wsl: {} }
-    }
-
-    expect(
-      buildClaudeStatusSwitchGroups(
-        state,
-        { runtime: 'host', wslDistro: null },
-        { includeFallbackWsl: true, fallbackWslDistro: 'Ubuntu' }
-      ).map((group) => ({
-        key: group.key,
-        label: group.label,
-        targets: group.targets.map((target) => target.label)
-      }))
-    ).toEqual([
-      { key: 'host', label: hostLabel, targets: ['System default'] },
-      { key: 'wsl:Ubuntu', label: 'WSL Ubuntu', targets: ['System default'] }
-    ])
-  })
-
-  it('ignores stale terminal WSL distro for account runtime fallback groups', () => {
-    expect(
-      getStatusBarPreferredWslDistro(
-        {
-          localAccountRuntime: 'wsl',
-          localAccountWslDistro: null,
-          terminalWindowsWslDistro: 'Debian'
-        } as GlobalSettings,
-        ['Ubuntu'],
-        'win32'
-      )
-    ).toBe('Ubuntu')
-  })
-
-  it('uses the account WSL distro before single-distro fallback groups', () => {
-    expect(
-      getStatusBarPreferredWslDistro(
-        {
-          localAccountRuntime: 'wsl',
-          localAccountWslDistro: 'Fedora',
-          terminalWindowsWslDistro: 'Debian'
-        } as GlobalSettings,
-        ['Ubuntu'],
-        'win32'
-      )
-    ).toBe('Fedora')
-  })
-
-  it('uses the auto runtime distro instead of a stale account-runtime distro', () => {
-    expect(
-      getStatusBarPreferredWslDistro(
-        {
-          localAccountRuntime: 'auto',
-          localAccountWslDistro: 'Fedora',
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-        } as GlobalSettings,
-        ['Fedora', 'Ubuntu'],
-        'win32'
-      )
-    ).toBe('Ubuntu')
-  })
-
-  it('labels the host account group with the active remote server name', () => {
-    const state: CodexRateLimitAccountsState = {
-      accounts: [],
-      activeAccountId: null,
-      activeAccountIdsByRuntime: { host: null, wsl: {} }
-    }
-
-    expect(
-      buildCodexStatusSwitchGroups(
-        state,
-        { runtime: 'host', wslDistro: null },
-        { hostLabel: 'Repro Server' }
-      )[0]?.label
-    ).toBe('Repro Server')
   })
 
   it('prefers the runtime snapshot over local settings accounts when a remote server is active', () => {
@@ -298,7 +86,6 @@ describe('status bar runtime switch groups', () => {
           id: 'server-codex-1',
           email: 'server@example.com',
           managedHomeRuntime: 'host',
-          wslDistro: null,
           providerAccountId: null,
           workspaceLabel: null,
           workspaceAccountId: null,

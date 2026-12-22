@@ -2,7 +2,8 @@ import { appendFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as WslTranscriptFsAccess from '../native-chat/wsl-transcript-fs-access'
+import type * as TranscriptFsAccess from '../native-chat/transcript-fs-access'
+import type * as NodeFsPromises from 'node:fs/promises'
 import { grokEncodedCwdDirName } from '../../shared/grok-session-paths'
 import {
   flushSessionParseCachePersist,
@@ -17,14 +18,20 @@ import { parseAgentSessionFileCached } from './session-scanner-parse-cache'
 import { isolatedScanRoots, jsonLines } from './session-scanner-test-fixtures'
 
 const reads = vi.hoisted((): string[] => [])
-vi.mock('../native-chat/wsl-transcript-fs-access', async (importOriginal) => {
-  const actual = await importOriginal<typeof WslTranscriptFsAccess>()
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
-    wslGatedReadFile: (...args: Parameters<typeof actual.wslGatedReadFile>) => {
+    readFile: vi.fn((...args: Parameters<typeof actual.readFile>) => {
       reads.push(String(args[0]))
-      return actual.wslGatedReadFile(...args)
-    },
+      return actual.readFile(...args)
+    })
+  }
+})
+vi.mock('../native-chat/transcript-fs-access', async (importOriginal) => {
+  const actual = await importOriginal<typeof TranscriptFsAccess>()
+  return {
+    ...actual,
     readTranscriptSlice: (...args: Parameters<typeof actual.readTranscriptSlice>) => {
       reads.push(String(args[0]))
       return actual.readTranscriptSlice(...args)

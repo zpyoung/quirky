@@ -81,7 +81,7 @@ export function launchQuirkydSlot(
       bindHost: options.bindHost,
       port: options.port,
       // Every SSH launch is client-managed, so every one may idle out and be woken on connect.
-      activationRoot: quirkydActivationTransactionRoot(options.host, options.remoteHome)
+      activationRoot: quirkydActivationTransactionRoot(options.remoteHome)
     },
     expectation(identity)
   )
@@ -93,7 +93,7 @@ export async function ensureQuirkydSlotServing(
   identity: QuirkydSlotIdentity
 ): Promise<ServeReadiness> {
   const liveness = parseQuirkydLiveness(
-    await execQuirkydRemote(options, quirkydLivenessProbeCommand(options.host, identity.remoteDir))
+    await execQuirkydRemote(options, quirkydLivenessProbeCommand(identity.remoteDir))
   )
   if (liveness === 'LIVE') {
     return probeActiveQuirkydReadiness(
@@ -200,6 +200,6 @@ export async function slotLiveness(
   remoteDir: string
 ): Promise<QuirkydLiveness> {
   return parseQuirkydLiveness(
-    await execQuirkydRemote(options, quirkydLivenessProbeCommand(options.host, remoteDir))
+    await execQuirkydRemote(options, quirkydLivenessProbeCommand(remoteDir))
   )
 }

@@ -1,25 +1,13 @@
-const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:/
-
 export type SparsePresetDirectoryParseResult = {
   directories: string[]
   error: string | null
-}
-
-function isAbsoluteSparseDirectoryPath(value: string): boolean {
-  const entry = value.trim()
-  return entry.startsWith('/') || entry.startsWith('\\') || WINDOWS_DRIVE_PATH_PATTERN.test(entry)
 }
 
 function normalizeSparseDirectoryLines(value: string): string[] {
   const seen = new Set<string>()
   return value
     .split('\n')
-    .map((entry) =>
-      entry
-        .trim()
-        .replace(/\\/g, '/')
-        .replace(/^\/+|\/+$/g, '')
-    )
+    .map((entry) => entry.trim().replace(/^\/+|\/+$/g, ''))
     .filter((entry) => entry.length > 0)
     .filter((entry) => {
       if (seen.has(entry)) {
@@ -37,7 +25,7 @@ export function parseSparsePresetDirectories(value: string): SparsePresetDirecto
     .filter((entry) => entry.length > 0)
 
   // Why: absolute paths can look repo-relative after slash normalization.
-  if (rawEntries.some(isAbsoluteSparseDirectoryPath)) {
+  if (rawEntries.some((entry) => entry.startsWith('/'))) {
     return {
       directories: [],
       error: 'Use repo-relative directories, not root, absolute paths, or parent segments.'

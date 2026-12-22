@@ -531,7 +531,6 @@ describe('agent prompt submission runtime hook and generation cases', () => {
     // so a hardcoded number aborts before the Enter on some lanes.
     await vi.advanceTimersByTimeAsync(
       getAgentPromptSubmitDelayMs(
-        process.platform,
         Buffer.byteLength(buildAgentPromptPasteBytes('review this'), 'utf8')
       )
     )

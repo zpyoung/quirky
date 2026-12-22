@@ -6,8 +6,7 @@
  * internally but does not expose the `ignoreModules` option (as of
  * electron-builder 26.x).  `cpu-features@0.0.10` is an optional performance
  * dependency of `ssh2`; it fails to build in common environments (missing
- * buildcheck.gypi on Windows, and Electron 42's V8 external-pointer API on
- * Linux).  This can make the entire postinstall step fail and prevent
+ * buildcheck.gypi, or Electron 42's V8 external-pointer API on Linux).  This can make the entire postinstall step fail and prevent
  * `pnpm install` from completing.
  *
  * This script replaces `electron-builder install-app-deps` in the postinstall
@@ -24,34 +23,16 @@ import {
   resolveSharedElectronDistEntry
 } from './shared-electron-dist-cache.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  ensureWindowsProcessTreeCommandLinePatch,
-  inspectWindowsProcessTreeAddon,
-  stageWindowsProcessTreeNodeAddonApiHeaders,
-  windowsProcessTreeAddonPath
-} from './windows-process-tree-gyp-rebuild.mjs'
 import { assertAppleSiliconHost, assertAppleSiliconTarget } from './macos-arm64.cjs'
-import { disableMsbuildFileTrackingOnWindows } from './msbuild-file-tracking.mjs'
 import { warnAboutNodeModulesAboveSharedStore } from './store-ancestor-node-modules.mjs'
 import {
   isSharedNativePackage,
   nodePtyBuildArtifactPaths,
   resolveNativePackageDir
 } from './native-build-entry.cjs'
-import {
-  copyFileSync,
-  existsSync,
-  globSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync
-} from 'node:fs'
-import { createRequire } from 'node:module'
+import { existsSync, globSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { platform as osPlatform } from 'node:os'
-import { join, resolve } from 'node:path'
-
-const requireLocal = createRequire(import.meta.url)
+import { resolve } from 'node:path'
 
 const projectDir = process.cwd()
 let cliOptions
@@ -82,7 +63,6 @@ const electronVersion = JSON.parse(
 ).version
 
 const ignoreModules = ['cpu-features']
-const NODE_PTY_CONPTY_RUNTIME_FILES = ['conpty.dll', 'OpenConsole.exe']
 
 if (ignoreModules.length > 0) {
   console.log(`[rebuild] Skipping optional Electron rebuild modules: ${ignoreModules.join(', ')}`)
@@ -92,11 +72,7 @@ if (ignoreModules.length > 0) {
 // modules inside pnpm's .pnpm/ store. Passing an explicit list of modules to
 // rebuild via `onlyModules` ensures they're recompiled against Electron's Node
 // ABI regardless of the package manager's store layout.
-const NATIVE_MODULES = [
-  'node-pty',
-  'cpu-features',
-  ...(rebuildPlatform === 'win32' ? ['@vscode/windows-process-tree'] : [])
-]
+const NATIVE_MODULES = ['node-pty', 'cpu-features']
 const onlyModules = NATIVE_MODULES.filter((m) => !ignoreModules.includes(m))
 // Why: these package dirs are shared with other worktrees (pnpm's global virtual store), so they
 // get a published per-ABI build beside build/Release instead of an in-place rebuild.
@@ -111,14 +87,12 @@ let modulesToRebuild = onlyModules
 
 warnAboutNodeModulesAboveSharedStore(projectDir)
 ensureElectronPackageInstalled()
-restoreNodePtyWindowsConptyRuntime()
 
 const patchedNodePtyRebuildReason = forceRebuild ? null : getPatchedNodePtyRebuildReason()
 
 if (patchedNodePtyRebuildReason) {
   console.log(`[rebuild] ${patchedNodePtyRebuildReason}`)
 } else if (!forceRebuild) {
-  // Why: independent probes avoid rebuilding healthy Windows DLLs that may already be loaded and locked.
   const probes = onlyModules.map((moduleName) => ({
     moduleName,
     result: probeElectronNativeModules([moduleName])
@@ -169,26 +143,10 @@ if (!ignoreModules.includes('cpu-features')) {
 }
 
 try {
-  // Why inside the try: the patch guard deletes a stale addon binary, and that
-  // delete fails EPERM when the addon is loaded -- exactly the running-Quirky case
-  // the catch below is written for. Outside, it aborted `pnpm install` with a
-  // raw stack instead of the "close running Quirky/Electron processes" message.
-  assertNodePtyConptySourceDeniesMsysBreakaway()
   for (const moduleName of modulesToRebuild.filter((m) => sharedModules.has(m))) {
     buildSharedElectronModule(moduleName)
   }
   modulesToRebuild = modulesToRebuild.filter((m) => !sharedModules.has(m))
-  if (
-    rebuildPlatform === 'win32' &&
-    modulesToRebuild.includes('@vscode/windows-process-tree') &&
-    existsSync(join(projectDir, 'node_modules', '@vscode', 'windows-process-tree', 'package.json'))
-  ) {
-    stageWindowsProcessTreeNodeAddonApiHeaders()
-    if (ensureWindowsProcessTreeCommandLinePatch()) {
-      console.warn('[rebuild] Repaired the un-applied windows-process-tree command-line patch.')
-    }
-  }
-  disableMsbuildFileTrackingOnWindows()
   if (modulesToRebuild.length > 0) {
     await rebuild({
       buildPath: projectDir,
@@ -205,102 +163,9 @@ try {
       force: true
     })
   }
-  restoreNodePtyWindowsConptyRuntime()
-  assertWindowsProcessTreeAddonIsPatched()
-  assertNodePtyConptyDeniesMsysBreakaway()
 } catch (/** @type {any} */ err) {
   console.error('[rebuild] Native module rebuild failed:', err?.message ?? err)
-  if (isWindowsNativeLockError(err)) {
-    console.error(
-      '[rebuild] A Windows process appears to be using a native .node file. ' +
-        'Close running Quirky/Electron/dev processes for this worktree, then rerun `pnpm install` ' +
-        'or `pnpm run rebuild:electron`.'
-    )
-    if (isPostinstall() && process.env.QUIRKY_STRICT_NATIVE_REBUILD !== '1') {
-      console.error(
-        '[rebuild] Continuing postinstall because the failure is a Windows file lock. ' +
-          'The next dev/start command will re-check native modules.'
-      )
-      process.exit(0)
-    }
-  }
   process.exit(1)
-}
-
-/**
- * The binary this rebuild just produced is the one the packaged app ships.
- *
- * The relay build asserts its own artifact and `ensure-native-runtime.mjs`
- * asserts what it loads, but nothing checked the addon that gets copied into the
- * packaged `node_modules` -- so a rebuild that silently produced the upstream
- * reader would reach users. Anything but `clean` fails: after a rebuild that
- * reported success the binary must exist, so `missing` is a broken build, not an
- * absence to shrug at. This is the caller that needs the state to be a state and
- * not a boolean.
- */
-function assertWindowsProcessTreeAddonIsPatched() {
-  if (
-    rebuildPlatform !== 'win32' ||
-    !modulesToRebuild.includes('@vscode/windows-process-tree') ||
-    !existsSync(join(projectDir, 'node_modules', '@vscode', 'windows-process-tree', 'package.json'))
-  ) {
-    return
-  }
-  const addonPath = windowsProcessTreeAddonPath()
-  const state = inspectWindowsProcessTreeAddon(addonPath)
-  if (state === 'clean') {
-    return
-  }
-  throw new Error(
-    state === 'missing'
-      ? `the rebuild reported success but ${addonPath} is not there, so the packaged app would ` +
-          'ship no windows-process-tree addon at all.'
-      : `${addonPath} still imports ReadProcessMemory, so it was not built from the patched ` +
-          'command-line reader. The packaged app would carry the primitive MDE scores as ' +
-          'credential dumping.'
-  )
-}
-
-/**
- * The other half of the same problem, for the addon this rebuild just produced.
- *
- * The Electron probe below carries the marker check too, but it is skipped
- * whenever the Electron package binary is unusable -- and "covered by another
- * path" is not "this path checks". Reading the binary needs neither a loadable
- * Electron nor an executable target arch, so it runs here regardless.
- *
- * Absent is fatal on the host that will run this install: loadNativeModule
- * falls through to prebuilds/win32-<arch>, and the published prebuild predates
- * the denial, so the app would load it with nothing said. A cross-host rebuild
- * does not necessarily leave a win32 addon on this disk, and that must not fail
- * an install that was working.
- */
-function assertNodePtyConptyDeniesMsysBreakaway() {
-  if (rebuildPlatform !== 'win32' || !modulesToRebuild.includes('node-pty')) {
-    return
-  }
-  const { assertRebuiltConptyDeniesMsysBreakaway } = requireLocal('./node-pty-job-ownership.cjs')
-  assertRebuiltConptyDeniesMsysBreakaway({
-    nodePtyDir: resolve(projectDir, 'node_modules', 'node-pty'),
-    rebuildArch,
-    crossHost: isCrossHostRebuild
-  })
-}
-
-/**
- * Refuse to compile node-pty source that cannot yield the denial. Why before the
- * rebuild: the gate above would spend the compile and then advise "rebuild from
- * source" -- the step that just ran. Only the source is read; the addon is not
- * touched, so a locked binary cannot turn this into a spurious EPERM.
- */
-function assertNodePtyConptySourceDeniesMsysBreakaway() {
-  if (rebuildPlatform !== 'win32' || !modulesToRebuild.includes('node-pty')) {
-    return
-  }
-  const { assertNodePtySourceDeniesMsysBreakaway } = requireLocal('./node-pty-job-ownership.cjs')
-  assertNodePtySourceDeniesMsysBreakaway({
-    nodePtyDir: resolve(projectDir, 'node_modules', 'node-pty')
-  })
 }
 
 function buildSharedElectronModule(moduleName) {
@@ -313,46 +178,10 @@ function buildSharedElectronModule(moduleName) {
     ...target,
     checkBuildDir: (dir) =>
       isCrossHostRebuild
-        ? sharedNativeBuild.checkNativeBuildDirArtifacts(moduleName, dir, target)
+        ? sharedNativeBuild.checkNativeBuildDirArtifacts(dir, target)
         : sharedNativeBuild.checkNativeBuildDirLoads(moduleName, dir, { executable }),
     log: (message) => console.log(`[rebuild] ${message}`)
   })
-}
-
-function restoreNodePtyWindowsConptyRuntime() {
-  // A shared node-pty's published build carries its own ConPTY runtime.
-  if (
-    rebuildPlatform !== 'win32' ||
-    !onlyModules.includes('node-pty') ||
-    sharedModules.has('node-pty')
-  ) {
-    return
-  }
-
-  const nodePtyDir = resolve(projectDir, 'node_modules', 'node-pty')
-  if (!existsSync(join(nodePtyDir, 'build', 'Release', 'conpty.node'))) {
-    return
-  }
-  const conptyRoot = join(nodePtyDir, 'third_party', 'conpty')
-  const sourceDir = readdirSync(conptyRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(conptyRoot, entry.name, `win10-${rebuildArch}`))
-    .find((candidate) => existsSync(candidate))
-  if (!sourceDir) {
-    throw new Error(`node-pty has no ConPTY runtime payload for win10-${rebuildArch}`)
-  }
-
-  const runtimeDir = join(nodePtyDir, 'build', 'Release', 'conpty')
-  mkdirSync(runtimeDir, { recursive: true })
-  for (const filename of NODE_PTY_CONPTY_RUNTIME_FILES) {
-    const sourceFile = join(sourceDir, filename)
-    if (!existsSync(sourceFile)) {
-      throw new Error(`node-pty is missing ${sourceFile}`)
-    }
-    copyFileSync(sourceFile, join(runtimeDir, filename))
-  }
-  // Why: @electron/rebuild bypasses node-pty's postinstall step that normally copies these DLLs.
-  console.log(`[rebuild] Restored node-pty ConPTY runtime files for win10-${rebuildArch}.`)
 }
 
 function ensureElectronPackageInstalled() {
@@ -510,8 +339,6 @@ function getElectronPlatformPath() {
     case 'openbsd':
     case 'linux':
       return 'electron'
-    case 'win32':
-      return 'electron.exe'
     default:
       throw new Error(`Electron builds are not available on platform: ${electronInstallPlatform}`)
   }
@@ -574,8 +401,7 @@ function getPatchedNodePtyRebuildReason() {
     return null
   }
 
-  // Why: Quirky patches node-pty's native Unix spawn path and Windows job-object
-  // exports; upstream prebuilds can load while missing those patches.
+  // Why: Quirky patches node-pty's native spawn path; upstream prebuilds load without it.
   const artifactPaths = nodePtyBuildArtifactPaths(
     resolve(projectDir, 'node_modules', 'node-pty'),
     rebuildPlatform
@@ -616,9 +442,7 @@ const { createRequire } = require('node:module')
 const { existsSync } = require('node:fs')
 const { resolve } = require('node:path')
 const projectRequire = createRequire(resolve(process.cwd(), 'package.json'))
-const { isSourceBuildDir, nodePtyNativeModuleName: getNodePtyNativeModuleName } = projectRequire(
-  './config/scripts/native-build-entry.cjs'
-)
+const { isSourceBuildDir } = projectRequire('./config/scripts/native-build-entry.cjs')
 const moduleNames = ${JSON.stringify(moduleNames)}
 const requirePatchedNodePtySourceBuild = ${JSON.stringify(requiresPatchedNodePtySourceBuild())}
 const failures = []
@@ -639,19 +463,8 @@ if (failures.length > 0) {
 function loadNativeModule(moduleName) {
   if (moduleName === 'node-pty') {
     projectRequire('node-pty')
-    const { assertNodePtyJobOwnership, nodePtyAddonPath } = projectRequire(
-      './config/scripts/node-pty-job-ownership.cjs'
-    )
     const { loadNativeModule } = projectRequire('node-pty/lib/utils')
-    const nativeName = getNodePtyNativeModuleName()
-    const native = loadNativeModule(nativeName)
-    const addonPath = nodePtyAddonPath(
-      projectRequire.resolve('node-pty/lib/utils'),
-      native,
-      nativeName
-    )
-    assertNodePtyWindowsConptyRuntime(native.dir, require('node:path').dirname(addonPath))
-    assertNodePtyJobOwnership({ nativeName, native, addonPath })
+    const native = loadNativeModule('pty')
     if (requirePatchedNodePtySourceBuild && !isSourceBuildDir(native.dir)) {
       throw new Error(
         'node-pty resolved to ' +
@@ -661,31 +474,8 @@ function loadNativeModule(moduleName) {
     }
     return
   }
-  if (moduleName === '@vscode/windows-process-tree') {
-    // The tarball prebuilt loads under Electron too -- the addon is N-API, so
-    // a bare require proves nothing about which source it was built from.
-    const { assertWindowsProcessTreeCreationTime } = projectRequire(
-      './config/scripts/windows-process-tree-creation-time.cjs'
-    )
-    assertWindowsProcessTreeCreationTime({ module: projectRequire(moduleName) })
-    return
-  }
   projectRequire(moduleName)
 }
-
-function assertNodePtyWindowsConptyRuntime(nativeDir, loadedDir) {
-  if (process.platform !== 'win32' || !isSourceBuildDir(nativeDir)) {
-    return
-  }
-  const runtimeDir = resolve(loadedDir, 'conpty')
-  for (const filename of ${JSON.stringify(NODE_PTY_CONPTY_RUNTIME_FILES)}) {
-    const runtimeFile = resolve(runtimeDir, filename)
-    if (!existsSync(runtimeFile)) {
-      throw new Error('node-pty ConPTY runtime file is missing: ' + runtimeFile)
-    }
-  }
-}
-
 
 function formatError(error) {
   return error instanceof Error ? error.message : String(error)
@@ -709,18 +499,6 @@ function formatError(error) {
       .filter(Boolean)
       .join('\n')
   }
-}
-
-function isWindowsNativeLockError(error) {
-  if (process.platform !== 'win32') {
-    return false
-  }
-  const text = [error?.message, error?.stack, error?.stdout, error?.stderr]
-    .filter(Boolean)
-    .join('\n')
-  return /(?:EPERM|operation not permitted)[\s\S]*(?:unlink|\.node|conpty\.node|pty\.node)/i.test(
-    text
-  )
 }
 
 function isPostinstall() {

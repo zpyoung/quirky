@@ -24,10 +24,7 @@ import type {
 } from '../../src/shared/runtime-types'
 import { PROTOCOL_VERSION } from '../../src/main/daemon/types'
 import { makePaneKey } from '../../src/shared/stable-pane-id'
-import {
-  buildFakeAgentCommandOverride,
-  FAKE_AGENT_WINDOWS_SHELL
-} from './helpers/fake-agent-command-override'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { FAKE_CODEX_LAUNCH_PROBES_SOURCE } from './helpers/fake-codex-launch-probes'
 
 type SpawnEvent = { args: string[]; pid: number }
@@ -61,21 +58,11 @@ process.stdin.resume()
 setInterval(() => {}, 60_000)
 `
 
-if (process.platform === 'win32') {
-  writeFileSync(path.join(fakeCliDir, 'fake-codex.js'), fakeCodexSource)
-  writeFileSync(
-    path.join(fakeCliDir, 'codex.cmd'),
-    '@echo off\r\nnode "%~dp0\\fake-codex.js" %*\r\n'
-  )
-} else {
-  const executable = path.join(fakeCliDir, 'codex')
-  writeFileSync(executable, `#!/usr/bin/env node\n${fakeCodexSource}`)
-  chmodSync(executable, 0o755)
-}
+const executable = path.join(fakeCliDir, 'codex')
+writeFileSync(executable, `#!/usr/bin/env node\n${fakeCodexSource}`)
+chmodSync(executable, 0o755)
 
-const fakeCodexCommand = buildFakeAgentCommandOverride(
-  path.join(fakeCliDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
-)
+const fakeCodexCommand = buildFakeAgentCommandOverride(path.join(fakeCliDir, 'codex'))
 
 const test = base.extend({
   launchEnv: [
@@ -551,7 +538,7 @@ test('adopts runtime-owned agent and Setup PTYs on first mount', async ({
   await expect
     .poll(() =>
       quirkyPage.evaluate(
-        async ({ repoId, command, windowsShell }) => {
+        async ({ repoId, command }) => {
           const state = window.__store?.getState()
           await state?.fetchRepos({ runtimeEnvironmentId: null, throwOnError: true })
           const repo = window.__store?.getState().repos.find((candidate) => candidate.id === repoId)
@@ -563,13 +550,12 @@ test('adopts runtime-owned agent and Setup PTYs on first mount', async ({
           })
           await window.__store?.getState().updateSettings({
             agentCmdOverrides: { codex: command },
-            terminalWindowsShell: windowsShell,
             disabledTuiAgents: [],
             terminalHiddenViewParking: false
           })
           return true
         },
-        { repoId, command: fakeCodexCommand, windowsShell: FAKE_AGENT_WINDOWS_SHELL }
+        { repoId, command: fakeCodexCommand }
       )
     )
     .toBe(true)

@@ -4,7 +4,6 @@ import {
   updateGitPausedOperation
 } from '../git/source-control/git-paused-operation'
 import {
-  localGitOptionsForTarget,
   requireLocalRuntimeGitRoute,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
@@ -16,7 +15,7 @@ export class RuntimeGitPausedOperationCommands {
   async readRuntimeGitPausedOperation(worktree: string) {
     const target = await this.host.resolveRuntimeGitTarget(worktree)
     requireLocalRuntimeGitRoute(target)
-    return readGitPausedOperation(target.worktree.path, localGitOptionsForTarget(target))
+    return readGitPausedOperation(target.worktree.path)
   }
 
   async updateRuntimeGitPausedOperation(
@@ -34,7 +33,6 @@ export class RuntimeGitPausedOperationCommands {
       request = { ...request, path }
     }
     return updateGitPausedOperation(target.worktree.path, request, {
-      ...localGitOptionsForTarget(target),
       signal
     })
   }

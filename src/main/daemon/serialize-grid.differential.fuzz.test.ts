@@ -28,10 +28,10 @@ import {
 //
 //   SERIALIZE_FUZZ_ITERATIONS=7000  cases per category (default 40)
 //   SERIALIZE_FUZZ_SEED=1234        re-run exactly one seed (all categories)
-//   SERIALIZE_FUZZ_CATEGORY=alt       run one of normal | alt | conpty
+//   SERIALIZE_FUZZ_CATEGORY=alt       run one of normal | alt
 //   SERIALIZE_FUZZ_REPORT=1         print tallies and minimized failures
 
-const ALL_CATEGORIES: readonly SerializeFuzzCategory[] = ['normal', 'alt', 'conpty']
+const ALL_CATEGORIES: readonly SerializeFuzzCategory[] = ['normal', 'alt']
 const CATEGORIES = ALL_CATEGORIES.filter(
   (category) =>
     !process.env.SERIALIZE_FUZZ_CATEGORY || process.env.SERIALIZE_FUZZ_CATEGORY === category
@@ -153,7 +153,7 @@ async function runSweep(serializers: readonly NamedSerializer[]): Promise<{
   failures: Failure[]
 }> {
   const differential = serializers.length > 1
-  const tallies = { normal: emptyTally(), alt: emptyTally(), conpty: emptyTally() }
+  const tallies = { normal: emptyTally(), alt: emptyTally() }
   const failures: Failure[] = []
   for (const category of CATEGORIES) {
     for (let i = 0; i < ITERATIONS; i++) {
@@ -215,8 +215,7 @@ async function describeFailures(
 const CI_SEEDS = 25
 const KNOWN_PREEXISTING_I2_FAILURES: Record<SerializeFuzzCategory, number[]> = {
   normal: [4, 8, 9, 14],
-  alt: [1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 17, 20, 21, 22, 23],
-  conpty: [4, 8, 11]
+  alt: [1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 17, 20, 21, 22, 23]
 }
 
 // I3 regressions found at 7000 seeds per mode against origin/main (#22586), kept as guards
@@ -224,8 +223,7 @@ const KNOWN_PREEXISTING_I2_FAILURES: Record<SerializeFuzzCategory, number[]> = {
 // background-only rows were trimmed.
 const FOUND_I3_REGRESSIONS: Record<SerializeFuzzCategory, number[]> = {
   normal: [4681],
-  alt: [1674],
-  conpty: [130, 1149, 2590, 3827, 4012, 4841, 6461]
+  alt: [1674]
 }
 
 describe('serialize grid round-trip fuzz', () => {
@@ -250,7 +248,7 @@ describe('serialize grid round-trip fuzz', () => {
   it.skipIf(Boolean(process.env.QUIRKY_NEW_SERIALIZE_ADDON))(
     'I2 on a fixed seed range: only the pinned pre-existing divergences remain',
     async () => {
-      const failing: Record<SerializeFuzzCategory, number[]> = { normal: [], alt: [], conpty: [] }
+      const failing: Record<SerializeFuzzCategory, number[]> = { normal: [], alt: [] }
       for (const category of ALL_CATEGORIES) {
         for (let seed = 1; seed <= CI_SEEDS; seed++) {
           const run = await runSerializeFuzzCase(buildSerializeFuzzCase(seed, category), [

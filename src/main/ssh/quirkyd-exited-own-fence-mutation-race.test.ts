@@ -109,128 +109,125 @@ async function waitFor(file: string): Promise<void> {
 
 // Astra 26087 round 2: a mutation of the exited run must never keep running under a fence a
 // relaunch replaced, whether it is admitted before, during or after the steal.
-describe.skipIf(process.platform === 'win32')(
-  'an exited holder’s fence and a late mutation',
-  () => {
-    it('keeps the fence while a mutation admitted after the proof waits for its first heartbeat', async () => {
-      const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
-      const paused = join(dir, 'paused')
-      writeFileSync(
-        join(bin, 'touch'),
-        `#!/bin/sh\nif [ ! -e ${quote(paused)} ]; then : > ${quote(paused)}; while [ ! -e ${quote(join(dir, 'resume'))} ]; do sleep 0.01; done; fi\nPATH=${quote(process.env.PATH ?? '')} exec touch "$@"\n`,
-        { mode: 0o755 }
-      )
-      const child = spawnProcess({
-        program: '/bin/sh',
-        args: [join(dir, 'mutation.sh')],
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
-      })
-      const exited = new Promise((resolve) => child.on('exit', resolve))
-      await waitFor(paused)
-      expect((await runProcess({ program: '/bin/sh', args: ['-c', steal] })).stdout.trim()).toBe(
-        'BUSY'
-      )
-      writeFileSync(join(dir, 'resume'), '')
-      await exited
-      expect(readFileSync(ownerSeen, 'utf8').trim()).toBe('old-token')
-      expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('old-token')
+describe.skipIf(false)('an exited holder’s fence and a late mutation', () => {
+  it('keeps the fence while a mutation admitted after the proof waits for its first heartbeat', async () => {
+    const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
+    const paused = join(dir, 'paused')
+    writeFileSync(
+      join(bin, 'touch'),
+      `#!/bin/sh\nif [ ! -e ${quote(paused)} ]; then : > ${quote(paused)}; while [ ! -e ${quote(join(dir, 'resume'))} ]; do sleep 0.01; done; fi\nPATH=${quote(process.env.PATH ?? '')} exec touch "$@"\n`,
+      { mode: 0o755 }
+    )
+    const child = spawnProcess({
+      program: '/bin/sh',
+      args: [join(dir, 'mutation.sh')],
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
     })
+    const exited = new Promise((resolve) => child.on('exit', resolve))
+    await waitFor(paused)
+    expect((await runProcess({ program: '/bin/sh', args: ['-c', steal] })).stdout.trim()).toBe(
+      'BUSY'
+    )
+    writeFileSync(join(dir, 'resume'), '')
+    await exited
+    expect(readFileSync(ownerSeen, 'utf8').trim()).toBe('old-token')
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('old-token')
+  })
 
-    it('stops a mutation that takes its lock only after the steal replaced the fence', async () => {
-      const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
-      const mutationLock = join(dir, 'quirkyd-state-mutation.lock')
-      const paused = join(dir, 'paused')
-      // The mutation passed its outer fence check and pauses just before taking its lock.
-      writeFileSync(
-        join(bin, 'mkdir'),
-        `#!/bin/sh\nif [ "$1" = ${quote(mutationLock)} ] && [ ! -e ${quote(paused)} ]; then : > ${quote(paused)}; while [ ! -e ${quote(join(dir, 'resume'))} ]; do sleep 0.01; done; fi\nPATH=${quote(process.env.PATH ?? '')} exec mkdir "$@"\n`,
-        { mode: 0o755 }
-      )
-      const mutation = runProcess({
-        program: '/bin/sh',
-        args: [join(dir, 'mutation.sh')],
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
-      })
-      await waitFor(paused)
-      expect((await runProcess({ program: '/bin/sh', args: ['-c', steal] })).stdout.trim()).toBe(
-        'EXITED_OWNER_OK'
-      )
-      writeFileSync(join(dir, 'resume'), '')
-      const result = await mutation
-      expect(result.code).toBe(QUIRKYD_FENCE_LOST_EXIT)
-      expect(result.stdout.trim().split('\n').at(-1)).toBe(QUIRKYD_FENCE_LOST_MARKER)
-      expect(existsSync(ownerSeen)).toBe(false)
-      expect(existsSync(mutationLock)).toBe(false)
-      expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('new-token')
+  it('stops a mutation that takes its lock only after the steal replaced the fence', async () => {
+    const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
+    const mutationLock = join(dir, 'quirkyd-state-mutation.lock')
+    const paused = join(dir, 'paused')
+    // The mutation passed its outer fence check and pauses just before taking its lock.
+    writeFileSync(
+      join(bin, 'mkdir'),
+      `#!/bin/sh\nif [ "$1" = ${quote(mutationLock)} ] && [ ! -e ${quote(paused)} ]; then : > ${quote(paused)}; while [ ! -e ${quote(join(dir, 'resume'))} ]; do sleep 0.01; done; fi\nPATH=${quote(process.env.PATH ?? '')} exec mkdir "$@"\n`,
+      { mode: 0o755 }
+    )
+    const mutation = runProcess({
+      program: '/bin/sh',
+      args: [join(dir, 'mutation.sh')],
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
     })
+    await waitFor(paused)
+    expect((await runProcess({ program: '/bin/sh', args: ['-c', steal] })).stdout.trim()).toBe(
+      'EXITED_OWNER_OK'
+    )
+    writeFileSync(join(dir, 'resume'), '')
+    const result = await mutation
+    expect(result.code).toBe(QUIRKYD_FENCE_LOST_EXIT)
+    expect(result.stdout.trim().split('\n').at(-1)).toBe(QUIRKYD_FENCE_LOST_MARKER)
+    expect(existsSync(ownerSeen)).toBe(false)
+    expect(existsSync(mutationLock)).toBe(false)
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('new-token')
+  })
 
-    // Astra 26087 r3: a steal stalled past the ownerless-lock age still holds the mutation lock,
-    // because it records its pid as a mutation holder does. Backdating stands in for the stall.
-    it('keeps a suspended steal’s mutation lock against a mutation however long it stalls', async () => {
+  // Astra 26087 r3: a steal stalled past the ownerless-lock age still holds the mutation lock,
+  // because it records its pid as a mutation holder does. Backdating stands in for the stall.
+  it('keeps a suspended steal’s mutation lock against a mutation however long it stalls', async () => {
+    const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
+    const mutationLock = join(dir, 'quirkyd-state-mutation.lock')
+    const paused = join(dir, 'paused')
+    // Stalls the steal right before it moves the fence, after every check it makes.
+    writeFileSync(
+      join(bin, 'mv'),
+      `#!/bin/sh\nif [ ! -e ${quote(paused)} ]; then : > ${quote(paused)}; while [ ! -e ${quote(join(dir, 'resume'))} ]; do sleep 0.01; done; fi\nPATH=${quote(process.env.PATH ?? '')} exec mv "$@"\n`,
+      { mode: 0o755 }
+    )
+    const stealing = runProcess({
+      program: '/bin/sh',
+      args: ['-c', steal],
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+    })
+    await waitFor(paused)
+    expect(readFileSync(join(mutationLock, 'pid'), 'utf8').trim()).toMatch(/^\d+$/u)
+    const longAgo = new Date(Date.now() - 10 * 60_000)
+    utimesSync(mutationLock, longAgo, longAgo)
+    const mutation = await runProcess({ program: '/bin/sh', args: [join(dir, 'mutation.sh')] })
+    expect(mutation.stdout).toContain('STATE_MUTATION_BUSY')
+    expect(existsSync(ownerSeen)).toBe(false)
+    writeFileSync(join(dir, 'resume'), '')
+    expect((await stealing).stdout.trim()).toBe('EXITED_OWNER_OK')
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('new-token')
+    expect(existsSync(mutationLock)).toBe(false)
+  })
+
+  it.each([
+    ['before the steal holds the mutation lock', 2, 'BUSY'],
+    ['while the steal holds the mutation lock', 3, 'EXITED_OWNER_OK']
+  ])(
+    'never overlaps a mutation that starts inside the steal claim %s',
+    async (_when, ownerRead, verdict) => {
       const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
-      const mutationLock = join(dir, 'quirkyd-state-mutation.lock')
-      const paused = join(dir, 'paused')
-      // Stalls the steal right before it moves the fence, after every check it makes.
+      const reads = join(dir, 'owner-reads')
+      const finished = join(dir, 'finished')
       writeFileSync(
-        join(bin, 'mv'),
-        `#!/bin/sh\nif [ ! -e ${quote(paused)} ]; then : > ${quote(paused)}; while [ ! -e ${quote(join(dir, 'resume'))} ]; do sleep 0.01; done; fi\nPATH=${quote(process.env.PATH ?? '')} exec mv "$@"\n`,
+        join(bin, 'cat'),
+        `#!/bin/sh\nif [ "$1" = ${quote(join(lock, OWNER))} ]; then\nprintf x >> ${quote(reads)}\n` +
+          `if [ "$(wc -c < ${quote(reads)})" -eq ${ownerRead} ]; then\n` +
+          `( PATH=${quote(process.env.PATH ?? '')} /bin/sh ${quote(join(dir, 'mutation.sh'))} > ${quote(join(dir, 'mutation-out'))}; : > ${quote(finished)} ) </dev/null >/dev/null 2>&1 &\n` +
+          `while [ ! -e ${quote(join(dir, 'ready'))} ] && [ ! -e ${quote(finished)} ]; do sleep 0.01; done\nfi\nfi\n` +
+          `PATH=${quote(process.env.PATH ?? '')} exec cat "$@"\n`,
         { mode: 0o755 }
       )
-      const stealing = runProcess({
+      const result = await runProcess({
         program: '/bin/sh',
         args: ['-c', steal],
         env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
       })
-      await waitFor(paused)
-      expect(readFileSync(join(mutationLock, 'pid'), 'utf8').trim()).toMatch(/^\d+$/u)
-      const longAgo = new Date(Date.now() - 10 * 60_000)
-      utimesSync(mutationLock, longAgo, longAgo)
-      const mutation = await runProcess({ program: '/bin/sh', args: [join(dir, 'mutation.sh')] })
-      expect(mutation.stdout).toContain('STATE_MUTATION_BUSY')
-      expect(existsSync(ownerSeen)).toBe(false)
+      expect(result.stdout.trim()).toBe(verdict)
       writeFileSync(join(dir, 'resume'), '')
-      expect((await stealing).stdout.trim()).toBe('EXITED_OWNER_OK')
-      expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('new-token')
-      expect(existsSync(mutationLock)).toBe(false)
-    })
-
-    it.each([
-      ['before the steal holds the mutation lock', 2, 'BUSY'],
-      ['while the steal holds the mutation lock', 3, 'EXITED_OWNER_OK']
-    ])(
-      'never overlaps a mutation that starts inside the steal claim %s',
-      async (_when, ownerRead, verdict) => {
-        const { dir, lock, steal, ownerSeen, bin } = await fenceOfExitedHolder()
-        const reads = join(dir, 'owner-reads')
-        const finished = join(dir, 'finished')
-        writeFileSync(
-          join(bin, 'cat'),
-          `#!/bin/sh\nif [ "$1" = ${quote(join(lock, OWNER))} ]; then\nprintf x >> ${quote(reads)}\n` +
-            `if [ "$(wc -c < ${quote(reads)})" -eq ${ownerRead} ]; then\n` +
-            `( PATH=${quote(process.env.PATH ?? '')} /bin/sh ${quote(join(dir, 'mutation.sh'))} > ${quote(join(dir, 'mutation-out'))}; : > ${quote(finished)} ) </dev/null >/dev/null 2>&1 &\n` +
-            `while [ ! -e ${quote(join(dir, 'ready'))} ] && [ ! -e ${quote(finished)} ]; do sleep 0.01; done\nfi\nfi\n` +
-            `PATH=${quote(process.env.PATH ?? '')} exec cat "$@"\n`,
-          { mode: 0o755 }
-        )
-        const result = await runProcess({
-          program: '/bin/sh',
-          args: ['-c', steal],
-          env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
-        })
-        expect(result.stdout.trim()).toBe(verdict)
-        writeFileSync(join(dir, 'resume'), '')
-        await waitFor(finished)
-        if (verdict === 'BUSY') {
-          // The mutation held its lock first, so it ran under the fence it was admitted under.
-          expect(readFileSync(ownerSeen, 'utf8').trim()).toBe('old-token')
-          expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('old-token')
-        } else {
-          // The steal held the mutation lock, so the mutation never ran.
-          expect(readFileSync(join(dir, 'mutation-out'), 'utf8')).toContain('STATE_MUTATION_BUSY')
-          expect(existsSync(ownerSeen)).toBe(false)
-          expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('new-token')
-        }
+      await waitFor(finished)
+      if (verdict === 'BUSY') {
+        // The mutation held its lock first, so it ran under the fence it was admitted under.
+        expect(readFileSync(ownerSeen, 'utf8').trim()).toBe('old-token')
+        expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('old-token')
+      } else {
+        // The steal held the mutation lock, so the mutation never ran.
+        expect(readFileSync(join(dir, 'mutation-out'), 'utf8')).toContain('STATE_MUTATION_BUSY')
+        expect(existsSync(ownerSeen)).toBe(false)
+        expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('new-token')
       }
-    )
-  }
-)
+    }
+  )
+})

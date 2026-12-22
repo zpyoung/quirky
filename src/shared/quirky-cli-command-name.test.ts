@@ -14,11 +14,4 @@ describe('Claude Agent Teams launch name on the launching host', () => {
     installFakeAppEnvironment({ getCliLauncherPath: undefined })
     expect(getTuiAgentLaunchCommand(agentTeams, 'linux')).toBe('quirky-ide claude-teams')
   })
-
-  it('keeps the quirky-ide rename for WSL under a Windows server', () => {
-    installFakeAppEnvironment({
-      getCliLauncherPath: () => 'C:\\Users\\u\\.quirky\\cli\\bin\\quirky.exe'
-    })
-    expect(getTuiAgentLaunchCommand(agentTeams, 'linux')).toBe('quirky-ide claude-teams')
-  })
 })

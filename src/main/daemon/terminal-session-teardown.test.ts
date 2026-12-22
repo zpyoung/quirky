@@ -45,31 +45,11 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value })
   }
 
-  it('win32 immediate kill taskkills the descendant tree before force-kill', async () => {
-    // Why: a live pnpm/node child otherwise survives the ConPTY close, keeps the console
-    // non-empty, and holds the worktree cwd — failing destructive removal (#10004/#10100).
-    setPlatform('win32')
-    const session = createPlainShellSession()
-    const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
-
-    await teardown.killSession('s1', session, true)
-
-    expect(killWithDescendantSweepMock).toHaveBeenCalledWith(
-      4242,
-      expect.any(Function),
-      expect.objectContaining({ ownsRoot: expect.any(Function) })
-    )
-    expect(session.forceKillAndWaitForExit).toHaveBeenCalled()
-    // The sweep owns the taskkill; the killRoot callback is a no-op so force-kill drives exit.
-    const killRoot = killWithDescendantSweepMock.mock.calls[0][1] as () => void
-    expect(() => killRoot()).not.toThrow()
-  })
-
-  it.each(['win32', 'linux', 'darwin'] as const)(
+  it.each(['linux', 'darwin'] as const)(
     '%s immediate kill claims termination before awaiting the sweep',
     async (platform) => {
       // Why: createOrAttach rejects a doomed plain shell only via isTerminating, so the claim
-      // must land before the taskkill await or an attach can bind a pane to a dying session.
+      // must land before the sweep await or an attach can bind a pane to a dying session.
       setPlatform(platform)
       const session = createPlainShellSession()
       const beginTermination = session.beginTermination as unknown as ReturnType<typeof vi.fn>
@@ -85,7 +65,7 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
     }
   )
 
-  it.each(['win32', 'linux', 'darwin'] as const)(
+  it.each(['linux', 'darwin'] as const)(
     '%s sweep ownsRoot guard requires the live session to still own the id',
     async (platform) => {
       setPlatform(platform)
@@ -98,7 +78,7 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
         .ownsRoot
       expect(ownsRoot()).toBe(true)
 
-      // A natural exit or reap must stop us from taskkilling a recycled PID.
+      // A natural exit or reap must stop us from killing a recycled PID.
       ;(session as unknown as { isAlive: boolean }).isAlive = false
       expect(ownsRoot()).toBe(false)
       sessions.delete('s1')

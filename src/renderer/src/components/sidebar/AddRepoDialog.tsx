@@ -57,8 +57,7 @@ export default React.memo(function AddRepoDialog({
   })
   const hostSelection = useAddRepoHostSelection({
     isOpen,
-    setStep: resetStepForHost,
-    preferredHostId: null
+    setStep: resetStepForHost
   })
   const selectedRuntimeEnvironmentId =
     hostSelection.selectedParsedHost?.kind === 'runtime'
@@ -325,7 +324,6 @@ export default React.memo(function AddRepoDialog({
         nestedScanInProgress={nestedScanInProgress}
         nestedScanId={nestedScanId}
         serverPath={serverPath}
-        serverPathPrefilled={false}
         isAddingServerPath={isAddingServerPath}
         cloneUrl={cloneUrl}
         cloneDestination={cloneDestination}

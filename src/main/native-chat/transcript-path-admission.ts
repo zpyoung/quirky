@@ -1,18 +1,10 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 import { isDescendantOrEqual, isENOENT } from '../ipc/filesystem-path-containment'
-import { isWslUncPath } from '../../shared/wsl-paths'
-import { needsWslHostResolution } from './host-readable-transcript-path'
 
 /** Account containment must survive symlinks and host-native path translation. */
 export async function admitTranscriptPath(root: string, candidate: string) {
-  if (
-    !isAbsolute(root) ||
-    !isAbsolute(candidate) ||
-    isWslUncPath(root) ||
-    isWslUncPath(candidate) ||
-    needsWslHostResolution(candidate)
-  ) {
+  if (!isAbsolute(root) || !isAbsolute(candidate)) {
     return null
   }
   const [canonicalRoot, canonicalCandidate] = await Promise.all([

@@ -55,8 +55,6 @@ describe('GitUpstreamStatusReadOwner', () => {
     const cases: [GitUpstreamStatusExecutionIdentity, string, GitPushTarget | undefined][] = [
       [{ kind: 'native' }, '/repo-a', undefined],
       [{ kind: 'native' }, '/repo-b', undefined],
-      [{ kind: 'wsl', distro: 'Ubuntu' }, '/repo-a', undefined],
-      [{ kind: 'wsl', distro: 'Debian' }, '/repo-a', undefined],
       [{ kind: 'native' }, '/repo-a', baseTarget],
       [{ kind: 'native' }, '/repo-a', { ...baseTarget, remoteName: 'origin' }],
       [{ kind: 'native' }, '/repo-a', { ...baseTarget, branchName: 'other' }],

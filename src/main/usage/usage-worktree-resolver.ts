@@ -1,8 +1,8 @@
 import { realpath } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { areWorktreePathsEqual } from '../git/worktree-path-comparison'
 import { canonicalizeUsageWorktreePaths } from '../usage-worktree-canonicalizer'
-import { looksLikeWindowsPath, normalizeFsPath } from './usage-path-comparison'
+import { normalizeFsPath } from './usage-path-comparison'
 import type { UsageScanWorktreeRef } from './usage-provider-contract'
 
 type CanonicalizedUsageWorktreeRef = UsageScanWorktreeRef & { canonicalPath: string }
@@ -11,28 +11,13 @@ type CanonicalizedUsageWorktreeRef = UsageScanWorktreeRef & { canonicalPath: str
 export type UsageWorktreeResolver = (cwd: string) => UsageScanWorktreeRef | null
 
 function isContainingPath(candidatePath: string, targetPath: string): boolean {
-  const useWin32 = looksLikeWindowsPath(candidatePath) || looksLikeWindowsPath(targetPath)
-  const relativePath = useWin32
-    ? win32.relative(candidatePath, targetPath)
-    : posix.relative(candidatePath, targetPath)
+  const relativePath = posix.relative(candidatePath, targetPath)
   if (!relativePath) {
     return true
   }
-  // Why: on Windows, `path.relative('C:\\repo', 'D:\\other')` returns an
-  // absolute `D:\\other` path instead of a `..`-prefixed relative. Treating
-  // that as "contained" would attribute off-drive usage to the wrong
-  // Quirky worktree.
-  const isAbsoluteRelative = useWin32
-    ? win32.isAbsolute(relativePath)
-    : posix.isAbsolute(relativePath)
-  const parentPrefix = useWin32 ? `..${win32.sep}` : `..${posix.sep}`
+  const parentPrefix = `..${posix.sep}`
   // Why: `..name` is a valid child path; only `..` and `../...` escape.
-  return (
-    !isAbsoluteRelative &&
-    relativePath !== '..' &&
-    !relativePath.startsWith(parentPrefix) &&
-    relativePath !== '.'
-  )
+  return relativePath !== '..' && !relativePath.startsWith(parentPrefix) && relativePath !== '.'
 }
 
 async function canonicalizePath(pathValue: string): Promise<string> {

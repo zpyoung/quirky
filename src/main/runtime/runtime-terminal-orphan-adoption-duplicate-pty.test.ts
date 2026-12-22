@@ -69,13 +69,10 @@ function adoptKeptPane(session: WorkspaceSessionState) {
     inventory: {
       livePtyIds: new Set(['pty-1']),
       allLivePtyIds: new Set(['pty-1']),
-      terminalIdentityByPtyId: new Map([
-        ['pty-1', { handle: 'term-1', incarnationId: 'inc-1', wslDistro: null }]
-      ]),
+      terminalIdentityByPtyId: new Map([['pty-1', { handle: 'term-1', incarnationId: 'inc-1' }]]),
       queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
     },
     repoId: 'repo-1',
-    worktreeWslDistro: null,
     ports: {
       readSession: () => ({ session, sessionWorktreeId: GIT_KEY, currentRevision: 0 }),
       getPty: () => pty,

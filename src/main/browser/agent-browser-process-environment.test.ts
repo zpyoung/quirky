@@ -32,39 +32,15 @@ describe('agent-browser process environment', () => {
     ).toBeLessThan(104)
   })
 
-  // Why ownsSocketDirectory is false for both: a directory Quirky did not derive can be shared with
-  // another Quirky profile, so `session list` under it is no proof of ownership.
-  it('preserves explicit overrides and leaves Windows socket routing unchanged', () => {
-    const configured = createAgentBrowserProcessEnvironment({
-      inheritedEnv: { AGENT_BROWSER_SOCKET_DIR: '/custom/socket-dir' },
-      platform: 'linux',
+  // Why: the only daemon bound that survives a SIGKILL'd Quirky, so it must be set on every platform.
+  it.each<NodeJS.Platform>(['darwin', 'linux'])('bounds daemon idle lifetime on %s', (platform) => {
+    const { env } = createAgentBrowserProcessEnvironment({
+      inheritedEnv: { PATH: '/bin' },
+      platform,
       userDataPath: '/profile'
     })
-    expect(configured.env.AGENT_BROWSER_SOCKET_DIR).toBe('/custom/socket-dir')
-    expect(configured.ownsSocketDirectory).toBe(false)
-
-    const windows = createAgentBrowserProcessEnvironment({
-      inheritedEnv: { PATH: 'C:\\Windows' },
-      platform: 'win32',
-      userDataPath: 'C:\\Users\\Quirky'
-    })
-    expect(windows.env.AGENT_BROWSER_SOCKET_DIR).toBeUndefined()
-    expect(windows.env.PATH).toBe('C:\\Windows')
-    expect(windows.ownsSocketDirectory).toBe(false)
+    expect(env.AGENT_BROWSER_IDLE_TIMEOUT_MS).toBe(String(AGENT_BROWSER_IDLE_TIMEOUT_MS))
   })
-
-  // Why: the only daemon bound that survives a SIGKILL'd Quirky, so it must be set on every platform.
-  it.each<NodeJS.Platform>(['darwin', 'linux', 'win32'])(
-    'bounds daemon idle lifetime on %s',
-    (platform) => {
-      const { env } = createAgentBrowserProcessEnvironment({
-        inheritedEnv: { PATH: '/bin' },
-        platform,
-        userDataPath: '/profile'
-      })
-      expect(env.AGENT_BROWSER_IDLE_TIMEOUT_MS).toBe(String(AGENT_BROWSER_IDLE_TIMEOUT_MS))
-    }
-  )
 
   it('never cuts a command short: idle timeout exceeds the bridge exec timeout', () => {
     expect(AGENT_BROWSER_IDLE_TIMEOUT_MS).toBeGreaterThan(90_000)

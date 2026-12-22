@@ -55,7 +55,7 @@ export class QuirkydStdioBridgePortForwardProvider implements SshPortForwardProv
   }
 }
 
-/** Transport-agnostic: any quirkyd host whose exec can run the bridge (SSH, a WSL distro). */
+/** Transport-agnostic: any quirkyd host whose exec can run the bridge (SSH). */
 export async function startQuirkydStdioBridge(
   host: QuirkydHostTransport,
   options: PortForwardStartOptions,
@@ -80,7 +80,6 @@ export async function startQuirkydStdioBridge(
     console.warn('[ssh] Quirky stdio bridge check was unverifiable:', error)
   }
   return listenQuirkydStdioBridge(options, async () => {
-    const resolved = await resolveBridge()
-    return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
+    return deps.openChannel(host, await resolveBridge())
   })
 }

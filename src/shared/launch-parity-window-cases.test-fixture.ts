@@ -11,19 +11,13 @@ import type {
 } from './launch-parity-window-request.test-fixture'
 
 export const POSIX_PATH = '/home/alice/repo'
-export const WIN_PATH = String.raw`C:\Users\alice\repo`
 
 const SKIP = '--dangerously-skip-permissions'
 const POSIX_CLAUDE = `claude '${SKIP}'`
-const CMD_CLAUDE = `claude "${SKIP}"`
 // The auto-submitted prompt rides on argv.
 const posix = { command: `${POSIX_CLAUDE} -- 'fix Bob'"'"'s bug'`, agentCommand: POSIX_CLAUDE }
-const ps = { command: `${POSIX_CLAUDE} '--' 'fix Bob''s bug'`, agentCommand: POSIX_CLAUDE }
-const cmd = { command: `${CMD_CLAUDE} -- "fix Bob's bug"`, agentCommand: CMD_CLAUDE }
-
 const BRAIN = '.gemini/antigravity-ide/brain/ide-id/transcript_full.jsonl'
 const MAC_T = `/Users/alice/${BRAIN}`
-const WIN_T = `C:/Users/alice/${BRAIN}`
 const reference = (path: string): string =>
   `Review the chat transcript at "${path}". Confirm your understanding of the previous conversation and continue from where it left off. This starts a new CLI conversation using the original transcript as a reference.`
 const agy = (path: string): WindowRequestFacts => ({
@@ -41,13 +35,8 @@ const folder = (path: string, extra: Partial<LaunchWorkspace> = {}): LaunchWorks
   path,
   ...extra
 })
-const HOST_SENT = { projectRuntime: { kind: 'windows-host', reason: 'global-default' } } as const
-const IN_PWSH = { shellOverride: 'powershell.exe' }
-// Main runs a local pane in the settings shell; Windows adds the WSL distro it derived.
+// Main runs a local pane in the settings shell.
 const ZSH = { shellOverride: '/bin/zsh' }
-const PWSH = { shellOverride: 'powershell.exe', terminalWindowsWslDistro: null }
-const CMD_EXE = { shellOverride: 'cmd.exe', terminalWindowsWslDistro: null }
-const CMD = { terminalWindowsShell: 'cmd.exe' }
 
 function launch(
   row: 2 | 6,
@@ -109,23 +98,6 @@ export const WINDOW_LAUNCH_CASES: WindowLaunchCase[] = [
     },
     ZSH
   ),
-  // C1 reproduces this Windows platform/shell rule on the host planner.
-  typed(
-    'Windows C: repo, default PowerShell',
-    'win32',
-    repo(WIN_PATH),
-    { ...ps, ...IN_PWSH, ...HOST_SENT },
-    PWSH
-  ),
-  typed(
-    'Windows C: repo, cmd.exe',
-    'win32',
-    repo(WIN_PATH),
-    { ...cmd, shellOverride: 'cmd.exe', ...HOST_SENT },
-    CMD_EXE,
-    CMD
-  ),
-  typed('Windows C: folder', 'win32', folder(WIN_PATH), { ...ps, ...IN_PWSH }, PWSH),
   // C3 (Antigravity continue) checks against rows 6.
   resume(MAC_T, `${POSIX_PATH}/pkg`)(
     'continue, macOS repo, transcript cwd',
@@ -143,19 +115,5 @@ export const WINDOW_LAUNCH_CASES: WindowLaunchCase[] = [
     repo(POSIX_PATH),
     agy(MAC_T),
     ZSH
-  ),
-  // cmd escapes the prompt's inner quotes with a caret.
-  resume(WIN_T, WIN_PATH)(
-    'continue, Windows C: repo, cmd.exe',
-    'win32',
-    repo(WIN_PATH),
-    {
-      command: `agy "${SKIP}" --prompt-interactive "${reference(WIN_T).replace(/"/g, '^"')}"`,
-      agentCommand: `agy "${SKIP}"`,
-      shellOverride: 'cmd.exe',
-      ...HOST_SENT
-    },
-    CMD_EXE,
-    CMD
   )
 ]

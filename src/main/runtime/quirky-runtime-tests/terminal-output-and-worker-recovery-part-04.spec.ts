@@ -319,8 +319,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_exited_two',
           title: 'Exited worker',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ]
     })
@@ -417,8 +416,7 @@ describe('QuirkyRuntimeService', () => {
           terminalHandle: 'term_inventory_unavailable',
           title: 'Recovered legacy worker',
           cwd: TEST_WORKTREE_PATH,
-          worktreeId: TEST_WORKTREE_ID,
-          wslDistro: null
+          worktreeId: TEST_WORKTREE_ID
         }
       ])
     const hasPty = vi.fn().mockReturnValueOnce(null).mockReturnValue(true)

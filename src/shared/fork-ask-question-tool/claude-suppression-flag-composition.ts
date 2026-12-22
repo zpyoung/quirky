@@ -31,8 +31,8 @@ const SUPPRESSION_PAIRS: readonly SuppressionPair[] = [
   }
 ]
 
-function tokensOf(text: string, shell: AgentStartupShell): readonly string[] {
-  const tokenized = tokenizeStartupCommand(text, shell)
+function tokensOf(text: string): readonly string[] {
+  const tokenized = tokenizeStartupCommand(text)
   return tokenized.ok ? tokenized.tokens : []
 }
 
@@ -41,26 +41,22 @@ function tokenCollidesWithAlias(tokens: readonly string[], alias: string): boole
   return tokens.some((token) => token === alias || token.startsWith(`${alias}=`))
 }
 
-function pairsMissingFrom(scanText: string, shell: AgentStartupShell): readonly SuppressionPair[] {
-  const tokens = tokensOf(scanText, shell)
+function pairsMissingFrom(scanText: string): readonly SuppressionPair[] {
+  const tokens = tokensOf(scanText)
   return SUPPRESSION_PAIRS.filter(
     (pair) => !pair.aliases.some((alias) => tokenCollidesWithAlias(tokens, alias))
   )
 }
 
-function quotedPair(pair: SuppressionPair, shell: AgentStartupShell): string {
-  return `${quoteStartupArg(pair.flag, shell)} ${quoteStartupArg(pair.value, shell)}`
+function quotedPair(pair: SuppressionPair): string {
+  return `${quoteStartupArg(pair.flag)} ${quoteStartupArg(pair.value)}`
 }
 
-function appendPairs(
-  command: string,
-  pairs: readonly SuppressionPair[],
-  shell: AgentStartupShell
-): string {
+function appendPairs(command: string, pairs: readonly SuppressionPair[]): string {
   if (pairs.length === 0) {
     return command
   }
-  return `${command} ${pairs.map((pair) => quotedPair(pair, shell)).join(' ')}`
+  return `${command} ${pairs.map((pair) => quotedPair(pair)).join(' ')}`
 }
 
 export type ClaudeLaunchCommandFlagsInput = {
@@ -102,10 +98,10 @@ export function appendClaudeSuppressionFlags(args: ClaudeLaunchCommandFlagsInput
   if (verdict === 'pending' || !verdict?.length) {
     return identity
   }
-  const pairs = pairsMissingFrom(args.override || args.command, args.shell)
+  const pairs = pairsMissingFrom(args.override || args.command)
   return {
-    command: appendPairs(args.command, pairs, args.shell),
-    commandWithoutSessionOptions: appendPairs(args.commandWithoutSessionOptions, pairs, args.shell)
+    command: appendPairs(args.command, pairs),
+    commandWithoutSessionOptions: appendPairs(args.commandWithoutSessionOptions, pairs)
   }
 }
 
@@ -139,10 +135,10 @@ export function applyClaudeSuppressionFlagsToResumeCommand(args: {
     return args.command
   }
   if (verdict?.length) {
-    return appendPairs(args.command, pairsMissingFrom(args.command, args.shell), args.shell)
+    return appendPairs(args.command, pairsMissingFrom(args.command))
   }
   return SUPPRESSION_PAIRS.reduce(
-    (command, pair) => command.replace(` ${quotedPair(pair, args.shell)}`, ''),
+    (command, pair) => command.replace(` ${quotedPair(pair)}`, ''),
     args.command
   )
 }

@@ -1,4 +1,3 @@
-import { addWslEnvKeys } from '../../shared/wsl-env'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { randomUUID, createHash } from 'node:crypto'
 import { agentHookServer } from '../agent-hooks/server'
@@ -35,7 +34,6 @@ export async function prepareOpenCodePtyLaunch(options: {
   connectionId?: string | null
   worktreeId?: string
   isFreshLaunch: boolean
-  wsl?: { distro?: string }
 }): Promise<{ env: Record<string, string> | undefined; command: string | undefined }> {
   let command = options.command
   const env = options.env ? { ...options.env } : undefined
@@ -81,19 +79,18 @@ export async function prepareOpenCodePtyLaunch(options: {
   options.envToDelete.splice(options.envToDelete.indexOf('QUIRKY_OPENCODE_PLUGIN_API'), 1)
   if (
     capabilities.promptMode === 'prefill' &&
-    !options.wsl &&
     launchEnv.QUIRKY_AGENT_LAUNCH_TOKEN &&
     requestedPrompt &&
     body &&
     command &&
-    (shell === 'posix' || shell === 'powershell' || shell === 'cmd') &&
+    shell === 'posix' &&
     createHash('sha256').update(body).digest('hex') === requestedPrompt
   ) {
-    const parsed = tokenizeStartupCommand(command, shell)
+    const parsed = tokenizeStartupCommand(command)
     const last = parsed.ok ? parsed.tokens.length - 1 : -1
     if (
       parsed.ok &&
-      !isOpenCodeRunCommand(parsed.tokens, shell) &&
+      !isOpenCodeRunCommand(parsed.tokens) &&
       parsed.tokens.filter((token) => token === '--prompt').length === 1 &&
       parsed.tokens[last - 1] === '--prompt' &&
       parsed.tokens[last] === body &&
@@ -134,9 +131,7 @@ export async function prepareOpenCodePtyLaunch(options: {
       }
     }
   }
-  if (options.wsl) {
-    addWslEnvKeys(launchEnv, ['QUIRKY_OPENCODE_PLUGIN_API'])
-  } else if (command) {
+  if (command) {
     const mcp = await planOpenCodeTerminalMcp({
       command,
       worktreeId: options.worktreeId ?? null,

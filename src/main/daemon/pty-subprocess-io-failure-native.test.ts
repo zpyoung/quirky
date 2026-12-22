@@ -5,7 +5,7 @@ import { loadNodePtyForTests } from '../quirkyd/quirkyd-node-slot-fixture'
 import { createDaemonPtySubprocessHandle } from './pty-subprocess/subprocess-handle'
 import { TerminalHost } from './terminal-host'
 
-const describePosix = process.platform === 'win32' ? describe.skip : describe
+const describePosix = describe
 
 describePosix('failed-I/O teardown with a real native PTY', () => {
   let nodePty: typeof pty
@@ -45,7 +45,6 @@ describePosix('failed-I/O teardown with a real native PTY', () => {
           shellPath: '/bin/sh',
           spawnCwd: process.cwd(),
           env: {},
-          startupCommandDeliveredInShellArgs: false,
           reportsChildExitStatus: true,
           sessionId: 'native-io-failure',
           startupAgentRecognition: null

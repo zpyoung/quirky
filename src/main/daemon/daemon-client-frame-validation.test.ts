@@ -69,7 +69,7 @@ describe('frame guards', () => {
   )
 })
 
-describe.skipIf(process.platform === 'win32')('malformed client frames (#17841)', () => {
+describe.skipIf(false)('malformed client frames (#17841)', () => {
   let dir: string
   let socketPath: string
   let tokenPath: string

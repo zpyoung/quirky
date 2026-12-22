@@ -17,14 +17,11 @@ import {
   relayEndpointIncumbentProbeCommand
 } from './ssh-relay-endpoint-incumbent'
 import type { SshConnection } from '../connection/ssh-connection'
-import { getRemoteHostPlatform } from '../ssh-remote-platform'
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The mocked execCommand never dereferences the connection; the Windows path returns before using it.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The mocked execCommand never dereferences the connection.
 const connection = {} as SshConnection
 
 const SOCK = '/home/u/.quirky-remote/relay-0.1.0+aaaa/relay-deadbeef.sock'
-const POSIX_HOST = getRemoteHostPlatform('linux-x64')
-const WINDOWS_HOST = getRemoteHostPlatform('win32-x64')
 
 function probeOutput(lines: string[]): string {
   return ['QUIRKY-INCUMBENT-BEGIN', ...lines, 'QUIRKY-INCUMBENT-END'].join('\n')
@@ -186,7 +183,7 @@ describe('probeRelayEndpointIncumbent', () => {
       probeOutput(['PRESENT=yes', 'LISTEN=refused', 'HOLDERS_SOURCE=unavailable'])
     )
 
-    await probeRelayEndpointIncumbent(connection, POSIX_HOST, '/usr/bin/node', SOCK)
+    await probeRelayEndpointIncumbent(connection, '/usr/bin/node', SOCK)
 
     expect(execCommand).toHaveBeenCalledWith(expect.anything(), expect.any(String), {
       wrapCommand: true,
@@ -198,12 +195,7 @@ describe('probeRelayEndpointIncumbent', () => {
     execCommand.mockRejectedValueOnce(
       Object.assign(new Error('lsof timed out after 5s'), { sshChannelCloseConfirmed: true })
     )
-    const incumbent = await probeRelayEndpointIncumbent(
-      connection,
-      POSIX_HOST,
-      '/usr/bin/node',
-      SOCK
-    )
+    const incumbent = await probeRelayEndpointIncumbent(connection, '/usr/bin/node', SOCK)
     expect(incumbent.verdict).toBe('unverifiable')
     expect(incumbent.holdersEnumerable).toBe(false)
     expect(incumbent.holders).toEqual([])
@@ -215,16 +207,9 @@ describe('probeRelayEndpointIncumbent', () => {
     })
     execCommand.mockRejectedValueOnce(unconfirmed)
 
-    await expect(
-      probeRelayEndpointIncumbent(connection, POSIX_HOST, '/usr/bin/node', SOCK)
-    ).rejects.toBe(unconfirmed)
-  })
-
-  it('does not shell out on Windows hosts, where the endpoint is a named pipe', async () => {
-    execCommand.mockClear()
-    const incumbent = await probeRelayEndpointIncumbent(connection, WINDOWS_HOST, 'node.exe', SOCK)
-    expect(execCommand).not.toHaveBeenCalled()
-    expect(incumbent.verdict).toBe('unverifiable')
+    await expect(probeRelayEndpointIncumbent(connection, '/usr/bin/node', SOCK)).rejects.toBe(
+      unconfirmed
+    )
   })
 })
 

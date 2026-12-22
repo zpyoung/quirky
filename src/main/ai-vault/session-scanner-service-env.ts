@@ -9,34 +9,22 @@
 import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 // What Node and libuv need to start and resolve a home, temp dir and locale.
-// Exported for sibling plain-node forks (the WSL transcript fs process).
+// Exported for sibling plain-node forks.
 export const RUNTIME_ENV_ALLOWLIST = [
   'PATH',
   'HOME',
-  'USERPROFILE',
   'LANG',
   'LC_ALL',
   'LC_CTYPE',
   'TZ',
   'TMPDIR',
   'TEMP',
-  'TMP',
-  // Why: Windows Node/libuv need these to resolve DLLs and the machine root.
-  'SYSTEMROOT',
-  'SYSTEMDRIVE',
-  'WINDIR',
-  'COMSPEC',
-  'PATHEXT',
-  'PROCESSOR_ARCHITECTURE',
-  'NUMBER_OF_PROCESSORS'
+  'TMP'
 ] as const
 
 // Why: the desktop child resolves agent roots from its own environment, so
 // dropping one hides every session of a user who relocated that agent's home.
 const AGENT_ROOT_ENV_ALLOWLIST = [
-  // Why: Devin's Windows data root resolves under %APPDATA%, which managed
-  // machines relocate away from the profile default.
-  'APPDATA',
   'CLAUDE_CONFIG_DIR',
   'CODEX_HOME',
   'CLINE_SESSION_DATA_DIR',
@@ -63,25 +51,13 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
 
 export function pickAllowedEnv(
   keys: readonly string[],
-  baseEnv: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform
+  baseEnv: NodeJS.ProcessEnv
 ): NodeJS.ProcessEnv {
-  const windowsLookup = new Map<string, string>()
-  if (platform === 'win32') {
-    // Why: Windows resolves env names case-insensitively, so a lowercased
-    // `codex_home` still reaches the child; folding on POSIX instead would
-    // promote an attacker-set `path` over the real one.
-    for (const [key, value] of Object.entries(baseEnv)) {
-      if (typeof value === 'string') {
-        windowsLookup.set(key.toUpperCase(), value)
-      }
-    }
-  }
   const env: NodeJS.ProcessEnv = {}
   for (const key of keys) {
-    const value = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
+    const value = baseEnv[key]
     if (value !== undefined) {
-      env[key === 'SYSTEMROOT' ? 'SystemRoot' : key] = value
+      env[key] = value
     }
   }
   return env
@@ -89,14 +65,9 @@ export function pickAllowedEnv(
 
 /** Desktop: forked from the Electron binary, so it also needs run-as-node. */
 export function buildAiVaultServiceEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  baseEnv: NodeJS.ProcessEnv = process.env
 ): NodeJS.ProcessEnv {
-  const env = pickAllowedEnv(
-    [...RUNTIME_ENV_ALLOWLIST, ...AGENT_ROOT_ENV_ALLOWLIST],
-    baseEnv,
-    platform
-  )
+  const env = pickAllowedEnv([...RUNTIME_ENV_ALLOWLIST, ...AGENT_ROOT_ENV_ALLOWLIST], baseEnv)
   if (isBunCompiledExecutable()) {
     env.BUN_BE_BUN = '1'
   } else {
@@ -107,12 +78,10 @@ export function buildAiVaultServiceEnv(
 
 /** Relay: home comes from init; OpenCode also supports host-side data overrides. */
 export function buildRelayAiVaultServiceEnv(
-  baseEnv: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  baseEnv: NodeJS.ProcessEnv = process.env
 ): NodeJS.ProcessEnv {
   return pickAllowedEnv(
     [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME', 'HERMES_HOME'],
-    baseEnv,
-    platform
+    baseEnv
   )
 }

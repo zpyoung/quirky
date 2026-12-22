@@ -46,7 +46,7 @@ const trashFailure = new Error(
   `Error invoking remote method 'fs:deletePath': Error: ${TRASH_DELETE_FAILED_MESSAGE}: Failed to perform delete operation`
 )
 
-function renderDeletion(isWindows = false) {
+function renderDeletion() {
   const closeFile = vi.fn()
   const refreshDir = vi.fn(async () => undefined)
   const { result } = renderHook(() =>
@@ -55,8 +55,7 @@ function renderDeletion(isWindows = false) {
       openFiles: [],
       closeFile,
       refreshDir,
-      setSelectedPaths: vi.fn(),
-      isWindows
+      setSelectedPaths: vi.fn()
     })
   )
   return { result, closeFile, refreshDir }

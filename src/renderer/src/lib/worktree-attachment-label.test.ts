@@ -39,10 +39,10 @@ describe('getWorktreeAttachmentLabel', () => {
     ).toBe('fix-ci')
   })
 
-  it('falls back to the cross-platform path basename', () => {
+  it('falls back to the path basename', () => {
     expect(
       getWorktreeAttachmentLabel(
-        worktree({ displayName: '', branch: '', path: 'C:\\repo\\workspace-tail' })
+        worktree({ displayName: '', branch: '', path: '/repo/workspace-tail' })
       )
     ).toBe('workspace-tail')
   })

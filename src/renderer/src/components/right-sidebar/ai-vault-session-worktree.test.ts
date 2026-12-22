@@ -142,24 +142,6 @@ describe('resolveAiVaultSessionWorktreeInfo', () => {
     })
   })
 
-  it('matches WSL UNC worktree paths to Linux transcript cwd values', () => {
-    const worktree = makeWorktree({
-      path: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\quirky'
-    })
-
-    expect(
-      resolveAiVaultSessionWorktreeInfo({
-        session: { ...baseSession, cwd: '/home/ada/quirky/src' },
-        worktrees: [worktree],
-        activeWorktreeId: null
-      })
-    ).toMatchObject({
-      status: 'active',
-      label: 'quirky',
-      path: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\quirky'
-    })
-  })
-
   it('uses the session host when multiple worktrees share the same path', () => {
     const localWorktree = makeWorktree({
       id: 'repo-local::/srv/quirky',
@@ -274,13 +256,6 @@ describe('folder workspaces as session owners', () => {
     expect(
       resolveOwner('/work/notes', [sshFolder], { executionHostId: 'ssh:target-1' })?.worktreeId
     ).toBe('folder:folder-1')
-  })
-
-  it('matches a WSL folder to a session recorded under its Linux path', () => {
-    const wslFolder = makeFolderWorkspace({
-      folderPath: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\notes'
-    })
-    expect(resolveOwner('/home/ada/notes/src', [wslFolder])?.worktreeId).toBe('folder:folder-1')
   })
 
   it('reports an archived folder as archived, which is not a jump target', () => {

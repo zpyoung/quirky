@@ -41,22 +41,21 @@ describe('new workspace project targets', () => {
   })
 
   it('labels local, SSH, and paired runtime targets as the host list names them', () => {
-    const windows = { ...local, path: 'C:\\src\\quirky' }
     expect(getNewWorkspaceRunTarget(local, 'darwin')).toEqual({
       hostId: 'local',
       label: LOCAL_HOST_LABEL,
       detail: '/src/quirky'
     })
-    expect(getNewWorkspaceRunTarget(windows)).toMatchObject({ label: 'This computer' })
-    expect(getNewWorkspaceRunTarget(windows, 'win32')).toMatchObject({ label: 'Local Windows' })
+    expect(getNewWorkspaceRunTarget(local)).toMatchObject({ label: 'This computer' })
+    expect(getNewWorkspaceRunTarget(local, 'linux')).toMatchObject({ label: 'Local Linux' })
     expect(
       getNewWorkspaceRunTarget({
         id: 'ssh',
         displayName: 'quirky',
-        path: 'C:\\src\\quirky',
-        executionHostId: 'ssh:Windows%20VM'
+        path: '/src/quirky',
+        executionHostId: 'ssh:Build%20VM'
       })
-    ).toEqual({ hostId: 'ssh:Windows%20VM', label: 'Windows VM', detail: 'C:\\src\\quirky' })
+    ).toEqual({ hostId: 'ssh:Build%20VM', label: 'Build VM', detail: '/src/quirky' })
     const server = {
       ...local,
       id: 'runtime',

@@ -2,7 +2,6 @@ import { lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 // Why type-only: scan workers import this module, and the router's setup graph must not load there.
 import type { ClaudeProfileRouter } from './claude-profile-router'
-import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
 
 /** A real directory; a link is false, so a history folder shared by link is not read twice. */
@@ -46,12 +45,11 @@ export function getClaudeObservedConfigDirs(): ClaudeObservedConfigDirs | undefi
   return installedObserved
 }
 
-/** A local or WSL pane's env with the routed account's pointer added. */
+/** A local pane's env with the routed account's pointer added. */
 export function withClaudeProfileTerminalEnv<Env extends Record<string, string> | undefined>(
-  env: Env,
-  target: ClaudeAccountSelectionTarget
+  env: Env
 ): Env | Record<string, string> {
-  const profileEnv = installed?.terminalEnv(target)
+  const profileEnv = installed?.terminalEnv()
   return profileEnv ? { ...env, ...profileEnv } : env
 }
 

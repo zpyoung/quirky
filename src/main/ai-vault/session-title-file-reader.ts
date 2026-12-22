@@ -1,4 +1,4 @@
-import { wslGatedLstat } from '../native-chat/wsl-transcript-fs-access'
+import { lstat } from 'node:fs/promises'
 import {
   AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
   type AiVaultSessionTitle,
@@ -28,7 +28,7 @@ async function readOneTitle(
     return cache?.get(request) ?? null
   }
   try {
-    const stats = await wslGatedLstat(transcriptPath, 'scan', signal)
+    const stats = await lstat(transcriptPath)
     if (!stats.isFile() || signal?.aborted) {
       return null
     }

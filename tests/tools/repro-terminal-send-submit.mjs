@@ -34,9 +34,6 @@ function parsePositiveInteger(name, fallback) {
 }
 
 function shellQuote(value) {
-  if (process.platform === 'win32') {
-    return `"${String(value).replace(/"/g, '\\"')}"`
-  }
   return `'${String(value).replace(/'/g, `'\\''`)}'`
 }
 
@@ -44,8 +41,7 @@ function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
+      stdio: ['ignore', 'pipe', 'pipe']
     })
     let stdout = ''
     let stderr = ''
@@ -140,9 +136,7 @@ async function waitForWorktreeSelector(cli, repoId, cwd) {
     const listed = await callQuirky(cli, ['worktree', 'list', '--repo', `id:${repoId}`], cwd)
     const worktree = listed.worktrees?.find((candidate) => {
       const candidatePath = path.resolve(candidate.path)
-      return process.platform === 'win32'
-        ? candidatePath.toLowerCase() === expectedPath.toLowerCase()
-        : candidatePath === expectedPath
+      return candidatePath === expectedPath
     })
     if (worktree?.id) {
       return `id:${worktree.id}`
@@ -156,15 +150,6 @@ async function createFakeCodexCommand(tempDir, args) {
   const launcherPath = path.join(tempDir, 'codex')
   const runnerPath = path.join(tempDir, 'fake-agent.mjs')
   await writeFile(runnerPath, `import ${JSON.stringify(pathToFileURL(SCRIPT_PATH).href)}\n`, 'utf8')
-  if (process.platform === 'win32') {
-    const commandPath = path.join(tempDir, 'codex.cmd')
-    await writeFile(
-      commandPath,
-      `@echo off\r\n"${process.execPath}" "%~dp0fake-agent.mjs" %*\r\n`,
-      'utf8'
-    )
-    return [shellQuote(commandPath), ...args].join(' ')
-  }
   await writeFile(
     launcherPath,
     `#!/usr/bin/env sh\n"${process.execPath}" "${runnerPath}" "$@"\n`,
@@ -203,8 +188,7 @@ async function parentMain() {
         '--timeout-ms',
         String(timeoutMs),
         ...(expectUnsubmitted ? ['--swallow-first-enter'] : []),
-        ...(expectBlocked ? ['--permission-before-send'] : []),
-        ...(process.platform === 'win32' ? ['--allow-unframed-paste'] : [])
+        ...(expectBlocked ? ['--permission-before-send'] : [])
       ]))
     const added = await callQuirky(cli, ['repo', 'add', '--path', cwd], cwd)
     const repoId = added.repo?.id

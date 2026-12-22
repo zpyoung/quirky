@@ -1,39 +1,11 @@
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installer-utils'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 
 export type CommandCodeManagedScriptTarget = 'local' | 'posix'
 
-export function buildCommandCodeManagedScript(
-  target: CommandCodeManagedScriptTarget = 'local'
-): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      'if "%QUIRKY_AGENT_HOOK_PORT%"=="" if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      'if "%QUIRKY_AGENT_HOOK_TOKEN%"=="" if not "%QUIRKY_AGENT_HOOK_PORT%"=="" call :sourceEndpointByPort',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('command-code'),
-      'exit /b 0',
-      ':sourceEndpointByPort',
-      'if not defined APPDATA exit /b 0',
-      'if exist "%APPDATA%\\quirky-dev\\agent-hooks" for /r "%APPDATA%\\quirky-dev\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
-      'if "%QUIRKY_AGENT_HOOK_TOKEN%"=="" if exist "%APPDATA%\\quirky\\agent-hooks" for /r "%APPDATA%\\quirky\\agent-hooks" %%F in (endpoint.cmd) do call :maybeSourceEndpoint "%%~fF"',
-      'exit /b 0',
-      ':maybeSourceEndpoint',
-      'if not "%QUIRKY_AGENT_HOOK_TOKEN%"=="" exit /b 0',
-      'for /f "tokens=2 delims==" %%P in (\'findstr /b /c:"set QUIRKY_AGENT_HOOK_PORT=" "%~1" 2^>nul\') do if "%%P"=="%QUIRKY_AGENT_HOOK_PORT%" call "%~1" 2>nul',
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+export function buildCommandCodeManagedScript(): string {
   return [
     '#!/bin/sh',
     ...buildPosixHookPayloadCapture(),

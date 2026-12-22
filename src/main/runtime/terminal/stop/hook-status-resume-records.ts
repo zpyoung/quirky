@@ -15,7 +15,6 @@ import {
 } from '../../../../shared/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status-ipc-payload'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import { isLocalHookConnectionId } from '../../../../shared/wsl-hook-relay-contract'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
 
@@ -46,8 +45,8 @@ export function resumeStatusFromHookRow(
     prompt: row.prompt,
     updatedAt: row.receivedAt,
     ...(providerSession ? { providerSession } : {}),
-    // Why: the SSH host boundary keeps the id; a WSL relay tag is local transport.
-    connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
+    // Why: the SSH host boundary keeps the id.
+    connectionId: row.connectionId === null ? null : row.connectionId,
     lastAssistantMessage: row.lastAssistantMessage,
     interrupted: row.interrupted,
     ...(row.mainAgent ? { mainAgent: row.mainAgent } : {}),

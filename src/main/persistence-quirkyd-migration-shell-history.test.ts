@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { encodeQuirkydMigrationShellHistoryHeader } from './persistence/migrating-quirkyd-catalog/quirkyd-migration-shell-history-format'
 import { getQuirkydMigrationCatalogState } from './runtime/quirkyd-migration-catalog-import'
 import { injectHistoryEnv, readHistoryMeta } from './terminal-history'
 import { getHistoryRoot } from './terminal-history-paths'
@@ -13,11 +12,12 @@ import {
   FOLDER_KEY,
   ZSH,
   commitDurably,
-  encodedHistories as encodeFrom,
+  encodedHistories,
   hostHistory,
   hostHistoryDirectory,
   noLiveShells,
   rawBlob,
+  shellHistoryHeader,
   receivedPath,
   stage,
   type EncodedBlob
@@ -33,35 +33,25 @@ vi.mock('electron', () => ({
   }
 }))
 
-let desktopHistory: string
-
-// A lone WSL bash history follows the host pane's shell; these cases pin it to bash.
+// A lone bash history follows the host pane's shell; these cases pin it to bash.
 function bashHostStore(): ReturnType<typeof createStore> {
   return createStore({ paneShellPath: () => '/bin/bash' })
-}
-
-function encodedHistories(
-  files: { worktreeId: string; file: string; content: string }[]
-): Promise<EncodedBlob[]> {
-  return encodeFrom(desktopHistory, files)
 }
 
 describe('quirkyd migration shell history through the store', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'quirky-migration-shell-history-'))
-    desktopHistory = mkdtempSync(join(tmpdir(), 'quirky-desktop-history-'))
   })
 
   afterEach(() => {
     rmSync(testState.dir, { recursive: true, force: true })
-    rmSync(desktopHistory, { recursive: true, force: true })
     rmSync(getHistoryRoot(), { recursive: true, force: true })
   })
 
   it('installs each history and its meta.json where a new pane in that worktree reads it', async () => {
     const input = manifest()
     const store = bashHostStore()
-    const blobs = await encodedHistories([
+    const blobs = encodedHistories([
       { worktreeId: DORMANT_WORKTREE_ID, file: 'zsh_history', content: ZSH },
       { worktreeId: DORMANT_WORKTREE_ID, file: 'bash_history', content: BASH },
       { worktreeId: FOLDER_KEY, file: 'bash_history', content: 'ls\n' }
@@ -78,10 +68,8 @@ describe('quirkyd migration shell history through the store', () => {
     expect(hostHistory(FOLDER_KEY, 'bash_history')).toBe('ls\n')
     const directory = hostHistoryDirectory(DORMANT_WORKTREE_ID)
     expect(readHistoryMeta(directory)?.worktreeId).toBe(DORMANT_WORKTREE_ID)
-    if (process.platform !== 'win32') {
-      expect(statSync(directory).mode & 0o777).toBe(0o700)
-      expect(statSync(join(directory, 'zsh_history')).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(directory).mode & 0o777).toBe(0o700)
+    expect(statSync(join(directory, 'zsh_history')).mode & 0o777).toBe(0o600)
 
     // The HISTFILE a zsh and a bash pane in the moved worktree get on this host.
     for (const [shell, file] of [
@@ -89,7 +77,7 @@ describe('quirkyd migration shell history through the store', () => {
       ['/bin/bash', 'bash_history']
     ]) {
       const env: Record<string, string> = {}
-      const injected = injectHistoryEnv(env, DORMANT_WORKTREE_ID, shell, '/srv/repo-1-worktree')
+      const injected = injectHistoryEnv(env, DORMANT_WORKTREE_ID, shell)
       expect(injected.histFile).toBe(join(directory, file))
     }
     expect(readHistoryMeta(directory)?.worktreeId).toBe(DORMANT_WORKTREE_ID)
@@ -101,7 +89,7 @@ describe('quirkyd migration shell history through the store', () => {
     stage(
       store,
       input,
-      await encodedHistories([
+      encodedHistories([
         { worktreeId: 'repo-other::/srv/other', file: 'zsh_history', content: ZSH }
       ])
     )
@@ -114,7 +102,7 @@ describe('quirkyd migration shell history through the store', () => {
   })
 
   it('refuses before commit a header that does not match its key, an empty history, and fish', () => {
-    const header = encodeQuirkydMigrationShellHistoryHeader(DORMANT_WORKTREE_ID)
+    const header = shellHistoryHeader(DORMANT_WORKTREE_ID)
     const hash = hashWorktreeId(DORMANT_WORKTREE_ID)
     const cases: [EncodedBlob, string][] = [
       [
@@ -144,7 +132,7 @@ describe('quirkyd migration shell history through the store', () => {
   it('keeps existing host history after the moved lines, and is idempotent on a retry', async () => {
     const input = manifest()
     const store = bashHostStore()
-    const blobs = await encodedHistories([
+    const blobs = encodedHistories([
       { worktreeId: DORMANT_WORKTREE_ID, file: 'zsh_history', content: ': 1:0;moved' }
     ])
     stage(store, input, blobs)
@@ -172,7 +160,7 @@ describe('quirkyd migration shell history through the store', () => {
   it('retries a failed install on a catalog-state query, not at store load', async () => {
     const input = manifest()
     const store = bashHostStore()
-    const blobs = await encodedHistories([
+    const blobs = encodedHistories([
       { worktreeId: DORMANT_WORKTREE_ID, file: 'zsh_history', content: ZSH },
       { worktreeId: FOLDER_KEY, file: 'bash_history', content: BASH }
     ])
@@ -214,7 +202,7 @@ describe('quirkyd migration shell history through the store', () => {
   it('leaves history to the post-attach pass at store load, which still waits on live shells', async () => {
     const input = manifest()
     const store = bashHostStore()
-    const blobs = await encodedHistories([
+    const blobs = encodedHistories([
       { worktreeId: DORMANT_WORKTREE_ID, file: 'bash_history', content: BASH }
     ])
     stage(store, input, blobs)

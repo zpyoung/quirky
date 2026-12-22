@@ -278,8 +278,7 @@ describe('headless automation agent launch', () => {
       handle: 'term_prev',
       agent: 'claude',
       freshLaunch: false,
-      text: 'fix the flaky test',
-      unprovableHost: 'write-unless-shell'
+      text: 'fix the flaky test'
     })
     expect(runtime.launchAgentTerminal).not.toHaveBeenCalled()
     expect(launched).toEqual({

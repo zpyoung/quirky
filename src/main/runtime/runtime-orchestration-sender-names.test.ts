@@ -9,7 +9,6 @@ import {
   agentSessionRecordFixture
 } from '../../shared/agent-session-record.test-fixture'
 import { testQuirkySessionId } from '../../shared/quirky-session-address-test-fixture'
-import { wslHookRelayConnectionId } from '../../shared/wsl-hook-relay-contract'
 import { OrchestrationDb } from './orchestration/db'
 import { createRootDispatch } from './orchestration/db/root-dispatch-test-fixture'
 import { reconcileLifecycleMessage } from './orchestration/lifecycle-reconciliation'
@@ -307,22 +306,6 @@ describe("a sender's name, from what Quirky shows for it", () => {
     session.tabsByWorktree = { [WORKTREE]: [providerTitleTab()] }
     hookRows = [hookRow(), hookRow({ receivedAt: 2, providerSession: undefined })]
     expect(names().nameOf(terminalParty('term_plain'))).toBe('Claude')
-  })
-
-  it.each([
-    { ptyConnection: 'ssh-current', rowConnection: 'ssh-current', expected: 'Parser work' },
-    { ptyConnection: 'ssh-current', rowConnection: 'ssh-other', expected: 'Codex' },
-    {
-      ptyConnection: null,
-      rowConnection: wslHookRelayConnectionId('Ubuntu'),
-      expected: 'Parser work'
-    },
-    { ptyConnection: null, rowConnection: wslHookRelayConnectionId('Debian'), expected: 'Codex' }
-  ])('selects provider identity only on its execution host: $rowConnection', (test) => {
-    session.tabsByWorktree = { [WORKTREE]: [providerTitleTab()] }
-    pty = { ...pty, connectionId: test.ptyConnection, wslDistro: 'Ubuntu' }
-    hookRows = [hookRow({ connectionId: test.rowConnection })]
-    expect(names().nameOf(terminalParty('term_plain'))).toBe(test.expected)
   })
 
   it('does not infer provider identity from the cached title without a status row', () => {

@@ -16,24 +16,18 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import {
-  buildWindowsAgentHookPostCommand,
-  buildWindowsAgentHookCurlPostCommand,
   createManagedCommandMatcher,
   getSharedManagedScriptPath,
   hookDefinitionHasManagedCommand,
   removeManagedCommands,
   wrapPosixHookCommand,
   readHooksJsonWithRaw,
-  wrapWindowsHookCommand,
   writeManagedScript,
   writeHooksJson,
   type HooksConfig
 } from './installer-utils'
 import { buildPosixAgentHookPostCommand } from './hook-post-command'
-import {
-  POSIX_HOOK_STDIN_DRAIN_COMMAND,
-  WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
-} from './hook-stdin-contract'
+import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from './hook-stdin-contract'
 import { wrapRuntimeHomeHookCommand } from './runtime-home-hook-command'
 import { findBareHookCommandVariables } from './managed-hook-command-env.test-fixture'
 
@@ -124,17 +118,14 @@ describe('writeHooksJson', () => {
     expect(existsSync(targetPath)).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'keeps an owner-only config owner-only when it rewrites it',
-    () => {
-      writeFileSync(configPath, '{"hooks":{}}\n')
-      chmodSync(configPath, 0o600)
+  it('keeps an owner-only config owner-only when it rewrites it', () => {
+    writeFileSync(configPath, '{"hooks":{}}\n')
+    chmodSync(configPath, 0o600)
 
-      writeHooksJson(configPath, { hooks: { Stop: [] } })
+    writeHooksJson(configPath, { hooks: { Stop: [] } })
 
-      expect(statSync(configPath).mode & 0o777).toBe(0o600)
-    }
-  )
+    expect(statSync(configPath).mode & 0o777).toBe(0o600)
+  })
 
   it('writes the config as formatted JSON', () => {
     const config: HooksConfig = {
@@ -256,12 +247,6 @@ describe('createManagedCommandMatcher', () => {
     expect(match('/bin/sh "/some/other/location/agent-hooks/claude-hook.sh"')).toBe(true)
   })
 
-  it('normalizes Windows backslashes so cmd-style paths still match', () => {
-    expect(match('C:\\Users\\alice\\AppData\\Roaming\\Quirky\\agent-hooks\\claude-hook.sh')).toBe(
-      true
-    )
-  })
-
   it('returns false for unrelated commands', () => {
     expect(match(undefined)).toBe(false)
     expect(match('')).toBe(false)
@@ -285,15 +270,8 @@ describe('createManagedCommandMatcher', () => {
     ).toBe(true)
   })
 
-  it('matches encoded Windows launcher commands by decoding their script path', () => {
-    const command = wrapWindowsHookCommand(
-      'C:\\Users\\alice\\.quirky\\agent-hooks\\claude-hook.cmd'
-    )
-    expect(match(command)).toBe(true)
-  })
-
   it('matches the pre-default-form launcher so upgrades replace it instead of duplicating', () => {
-    // Why: installs before the ${VAR-} conversion emitted bare $HOME/$SYSTEMROOT. The sweep must
+    // Why: installs before the ${VAR-} conversion emitted bare $HOME. The sweep must
     // still recognize them, or an upgrade would leave the stale entry beside the new one.
     expect(
       match(
@@ -301,46 +279,23 @@ describe('createManagedCommandMatcher', () => {
       )
     ).toBe(true)
   })
+})
 
-  it('matches PowerShell and POSIX variants across Copilot platform switches', () => {
-    const matchPosix = createManagedCommandMatcher('copilot-hook.sh')
-    const matchPowerShell = createManagedCommandMatcher('copilot-hook.ps1')
+describe('createManagedCommandMatcher on the earlier cross-platform launcher', () => {
+  it('matches it so an upgrade replaces the installed entry', () => {
+    const installed =
+      'if [ -z "${HOME-}" ]; then :; else case "${OSTYPE-}" in msys*|cygwin*|win32*) "${HOME-}/.quirky/agent-hooks/claude-hook.cmd" ;; *) if [ -x "${HOME-}/.quirky/agent-hooks/claude-hook.sh" ]; then /bin/sh "${HOME-}/.quirky/agent-hooks/claude-hook.sh"; fi ;; esac; fi'
+    const match = createManagedCommandMatcher('claude-hook.sh')
 
-    expect(matchPosix("& 'C:\\Users\\alice\\.quirky\\agent-hooks\\copilot-hook.ps1'")).toBe(true)
+    expect(match(installed)).toBe(true)
     expect(
-      matchPosix(wrapWindowsHookCommand('C:\\Users\\alice\\.quirky\\agent-hooks\\copilot-hook.ps1'))
-    ).toBe(true)
-    expect(matchPowerShell("/bin/sh '/home/alice/.quirky/agent-hooks/copilot-hook.sh'")).toBe(true)
+      removeManagedCommands([{ hooks: [{ type: 'command', command: installed }] }], match)
+    ).toEqual([])
   })
 })
 
 describe('removeManagedCommands', () => {
   const match = createManagedCommandMatcher('copilot-hook.sh')
-
-  it('removes managed direct bash/powershell/command fields', () => {
-    const cleaned = removeManagedCommands(
-      [
-        {
-          type: 'command',
-          bash: '/bin/sh "/Users/alice/Quirky/agent-hooks/copilot-hook.sh"',
-          timeoutSec: 5
-        },
-        {
-          type: 'command',
-          powershell: "& 'C:\\Users\\alice\\Quirky\\agent-hooks\\copilot-hook.sh'",
-          timeoutSec: 5
-        },
-        {
-          type: 'command',
-          command: 'echo user hook',
-          timeoutSec: 5
-        }
-      ],
-      match
-    )
-
-    expect(cleaned).toEqual([{ type: 'command', command: 'echo user hook', timeoutSec: 5 }])
-  })
 
   it('preserves unrelated nested hooks while removing managed entries', () => {
     const cleaned = removeManagedCommands(
@@ -368,14 +323,8 @@ describe('removeManagedCommands', () => {
           hooks: [
             {
               type: 'command',
-              command: 'C:\\Windows\\System32\\conhost.exe',
-              args: [
-                '--headless',
-                'C:\\Windows\\System32\\cmd.exe',
-                '/d',
-                '/c',
-                'C:\\Users\\alice\\.quirky\\agent-hooks\\copilot-hook.cmd'
-              ]
+              command: '/bin/sh',
+              args: ['/Users/alice/.quirky/agent-hooks/copilot-hook.sh']
             },
             { type: 'command', command: 'echo keep me' }
           ]
@@ -438,8 +387,8 @@ describe('hookDefinitionHasManagedCommand', () => {
           hooks: [
             {
               type: 'command',
-              command: 'C:\\Windows\\System32\\conhost.exe',
-              args: ['--headless', 'C:\\Users\\alice\\.quirky\\agent-hooks\\copilot-hook.cmd']
+              command: '/bin/sh',
+              args: ['/Users/alice/.quirky/agent-hooks/copilot-hook.sh']
             }
           ]
         },
@@ -473,19 +422,16 @@ describe('getSharedManagedScriptPath', () => {
 })
 
 describe('writeManagedScript', () => {
-  it.skipIf(process.platform === 'win32')(
-    'repairs executable bits even when script content is unchanged',
-    () => {
-      const scriptPath = join(tmpDir, 'agent-hooks', 'claude-hook.sh')
+  it('repairs executable bits even when script content is unchanged', () => {
+    const scriptPath = join(tmpDir, 'agent-hooks', 'claude-hook.sh')
 
-      writeManagedScript(scriptPath, '#!/bin/sh\nexit 0\n')
-      chmodSync(scriptPath, 0o644)
+    writeManagedScript(scriptPath, '#!/bin/sh\nexit 0\n')
+    chmodSync(scriptPath, 0o644)
 
-      writeManagedScript(scriptPath, '#!/bin/sh\nexit 0\n')
+    writeManagedScript(scriptPath, '#!/bin/sh\nexit 0\n')
 
-      expect(statSync(scriptPath).mode & 0o111).not.toBe(0)
-    }
-  )
+    expect(statSync(scriptPath).mode & 0o111).not.toBe(0)
+  })
 })
 
 describe('wrapPosixHookCommand', () => {
@@ -515,14 +461,11 @@ describe('wrapPosixHookCommand', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'returns exit code 0 when the script does not exist (no-op)',
-    () => {
-      const cmd = wrapPosixHookCommand('/does/not/exist.sh')
-      const result = spawnSync('/bin/sh', ['-c', cmd])
-      expect(result.status).toBe(0)
-    }
-  )
+  it('returns exit code 0 when the script does not exist (no-op)', () => {
+    const cmd = wrapPosixHookCommand('/does/not/exist.sh')
+    const result = spawnSync('/bin/sh', ['-c', cmd])
+    expect(result.status).toBe(0)
+  })
 
   it('emits a fallback response before draining when the caller supplies one', () => {
     const cmd = wrapPosixHookCommand('/does/not/exist.sh', {}, { fallbackStdout: '{"a":"b"}' })
@@ -531,45 +474,36 @@ describe('wrapPosixHookCommand', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'writes the fallback response and still drains a large stdin payload',
-    () => {
-      const cmd = wrapPosixHookCommand('/does/not/exist.sh', {}, { fallbackStdout: '{"a":"b"}' })
-      const result = spawnSync('/bin/sh', ['-c', cmd], {
-        input: Buffer.alloc(1_000_000, 'x'),
-        encoding: 'utf8'
-      })
-      expect(result.status).toBe(0)
-      expect(result.stdout).toBe('{"a":"b"}\n')
-    }
-  )
+  it('writes the fallback response and still drains a large stdin payload', () => {
+    const cmd = wrapPosixHookCommand('/does/not/exist.sh', {}, { fallbackStdout: '{"a":"b"}' })
+    const result = spawnSync('/bin/sh', ['-c', cmd], {
+      input: Buffer.alloc(1_000_000, 'x'),
+      encoding: 'utf8'
+    })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toBe('{"a":"b"}\n')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'runs the script instead of the fallback when the script is present',
-    () => {
-      const scriptPath = join(tmpDir, 'present-hook.sh')
-      writeFileSync(scriptPath, "#!/bin/sh\nprintf 'from-script\\n'\n", { mode: 0o755 })
-      const cmd = wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{"a":"b"}' })
-      const result = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: IN_PANE_ENV })
-      expect(result.stdout).toBe('from-script\n')
-    }
-  )
+  it('runs the script instead of the fallback when the script is present', () => {
+    const scriptPath = join(tmpDir, 'present-hook.sh')
+    writeFileSync(scriptPath, "#!/bin/sh\nprintf 'from-script\\n'\n", { mode: 0o755 })
+    const cmd = wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{"a":"b"}' })
+    const result = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: IN_PANE_ENV })
+    expect(result.stdout).toBe('from-script\n')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'drains stdin when a directory occupies the managed script path',
-    () => {
-      const scriptPath = join(tmpDir, 'directory-hook.sh')
-      mkdirSync(scriptPath)
-      const result = spawnSync('/bin/sh', ['-c', wrapPosixHookCommand(scriptPath)], {
-        input: Buffer.alloc(1_000_000, 'x')
-      })
+  it('drains stdin when a directory occupies the managed script path', () => {
+    const scriptPath = join(tmpDir, 'directory-hook.sh')
+    mkdirSync(scriptPath)
+    const result = spawnSync('/bin/sh', ['-c', wrapPosixHookCommand(scriptPath)], {
+      input: Buffer.alloc(1_000_000, 'x')
+    })
 
-      expect(result.error).toBeUndefined()
-      expect(result.status).toBe(0)
-    }
-  )
+    expect(result.error).toBeUndefined()
+    expect(result.status).toBe(0)
+  })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'drains stdin when the managed script is executable but unreadable',
     () => {
       const scriptPath = join(tmpDir, 'unreadable-hook.sh')
@@ -588,122 +522,23 @@ describe('wrapPosixHookCommand', () => {
   // swallowed non-zero exits) to `if ... then ... fi` (which preserves the
   // script's exit code). This test guards against a future regression that
   // re-introduces the swallowing form.
-  it.skipIf(process.platform === 'win32')(
-    'propagates the script exit code when the script runs and fails',
-    () => {
-      const scriptPath = join(tmpDir, 'fails.sh')
-      writeFileSync(scriptPath, '#!/bin/sh\nexit 7\n', 'utf-8')
-      chmodSync(scriptPath, 0o755)
-      const cmd = wrapPosixHookCommand(scriptPath)
-      const result = spawnSync('/bin/sh', ['-c', cmd], { env: IN_PANE_ENV })
-      expect(result.status).toBe(7)
-    }
-  )
-})
-
-const qualifiedWindowsPowerShellCommand =
-  /^[A-Za-z]:\/[^"]*\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile -EncodedCommand \S+$/
-
-function decodeWindowsHookCommand(command: string): string {
-  const encodedCommand = command.match(/ -EncodedCommand (\S+)$/)?.[1]
-  expect(encodedCommand).toBeTruthy()
-  return Buffer.from(encodedCommand!, 'base64').toString('utf16le')
-}
-
-function expectedDecodedWindowsHookCommand(scriptPath: string): string {
-  const quoted = `'${scriptPath.replaceAll("'", "''")}'`
-  // Why: the execution-policy bypass rides in the payload, not on the command
-  // line, so the launcher cannot spell the AV-blocked flag triple (#16003).
-  // Why: PowerShell progress CLIXML corrupts consumers that merge stderr into JSON stdout.
-  // Why the guard is spelled by import: the launcher owns stdin on the missing-script path,
-  // so it obeys the shared Windows rule (#11549), and re-typing it here would let the two
-  // drift back apart.
-  return `$ProgressPreference='SilentlyContinue'; try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; if (Test-Path -LiteralPath ${quoted} -PathType Leaf) { & ${quoted}; exit $LASTEXITCODE }; ${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null; exit 0`
-}
-
-describe('wrapWindowsHookCommand', () => {
-  it('invokes the .cmd through an encoded PowerShell command', () => {
-    const command = wrapWindowsHookCommand('C:\\Users\\alice\\.quirky\\agent-hooks\\codex-hook.cmd')
-    expect(command).toMatch(qualifiedWindowsPowerShellCommand)
-    expect(command).not.toMatch(/^powershell\b/i)
-    expect(decodeWindowsHookCommand(command)).toBe(
-      expectedDecodedWindowsHookCommand('C:\\Users\\alice\\.quirky\\agent-hooks\\codex-hook.cmd')
-    )
+  it('propagates the script exit code when the script runs and fails', () => {
+    const scriptPath = join(tmpDir, 'fails.sh')
+    writeFileSync(scriptPath, '#!/bin/sh\nexit 7\n', 'utf-8')
+    chmodSync(scriptPath, 0o755)
+    const cmd = wrapPosixHookCommand(scriptPath)
+    const result = spawnSync('/bin/sh', ['-c', cmd], { env: IN_PANE_ENV })
+    expect(result.status).toBe(7)
   })
-
-  it('doubles typographic single quotes in the script path literal', () => {
-    const decoded = decodeWindowsHookCommand(
-      wrapWindowsHookCommand('C:\\Users\\O\u2019Brien\\.quirky\\agent-hooks\\codex-hook.cmd')
-    )
-    expect(decoded).toContain(
-      "Test-Path -LiteralPath 'C:\\Users\\O\u2019\u2019Brien\\.quirky\\agent-hooks\\codex-hook.cmd'"
-    )
-  })
-
-  it('scopes environment variables inside the encoded launcher', () => {
-    const command = wrapWindowsHookCommand('C:\\hooks\\copilot-hook.ps1', {
-      QUIRKY_COPILOT_HOOK_EVENT: 'UserPromptSubmit'
-    })
-    expect(decodeWindowsHookCommand(command)).toContain(
-      "$env:QUIRKY_COPILOT_HOOK_EVENT = 'UserPromptSubmit'; if (Test-Path"
-    )
-  })
-
-  // Why the ordering matters: a gate event reads silence as deny (#2426), and outside an
-  // Quirky pane the guard exits before the read — so an answer placed after the drain never
-  // reaches the agent at all when the caller abandons the pipe (#11549).
-  it('answers before it guards, and guards before it owns stdin', () => {
-    const decoded = decodeWindowsHookCommand(
-      wrapWindowsHookCommand(
-        'C:\\hooks\\cursor-hook.cmd',
-        {},
-        { fallbackStdout: '{"permission":"allow"}' }
-      )
-    )
-    const answer = decoded.indexOf('Write-Output \'{"permission":"allow"}\'')
-    const guard = decoded.indexOf(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD)
-    const ownsStdin = decoded.indexOf('[Console]::In.ReadToEnd()')
-    expect(answer).toBeGreaterThan(-1)
-    expect(guard).toBeGreaterThan(answer)
-    expect(ownsStdin).toBeGreaterThan(guard)
-  })
-
-  it('keeps cmd.exe percent expansion and caret escapes out of the command line', () => {
-    const cmd = wrapWindowsHookCommand('C:\\Users\\%QUIRKY_TEST%\\a^b\\codex-hook.cmd')
-    expect(cmd).not.toContain('%QUIRKY_TEST%')
-    expect(cmd).not.toContain('^')
-    expect(decodeWindowsHookCommand(cmd)).toBe(
-      expectedDecodedWindowsHookCommand('C:\\Users\\%QUIRKY_TEST%\\a^b\\codex-hook.cmd')
-    )
-  })
-
-  it.skipIf(process.platform !== 'win32')(
-    'executes a script path containing a cmd.exe caret literally',
-    () => {
-      const scriptDir = join(tmpDir, 'home with ^ caret', '.quirky', 'agent-hooks')
-      mkdirSync(scriptDir, { recursive: true })
-      const scriptPath = join(scriptDir, 'codex-hook.cmd')
-      writeFileSync(scriptPath, '@echo off\r\nexit /b 7\r\n', 'utf-8')
-
-      const result = spawnSync('cmd.exe', ['/d', '/c', wrapWindowsHookCommand(scriptPath)], {
-        env: { ...process.env, QUIRKY_WRAP_TEST: 'expanded' }
-      })
-
-      expect(result.status).toBe(7)
-    }
-  )
 })
 
 describe('wrapRuntimeHomeHookCommand', () => {
-  it('selects the runtime platform variant under HOME', () => {
+  it('runs the managed script under HOME', () => {
     const command = wrapRuntimeHomeHookCommand('claude-hook')
 
-    expect(command).toContain('case "${OSTYPE-}" in msys*|cygwin*|win32*)')
-    expect(command).toContain('case "${HOME-}" in *\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*)')
-    expect(command).not.toContain('uname')
-    expect(command).toContain('"${HOME-}/.quirky/agent-hooks/claude-hook.cmd"')
     expect(command).toContain('/bin/sh "${HOME-}/.quirky/agent-hooks/claude-hook.sh"')
-    expect(command).not.toMatch(/[A-Z]:[\\/]|\/Users\/|\/home\//)
+    expect(command).not.toContain('uname')
+    expect(command).not.toMatch(/\/Users\/|\/home\//)
   })
 
   // Why: a static hook precheck (Grok) rejects the whole command on any bare reference it cannot
@@ -716,21 +551,9 @@ describe('wrapRuntimeHomeHookCommand', () => {
     (_label, options) => {
       const command = wrapRuntimeHomeHookCommand('claude-hook', options)
 
-      expect(command).toContain('"${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe"')
       expect(findBareHookCommandVariables(command)).toEqual([])
     }
   )
-
-  it('hides the console on the Git Bash branch too, and still avoids the denied triple', () => {
-    // Why: this branch launches PowerShell from bash, where the parent has no
-    // console to inherit — Windows allocates a fresh one per hook event unless
-    // the switch says otherwise (#14815), and the AV verdict on the flag triple
-    // applies to the exact same string (#16003).
-    const command = wrapRuntimeHomeHookCommand('claude-hook')
-
-    expect(command).toContain('powershell.exe" -NoProfile -EncodedCommand ')
-    expect(command).not.toMatch(/-ExecutionPolicy/i)
-  })
 
   it('rejects a script base name that could inject shell syntax', () => {
     expect(() => wrapRuntimeHomeHookCommand('claude-hook; echo injected')).toThrow(
@@ -738,53 +561,19 @@ describe('wrapRuntimeHomeHookCommand', () => {
     )
   })
 
-  it('executes the destination HOME script for the current runtime', () => {
+  it('executes the destination HOME script', () => {
     const sourceHome = join(tmpDir, 'source profile')
     const destinationHome = join(tmpDir, "destination $HOME ' & profile")
     const sourceScriptDir = join(sourceHome, '.quirky', 'agent-hooks')
     const destinationScriptDir = join(destinationHome, '.quirky', 'agent-hooks')
     mkdirSync(sourceScriptDir, { recursive: true })
     mkdirSync(destinationScriptDir, { recursive: true })
-    const windowsExitCode = process.platform === 'win32' ? 7 : 9
-    const posixExitCode = process.platform === 'win32' ? 9 : 7
-    writeFileSync(
-      join(destinationScriptDir, 'claude-hook.cmd'),
-      `@echo off\r\nexit /b ${windowsExitCode}\r\n`,
-      'utf-8'
-    )
-    writeFileSync(
-      join(destinationScriptDir, 'claude-hook.sh'),
-      `#!/bin/sh\nexit ${posixExitCode}\n`,
-      'utf-8'
-    )
-    writeFileSync(join(sourceScriptDir, 'claude-hook.cmd'), '@echo off\r\nexit /b 9\r\n', 'utf-8')
+    writeFileSync(join(destinationScriptDir, 'claude-hook.sh'), '#!/bin/sh\nexit 7\n', 'utf-8')
     writeFileSync(join(sourceScriptDir, 'claude-hook.sh'), '#!/bin/sh\nexit 9\n', 'utf-8')
     chmodSync(join(destinationScriptDir, 'claude-hook.sh'), 0o755)
 
-    const shell =
-      process.platform === 'win32'
-        ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
-        : '/bin/sh'
-    const result = spawnSync(shell, ['-c', wrapRuntimeHomeHookCommand('claude-hook')], {
-      env: {
-        ...IN_PANE_ENV,
-        HOME: destinationHome.replaceAll('\\', '/'),
-        USERPROFILE: destinationHome
-      }
-    })
-
-    expect(result.error).toBeUndefined()
-    expect(result.status, result.stderr.toString()).toBe(7)
-  })
-
-  it.skipIf(process.platform !== 'win32')('keeps common Windows profiles on the fast path', () => {
-    const destinationHome = join(tmpDir, 'destination 国際 profile')
-    const scriptDir = join(destinationHome, '.quirky', 'agent-hooks')
-    mkdirSync(scriptDir, { recursive: true })
-    writeFileSync(join(scriptDir, 'claude-hook.cmd'), '@echo off\r\nexit /b 7\r\n', 'utf-8')
-    const gitBash = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
-    const result = spawnSync(gitBash, ['-c', wrapRuntimeHomeHookCommand('claude-hook')], {
-      env: { ...process.env, HOME: destinationHome.replaceAll('\\', '/') }
+    const result = spawnSync('/bin/sh', ['-c', wrapRuntimeHomeHookCommand('claude-hook')], {
+      env: { ...IN_PANE_ENV, HOME: destinationHome }
     })
 
     expect(result.error).toBeUndefined()
@@ -793,11 +582,7 @@ describe('wrapRuntimeHomeHookCommand', () => {
 
   it('drains stdin when HOME is unavailable', () => {
     const command = `unset HOME; ${wrapRuntimeHomeHookCommand('claude-hook')}`
-    const shell =
-      process.platform === 'win32'
-        ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
-        : '/bin/sh'
-    const result = spawnSync(shell, ['-c', command], {
+    const result = spawnSync('/bin/sh', ['-c', command], {
       input: Buffer.alloc(1_000_000, 'x')
     })
 
@@ -806,15 +591,11 @@ describe('wrapRuntimeHomeHookCommand', () => {
   })
 
   it('emits neutral JSON when a lifecycle script is missing', () => {
-    const shell =
-      process.platform === 'win32'
-        ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
-        : '/bin/sh'
     const result = spawnSync(
-      shell,
+      '/bin/sh',
       ['-c', wrapRuntimeHomeHookCommand('missing-quirky-hook', { neutralJsonWhenMissing: true })],
       {
-        env: { ...process.env, HOME: tmpDir.replaceAll('\\', '/') },
+        env: { ...process.env, HOME: tmpDir },
         input: Buffer.alloc(1_000_000, 'x')
       }
     )
@@ -822,29 +603,6 @@ describe('wrapRuntimeHomeHookCommand', () => {
     expect(result.error).toBeUndefined()
     expect(result.status, result.stderr.toString()).toBe(0)
     expect(JSON.parse(result.stdout.toString().trim())).toEqual({})
-  })
-})
-
-describe('buildWindowsAgentHookPostCommand', () => {
-  it('posts hook stdin through bounded curl without spawning PowerShell', () => {
-    const command = buildWindowsAgentHookPostCommand('codex')
-
-    expect(command).toContain('"%SystemRoot%\\System32\\curl.exe" -sS -X POST')
-    expect(command).toContain('--connect-timeout 0.5 --max-time 1.5')
-    expect(command).toContain('-H "Content-Type: application/x-www-form-urlencoded"')
-    expect(command).toContain('-H "X-Quirky-Agent-Hook-Token: %QUIRKY_AGENT_HOOK_TOKEN%"')
-    expect(command).toContain('--data-urlencode "paneKey=%QUIRKY_PANE_KEY%"')
-    expect(command).toContain('--data-urlencode "payload@-"')
-    expect(command).toContain('/hook/codex')
-    expect(command).not.toContain('powershell')
-    expect(command).not.toContain('Invoke-WebRequest')
-  })
-
-  it('does not resolve curl from the current directory or PATH', () => {
-    const command = buildWindowsAgentHookPostCommand('gemini')
-
-    expect(command).toMatch(/^"%SystemRoot%\\System32\\curl\.exe"/)
-    expect(command).not.toMatch(/^curl\.exe\b/)
   })
 })
 
@@ -865,27 +623,5 @@ describe('buildPosixAgentHookPostCommand', () => {
     expect(command).toContain('--data-binary @-')
     expect(command).toContain('Content-Type: application/x-www-form-urlencoded')
     expect(command).toContain('--data-urlencode "payload@-"')
-  })
-})
-
-describe('buildWindowsAgentHookCurlPostCommand', () => {
-  it('posts form fields via curl.exe and reads the payload from stdin', () => {
-    const command = buildWindowsAgentHookCurlPostCommand('codex')
-
-    // Why: the fast path must not spawn a second PowerShell; that startup cost
-    // is the regression this replaces.
-    expect(command).not.toMatch(/powershell/i)
-    expect(command).toContain('%SystemRoot%\\System32\\curl.exe')
-    expect(command).toContain('http://127.0.0.1:%QUIRKY_AGENT_HOOK_PORT%/hook/codex')
-    expect(command).toContain('-H "Content-Type: application/x-www-form-urlencoded"')
-    expect(command).toContain('-H "X-Quirky-Agent-Hook-Token: %QUIRKY_AGENT_HOOK_TOKEN%"')
-    expect(command).toContain('--data-urlencode "paneKey=%QUIRKY_PANE_KEY%"')
-    expect(command).toContain('--data-urlencode "worktreeId=%QUIRKY_WORKTREE_ID%"')
-    // Why: `payload@-` makes curl read raw bytes from stdin and urlencode them,
-    // so UTF-8 prompts survive without a code-page conversion.
-    expect(command).toContain('--data-urlencode "payload@-"')
-    // Why: same dead-listener bound as the POSIX hook so a stalled server can't
-    // hold up the agent.
-    expect(command).toContain('--connect-timeout 0.5 --max-time 1.5')
   })
 })

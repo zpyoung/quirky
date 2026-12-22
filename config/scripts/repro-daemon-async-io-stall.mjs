@@ -9,7 +9,7 @@ import { runProcess } from '@quirky/process-host'
 import { spawn } from 'node-pty'
 
 // Fault injection validates the failure boundary; the incident's workers were idle, not saturated.
-if (process.platform === 'win32' || process.env.UV_THREADPOOL_SIZE !== '1') {
+if (process.env.UV_THREADPOOL_SIZE !== '1') {
   throw new Error(
     'Run on macOS/Linux with QUIRKY_BACKGROUND_LAUNCH=1 UV_THREADPOOL_SIZE=1 node config/scripts/repro-daemon-async-io-stall.mjs'
   )

@@ -15,7 +15,6 @@ import {
 type ExecOptions = {
   cwd: string
   timeout?: number
-  wslDistro?: string
   signal?: AbortSignal
   admissionTier?: GitAdmissionTier
 }
@@ -92,7 +91,7 @@ describe('measureRetargetDivergence deadlines', () => {
 
     await measureRetargetDivergence('/repo', 'refs/heads/main', 'refs/remotes/origin/main')
 
-    // The signal covers admission queueing and the WSL environment wait, which start before a
+    // The signal covers admission queueing, which starts before a
     // command timeout exists; the timeout still covers a hung spawn.
     for (const options of callOptions()) {
       expect(options.timeout).toBe(RETARGET_DIVERGENCE_BUDGET_MS)
@@ -198,17 +197,5 @@ describe('measureRetargetDivergence deadlines', () => {
       measureRetargetDivergence('/repo', 'refs/heads/main', 'refs/remotes/origin/main')
     ).resolves.toBe('exceeded')
     expect(subcommands()).not.toContain('merge-base')
-  })
-
-  it('routes every probe to the caller-named WSL distro', async () => {
-    answerProbes('1\n')
-
-    await measureRetargetDivergence('/repo', 'refs/heads/main', 'refs/remotes/origin/main', {
-      wslDistro: 'Ubuntu'
-    })
-
-    for (const options of callOptions()) {
-      expect(options).toMatchObject({ cwd: '/repo', wslDistro: 'Ubuntu' })
-    }
   })
 })

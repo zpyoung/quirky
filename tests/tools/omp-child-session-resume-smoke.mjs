@@ -55,7 +55,7 @@ try {
       platform: process.platform,
       shell: 'posix'
     })
-    const tokens = tokenizeStartupCommand(command, 'posix')
+    const tokens = tokenizeStartupCommand(command)
     assert.ok(tokens.ok)
     const args = parseArgs(tokens.tokens.slice(1))
     assert.equal(args.resume, target.getSessionFile())

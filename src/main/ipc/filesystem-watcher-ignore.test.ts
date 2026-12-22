@@ -50,44 +50,40 @@ describe('buildParcelWatcherIgnoreOptions', () => {
   })
 
   it('keeps an empty ignore list empty', () => {
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       setPlatform(platform)
       expect(buildParcelWatcherIgnoreOptions([])).toEqual({})
     }
   })
 
   it('matches newline-containing paths only under ignored names', () => {
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       setPlatform(platform)
       const options = buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS)
       const regex = new RegExp(options.ignoreGlobs?.[0] ?? '(?!)')
       expect(regex.test('packages/app/node_modules/generated\nnewline.js')).toBe(true)
       expect(regex.test('packages/app/src/source\nnewline.ts')).toBe(false)
       expect(regex.test('packages/app/node_modules-cache/generated\nnewline.js')).toBe(false)
-      expect(regex.test('packages\\app\\node_modules\\generated\nnewline.js')).toBe(
-        platform === 'win32'
-      )
+      expect(regex.test('packages\\app\\node_modules\\generated\nnewline.js')).toBe(false)
       expect(regex.test('packages\\app\\src\\source\nnewline.ts')).toBe(false)
     }
   })
 
-  it('uses one lookahead-free native regex for nested ignores on Linux/Windows', () => {
-    for (const platform of ['linux', 'win32'] as const) {
-      setPlatform(platform)
-      const options = buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS)
-      expect(options.ignore).toBeUndefined()
-      expect(options.ignoreGlobs).toHaveLength(1)
-      const source = options.ignoreGlobs![0]
-      expect(source).not.toContain('?!')
-      const regex = new RegExp(source)
-      for (const dir of WATCHER_IGNORE_DIRS) {
-        expect(regex.test(dir)).toBe(true)
-        expect(regex.test(`packages/app/${dir}`)).toBe(true)
-        expect(regex.test(`packages\\app\\${dir}\\nested\\file.ts`)).toBe(platform === 'win32')
-      }
-      expect(regex.test('packages/app/.github/workflows')).toBe(false)
-      expect(regex.test('packages/app/node_modules-cache/file.ts')).toBe(false)
-      expect(regex.test('project\\node_modules/file.ts')).toBe(platform === 'win32')
+  it('uses one lookahead-free native regex for nested ignores on Linux', () => {
+    setPlatform('linux')
+    const options = buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS)
+    expect(options.ignore).toBeUndefined()
+    expect(options.ignoreGlobs).toHaveLength(1)
+    const source = options.ignoreGlobs![0]
+    expect(source).not.toContain('?!')
+    const regex = new RegExp(source)
+    for (const dir of WATCHER_IGNORE_DIRS) {
+      expect(regex.test(dir)).toBe(true)
+      expect(regex.test(`packages/app/${dir}`)).toBe(true)
+      expect(regex.test(`packages\\app\\${dir}\\nested\\file.ts`)).toBe(false)
     }
+    expect(regex.test('packages/app/.github/workflows')).toBe(false)
+    expect(regex.test('packages/app/node_modules-cache/file.ts')).toBe(false)
+    expect(regex.test('project\\node_modules/file.ts')).toBe(false)
   })
 })

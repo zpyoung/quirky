@@ -66,7 +66,7 @@ describe('guest mouse wheel browser zoom', () => {
   })
 
   it('resolves ctrl wheel direction from guest mouse input', () => {
-    expect(resolveGuestMouseWheelZoomDirection(mouseWheel({ deltaY: -120 }), 'win32')).toBe('in')
+    expect(resolveGuestMouseWheelZoomDirection(mouseWheel({ deltaY: -120 }), 'linux')).toBe('in')
     expect(resolveGuestMouseWheelZoomDirection(mouseWheel({ deltaY: 120 }), 'linux')).toBe('out')
   })
 
@@ -74,7 +74,7 @@ describe('guest mouse wheel browser zoom', () => {
     const commandWheel = mouseWheel({ modifiers: ['cmd'], deltaY: -120 })
 
     expect(resolveGuestMouseWheelZoomDirection(commandWheel, 'darwin')).toBe('in')
-    expect(resolveGuestMouseWheelZoomDirection(commandWheel, 'win32')).toBeNull()
+    expect(resolveGuestMouseWheelZoomDirection(commandWheel, 'linux')).toBeNull()
   })
 
   it('ignores non-zoom wheel input', () => {

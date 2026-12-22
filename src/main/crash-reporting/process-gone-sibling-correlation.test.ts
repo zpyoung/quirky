@@ -297,19 +297,6 @@ describe('sibling process-death attribution', () => {
     expect(siblingAttaches(store)).toEqual([])
   })
 
-  it('ignores a win32 child death with a different exit code', () => {
-    onPlatform('win32')
-    const store = recorderStore()
-    const rendererAt = 1_786_995_438_107
-
-    at(rendererAt - 21)
-    record(store, event({ ...networkServiceCrash, exitCode: -1_073_741_819 }))
-    at(rendererAt)
-    record(store, event())
-
-    expect(recordedDetails(store)).not.toHaveProperty('crashAttribution')
-  })
-
   // POSIX reports a per-process wait status, so a collateral pair carries two
   // different codes (utility SIGKILL 9, renderer SIGSEGV 11) for one incident.
   it('correlates a POSIX pair whose per-process wait statuses differ', () => {

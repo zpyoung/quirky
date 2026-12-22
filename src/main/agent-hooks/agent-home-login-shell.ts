@@ -90,9 +90,6 @@ export async function resolveLoginShellKiroHome(
 export async function adoptLoginShellAgentHomes(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<void> {
-  if (process.platform === 'win32') {
-    return
-  }
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
   await Promise.all(
     names

@@ -1,5 +1,4 @@
 import { normalizeRuntimePathForComparison, relativePathInsideRoot } from '../cross-platform-path'
-import { parseWslUncPath } from '../wsl-paths'
 import {
   isRuntimePathAbsoluteForRepo,
   resolveConfiguredWorktreeBasePaths,
@@ -55,9 +54,6 @@ export function buildKnownQuirkyWorkspaceLayouts(
     )
   }
 
-  const wslLayouts = repo ? buildWslWorkspaceLayouts(repo.path, settings) : []
-  appendWorkspaceLayouts(layouts, wslLayouts)
-
   const seen = new Set<string>()
   return layouts.filter((layout) => {
     const key = `${normalizeRuntimePathForComparison(layout.path)}:${layout.nestWorkspaces}`
@@ -84,28 +80,7 @@ function shouldIncludeWorkspaceLayout(
   repo: Pick<Repo, 'path' | 'connectionId'> | undefined,
   layoutPath: string
 ): boolean {
-  return !repo?.connectionId || !isRuntimePathAbsoluteForRepo(repo.path, layoutPath)
-}
-
-function buildWslWorkspaceLayouts(
-  repoPath: string,
-  settings: Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDirHistory'>
-): QuirkyWorkspaceLayout[] {
-  const parsed = parseWslUncPath(repoPath)
-  if (!parsed) {
-    return []
-  }
-  const homeMatch = parsed.linuxPath.match(/^\/home\/[^/]+(?:\/|$)/)
-  const linuxHome = homeMatch?.[0].replace(/\/$/, '')
-  if (!linuxHome) {
-    return []
-  }
-  const root = `//wsl.localhost/${parsed.distro}${linuxHome}/quirky/workspaces`
-  const historicalModes = (settings.workspaceDirHistory ?? []).map(
-    (layout) => layout.nestWorkspaces
-  )
-  const modes = [settings.nestWorkspaces, ...historicalModes]
-  return [...new Set(modes)].map((nestWorkspaces) => ({ path: root, nestWorkspaces }))
+  return !repo?.connectionId || !isRuntimePathAbsoluteForRepo(layoutPath)
 }
 
 export function classifyWorktreeOwnership(args: {

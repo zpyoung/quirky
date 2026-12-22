@@ -26,8 +26,8 @@ describe('host descriptor store', () => {
 
   it('publishes the latest reply, including one that omitted both fields', () => {
     const row = mountHook(useHostDescriptor, 'host-1')
-    record('host-1', { machineName: 'Old', platform: 'win32' })
-    expect(row.current).toEqual({ machineName: 'Old', platform: 'win32' })
+    record('host-1', { machineName: 'Old', platform: 'linux' })
+    expect(row.current).toEqual({ machineName: 'Old', platform: 'linux' })
 
     record('host-1', { machineName: null, platform: null })
     expect(row.current).toEqual({ machineName: null, platform: null })

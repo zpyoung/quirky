@@ -67,7 +67,7 @@ describe('native Wayland session', () => {
       ).toBe(expected)
     }
   )
-  it.each(['darwin', 'win32'] as const)(
+  it.each(['darwin'] as const)(
     'never selects Wayland on %s despite Linux environment variables and switches',
     (platform) => {
       for (const ozonePlatform of ['', 'auto', 'wayland']) {
@@ -81,7 +81,7 @@ describe('native Wayland session', () => {
       }
     }
   )
-  it.each(['darwin', 'win32', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'keeps ordinary %s sessions on their existing backend',
     (platform) => {
       expect(isLinuxWaylandSession({ platform, env: {} })).toBe(false)

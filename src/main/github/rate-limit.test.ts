@@ -152,9 +152,8 @@ describe('rateLimitGuard', () => {
   })
 })
 
-// Why: only default github.com traffic on the native runtime shares this
-// snapshot's budget. GHES hosts and WSL distros run against separate quotas,
-// so the shared guard must bypass them entirely.
+// Why: only default github.com traffic shares this snapshot's budget. GHES hosts
+// run against separate quotas, so the shared guard must bypass them entirely.
 describe('shared-quota host scoping', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -187,45 +186,6 @@ describe('shared-quota host scoping', () => {
     expect(spendsSharedGitHubComQuota({ host: 'GitHub.com' })).toBe(true)
   })
 
-  it('excludes GHES hosts and WSL runtimes from the shared budget', () => {
-    expect(spendsSharedGitHubComQuota({ host: 'github.acme-corp.com' })).toBe(false)
-    expect(spendsSharedGitHubComQuota({ host: 'github.com' }, { wslDistro: 'Ubuntu' })).toBe(false)
-    expect(spendsSharedGitHubComQuota(undefined, { wslDistro: 'Ubuntu' })).toBe(false)
-  })
-
-  it('treats a WSL UNC cwd as non-shared even without an explicit wslDistro', () => {
-    // Why: the runner derives the WSL distro from a \\wsl.localhost\... cwd, so
-    // gh runs inside WSL and spends that distro's quota — not the native one.
-    expect(
-      spendsSharedGitHubComQuota(
-        { host: 'github.com' },
-        { cwd: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo' }
-      )
-    ).toBe(false)
-    expect(
-      spendsSharedGitHubComQuota(
-        { host: 'github.com' },
-        { cwd: '\\\\wsl$\\Ubuntu\\home\\me\\repo' }
-      )
-    ).toBe(false)
-    // Regular Windows/POSIX cwds keep sharing the native github.com budget.
-    expect(spendsSharedGitHubComQuota({ host: 'github.com' }, { cwd: 'C:\\repos\\a' })).toBe(true)
-    expect(spendsSharedGitHubComQuota({ host: 'github.com' }, { cwd: '/Users/me/repo' })).toBe(true)
-  })
-
-  it('bypasses the guard and spend for a WSL UNC cwd', async () => {
-    await cacheExhaustedSnapshot(61)
-
-    const cwd = '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
-    expect(repositoryRateLimitGuard({ host: 'github.com' }, 'core', { cwd })).toEqual({
-      blocked: false
-    })
-
-    noteRepositoryRateLimitSpend({ host: 'github.com' }, 'core', 1, { cwd })
-    const guard = rateLimitGuard('core')
-    expect(guard.blocked && guard.remaining).toBe(3)
-  })
-
   it('applies the shared guard for github.com but bypasses non-shared scopes', async () => {
     await cacheExhaustedSnapshot(61)
 
@@ -238,9 +198,6 @@ describe('shared-quota host scoping', () => {
     expect(repositoryRateLimitGuard({ host: 'github.acme-corp.com' }, 'core')).toEqual({
       blocked: false
     })
-    expect(
-      repositoryRateLimitGuard({ host: 'github.com' }, 'core', { wslDistro: 'Ubuntu' })
-    ).toEqual({ blocked: false })
   })
 
   it('debits shared-budget spend but no-ops for non-shared scopes', async () => {
@@ -264,10 +221,9 @@ describe('shared-quota host scoping', () => {
 })
 
 // Why: the breaker's reset probe must query the tripping scope's runtime/host
-// (WSL distro, GHES host), record into that scope only, and never touch the
+// (GHES host), record into that scope only, and never touch the
 // shared native-github.com snapshot.
 describe('scope-aware breaker reset probe', () => {
-  const WSL_SCOPE = 'wsl:ubuntu:github.com'
   const GHES_SCOPE = 'native:github.acme-corp.com'
   const ALL_BUCKETS: GhRateLimitBucket[] = ['core', 'search', 'graphql']
 
@@ -281,10 +237,8 @@ describe('scope-aware breaker reset probe', () => {
   afterEach(() => {
     // Clear per-scope breaker state without unregistering the module-load
     // probe (which _resetGhRateLimitBreaker would drop for later tests).
-    for (const scope of [WSL_SCOPE, GHES_SCOPE]) {
-      for (const bucket of ALL_BUCKETS) {
-        clearGhRateLimitBlock(bucket, scope)
-      }
+    for (const bucket of ALL_BUCKETS) {
+      clearGhRateLimitBlock(bucket, GHES_SCOPE)
     }
     vi.useRealTimers()
   })
@@ -294,39 +248,6 @@ describe('scope-aware breaker reset probe', () => {
       await Promise.resolve()
     }
   }
-
-  it('refines a WSL-scope trip via a probe matching that scope', async () => {
-    // resetAt 601s > the 5-minute fallback so the refinement is observable.
-    ghExecFileAsyncMock.mockResolvedValue({
-      stdout: JSON.stringify({
-        resources: {
-          core: { limit: 5000, remaining: 0, reset: 601 },
-          search: { limit: 30, remaining: 20, reset: 601 },
-          graphql: { limit: 5000, remaining: 100, reset: 601 }
-        }
-      })
-    })
-
-    notifyGhPrimaryRateLimit('core', WSL_SCOPE)
-    // Single-flight: a concurrent second trip must not spawn a second probe.
-    notifyGhPrimaryRateLimit('core', WSL_SCOPE)
-    await flushProbe()
-
-    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(['api', 'rate_limit'], {
-      encoding: 'utf-8',
-      host: 'github.com',
-      wslDistro: 'ubuntu'
-    })
-    // The exhausted core bucket is refined to the real reset for THAT scope.
-    expect(getGhRateLimitBlockedUntilMs('core', 1_000, WSL_SCOPE)).toBe(601_000)
-    // Non-exhausted buckets in the same scope stay clear.
-    expect(getGhRateLimitBlockedUntilMs('search', 1_000, WSL_SCOPE)).toBeNull()
-    // The shared native-github.com snapshot was not written: the guard has no
-    // cached data and fails open.
-    expect(rateLimitGuard('core')).toEqual({ blocked: false })
-    expect(getGhRateLimitBlockedUntilMs('core', 1_000)).toBeNull()
-  })
 
   it('fails open on a GHES probe failure and negative-caches the scope', async () => {
     ghExecFileAsyncMock.mockRejectedValue(new Error('HTTP 404: Rate limiting is not enabled.'))

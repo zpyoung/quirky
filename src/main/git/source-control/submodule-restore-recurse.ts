@@ -1,7 +1,7 @@
 import type { GitStatusEntry } from '../../../shared/git-status-types'
 import { isWorktreeUndiscardableGitlink } from '../../../shared/git-submodule-discard'
 import type { GitRuntimeOptions } from '../git-runtime-options'
-import { gitReadOptionsForWorktree } from '../git-runtime-options'
+import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 
 /** Plain `git restore` recurses into submodules when submodule.recurse is on, so those gitlinks stay discardable. */
@@ -35,7 +35,7 @@ async function readSubmoduleRecurse(
   try {
     const { stdout } = await gitExecFileAsync(
       ['config', '--bool', '--get', 'submodule.recurse'],
-      gitReadOptionsForWorktree(worktreePath, options)
+      gitOptionsForWorktree(worktreePath, options)
     )
     return stdout.trim() === 'true'
   } catch {

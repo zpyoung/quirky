@@ -203,7 +203,7 @@ describe('remote clipboard staging ownership', () => {
     expect(rmMock).not.toHaveBeenCalled()
   })
 
-  it('continues past Windows-style lock failures and retries on a later sweep', async () => {
+  it('continues past lock failures and retries on a later sweep', async () => {
     opendirMock.mockResolvedValue(
       openedDirectory([directoryEntry(EXPIRED_TRANSFER), directoryEntry(`1759990000000-${UUID_B}`)])
     )

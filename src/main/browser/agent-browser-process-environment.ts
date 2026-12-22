@@ -9,8 +9,7 @@ const AGENT_BROWSER_SOCKET_DIRECTORY_PREFIX = 'quirky-ab-'
  *
  * `agent-browser` is a client/daemon CLI: Quirky only ever spawns the short-lived
  * client, which forks a daemon Quirky holds no handle on and that reparents to
- * pid 1 immediately. Nothing in Quirky can reap it — not teardown, not a pid walk
- * (see `windows-pty-job.ts` for why walking your own orphans is guesswork) —
+ * pid 1 immediately. Nothing in Quirky can reap it — not teardown, not a pid walk —
  * and a SIGKILL'd Quirky never runs teardown at all. The daemon's own idle timer
  * is the only bound that survives every way Quirky can die (#16367).
  *
@@ -45,7 +44,7 @@ export function createAgentBrowserProcessEnvironment(options: {
   }
   // Its auto-accept dropped alert text; Quirky keeps every dialog open until someone answers it.
   env.AGENT_BROWSER_NO_AUTO_DIALOG = '1'
-  if (options.platform === 'win32' || env.AGENT_BROWSER_SOCKET_DIR?.trim()) {
+  if (env.AGENT_BROWSER_SOCKET_DIR?.trim()) {
     return { env, ownsSocketDirectory: false }
   }
   const profileKey = createHash('sha256').update(options.userDataPath).digest('hex').slice(0, 16)

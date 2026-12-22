@@ -13,9 +13,6 @@ export function stablePathId(pathValue: string): string {
   return createHash('sha1').update(pathValue).digest('hex').slice(0, 16)
 }
 
-// Skill classification and ordering are identical for native and WSL discovery;
-// only the path arithmetic differs (node:path vs pathPosix), so both callers
-// share these and pass the matching path adapter.
 type SkillRelativePathApi = { relative: (from: string, to: string) => string; sep: string }
 
 export function sourceKindForSkill(

@@ -156,7 +156,7 @@ export async function convertAndRetain(
   const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
   const environment = environments.find((entry) => {
     const deployment = entry.quirkydDeployment
-    return deployment && deployment.kind !== 'wsl' && deployment.sshTargetId === host.targetId
+    return deployment && true && deployment.sshTargetId === host.targetId
   })
   expect(environment, 'a managed server registered for the host').toBeTruthy()
   expect(await serverCall(page, environment!.id, 'repo.list')).toContain(jsonText(host.repoPath))

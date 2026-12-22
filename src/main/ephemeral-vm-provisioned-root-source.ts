@@ -1,4 +1,3 @@
-import type { Store } from './persistence'
 import type { Repo } from '../shared/repo-types'
 import { gitExecFileAsync } from './git/runner'
 import { resolveDefaultBaseRefWithLocalGit } from './git/repo'
@@ -9,13 +8,12 @@ import { resolveWorktreeAddBaseRef } from '../shared/worktree/base-ref'
 const PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS = 15_000
 
 export async function resolveProvisionedRootSource(
-  store: Store,
   repo: Repo,
   requestedRef?: string,
   signal?: AbortSignal
 ): Promise<{ ref: string; head: string; remoteUrl?: string } | null> {
   const gitOptions = {
-    ...getLocalProjectGitExecOptions(store, repo),
+    ...getLocalProjectGitExecOptions(repo),
     ...(signal ? { signal } : {})
   }
   const resolveHead = async (ref: string): Promise<string | null> => {
@@ -49,7 +47,7 @@ export async function resolveProvisionedRootSource(
 async function resolveRemoteSource(
   ref: string,
   resolveHead: (ref: string) => Promise<string | null>,
-  gitOptions: { cwd: string; wslDistro?: string; signal?: AbortSignal }
+  gitOptions: { cwd: string; signal?: AbortSignal }
 ): Promise<{ ref: string; remoteUrl: string } | null> {
   const qualified = await resolveWorktreeAddBaseRef(ref, async (candidate) =>
     Boolean(await resolveHead(candidate))

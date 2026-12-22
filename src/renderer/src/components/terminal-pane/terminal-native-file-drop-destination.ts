@@ -1,13 +1,11 @@
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { PtyTransport } from './pty-transport-types'
 import { captureTerminalDropTarget, getCurrentTerminalDropTransport } from './terminal-drop-target'
 import { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { resolveTerminalDropWorktreePath } from './terminal-drop-worktree-path'
-import { isWorktreeUsingLocalWslRuntime } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
 
 export type NativeTerminalFileDropArgs = {
@@ -47,7 +45,6 @@ function captureNativeTerminalFileDropDestination(
     return async () => undefined
   }
   const dropTarget = captureTerminalDropTarget(pane, transport)
-  const state = useAppStore.getState()
   const owner = captureTerminalDropTransportOwner(transport)
   const worktreePath = resolveTerminalDropWorktreePath(
     worktreeId,
@@ -64,7 +61,6 @@ function captureNativeTerminalFileDropDestination(
     )
     return async () => undefined
   }
-  const localWslDrop = isWorktreeUsingLocalWslRuntime(state, worktreeId)
   return async (paths) => {
     if (!paths.length || !getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)) {
       return
@@ -80,8 +76,7 @@ function captureNativeTerminalFileDropDestination(
         dataPaths: paths,
         dropTarget,
         owner,
-        worktreePath,
-        localWslDrop
+        worktreePath
       })
     } catch (err) {
       toast.error(extractIpcErrorMessage(err, 'Failed to drop files.'))

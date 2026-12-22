@@ -19,15 +19,6 @@ export type FishBinaryLookup =
   | { available: false; path: null; majorVersion: number; reason: string }
 
 export function resolveFishBinary(minMajorVersion = 1): FishBinaryLookup {
-  if (process.platform === 'win32') {
-    return {
-      available: false,
-      path: null,
-      majorVersion: 0,
-      reason: 'fish is not supported on Windows'
-    }
-  }
-
   for (const path of FISH_CANDIDATES) {
     const probe = spawnSync(path, ['--version'], { encoding: 'utf8' })
     if (probe.status !== 0) {

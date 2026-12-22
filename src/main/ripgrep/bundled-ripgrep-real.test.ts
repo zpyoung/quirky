@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getAppEnvironment, setAppEnvironment } from '../../shared/app-environment'
-import { bundledRipgrepBinaryName } from '../../shared/bundled-ripgrep'
 import { bundledRipgrepCommand, resetBundledRipgrepPathCacheForTests } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 
@@ -19,7 +18,7 @@ describe('packaged ripgrep execution', () => {
     fixture = mkdtempSync(join(tmpdir(), 'quirky bundled rg '))
     const resources = join(fixture, 'resources')
     const platform = `${process.platform}-${process.arch}`
-    binary = join(resources, 'ripgrep', platform, bundledRipgrepBinaryName(platform))
+    binary = join(resources, 'ripgrep', platform, 'rg')
     mkdirSync(dirname(binary), { recursive: true })
     copyFileSync(source, binary)
     workspace = join(fixture, 'folder workspace')

@@ -9,11 +9,11 @@ vi.mock('../../../ai-vault/structured-chat-cli-fork', () => ({
   prepareStructuredChatCliFork: vi.fn(),
   isStructuredChatCliForkSourceCurrent: vi.fn(() => true)
 }))
-const cwd = process.platform === 'win32' ? 'C:\\repo' : '/tmp/repo'
-const filePath = process.platform === 'win32' ? 'C:\\sessions\\chat.jsonl' : '/tmp/chat.jsonl'
+const cwd = '/tmp/repo'
+const filePath = '/tmp/chat.jsonl'
 const runtime = {
   platform: process.platform,
-  pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
+  pty: { shellOverride: undefined }
 }
 
 describe('native chat fork launch recipe', () => {

@@ -2,13 +2,8 @@ const POWERLEVEL10K_WIZARD_DISABLE_ENV = 'POWERLEVEL9K_DISABLE_CONFIGURATION_WIZ
 const OH_MY_ZSH_AUTO_UPDATE_DISABLE_ENV = 'DISABLE_AUTO_UPDATE'
 
 function shellName(shellPath: string): string {
-  const posixBase = shellPath.replace(/\/+$/, '').split('/').pop() ?? ''
-  const winBase =
-    posixBase
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .pop() ?? ''
-  return winBase.replace(/^[A-Za-z]:/, '').toLowerCase()
+  const base = shellPath.replace(/\/+$/, '').split('/').pop() ?? ''
+  return base.toLowerCase()
 }
 
 /** Standalone twin of the shell startup policy; a worker cannot import it. */

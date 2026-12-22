@@ -70,8 +70,7 @@ export function TerminalTitlebarTabs({
       onCloseOthers={handleCloseOthers}
       onCloseToRight={handleCloseTabsToRight}
       onCloseToLeft={handleCloseTabsToLeft}
-      onNewTerminalTab={() => handleNewTab()}
-      onNewTerminalWithShell={handleNewTab}
+      onNewTerminalTab={handleNewTab}
       onNewBrowserTab={handleNewBrowserTab}
       onNewSimulatorTab={mobileEmulatorEnabled ? handleNewSimulatorTab : undefined}
       onOpenEntry={handleOpenEntry}

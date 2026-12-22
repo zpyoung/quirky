@@ -1,4 +1,4 @@
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -69,10 +69,7 @@ function rewriteRelativePathConfigLine(
     return line
   }
 
-  // Why: WSL configs are read over UNC paths but consumed inside Linux, so
-  // join semantics must follow the source home's path style, not the host's.
-  const path = sourceConfigDir.startsWith('/') ? pathPosix : pathWin32
-  const absolutePath = path.join(sourceConfigDir, parsed.value)
+  const absolutePath = join(sourceConfigDir, parsed.value)
   return `${line.slice(0, parsed.start)}${quoteTomlPath(absolutePath)}${line.slice(parsed.end)}`
 }
 
@@ -104,7 +101,7 @@ function shouldRewriteRelativePath(value: string): boolean {
   if (!trimmed || trimmed.startsWith('~') || trimmed.startsWith('$') || trimmed.startsWith('%')) {
     return false
   }
-  if (pathWin32.isAbsolute(trimmed) || pathPosix.isAbsolute(trimmed)) {
+  if (isAbsolute(trimmed)) {
     return false
   }
   return !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(trimmed)

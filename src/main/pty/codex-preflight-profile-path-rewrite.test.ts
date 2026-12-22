@@ -13,7 +13,6 @@ import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getBundledLauncherPath } from '../cli/bundled-cli-launcher-path'
 import { getDaemonBashShellReadyRcfileContent } from '../daemon/daemon-bash-shell-ready-rcfile'
-import { resolveCodexShellLaunchPreflightCommand } from './codex-shell-launch-preflight'
 
 // Why (STA-4270): the generated rcfile sources /etc/profile and the user's profile
 // *before* it defines the codex() wrapper, so a profile PATH prepend decides what an
@@ -21,7 +20,7 @@ import { resolveCodexShellLaunchPreflightCommand } from './codex-shell-launch-pr
 // through a real bash and uses filesystem markers — not scraped output — as the oracle.
 
 const roots: string[] = []
-const bashAvailable = process.platform !== 'win32' && existsSync('/bin/bash')
+const bashAvailable = existsSync('/bin/bash')
 
 type Fixture = {
   root: string
@@ -31,6 +30,14 @@ type Fixture = {
   codexMarker: string
   postSnippetMarker: string
   homePath: string
+}
+
+function bundledLauncher(resourcesPath: string): string {
+  const launcherPath = getBundledLauncherPath('darwin', resourcesPath)
+  if (!launcherPath) {
+    throw new Error('macOS has a bundled launcher path')
+  }
+  return launcherPath
 }
 
 function writeStub(path: string, markerPath: string): void {
@@ -54,11 +61,8 @@ function buildFixture(options: { aliasCodex?: boolean } = {}): Fixture {
   mkdirSync(codexDir, { recursive: true })
   mkdirSync(homePath, { recursive: true })
 
-  // The CLI Quirky ships, at the absolute path Quirky controls; only WSL panes run it.
-  const launcherPath = getBundledLauncherPath('win32', resourcesPath)
-  if (!launcherPath) {
-    throw new Error('Windows has a bundled launcher path')
-  }
+  // The CLI Quirky ships, at the absolute path Quirky controls.
+  const launcherPath = bundledLauncher(resourcesPath)
   writeStub(launcherPath, intendedMarker)
   // The impostor a user's own bin directory could hold under every CLI name Quirky uses.
   for (const name of ['quirky', 'quirky-ide', 'quirky-dev']) {
@@ -125,19 +129,10 @@ describe.skipIf(!bashAvailable)('Codex preflight under a profile-rewritten PATH'
     )
   })
 
-  it('runs the bundled CLI the resolver picked, not the impostor the profile put first', () => {
+  it('runs the absolute preflight, not the impostor the profile put first', () => {
     const fixture = buildFixture()
-    const preflightCommand = resolveCodexShellLaunchPreflightCommand({
-      hooksEnabled: true,
-      isPackaged: true,
-      isWsl: true,
-      managedHomePath: join(fixture.root, 'codex-home'),
-      resourcesPath: fixture.resourcesPath,
-      platform: 'win32'
-    })
-    expect(preflightCommand).toBe(getBundledLauncherPath('win32', fixture.resourcesPath))
 
-    launchCodexThroughRcfile(fixture, preflightCommand as string)
+    launchCodexThroughRcfile(fixture, bundledLauncher(fixture.resourcesPath))
 
     expect(existsSync(fixture.intendedMarker)).toBe(true)
     expect(existsSync(fixture.hijackMarker)).toBe(false)
@@ -150,16 +145,8 @@ describe.skipIf(!bashAvailable)('Codex preflight under a profile-rewritten PATH'
   // the OSC 133 hooks and the shell-ready marker defined below it with it.
   it('finishes the rcfile and preserves the alias when the user aliased the name codex', () => {
     const fixture = buildFixture({ aliasCodex: true })
-    const preflightCommand = resolveCodexShellLaunchPreflightCommand({
-      hooksEnabled: true,
-      isPackaged: true,
-      isWsl: true,
-      managedHomePath: join(fixture.root, 'codex-home'),
-      resourcesPath: fixture.resourcesPath,
-      platform: 'win32'
-    })
 
-    launchCodexThroughRcfile(fixture, preflightCommand as string)
+    launchCodexThroughRcfile(fixture, bundledLauncher(fixture.resourcesPath))
 
     expect(existsSync(fixture.postSnippetMarker)).toBe(true)
     expect(existsSync(fixture.intendedMarker)).toBe(true)

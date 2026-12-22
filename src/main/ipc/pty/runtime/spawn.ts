@@ -19,7 +19,6 @@ import {
 function toRuntimeSpawnReply(result: {
   id: string
   incarnationId?: string
-  wslDistro?: string | null
   stablePaneOwner?: { handle: string; tabId: string; leafId: string }
   agentSessionEnsure?: AgentSessionClaimedSpawnResult
   startupCwdFallback?: StartupCwdFallback
@@ -29,7 +28,6 @@ function toRuntimeSpawnReply(result: {
     savedStartupCwd: result.savedStartupCwd,
     id: result.id,
     ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
-    ...(typeof result.wslDistro === 'string' ? { wslDistro: result.wslDistro } : {}),
     ...(result.stablePaneOwner ? { stablePaneOwner: result.stablePaneOwner } : {}),
     ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
     ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {})

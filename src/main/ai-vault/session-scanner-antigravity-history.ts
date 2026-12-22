@@ -1,15 +1,11 @@
 import {
   ANTIGRAVITY_INDEX_MAX_BYTES,
   antigravityCachePath,
-  antigravityMetadataWorkspaces,
-  readBoundedAntigravityIndex
+  antigravityMetadataWorkspaces
 } from './session-scanner-antigravity-metadata'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
-import { openTranscriptReadStream, wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
 import { readNodeFileWithinLimit } from '../../shared/node-bounded-file-reader'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import { parseJsonObject, timestampMs } from './session-scanner-values'
 import { antigravityHistoryPromptHash } from './antigravity-history-prompt'
 
@@ -17,10 +13,8 @@ const HISTORY_MATCH_WINDOW_MS = 2_000
 
 /**
  * The local-scan `readHistory`; remote scans inject their own transport. A
- * missing or unreadable history file is genuinely "no enrichment", but a gate
- * refusal must propagate so the caller records a scan issue — degrading it to
- * null lists the session with a missing cwd and no retry signal, and the
- * resolver's memo relies on the rejection to evict rather than pin a stall.
+ * missing or unreadable history file is "no enrichment", but a cancellation
+ * must propagate so the resolver's memo evicts rather than pin it.
  */
 export async function readLocalAntigravityHistory(
   path: string,
@@ -28,34 +22,14 @@ export async function readLocalAntigravityHistory(
 ): Promise<string | null> {
   try {
     throwIfAiVaultScanCancelled(signal)
-    if (!isWslUncPath(path)) {
-      const read = await readNodeFileWithinLimit(path, ANTIGRAVITY_INDEX_MAX_BYTES, {
-        regularFileOnly: true,
-        signal
-      })
-      return read.buffer.toString('utf8')
-    }
-    const stats = await wslGatedStat(path, 'scan', signal)
-    if (!stats.isFile() || stats.size > ANTIGRAVITY_INDEX_MAX_BYTES) {
-      return null
-    }
-    const input = openTranscriptReadStream(
-      path,
-      { end: ANTIGRAVITY_INDEX_MAX_BYTES },
-      'scan',
+    const read = await readNodeFileWithinLimit(path, ANTIGRAVITY_INDEX_MAX_BYTES, {
+      regularFileOnly: true,
       signal
-    )
-    try {
-      return await readBoundedAntigravityIndex(input)
-    } finally {
-      input.destroy()
-    }
+    })
+    return read.buffer.toString('utf8')
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
     if (error instanceof Error && error.name === 'AbortError') {
-      throw error
-    }
-    if (error instanceof WslTranscriptFsError) {
       throw error
     }
     return null
@@ -88,7 +62,7 @@ export function createAntigravityWorkspaceResolver(
       }
       let index = indexes.get(historyPath)
       if (!index) {
-        // Why: a read failure is transient (a stalled WSL distro refuses here),
+        // Why: a read failure is transient,
         // so it must not be memoized — every later session under this history
         // file would inherit the rejection for the process lifetime.
         const pending: Promise<AntigravityHistoryIndex> = readHistory(historyPath)

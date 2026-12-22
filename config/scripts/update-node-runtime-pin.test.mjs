@@ -14,7 +14,6 @@ import { nodeDistArchiveName } from './node-dist-archive-name.mjs'
 import {
   parseNodeApiVersion,
   parseShasums,
-  pinWindowsImportLibs,
   renderGeneratedBlock,
   replaceGeneratedBlock,
   selectAssetSource
@@ -24,28 +23,12 @@ const pinFile = path.resolve(import.meta.dirname, '../../src/shared/node-runtime
 const HASH_A = 'a'.repeat(64)
 const HASH_B = 'b'.repeat(64)
 
-describe('pinWindowsImportLibs', () => {
-  it('reads each Windows node.lib hash from SHASUMS and refuses a missing one', () => {
-    const hashes = new Map([
-      ['win-x64/node.lib', HASH_A],
-      ['win-arm64/node.lib', HASH_B]
-    ])
-    expect(pinWindowsImportLibs(hashes)).toEqual({
-      'win32-arm64': { file: 'win-arm64/node.lib', sha256: HASH_B },
-      'win32-x64': { file: 'win-x64/node.lib', sha256: HASH_A }
-    })
-    hashes.delete('win-arm64/node.lib')
-    expect(() => pinWindowsImportLibs(hashes)).toThrow('SHASUMS256.txt lists no win-arm64/node.lib')
-  })
-})
-
 describe('nodeDistArchiveName', () => {
-  it('uses nodejs.org platform names and zip only on Windows', () => {
+  it('uses nodejs.org platform names', () => {
     expect(nodeDistArchiveName('24.21.0', 'linux-x64-glibc')).toBe('node-v24.21.0-linux-x64.tar.gz')
     expect(nodeDistArchiveName('24.21.0', 'linux-arm64-musl')).toBe(
       'node-v24.21.0-linux-arm64-musl.tar.gz'
     )
-    expect(nodeDistArchiveName('24.21.0', 'win32-arm64')).toBe('node-v24.21.0-win-arm64.zip')
   })
 
   it('names the unofficial glibc 2.17 build for the compat target', () => {
@@ -69,12 +52,9 @@ describe('nodeDistArchiveName', () => {
 })
 
 describe('nodeRuntimeExecutablePath', () => {
-  it('points at bin/node on POSIX and node.exe on Windows', () => {
-    expect(nodeRuntimeExecutablePath('darwin-arm64', 'node-v24.21.0-darwin-arm64.tar.gz')).toBe(
+  it('points at bin/node inside the archive directory', () => {
+    expect(nodeRuntimeExecutablePath('node-v24.21.0-darwin-arm64.tar.gz')).toBe(
       'node-v24.21.0-darwin-arm64/bin/node'
-    )
-    expect(nodeRuntimeExecutablePath('win32-x64', 'node-v24.21.0-win-x64.zip')).toBe(
-      'node-v24.21.0-win-x64/node.exe'
     )
   })
 })
@@ -133,7 +113,7 @@ describe('compat runtime targets', () => {
   it('pin the unofficial build at its extracted bin/node', () => {
     const asset = NODE_RUNTIME_COMPAT_ASSETS['linux-x64-glibc217']
     expect(asset.source).toBe('unofficial')
-    expect(nodeRuntimeExecutablePath('linux-x64-glibc217', asset.archive)).toBe(
+    expect(nodeRuntimeExecutablePath(asset.archive)).toBe(
       `node-v${NODE_RUNTIME_PIN.version}-linux-x64-glibc-217/bin/node`
     )
   })

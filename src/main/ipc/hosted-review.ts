@@ -17,10 +17,7 @@ import { createStackedHostedReview } from '../source-control/stacked-hosted-revi
 import { getHostedReviewForBranch } from '../source-control/hosted-review'
 import { resolveRegisteredWorktreePath } from './registered-worktree-roots-cache'
 import { listRepoWorktreeGraph } from '../repo-worktrees'
-import {
-  getLocalProjectGhExecOptions,
-  getLocalProjectWorktreeGitOptions
-} from '../project-runtime-git-options'
+import { getLocalProjectGhExecOptions } from '../project-runtime-git-options'
 import { getWorktreeSharedLinkPaths } from '../git/worktree-shared-directories'
 import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../shared/execution-host'
 import { getRepoHostedReviewExecutionHostId } from '../source-control/hosted-review-execution-host'
@@ -88,11 +85,7 @@ async function resolveHostedReviewWorktreePath(
     return remoteWorktreePath
   }
   const resolvedWorktreePath = await resolveRegisteredWorktreePath(worktreePath, store)
-  const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  const repoWorktrees =
-    Object.keys(localGitOptions).length > 0
-      ? await listRepoWorktreeGraph(repo, localGitOptions)
-      : await listRepoWorktreeGraph(repo)
+  const repoWorktrees = await listRepoWorktreeGraph(repo)
   if (!repoWorktrees.some((worktree) => resolve(worktree.path) === resolvedWorktreePath)) {
     throw new Error('Access denied: worktree does not belong to repository')
   }
@@ -104,7 +97,7 @@ function normalizeRemoteHostedReviewPath(remotePath: string): string {
     throw new Error('Access denied: invalid worktree path')
   }
   // Why: SSH worktree paths belong to the remote POSIX host. Local path.resolve
-  // rewrites them on Windows and cannot authorize remote-only paths.
+  // cannot authorize remote-only paths.
   const normalized = posix.normalize(remotePath)
   return normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized
 }
@@ -113,7 +106,7 @@ export function registerHostedReviewHandlers(store: Store, stats: StatsCollector
   ipcMain.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {
-      ...getLocalProjectGhExecOptions(store, repo),
+      ...getLocalProjectGhExecOptions(repo),
       admissionTier: args.admissionTier ?? ('background' as const)
     }
     const review = await getHostedReviewForBranch({
@@ -144,7 +137,7 @@ export function registerHostedReviewHandlers(store: Store, stats: StatsCollector
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
       const repo = assertRegisteredRepoForBranch(args, store)
       const worktreePath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
-      const localGitOptions = getLocalProjectGhExecOptions(store, repo)
+      const localGitOptions = getLocalProjectGhExecOptions(repo)
       return getHostedReviewCreationEligibility({
         ...args,
         repoPath: worktreePath,
@@ -158,7 +151,7 @@ export function registerHostedReviewHandlers(store: Store, stats: StatsCollector
     const repo = assertRegisteredRepo(args.repoPath, store, args.repoId)
     const worktreePath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
     const localGitOptions = {
-      ...getLocalProjectGhExecOptions(store, repo),
+      ...getLocalProjectGhExecOptions(repo),
       admissionTier: 'interactive' as const
     }
     // Why: the dirty preflight must not count Quirky's own shared symlinks as user work (issue #10451).
@@ -205,7 +198,7 @@ export function registerHostedReviewHandlers(store: Store, stats: StatsCollector
       const repo = assertRegisteredRepo(args.repoPath, store, args.repoId)
       const worktreePath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
       const localGitOptions = {
-        ...getLocalProjectGhExecOptions(store, repo),
+        ...getLocalProjectGhExecOptions(repo),
         admissionTier: 'interactive' as const
       }
       const sharedLinkPaths = getRepoSshConnectionId(repo) ? [] : getWorktreeSharedLinkPaths(repo)

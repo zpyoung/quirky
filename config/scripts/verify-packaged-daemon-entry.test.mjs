@@ -85,7 +85,7 @@ it.runIf(process.platform === 'darwin' && process.arch === 'arm64')(
   }
 )
 
-describe.skipIf(process.platform === 'win32')('terminal host round trip', () => {
+describe.skipIf(false)('terminal host round trip', () => {
   let root
 
   beforeEach(() => {

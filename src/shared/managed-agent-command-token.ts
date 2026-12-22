@@ -1,18 +1,10 @@
 const QUOTES = new Set(['"', "'"])
 
-type ExtractExecutableTokenOptions = {
-  platform?: NodeJS.Platform
-}
-
-export function extractExecutableToken(
-  command: string | null | undefined,
-  options: ExtractExecutableTokenOptions = {}
-): string | null {
+export function extractExecutableToken(command: string | null | undefined): string | null {
   const input = command?.trim()
   if (!input) {
     return null
   }
-  const backslashEscapes = (options.platform ?? process.platform) !== 'win32'
   let index = 0
   let quote: string | null = null
   let token = ''
@@ -21,7 +13,7 @@ export function extractExecutableToken(
     if (quote) {
       if (char === quote) {
         quote = null
-      } else if (char === '\\' && quote === '"' && backslashEscapes && index + 1 < input.length) {
+      } else if (char === '\\' && quote === '"' && index + 1 < input.length) {
         index += 1
         token += input[index]
       } else {
@@ -31,7 +23,7 @@ export function extractExecutableToken(
       quote = char
     } else if (/\s/.test(char)) {
       break
-    } else if (char === '\\' && backslashEscapes && index + 1 < input.length) {
+    } else if (char === '\\' && index + 1 < input.length) {
       index += 1
       token += input[index]
     } else {

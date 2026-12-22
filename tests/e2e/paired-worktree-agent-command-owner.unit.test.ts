@@ -88,7 +88,7 @@ describe('paired workspace agent startup ownership', () => {
                 shell: 'posix',
                 launchRuntime: {
                   platform: 'linux',
-                  pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
+                  pty: { shellOverride: undefined }
                 }
               }),
               toSessionOptions: () => undefined

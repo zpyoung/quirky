@@ -45,7 +45,7 @@ function prepare(shell) {
 }
 for (const shell of shells) {
   for (const config of [undefined, '.pane-omp', '']) {
-    it.skipIf(process.platform === 'win32' || !shell.path)(
+    it.skipIf(!shell.path)(
       `${shell.name}: local installer agrees with the launched shell, pane=${JSON.stringify(config)}`,
       async () => {
         prepare(shell)
@@ -74,7 +74,7 @@ for (const shell of shells) {
 }
 
 const selectedShell = shells.find((shell) => shell.name === 'zsh')
-it.skipIf(process.platform === 'win32' || !selectedShell?.path).each(['provider', 'daemon'])(
+it.skipIf(!selectedShell?.path).each(['provider', 'daemon'])(
   '%s uses the selected pane shell instead of the process default',
   async (route) => {
     prepare(selectedShell)

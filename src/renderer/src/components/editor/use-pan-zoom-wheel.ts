@@ -49,7 +49,7 @@ export function usePanZoomWheel(
         })
         return
       }
-      // Shift+wheel needs an axis swap on Windows/Linux; macOS already supplies horizontal deltas.
+      // Shift+wheel needs an axis swap on Linux; macOS already supplies horizontal deltas.
       const sideways = event.shiftKey && event.deltaX === 0
       const deltaX = getWheelDeltaPixels(event.deltaX, event.deltaMode)
       const deltaY = getWheelDeltaPixels(event.deltaY, event.deltaMode)

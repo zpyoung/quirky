@@ -58,42 +58,6 @@ const PINNED_CLASSIFICATIONS: readonly PinnedRow[] = [
   ['C:\\tools\\codex\\run', null, null, false, false, null, false, null, null],
   ['/usr/local/bin/claude/notes', null, null, false, false, null, false, null, null],
   ['agy-nightly', null, null, false, false, null, false, null, null],
-  ['codex.exe', 'idle', 'Codex', false, false, 'Codex', false, 'codex', 'codex'],
-  [
-    'openclaude.cmd',
-    'idle',
-    'OpenClaude',
-    false,
-    false,
-    'OpenClaude',
-    false,
-    'openclaude',
-    'openclaude'
-  ],
-  [
-    'claude.bat working',
-    'working',
-    'Claude Code',
-    true,
-    false,
-    'Claude Code',
-    true,
-    'claude',
-    'claude'
-  ],
-  ['aider.ps1 ready', 'idle', 'Aider', false, false, 'Aider', false, 'aider', 'aider'],
-  [
-    'copilot.exe - action required',
-    'permission',
-    'GitHub Copilot',
-    false,
-    false,
-    'GitHub Copilot',
-    false,
-    'copilot',
-    'copilot'
-  ],
-  ['droid.exe', null, null, false, false, null, false, null, null],
   ['\u2733', 'idle', 'Claude Code', true, false, 'Claude Code', true, 'claude', null],
   [
     '\u2733 Claude Code',

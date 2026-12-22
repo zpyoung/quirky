@@ -6,26 +6,20 @@ const {
   handleMock,
   execFileMock,
   execFileAsyncMock,
-  runWslProcessMock,
   hydrateShellPathMock,
   mergePathSegmentsMock,
   resolveCliCommandsMock,
   isCommandOnLocalPathMock,
-  listLocalCommandPathsMock,
-  mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPathMock
+  listLocalCommandPathsMock
 } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   execFileMock: vi.fn(),
   execFileAsyncMock: vi.fn(),
-  runWslProcessMock: vi.fn(),
   hydrateShellPathMock: vi.fn(),
   mergePathSegmentsMock: vi.fn(),
   resolveCliCommandsMock: vi.fn(),
   isCommandOnLocalPathMock: vi.fn(),
-  listLocalCommandPathsMock: vi.fn(),
-  mergePersistedWindowsPathAsyncMock: vi.fn(),
-  mergePersistedWindowsPathMock: vi.fn()
+  listLocalCommandPathsMock: vi.fn()
 }))
 
 vi.mock('electron', () => ({
@@ -49,16 +43,12 @@ vi.mock('@quirky/process-host', () => ({
     ...(await execFileAsyncMock(spec.program, spec.args, {
       encoding: 'utf-8',
       timeout: spec.timeoutMs,
-      windowsHide: true,
       ...(spec.env ? { env: spec.env } : {})
     })),
     code: 0,
     timedOut: false
   })
 }))
-
-// WSL commands now route through the runner, not execFile('wsl.exe', ...).
-vi.mock('../wsl/wsl-runner', () => ({ runWslProcess: runWslProcessMock }))
 
 vi.mock('../startup/hydrate-shell-path', () => ({
   hydrateShellPath: hydrateShellPathMock,
@@ -78,11 +68,6 @@ vi.mock('./command-path-resolver', async (importOriginal) => ({
   listLocalCommandPaths: listLocalCommandPathsMock
 }))
 
-vi.mock('../pty/windows-environment-path', () => ({
-  mergePersistedWindowsPathAsync: mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPath: mergePersistedWindowsPathMock
-}))
-
 import { _resetPreflightCache, runPreflightCheck } from '../preflight/agent-detection'
 import { registerPreflightHandlers } from './preflight'
 import { resetPreflightMocks, type HandlerMap } from './preflight-test-harness'
@@ -96,14 +81,11 @@ describe('preflight', () => {
       {
         handleMock,
         execFileAsyncMock,
-        runWslProcessMock,
         hydrateShellPathMock,
         mergePathSegmentsMock,
         resolveCliCommandsMock,
         isCommandOnLocalPathMock,
-        listLocalCommandPathsMock,
-        mergePersistedWindowsPathAsyncMock,
-        mergePersistedWindowsPathMock
+        listLocalCommandPathsMock
       },
       handlers
     )
@@ -137,13 +119,11 @@ describe('preflight', () => {
     })
     expect(execFileAsyncMock).toHaveBeenNthCalledWith(4, 'gh', ['auth', 'status'], {
       encoding: 'utf-8',
-      timeout: 5000,
-      windowsHide: true
+      timeout: 5000
     })
     expect(execFileAsyncMock).toHaveBeenNthCalledWith(5, 'glab', ['auth', 'status'], {
       encoding: 'utf-8',
-      timeout: 5000,
-      windowsHide: true
+      timeout: 5000
     })
   })
 
@@ -230,13 +210,11 @@ describe('preflight', () => {
     ]) {
       expect(execFileAsyncMock).toHaveBeenCalledWith(copy, ['auth', 'status'], {
         encoding: 'utf-8',
-        timeout: 5000,
-        windowsHide: true
+        timeout: 5000
       })
       expect(execFileAsyncMock).not.toHaveBeenCalledWith(cli, ['auth', 'status'], {
         encoding: 'utf-8',
-        timeout: 5000,
-        windowsHide: true
+        timeout: 5000
       })
     }
   })
@@ -328,51 +306,6 @@ describe('preflight', () => {
       expect(settled).toBe(true)
       await expect(statusPromise).resolves.toMatchObject({
         git: { installed: true },
-        gh: { installed: false },
-        glab: { installed: false }
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('times out hung WSL preflight probes', async () => {
-    vi.useFakeTimers()
-    try {
-      Object.defineProperty(process, 'platform', {
-        configurable: true,
-        value: 'win32'
-      })
-      execFileAsyncMock.mockImplementation((command) => {
-        if (command === 'git') {
-          return Promise.resolve({ stdout: 'git version 2.0.0\n' })
-        }
-        if (command === 'gh' || command === 'glab') {
-          return Promise.reject(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }))
-        }
-        throw new Error(`unexpected command ${String(command)}`)
-      })
-      runWslProcessMock.mockImplementation(({ script }: { script: string }) => {
-        if (script.includes("'gh' --version")) {
-          return new Promise(() => {})
-        }
-        if (script.includes("'glab' --version")) {
-          return Promise.reject(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }))
-        }
-        throw new Error(`unexpected WSL script ${script}`)
-      })
-
-      const statusPromise = runPreflightCheck(false, { wslDistro: 'Ubuntu' })
-      let settled = false
-      void statusPromise.finally(() => {
-        settled = true
-      })
-
-      await vi.advanceTimersByTimeAsync(5000)
-      await Promise.resolve()
-
-      expect(settled).toBe(true)
-      await expect(statusPromise).resolves.toMatchObject({
         gh: { installed: false },
         glab: { installed: false }
       })

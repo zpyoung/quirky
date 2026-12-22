@@ -12,11 +12,7 @@ import type { RateLimitService } from '../rate-limits/service'
 import type { CodexResetCreditRejectedBeforeProviderReason } from './codex-account-service-types'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 import { resetScopeKey } from './codex-reset-credit-ledger'
-import {
-  getCodexSelectionTargetForAccount,
-  getSelectedCodexAccountIdForTarget,
-  normalizeCodexAccountSelectionTarget
-} from './runtime-selection'
+import { getSelectedCodexAccountIdForTarget } from './runtime-selection'
 
 export type CodexResetCreditScopeValidation =
   | { kind: 'settledReplay' }
@@ -41,7 +37,7 @@ type CodexResetCreditScopeDependencies = {
 }
 
 function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
-  return left.runtime === right.runtime && left.wslDistro === right.wslDistro
+  return left.runtime === right.runtime
 }
 
 export function validateCodexResetCreditScope(
@@ -58,9 +54,7 @@ export function validateCodexResetCreditScope(
     )
   }
   const settings = dependencies.store.getSettings()
-  if (
-    getSelectedCodexAccountIdForTarget(settings, expectedScope.target) !== expectedScope.accountId
-  ) {
+  if (getSelectedCodexAccountIdForTarget(settings) !== expectedScope.accountId) {
     throw new CodexResetCreditScopeRejection(
       'accountChanged',
       rateLimitState,
@@ -77,10 +71,7 @@ export function validateCodexResetCreditScope(
       'The selected Codex account was updated before reset.'
     )
   }
-  const accountTarget = normalizeCodexAccountSelectionTarget(
-    getCodexSelectionTargetForAccount(account)
-  )
-  if (!sameTarget(accountTarget, expectedScope.target)) {
+  if (expectedScope.target.runtime !== 'host') {
     throw new CodexResetCreditScopeRejection(
       'accountRuntimeChanged',
       rateLimitState,

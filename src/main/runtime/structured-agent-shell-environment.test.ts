@@ -105,7 +105,7 @@ describe('structuredAgentBaseEnvironment', () => {
 })
 
 describe('createStructuredAgentEnvironmentResolvers', () => {
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'keeps the last good snapshot when a later login-shell capture fails',
     async () => {
       const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-env-'))
@@ -155,7 +155,7 @@ describe('createStructuredAgentEnvironmentResolvers', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'shares the login-shell run an earlier reader started instead of running the shell again',
     async () => {
       const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-runs-'))
@@ -194,7 +194,7 @@ describe('createStructuredAgentEnvironmentResolvers', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'retries a launch on a shell run started after it looked, not on one that predates an install',
     async () => {
       const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-install-'))
@@ -253,7 +253,7 @@ describe('createStructuredAgentEnvironmentResolvers', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'holds a miss for at most one shell timeout when the login shell hangs, keeping the snapshot',
     async () => {
       const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-hang-'))

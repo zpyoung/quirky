@@ -19,7 +19,7 @@ function node(path: string, relativePath = path): TreeNode {
 }
 
 describe('file explorer selection', () => {
-  it('uses Ctrl for multi-selection on Windows and Linux', () => {
+  it('uses Ctrl for multi-selection on Linux', () => {
     expect(
       getFileExplorerSelectionMode({ ctrlKey: true, metaKey: false, shiftKey: false }, false)
     ).toBe('toggle')

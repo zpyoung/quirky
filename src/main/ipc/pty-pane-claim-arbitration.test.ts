@@ -27,10 +27,6 @@ vi.mock('../agent-hooks/server', () =>
 vi.mock('../pi/titlebar-extension-service', () =>
   import('./pty-ipc-mock-registry').then((m) => m.piTitlebarExtensionModuleMock())
 )
-vi.mock('../pwsh', () => import('./pty-ipc-mock-registry').then((m) => m.pwshModuleMock()))
-vi.mock('../wsl', async (importOriginal) =>
-  (await import('./pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
-)
 vi.mock('../cli/linux-terminal-quirky-cli-shim', () =>
   import('./pty-ipc-mock-registry').then((m) => m.linuxCliShimModuleMock())
 )
@@ -277,8 +273,7 @@ describe('registerPtyHandlers', () => {
           id: 'pty-early-exit',
           incarnationId: 'incarnation-early-exit',
           exitedBeforeSpawnReply: true,
-          providerSequence: { value: 17, generation: 'reset' as const },
-          wslDistro: 'Ubuntu'
+          providerSequence: { value: 17, generation: 'reset' as const }
         }
       }),
       authoritativeOwnerListings: false
@@ -318,14 +313,12 @@ describe('registerPtyHandlers', () => {
       providerSequenceInitializedPtys: Set<string>
       ptyOutputSequenceById: Map<string, number>
       ptysById: Map<string, { connected: boolean }>
-      wslDistroByPtyId: Map<string, string>
       pendingPtyRegistrationIncarnations: Map<string, string | null>
     }
     expect(internals.handleByPtyId.has('pty-early-exit')).toBe(false)
     expect(internals.providerSequenceInitializedPtys.has('pty-early-exit')).toBe(false)
     expect(internals.ptyOutputSequenceById.has('pty-early-exit')).toBe(false)
     expect(internals.ptysById.get('pty-early-exit')?.connected).not.toBe(true)
-    expect(internals.wslDistroByPtyId.has('pty-early-exit')).toBe(false)
     expect(internals.pendingPtyRegistrationIncarnations.has('pty-early-exit')).toBe(false)
     clearProviderPtyState('pty-early-exit')
   })

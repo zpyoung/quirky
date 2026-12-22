@@ -117,16 +117,17 @@ export type StructuredAgentCliConversations = {
   sessionHistory: StructuredAgentSessionHistory
 }
 
-/** The command names that run the agent's CLI binaries, lower-case, with and without `.exe`: a
- *  token names one when its path's last name does, in any case. */
+/** The command names that run the agent's CLI binaries, lower-case: a token names one when
+ *  its path's last name does, in any case. */
 export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory): string[] {
-  const names = new Set(
-    [
-      ...history.rowAgents.map((agent) => TUI_AGENT_CONFIG[agent].expectedProcess),
-      ...(history.binaryNames ?? [])
-    ].map((name) => name.toLowerCase())
-  )
-  return [...names].flatMap((binary) => [binary, `${binary}.exe`])
+  return [
+    ...new Set(
+      [
+        ...history.rowAgents.map((agent) => TUI_AGENT_CONFIG[agent].expectedProcess),
+        ...(history.binaryNames ?? [])
+      ].map((name) => name.toLowerCase())
+    )
+  ]
 }
 
 /** The resume a marker flag asks for: the token after it, unless that is another option. Flags

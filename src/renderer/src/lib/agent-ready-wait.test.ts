@@ -29,9 +29,9 @@ describe('waitForAgentReady', () => {
     } as never)
   })
 
-  it('recognizes a Windows foreground process reported as a full executable path', async () => {
+  it('recognizes a foreground process reported as a full executable path', async () => {
     vi.mocked(inspectRuntimeTerminalProcess).mockResolvedValue({
-      foregroundProcess: String.raw`C:\Users\dev\AppData\Roaming\npm\claude.exe`,
+      foregroundProcess: '/usr/local/bin/claude',
       hasChildProcesses: false
     })
 

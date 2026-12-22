@@ -45,7 +45,7 @@ describe('persistent unit module cache boundary', () => {
       { root: anotherRoot },
       { policyHash: 'c'.repeat(64) },
       { installedLockHash: 'd'.repeat(64) },
-      { platform: 'win32' },
+      { platform: 'darwin' },
       { arch: 'x64' },
       { nodeEnv: 'production' },
       { namespace: 'comparison' },

@@ -68,12 +68,10 @@ describe('serveSignalExitError', () => {
   })
 
   it('does not claim the macOS cause off darwin', () => {
-    for (const platform of ['linux', 'win32'] as const) {
-      const error = serveSignalExitError('SIGABRT', platform)
+    const error = serveSignalExitError('SIGABRT', 'linux')
 
-      expect(error.message).toBe('Quirky serve exited via SIGABRT.')
-      expect(error.data).toBeUndefined()
-    }
+    expect(error.message).toBe('Quirky serve exited via SIGABRT.')
+    expect(error.data).toBeUndefined()
   })
 
   it('does not claim the macOS cause for other darwin signals', () => {
@@ -117,21 +115,6 @@ describe('superviseForegroundServe signal exits', () => {
 
     child.emit('exit', null, 'SIGKILL')
     await expect(supervised).rejects.toThrow('Quirky serve exited via SIGKILL.')
-  })
-
-  it('lets a shared-console Windows child handle Ctrl-C gracefully', async () => {
-    setPlatform('win32')
-    vi.useFakeTimers()
-    const child = new FakeChildProcess()
-    const supervised = superviseChild(child)
-
-    process.emit('SIGINT', 'SIGINT')
-    expect(child.kill).not.toHaveBeenCalled()
-    expect(vi.getTimerCount()).toBe(1)
-
-    child.emit('exit', 0, null)
-    await expect(supervised).resolves.toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('forwards Linux terminal hangup and removes the listener after exit', async () => {

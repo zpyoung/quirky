@@ -1,5 +1,6 @@
+import { readTranscriptSlice } from '../native-chat/transcript-fs-access'
+import { readFile } from 'node:fs/promises'
 import type { AiVaultAgent } from '../../shared/ai-vault-types'
-import { readTranscriptSlice, wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
 import {
   CLAUDE_CWD_BUCKET_LAYOUT,
   CODEBUDDY_CWD_BUCKET_LAYOUT,
@@ -10,7 +11,7 @@ import type { FileWithMtime, SessionFileCandidate } from './session-scanner-type
 import { asRecord } from './session-scanner-record-value'
 import { extractString, parseJsonObject } from './session-scanner-values'
 import { clineManifestCwd } from './session-scanner-cline-parser'
-import { cursorChatMetaUnavailable, readCursorChatMeta } from './session-scanner-cursor-chat-meta'
+import { readCursorChatMeta } from './session-scanner-cursor-chat-meta'
 import { rovoSessionCwd } from './session-scanner-graph-parsers'
 import { grokSessionCwd } from './session-scanner-grok-parser'
 import { listedKiroMetadata } from './session-scanner-kiro-parser'
@@ -65,10 +66,7 @@ async function readDocumentCwd(
   cwdOf: (content: string) => string | null,
   signal?: AbortSignal
 ): Promise<ScopeCwdRead> {
-  const content = await settledRead(
-    () => wslGatedReadFile(file.path, 'utf-8', 'scan', signal),
-    signal
-  )
+  const content = await settledRead(() => readFile(file.path, 'utf-8'), signal)
   if (content === null) {
     return null
   }
@@ -94,7 +92,7 @@ const CURSOR: SessionScopeCwdSource = {
     if (meta) {
       return { cwd: meta.cwd }
     }
-    return file.sidecar === 'none' && !cursorChatMetaUnavailable(file.path) ? { cwd: null } : null
+    return file.sidecar === 'none' ? { cwd: null } : null
   }
 }
 
@@ -187,7 +185,7 @@ export async function readTranscriptHeadCwd(
     : [first]) {
     let head: Buffer
     try {
-      head = await readTranscriptSlice(file.path, 0, length, 'scan', signal)
+      head = await readTranscriptSlice(file.path, 0, length)
     } catch (error) {
       if (signal?.aborted) {
         throw error

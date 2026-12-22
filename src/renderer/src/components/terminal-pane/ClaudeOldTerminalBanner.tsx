@@ -20,10 +20,11 @@ function selectedClaudeAccountKey(state: AppState): string | null {
   if (!settings || settings.claudeManagedAccounts.length === 0) {
     return null
   }
-  const selection = settings.activeClaudeManagedAccountIdsByRuntime
-  const host = selection?.host ?? settings.activeClaudeManagedAccountId ?? null
-  const wsl = Object.entries(selection?.wsl ?? {}).filter(([, id]) => id)
-  return host || wsl.length > 0 ? JSON.stringify([host, wsl]) : null
+  return (
+    settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+    settings.activeClaudeManagedAccountId ??
+    null
+  )
 }
 
 function useOpenedBeforeClaudeAccounts(

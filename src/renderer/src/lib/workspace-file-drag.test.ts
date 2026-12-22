@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import * as crossPlatformPath from '../../../shared/cross-platform-path'
+import type * as crossPlatformPath from '../../../shared/cross-platform-path'
 import {
   WORKSPACE_FILE_PATHS_MIME,
   WORKSPACE_FILE_PATH_MIME,
@@ -116,31 +116,6 @@ describe('workspace file drag payloads', () => {
       paths: ['/repo/src', '/repo/src-other'],
       status: 'accepted'
     })
-  })
-
-  it('normalizes each accepted path once while pruning Windows-style nested duplicates', () => {
-    const normalizePathForComparison = vi.mocked(
-      crossPlatformPath.normalizeRuntimePathForComparison
-    )
-    normalizePathForComparison.mockClear()
-    const transfer = new FakeDataTransfer()
-    const paths = [
-      'C:\\Repo\\src',
-      'c:/repo/src/index.ts',
-      'C:/Repo/src/components/Button.tsx',
-      'C:/Repo/src-other/file.ts',
-      'C:/Repo/src-other/file.ts'
-    ]
-    transfer.setData(WORKSPACE_FILE_PATHS_MIME, encodeWorkspaceFilePaths(paths))
-
-    const result = readWorkspaceFileDragPaths(transfer)
-
-    expect(result).toMatchObject({
-      pathCount: 2,
-      paths: ['C:\\Repo\\src', 'C:/Repo/src-other/file.ts'],
-      status: 'accepted'
-    })
-    expect(normalizePathForComparison).toHaveBeenCalledTimes(paths.length)
   })
 
   it('rejects oversized raw multi-path data before JSON parsing', () => {

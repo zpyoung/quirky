@@ -81,9 +81,7 @@ describe('createGitObjectQuarantine', () => {
   it.each([
     ['/plain/objects', '/plain/objects'],
     ['/odd:dir/objects', '"/odd:dir/objects"'],
-    ['/quo"te\\dir/objects', '"/quo\\"te\\\\dir/objects"'],
-    ['C:\\repo\\.git\\objects', 'C:\\repo\\.git\\objects'],
-    ['C:\\a;b\\.git\\objects', '"C:\\\\a;b\\\\.git\\\\objects"']
+    ['/quo"te\\dir/objects', '"/quo\\"te\\\\dir/objects"']
   ])('spells alternates for %s so Git reads one entry', async (gitPath, expected) => {
     let seen: GitObjectQuarantineEnv | undefined
 
@@ -97,13 +95,7 @@ describe('createGitObjectQuarantine', () => {
   })
 
   it.each([
-    ['/repo/.git/objects', '/shared/objects:/more', '/shared/objects:/more:/repo/.git/objects'],
-    ['C:\\repo\\.git\\objects', 'D:\\shared', 'D:\\shared;C:\\repo\\.git\\objects'],
-    [
-      '\\\\server\\share\\repo\\.git\\objects',
-      '\\\\server\\shared',
-      '\\\\server\\shared;\\\\server\\share\\repo\\.git\\objects'
-    ]
+    ['/repo/.git/objects', '/shared/objects:/more', '/shared/objects:/more:/repo/.git/objects']
   ])(
     'appends the real store to inherited alternates for %s, as Git’s own temporary stores do',
     async (gitPath, inheritedAlternates, expected) => {

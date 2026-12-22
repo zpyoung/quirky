@@ -201,11 +201,11 @@ describe('repos:add with git worktrees', () => {
 
   it('matches the tracked main checkout across path separator differences', async () => {
     mockStore.getRepos.mockReturnValue([
-      { ...trackedMainRepo(), path: 'C:\\Users\\dev\\projects\\quirky' } as Repo
+      { ...trackedMainRepo(), path: '/Users/dev/projects/quirky/' } as Repo
     ])
-    getLinkedWorktreeMainRepoRootMock.mockReturnValue('C:/Users/dev/projects/quirky')
+    getLinkedWorktreeMainRepoRootMock.mockReturnValue('/Users/dev/projects/quirky')
 
-    const result = await callAdd({ path: 'C:/Users/dev/worktrees/pr-3235' })
+    const result = await callAdd({ path: '/Users/dev/worktrees/pr-3235' })
 
     expect(result).toEqual({ repo: expect.objectContaining({ id: 'main-repo-id' }) })
     expect(mockStore.addRepo).not.toHaveBeenCalled()

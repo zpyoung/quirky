@@ -8,7 +8,6 @@ type FixtureArgs = {
   socketPath: string
   tokenPath: string
   logPath: string
-  refuseDispose: boolean
 }
 
 function parseFixtureArgs(argv: string[]): FixtureArgs {
@@ -26,7 +25,6 @@ function parseFixtureArgs(argv: string[]): FixtureArgs {
   const socketPath = values.get('--socket')
   const tokenPath = values.get('--token')
   const logPath = values.get('--log')
-  const refuseDispose = values.get('--refuse-dispose') === 'true'
   if (
     !Number.isInteger(protocolVersion) ||
     protocolVersion < 1 ||
@@ -38,11 +36,11 @@ function parseFixtureArgs(argv: string[]): FixtureArgs {
       'Usage: daemon-generation-entry --protocol <n> --socket <path> --token <path> --log <path>'
     )
   }
-  return { protocolVersion, socketPath, tokenPath, logPath, refuseDispose }
+  return { protocolVersion, socketPath, tokenPath, logPath }
 }
 
 async function main(): Promise<void> {
-  const { protocolVersion, socketPath, tokenPath, logPath, refuseDispose } = parseFixtureArgs(
+  const { protocolVersion, socketPath, tokenPath, logPath } = parseFixtureArgs(
     process.argv.slice(2)
   )
   let daemon: DaemonHandle | null = await startDaemon({
@@ -50,16 +48,7 @@ async function main(): Promise<void> {
     socketPath,
     tokenPath,
     log: createDaemonFileLog(logPath),
-    spawnSubprocess: async (options) => {
-      const subprocess = await createPtySubprocess(options)
-      if (refuseDispose) {
-        // Why: models an access-denied/unreapable Windows PTY while keeping the
-        // real child and ConPTY handle inside this disposable fixture tree.
-        subprocess.kill = () => {}
-        subprocess.forceKill = () => {}
-      }
-      return subprocess
-    }
+    spawnSubprocess: createPtySubprocess
   })
   let shuttingDown = false
   const shutdown = async (): Promise<void> => {

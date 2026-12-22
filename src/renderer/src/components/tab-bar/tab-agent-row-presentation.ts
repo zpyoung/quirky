@@ -24,8 +24,6 @@ export function chatUnavailableLabel(reason: ChatUnavailableReason): string {
         'auto.components.tab.bar.QuickLaunchButton.chatNotOnHost',
         'No chat on this host'
       )
-    case 'wsl':
-      return translate('auto.components.tab.bar.QuickLaunchButton.chatNotInWsl', 'No chat in WSL')
   }
 }
 

@@ -17,8 +17,6 @@ export type LocalDetectedAgentState = {
   ensureNativeDetectedAgents: () => Promise<TuiAgent[]>
   ensureDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
   refreshDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
-  clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => void
-  clearLocalDetectedAgents: () => void
 }
 
 export function createEmptyLocalDetectedAgentState(): Pick<

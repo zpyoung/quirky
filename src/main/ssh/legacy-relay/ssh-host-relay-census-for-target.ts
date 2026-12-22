@@ -17,7 +17,7 @@ export function censusHostRelayTerminalsFor(target: SshTarget): CensusHostRelayT
   const census = async (): ReturnType<CensusHostRelayTerminals> => {
     const { connectionManager } = requireManagedQuirkydInfrastructure()
     return hostTerminalProofFromCensus(
-      await censusSshHostRelaysBeforeSession(await connectionManager.connect(target), target.id)
+      await censusSshHostRelaysBeforeSession(await connectionManager.connect(target))
     )
   }
   // Inside a connect its decision owns the transport; outside one (CLI, delta move) the census does.

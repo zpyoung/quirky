@@ -18,17 +18,12 @@ describe('carryProjectStateThroughIdentityChange', () => {
     const previous = makeProject({
       id: 'git:host/acme/app',
       sourceRepoIds: ['r1'],
-      updatedAt: 50,
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      updatedAt: 50
     })
 
     const result = carryProjectStateThroughIdentityChange([projected], [previous])
 
-    expect(result.projects[0]).toMatchObject({
-      id: 'git:host/acme/app',
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-      updatedAt: 50
-    })
+    expect(result.projects[0]).toBe(projected)
     expect(result.remappedProjectIds.size).toBe(0)
   })
 
@@ -36,13 +31,11 @@ describe('carryProjectStateThroughIdentityChange', () => {
     const projected = makeProject({ id: 'github:acme/app', sourceRepoIds: ['r1'] })
     const previous = makeProject({
       id: 'repo:r1',
-      sourceRepoIds: ['r1'],
-      localWindowsRuntimePreference: { kind: 'windows-host' }
+      sourceRepoIds: ['r1']
     })
 
     const result = carryProjectStateThroughIdentityChange([projected], [previous])
 
-    expect(result.projects[0]?.localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
     expect([...result.remappedProjectIds]).toEqual([['repo:r1', 'github:acme/app']])
   })
 
@@ -51,13 +44,11 @@ describe('carryProjectStateThroughIdentityChange', () => {
     const renamed = makeProject({ id: 'git:host/acme/tool', sourceRepoIds: ['r2'] })
     const previousKept = makeProject({
       id: 'git:host/acme/app',
-      sourceRepoIds: ['r1', 'r2'],
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      sourceRepoIds: ['r1', 'r2']
     })
 
     const result = carryProjectStateThroughIdentityChange([kept, renamed], [previousKept])
 
-    expect(result.projects[1]?.localWindowsRuntimePreference).toBeUndefined()
     expect(result.remappedProjectIds.size).toBe(0)
   })
 
@@ -66,22 +57,16 @@ describe('carryProjectStateThroughIdentityChange', () => {
     const wide = makeProject({
       id: 'git:host/acme/wide',
       sourceRepoIds: ['r1', 'r2'],
-      updatedAt: 10,
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      updatedAt: 10
     })
     const narrow = makeProject({
       id: 'git:host/acme/narrow',
       sourceRepoIds: ['r2'],
-      updatedAt: 900,
-      localWindowsRuntimePreference: { kind: 'windows-host' }
+      updatedAt: 900
     })
 
     const result = carryProjectStateThroughIdentityChange([projected], [wide, narrow])
 
-    expect(result.projects[0]?.localWindowsRuntimePreference).toEqual({
-      kind: 'wsl',
-      distro: 'Ubuntu'
-    })
     expect([...result.remappedProjectIds.keys()]).toEqual(['git:host/acme/wide'])
   })
 
@@ -90,20 +75,20 @@ describe('carryProjectStateThroughIdentityChange', () => {
     const older = makeProject({
       id: 'git:host/acme/a',
       sourceRepoIds: ['r1'],
-      updatedAt: 100,
-      localWindowsRuntimePreference: { kind: 'windows-host' }
+      updatedAt: 100
     })
     const newer = makeProject({
       id: 'git:host/acme/b',
       sourceRepoIds: ['r2'],
-      updatedAt: 200,
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      updatedAt: 200
     })
 
-    expect(
-      carryProjectStateThroughIdentityChange([projected], [older, newer]).projects[0]
-        ?.localWindowsRuntimePreference
-    ).toEqual({ kind: 'wsl', distro: 'Ubuntu' })
+    expect([
+      ...carryProjectStateThroughIdentityChange(
+        [projected],
+        [older, newer]
+      ).remappedProjectIds.keys()
+    ]).toEqual(['git:host/acme/b'])
 
     const sameStamp = { ...newer, updatedAt: 100 }
     // Same overlap and same updatedAt: the lexicographically lowest prior id wins, both orders.
@@ -112,7 +97,6 @@ describe('carryProjectStateThroughIdentityChange', () => {
       [sameStamp, older]
     ]) {
       const result = carryProjectStateThroughIdentityChange([projected], previous)
-      expect(result.projects[0]?.localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
       expect([...result.remappedProjectIds.keys()]).toEqual(['git:host/acme/a'])
     }
   })
@@ -122,23 +106,17 @@ describe('carryProjectStateThroughIdentityChange', () => {
     const right = makeProject({ id: 'git:host/acme/right', sourceRepoIds: ['r2'] })
     const previous = makeProject({
       id: 'repo:r1',
-      sourceRepoIds: ['r1', 'r2'],
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      sourceRepoIds: ['r1', 'r2']
     })
 
     const result = carryProjectStateThroughIdentityChange([left, right], [previous])
 
-    expect(result.projects[0]?.localWindowsRuntimePreference).toEqual({
-      kind: 'wsl',
-      distro: 'Ubuntu'
-    })
-    expect(result.projects[1]?.localWindowsRuntimePreference).toBeUndefined()
     expect([...result.remappedProjectIds]).toEqual([['repo:r1', 'git:host/acme/left']])
   })
   it('visits prior repo memberships once for a bulk identity promotion', () => {
     let reads = 0
     const previous = Array.from({ length: 1000 }, (_, i) => ({
-      ...makeProject({ id: `old-${i}`, localWindowsRuntimePreference: { kind: 'windows-host' } }),
+      ...makeProject({ id: `old-${i}` }),
       get sourceRepoIds() {
         reads++
         return [`repo-${i}`]
@@ -152,26 +130,20 @@ describe('carryProjectStateThroughIdentityChange', () => {
     expect([...result.remappedProjectIds]).toEqual(
       previous.map((row, i) => [row.id, projected[i].id])
     )
-    expect(
-      result.projects.every((row) => row.localWindowsRuntimePreference?.kind === 'windows-host')
-    ).toBe(true)
+    expect(result.projects).toEqual(projected)
   })
 
   it('retains duplicate membership weight and stable prior-row ties', () => {
     const projected = makeProject({ id: 'new', sourceRepoIds: ['b', 'a', 'b'] })
     const first = makeProject({
       id: 'old',
-      sourceRepoIds: ['a', 'a'],
-      localWindowsRuntimePreference: { kind: 'windows-host' }
+      sourceRepoIds: ['a', 'a']
     })
     const second = makeProject({
       id: 'old',
-      sourceRepoIds: ['b', 'b'],
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+      sourceRepoIds: ['b', 'b']
     })
     const result = carryProjectStateThroughIdentityChange([projected], [first, second])
-    expect(result.projects[0].localWindowsRuntimePreference).toEqual(
-      first.localWindowsRuntimePreference
-    )
+    expect([...result.remappedProjectIds]).toEqual([['old', 'new']])
   })
 })

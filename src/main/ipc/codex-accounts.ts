@@ -59,7 +59,7 @@ export function registerCodexAccountHandlers(
       if (!args.runtime) {
         // Why: older renderer surfaces selected by account id only. Let the
         // service infer the account's runtime instead of treating missing
-        // runtime as Windows/host and rejecting valid WSL accounts.
+        // runtime as the host and rejecting valid accounts.
         return codexAccounts.selectAccount(args.accountId)
       }
       return codexAccounts.selectAccountForTarget(args.accountId, args)

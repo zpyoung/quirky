@@ -1,4 +1,3 @@
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
 import type { GitAdmissionTier } from '../../shared/rpc-contract/git-admission-tier-params'
 import {
   createGitObjectQuarantine,
@@ -6,9 +5,6 @@ import {
   pathApiForGitPath,
   type GitObjectsDirectory
 } from '../../shared/git-object-quarantine'
-import { toLinuxPath, toWindowsWslPath } from '../../shared/wsl-paths'
-import { parseWslPath } from '../wsl'
-import { usesHostGitForWslLinkedWorktree } from './wsl-linked-worktree-git-routing'
 import { readRepoCommonDirFromGit } from './worktree-list-reader'
 import { offlineGitEnv } from './command-runner/git-process-env'
 
@@ -17,69 +13,42 @@ export type LocalGitObjectQuarantine = {
   run: <T>(command: (env: NodeJS.ProcessEnv) => Promise<T>) => Promise<T>
 }
 
-/** `objects/` in Git's spelling and, for WSL Git, translated to one the main process can open. */
-export function localGitObjectsDirectory(
-  commonDir: string,
-  wslDistro: string | undefined
-): GitObjectsDirectory {
-  const hostCommonDir =
-    wslDistro && !isWindowsAbsolutePathLike(commonDir)
-      ? toWindowsWslPath(commonDir, wslDistro)
-      : commonDir
-  // Why: Git < 2.31 prints a relative common dir, resolved against a `C:\` repo path; WSL Git needs `/mnt/c`.
-  const gitCommonDir = wslDistro ? toLinuxPath(commonDir) : commonDir
-  return {
-    hostPath: pathApiForGitPath(hostCommonDir).join(hostCommonDir, 'objects'),
-    gitPath: pathApiForGitPath(gitCommonDir).join(gitCommonDir, 'objects')
-  }
+/** `objects/` of a repo's common dir. */
+export function localGitObjectsDirectory(commonDir: string): GitObjectsDirectory {
+  const objects = pathApiForGitPath().join(commonDir, 'objects')
+  return { hostPath: objects, gitPath: objects }
 }
-
-const OBJECT_STORE_VARIABLES = ['GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']
 
 /** The object-store variables local Git would inherit, or undefined when they cannot be mirrored. */
 export function inheritedLocalObjectStore(
-  wslDistro: string | undefined,
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  env: NodeJS.ProcessEnv = process.env
 ): Pick<GitObjectsDirectory, 'inheritedAlternates'> | undefined {
-  if (platform !== 'win32' || !wslDistro) {
-    return inheritedObjectStore(env)
-  }
-  // Why: wsl.exe forwards only what WSLENV names, maybe path-translated (`/p`); skip rather than guess.
-  const forwarded = new Set((env.WSLENV ?? '').split(':').map((token) => token.split('/')[0]))
-  return OBJECT_STORE_VARIABLES.some((key) => forwarded.has(key) && env[key] !== undefined)
-    ? undefined
-    : {}
+  return inheritedObjectStore(env)
 }
 
-/** Scratch object store for throwaway Git writes on the local (native or WSL) host. */
+/** Scratch object store for throwaway Git writes on the local host. */
 export function createLocalGitObjectQuarantine(
   repoPath: string,
-  options: { wslDistro?: string; signal?: AbortSignal; admissionTier?: GitAdmissionTier } = {}
+  options: { signal?: AbortSignal; admissionTier?: GitAdmissionTier } = {}
 ): LocalGitObjectQuarantine {
-  const wslDistro = parseWslPath(repoPath)?.distro ?? options.wslDistro
   const quarantine = createGitObjectQuarantine(async () => {
-    const inherited = inheritedLocalObjectStore(wslDistro)
+    const inherited = inheritedLocalObjectStore()
     if (!inherited) {
       return undefined
     }
     const commonDir = await readRepoCommonDirFromGit(repoPath, {
-      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
       ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
     })
-    // Why after the read: that first Git call is what settles the WSL linked-worktree route,
-    // and Windows Git on that route may not share the spelling resolved above.
-    if (!commonDir || usesHostGitForWslLinkedWorktree(repoPath, options.wslDistro)) {
+    if (!commonDir) {
       return undefined
     }
-    return { ...localGitObjectsDirectory(commonDir, wslDistro), ...inherited }
+    return { ...localGitObjectsDirectory(commonDir), ...inherited }
   })
   return {
     run: (command) =>
       // Why offline: a lazy fetch inherits the alternate store and scans its refs, and a ref to a
-      // missing object makes each fetch start another. Why no WSLENV: the WSL runner puts both
-      // variables on WSL Git's command line.
+      // missing object makes each fetch start another.
       quarantine.run((env) =>
         command(offlineGitEnv(env ? { ...process.env, ...env } : process.env))
       )

@@ -119,8 +119,7 @@ describe('fetchNewerReleaseTag', () => {
 
   it.each([
     ['darwin', 'latest-mac.yml'],
-    ['linux', 'latest-linux.yml'],
-    ['win32', 'latest.yml']
+    ['linux', 'latest-linux.yml']
   ] satisfies [NodeJS.Platform, string][])(
     'probes the %s platform manifest',
     async (platform, manifestName) => {
@@ -162,7 +161,7 @@ describe('fetchNewerReleaseTag', () => {
       expect(assetUrls).toEqual([
         'https://github.com/zpyoung/quirky/releases/download/v1.4.1/Quirky-1.4.1-arm64-mac.zip'
       ])
-      expect(netRequestMock).toHaveBeenCalledTimes(platform === 'win32' ? 1 : 0)
+      expect(netRequestMock).toHaveBeenCalledTimes(0)
     }
   )
 

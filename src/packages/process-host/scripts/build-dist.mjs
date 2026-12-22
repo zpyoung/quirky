@@ -20,7 +20,6 @@ const STAGING_PREFIX = '.dist-staging-'
 const LOCK_PATH = '.dist-build.lock'
 const LOCK_STALE_MS = 30_000
 const COMPILE_TIMEOUT_MS = 120_000
-const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
 
 function resolvePackageCompiler(packageDir) {
   const manifestPath = createRequire(join(packageDir, 'package.json')).resolve(
@@ -55,28 +54,7 @@ function removeEmptyDirectories(directory, root) {
   }
 }
 
-async function renameReplacing(source, target, assertLockHeld) {
-  // Windows reports a transient sharing violation while a scanner or loader has the target open.
-  for (let attempt = 0; ; attempt += 1) {
-    // Rechecked per attempt because the retry delay lets the lock be lost.
-    assertLockHeld()
-    try {
-      renameSync(source, target)
-      return
-    } catch (error) {
-      if (
-        process.platform !== 'win32' ||
-        !RETRYABLE_RENAME_CODES.has(error.code) ||
-        attempt >= 20
-      ) {
-        throw error
-      }
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 50))
-    }
-  }
-}
-
-async function syncCompiledOutput(stagingDir, distDir, assertLockHeld) {
+function syncCompiledOutput(stagingDir, distDir, assertLockHeld) {
   assertLockHeld()
   const staged = listFiles(stagingDir)
   const stagedSet = new Set(staged)
@@ -96,7 +74,8 @@ async function syncCompiledOutput(stagingDir, distDir, assertLockHeld) {
       continue
     }
     mkdirSync(dirname(target), { recursive: true })
-    await renameReplacing(source, target, assertLockHeld)
+    assertLockHeld()
+    renameSync(source, target)
     result.written += 1
   }
   // Outputs of renamed or deleted sources would otherwise ship and stay importable.
@@ -133,7 +112,7 @@ async function compileAndSync(packageDir, assertLockHeld) {
       const reason = compile.timedOut ? 'timed out' : (compile.signal ?? compile.code)
       throw new Error(`process-host compilation failed (${reason})${detail ? `:\n${detail}` : ''}`)
     }
-    return await syncCompiledOutput(stagingDir, join(packageDir, 'dist'), assertLockHeld)
+    return syncCompiledOutput(stagingDir, join(packageDir, 'dist'), assertLockHeld)
   } finally {
     rmSync(stagingDir, { recursive: true, force: true })
   }

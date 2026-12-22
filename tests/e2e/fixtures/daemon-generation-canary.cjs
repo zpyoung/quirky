@@ -7,8 +7,7 @@ if (!label || !nonce) {
 }
 
 const descendant = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
-  stdio: 'ignore',
-  windowsHide: true
+  stdio: 'ignore'
 })
 console.log(`QUIRKY_GENERATION_CANARY_READY ${label} ${nonce} ${descendant.pid}`)
 

@@ -37,7 +37,7 @@ export async function launchAndJudgeQuirkydSlot(
       userDataDir: options.userDataDir,
       bindHost: options.bindHost,
       port: options.port,
-      activationRoot: quirkydActivationTransactionRoot(options.host, options.remoteHome)
+      activationRoot: quirkydActivationTransactionRoot(options.remoteHome)
     })
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {

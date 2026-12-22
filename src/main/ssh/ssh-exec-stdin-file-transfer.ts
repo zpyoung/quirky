@@ -15,7 +15,6 @@ import type { RemoteInstallTransport } from '../managed-server/install/remote-in
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import { execCommand } from './remote-exec/remote-exec-command'
 import { RELAY_DEPLOY_TIMEOUT_MS } from '../managed-server/install/remote-deploy-timing'
-import type { RemoteHostPlatform } from './ssh-remote-platform'
 import { makePosixWriteFileCommand } from './system-transport/system-ssh-file-binary-transfer'
 import { collectLocalUploadPlan } from './system-transport/system-ssh-file-transfer'
 
@@ -80,7 +79,7 @@ export async function uploadFileViaExecStdin(
   const handle = await open(localPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
     const opened = await handle.stat()
-    // Same identity check as the system-SSH writer; some Windows filesystems report inode 0.
+    // Same identity check as the system-SSH writer; some filesystems report inode 0.
     if (
       !opened.isFile() ||
       opened.size !== sourceStat.size ||
@@ -117,10 +116,9 @@ export async function uploadDirectoryViaExecStdin(
   conn: RemoteInstallTransport,
   localDir: string,
   remoteDir: string,
-  host: RemoteHostPlatform,
   options?: ExecStdinOptions
 ): Promise<void> {
-  const plan = await collectLocalUploadPlan(localDir, remoteDir, host, options?.signal)
+  const plan = await collectLocalUploadPlan(localDir, remoteDir, options?.signal)
   await execCommand(conn, `mkdir -p ${plan.directories.map(quotePosixShell).join(' ')}`, {
     signal: options?.signal
   })

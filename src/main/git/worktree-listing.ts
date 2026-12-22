@@ -5,7 +5,6 @@ import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '../../shared/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../shared/gitdir-marker-payload'
 import { isWorktreeCreatePreparation } from '../../shared/worktree/create-preparation'
-import { toWslExecutionSpace } from '../../shared/wsl-paths'
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import {
   readCheckedOutBranchRef,
@@ -114,7 +113,7 @@ export async function listWorktreesStrict(
 /**
  * Strict except for the two true empties above.
  *
- * Why: a Git or host failure (dead WSL distro, hung mount) softened to `[]` reaches the detected
+ * Why: a Git or host failure (dead host, hung mount) softened to `[]` reaches the detected
  * listing as an *authoritative* empty scan, which then permanently prunes the repo's worktrees and
  * the agent tabs attached to them. Rejecting keeps that listing non-authoritative, while a deleted
  * repo still reports empty so real removals prune.
@@ -144,10 +143,7 @@ export async function annotateSparseCheckoutStatus(
   }
   if (
     worktrees.length > 1 &&
-    (await waitForPromiseWithSignal(
-      isRepoSparseCheckoutDisabled(repoPath, options),
-      options.signal
-    ))
+    (await waitForPromiseWithSignal(isRepoSparseCheckoutDisabled(repoPath), options.signal))
   ) {
     throwIfSignalAborted(options.signal)
     return [...worktrees]
@@ -185,7 +181,7 @@ export async function annotateSparseCheckoutStatus(
 /**
  * The repo's common dir from the filesystem, as a second opinion on Git's own reading.
  *
- * Deadlined because a `.git` on a hung mount (dead NFS/SSHFS, stalled WSL 9p) never rejects, and an
+ * Deadlined because a `.git` on a hung mount (dead NFS/SSHFS) never rejects, and an
  * unbounded read here would leave the whole create IPC pending instead of failing like it used to.
  *
  * A missing `.git` is a real "no candidate"; every other read failure is unverifiable and rejects.
@@ -197,7 +193,7 @@ async function readRepoCommonDirFromDisk(
   const dotGit = join(repoPath, '.git')
   try {
     const commonDir = await withDeadline(resolveRepoCommonDirFromDisk(repoPath, dotGit), timeoutMs)
-    return commonDir ? toWslExecutionSpace(commonDir) : undefined
+    return commonDir ? commonDir : undefined
   } catch (error) {
     // A bare repo has no `.git`; do not fabricate a candidate for it.
     if (isDefinitiveAbsence(error)) {
@@ -290,7 +286,7 @@ async function canonicalizeLocalPath(pathValue: string): Promise<string> {
   try {
     return await realpath(pathValue)
   } catch {
-    // A path Git reported from another execution space (WSL, SSH) has no local inode.
+    // A path Git reported from another execution space (SSH) has no local inode.
     return pathValue
   }
 }
@@ -298,9 +294,9 @@ async function canonicalizeLocalPath(pathValue: string): Promise<string> {
 /**
  * Whether the created worktree's common dir names the same object store as the repo.
  *
- * Why accept any candidate: the readings come from different spaces — Git resolves symlinks and,
- * under WSL, answers in Linux paths, while the filesystem walk keeps the caller's (possibly UNC)
- * spelling. Comparing only one rejected every symlinked-root, WSL, and bare-repo create (#16520).
+ * Why accept any candidate: the readings come from different spaces — Git resolves symlinks while the
+ * filesystem walk keeps the caller's spelling. Comparing only one rejected every symlinked-root
+ * and bare-repo create (#16520).
  */
 async function isSameRepoCommonDir(
   createdCommonDir: string,
@@ -333,7 +329,7 @@ export async function describeCreatedWorktree(
   const timeoutMs = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
   const deadlined: GitWorktreeExecOptions = { ...options, timeout: timeoutMs }
   const [created, repoGitCommonDir, checkedOutRef, head] = await Promise.all([
-    readRepoLocation(worktreePath, toWslExecutionSpace(worktreePath), deadlined),
+    readRepoLocation(worktreePath, worktreePath, deadlined),
     readRepoCommonDirFromGit(repoPath, deadlined),
     readCheckedOutBranchRef(worktreePath, deadlined),
     readWorktreeHeadOid(worktreePath, deadlined)

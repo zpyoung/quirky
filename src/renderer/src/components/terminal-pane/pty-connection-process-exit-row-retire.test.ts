@@ -218,8 +218,8 @@ describe('connectPanePty confirmed process exit retires the live agent row', () 
     await vi.advanceTimersByTimeAsync(3_000)
     expect(mockStoreState.agentStatusByPaneKey[paneKey]).toBeDefined()
 
-    // `/exit` in cmd.exe: the shell is back and no 133;D ever arrives.
-    foreground = 'cmd.exe'
+    // `/exit` in zsh: the shell is back and no 133;D ever arrives.
+    foreground = 'zsh'
     children = false
     await vi.advanceTimersByTimeAsync(10_000)
     await flushAsyncTicks()

@@ -35,7 +35,7 @@ installTerminalLinkTestEnvironment(doubles)
 
 describe('handleOscLink', () => {
   it('ignores local file URL links without the platform modifier on desktop', async () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
 
     expect(handleOscLink('file:///tmp/test.txt', { metaKey: false, ctrlKey: false }, deps)).toBe(
       false
@@ -48,7 +48,7 @@ describe('handleOscLink', () => {
   })
 
   it('opens local file URL links in Quirky with the platform modifier on desktop', async () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
 
     expect(handleOscLink('file:///tmp/test.txt', { metaKey: false, ctrlKey: true }, deps)).toBe(
       true
@@ -66,65 +66,8 @@ describe('handleOscLink', () => {
     expect(openFilePathMock).not.toHaveBeenCalled()
   })
 
-  it('opens Windows absolute OSC link targets that parse as URL schemes', async () => {
-    setPlatform('Windows')
-
-    handleOscLink(
-      'C:\\repo\\src\\index.ts:12:3',
-      { metaKey: false, ctrlKey: true },
-      {
-        ...deps,
-        startupCwd: 'C:\\repo',
-        worktreePath: 'C:\\repo'
-      }
-    )
-    await flushAsyncWork()
-    await flushDoubleRaf()
-
-    expect(statMock).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: 'C:/repo/src/index.ts' })
-    )
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: 'C:/repo/src/index.ts' }),
-      { forceContentReload: true }
-    )
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(1, null)
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        filePath: 'C:/repo/src/index.ts',
-        fileId: 'C:/repo/src/index.ts',
-        line: 12,
-        column: 3,
-        matchLength: 0
-      })
-    )
-  })
-
-  it('opens Windows UNC file URL links from Windows worktrees', async () => {
-    setPlatform('Windows')
-
-    handleOscLink(
-      'file://server/share/repo/test.txt',
-      { metaKey: false, ctrlKey: true },
-      {
-        ...deps,
-        worktreePath: '\\\\server\\share\\repo'
-      }
-    )
-    await flushAsyncWork()
-
-    expect(statMock).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: '//server/share/repo/test.txt' })
-    )
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: '//server/share/repo/test.txt' }),
-      { forceContentReload: true }
-    )
-  })
-
-  it('rejects hosted file URL links when the active worktree is not Windows-local', async () => {
-    setPlatform('Windows')
+  it('rejects hosted file URL links', async () => {
+    setPlatform('Linux')
 
     handleOscLink(
       'file://server/share/repo/test.txt',
@@ -214,43 +157,6 @@ describe('handleOscLink', () => {
     )
   })
 
-  it('opens UNC file URL links with line and column anchors', async () => {
-    setPlatform('Windows')
-
-    handleOscLink(
-      'file://Server/Share/Repo/src/app.ts#L12C3',
-      { metaKey: false, ctrlKey: true },
-      {
-        ...deps,
-        worktreePath: '//Server/Share/Repo'
-      }
-    )
-    await flushAsyncWork()
-    await flushDoubleRaf()
-
-    expect(statMock).toHaveBeenCalledWith(
-      expect.objectContaining({ filePath: '//server/Share/Repo/src/app.ts' })
-    )
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '//server/Share/Repo/src/app.ts',
-        relativePath: 'src/app.ts'
-      }),
-      { forceContentReload: true }
-    )
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(1, null)
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        filePath: '//server/Share/Repo/src/app.ts',
-        fileId: '//server/Share/Repo/src/app.ts',
-        line: 12,
-        column: 3,
-        matchLength: 0
-      })
-    )
-  })
-
   it('opens relative OSC file links against the terminal cwd', async () => {
     setPlatform('Macintosh')
 
@@ -276,83 +182,6 @@ describe('handleOscLink', () => {
       { forceContentReload: true }
     )
     expect(openFilePathMock).not.toHaveBeenCalled()
-  })
-
-  it('maps POSIX OSC file links for a WSL worktree before opening them', async () => {
-    setPlatform('Windows')
-
-    handleOscLink(
-      '/root/workspace/myrepo/README.md:5:3',
-      { metaKey: false, ctrlKey: true },
-      {
-        ...deps,
-        startupCwd: '/root/workspace/myrepo',
-        worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\repo',
-        wslDistro: 'Ubuntu'
-      }
-    )
-    await flushAsyncWork()
-    await flushDoubleRaf()
-
-    expect(statMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md'
-      })
-    )
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md'
-      }),
-      { forceContentReload: true }
-    )
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-        fileId: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-        line: 5,
-        column: 3,
-        matchLength: 0
-      })
-    )
-  })
-
-  it('maps file URL OSC links for a WSL worktree before opening them', async () => {
-    setPlatform('Windows')
-
-    handleOscLink(
-      'file:///root/workspace/myrepo/README.md#L5C3',
-      { metaKey: false, ctrlKey: true },
-      {
-        ...deps,
-        worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\repo',
-        wslDistro: 'Ubuntu'
-      }
-    )
-    await flushAsyncWork()
-    await flushDoubleRaf()
-
-    expect(statMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md'
-      })
-    )
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md'
-      }),
-      { forceContentReload: true }
-    )
-    expect(setPendingEditorRevealMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        filePath: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-        fileId: '\\\\wsl.localhost\\Ubuntu\\root\\workspace\\myrepo\\README.md',
-        line: 5,
-        column: 3,
-        matchLength: 0
-      })
-    )
   })
 
   it('opens tilde OSC file links against explicit terminal home when cwd is outside home', async () => {

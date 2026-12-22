@@ -34,21 +34,6 @@ describe('ensureWorktreeHasInitialTerminal', () => {
     })
   })
 
-  it('queues an issue command split through returned WSL shell metadata', () => {
-    const store = createMockStore()
-
-    ensureWorktreeHasInitialTerminal(store, 'wt-1', undefined, undefined, {
-      runnerScriptPath: 'C:\\repo\\.git\\quirky\\issue-command-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
-      envVars: { QUIRKY_ROOT_PATH: 'C:\\repo' }
-    })
-
-    expect(store.queueTabIssueCommandSplit).toHaveBeenCalledWith('tab-1', {
-      command: 'bash /mnt/c/repo/.git/quirky/issue-command-runner.sh',
-      env: { QUIRKY_ROOT_PATH: 'C:\\repo' }
-    })
-  })
-
   it('creates a Setup tab and queues issue automation on the primary terminal', () => {
     setLegacySetupScriptLaunchMode('split-vertical')
     const store = createMockStore()

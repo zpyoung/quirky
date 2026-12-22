@@ -1,4 +1,5 @@
-import { openTranscriptReadStream, wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
+import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -39,7 +40,7 @@ export async function parseGrokSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  const record = asRecord(JSON.parse(await wslGatedReadFile(file.path, 'utf-8', 'scan')) as unknown)
+  const record = asRecord(JSON.parse(await readFile(file.path, 'utf-8')) as unknown)
   if (!record) {
     return null
   }
@@ -70,7 +71,7 @@ async function consumeGrokChatHistory(
   accumulator: SessionAccumulator,
   transcriptPath: string
 ): Promise<void> {
-  const input = openTranscriptReadStream(transcriptPath, { encoding: 'utf-8' }, 'scan')
+  const input = openTranscriptReadStream(transcriptPath, { encoding: 'utf-8' })
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
     for await (const line of lines) {
@@ -123,7 +124,7 @@ async function consumeGrokChatHistory(
     }
   } finally {
     // readline.close() leaves the underlying stream open; destroy it so a
-    // mid-read failure cannot leak the gated transcript handle.
+    // mid-read failure cannot leak the transcript handle.
     lines.close()
     input.destroy()
   }

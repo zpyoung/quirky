@@ -17,7 +17,6 @@ import {
   join,
   listWorktrees,
   listWorktreesStrict,
-  localWorktreeFilesystem,
   lstat,
   mkdir,
   removeWorktree,
@@ -36,7 +35,6 @@ import {
   TEST_WORKTREE_PATH,
   createRuntime,
   createStaleRuntimeWorktreeStore,
-  makeWorktreeMeta,
   store,
   syncSinglePty
 } from '../quirky-runtime-test-fixtures.spec'
@@ -308,43 +306,6 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('refuses runtime Windows recovery while Git still reports the row and keeps metadata', async () => {
-    setPlatform('win32')
-    const removeWorktreeMeta = vi.fn()
-    const runtimeStore = {
-      ...store,
-      removeWorktreeMeta
-    }
-    const runtime = createWorktreeRemovalRuntime(runtimeStore)
-    const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockResolvedValue({
-      stdout: '',
-      stderr: ''
-    })
-    const removePathSpy = vi
-      .spyOn(localWorktreeFilesystem, 'removeLocalWorktreePath')
-      .mockResolvedValue(undefined)
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
-    vi.mocked(removeWorktree).mockRejectedValue(
-      Object.assign(new Error('git worktree remove failed'), {
-        stderr: 'error: failed to delete deep/file.txt: Filename too long'
-      })
-    )
-
-    try {
-      await expect(
-        runtime.removeManagedWorktree(TEST_WORKTREE_ID, { force: true })
-      ).rejects.toThrow(
-        `Failed to force delete worktree at ${TEST_WORKTREE_PATH}. error: failed to delete deep/file.txt: Filename too long`
-      )
-      expect(removePathSpy).not.toHaveBeenCalled()
-      expect(gitSpy).not.toHaveBeenCalledWith(['worktree', 'prune'], expect.anything())
-      expect(removeWorktreeMeta).not.toHaveBeenCalled()
-    } finally {
-      removePathSpy.mockRestore()
-      gitSpy.mockRestore()
-    }
-  })
-
   it('retries stale runtime Git registration cleanup after prior filesystem recovery', async () => {
     const missingWorktreePath = join(TEST_REPO_PATH, 'already-removed')
     const worktreeId = `${TEST_REPO_ID}::${missingWorktreePath}`
@@ -405,8 +366,8 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('preserves a locked missing runtime registration even with force', async () => {
-    setPlatform('win32')
-    const missingWorktreePath = 'C:\\workspace\\locked-already-removed'
+    setPlatform('linux')
+    const missingWorktreePath = '/tmp/workspace/locked-already-removed'
     const worktreeId = `${TEST_REPO_ID}::${missingWorktreePath}`
     const { runtimeStore, removeWorktreeMeta } = createStaleRuntimeWorktreeStore(worktreeId)
     const runtime = createWorktreeRemovalRuntime(runtimeStore)
@@ -432,8 +393,8 @@ describe('QuirkyRuntimeService', () => {
     expect(removeWorktreeMeta).not.toHaveBeenCalled()
   })
 
-  it('routes runtime worktree removal through the selected WSL project runtime', async () => {
-    setPlatform('win32')
+  it('surfaces git list failures during runtime worktree removal', async () => {
+    setPlatform('linux')
     const runtimeStore = {
       ...store,
       getProjects: () => [
@@ -442,140 +403,22 @@ describe('QuirkyRuntimeService', () => {
           displayName: 'repo',
           badgeColor: 'blue',
           sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
           createdAt: 0,
           updatedAt: 0
         }
       ],
       getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = createWorktreeRemovalRuntime(runtimeStore)
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
-    vi.mocked(removeWorktree).mockResolvedValue({})
-
-    await runtime.removeManagedWorktree(TEST_WORKTREE_ID)
-
-    expect(assertWorktreeCleanForRemoval).toHaveBeenCalledWith(TEST_WORKTREE_PATH, false, {
-      wslDistro: 'Ubuntu'
-    })
-    expect(removeWorktree).toHaveBeenCalledWith(TEST_REPO_PATH, TEST_WORKTREE_PATH, false, {
-      knownRemovedWorktree: expect.objectContaining({ path: TEST_WORKTREE_PATH }),
-      wslDistro: 'Ubuntu'
-    })
-  })
-
-  it('deletes a Windows runtime worktree using the canonical registered path', async () => {
-    setPlatform('win32')
-    const repo = {
-      id: TEST_REPO_ID,
-      path: 'C:\\repo',
-      displayName: 'repo',
-      badgeColor: 'blue',
-      addedAt: 1
-    }
-    const requestedWorktreeId = `${TEST_REPO_ID}::C:/workspaces/improve-dashboard`
-    const registeredWorktree = {
-      path: 'c:\\workspaces\\Improve-Dashboard',
-      head: 'feature-head',
-      branch: 'refs/heads/improve-dashboard',
-      isBare: false,
-      isMainWorktree: false
-    }
-    const runtimeStore = {
-      ...store,
-      getRepos: () => [repo],
-      getRepo: (id: string) => (id === TEST_REPO_ID ? repo : undefined),
-      getAllWorktreeMeta: () => ({
-        [requestedWorktreeId]: makeWorktreeMeta()
-      }),
-      getWorktreeMeta: (worktreeId: string) =>
-        worktreeId === requestedWorktreeId ? makeWorktreeMeta() : undefined,
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = createWorktreeRemovalRuntime(runtimeStore)
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
-    vi.mocked(listWorktrees).mockResolvedValue([
-      {
-        path: repo.path,
-        head: 'main-head',
-        branch: 'refs/heads/main',
-        isBare: false,
-        isMainWorktree: true
-      },
-      registeredWorktree
-    ])
-    vi.mocked(listWorktreesStrict).mockResolvedValue([
-      {
-        path: repo.path,
-        head: 'main-head',
-        branch: 'refs/heads/main',
-        isBare: false,
-        isMainWorktree: true
-      },
-      registeredWorktree
-    ])
-    vi.mocked(removeWorktree).mockResolvedValue({})
-
-    await runtime.removeManagedWorktree(requestedWorktreeId)
-
-    expect(listWorktrees).toHaveBeenCalledWith(repo.path, { wslDistro: 'Ubuntu' })
-    expect(listWorktreesStrict).toHaveBeenCalledWith(repo.path, { wslDistro: 'Ubuntu' })
-    expect(assertWorktreeCleanForRemoval).toHaveBeenCalledWith(registeredWorktree.path, false, {
-      wslDistro: 'Ubuntu'
-    })
-    expect(removeWorktree).toHaveBeenCalledWith(repo.path, registeredWorktree.path, false, {
-      knownRemovedWorktree: registeredWorktree,
-      wslDistro: 'Ubuntu'
-    })
-  })
-
-  it('surfaces selected-runtime list failures during runtime worktree removal', async () => {
-    setPlatform('win32')
-    const runtimeStore = {
-      ...store,
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
+        ...store.getSettings()
       })
     }
     const runtime = createWorktreeRemovalRuntime(runtimeStore)
     vi.mocked(listWorktrees).mockResolvedValue(MOCK_GIT_WORKTREES)
-    vi.mocked(listWorktreesStrict).mockRejectedValue(new Error('wsl git list failed'))
+    vi.mocked(listWorktreesStrict).mockRejectedValue(new Error('git list failed'))
 
-    await expect(runtime.removeManagedWorktree(TEST_WORKTREE_ID)).rejects.toThrow(
-      'wsl git list failed'
-    )
+    await expect(runtime.removeManagedWorktree(TEST_WORKTREE_ID)).rejects.toThrow('git list failed')
 
-    expect(listWorktrees).toHaveBeenCalledWith(TEST_REPO_PATH, { wslDistro: 'Ubuntu' })
-    expect(listWorktreesStrict).toHaveBeenCalledWith(TEST_REPO_PATH, { wslDistro: 'Ubuntu' })
+    expect(listWorktrees).toHaveBeenCalledWith(TEST_REPO_PATH)
+    expect(listWorktreesStrict).toHaveBeenCalledWith(TEST_REPO_PATH)
     expect(assertWorktreeCleanForRemoval).not.toHaveBeenCalled()
     expect(removeWorktree).not.toHaveBeenCalled()
   })

@@ -36,12 +36,12 @@ async function readPRComments(
       const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
 
       // Retain successful comment sources when another endpoint fails.
-      const reviewThreadsGuard = repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions)
+      const reviewThreadsGuard = repositoryRateLimitGuard(ownerRepo, 'graphql')
       let threadsResult: { stdout: string } | null = null
       if (reviewThreadsGuard.blocked) {
         threadsResult = null
       } else {
-        noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+        noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
         try {
           threadsResult = await ghExecFileAsync(
             [
@@ -77,12 +77,12 @@ async function readPRComments(
       const { issueComments, reviewSummaries, reviewComments } = conversation
 
       const readRestSource = async (endpoint: string): Promise<PRComment[]> => {
-        await assertRateLimitBudget('core', ownerRepo, ghOptions).catch((error: unknown) => {
+        await assertRateLimitBudget('core', ownerRepo).catch((error: unknown) => {
           restBudgetFailed = true
           throw error
         })
         try {
-          noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
+          noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
           const { stdout } = await ghExecFileAsync(['api', ...cacheArgs, endpoint], ghOptions)
           return parseRestPRComments(stdout, endpoint.includes('/reviews?'))
         } catch (error) {
@@ -129,7 +129,7 @@ async function readPRComments(
       ['pr', 'view', String(prNumber), '--json', 'comments'],
       ghOptions
     )
-    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
     const data = JSON.parse(stdout) as {
       comments: {
         author: { login: string }

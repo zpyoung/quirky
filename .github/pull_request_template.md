@@ -25,7 +25,7 @@ Fixes #
 
 ## Testing
 
-<!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux / Windows / SSH)? -->
+<!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux server / SSH)? -->
 
 - [ ] I manually tested these changes locally
 - [ ] Automated tests added/updated, or explained why not below
@@ -42,7 +42,7 @@ Fixes #
 
 ## Notes
 
-Ensure no issues in: Security, Cross-platoform support (Linux, Windows, Mac), Remote SSH, Mobile, general backwards compatibility, performance
+Ensure no issues in: Security, Cross-platoform support (Mac, Linux remote hosts), Remote SSH, Mobile, general backwards compatibility, performance
 
 ## Checklist
 

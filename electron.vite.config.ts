@@ -30,8 +30,6 @@ const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'remark-parse',
   'remark-gfm',
   'remark-cjk-friendly',
-  // Why: Windows NSIS deploys app.asar before external resources; bootstrap must
-  // not race the later resources/node_modules copy.
   'zod'
 ])
 const quirkyBuildIdentity = process.env.QUIRKY_BUILD_IDENTITY
@@ -229,8 +227,7 @@ export const electronViteConfig: UserConfig = {
         : {}),
       // Why: daemon-entry.js is asar-unpacked so child_process.fork() can
       // execute it from disk. Node's module resolution from the unpacked
-      // directory cannot reach into app.asar; startup-critical pure JS must
-      // also survive a partially copied Windows resources tree.
+      // directory cannot reach into app.asar.
       externalizeDeps: {
         exclude: [...BUNDLED_MAIN_DEPENDENCIES]
       },

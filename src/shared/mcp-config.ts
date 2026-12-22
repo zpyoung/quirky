@@ -102,10 +102,7 @@ export function selectExistingMcpConfigCandidates(
   })
 }
 
-export function canInspectLocalMcpConfigRoot(rootPath: string, isWindowsHost: boolean): boolean {
-  if (isWindowsHost) {
-    return true
-  }
+export function canInspectLocalMcpConfigRoot(rootPath: string): boolean {
   return !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+)/.test(rootPath)
 }
 

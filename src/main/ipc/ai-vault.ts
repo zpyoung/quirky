@@ -199,7 +199,7 @@ export function getActiveRuntimeAiVaultHostInfosResult(): AiVaultHostDiscoveryRe
 
 // Why: the SSH legs already degrade to an issue row so one bad host can't take
 // the shared Promise.all down; the local leg can throw too (parse-cache load,
-// WSL home resolution, scanner service supervision) and would otherwise discard
+// home resolution, scanner service supervision) and would otherwise discard
 // every host's sessions under 'all', or replace the list with a raw error string
 // under single-host scope.
 async function scanLocalAiVaultSessionsAsIssue(
@@ -229,7 +229,7 @@ async function scanLocalAiVaultSessions(
   args?: AiVaultListArgs,
   signal?: AbortSignal
 ): Promise<AiVaultListResult> {
-  // Why: the shared cache module owns codex-home/WSL sourcing and the local
+  // Why: the shared cache module owns codex-home sourcing and the local
   // scan cache, so the desktop IPC path and the runtime RPC method (mobile)
   // share one cache instance and one source of managed-Codex homes.
   return listCachedLocalAiVaultSessions(args, { signal })
@@ -238,8 +238,8 @@ async function scanLocalAiVaultSessions(
 export function registerAiVaultHandlers(options: AiVaultHandlerOptions = {}): void {
   handlerOptions = options
   // Why: configure the SAME shared cache module the runtime RPC method uses so
-  // there is exactly one cache instance and neither caller drops codex-home or
-  // WSL injection. The runtime also configures these sources from its deps
+  // there is exactly one cache instance and neither caller drops codex-home
+  // injection. The runtime also configures these sources from its deps
   // (serve-mode reachable); this desktop path supplies the same source.
   configureAiVaultSessionSources(options)
   ipcMain.handle('aiVault:listSessions', async (event, args?: AiVaultListArgs) => {

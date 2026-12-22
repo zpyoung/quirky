@@ -143,8 +143,7 @@ describe.each(AGENTS)('a $name resume in command position', (agent) => {
       `npx ${resume}`,
       `bunx ${resume}`,
       `pnpm dlx ${resume}`,
-      `& 'C:\\Program Files\\${agent.name}\\${agent.name}.exe' ${agent.resumeArgs}`,
-      `cd /d "C:/x" && ${resume}`,
+      `cd "/x y" && ${resume}`,
       `echo hi\n${resume}`
     ]) {
       await refused(command)

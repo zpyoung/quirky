@@ -5,7 +5,7 @@
  * Quirky would spawn for this same forward and host, and whose parent is gone, qualifies: a user's
  * own ssh and a live Quirky's tunnel never match.
  */
-import { parseWindowsCommandLine } from '@quirky/process-host/windows-command-line'
+
 import { getFreshShellForegroundSnapshot } from '../../../shared/process-table-snapshot-reader'
 import {
   PROCESS_START_TIME_TOLERANCE_MS,
@@ -16,8 +16,6 @@ export type SshForwardProcessRow = {
   pid: number
   ppid: number
   command: string
-  /** Windows creation time; `startTime` is the posix tables' opaque start marker. */
-  creationTimeMs?: number
   startTime?: string
 }
 
@@ -105,30 +103,20 @@ function normalizeForwardArgv(args: readonly string[]): string[] {
 }
 
 /** The command's argv after the executable; null when it is not an ssh. */
-function sshArgv(command: string, platform: NodeJS.Platform): string[] | null {
-  if (platform === 'win32') {
-    // Why parse: Windows reports the quoted line, e.g. `-i "C:\Users\Jane Doe\.ssh\id_ed25519"`.
-    const [executable = '', ...args] = parseWindowsCommandLine(command)
-    const name = programName(executable)
-    return name === 'ssh' || name === 'ssh.exe' ? args : null
-  }
+function sshArgv(command: string): string[] | null {
   const { name, rest } = splitExecutable(command)
   return name === 'ssh' || name === 'ssh.exe' ? rest.split(' ') : null
 }
 
 /** The whole argv after the executable must be Quirky's; any extra option is someone else's ssh. */
-function isQuirkyForward(
-  command: string,
-  expectedArgs: readonly string[],
-  platform: NodeJS.Platform
-): boolean {
-  const argv = sshArgv(command, platform)
+function isQuirkyForward(command: string, expectedArgs: readonly string[]): boolean {
+  const argv = sshArgv(command)
   if (!argv) {
     return false
   }
   // Why split: posix tables join argv with single spaces and no quoting, so argument boundaries
   // are lost; both sides are tokenized alike so a spaced value normalizes identically.
-  const expectedTokens = platform === 'win32' ? expectedArgs : expectedArgs.join(' ').split(' ')
+  const expectedTokens = expectedArgs.join(' ').split(' ')
   const actual = normalizeForwardArgv(argv)
   const expected = normalizeForwardArgv(expectedTokens)
   return actual.length === expected.length && actual.every((arg, index) => arg === expected[index])
@@ -136,34 +124,21 @@ function isQuirkyForward(
 
 function parentIsGone(
   row: SshForwardProcessRow,
-  byPid: Map<number, SshForwardProcessRow>,
-  platform: NodeJS.Platform
+  byPid: Map<number, SshForwardProcessRow>
 ): boolean {
   const parent = byPid.get(row.ppid)
-  if (platform === 'win32') {
-    // Windows never reparents; a recycled pid shows up as a parent younger than its child.
-    return (
-      !parent ||
-      (parent.creationTimeMs !== undefined &&
-        row.creationTimeMs !== undefined &&
-        parent.creationTimeMs > row.creationTimeMs)
-    )
-  }
   return row.ppid <= 1 || !parent || REAPER_NAMES.has(executableName(parent.command))
 }
 
 /** `expectedArgs` is the argv after the ssh executable that Quirky spawns for this forward. */
 export function findOrphanedQuirkySshForward(
   rows: readonly SshForwardProcessRow[],
-  expectedArgs: readonly string[],
-  platform: NodeJS.Platform
+  expectedArgs: readonly string[]
 ): SshForwardProcessRow | null {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   return (
-    rows.find(
-      (row) =>
-        isQuirkyForward(row.command, expectedArgs, platform) && parentIsGone(row, byPid, platform)
-    ) ?? null
+    rows.find((row) => isQuirkyForward(row.command, expectedArgs) && parentIsGone(row, byPid)) ??
+    null
   )
 }
 
@@ -198,7 +173,7 @@ export async function stopOrphanedQuirkySshForward(
 ): Promise<boolean> {
   const find = async (): Promise<SshForwardProcessRow | null> => {
     try {
-      return findOrphanedQuirkySshForward(await deps.listProcesses(), expectedArgs, deps.platform)
+      return findOrphanedQuirkySshForward(await deps.listProcesses(), expectedArgs)
     } catch {
       return null
     }

@@ -1,15 +1,13 @@
 /**
- * Primary Device Attributes (DA1) responders for the daemon's headless emulator.
+ * Primary Device Attributes (DA1) responder for the daemon's headless emulator.
  *
- * Both callers answer DA1 on behalf of a renderer that cannot, and both consume
- * the query so the renderer's xterm never sees it and cannot double-reply:
- *
- * - ConPTY 1.22+ blocks at spawn awaiting a DA1 reply.
- * - The shell-ready barrier queues all inbound input until the ready marker,
- *   including the renderer's DA1 reply — and a shell that withholds its first
- *   prompt until DA1 is answered (fish waits 10s) never emits the marker that
- *   would release it. That caller's `reply` must write straight to the
- *   subprocess, past the queue, or the deadlock remains.
+ * It answers DA1 on behalf of a renderer that cannot, and consumes the query so
+ * the renderer's xterm never sees it and cannot double-reply: the shell-ready
+ * barrier queues all inbound input until the ready marker, including the
+ * renderer's DA1 reply — and a shell that withholds its first prompt until DA1 is
+ * answered (fish waits 10s) never emits the marker that would release it. The
+ * `reply` must write straight to the subprocess, past the queue, or the deadlock
+ * remains.
  */
 import type { Terminal } from '@xterm/headless'
 import { PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES } from '../../shared/terminal-reply-query-extraction'

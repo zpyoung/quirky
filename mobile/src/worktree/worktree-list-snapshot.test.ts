@@ -101,7 +101,7 @@ describe('areWorktreeListsEqual', () => {
     [
       'detects resume host and terminal platform changes',
       [{}, { hostId: 'ssh:box' }],
-      [{ terminalPlatform: 'win32' }, { terminalPlatform: 'linux' }]
+      [{ terminalPlatform: 'darwin' }, { terminalPlatform: 'linux' }]
     ],
     [
       'detects lineage changes',

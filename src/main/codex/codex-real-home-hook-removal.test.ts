@@ -30,10 +30,8 @@ vi.mock('node:os', async () => {
 import { removeRealHomeCodexHookForOptOut } from './codex-real-home-hook-install'
 import { CodexHookService, getCodexManagedHookInstallMaterial } from './hook-service'
 import { memoizeCodexHookAnswer } from './codex-hook-trust-memo'
-import {
-  readCodexTrustGrantLedgerHome,
-  writeCodexTrustGrantLedgerHome
-} from './codex-trust-grant-ledger'
+import { readCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger'
+import { seedCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger.test-fixture'
 
 // Why this file: the opt-out is the one path that removes Quirky's entry from
 // the user's real ~/.codex, and it must leave the user's own hooks approved.
@@ -90,7 +88,7 @@ describe('removeRealHomeCodexHookForOptOut', () => {
     mkdirSync(join(home, '.codex'))
     const entry: CodexTrustEntry = { ...quirkyStopAt(hooksJsonPath()), timeoutSec: 10 }
     writeFileSync(configTomlPath(), upsertHookTrustEntriesInContent('', [entry]), 'utf-8')
-    writeCodexTrustGrantLedgerHome(join(home, '.codex'), { binary: null, entries: {} })
+    seedCodexTrustGrantLedgerHome(join(home, '.codex'), { entries: {} })
     writeFileSync(hooksJsonPath(), '{ not json', 'utf-8')
 
     expect(await removeRealHomeCodexHookForOptOut([])).toBe('unavailable')
@@ -200,7 +198,7 @@ describe('turning hooks off', () => {
   it("removes both key spellings, and a hash from Codex's older saved version", async () => {
     const target = join(home, 'dotfiles-codex')
     mkdirSync(target)
-    symlinkSync(target, join(home, '.codex'), process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(target, join(home, '.codex'), 'dir')
     const resolvedHooksPath = join(target, 'hooks.json')
     writeFileSync(
       hooksJsonPath(),

@@ -1,10 +1,7 @@
 /**
  * A process's identity as quirkyd's records carry it (instance lock, managed stop).
  *
- * Windows reuses PIDs aggressively and `getProcessStartedAtMs` answers null there, so a PID
- * alone would be the whole identity. The process-tree addon quirkyd's Windows slot stages reads
- * the kernel creation time for one PID without a table snapshot or a PowerShell spawn.
- * Linux derives wall-clock start time from `/proc/stat` btime, which drifts (WSL2, NTP slews),
+ * Linux derives wall-clock start time from `/proc/stat` btime, which drifts (NTP slews),
  * so there the kernel start ticks plus boot id are the identity and wall time is only a hint.
  * Null still means "cannot say": callers must never read it as proof of exit.
  */
@@ -23,7 +20,7 @@ export type QuirkydRecordedIdentity = {
   startedAtMs: number | null
   linuxStartTicks?: string
   bootId?: string
-  /** The lock's identity: the holder's POSIX uid as a decimal string, or a Windows username. */
+  /** The lock's identity: the holder's POSIX uid as a decimal string. */
   identity?: string
 }
 
@@ -142,7 +139,7 @@ export function compareQuirkydProcessIdentity(
   if (startTimesWithinTolerance(actual, recorded.startedAtMs, START_TIME_TOLERANCE_MS)) {
     return 'matches'
   }
-  // Windows and macOS report a stored creation time; Linux recomputes it from a drifting btime.
+  // macOS reports a stored creation time; Linux recomputes it from a drifting btime.
   if ((readers.platform ?? process.platform) !== 'linux') {
     return 'differs'
   }

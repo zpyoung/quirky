@@ -29,8 +29,6 @@ export type PtySubprocessOptions = {
   shellOverride?: string
   /** Optional Unix interactive profile args; ignored for command and agent launches. */
   terminalShellArgs?: string[]
-  terminalWindowsWslDistro?: string | null
-  terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
   isCanceled?: () => boolean
   /** Aborts in-progress cwd validation; `isCanceled` is only polled between steps. */
   cancelSignal?: AbortSignal
@@ -62,8 +60,7 @@ export async function checkPtySpawnHealth(): Promise<void> {
 /**
  * Spawns the daemon-owned PTY subprocess for a terminal session.
  *
- * Launch planning stays ahead of validation so Windows validates the effective
- * host or WSL cwd selected by the same fallback chain that native spawn uses.
+ * Launch planning stays ahead of validation so the cwd validated is the one native spawn uses.
  * The handle then owns all event buffering, foreground identity, and teardown.
  */
 export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<SubprocessHandle> {
@@ -98,7 +95,6 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         shellPath: launch.shellPath,
         spawnCwd: launch.spawnCwd,
         env,
-        startupCommandDeliveredInShellArgs: launch.startupCommandDeliveredInShellArgs,
         reportsChildExitStatus,
         requestedCwd: opts.cwd,
         sessionId: opts.sessionId,

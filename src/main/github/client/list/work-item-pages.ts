@@ -80,7 +80,7 @@ export async function listRecentWorkItems(
       prs,
       prOwnerRepo,
       { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
-      githubPRStackExecutionScope(connectionId, localGitOptions)
+      githubPRStackExecutionScope(connectionId)
     )
   } else {
     // Why: re-throw PR errors so the cross-repo aggregator counts the repo failed; this feature only fixes issue-side swallowing (#1076).
@@ -179,7 +179,7 @@ export async function listQueriedWorkItems(
         mapped,
         prOwnerRepo,
         { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
-        githubPRStackExecutionScope(connectionId, localGitOptions)
+        githubPRStackExecutionScope(connectionId)
       )
       successfulRequestCount += 1
       if (query.state === 'closed') {

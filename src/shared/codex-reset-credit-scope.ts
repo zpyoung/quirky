@@ -14,10 +14,7 @@ export type CodexResetCreditExpectedScope = {
 
 type BuildCodexResetCreditExpectedScopeOptions = {
   target: RateLimitRuntimeTarget
-  account: Pick<
-    CodexManagedAccountSummary,
-    'id' | 'managedHomeRuntime' | 'wslDistro' | 'updatedAt'
-  > | null
+  account: Pick<CodexManagedAccountSummary, 'id' | 'managedHomeRuntime' | 'updatedAt'> | null
   limits: ProviderRateLimits | null
 }
 
@@ -75,20 +72,11 @@ export function buildCodexResetCreditExpectedScope({
 
   const accountRuntime = account.managedHomeRuntime ?? 'host'
   if (target.runtime === 'host') {
-    if (target.wslDistro !== null || accountRuntime !== 'host') {
+    if (accountRuntime !== 'host') {
       return null
     }
   } else {
-    const targetDistro = target.wslDistro?.trim()
-    const accountDistro = account.wslDistro?.trim()
-    if (
-      !targetDistro ||
-      targetDistro.length > 255 ||
-      accountRuntime !== 'wsl' ||
-      accountDistro !== targetDistro
-    ) {
-      return null
-    }
+    return null
   }
 
   const offerRevision = buildOfferRevision(limits)
@@ -99,7 +87,7 @@ export function buildCodexResetCreditExpectedScope({
   return {
     target: {
       runtime: target.runtime,
-      wslDistro: target.runtime === 'wsl' ? target.wslDistro!.trim() : null
+      wslDistro: null
     },
     accountId: account.id,
     accountRevision: account.updatedAt,
