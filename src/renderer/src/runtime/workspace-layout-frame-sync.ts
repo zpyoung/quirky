@@ -228,9 +228,11 @@ export function openWorkspaceLayoutFrameSync(
       store.getState().updateTabTitles(titleUpdates)
     }
     showFramePaneStarts(store, changed, cache, paneStartsShown)
-    if (source.target.kind === 'environment') {
-      show(serverTerminalRowsPatch(store.getState(), changed, source.target.environmentId))
-    }
+    const serverRowsPatch = (shownState: AppState): Partial<AppState> =>
+      source.target.kind === 'environment'
+        ? serverTerminalRowsPatch(shownState, changed, source.target.environmentId)
+        : {}
+    show(serverRowsPatch(store.getState()))
     for (const key of [...fullBuilt, ...workspaceBuilt]) {
       shown.add(key)
       // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.
@@ -253,7 +255,8 @@ export function openWorkspaceLayoutFrameSync(
       workspaceBuilt,
       rowFieldsTaken,
       ...(source.withOwnView ? { withOwnView: source.withOwnView } : {}),
-      selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken)
+      selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken),
+      nameServerRows: (state) => ({ ...state, ...serverRowsPatch(state) })
     })
   }
 
