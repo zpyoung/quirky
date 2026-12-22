@@ -1,6 +1,8 @@
 import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react-test-renderer'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalQuickCommand } from '../../../src/shared/terminal-quick-command-types'
 import type { RpcClient } from '../transport/rpc-client'
 import { MAX_QUICK_COMMANDS } from '../terminal/quick-commands'
@@ -11,8 +13,6 @@ const mocks = vi.hoisted(() => ({
   commands: [] as TerminalQuickCommand[],
   persist: vi.fn()
 }))
-const quickCommandEditorForm = 'QuickCommandEditorForm'
-const quickCommandsList = 'QuickCommandsList'
 const command: TerminalQuickCommand = {
   id: 'command',
   label: 'Test',
@@ -52,74 +52,58 @@ vi.mock('./use-quick-commands', () => ({
   })
 }))
 
-function deferred<T>() {
-  let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
+async function mountSheet(overrides: Partial<Parameters<typeof QuickCommandsSheet>[0]> = {}) {
+  const renderer = await mountTreeAsync(
+    createElement(QuickCommandsSheet, {
+      visible: true,
+      onClose: vi.fn(),
+      client: {} as RpcClient,
+      repoId: 'repo-1',
+      repoName: 'Repo',
+      agentPromptMaxLength: null,
+      onLaunch: () => true,
+      ...overrides
+    })
+  )
+  const editors = () =>
+    renderer.root.findAll((node) => String(node.type) === 'QuickCommandEditorForm')
+  return {
+    list: () => renderer.root.find((node) => String(node.type) === 'QuickCommandsList'),
+    editor: () => renderer.root.find((node) => String(node.type) === 'QuickCommandEditorForm'),
+    editors
+  }
 }
 
 describe('QuickCommandsSheet', () => {
-  let renderer: ReactTestRenderer | null = null
   beforeEach(() => {
     mocks.alert.mockReset()
     mocks.commands = []
     mocks.persist.mockReset()
   })
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
   it('keeps the sheet open when a launch is rejected', async () => {
     const onClose = vi.fn()
     const onLaunch = vi.fn(() => false)
-    await act(async () => {
-      renderer = create(
-        createElement(QuickCommandsSheet, {
-          visible: true,
-          onClose,
-          client: {} as RpcClient,
-          repoId: 'repo-1',
-          repoName: 'Repo',
-          agentPromptMaxLength: null,
-          onLaunch
-        })
-      )
-    })
+    const sheet = await mountSheet({ onClose, onLaunch })
 
-    act(() => renderer!.root.findByType(quickCommandsList).props.onLaunch(command))
+    act(() => sheet.list().props.onLaunch(command))
 
     expect(onLaunch).toHaveBeenCalledWith(command)
     expect(onClose).not.toHaveBeenCalled()
   })
 
   it('submits one full-list mutation for a same-frame double tap', async () => {
-    const save = deferred<boolean>()
+    const save = deferredPromise<boolean>()
     mocks.persist.mockReturnValue(save.promise)
-    await act(async () => {
-      renderer = create(
-        createElement(QuickCommandsSheet, {
-          visible: true,
-          onClose: vi.fn(),
-          client: {} as RpcClient,
-          repoId: 'repo-1',
-          repoName: 'Repo',
-          agentPromptMaxLength: null,
-          onLaunch: () => true
-        })
-      )
-    })
+    const sheet = await mountSheet()
 
-    act(() => renderer!.root.findByType(quickCommandsList).props.onAdd())
-    const editor = renderer!.root.findByType(quickCommandEditorForm)
+    act(() => sheet.list().props.onAdd())
+    const editor = sheet.editor()
     act(() => {
       editor.props.onChange({ label: 'Test' })
       editor.props.onChange({ command: 'pnpm test' })
     })
-    const readyEditor = renderer!.root.findByType(quickCommandEditorForm)
+    const readyEditor = sheet.editor()
     act(() => {
       readyEditor.props.onSave()
       readyEditor.props.onSave()
@@ -137,24 +121,11 @@ describe('QuickCommandsSheet', () => {
       ...command,
       id: `command-${index}`
     }))
-    await act(async () => {
-      renderer = create(
-        createElement(QuickCommandsSheet, {
-          visible: true,
-          onClose: vi.fn(),
-          client: {} as RpcClient,
-          repoId: 'repo-1',
-          repoName: 'Repo',
-          agentPromptMaxLength: null,
-          onLaunch: () => true
-        })
-      )
-    })
+    const sheet = await mountSheet()
 
-    const list = renderer!.root.findByType(quickCommandsList)
-    expect(list.props.canAdd).toBe(false)
-    act(() => list.props.onAdd())
-    expect(renderer!.root.findAllByType(quickCommandEditorForm)).toHaveLength(0)
+    expect(sheet.list().props.canAdd).toBe(false)
+    act(() => sheet.list().props.onAdd())
+    expect(sheet.editors()).toHaveLength(0)
   })
 
   it('shows only global commands and defaults new commands to global without a repo', async () => {
@@ -164,45 +135,18 @@ describe('QuickCommandsSheet', () => {
       scope: { type: 'repo', repoId: 'repo-1' }
     }
     mocks.commands = [command, repoCommand]
-    await act(async () => {
-      renderer = create(
-        createElement(QuickCommandsSheet, {
-          visible: true,
-          onClose: vi.fn(),
-          client: {} as RpcClient,
-          repoId: null,
-          repoName: 'Folder workspace',
-          agentPromptMaxLength: null,
-          onLaunch: () => true
-        })
-      )
-    })
+    const sheet = await mountSheet({ repoId: null, repoName: 'Folder workspace' })
 
-    const list = renderer!.root.findByType(quickCommandsList)
-    expect(list.props.globalCommands).toEqual([command])
-    expect(list.props.repoCommands).toEqual([])
-    act(() => list.props.onAdd())
-    expect(renderer!.root.findByType(quickCommandEditorForm).props.draft.scope).toEqual({
-      type: 'global'
-    })
+    expect(sheet.list().props.globalCommands).toEqual([command])
+    expect(sheet.list().props.repoCommands).toEqual([])
+    act(() => sheet.list().props.onAdd())
+    expect(sheet.editor().props.draft.scope).toEqual({ type: 'global' })
   })
 
   it('does not delete a shared command until the destructive action is confirmed', async () => {
-    await act(async () => {
-      renderer = create(
-        createElement(QuickCommandsSheet, {
-          visible: true,
-          onClose: vi.fn(),
-          client: {} as RpcClient,
-          repoId: 'repo-1',
-          repoName: 'Repo',
-          agentPromptMaxLength: null,
-          onLaunch: () => true
-        })
-      )
-    })
+    const sheet = await mountSheet()
 
-    act(() => renderer!.root.findByType(quickCommandsList).props.onDelete(command))
+    act(() => sheet.list().props.onDelete(command))
     expect(mocks.persist).not.toHaveBeenCalled()
 
     const actions = mocks.alert.mock.calls[0]?.[2] as

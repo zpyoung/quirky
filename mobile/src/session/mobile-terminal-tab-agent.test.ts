@@ -46,52 +46,57 @@ function terminalTab(
 }
 
 describe('resolveMobileTerminalTabAgentId', () => {
-  it('uses hook-reported agent identity before title fallback', () => {
-    expect(resolveMobileTerminalTabAgentId(terminalTab('Terminal', { agentType: 'codex' }))).toBe(
+  it.each<[string, string, Parameters<typeof terminalTab>[1], string | null]>([
+    [
+      'uses hook-reported agent identity before title fallback',
+      'Terminal',
+      { agentType: 'codex' },
       'codex'
-    )
-  })
-
-  it('uses host launch identity before title fallback', () => {
-    expect(
-      resolveMobileTerminalTabAgentId(terminalTab('Terminal', { launchAgent: 'claude' }))
-    ).toBe('claude')
-  })
-
-  it('falls back to explicit terminal titles when hook identity is unavailable', () => {
-    expect(resolveMobileTerminalTabAgentId(terminalTab('✦ Gemini CLI'))).toBe('gemini')
-  })
-
-  it('does not let title fallback override launch identity', () => {
-    expect(
-      resolveMobileTerminalTabAgentId(terminalTab('Codex ready', { launchAgent: 'claude' }))
-    ).toBe('claude')
-  })
-
-  it('lets a different agent reclaim a pane whose launched agent finished', () => {
-    const tab = terminalTab('Codex ready', {
-      agentType: 'claude',
-      state: 'done',
-      launchAgent: 'claude'
-    })
-    expect(resolveMobileTerminalTabAgentId(tab)).toBe('codex')
-  })
-
-  it('keeps an OMP-launched tab as OMP when its hook reports pi', () => {
-    expect(
-      resolveMobileTerminalTabAgentId(
-        terminalTab('Terminal', { agentType: 'pi', launchAgent: 'omp' })
-      )
-    ).toBe('omp')
-  })
-
-  it('treats unknown hook identity as unavailable', () => {
-    expect(
-      resolveMobileTerminalTabAgentId(terminalTab('✳ investigating', { agentType: 'unknown' }))
-    ).toBeNull()
-    expect(
-      resolveMobileTerminalTabAgentId(terminalTab('Codex ready', { agentType: 'unknown' }))
-    ).toBe('codex')
+    ],
+    [
+      'uses host launch identity before title fallback',
+      'Terminal',
+      { launchAgent: 'claude' },
+      'claude'
+    ],
+    [
+      'falls back to explicit terminal titles when hook identity is unavailable',
+      '✦ Gemini CLI',
+      {},
+      'gemini'
+    ],
+    [
+      'does not let title fallback override launch identity',
+      'Codex ready',
+      { launchAgent: 'claude' },
+      'claude'
+    ],
+    [
+      'lets a different agent reclaim a pane whose launched agent finished',
+      'Codex ready',
+      { agentType: 'claude', state: 'done', launchAgent: 'claude' },
+      'codex'
+    ],
+    [
+      'keeps an OMP-launched tab as OMP when its hook reports pi',
+      'Terminal',
+      { agentType: 'pi', launchAgent: 'omp' },
+      'omp'
+    ],
+    [
+      'treats unknown hook identity as unavailable',
+      '✳ investigating',
+      { agentType: 'unknown' },
+      null
+    ],
+    [
+      'falls back to the title past an unknown hook identity',
+      'Codex ready',
+      { agentType: 'unknown' },
+      'codex'
+    ]
+  ])('%s', (_name, title, options, agent) => {
+    expect(resolveMobileTerminalTabAgentId(terminalTab(title, options))).toBe(agent)
   })
 })
 
@@ -105,22 +110,23 @@ describe('resolveMobileTerminalTabOwnedAgentId', () => {
 })
 
 describe('getMobileSessionTabTitle', () => {
-  it('strips leading agent decorations when an icon is shown', () => {
-    expect(getMobileSessionTabTitle(terminalTab('✦ Gemini CLI'))).toBe('Gemini CLI')
-  })
-
-  it('falls back for glyph-only agent titles on mobile', () => {
-    expect(getMobileSessionTabTitle(terminalTab('✳', { agentType: 'claude' }))).toBe('Terminal')
-  })
-
-  it('strips decorations for launch-owned terminal tabs before hooks arrive', () => {
-    expect(getMobileSessionTabTitle(terminalTab('✳ working', { launchAgent: 'claude' }))).toBe(
+  it.each<[string, string, Parameters<typeof terminalTab>[1], string]>([
+    ['strips leading agent decorations when an icon is shown', '✦ Gemini CLI', {}, 'Gemini CLI'],
+    ['falls back for glyph-only agent titles on mobile', '✳', { agentType: 'claude' }, 'Terminal'],
+    [
+      'strips decorations for launch-owned terminal tabs before hooks arrive',
+      '✳ working',
+      { launchAgent: 'claude' },
       'working'
-    )
-  })
-
-  it('keeps generic status titles unstripped when no agent identity is known', () => {
-    expect(getMobileSessionTabTitle(terminalTab('✳ investigating'))).toBe('✳ investigating')
+    ],
+    [
+      'keeps generic status titles unstripped when no agent identity is known',
+      '✳ investigating',
+      {},
+      '✳ investigating'
+    ]
+  ])('%s', (_name, title, options, expected) => {
+    expect(getMobileSessionTabTitle(terminalTab(title, options))).toBe(expected)
   })
 
   it('preserves browser title fallbacks after moving the helper out of the route', () => {

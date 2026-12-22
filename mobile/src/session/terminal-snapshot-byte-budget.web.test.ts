@@ -21,15 +21,7 @@ describe('the snapshot budget the page sends', () => {
     )
   })
 
-  /**
-   * The bound, checked against events of the shape the shell really posts.
-   *
-   * A budget derived from a skeleton is only a bound if a real frame never costs more than the
-   * envelope plus what its payload serializes to. Checked across the payload shapes this stream
-   * actually carries — a snapshot, a live output chunk, a bare acknowledgement — because the
-   * envelope is fixed and the payload is not, and a bound that held only for one of them is not a
-   * bound.
-   */
+  // The envelope is fixed and the payload is not, so the bound is checked across real shapes.
   it.each([
     ['a scrollback snapshot', { type: 'scrollback', streamId: 7, serialized: '\u001b[0mhello' }],
     ['a live output chunk', { type: 'data', streamId: 7, chunk: 'x'.repeat(4096) }],
@@ -49,9 +41,6 @@ describe('the snapshot budget the page sends', () => {
   })
 
   it('leaves a real snapshot event inside the cap when the payload spends the budget', () => {
-    // The whole contract in one assertion: a payload that serializes to exactly the budget produces
-    // a frame of at most the cap. The payload is built and measured rather than assembled from a
-    // guess at its overhead, which is the same rule the desktop applies on its side.
     const budget = mobileTerminalSnapshotByteBudget() ?? 0
     const skeleton = JSON.stringify({ type: 'scrollback', streamId: 7, serialized: '' }).length
     const payload = { type: 'scrollback', streamId: 7, serialized: 'x'.repeat(budget - skeleton) }
@@ -67,20 +56,12 @@ describe('the snapshot budget the page sends', () => {
   })
 
   it('moves with the cap rather than beside it', () => {
-    // A cap that moves and a budget that does not is a terminal that dies on a page it could have
-    // streamed, which is what a literal here would have produced.
     expect(mobileTerminalSnapshotByteBudget()).toBeLessThan(BRIDGE_MAX_MESSAGE_BYTES)
     expect(mobileTerminalSnapshotByteBudget()).toBeGreaterThan(BRIDGE_MAX_MESSAGE_BYTES - 1024)
   })
 })
 
-/**
- * The number the desktop is handed, pinned so the host's own cases can name it.
- *
- * The host cannot import this — it is a different program with a different tsconfig — so its
- * budget cases restate the value with a pointer here. Pinned rather than derived on both sides so
- * a drift is a red line in one file rather than a stream that ends on a device.
- */
+// The host's budget cases restate this value, since it cannot import across programs.
 describe('the number the page sends', () => {
   it('is 655,273 bytes: the 640 KiB cap less an 87-byte event envelope', () => {
     expect(bridgeEventEnvelopeBytes()).toBe(87)

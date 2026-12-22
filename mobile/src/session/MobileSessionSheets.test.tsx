@@ -1,8 +1,8 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host'
 import { WorkspaceExecutionHostContext } from '../navigation/workspace-execution-host'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
 import type { ActionSheetAction } from '../components/ActionSheetModal'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
@@ -14,17 +14,6 @@ const sheets = vi.hoisted(
   })
 )
 
-vi.mock('lucide-react-native', () => ({
-  Bot: 'Icon',
-  Copy: 'Icon',
-  FileText: 'Icon',
-  GitBranch: 'Icon',
-  Globe: 'Icon',
-  ListChecks: 'Icon',
-  MessageSquare: 'Icon',
-  RefreshCw: 'Icon',
-  SquareTerminal: 'Icon'
-}))
 vi.mock('../agent-history/MobileAgentSessionHistoryIcon', () => ({
   MobileAgentSessionHistoryIcon: () => null
 }))
@@ -67,34 +56,36 @@ vi.mock('./mobile-terminal-action-sheet-actions', () => ({
 
 import { MobileSessionSheets } from './MobileSessionSheets'
 
-let renderer: ReactTestRenderer | undefined
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = undefined
-})
+type SheetsController = Parameters<typeof MobileSessionSheets>[0]['controller']
+
+const IDLE_CONTROLLER = {
+  sessionTabs: [],
+  nativeChatController: { isTabChatView: () => false },
+  closeWithBulkActions: () => [],
+  bulkCloseConfirm: { visible: false, title: 'Close other tabs?' as const, onCancel: () => {} }
+}
+
+function mountOnHost(executionHost: string | undefined, child: ReturnType<typeof createElement>) {
+  return mountTreeAsync(
+    createElement(
+      WorkspaceExecutionHostContext.Provider,
+      { value: normalizeExecutionHostId(executionHost) ?? undefined },
+      child
+    )
+  )
+}
 
 async function newTabLabels(executionHost?: string): Promise<string[]> {
   sheets.labelsByTitle.clear()
-  const controller = mountFixture<Parameters<typeof MobileSessionSheets>[0]['controller']>({
+  const controller = mountFixture<SheetsController>({
+    ...IDLE_CONTROLLER,
     worktreeId: 'repo::/wt',
     isFolderWorkspaceRoute: false,
     isFloatingWorkspaceRoute: false,
-    sessionTabs: [],
-    nativeChatController: { isTabChatView: () => false },
     createTabAgentActions: [],
-    sendDiffNotesAgentActions: [],
-    closeWithBulkActions: () => [],
-    bulkCloseConfirm: { visible: false, title: 'Close other tabs?', onCancel: () => {} }
+    sendDiffNotesAgentActions: []
   })
-  await act(async () => {
-    renderer = create(
-      createElement(
-        WorkspaceExecutionHostContext.Provider,
-        { value: normalizeExecutionHostId(executionHost) ?? undefined },
-        createElement(MobileSessionSheets, { controller })
-      )
-    )
-  })
+  await mountOnHost(executionHost, createElement(MobileSessionSheets, { controller }))
   return sheets.labelsByTitle.get('New Tab') ?? []
 }
 
@@ -132,30 +123,17 @@ describe('Source control in More session actions', () => {
         })
       )
       return createElement(MobileSessionSheets, {
-        controller: mountFixture<Parameters<typeof MobileSessionSheets>[0]['controller']>({
+        controller: mountFixture<SheetsController>({
           ...routes,
+          ...IDLE_CONTROLLER,
           worktreeId: 'folder:project',
           isFolderWorkspaceRoute: args.folder,
           isFloatingWorkspaceRoute: args.floating ?? false,
-          showHeaderMoreActions: routes.showHeaderMoreButton,
-          sessionTabs: [],
-          nativeChatController: { isTabChatView: () => false },
-          closeWithBulkActions: () => [],
-          bulkCloseConfirm: { visible: false, title: 'Close other tabs?', onCancel: () => {} }
+          showHeaderMoreActions: routes.showHeaderMoreButton
         })
       })
     }
-    await act(async () => {
-      renderer = create(
-        createElement(
-          WorkspaceExecutionHostContext.Provider,
-          {
-            value: normalizeExecutionHostId('runtime:vm') ?? undefined
-          },
-          createElement(Session)
-        )
-      )
-    })
+    await mountOnHost('runtime:vm', createElement(Session))
     return {
       action: sheets.moreActions.find(({ label }) => label === 'Source control'),
       push,

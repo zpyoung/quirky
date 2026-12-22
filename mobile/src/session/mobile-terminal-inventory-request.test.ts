@@ -1,15 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
 import { MobileTerminalInventoryRequest } from './mobile-terminal-inventory-request'
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
-  return { promise, reject, resolve }
-}
 
 describe('MobileTerminalInventoryRequest', () => {
   afterEach(() => {
@@ -17,7 +8,7 @@ describe('MobileTerminalInventoryRequest', () => {
   })
 
   it('shares an in-flight request and upgrades its empty-list handling', async () => {
-    const response = deferred<void>()
+    const response = deferredPromise<void>()
     const execute = vi.fn(async (allowsEmpty: () => boolean) => {
       await response.promise
       return allowsEmpty()
@@ -53,32 +44,31 @@ describe('MobileTerminalInventoryRequest', () => {
   })
 
   it('fences a response after its route activation is replaced', async () => {
-    const oldResponse = deferred<void>()
-    const nextResponse = deferred<void>()
+    const oldResponse = deferredPromise<void>()
+    const nextResponse = deferredPromise<void>()
     const applied: string[] = []
+    const runApplying = (
+      requests: MobileTerminalInventoryRequest,
+      response: Promise<void>,
+      name: string
+    ) =>
+      requests.run(true, async (_allowsEmpty, isCurrent) => {
+        await response
+        if (!isCurrent()) {
+          return false
+        }
+        applied.push(name)
+        return true
+      })
     const oldRequest = new MobileTerminalInventoryRequest()
     const deactivateOld = oldRequest.activate()
-    const oldResult = oldRequest.run(true, async (_allowsEmpty, isCurrent) => {
-      await oldResponse.promise
-      if (!isCurrent()) {
-        return false
-      }
-      applied.push('old')
-      return true
-    })
+    const oldResult = runApplying(oldRequest, oldResponse.promise, 'old')
     await Promise.resolve()
 
     deactivateOld()
     const nextRequest = new MobileTerminalInventoryRequest()
     nextRequest.activate()
-    const nextResult = nextRequest.run(true, async (_allowsEmpty, isCurrent) => {
-      await nextResponse.promise
-      if (!isCurrent()) {
-        return false
-      }
-      applied.push('next')
-      return true
-    })
+    const nextResult = runApplying(nextRequest, nextResponse.promise, 'next')
     await Promise.resolve()
 
     nextResponse.resolve()

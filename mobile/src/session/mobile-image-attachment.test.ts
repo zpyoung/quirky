@@ -1,41 +1,40 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse, RpcSuccess } from '../transport/types'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import { attachMobileImageToTerminal } from './mobile-image-attachment'
 
-function ok(id: string, result: unknown): RpcSuccess {
-  return { id, ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+type Deps = Parameters<typeof attachMobileImageToTerminal>[1]
+
+const sendReply = (accepted = true) => rpcOk({ send: { accepted } })
+
+// The chunked start is unknown to this host, so the upload falls back to the single-frame save.
+const singleFrame = (path: string, ...rest: RpcResponse[]) =>
+  rpcTestClient([rpcFail('no', 'method_not_found'), rpcOk(path), ...rest])
+
+function attach(
+  client: ReturnType<typeof rpcTestClient>,
+  base64: string | null,
+  overrides: Partial<Deps> = {},
+  source: Parameters<typeof attachMobileImageToTerminal>[0] = 'library'
+) {
+  return attachMobileImageToTerminal(source, {
+    client,
+    agent: 'claude',
+    terminal: 'term-1',
+    deviceToken: null,
+    getConnectionId: async () => null,
+    pickImage: vi.fn().mockResolvedValue(base64 === null ? null : { base64 }),
+    ...overrides
+  })
 }
 
-function clientWithResponses(responses: RpcResponse[]): Pick<RpcClient, 'sendRequest'> & {
-  calls: { method: string; params: unknown }[]
-} {
-  const calls: { method: string; params: unknown }[] = []
-  return {
-    calls,
-    sendRequest: vi.fn(async (method: string, params?: unknown) => {
-      calls.push({ method, params })
-      const response = responses.shift()
-      if (!response) {
-        throw new Error(`unexpected request: ${method}`)
-      }
-      return response
-    })
-  }
+function paramsOf(client: ReturnType<typeof rpcTestClient>, method: string) {
+  return client.sendRequest.mock.calls.find(([sent]) => sent === method)?.[1]
 }
 
 describe('attachMobileImageToTerminal', () => {
   it('keeps the captured OMP format while the picker is pending', async () => {
-    const client = clientWithResponses([
-      {
-        id: 'start',
-        ok: false,
-        error: { code: 'method_not_found', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok('save', '/tmp/my image.png'),
-      ok('send', { send: { accepted: true } })
-    ])
+    const client = singleFrame('/tmp/my image.png', sendReply())
     let resolvePick!: (value: { base64: string }) => void
     const deps = {
       client,
@@ -53,7 +52,7 @@ describe('attachMobileImageToTerminal', () => {
     deps.terminal = 'other-term'
     resolvePick({ base64: 'AAAA' })
     expect(await pending).toBe(true)
-    expect(client.calls.find((call) => call.method === 'terminal.send')?.params).toMatchObject({
+    expect(paramsOf(client, 'terminal.send')).toMatchObject({
       terminal: 'omp-term',
       text: '\x1b[200~@"/tmp/my image.png"\x1b[201~ ',
       enter: false
@@ -61,33 +60,17 @@ describe('attachMobileImageToTerminal', () => {
   })
 
   it('uploads the picked image and pastes its bracketed path into the terminal', async () => {
-    // startImageUpload (method_not_found) falls back to single-frame saveImageAsTempFile.
-    const client = clientWithResponses([
-      {
-        id: 'start',
-        ok: false,
-        error: { code: 'method_not_found', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok('save', '/tmp/quirky-attach.png'),
-      ok('send', { send: { accepted: true } })
-    ])
+    const client = singleFrame('/tmp/quirky-attach.png', sendReply())
 
-    const sent = await attachMobileImageToTerminal('library', {
-      client,
-      agent: 'claude',
-      terminal: 'term-1',
+    const sent = await attach(client, 'AAAA', {
       deviceToken: 'device-9',
-      getConnectionId: async () => 'conn-7',
-      pickImage: vi.fn().mockResolvedValue({ base64: 'AAAA' })
+      getConnectionId: async () => 'conn-7'
     })
 
     expect(sent).toBe(true)
-    const sendCall = client.calls.find((c) => c.method === 'terminal.send')
-    expect(sendCall?.params).toEqual({
+    expect(paramsOf(client, 'terminal.send')).toEqual({
       terminal: 'term-1',
-      // Trailing space: the user types on this same line next, so a bare
-      // `…\x1b[201~` would arrive as `…pngadd` (STA-4847).
+      // The trailing space keeps what the user types next from joining the path.
       text: '\x1b[200~/tmp/quirky-attach.png\x1b[201~ ',
       enter: false,
       client: { id: 'device-9', type: 'mobile' }
@@ -95,143 +78,62 @@ describe('attachMobileImageToTerminal', () => {
   })
 
   it('passes the active worktree connectionId to the upload', async () => {
-    const client = clientWithResponses([
-      {
-        id: 'start',
-        ok: false,
-        error: { code: 'method_not_found', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok('save', '/tmp/x.png'),
-      ok('send', { send: { accepted: true } })
-    ])
+    const client = singleFrame('/tmp/x.png', sendReply())
 
-    await attachMobileImageToTerminal('files', {
-      client,
-      agent: 'claude',
-      terminal: 'term-1',
-      deviceToken: null,
-      getConnectionId: async () => 'conn-ssh',
-      pickImage: vi.fn().mockResolvedValue({ base64: 'BBBB' })
+    await attach(client, 'BBBB', { getConnectionId: async () => 'conn-ssh' }, 'files')
+
+    expect(paramsOf(client, 'clipboard.saveImageAsTempFile')).toMatchObject({
+      connectionId: 'conn-ssh'
     })
-
-    const saveCall = client.calls.find((c) => c.method === 'clipboard.saveImageAsTempFile')
-    expect(saveCall?.params).toMatchObject({ connectionId: 'conn-ssh' })
   })
 
   it('forwards the picked fileName when attaching from files', async () => {
-    const client = clientWithResponses([
-      ok('start', { uploadId: 'upload-file-1' }),
-      ok('append', { received: 4 }),
-      ok('commit', '/tmp/quirky-paste-1/柴静-看见.txt'),
-      ok('send', { send: { accepted: true } })
+    const client = rpcTestClient([
+      rpcOk({ uploadId: 'upload-file-1' }),
+      rpcOk({ received: 4 }),
+      rpcOk('/tmp/quirky-paste-1/柴静-看见.txt'),
+      sendReply()
     ])
+    const pickImage = vi.fn().mockResolvedValue({ base64: 'BBBB', fileName: '柴静-看见.txt' })
 
-    const sent = await attachMobileImageToTerminal('files', {
-      client,
-      agent: 'claude',
-      terminal: 'term-1',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImage: vi.fn().mockResolvedValue({ base64: 'BBBB', fileName: '柴静-看见.txt' })
+    await expect(attach(client, 'BBBB', { pickImage }, 'files')).resolves.toBe(true)
+
+    expect(paramsOf(client, 'clipboard.startImageUpload')).toMatchObject({
+      fileName: '柴静-看见.txt'
     })
-
-    expect(sent).toBe(true)
-    const startCall = client.calls.find((c) => c.method === 'clipboard.startImageUpload')
-    expect(startCall?.params).toMatchObject({ fileName: '柴静-看见.txt' })
   })
 
   it('does nothing and returns false when the picker is cancelled', async () => {
-    const client = clientWithResponses([])
+    const client = rpcTestClient([])
 
-    const sent = await attachMobileImageToTerminal('library', {
-      client,
-      agent: 'claude',
-      terminal: 'term-1',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImage: vi.fn().mockResolvedValue(null)
-    })
-
-    expect(sent).toBe(false)
-    expect(client.calls).toEqual([])
+    await expect(attach(client, null)).resolves.toBe(false)
+    expect(client.sendRequest).not.toHaveBeenCalled()
   })
 
   it('omits the client field when there is no device token', async () => {
-    const client = clientWithResponses([
-      {
-        id: 'start',
-        ok: false,
-        error: { code: 'method_not_found', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok('save', '/tmp/y.png'),
-      ok('send', { send: { accepted: true } })
-    ])
+    const client = singleFrame('/tmp/y.png', sendReply())
 
-    await attachMobileImageToTerminal('library', {
-      client,
-      agent: 'claude',
-      terminal: 'term-2',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImage: vi.fn().mockResolvedValue({ base64: 'CCCC' })
-    })
+    await attach(client, 'CCCC', { terminal: 'term-2' })
 
-    const sendCall = client.calls.find((c) => c.method === 'terminal.send')
-    expect(sendCall?.params).not.toHaveProperty('client')
+    expect(paramsOf(client, 'terminal.send')).not.toHaveProperty('client')
   })
 
   it('drops the image payload when the final pre-send check observes an input lease gap', async () => {
-    const client = clientWithResponses([
-      {
-        id: 'start',
-        ok: false,
-        error: { code: 'method_not_found', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok('save', '/tmp/pending.png')
-    ])
-    // Why: upload can outlive the stream subscription whose acknowledgement
-    // originally enabled the composer.
+    const client = singleFrame('/tmp/pending.png')
+    // The upload can outlive the stream subscription that enabled the composer.
     const beforeTerminalSend = vi.fn(async () => false)
 
-    const sent = await attachMobileImageToTerminal('library', {
-      client,
-      agent: 'claude',
-      terminal: 'term-pending',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImage: vi.fn().mockResolvedValue({ base64: 'DDDD' }),
-      beforeTerminalSend
-    })
+    await expect(
+      attach(client, 'DDDD', { terminal: 'term-pending', beforeTerminalSend })
+    ).resolves.toBe(false)
 
-    expect(sent).toBe(false)
     expect(beforeTerminalSend).toHaveBeenCalledWith('term-pending')
-    expect(client.calls.some((call) => call.method === 'terminal.send')).toBe(false)
+    expect(paramsOf(client, 'terminal.send')).toBeUndefined()
   })
 
   it('reports failure when the terminal rejects the uploaded image path', async () => {
-    const client = clientWithResponses([
-      {
-        id: 'start',
-        ok: false,
-        error: { code: 'method_not_found', message: 'no' },
-        _meta: { runtimeId: 'r' }
-      },
-      ok('save', '/tmp/rejected.png'),
-      ok('send', { send: { accepted: false } })
-    ])
+    const client = singleFrame('/tmp/rejected.png', sendReply(false))
 
-    const sent = await attachMobileImageToTerminal('library', {
-      client,
-      agent: 'claude',
-      terminal: 'term-rejected',
-      deviceToken: null,
-      getConnectionId: async () => null,
-      pickImage: vi.fn().mockResolvedValue({ base64: 'EEEE' })
-    })
-
-    expect(sent).toBe(false)
+    await expect(attach(client, 'EEEE', { terminal: 'term-rejected' })).resolves.toBe(false)
   })
 })

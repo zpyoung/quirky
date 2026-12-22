@@ -1,5 +1,6 @@
 import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
+import { mountTree } from '../test-support/mounted-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const native = vi.hoisted(() => {
@@ -90,15 +91,22 @@ function Probe({ docs }: { docs: Map<string, MarkdownDocState> }): null {
   return null
 }
 
-function render(docs: Map<string, MarkdownDocState>): ReturnType<typeof create> {
-  let renderer: ReturnType<typeof create> | null = null
+const render = (docs: Map<string, MarkdownDocState>) => mountTree(createElement(Probe, { docs }))
+
+const dirtyDocs = () => new Map([['tab-1', readyDoc('saved', 'edited')]])
+
+/** Presses Back through the handler the hook registered, which must claim the key. */
+function pressBack(): void {
+  const handler = native.addEventListener.mock.calls[0]?.[1]
   act(() => {
-    renderer = create(createElement(Probe, { docs }))
+    expect(handler?.()).toBe(true)
   })
-  if (renderer === null) {
-    throw new Error('the probe did not render')
-  }
-  return renderer
+}
+
+function watchLeaves() {
+  const left = vi.fn()
+  leaves.back = left
+  return left
 }
 
 beforeEach(() => {
@@ -110,11 +118,6 @@ beforeEach(() => {
   leaves.replaced = []
 })
 
-/**
- * The session's native claim on the device Back key, which had no unit test of its own (ruling
- * 33.2). Held always natively, dirty or not: the page half, claimed only while a draft is dirty, is
- * `session-markdown-page-back.test.ts`.
- */
 describe("the session's hardware back gate", () => {
   it('arms the hardware back press natively, with nothing dirty', () => {
     render(new Map())
@@ -130,12 +133,8 @@ describe("the session's hardware back gate", () => {
 
   it('leaves through the router when nothing is dirty', () => {
     render(new Map())
-    const handler = native.addEventListener.mock.calls[0]?.[1]
-    const left = vi.fn()
-    leaves.back = left
-    act(() => {
-      expect(handler?.()).toBe(true)
-    })
+    const left = watchLeaves()
+    pressBack()
     expect(left).toHaveBeenCalledTimes(1)
     expect(native.dismiss).not.toHaveBeenCalled()
   })
@@ -145,10 +144,7 @@ describe("the session's hardware back gate", () => {
     probeRouter.canGoBack = () => false
     try {
       render(new Map())
-      const handler = native.addEventListener.mock.calls[0]?.[1]
-      act(() => {
-        expect(handler?.()).toBe(true)
-      })
+      pressBack()
       expect(leaves.replaced).toEqual(['/h/host-1'])
     } finally {
       probeRouter.canGoBack = () => true
@@ -156,31 +152,20 @@ describe("the session's hardware back gate", () => {
   })
 
   it('asks instead of leaving when a draft is dirty, and dismisses the keyboard to ask', () => {
-    render(new Map([['tab-1', readyDoc('saved', 'edited')]]))
-    const handler = native.addEventListener.mock.calls[0]?.[1]
-    const left = vi.fn()
-    leaves.back = left
-    act(() => {
-      expect(handler?.()).toBe(true)
-    })
+    render(dirtyDocs())
+    const left = watchLeaves()
+    pressBack()
     expect(left).not.toHaveBeenCalled()
     expect(native.dismiss).toHaveBeenCalledTimes(1)
   })
 
   it('registers once as the drafts change, and the newest drafts are what a press reads', () => {
     const renderer = render(new Map())
-    act(() => {
-      renderer.update(
-        createElement(Probe, { docs: new Map([['tab-1', readyDoc('saved', 'edited')]]) })
-      )
-    })
+    act(() => renderer.update(createElement(Probe, { docs: dirtyDocs() })))
     expect(native.addEventListener).toHaveBeenCalledTimes(1)
     expect(native.remove).not.toHaveBeenCalled()
-    const left = vi.fn()
-    leaves.back = left
-    act(() => {
-      expect(native.addEventListener.mock.calls[0]?.[1]?.()).toBe(true)
-    })
+    const left = watchLeaves()
+    pressBack()
     expect(left).not.toHaveBeenCalled()
     expect(native.dismiss).toHaveBeenCalledTimes(1)
   })

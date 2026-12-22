@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcResponse } from '../transport/types'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
 import { loadMobileDiffReviewDiff } from './mobile-diff-review-loaders'
 import * as diffLines from './mobile-diff-lines'
@@ -25,60 +24,59 @@ const DELETED_ITEM: MobileDiffReviewQueueItem = {
   changedSinceReview: false
 }
 
-function clientWith(response: RpcResponse): RpcClient {
-  return {
-    sendRequest: vi.fn().mockResolvedValue(response)
-  } as unknown as RpcClient
-}
-
-function failure(code: string, message: string): RpcResponse {
-  return { id: 'rpc-1', ok: false, error: { code, message }, _meta: { runtimeId: 'runtime-1' } }
+function load(
+  client: ReturnType<typeof rpcTestClient>,
+  item: MobileDiffReviewQueueItem = DELETED_ITEM,
+  signal?: AbortSignal
+) {
+  return loadMobileDiffReviewDiff({
+    client,
+    worktreeId: 'wt-1',
+    item,
+    branchCompare: null,
+    ...(signal ? { signal } : {})
+  })
 }
 
 describe('loadMobileDiffReviewDiff', () => {
-  it('shows the too-large state for an oversized deleted diff', async () => {
-    await expect(
-      loadMobileDiffReviewDiff({
-        client: clientWith(failure('diff_too_large', 'Diff too large')),
-        worktreeId: 'wt-1',
-        item: DELETED_ITEM,
-        branchCompare: null
-      })
-    ).resolves.toEqual({ kind: 'too-large', itemKey: DELETED_ITEM.key })
-  })
-
-  it('keeps the deleted fallback for hosts that cannot return deleted content', async () => {
-    await expect(
-      loadMobileDiffReviewDiff({
-        client: clientWith(failure('internal_error', 'Unable to read deleted file')),
-        worktreeId: 'wt-1',
-        item: DELETED_ITEM,
-        branchCompare: null
-      })
-    ).resolves.toEqual({ kind: 'deleted', itemKey: DELETED_ITEM.key })
+  it.each([
+    [
+      'shows the too-large state for an oversized deleted diff',
+      'diff_too_large',
+      'Diff too large',
+      'too-large'
+    ],
+    [
+      'keeps the deleted fallback for hosts that cannot return deleted content',
+      'internal_error',
+      'Unable to read deleted file',
+      'deleted'
+    ]
+  ])('%s', async (_name, code, message, kind) => {
+    const client = rpcTestClient([rpcFail(message, code)])
+    await expect(load(client)).resolves.toEqual({ kind, itemKey: DELETED_ITEM.key })
   })
 
   it('uses the selected commit and first parent to preview a deleted image', async () => {
     const png =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l8sm7wAAAABJRU5ErkJggg=='
     const commit = { oid: '1'.repeat(40), parentOid: '2'.repeat(40) }
-    const client = clientWith({
-      id: 'rpc-1',
-      ok: true,
-      result: {
+    const client = rpcTestClient([
+      rpcOk({
         kind: 'binary',
         isImage: true,
         mimeType: 'image/png',
         originalContent: png,
         modifiedContent: ''
-      }
-    })
+      })
+    ])
     await expect(
-      loadMobileDiffReviewDiff({
-        client,
-        worktreeId: 'wt-1',
-        item: { ...DELETED_ITEM, filePath: 'deleted.png', scope: 'branch', area: 'branch', commit },
-        branchCompare: null
+      load(client, {
+        ...DELETED_ITEM,
+        filePath: 'deleted.png',
+        scope: 'branch',
+        area: 'branch',
+        commit
       })
     ).resolves.toEqual({
       kind: 'image',
@@ -97,18 +95,9 @@ describe('loadMobileDiffReviewDiff', () => {
     const buildDiff = vi.spyOn(diffLines, 'buildMobileDiffLines')
     const controller = new AbortController()
     controller.abort()
+    const reply = rpcOk({ kind: 'text', originalContent: 'old', modifiedContent: 'new' })
     await expect(
-      loadMobileDiffReviewDiff({
-        client: clientWith({
-          id: 'rpc-1',
-          ok: true,
-          result: { kind: 'text', originalContent: 'old', modifiedContent: 'new' }
-        }),
-        worktreeId: 'wt-1',
-        item: { ...DELETED_ITEM, status: 'modified' },
-        branchCompare: null,
-        signal: controller.signal
-      })
+      load(rpcTestClient([reply]), { ...DELETED_ITEM, status: 'modified' }, controller.signal)
     ).resolves.toEqual({ kind: 'idle' })
     expect(buildDiff).not.toHaveBeenCalled()
   })

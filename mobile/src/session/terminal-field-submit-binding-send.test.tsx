@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { createElement, useEffect, useRef, type RefObject } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTree, mountTreeAsync } from '../test-support/mounted-react'
 import { describe, expect, it, vi } from 'vitest'
 import { useMobileSessionTerminalSendActions } from './use-mobile-session-terminal-send-actions'
 import { useTerminalLiveInputCommit } from '../terminal/use-terminal-live-input-commit'
@@ -118,27 +120,12 @@ describe('the buffered field submit the page binds', () => {
   it('reaches a handleSend that can send, not the one the first render had', () => {
     mocks.sent.length = 0
     restoredDrafts = []
-    let renderer: ReactTestRenderer | null = null
-
-    act(() => {
-      renderer = create(createElement(Harness, { session: OFFLINE }))
-    })
-    act(() => {
-      renderer?.update(createElement(Harness, { session: READY }))
-    })
-    act(() => {
-      field.dispatchEvent(
-        new InputEvent('beforeinput', {
-          bubbles: true,
-          cancelable: true,
-          inputType: 'insertLineBreak'
-        })
-      )
-    })
+    const renderer = mountTree(createElement(Harness, { session: OFFLINE }))
+    act(() => renderer.update(createElement(Harness, { session: READY })))
+    act(() => pressEnter(field))
 
     expect(mocks.sent).toHaveLength(1)
     expect(mocks.sent[0]).toMatchObject({ terminal: 'terminal-a', text: 'ls -la', enter: true })
-    act(() => renderer?.unmount())
   })
 })
 
@@ -202,42 +189,37 @@ function pressControl(): KeyboardEvent {
   return event
 }
 
-function pressEnter(): void {
-  liveField.dispatchEvent(
+function pressEnter(target: HTMLInputElement = liveField): void {
+  target.dispatchEvent(
     new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertLineBreak' })
   )
 }
 
 function holdAcknowledgement(): () => void {
-  let release = (): void => {}
-  const pending = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  mocks.acknowledge = () => pending
+  const pending = deferredPromise<void>()
+  mocks.acknowledge = () => pending.promise
   return () => {
     mocks.acknowledge = async () => {}
-    release()
+    pending.resolve()
   }
 }
+
+const sentTexts = () => mocks.sent.map((send) => send.text)
+const liveHarness = (session: Session) => createElement(LiveHarness, { session })
 
 describe('keyboard controls through the live pending-text queue', () => {
   it('sends the control once only after pending text is acknowledged', async () => {
     mocks.sent.length = 0
     const release = holdAcknowledgement()
-    let renderer: ReactTestRenderer | null = null
-    await act(async () => {
-      renderer = create(createElement(LiveHarness, { session: READY }))
-    })
+    const renderer = await mountTreeAsync(liveHarness(READY))
     await act(async () => {
       changeLiveText('hello')
       expect(pressControl().defaultPrevented).toBe(true)
     })
-    expect(mocks.sent.map((send) => send.text)).toEqual(['hello'])
-    await act(async () => {
-      release()
-    })
-    expect(mocks.sent.map((send) => send.text)).toEqual(['hello', '\x03'])
-    act(() => renderer?.unmount())
+    expect(sentTexts()).toEqual(['hello'])
+    await act(async () => release())
+    expect(sentTexts()).toEqual(['hello', '\x03'])
+    act(() => renderer.unmount())
     expect(pressControl().defaultPrevented).toBe(false)
   })
 
@@ -247,20 +229,14 @@ describe('keyboard controls through the live pending-text queue', () => {
   ])('keeps text typed right after $key behind it', async ({ press, fieldAfter, expected }) => {
     mocks.sent.length = 0
     const release = holdAcknowledgement()
-    let renderer: ReactTestRenderer | null = null
-    await act(async () => {
-      renderer = create(createElement(LiveHarness, { session: READY }))
-    })
+    await mountTreeAsync(liveHarness(READY))
     await act(async () => {
       changeLiveText('hello')
       press()
       changeLiveText(fieldAfter)
     })
-    await act(async () => {
-      release()
-    })
-    expect(mocks.sent.map((send) => send.text).join('')).toBe(expected)
-    act(() => renderer?.unmount())
+    await act(async () => release())
+    expect(sentTexts().join('')).toBe(expected)
   })
 
   it.each([
@@ -272,31 +248,21 @@ describe('keyboard controls through the live pending-text queue', () => {
     async ({ press, change }) => {
       mocks.sent.length = 0
       const release = holdAcknowledgement()
-      let renderer: ReactTestRenderer | null = null
-      await act(async () => {
-        renderer = create(createElement(LiveHarness, { session: READY }))
-      })
+      const renderer = await mountTreeAsync(liveHarness(READY))
       await act(async () => {
         changeLiveText('hello')
         press()
       })
       const changed =
         change === 'terminal switch' ? { ...READY, activeHandle: 'terminal-b' } : OFFLINE
-      await act(async () => {
-        renderer?.update(createElement(LiveHarness, { session: changed }))
-      })
-      await act(async () => {
-        renderer?.update(createElement(LiveHarness, { session: READY }))
-      })
-      await act(async () => {
-        release()
-      })
-      expect(mocks.sent.map((send) => send.text)).toEqual(['hello'])
+      await act(async () => renderer.update(liveHarness(changed)))
+      await act(async () => renderer.update(liveHarness(READY)))
+      await act(async () => release())
+      expect(sentTexts()).toEqual(['hello'])
       await act(async () => {
         pressControl()
       })
-      expect(mocks.sent.map((send) => send.text)).toEqual(['hello', '\x03'])
-      act(() => renderer?.unmount())
+      expect(sentTexts()).toEqual(['hello', '\x03'])
     }
   )
 })

@@ -1,50 +1,37 @@
 import { Buffer } from 'node:buffer'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS,
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
 } from '../../../src/shared/agent-session-attachments'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
+import type { RpcResponse } from '../transport/types'
 import { uploadMobileAgentSessionAttachment } from './mobile-agent-session-attachment-upload'
 
-function ok(result: unknown): RpcSuccess {
-  return { id: 'r', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
-}
-
-function fail(message: string): RpcFailure {
-  return {
-    id: 'r',
-    ok: false,
-    error: { code: 'failed', message },
-    _meta: { runtimeId: 'runtime-1' }
-  }
-}
+const fail = (message: string) => rpcFail(message, 'failed')
 
 /** A host that answers by method, recording what reached it. */
-function fakeHost(answer: (method: string, params: unknown) => RpcResponse) {
+function fakeHost(answer: (method: string) => RpcResponse) {
   const calls: { method: string; params: Record<string, unknown> }[] = []
-  const client: Pick<RpcClient, 'sendRequest'> = {
-    sendRequest: vi.fn(async (method: string, params?: unknown) => {
-      calls.push({ method, params: Object.fromEntries(Object.entries(params ?? {})) })
-      return answer(method, params)
-    })
-  }
+  const client = rpcTestClient((method, params) => {
+    calls.push({ method, params: Object.fromEntries(Object.entries(params ?? {})) })
+    return answer(method)
+  })
   return { client, calls }
 }
 
 function storingHost(failAppend = false) {
   return fakeHost((method) => {
     if (method === 'agentSessionAttachment.uploadStart') {
-      return ok({ uploadId: 'upload-1' })
+      return rpcOk({ uploadId: 'upload-1' })
     }
     if (method === 'agentSessionAttachment.uploadAppend') {
-      return failAppend ? fail('disk full') : ok({})
+      return failAppend ? fail('disk full') : rpcOk({})
     }
     if (method === 'agentSessionAttachment.uploadCommit') {
-      return ok({ path: '/store/upload-1/spec.pdf', name: 'spec.pdf', byteLength: 3 })
+      return rpcOk({ path: '/store/upload-1/spec.pdf', name: 'spec.pdf', byteLength: 3 })
     }
-    return ok({ aborted: true })
+    return rpcOk({ aborted: true })
   })
 }
 

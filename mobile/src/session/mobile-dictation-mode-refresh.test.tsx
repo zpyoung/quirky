@@ -1,8 +1,10 @@
 import { createElement, useEffect, useState } from 'react'
-import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMobileSessionDictationSetup } from '../dictation/use-mobile-session-dictation-setup'
-import type { RpcClient } from '../transport/rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import { MobileTerminalInputActions } from './MobileTerminalInputActions'
 
@@ -45,30 +47,17 @@ function hostType(node: ReactTestInstance): unknown {
 }
 
 function setupReply(mode: string, enabled = true): RpcResponse {
-  return {
-    id: 'desktop',
-    ok: true,
-    result: { enabled, selectedModelId: 'model', dictationMode: mode, models: [] }
-  }
+  return rpcOk({ enabled, selectedModelId: 'model', dictationMode: mode, models: [] })
 }
 
-const client: RpcClient = {
-  getState: () => (env.connected ? 'connected' : 'reconnecting'),
-  subscribe: () => () => {},
-  updateTerminalSubscriptionViewport: () => {},
-  getReconnectAttempt: () => 0,
-  getLastConnectedAt: () => null,
-  onStateChange: () => () => {},
-  notifyForeground: () => {},
-  close: () => {},
-  sendRequest: async () => {
-    env.reads += 1
-    if (env.refuseRead || !env.connected) {
-      throw new Error('speech.models.list unavailable')
-    }
-    return (env.deferReply ? await env.slowReply : null) ?? setupReply(env.mode, env.enabled)
+const client = rpcTestClient(async () => {
+  env.reads += 1
+  if (env.refuseRead || !env.connected) {
+    throw new Error('speech.models.list unavailable')
   }
-}
+  return (env.deferReply ? await env.slowReply : null) ?? setupReply(env.mode, env.enabled)
+})
+client.getState.mockImplementation(() => (env.connected ? 'connected' : 'reconnecting'))
 
 let renderer: ReactTestRenderer | null = null
 
@@ -103,13 +92,28 @@ function Probe() {
 }
 
 async function render(): Promise<void> {
+  const current = renderer
+  if (current) {
+    await act(async () => current.update(createElement(Probe)))
+  } else {
+    renderer = await mountTreeAsync(createElement(Probe))
+  }
+}
+
+async function foreground(): Promise<void> {
   await act(async () => {
-    if (renderer) {
-      renderer.update(createElement(Probe))
-    } else {
-      renderer = create(createElement(Probe))
+    for (const listener of env.foreground) {
+      listener('active')
     }
   })
+}
+
+/** Parks the next read; the returned function delivers its answer. */
+function holdRead() {
+  const reply = deferredPromise<RpcResponse | null>()
+  env.deferReply = true
+  env.slowReply = reply.promise
+  return (response: RpcResponse) => act(async () => reply.resolve(response))
 }
 
 /** What a press on the mic does: hold binds press-in/out, toggle binds a tap. */
@@ -127,6 +131,7 @@ function micBinding(): 'hold' | 'toggle' | 'inert' | 'hidden' {
 }
 
 beforeEach(() => {
+  renderer = null
   env.focused = true
   env.connected = false
   env.mode = 'hold'
@@ -136,11 +141,6 @@ beforeEach(() => {
   env.deferReply = false
   env.enabled = true
   env.refuseRead = false
-})
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
 })
 
 describe('the mic follows the host dictation mode', () => {
@@ -168,11 +168,7 @@ describe('the mic follows the host dictation mode', () => {
   })
 
   it('ignores a reply from the connection that dropped', async () => {
-    let answerOld: (reply: RpcResponse) => void = () => {}
-    env.deferReply = true
-    env.slowReply = new Promise((resolve) => {
-      answerOld = resolve
-    })
+    const answerOld = holdRead()
     env.connected = true
     await render()
     env.connected = false
@@ -182,7 +178,7 @@ describe('the mic follows the host dictation mode', () => {
     env.connected = true
     await render()
     // The host's answer before the drop, arriving after the reconnected client's own.
-    await act(async () => answerOld(setupReply('toggle', false)))
+    await answerOld(setupReply('toggle', false))
     expect(micBinding()).toBe('hold')
   })
 
@@ -191,11 +187,7 @@ describe('the mic follows the host dictation mode', () => {
     await render()
     expect(micBinding()).toBe('hold')
     env.mode = 'toggle'
-    await act(async () => {
-      for (const listener of env.foreground) {
-        listener('active')
-      }
-    })
+    await foreground()
     expect(micBinding()).toBe('toggle')
     env.focused = false
     await render()
@@ -208,44 +200,28 @@ describe('the mic follows the host dictation mode', () => {
     await render()
     expect(micBinding()).toBe('hidden')
     env.enabled = true
-    await act(async () => {
-      for (const listener of env.foreground) {
-        listener('active')
-      }
-    })
+    await foreground()
     expect(micBinding()).toBe('hold')
   })
 
   it('drops a pending reply after focus is lost', async () => {
-    let answer: (reply: RpcResponse) => void = () => {}
-    env.deferReply = true
-    env.slowReply = new Promise((resolve) => {
-      answer = resolve
-    })
+    const answer = holdRead()
     env.connected = true
     await render()
     env.focused = false
     await render()
-    await act(async () => answer(setupReply('hold', false)))
+    await answer(setupReply('hold', false))
     expect(micBinding()).toBe('toggle')
   })
 
   it('keeps the newest foreground reply when earlier refreshes finish late', async () => {
-    let answer: (reply: RpcResponse) => void = () => {}
-    env.deferReply = true
-    env.slowReply = new Promise((resolve) => {
-      answer = resolve
-    })
+    const answer = holdRead()
     env.connected = true
     await render()
     env.deferReply = false
     env.mode = 'hold'
-    await act(async () => {
-      for (const listener of env.foreground) {
-        listener('active')
-      }
-    })
-    await act(async () => answer(setupReply('toggle', false)))
+    await foreground()
+    await answer(setupReply('toggle', false))
     expect(micBinding()).toBe('hold')
   })
 
@@ -264,11 +240,7 @@ describe('the mic follows the host dictation mode', () => {
   it('keeps legacy controls when the host omits the enabled field', async () => {
     env.connected = true
     env.deferReply = true
-    env.slowReply = Promise.resolve({
-      id: 'legacy',
-      ok: true,
-      result: { dictationMode: 'hold', models: [] }
-    })
+    env.slowReply = Promise.resolve(rpcOk({ dictationMode: 'hold', models: [] }))
     await render()
     expect(micBinding()).toBe('hold')
   })
