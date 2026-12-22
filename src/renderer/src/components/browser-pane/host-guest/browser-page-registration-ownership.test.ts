@@ -307,7 +307,10 @@ describe('renderer registration completion ownership', () => {
     expect(page.sync).not.toHaveBeenCalled()
   })
 
-  it('keeps validating until a guest unreadable at dom-ready can be registered', async () => {
+  it.each([
+    ['attach', 'handleDidAttach'],
+    ['dom-ready', 'handleDomReady']
+  ] as const)('keeps validating until a guest unreadable at %s is registered', async (_, event) => {
     vi.useFakeTimers()
     const page = createSession('page', 1)
     let failedReads = 2
@@ -318,7 +321,7 @@ describe('renderer registration completion ownership', () => {
       }
       return 1
     }
-    page.session.handleDomReady()
+    page.session[event]()
     await vi.advanceTimersByTimeAsync(BROWSER_GUEST_VALIDATION_RETRY_DELAY_MS)
     expect(registrations).toHaveBeenCalledOnce()
     vi.useRealTimers()
