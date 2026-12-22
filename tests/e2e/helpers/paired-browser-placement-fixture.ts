@@ -18,7 +18,15 @@ export type PaneSnapshot = {
   activeGroupId: string | null
   groups: PaneGroup[]
   layoutGroupIds: string[]
-  tabs: { contentType: string; entityId: string; groupId: string; id: string; label: string }[]
+  tabs: {
+    contentType: string
+    entityId: string
+    groupId: string
+    id: string
+    label: string
+    /** The name a rename set, which the tab strip shows over `label`. */
+    customLabel: string | null
+  }[]
 }
 
 export type PairedFixture = {
@@ -118,7 +126,8 @@ export async function readPanes(page: Page, worktreeId: string): Promise<PaneSna
         entityId: tab.entityId,
         groupId: tab.groupId,
         id: tab.id,
-        label: tab.label
+        label: tab.label,
+        customLabel: tab.customLabel ?? null
       }))
     }
   }, worktreeId)
@@ -179,7 +188,7 @@ export async function pushHostSnapshot(
     .poll(
       async () => {
         const panes = await readPanes(fixture.client.page, fixture.worktreeId)
-        return panes.tabs.some((tab) => tab.label.includes(title))
+        return panes.tabs.some((tab) => (tab.customLabel ?? tab.label).includes(title))
       },
       {
         timeout: 90_000,

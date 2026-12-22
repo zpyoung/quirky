@@ -37,16 +37,22 @@ async function interruptibleHost(offer: RuntimeDesktopPairingOffer) {
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address() as AddressInfo
-  const pairingUrl = encodePairingOffer({ ...pairing, endpoint: `ws://127.0.0.1:${address.port}` })
-  let webClientUrl: string | undefined
-  if (offer.webClientUrl) {
-    const url = new URL(offer.webClientUrl)
+  const through = (hostOffer: RuntimeDesktopPairingOffer): RuntimeDesktopPairingOffer => {
+    const pairingUrl = encodePairingOffer({
+      ...decodePairingOffer(hostOffer.pairingUrl),
+      endpoint: `ws://127.0.0.1:${address.port}`
+    })
+    if (!hostOffer.webClientUrl) {
+      return { pairingUrl }
+    }
+    const url = new URL(hostOffer.webClientUrl)
     url.search = ''
     url.hash = new URLSearchParams({ pairing: pairingUrl }).toString()
-    webClientUrl = url.href
+    return { pairingUrl, webClientUrl: url.href }
   }
   return {
-    offer: { pairingUrl, webClientUrl },
+    offer: through(offer),
+    through,
     setOnline(value: boolean) {
       online = value
       if (!online) {
@@ -155,7 +161,17 @@ for (const topology of ['desktop', 'headless'] as const) {
       await expectWorkspaceHostAppearance(client.page, false, 'Recovering host')
       await expect(client.page.getByText('Recovering host', { exact: true }).first()).toBeVisible()
       await client.page.screenshot({ path: testInfo.outputPath(`${topology}-recovered.png`) })
-      browser = await launchPairedWebClient(electronApp, proxy.offer)
+      // its own link: a browser's first key sign-in retires a link no other client has claimed
+      const browserOffer = headless
+        ? (
+            await headless.client.call<RuntimeDesktopPairingOffer>('pairing.createOffer', {
+              scope: 'runtime',
+              address: '127.0.0.1',
+              rotate: true
+            })
+          ).result
+        : await createRuntimeDesktopPairingOffer(page)
+      browser = await launchPairedWebClient(electronApp, proxy.through(browserOffer))
       await expect
         .poll(() => statusEvidence(browser!.page), { timeout: 30_000 })
         .toMatchObject({ verification: 'verified', transport: 'ready' })
