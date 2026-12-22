@@ -1,0 +1,318 @@
+// @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/confirmation-dialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type * as StructuredClient from '@/runtime/structured-agent-session-client'
+import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
+import type { ChatTimelineProps } from '../../../../packages/plugin-sdk/chat-view'
+import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/structured-agent-session-read-owner'
+import {
+  FAKE_HOST_CAPABILITIES,
+  fakeHost,
+  journalRow,
+  replyRow,
+  userRow
+} from '../native-chat/use-structured-agent-session-fake-host.test-support'
+import { ChatSession } from '../chat/session/ChatSession'
+import { ChatComposer, ChatTimeline } from './chat-view-kit'
+import { ChatViewKitProvider } from './ChatViewKitProvider'
+
+vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof StructuredClient>()
+  const fake = await import('../native-chat/use-structured-agent-session-fake-host.test-support')
+  return { ...actual, ...fake.fakeStructuredSessionClient() }
+})
+vi.mock('../chat/composer/Composer', () => ({
+  Composer: () => <div data-composer-mode="chat" />
+}))
+
+function call(itemId: string, sequence: number, name: string): AgentJournalRenderItem {
+  return journalRow(itemId, sequence, {
+    kind: 'tool-call',
+    name,
+    callId: itemId,
+    input: { file_path: `/${itemId}.ts` },
+    state: 'completed'
+  })
+}
+
+function ended(itemId: string, sequence: number, userItemId?: string): AgentJournalRenderItem {
+  return journalRow(itemId, sequence, {
+    kind: 'turn',
+    turnId: itemId,
+    state: 'completed',
+    outcome: 'success',
+    durationMs: 4000,
+    ...(userItemId ? { userItemId } : { startedBy: 'agent' })
+  })
+}
+
+const JOURNAL: AgentJournalRenderItem[] = [
+  userRow('u1', 1, 'first question'),
+  replyRow('note', 2, 'looking first'),
+  call('c1', 3, 'Read'),
+  call('c2', 4, 'Grep'),
+  replyRow('a1', 5, 'first answer'),
+  ended('t1', 6, 'u1'),
+  userRow('u2', 7, 'second question'),
+  call('c3', 8, 'Bash'),
+  replyRow('a2', 9, 'second answer'),
+  ended('t2', 10, 'u2'),
+  ended('t3', 11),
+  replyRow('a3', 12, 'said on my own')
+]
+
+// SAFETY: a kind from a newer host, which the journal keeps.
+const HOLOGRAM = { kind: 'hologram', text: 'beamed up' } as never
+
+let sessions = 0
+
+type Drawn = { log: HTMLElement; root: HTMLElement }
+
+async function drawn(container: HTMLElement): Promise<Drawn> {
+  // Loading the chat remounts its transcript, so the log is looked up once the rows are in it.
+  await within(container).findByText('said on my own')
+  return { log: within(container).getByRole('log'), root: container }
+}
+
+async function builtIn(): Promise<Drawn> {
+  sessions += 1
+  const { container } = render(
+    <TooltipProvider>
+      <ConfirmationDialogProvider>
+        <ChatSession
+          tabId="tab-1"
+          sessionId={`timeline-${sessions}`}
+          target={{ kind: 'local' }}
+          agent="codex"
+          isVisible
+          isFocusedGroup
+        />
+      </ConfirmationDialogProvider>
+    </TooltipProvider>
+  )
+  return drawn(container)
+}
+
+async function inView(
+  props: ChatTimelineProps = {},
+  { composer = true }: { composer?: boolean } = {}
+): Promise<Drawn> {
+  sessions += 1
+  const View = () => (
+    <>
+      <ChatTimeline {...props} />
+      {composer ? <ChatComposer /> : null}
+    </>
+  )
+  const { container } = render(
+    <TooltipProvider>
+      <ConfirmationDialogProvider>
+        <ChatViewKitProvider
+          View={View}
+          tabId="tab-1"
+          sessionId={`timeline-${sessions}`}
+          target={{ kind: 'local' }}
+          agent="codex"
+          isVisible
+          isFocusedGroup
+        />
+      </ConfirmationDialogProvider>
+    </TooltipProvider>
+  )
+  return drawn(container)
+}
+
+/** The transcript's markup, without the ids React and Radix number per mount, or the one control
+ *  a view has no way to carry out. */
+function markup({ log }: Drawn): string {
+  const copy = document.createElement('div')
+  copy.innerHTML = log.innerHTML
+  for (const button of copy.querySelectorAll('button')) {
+    if (button.textContent === 'Fork from this response') {
+      button.remove()
+    }
+  }
+  return copy.innerHTML.replace(/ (id|aria-controls|aria-labelledby|aria-describedby)="[^"]*"/g, '')
+}
+
+function turns({ log }: Drawn): HTMLElement[] {
+  return [...log.querySelectorAll<HTMLElement>('[data-turn-key]')]
+}
+
+function footers(chat: Drawn): (string | null)[] {
+  return turns(chat).map(
+    (turn) => turn.querySelector('[data-chat-row="turn-footer"]')?.textContent ?? null
+  )
+}
+
+describe('ChatTimeline beside the built-in Chat', () => {
+  afterEach(() => {
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+    localStorage.clear()
+  })
+
+  it('draws the same turns, headers, folding and footers', async () => {
+    fakeHost.start({ items: JOURNAL })
+    const chat = await builtIn()
+    const view = await inView()
+
+    expect(turns(chat)).toHaveLength(3)
+    expect(chat.log).toHaveTextContent('Codex continued on its own')
+    expect(within(chat.log).getAllByRole('button', { expanded: false })).not.toHaveLength(0)
+    expect(within(chat.log).getAllByRole('button', { name: 'Reply to message' })).not.toHaveLength(
+      0
+    )
+    expect(view.log).not.toHaveTextContent('Fork from this response')
+    expect(footers(view)).toEqual(footers(chat))
+    expect(markup(view)).toBe(markup(chat))
+
+    // Opening a folded turn works as it does in Chat.
+    for (const each of [chat, view]) {
+      fireEvent.click(each.log.querySelector('[data-chat-row="turn-stub"]')!)
+    }
+    expect(markup(view)).toBe(markup(chat))
+
+    // Reply quotes into the view's composer.
+    fireEvent.click(within(view.log).getAllByRole('button', { name: 'Reply to message' })[0]!)
+    expect(
+      within(view.root).getByRole('button', { name: 'Remove reply quote' })
+    ).toBeInTheDocument()
+  })
+
+  it('stays the same when a view replaces nothing', async () => {
+    fakeHost.start({ items: JOURNAL })
+    const chat = await builtIn()
+    const asked = vi.fn(() => undefined)
+    const view = await inView({ renderItem: asked })
+
+    expect(markup(view)).toBe(markup(chat))
+    expect(asked).toHaveBeenCalled()
+  })
+
+  it('puts a replaced row in its own turn, which folds and counts as before', async () => {
+    fakeHost.start({ items: JOURNAL })
+    const chat = await builtIn()
+    const replaced = new Set(['note', 'c2', 'a1', 'u2'])
+    const view = await inView({
+      renderItem: (item) =>
+        replaced.has(item.id) ? <b data-mine={item.id}>mine {item.id}</b> : undefined
+    })
+
+    const [first, second] = turns(view)
+    const mine = (turn: HTMLElement | undefined) =>
+      [...(turn?.querySelectorAll('[data-mine]') ?? [])].map((node) =>
+        node.getAttribute('data-mine')
+      )
+    expect(mine(first)).toEqual(['note', 'c2', 'a1'])
+    expect(mine(second)).toEqual(['u2'])
+    expect(view.log).not.toHaveTextContent('first answer')
+    expect(view.log).not.toHaveTextContent('second question')
+    expect(view.log).not.toHaveTextContent('/c2.ts')
+    expect(first).toHaveTextContent('/c1.ts')
+
+    const stub = (each: Drawn) => each.log.querySelector('[data-chat-row="turn-stub"]')
+    expect(stub(view)?.textContent).toBe(stub(chat)?.textContent)
+    expect(footers(view)).toEqual(footers(chat))
+    // The replaced work row folds with the rail it stands on; the answer stays.
+    const frame = (id: string) =>
+      view.log.querySelector(`[data-mine="${id}"]`)?.closest('[data-turn-place]')
+    expect(frame('note')).toHaveClass('hidden')
+    expect(frame('a1')).not.toHaveClass('hidden')
+    fireEvent.click(stub(view)!)
+    expect(frame('note')).not.toHaveClass('hidden')
+  })
+
+  it('shows an unknown kind where the journal has it, and changes nothing else', async () => {
+    const withUnknown = [
+      journalRow('before-the-first', 0.5, HOLOGRAM),
+      ...JOURNAL.slice(0, 3),
+      journalRow('between-calls', 3.5, HOLOGRAM),
+      ...JOURNAL.slice(3, 8),
+      journalRow('before-answer', 8.5, HOLOGRAM),
+      ...JOURNAL.slice(8)
+    ]
+    fakeHost.start({ items: withUnknown })
+    const chat = await builtIn()
+    const view = await inView()
+
+    const [first, second] = turns(view)
+    expect(first?.textContent).toMatch(/\/c1\.ts.*hologram.*\/c2\.ts.*first answer/s)
+    expect(second?.textContent).toMatch(/\/c3\.ts.*hologram.*second answer/s)
+    expect(view.log.querySelectorAll('[data-chat-item-kind="hologram"]')).toHaveLength(2)
+    // One from before the first turn stands ahead of them all.
+    expect(view.root.textContent).toMatch(/hologram.*Turn 1.*hologram.*Turn 2/s)
+    expect(chat.log).not.toHaveTextContent('hologram')
+    expect(footers(view)).toEqual(footers(chat))
+    const stubs = (each: Drawn) =>
+      [...each.log.querySelectorAll('[data-chat-row="turn-stub"]')].map((node) => node.textContent)
+    expect(stubs(view)).toEqual(stubs(chat))
+  })
+
+  it('draws a flat list of the items a view chose, each still replaceable', async () => {
+    fakeHost.start({ items: JOURNAL })
+    const view = await inView({
+      items: [
+        { id: 'own', kind: 'message', role: 'assistant', text: 'said on my own' },
+        { id: 'odd', kind: 'weather', text: 'rain' }
+      ],
+      renderItem: (item) => (item.id === 'odd' ? <b>replaced</b> : undefined)
+    })
+
+    expect(turns(view)).toHaveLength(0)
+    expect(view.log).toHaveTextContent('said on my own')
+    expect(view.log).toHaveTextContent('replaced')
+    expect(view.log).not.toHaveTextContent('first question')
+  })
+
+  it('offers no reply where the view draws no composer of the kit’s', async () => {
+    fakeHost.start({ items: JOURNAL })
+    const view = await inView({}, { composer: false })
+
+    expect(within(view.log).queryByRole('button', { name: 'Reply to message' })).toBeNull()
+  })
+
+  it('leaves fork out of a turn’s menu, where a view can’t open the fork', async () => {
+    const switched = [
+      userRow('u1', 1, 'go'),
+      journalRow('sw', 2, {
+        kind: 'switch',
+        fromAgent: 'claude',
+        toAgent: 'codex',
+        fromSegmentId: 'from',
+        toSegmentId: 'to',
+        resumed: false,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'switch'
+      }),
+      userRow('u2', 3, 'again'),
+      replyRow('a1', 4, 'said on my own')
+    ]
+    fakeHost.start({
+      items: switched,
+      capabilities: [...FAKE_HOST_CAPABILITIES, AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY]
+    })
+    const offered = async (chat: Drawn): Promise<string[]> => {
+      const trigger = within(chat.log).getAllByRole('button', { name: 'Turn actions' })[0]!
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+      const menu = await screen.findByRole('menu')
+      const names = within(menu)
+        .getAllByRole('menuitem')
+        .map((entry) => entry.textContent ?? '')
+      fireEvent.keyDown(menu, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+      return names
+    }
+
+    expect((await offered(await builtIn())).join()).toContain('Fork from here')
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+    expect((await offered(await inView())).join()).not.toContain('Fork')
+  })
+})
