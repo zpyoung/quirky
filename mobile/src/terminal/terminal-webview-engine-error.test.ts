@@ -1,63 +1,21 @@
 import { createElement, createRef } from 'react'
 import { Platform } from 'react-native'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import { TerminalWebView } from './TerminalWebView'
 import type { TerminalWebViewHandle } from './terminal-webview-contract'
+import { nativeWebViewMethods, nativeWebViewOf } from './terminal-webview-native-view.test-fixture'
 
-const nativeWebViewMethods = vi.hoisted(() => ({
-  postMessage: vi.fn<(message: string) => void>(),
-  reload: vi.fn<() => void>()
-}))
-
-vi.mock('react-native', async () =>
-  (await import('../test-support/native-module-stubs')).reactNativeStub({
-    StyleSheet: {
-      absoluteFillObject: {
-        bottom: 0,
-        left: 0,
-        position: 'absolute',
-        right: 0,
-        top: 0
-      },
-      create: (styles: unknown) => styles
-    }
-  })
+vi.mock('react-native-webview', async () =>
+  (await import('./terminal-webview-native-view.test-fixture')).nativeWebViewModule()
 )
 
-vi.mock('react-native-webview', async () => {
-  const React = await import('react')
-  const WebView = React.forwardRef((props: Record<string, unknown>, ref) => {
-    React.useImperativeHandle(ref, () => nativeWebViewMethods)
-    return React.createElement('WebView', props)
-  })
-  return { WebView, default: WebView }
-})
-
-// Why: mounting TerminalWebView arms the web-ready watchdog; tests must
-// unmount so the timer can't survive into later tests and fire in teardown.
-let activeRenderer: ReactTestRenderer | null = null
-
-function createTerminalWebViewRenderer(
-  onEngineError = vi.fn(),
-  props: Record<string, unknown> = {}
-) {
-  let renderer: ReactTestRenderer | null = null
-  act(() => {
-    renderer = create(createElement(TerminalWebView, { onEngineError, ...props }))
-  })
-  if (!renderer) {
-    throw new Error('TerminalWebView did not render')
-  }
-  activeRenderer = renderer
-  return { onEngineError, renderer }
-}
-
-function postWebViewMessage(renderer: ReactTestRenderer, payload: Record<string, unknown>) {
-  const webView = renderer.root.findByType('WebView')
-  act(() => {
-    webView.props.onMessage({ nativeEvent: { data: JSON.stringify(payload) } })
-  })
+// Mounting arms the web-ready watchdog; the suite's auto-unmount takes its timer back.
+function mount(props: Record<string, unknown> = {}) {
+  const onEngineError = vi.fn()
+  const renderer = mountTree(createElement(TerminalWebView, { onEngineError, ...props }))
+  return { onEngineError, renderer, ...nativeWebViewOf(renderer) }
 }
 
 function renderedText(renderer: ReactTestRenderer): string {
@@ -67,31 +25,23 @@ function renderedText(renderer: ReactTestRenderer): string {
     .join(' ')
 }
 
-function postedCommands(): Array<Record<string, unknown>> {
-  return nativeWebViewMethods.postMessage.mock.calls.map(([message]) => JSON.parse(message))
-}
+const fatal = (message: string) => ({ type: 'error', fatal: true, message })
 
 describe('TerminalWebView engine errors', () => {
-  afterEach(() => {
-    if (activeRenderer) {
-      act(() => {
-        activeRenderer?.unmount()
-      })
-      activeRenderer = null
-    }
+  beforeEach(() => {
     vi.clearAllMocks()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
   it('renders the reload overlay for fatal engine errors from the WebView', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { onEngineError, renderer } = createTerminalWebViewRenderer()
+    const { onEngineError, renderer, notify } = mount()
 
-    postWebViewMessage(renderer, {
-      fatal: true,
-      message: 'terminal engine missing - SyntaxError - Chrome 74',
-      type: 'error'
-    })
+    notify(fatal('terminal engine missing - SyntaxError - Chrome 74'))
 
     expect(onEngineError).toHaveBeenCalledWith('terminal engine missing - SyntaxError - Chrome 74')
     expect(renderedText(renderer)).toContain('Terminal failed to load')
@@ -100,76 +50,50 @@ describe('TerminalWebView engine errors', () => {
   })
 
   it('reports non-fatal engine errors without covering a live terminal', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { onEngineError, renderer } = createTerminalWebViewRenderer()
+    const { onEngineError, renderer, notify } = mount()
 
-    postWebViewMessage(renderer, {
-      fatal: false,
-      message: 'terminal message failed - malformed chunk',
-      type: 'error'
-    })
+    notify({ type: 'error', fatal: false, message: 'terminal message failed - malformed chunk' })
 
     expect(onEngineError).toHaveBeenCalledWith('terminal message failed - malformed chunk')
     expect(renderedText(renderer)).not.toContain('Terminal failed to load')
   })
 
   it('keeps the first fatal diagnostics when later fatal reports cascade', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { renderer } = createTerminalWebViewRenderer()
+    const { renderer, notify } = mount()
 
-    postWebViewMessage(renderer, {
-      fatal: true,
-      message: 'terminal engine missing - root cause',
-      type: 'error'
-    })
-    postWebViewMessage(renderer, {
-      fatal: true,
-      message: 'Terminal did not initialize - watchdog cascade',
-      type: 'error'
-    })
+    notify(fatal('terminal engine missing - root cause'))
+    notify(fatal('Terminal did not initialize - watchdog cascade'))
 
     expect(renderedText(renderer)).toContain('terminal engine missing - root cause')
     expect(renderedText(renderer)).not.toContain('watchdog cascade')
   })
 
-  // Why: if the document dies before the glue can post anything (or the RN
-  // bridge never comes up), no message and no native error handler fires —
-  // the watchdog must convert that silence into the visible fatal overlay.
+  // A document that dies before it can post anything fires no message and no native error handler.
   it('paints the fatal overlay when web-ready never arrives', () => {
     vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const { onEngineError, renderer } = createTerminalWebViewRenderer()
+    const { onEngineError, renderer } = mount()
 
-      act(() => {
-        vi.advanceTimersByTime(15000)
-      })
+    act(() => {
+      vi.advanceTimersByTime(15000)
+    })
 
-      expect(onEngineError).toHaveBeenCalledWith(
-        'Terminal did not initialize - no ready signal from the terminal view'
-      )
-      expect(renderedText(renderer)).toContain('Terminal failed to load')
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(onEngineError).toHaveBeenCalledWith(
+      'Terminal did not initialize - no ready signal from the terminal view'
+    )
+    expect(renderedText(renderer)).toContain('Terminal failed to load')
   })
 
   it('does not fire the watchdog once web-ready has arrived', () => {
     vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const { onEngineError, renderer } = createTerminalWebViewRenderer()
+    const { onEngineError, renderer, notify } = mount()
 
-      postWebViewMessage(renderer, { type: 'web-ready' })
-      act(() => {
-        vi.advanceTimersByTime(60000)
-      })
+    notify({ type: 'web-ready' })
+    act(() => {
+      vi.advanceTimersByTime(60000)
+    })
 
-      expect(onEngineError).not.toHaveBeenCalled()
-      expect(renderedText(renderer)).not.toContain('Terminal failed to load')
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(onEngineError).not.toHaveBeenCalled()
+    expect(renderedText(renderer)).not.toContain('Terminal failed to load')
   })
 
   it('queues iOS foreground traffic until the current document answers its ping', () => {
@@ -179,12 +103,8 @@ describe('TerminalWebView engine errors', () => {
       mode: 'dark',
       theme: { background: '#111111', foreground: '#eeeeee' }
     }
-    const { renderer } = createTerminalWebViewRenderer(vi.fn(), {
-      ref: terminalRef,
-      onWebReady,
-      terminalTheme
-    })
-    postWebViewMessage(renderer, { type: 'web-ready' })
+    const { notify, postedTypes, posted } = mount({ ref: terminalRef, onWebReady, terminalTheme })
+    notify({ type: 'web-ready' })
     nativeWebViewMethods.postMessage.mockClear()
 
     act(() => {
@@ -192,26 +112,21 @@ describe('TerminalWebView engine errors', () => {
       terminalRef.current?.write('queued output')
     })
 
-    const ping = postedCommands()[0]
-    expect(postedCommands().map((command) => command.type)).toEqual(['ping'])
-    postWebViewMessage(renderer, { type: 'pong', pingId: Number(ping?.id) + 1 })
-    expect(postedCommands().map((command) => command.type)).toEqual(['ping'])
+    const ping = posted()[0]
+    expect(postedTypes()).toEqual(['ping'])
+    notify({ type: 'pong', pingId: Number(ping?.id) + 1 })
+    expect(postedTypes()).toEqual(['ping'])
 
-    postWebViewMessage(renderer, { type: 'pong', pingId: ping?.id })
-    expect(postedCommands().map((command) => command.type)).toEqual([
-      'ping',
-      'set-interaction-active',
-      'set-theme',
-      'write'
-    ])
-    expect(postedCommands()[1]).toMatchObject({ type: 'set-interaction-active', active: true })
+    notify({ type: 'pong', pingId: ping?.id })
+    expect(postedTypes()).toEqual(['ping', 'set-interaction-active', 'set-theme', 'write'])
+    expect(posted()[1]).toMatchObject({ type: 'set-interaction-active', active: true })
     expect(onWebReady).toHaveBeenCalledTimes(1)
   })
 
   it('keeps Android foreground traffic on the existing ready document', () => {
     const terminalRef = createRef<TerminalWebViewHandle>()
-    const { renderer } = createTerminalWebViewRenderer(vi.fn(), { ref: terminalRef })
-    postWebViewMessage(renderer, { type: 'web-ready' })
+    const { notify, postedTypes } = mount({ ref: terminalRef })
+    notify({ type: 'web-ready' })
     nativeWebViewMethods.postMessage.mockClear()
     const mutablePlatform = Platform as { OS: string }
     mutablePlatform.OS = 'android'
@@ -220,7 +135,7 @@ describe('TerminalWebView engine errors', () => {
         terminalRef.current?.prepareForForegroundRecovery()
         terminalRef.current?.write('android output')
       })
-      expect(postedCommands().map((command) => command.type)).toEqual(['write'])
+      expect(postedTypes()).toEqual(['write'])
     } finally {
       mutablePlatform.OS = 'ios'
     }
@@ -228,7 +143,7 @@ describe('TerminalWebView engine errors', () => {
 
   it('reloads a terminated iOS content process and restores theme on readiness', () => {
     const terminalRef = createRef<TerminalWebViewHandle>()
-    const { onEngineError, renderer } = createTerminalWebViewRenderer(vi.fn(), {
+    const { onEngineError, notify, node, posted, postedTypes } = mount({
       ref: terminalRef,
       interactionActive: false,
       terminalTheme: {
@@ -236,9 +151,9 @@ describe('TerminalWebView engine errors', () => {
         theme: { background: '#ffffff', foreground: '#111111' }
       }
     })
-    postWebViewMessage(renderer, { type: 'web-ready' })
+    notify({ type: 'web-ready' })
     nativeWebViewMethods.postMessage.mockClear()
-    const webView = renderer.root.findByType('WebView')
+    const webView = node()
 
     act(() => {
       webView.props.onContentProcessDidTerminate({ nativeEvent: {} })
@@ -249,12 +164,8 @@ describe('TerminalWebView engine errors', () => {
     expect(nativeWebViewMethods.postMessage).not.toHaveBeenCalled()
     expect(onEngineError).not.toHaveBeenCalled()
 
-    postWebViewMessage(renderer, { type: 'web-ready' })
-    expect(postedCommands().map((command) => command.type)).toEqual([
-      'set-interaction-active',
-      'set-theme',
-      'write'
-    ])
-    expect(postedCommands()[0]).toMatchObject({ type: 'set-interaction-active', active: false })
+    notify({ type: 'web-ready' })
+    expect(postedTypes()).toEqual(['set-interaction-active', 'set-theme', 'write'])
+    expect(posted()[0]).toMatchObject({ type: 'set-interaction-active', active: false })
   })
 })

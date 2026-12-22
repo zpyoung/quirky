@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-import { createRequire } from 'node:module'
-import { act, createElement, createRef, type ComponentType, type RefObject } from 'react'
-import { createRoot } from 'react-dom/client'
+import type { RefObject } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { TextInput } from 'react-native'
 import { writeTerminalLiveInputText } from './terminal-live-input-text-write'
 import { writeTerminalLiveInputText as writeTerminalLiveInputTextOnWeb } from './terminal-live-input-text-write.web'
+import { mountReactNativeWeb } from './terminal-react-native-web-mount.test-fixture'
 
 /** A ref holding whatever the platform hands back, which on RN Web is the DOM node. */
 const refTo = (node: unknown): RefObject<TextInput | null> => ({
@@ -26,8 +25,7 @@ describe('the native live-input write against an RN Web ref', () => {
     )
   })
 
-  // Why this one matters: it is the case the session route is in before a terminal attaches, and
-  // it is why the browser render check on that route stayed green on the defect above.
+  // The session route's state before a terminal attaches.
   it('writes nothing at all when the field has not mounted', () => {
     expect(() => writeTerminalLiveInputText(refTo(null), '')).not.toThrow()
   })
@@ -56,8 +54,7 @@ describe('the web sibling', () => {
     expect(() => writeTerminalLiveInputTextOnWeb(refTo(null), '')).not.toThrow()
   })
 
-  // A node with no `value` is left alone rather than grown one: an RN Web release that wraps the
-  // field would otherwise get a stray property and the same silent no-paint the native call had.
+  // An RN Web release that wraps the field must not get a stray `value` property.
   it('leaves a node that is not a field alone', () => {
     const div = document.createElement('div')
 
@@ -67,48 +64,21 @@ describe('the web sibling', () => {
   })
 })
 
-/**
- * The same write against the component it is written for, rather than against a node this file
- * built to match it.
- *
- * Every case above hands the writer an `<input>` of its own making, so an RN Web release that
- * rendered the field as something else would keep them all green and clear nothing on screen.
- * This one asks RN Web for the ref it puts in a `TextInput` and writes to that.
- */
+// The cases above build their own `<input>`; this one writes to whatever RN Web really renders.
 describe('against a real react-native-web TextInput', () => {
-  /**
-   * Loaded through `createRequire` rather than imported: react-native-web ships no type
-   * declarations, so a bare import is an implicit `any` and drops this file out of the
-   * tests-typecheck ratchet.
-   */
-  const {
-    TextInput: ReactNativeWebTextInput
-  }: { TextInput: ComponentType<{ defaultValue: string; ref: RefObject<unknown> }> } =
-    createRequire(import.meta.url)('react-native-web')
-
   it('clears the field react-native-web mounted, with no render behind it', async () => {
-    // React 19 refuses `act` outside a test environment it has been told about.
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
-    const container = document.createElement('div')
-    document.body.append(container)
-    const root = createRoot(container)
-    const fieldRef: RefObject<unknown> = createRef<unknown>()
+    const { ref, container, unmount } = await mountReactNativeWeb('TextInput', {
+      defaultValue: 'ime-preedit'
+    })
     try {
-      await act(async () => {
-        root.render(
-          createElement(ReactNativeWebTextInput, { defaultValue: 'ime-preedit', ref: fieldRef })
-        )
-      })
+      writeTerminalLiveInputTextOnWeb(refTo(ref.current), '')
 
-      writeTerminalLiveInputTextOnWeb(refTo(fieldRef.current), '')
-
-      // Read off the document rather than off the ref, so this says the field on screen changed.
+      // Read off the document rather than the ref, so the field on screen is what changed.
       const field = container.querySelector('input')
       expect(field).toBeInstanceOf(HTMLInputElement)
       expect(field?.value).toBe('')
     } finally {
-      await act(async () => root.unmount())
-      container.remove()
+      await unmount()
     }
   })
 })

@@ -8,31 +8,40 @@ import { scheduleDocumentFrame } from './document-frame-registry'
 import { attachSurfaceEventHandlers } from './surface-touch-gestures'
 import { terminalDocumentDouble } from './document-terminal-double.test-support'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+
+/** A surface with the gesture handlers attached, and the touches a finger would send it. */
+function attachedSurface(postToHost?: (message: Record<string, unknown>) => void) {
+  const scope = createTerminalDocumentScope(postToHost ? { postToHost } : {})
+  const surface = document.createElement('div')
+  document.body.appendChild(surface)
+  scope.surface = surface
+  scope.term = terminalDocumentDouble().terminal
+  attachSurfaceEventHandlers(scope, surface)
+  const touch = (type: string, xs: number[]) => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'touches', {
+      value: xs.map((clientX, identifier) => ({
+        identifier,
+        clientX,
+        clientY: 10,
+        target: surface
+      }))
+    })
+    surface.dispatchEvent(event)
+  }
+  return { scope, surface, touch }
+}
 
 describe('inactive terminal interaction ownership', () => {
   it.each(['suspension', 'touchcancel'] as const)(
     'restores the resting transform when %s interrupts a pinch',
     (interruption) => {
       const postToHost = vi.fn()
-      const scope = createTerminalDocumentScope({ postToHost })
-      const surface = document.createElement('div')
-      document.body.appendChild(surface)
-      scope.surface = surface
-      scope.term = terminalDocumentDouble().terminal
-      attachSurfaceEventHandlers(scope, surface)
-      const touch = (type: string, xs: number[]) => {
-        const event = new Event(type, { bubbles: true, cancelable: true })
-        Object.defineProperty(event, 'touches', {
-          value: xs.map((clientX, identifier) => ({
-            identifier,
-            clientX,
-            clientY: 10,
-            target: surface
-          }))
-        })
-        surface.dispatchEvent(event)
-      }
+      const { scope, surface, touch } = attachedSurface(postToHost)
 
       touch('touchstart', [10, 30])
       touch('touchmove', [10, 40])
@@ -47,35 +56,23 @@ describe('inactive terminal interaction ownership', () => {
       touch('touchend', [])
 
       expect(surface.style.transform).toBe('translate(0px,0px) scale(1)')
-      expect(scope.term.options.fontSize).toBe(13)
+      expect(scope.term?.options.fontSize).toBe(13)
       expect(postToHost.mock.calls.some(([message]) => message.type === 'font-scale-changed')).toBe(
         false
       )
       touch('touchstart', [10, 30])
       touch('touchmove', [10, 40])
       expect(surface.style.transform).toContain('scale(1.5)')
-      surface.remove()
     }
   )
 
   it('keeps interrupted and inactive moves away from xterm', () => {
-    const scope = createTerminalDocumentScope()
-    const surface = document.createElement('div')
-    document.body.appendChild(surface)
-    scope.surface = surface
-    scope.term = terminalDocumentDouble().terminal
-    attachSurfaceEventHandlers(scope, surface)
+    const { scope, surface, touch } = attachedSurface()
     const reachedDocument: string[] = []
     const onDocument = (e: Event) => reachedDocument.push(e.type)
     document.addEventListener('touchmove', onDocument)
     document.addEventListener('wheel', onDocument)
-    const move = () => {
-      const event = new Event('touchmove', { bubbles: true, cancelable: true })
-      Object.defineProperty(event, 'touches', {
-        value: [{ identifier: 0, clientX: 10, clientY: 10, target: surface }]
-      })
-      surface.dispatchEvent(event)
-    }
+    const move = () => touch('touchmove', [10])
 
     handleMsg(scope, { type: 'set-interaction-active', active: false })
     move()
@@ -86,7 +83,6 @@ describe('inactive terminal interaction ownership', () => {
     expect(reachedDocument).toEqual([])
     document.removeEventListener('touchmove', onDocument)
     document.removeEventListener('wheel', onDocument)
-    surface.remove()
   })
 
   it('releases cancelled gesture frames across repeated hide/show cycles', () => {

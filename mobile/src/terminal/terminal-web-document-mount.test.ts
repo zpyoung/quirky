@@ -1,27 +1,22 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { terminalDocumentDouble } from './document/document-terminal-double.test-support'
+import {
+  inertDocumentHost,
+  nextFrame,
+  nextFrames,
+  plantDocumentHost,
+  terminalDocumentDouble,
+  terminalGridDouble
+} from './document/document-terminal-double.test-support'
 import type { TerminalDocumentTerminal } from './document/document-terminal-shape'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 import type { TerminalWebViewHandle } from './terminal-webview-contract'
 import { TerminalPaneView } from '../session/TerminalPaneView'
 import { useMountedTerminalHandles } from '../session/use-mounted-terminal-handles'
-import { TERMINAL_DOCUMENT_MARKUP } from './terminal-webview-html'
 import terminalNerdFontUrl from '../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
 
-/**
- * The page's mount, as a unit.
- *
- * Every other reading of it is the render check, which drives the whole page bundle in a real
- * browser: right for behaviour, and too coarse for the three things below, each of which is one
- * line of this module doing the thing no happy path reaches — a dispose while a surface swap is
- * open, a start that throws, and the component's report of that throw.
- *
- * The document is the real factory, hand-written since ruling 25. Only its *arrival* is a seam
- * here, so a start can be made to throw without a stub standing in for the program under test.
- */
 /** Set for the length of one case; the factory throws it instead of building a document. */
 let startThrows: Error | null = null
 /** The text scale each document the factory built was started at, in order. */
@@ -60,14 +55,6 @@ const { TerminalWebView } = await import('./TerminalWebView.web')
 
 const HOST_CLASS = 'quirky-terminal-document-host'
 
-/** One host element carrying the document's markup, as the mount plants it. */
-function plantHost() {
-  const host = document.createElement('div')
-  host.innerHTML = TERMINAL_DOCUMENT_MARKUP
-  document.body.appendChild(host)
-  return host
-}
-
 /** Long enough for init's frame and its write drain, which is where a swap commits. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -96,7 +83,7 @@ afterEach(() => {
 
 describe('a stopped document takes its engines with it', () => {
   it('loads the page symbol font from its bundled asset before starting the document', () => {
-    const terminal = mountTerminalWebDocument(plantHost(), () => {})
+    const terminal = mountTerminalWebDocument(plantDocumentHost(), () => {})
     const style = document.getElementById('quirky-terminal-document-style')?.textContent ?? ''
     expect(style).toContain(`src:url('${terminalNerdFontUrl}') format('woff2')`)
     expect(style).not.toContain('data:font/')
@@ -104,62 +91,40 @@ describe('a stopped document takes its engines with it', () => {
     terminal.dispose()
   })
 
-  /**
-   * `stopTerminalInit`'s set (ruling 22's disposal): a swap that never committed leaves the
-   * committed terminal with nothing pointing at it, so `scope.term` alone is not every engine the
-   * document opened. The oracle is the doubles' own dispose counts.
-   */
-  it('disposes both terminals when a second init is stopped before its swap commits', async () => {
-    const host = plantHost()
+  function startCountingEngines() {
     const engines: Array<ReturnType<typeof terminalDocumentDouble>> = []
-    const started = createTerminalDocument({
-      root: host,
-      postToHost: () => {},
-      hasEngine: () => true,
-      installHostTransport: () => () => {},
-      installErrorReporter: () => () => {},
-      paintDocumentBackground: () => {},
-      createTerminal: () => {
-        const engine = terminalDocumentDouble()
-        engines.push(engine)
-        return engine.terminal
-      },
-      createUnicode11Addon: () => null,
-      createWebglAddon: () => null
-    })
+    const started = createTerminalDocument(
+      inertDocumentHost({
+        root: plantDocumentHost(),
+        createTerminal: () => {
+          const engine = terminalDocumentDouble()
+          engines.push(engine)
+          return engine.terminal
+        }
+      })
+    )
+    return { started, engines, disposals: () => engines.map((engine) => engine.disposals()) }
+  }
+
+  // A swap that never committed leaves the committed terminal with nothing pointing at it, so
+  // `scope.term` alone is not every engine the document opened.
+  it('disposes both terminals when a second init is stopped before its swap commits', async () => {
+    const { started, engines, disposals } = startCountingEngines()
 
     started.send({ ...INIT })
-    // The precondition for two engines: the first init has to commit, because a swap's `oldTerm`
-    // is the committed terminal. Without this the second init would replace an uncommitted one
-    // and there would be a single engine to dispose for the wrong reason.
+    // The first init has to commit, or the second would merely replace an uncommitted engine.
     await settle()
     started.send({ ...INIT })
     expect(engines).toHaveLength(2)
-    expect(engines.map((engine) => engine.disposals())).toEqual([0, 0])
+    expect(disposals()).toEqual([0, 0])
 
     started.stop()
 
-    expect(engines.map((engine) => engine.disposals())).toEqual([1, 1])
+    expect(disposals()).toEqual([1, 1])
   })
 
   it('disposes the one terminal once when no swap is open', async () => {
-    const host = plantHost()
-    const engines: Array<ReturnType<typeof terminalDocumentDouble>> = []
-    const started = createTerminalDocument({
-      root: host,
-      postToHost: () => {},
-      hasEngine: () => true,
-      installHostTransport: () => () => {},
-      installErrorReporter: () => () => {},
-      paintDocumentBackground: () => {},
-      createTerminal: () => {
-        const engine = terminalDocumentDouble()
-        engines.push(engine)
-        return engine.terminal
-      },
-      createUnicode11Addon: () => null,
-      createWebglAddon: () => null
-    })
+    const { started, engines, disposals } = startCountingEngines()
 
     started.send({ ...INIT })
     await settle()
@@ -167,9 +132,8 @@ describe('a stopped document takes its engines with it', () => {
 
     started.stop()
 
-    // `scope.term` and `scope.committedTerm` are the same object here, which is what the set
-    // deduplicates: a plain pair of calls would dispose it twice.
-    expect(engines[0].disposals()).toBe(1)
+    // `scope.term` and `scope.committedTerm` are one object here, so it must be disposed once.
+    expect(disposals()).toEqual([1])
   })
 })
 
@@ -245,7 +209,7 @@ describe('terminal panes start when first selected', () => {
     try {
       act(() => {
         renderer = create(createElement(Panes, { selected: 0 }), {
-          createNodeMock: () => plantHost()
+          createNodeMock: () => plantDocumentHost()
         })
       })
       await settleDocumentImport()
@@ -292,58 +256,62 @@ describe('terminal panes start when first selected', () => {
   })
 })
 
+/** Mounts a tree whose host View is `host`, and waits for the document it imports. */
+async function renderInto(host: HTMLElement, element: ReactElement) {
+  act(() => {
+    renderer = create(element, { createNodeMock: () => host })
+  })
+  await settleDocumentImport()
+}
+
+/** The mounted page document, with everything it posted. */
+function mountPosting() {
+  const posted: Array<Record<string, unknown>> = []
+  const mounted = mountTerminalWebDocument(plantDocumentHost(), (message) => posted.push(message))
+  const errors = () => posted.filter((message) => message.type === 'error').map((m) => m.message)
+  return { mounted, errors }
+}
+
+const raise = (message: string) =>
+  window.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }))
+
 describe('the page keeps its own capture buffer', () => {
   it('quotes the lines this document captured, and a second mount has none of them', () => {
-    // The buffer is written by the document's own reporter: `startHostNotify` installs it through
-    // `installErrorReporter`, which on the page is a `window` error listener, and every error it
-    // forwards is appended before the report that quotes it. What the page has no use for is the
-    // WebView's head script, which captures what fails before any document exists.
-    const host = plantHost()
-    const posted: Array<Record<string, unknown>> = []
-    const mounted = mountTerminalWebDocument(host, (message) => posted.push(message))
+    const first = mountPosting()
 
-    window.dispatchEvent(
-      new ErrorEvent('error', { message: 'first failure', error: new Error('first failure') })
-    )
-    window.dispatchEvent(
-      new ErrorEvent('error', { message: 'second failure', error: new Error('second failure') })
-    )
+    raise('first failure')
+    raise('second failure')
 
-    const messages = posted.filter((message) => message.type === 'error').map((m) => m.message)
-    expect(messages[0]).toContain('captured: first failure')
-    expect(messages[1]).toContain('captured: first failure | second failure')
+    expect(first.errors()[0]).toContain('captured: first failure')
+    expect(first.errors()[1]).toContain('captured: first failure | second failure')
 
-    // A second mount is a second buffer: the first document's lines are not the second's to quote.
-    mounted.dispose()
-    const nextHost = plantHost()
-    const nextPosted: Array<Record<string, unknown>> = []
-    const next = mountTerminalWebDocument(nextHost, (message) => nextPosted.push(message))
-    window.dispatchEvent(
-      new ErrorEvent('error', { message: 'third failure', error: new Error('third failure') })
-    )
-    const nextMessages = nextPosted.filter((m) => m.type === 'error').map((m) => m.message)
-    expect(nextMessages[0]).toContain('captured: third failure')
-    expect(nextMessages[0]).not.toContain('first failure')
-    next.dispose()
+    // A second mount is a second buffer: the first document's lines are not its to quote.
+    first.mounted.dispose()
+    const next = mountPosting()
+    raise('third failure')
+    expect(next.errors()[0]).toContain('captured: third failure')
+    expect(next.errors()[0]).not.toContain('first failure')
+    next.mounted.dispose()
   })
 
   it("leaves a browser notice from elsewhere on the page out, so it can't fail a terminal", () => {
-    // The chat list's resize observer can make the browser raise its loop notice; no error is behind it.
-    const host = plantHost()
-    const posted: Array<Record<string, unknown>> = []
-    const mounted = mountTerminalWebDocument(host, (message) => posted.push(message))
+    // The chat list's resize observer can make the browser raise its loop notice with no error.
+    const { mounted, errors } = mountPosting()
 
-    const message = 'ResizeObserver loop completed with undelivered notifications.'
-    window.dispatchEvent(new ErrorEvent('error', { message }))
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'ResizeObserver loop completed with undelivered notifications.'
+      })
+    )
 
-    expect(posted.filter((m) => m.type === 'error')).toEqual([])
+    expect(errors()).toEqual([])
     mounted.dispose()
   })
 })
 
 describe('a start that throws gives the host back', () => {
   it('empties the host and drops the class', () => {
-    const host = plantHost()
+    const host = plantDocumentHost()
     startThrows = new Error('engine missing')
 
     expect(() => mountTerminalWebDocument(host, () => {})).toThrow('engine missing')
@@ -354,7 +322,7 @@ describe('a start that throws gives the host back', () => {
 
   it('leaves the host carrying the markup and the class while the document is alive', () => {
     // The control: both assertions above hold for a mount that never planted anything.
-    const host = plantHost()
+    const host = plantDocumentHost()
 
     const mounted = mountTerminalWebDocument(host, () => {})
 
@@ -368,7 +336,7 @@ describe('a start that throws gives the host back', () => {
 describe("the document's overlays on the page", () => {
   it('sit inside the host, which is their containing block, rather than over the whole page', () => {
     // `position: fixed` is the WebView's frame; on the page it is the window, header and all.
-    const host = plantHost()
+    const host = plantDocumentHost()
     const mounted = mountTerminalWebDocument(host, () => {})
     const position = (id: string) => getComputedStyle(host.querySelector(`#${id}`)!).position
 
@@ -381,50 +349,32 @@ describe("the document's overlays on the page", () => {
 })
 
 describe('the component names the cause of a start that threw', () => {
-  it('reports it to onEngineError instead of waiting out the readiness watchdog', async () => {
-    const host = plantHost()
-    startThrows = new Error('engine missing')
+  async function engineErrorsFromMount() {
     const engineErrors: string[] = []
+    await renderInto(
+      plantDocumentHost(),
+      createElement(TerminalWebView, { onEngineError: (message) => engineErrors.push(message) })
+    )
+    return engineErrors
+  }
 
-    act(() => {
-      renderer = create(
-        createElement(TerminalWebView, { onEngineError: (message) => engineErrors.push(message) }),
-        { createNodeMock: () => host }
-      )
-    })
-    await settleDocumentImport()
-
-    // The cause, not just the failure: the readiness watchdog's own message is what the page said
-    // before this path existed, and it names nothing.
-    expect(engineErrors).toEqual(['terminal document failed to start - engine missing'])
+  it('reports it to onEngineError instead of waiting out the readiness watchdog', async () => {
+    startThrows = new Error('engine missing')
+    // The cause, not just the failure: the watchdog's own message names nothing.
+    expect(await engineErrorsFromMount()).toEqual([
+      'terminal document failed to start - engine missing'
+    ])
   })
 
   it('reports nothing when the document starts', async () => {
-    const host = plantHost()
-    const engineErrors: string[] = []
-
-    act(() => {
-      renderer = create(
-        createElement(TerminalWebView, { onEngineError: (message) => engineErrors.push(message) }),
-        { createNodeMock: () => host }
-      )
-    })
-    await settleDocumentImport()
-
-    expect(engineErrors).toEqual([])
+    expect(await engineErrorsFromMount()).toEqual([])
   })
 })
 
 describe('the text scale a document is built at', () => {
   it('is the one the view mounted with, for a reloaded document too, as on native', async () => {
-    const host = plantHost()
     startThrows = new Error('engine missing')
-    act(() => {
-      renderer = create(createElement(TerminalWebView, { textScale: 1.25 }), {
-        createNodeMock: () => host
-      })
-    })
-    await settleDocumentImport()
+    await renderInto(plantDocumentHost(), createElement(TerminalWebView, { textScale: 1.25 }))
     act(() => renderer?.update(createElement(TerminalWebView, { textScale: 1.5 })))
     startThrows = null
     act(() => {
@@ -435,13 +385,7 @@ describe('the text scale a document is built at', () => {
   })
 
   it('builds nothing before ready on the page for a view hidden when it mounted', async () => {
-    const host = plantHost()
-    act(() => {
-      renderer = create(createElement(TerminalWebView, { shownAtMount: false }), {
-        createNodeMock: () => host
-      })
-    })
-    await settleDocumentImport()
+    await renderInto(plantDocumentHost(), createElement(TerminalWebView, { shownAtMount: false }))
     expect(startedBuilds).toEqual([false])
   })
 })
@@ -450,32 +394,14 @@ const CELL = { width: 7.5, height: 15 }
 const FIT_390 = 390 / (7.5 * 55)
 
 /**
- * A laid-out 55x40 grid whose cells scale with the font, as xterm's do, or read 0 while `cells`
- * says they cannot be measured: xterm's DOM measure on a `display:none` host, where no
- * OffscreenCanvas is available.
+ * A laid-out 55x40 grid whose cells scale with the font, or read 0 while `cells` says they cannot
+ * be measured: xterm's DOM measure on a `display:none` host with no OffscreenCanvas.
  */
 function gridDouble(cells: { measurable: boolean }): TerminalDocumentTerminal {
-  const terminal = terminalDocumentDouble().terminal
-  const cell = () => {
-    const k = cells.measurable ? terminal.options.fontSize / 13 : 0
+  return terminalGridDouble({ cols: 55, rows: 40 }, (ratio) => {
+    const k = cells.measurable ? ratio : 0
     return { width: CELL.width * k, height: CELL.height * k }
-  }
-  const grid = Object.assign(terminal, {
-    cols: 55,
-    rows: 40,
-    _core: {
-      _renderService: {
-        get dimensions() {
-          return { css: { cell: cell() } }
-        }
-      }
-    }
   })
-  grid.resize = (cols: number, rows: number) => {
-    grid.cols = cols
-    grid.rows = rows
-  }
-  return grid
 }
 
 /**
@@ -490,7 +416,7 @@ async function mountedOverGrid({ laidOutFirst = true } = {}) {
     grids.push(grid)
     return grid
   }
-  const host = plantHost()
+  const host = plantDocumentHost()
   let box = { width: 390, height: 600 }
   host.getBoundingClientRect = () => new DOMRect(0, 134, box.width, box.height)
   const mounted = mountTerminalWebDocument(host, () => {})
@@ -534,8 +460,6 @@ async function mountedOverGrid({ laidOutFirst = true } = {}) {
   return { mounted, scales, send, layOut, cells, grid: () => grids.at(-1)! }
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-
 async function framesUntil(done: () => boolean, frames = 30) {
   for (let frame = 0; frame < frames && !done(); frame++) {
     await nextFrame()
@@ -557,13 +481,10 @@ describe("the page pushes its terminal frame's box into the document", () => {
       }
     )
     try {
-      const host = plantHost()
+      const host = plantDocumentHost()
       let height = 600
       host.getBoundingClientRect = () => new DOMRect(0, 134, 390, height)
-      act(() => {
-        renderer = create(createElement(TerminalWebView, {}), { createNodeMock: () => host })
-      })
-      await settleDocumentImport()
+      await renderInto(host, createElement(TerminalWebView, {}))
       const surface = host.querySelector<HTMLElement>('#terminal-surface')!
       expect(surface.style.transform).toBe('')
       const laidOut = renderer!.root.findAll((node) => typeof node.props.onLayout === 'function')
@@ -585,8 +506,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     const fitted = scales.length
     layOut(0, 0)
     layOut(390, 600)
-    await nextFrame()
-    await nextFrame()
+    await nextFrames(2)
     expect(scales).toHaveLength(fitted)
 
     layOut(300, 600)
@@ -600,8 +520,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     const fitted = scales.length
     layOut(0, 0)
     layOut(390, 600)
-    await nextFrame()
-    await nextFrame()
+    await nextFrames(2)
     expect(scales).toHaveLength(fitted)
     mounted.dispose()
   })
@@ -610,8 +529,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     const { mounted, scales, send, layOut } = await mountedOverGrid()
     layOut(0, 0)
     send({ type: 'resize', cols: 80, rows: 40, frame: null })
-    await nextFrame()
-    await nextFrame()
+    await nextFrames(2)
     expect(scales.at(-1)).toBe(FIT_390)
     layOut(390, 600)
     await framesUntil(() => scales.at(-1) === 390 / (7.5 * 80))
@@ -619,8 +537,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     const landed = scales.length
     layOut(0, 0)
     layOut(390, 600)
-    await nextFrame()
-    await nextFrame()
+    await nextFrames(2)
     expect(scales).toHaveLength(landed)
     mounted.dispose()
   })
@@ -633,9 +550,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     cells.measurable = false
     send({ type: 'init', cols: 55, rows: 40, initialData: '', preserveScroll: false, frame: null })
     // Past the retry loop's 60-frame cap, where a fit that did not wait commits scale 1.
-    for (let frame = 0; frame < 75; frame++) {
-      await nextFrame()
-    }
+    await nextFrames(75)
     expect(scales.slice(shown)).not.toContain(1)
     cells.measurable = true
     layOut(390, 600)
@@ -665,8 +580,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     layOut(0, 0)
     // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under TERMINAL_VIEWPORT_MIN_COLS, so no resize.
     send({ type: 'set-font-scale', fontScale: 2 })
-    await nextFrame()
-    await nextFrame()
+    await nextFrames(2)
     layOut(280, 600)
     await framesUntil(() => scales.at(-1) === 280 / (15 * 55))
     mounted.dispose()

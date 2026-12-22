@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTerminalDocument } from './create-terminal-document'
-import { terminalDocumentDouble } from './document-terminal-double.test-support'
+import {
+  inertDocumentHost,
+  nextFrames,
+  plantDocumentHost,
+  terminalDocumentDouble
+} from './document-terminal-double.test-support'
 import type { TerminalDocumentLine } from './document-terminal-shape'
-import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html'
 
 const CELL_W = 8
 const CELL_H = 15
@@ -34,9 +38,7 @@ afterEach(() => {
 
 async function startTuiDocument() {
   document.body.innerHTML = ''
-  const host = document.createElement('div')
-  host.innerHTML = TERMINAL_DOCUMENT_MARKUP
-  document.body.appendChild(host)
+  const host = plantDocumentHost()
   const engine = terminalDocumentDouble()
   const selections: Array<[number, number, number]> = []
   let clears = 0
@@ -62,20 +64,14 @@ async function startTuiDocument() {
     clears += 1
   }
   const posted: Array<Record<string, unknown>> = []
-  const started = createTerminalDocument({
-    root: host,
-    postToHost: (message) => {
-      posted.push(message)
-    },
-    hasEngine: () => true,
-    installHostTransport: () => () => {},
-    installErrorReporter: () => () => {},
-    paintDocumentBackground: () => {},
-    viewportRect: () => ({ left: 0, top: 0, width: 412, height: 600 }),
-    createTerminal: () => grid,
-    createUnicode11Addon: () => null,
-    createWebglAddon: () => null
-  })
+  const started = createTerminalDocument(
+    inertDocumentHost({
+      root: host,
+      postToHost: (message) => posted.push(message),
+      viewportRect: () => ({ left: 0, top: 0, width: 412, height: 600 }),
+      createTerminal: () => grid
+    })
+  )
   stopDocument = () => started.stop()
   started.send({
     type: 'init',
@@ -86,9 +82,7 @@ async function startTuiDocument() {
     frame: { width: 412, height: 600 }
   })
   // Init's frames and the fit run on real time; the press is timed on fake time after that.
-  for (let frame = 0; frame < 10; frame++) {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-  }
+  await nextFrames(10)
   // Only what the gesture itself produces is under test.
   posted.length = 0
   selections.length = 0

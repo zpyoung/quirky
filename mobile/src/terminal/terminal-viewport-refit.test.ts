@@ -90,24 +90,8 @@ describe('terminal viewport refit', () => {
   })
 
   it('only treats updateViewport as applied when the runtime updated the subscriber', () => {
-    const okUpdated = {
-      id: '1',
-      ok: true,
-      result: { updated: true, applied: true },
-      _meta: { runtimeId: 'runtime' }
-    } satisfies RpcResponse
-    const okRecordedButNotApplied = {
-      id: '1b',
-      ok: true,
-      result: { updated: true, applied: false },
-      _meta: { runtimeId: 'runtime' }
-    } satisfies RpcResponse
-    const okNotUpdated = {
-      id: '2',
-      ok: true,
-      result: { updated: false, applied: false },
-      _meta: { runtimeId: 'runtime' }
-    } satisfies RpcResponse
+    const reply = (result: Record<string, boolean>) =>
+      ({ id: '1', ok: true, result, _meta: { runtimeId: 'runtime' } }) satisfies RpcResponse
     const failed = {
       id: '3',
       ok: false,
@@ -115,15 +99,13 @@ describe('terminal viewport refit', () => {
       _meta: { runtimeId: 'runtime' }
     } satisfies RpcResponse
 
-    expect(terminalViewportUpdate.interpret(okUpdated)).toEqual({ updated: true, applied: true })
-    expect(terminalViewportUpdate.interpret(okRecordedButNotApplied)).toEqual({
-      updated: true,
-      applied: false
-    })
-    expect(terminalViewportUpdate.interpret(okNotUpdated)).toEqual({
-      updated: false,
-      applied: false
-    })
+    for (const result of [
+      { updated: true, applied: true },
+      { updated: true, applied: false },
+      { updated: false, applied: false }
+    ]) {
+      expect(terminalViewportUpdate.interpret(reply(result))).toEqual(result)
+    }
     // A refusal is not an outcome at all, which is what keeps the refit on its resubscribe path.
     expect(terminalViewportUpdate.interpret(failed)).toBe(null)
   })

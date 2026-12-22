@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
+import { mountHook } from '../test-support/mounted-react'
 import {
   useTerminalWebViewController,
   type TerminalWebViewTransport
@@ -14,29 +15,14 @@ vi.mock('./terminal-webview-engine-error-state', () => ({
   })
 }))
 
-let root: ReactTestRenderer | undefined
-
 function mountController(interactionActive = true) {
   const post = vi.fn<TerminalWebViewTransport['post']>()
   const onTerminalInput = vi.fn()
-  const exposed: { current: ReturnType<typeof useTerminalWebViewController> | null } = {
-    current: null
-  }
   const transport = { post, pingsOnForegroundRecovery: () => false }
-  function Probe() {
-    exposed.current = useTerminalWebViewController(
-      { onTerminalInput, interactionActive },
-      transport
-    )
-    return null
-  }
-  act(() => {
-    root = create(<Probe />)
-  })
-  const controller = exposed.current
-  if (!controller) {
-    throw new Error('Controller did not mount')
-  }
+  const controller = mountHook(
+    () => useTerminalWebViewController({ onTerminalInput, interactionActive }, transport),
+    undefined
+  ).current
   act(() => controller.receive({ type: 'web-ready' }))
   const writes = () =>
     post.mock.calls
@@ -48,8 +34,6 @@ function mountController(interactionActive = true) {
 
 describe('terminal scroll response batching', () => {
   afterEach(() => {
-    act(() => root?.unmount())
-    root = undefined
     vi.useRealTimers()
   })
 
