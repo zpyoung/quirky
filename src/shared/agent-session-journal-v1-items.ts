@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { AGENT_CHAT_PERMISSION_MODES } from './agent-chat-permission-mode'
 import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
 import type { AgentJournalBoundedPayload } from './agent-session-journal-types'
+import { TurnChangesReviewSchema, type TurnChangesReview } from './turn-changes-review'
 
 export const V1_CHAT_ITEM_KINDS = [
   'plan',
@@ -52,6 +53,8 @@ export type AgentJournalTurnChangesItem = {
   fromTree?: string
   toTree?: string
   files: TurnChangesFile[]
+  /** Set for chats whose turns can be reviewed. Read it with `readTurnChangesReview`. */
+  review?: TurnChangesReview
 }
 
 export type AgentJournalChatMode = AgentChatPermissionMode | 'plan'
@@ -136,7 +139,9 @@ export const V1_CHAT_ITEM_ARMS = [
     source: z.enum(['git-tree', 'edit-tools']),
     fromTree: z.string().optional(),
     toTree: z.string().optional(),
-    files: z.array(TurnChangesFileSchema)
+    files: z.array(TurnChangesFileSchema),
+    // A review this build cannot read costs the revert controls, never the row.
+    review: TurnChangesReviewSchema.optional().catch(undefined)
   }),
   z.object({ kind: z.literal('mode'), mode: ChatMode, previous: ChatMode.optional() }),
   z.object({
