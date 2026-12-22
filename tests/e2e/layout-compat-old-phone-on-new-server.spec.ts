@@ -182,7 +182,7 @@ test('old-phone-on-new-server: create, activate, rename, focus, close, open a fi
     })
     await record('phone closes the pinned tab', closedPinned)
 
-    // A headless server's main opens it with no window: the README tab is listed from the restart.
+    // a headless server's main opens it with no window and lists the README tab at once
     const opened = await reply(phone, 'files.open', { worktree, relativePath: 'README.md' })
     await record('phone opens a file', opened)
 

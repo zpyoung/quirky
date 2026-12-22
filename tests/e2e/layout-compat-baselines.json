@@ -813,7 +813,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -822,7 +822,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -845,7 +845,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -854,7 +854,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -893,7 +893,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -902,7 +902,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -925,7 +925,7 @@
                   "tab": "tab1",
                   "leaf": "leaf1",
                   "pty": "ptyServe1",
-                  "title": "Terminal",
+                  "title": "Terminal 1",
                   "tree": "leaf1",
                   "paneTitles": []
                 },
@@ -934,7 +934,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -975,7 +975,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1007,7 +1007,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1048,7 +1048,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1080,7 +1080,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "tree": "leaf2",
                   "paneTitles": []
                 }
@@ -1115,7 +1115,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1148,7 +1148,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1188,7 +1188,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1221,7 +1221,7 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
@@ -1246,7 +1246,8 @@
                 {
                   "tabs": [
                     "tab1",
-                    "tab2"
+                    "tab2",
+                    "tab3"
                   ],
                   "active": "tab1"
                 }
@@ -1266,10 +1267,15 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
+                },
+                {
+                  "type": "markdown",
+                  "tab": "tab3",
+                  "title": "README.md"
                 }
               ]
             },
@@ -1279,7 +1285,8 @@
                 {
                   "tabs": [
                     "tab1",
-                    "tab2"
+                    "tab2",
+                    "tab3"
                   ],
                   "active": "tab1"
                 }
@@ -1299,10 +1306,15 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
+                },
+                {
+                  "type": "markdown",
+                  "tab": "tab3",
+                  "title": "README.md"
                 }
               ]
             }
@@ -1315,7 +1327,8 @@
                 {
                   "tabs": [
                     "tab1",
-                    "tab2"
+                    "tab2",
+                    "tab3"
                   ],
                   "active": "tab1"
                 }
@@ -1335,10 +1348,15 @@
                   "tab": "tab2",
                   "leaf": "leaf2",
                   "pty": "ptyServe2",
-                  "title": "Terminal",
+                  "title": "Terminal 2",
                   "pinned": true,
                   "tree": "leaf2",
                   "paneTitles": []
+                },
+                {
+                  "type": "markdown",
+                  "tab": "tab3",
+                  "title": "README.md"
                 }
               ]
             },

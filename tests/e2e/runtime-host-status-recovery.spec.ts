@@ -107,6 +107,7 @@ for (const topology of ['desktop', 'headless'] as const) {
   }, testInfo) => {
     test.setTimeout(180_000)
     let headless: Awaited<ReturnType<typeof launchHeadlessPairedRuntimeHost>> | null = null
+    let direct: Awaited<ReturnType<typeof launchHeadlessPairedRuntimeHost>> | undefined
     let proxy: Awaited<ReturnType<typeof interruptibleHost>> | undefined
     let client: Awaited<ReturnType<typeof launchPairedElectronClient>> | undefined
     let browser: Awaited<ReturnType<typeof launchPairedWebClient>> | undefined
@@ -125,7 +126,10 @@ for (const topology of ['desktop', 'headless'] as const) {
               .fetchRepos({ runtimeEnvironmentId: null, throwOnError: true })
           }, testRepoPath))
       proxy = await interruptibleHost(offer)
-      client = await launchPairedElectronClient(offer, testInfo, 'Direct host')
+      // a second server: pairing one server again updates its entry instead of adding one
+      direct = await launchHeadlessPairedRuntimeHost()
+      await direct.client.call('repo.add', { path: testRepoPath })
+      client = await launchPairedElectronClient(direct.offer, testInfo, 'Direct host')
       proxy.setOnline(false)
       const offlineId = await client.page.evaluate(async (pairingCode) => {
         const { environment } = await window.api.runtimeEnvironments.addFromPairingCode({
@@ -217,6 +221,7 @@ for (const topology of ['desktop', 'headless'] as const) {
       await browser?.dispose()
       await client?.dispose()
       await proxy?.close()
+      await direct?.dispose()
       await headless?.dispose()
     }
   })

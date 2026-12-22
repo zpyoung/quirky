@@ -124,7 +124,17 @@ test('SQLite candidate retains a remote automation run across serve restart', as
       'automation.runNow',
       { id: automation.result.automation.id }
     )
-    expect(['dispatching', 'dispatched']).toContain(run.result.run.status)
+    // runNow acknowledges with the saved row; the launch follows it
+    expect(run.result.run.status).toBe('pending')
+    await expect
+      .poll(async () => {
+        const listed = await host.client.call<{ runs: { id: string; status: string }[] }>(
+          'automation.runs',
+          { automationId: automation.result.automation.id }
+        )
+        return listed.result.runs.find((entry) => entry.id === run.result.run.id)?.status
+      })
+      .toMatch(/^(dispatching|dispatched)$/)
 
     const beforeRestart = await host.client.call<{ runs: { id: string }[] }>('automation.runs', {
       automationId: automation.result.automation.id
@@ -553,9 +563,10 @@ async function waitForClientBinding(
       )
       .toEqual({ binding: expectedPtyId, panePtyId: expectedPtyId, tabPtyId: expectedPtyId })
   } catch (error) {
+    // the first wait runs before the probes exist; their absence must not hide its failure
     const [transitions, snapshots] = await Promise.all([
-      readPairedTerminalBindingTransitions(client.page),
-      readPairedTerminalSnapshotProbe(client.page)
+      readPairedTerminalBindingTransitions(client.page).catch(String),
+      readPairedTerminalSnapshotProbe(client.page).catch(String)
     ])
     throw new Error(
       `${error instanceof Error ? error.message : String(error)}\n` +
