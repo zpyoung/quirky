@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
-import { PR_WORKFLOW } from './pr-code-change-scope.mjs'
 
+// The classifier awaits this module while loading, so importing its copy would deadlock.
+const PR_WORKFLOW = '.github/workflows/pr.yml'
 const GATE = 'verify'
 // Labels only: neither reaches a called workflow.
 const LABEL_KEYS = new Set(['name', 'run-name', 'jobs'])
