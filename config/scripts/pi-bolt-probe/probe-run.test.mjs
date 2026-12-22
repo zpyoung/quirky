@@ -9,9 +9,16 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHECK_IDS } from './probe-results.mjs'
-import { CouldNotCheckError, parseVersions, readProbeLog, runChecks } from './probe-run.mjs'
+import {
+  CouldNotCheckError,
+  parseVersions,
+  readProbeLog,
+  readVersions,
+  runChecks
+} from './probe-run.mjs'
 import { findPiBolt, runProbe } from './run-pi-bolt-probe.mjs'
 import { startStandin } from './standin-model.mjs'
 
@@ -30,6 +37,7 @@ afterEach(() => {
 function fakePiBolt({ versionLine = VERSION_LINE, stubborn = false } = {}) {
   const command = path.join(directory, 'pi-bolt')
   const record = path.join(directory, 'started.json')
+  const lateRecord = path.join(directory, 'late-pid')
   writeFileSync(
     command,
     `#!${process.execPath}
@@ -70,6 +78,16 @@ process.stdin.on('data', (chunk) => {
       reply({ success: true, data: { sessionId: 'fake' } })
     } else if (type === 'prompt' && message === '/exit') {
       process.exit(3)
+    } else if (type === 'prompt' && message === '/spawn-and-exit') {
+      const late = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+        detached: true,
+        stdio: 'ignore'
+      })
+      fs.writeFileSync(${JSON.stringify(lateRecord)}, String(late.pid))
+      process.exit(3)
+    } else if (type === 'prompt' && message === '/noise') {
+      process.stdout.write('null\\n7\\n"text"\\n[1]\\nnot json\\n')
+      reply({ success: true, data: { disposition: 'handled' } })
     } else if (type === 'prompt') {
       const handled = message.startsWith('/')
       reply({ success: true, data: { disposition: handled ? 'handled' : 'started' } })
@@ -87,7 +105,11 @@ process.stdin.on('end', () => {
 `
   )
   chmodSync(command, 0o755)
-  return { command, started: () => JSON.parse(readFileSync(record, 'utf8')) }
+  return {
+    command,
+    started: () => JSON.parse(readFileSync(record, 'utf8')),
+    latePid: () => Number(readFileSync(lateRecord, 'utf8'))
+  }
 }
 
 const isAlive = (pid) => {
@@ -121,6 +143,42 @@ describe('version parsing', () => {
       expect(parseVersions(text)).toBeNull()
     }
   )
+})
+
+describe('version check', () => {
+  it('returns null for a file that cannot be executed', async () => {
+    const command = path.join(directory, 'pi-bolt')
+    writeFileSync(command, Buffer.from([0, 1, 2, 3]))
+    chmodSync(command, 0o755)
+
+    await expect(readVersions(command)).resolves.toBeNull()
+  })
+
+  it('gives up on a program that ignores SIGTERM and leaves nothing running', async () => {
+    const command = path.join(directory, 'pi-bolt')
+    const pidFile = path.join(directory, 'pids')
+    writeFileSync(
+      command,
+      `#!/bin/sh
+trap '' TERM
+echo '${VERSION_LINE}'
+/bin/sleep 45 &
+echo "$$ $!" > '${pidFile}'
+wait
+`
+    )
+    chmodSync(command, 0o755)
+    const pids = () => readFileSync(pidFile, 'utf8').trim().split(' ').map(Number)
+
+    try {
+      await expect(readVersions(command)).resolves.toBeNull()
+      await vi.waitFor(() => expect(pids().filter(isAlive)).toEqual([]))
+    } finally {
+      for (const pid of existsSync(pidFile) ? pids().filter(isAlive) : []) {
+        process.kill(pid, 'SIGKILL')
+      }
+    }
+  }, 20_000)
 })
 
 describe('running checks', () => {
@@ -214,6 +272,37 @@ describe('running checks', () => {
     },
     20_000
   )
+
+  it.each([
+    ['a tool that was running', '/exit', (fake) => fake.started().childPid],
+    ['a tool started just before the crash', '/spawn-and-exit', (fake) => fake.latePid()]
+  ])('stops %s when pi-bolt has already exited', async (_name, message, toolPid) => {
+    const fake = fakePiBolt()
+    let pid
+
+    try {
+      const result = await outcomeOf(
+        async (context) => {
+          const pi = await context.startPiBolt({ model: 'claude' })
+          await delay(1000)
+          await expect(pi.prompt(message)).rejects.toThrow('pi-bolt exited')
+          pid = toolPid(fake)
+          expect(isAlive(pid)).toBe(true)
+          await pi.stop()
+          return { status: 'works' }
+        },
+        { model: 'claude' },
+        { command: fake.command }
+      )
+
+      expect(result).toMatchObject({ status: 'works' })
+      await vi.waitFor(() => expect(isAlive(pid)).toBe(false))
+    } finally {
+      if (pid && isAlive(pid)) {
+        process.kill(pid, 'SIGKILL')
+      }
+    }
+  })
 
   it('starts nothing for a check that has already ended', async () => {
     let context
@@ -310,6 +399,22 @@ describe('starting pi-bolt', () => {
         })
         await expect(pi.request({ type: 'nope' })).rejects.toThrow('Unknown command')
         await expect(pi.prompt('/exit')).rejects.toThrow('pi-bolt exited')
+        return { status: 'works' }
+      },
+      { model: 'claude' },
+      { command: fake.command }
+    )
+
+    expect(result).toMatchObject({ status: 'works' })
+  })
+
+  it('ignores lines that are not JSON objects', async () => {
+    const fake = fakePiBolt()
+
+    const result = await outcomeOf(
+      async (context) => {
+        const pi = await context.startPiBolt({ model: 'claude' })
+        await expect(pi.prompt('/noise')).resolves.toEqual({ disposition: 'handled', events: [] })
         return { status: 'works' }
       },
       { model: 'claude' },

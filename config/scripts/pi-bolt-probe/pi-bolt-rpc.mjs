@@ -1,22 +1,32 @@
 import { execFile, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
 const STOP_GRACE_MS = 3000
 const STDERR_LIMIT = 8000
+const TRACK_INTERVAL_MS = 200
+const KILL_ROUNDS = 50
+const MARKER_NAME = 'PI_BOLT_PROBE_CLIENT'
+const PROCESS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)(.*)$/
 
 const execFileAsync = promisify(execFile)
 
-async function listDescendants(rootPid) {
-  const { stdout } = await execFileAsync('/bin/ps', ['-A', '-o', 'pid=,ppid='])
-  const processes = stdout
-    .trim()
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/).map(Number))
-  const found = [rootPid]
-  for (const parent of found) {
-    found.push(...processes.filter(([, ppid]) => ppid === parent).map(([pid]) => pid))
-  }
-  return found.slice(1)
+async function listProcesses({ withEnvironment = false } = {}) {
+  const columns = `pid=,ppid=,pgid=,stat=,lstart=${withEnvironment ? ',command=' : ''}`
+  const { stdout } = await execFileAsync(
+    '/bin/ps',
+    [...(withEnvironment ? ['-Eww'] : []), '-A', '-o', columns],
+    { env: { LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 }
+  )
+  return stdout.split('\n').flatMap((line) => {
+    const fields = PROCESS_LINE.exec(line)
+    if (!fields) {
+      return []
+    }
+    const [, pid, ppid, pgid, state, started, command] = fields
+    return { pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), state, started, command }
+  })
 }
 
 function killIfRunning(pid, signal) {
@@ -25,6 +35,78 @@ function killIfRunning(pid, signal) {
   } catch {
     // already gone
   }
+}
+
+// macos reparents orphans and hides the environment of apple binaries, so record them while linked
+function trackProcesses(child, marker) {
+  // the start time tells a reused pid apart from the process first seen under it
+  const owned = new Map()
+  const isOwned = ({ pid, started }) => owned.get(pid) === started
+  const isRunning = () => child.exitCode === null && child.signalCode === null
+
+  function adopt(processes, isRoot) {
+    let fresh
+    do {
+      const known = processes.filter(isOwned)
+      const parents = new Set(known.map(({ pid }) => pid))
+      // detached start gives pi-bolt its own session, so a group holding one of ours is all ours
+      const groups = new Set(known.map(({ pgid }) => pgid))
+      fresh = processes.filter(
+        (entry) =>
+          !isOwned(entry) && (parents.has(entry.ppid) || groups.has(entry.pgid) || isRoot(entry))
+      )
+      for (const { pid, started } of fresh) {
+        owned.set(pid, started)
+      }
+    } while (fresh.length > 0)
+    return processes.filter(isOwned)
+  }
+
+  async function record() {
+    const processes = await listProcesses()
+    adopt(processes, ({ pid }) => isRunning() && pid === child.pid)
+  }
+
+  async function watch() {
+    await record().catch(() => {})
+    if (isRunning()) {
+      setTimeout(watch, TRACK_INTERVAL_MS)
+    }
+  }
+
+  let lastLook = Promise.resolve()
+  if (child.pid !== undefined) {
+    watch()
+    child.once('exit', () => {
+      lastLook = listProcesses()
+        .then((processes) => {
+          // a live process under the old pid means it was reused, and so was the group id
+          if (!processes.some(({ pid }) => pid === child.pid)) {
+            adopt(processes, ({ pgid }) => pgid === child.pid)
+          }
+        })
+        .catch(() => {})
+    })
+  }
+
+  async function killAll() {
+    await lastLook
+    for (let round = 0; round < KILL_ROUNDS; round += 1) {
+      const processes = await listProcesses({ withEnvironment: true })
+      const running = adopt(processes, ({ command }) => command.includes(marker)).filter(
+        ({ state }) => !state.startsWith('Z')
+      )
+      if (running.length === 0) {
+        return
+      }
+      for (const { pid } of running) {
+        killIfRunning(pid, 'SIGKILL')
+      }
+      await delay(20)
+    }
+  }
+
+  return { isRunning, record, killAll }
 }
 
 function settleWithin(promise, timeoutMs, message) {
@@ -56,6 +138,7 @@ function settleWithin(promise, timeoutMs, message) {
  * - `stop()`: ends the process and everything it started; safe to call twice
  */
 export function startPiBoltRpc({ command, cwd, env, extensionPath, sessionDir, args = [] }) {
+  const marker = randomUUID()
   const child = spawn(
     command,
     [
@@ -71,8 +154,14 @@ export function startPiBoltRpc({ command, cwd, env, extensionPath, sessionDir, a
       sessionDir,
       ...args
     ],
-    { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] }
+    {
+      cwd,
+      env: { ...(env ?? process.env), [MARKER_NAME]: marker },
+      detached: true,
+      stdio: ['pipe', 'pipe', 'pipe']
+    }
   )
+  const tracker = trackProcesses(child, `${MARKER_NAME}=${marker}`)
   const events = []
   const pending = new Map()
   const waiters = new Set()
@@ -99,6 +188,9 @@ export function startPiBoltRpc({ command, cwd, env, extensionPath, sessionDir, a
     try {
       record = JSON.parse(line)
     } catch {
+      return
+    }
+    if (record === null || typeof record !== 'object' || Array.isArray(record)) {
       return
     }
     if (record.type === 'response' && pending.has(record.id)) {
@@ -195,21 +287,25 @@ export function startPiBoltRpc({ command, cwd, env, extensionPath, sessionDir, a
     return { disposition, events: events.slice(since) }
   }
 
+  // once pi-bolt is reaped its pid can be reused, so only the tracker may signal after that
+  function signalGroup(signal) {
+    if (tracker.isRunning()) {
+      killIfRunning(-child.pid, signal)
+    }
+  }
+
   async function terminate() {
     if (child.pid === undefined) {
       return
     }
-    const running = child.exitCode === null && child.signalCode === null
-    // tool commands run in their own process groups, which a group kill misses
-    const descendants = running ? await listDescendants(child.pid).catch(() => []) : []
+    await tracker.record().catch(() => {})
     child.stdin.end()
-    killIfRunning(-child.pid, 'SIGTERM')
+    signalGroup('SIGTERM')
     await settleWithin(exited, STOP_GRACE_MS, 'still running').catch(() => {})
-    killIfRunning(-child.pid, 'SIGKILL')
-    for (const pid of descendants) {
-      killIfRunning(pid, 'SIGKILL')
-    }
+    signalGroup('SIGKILL')
     await exited
+    // tool commands run in their own process groups, which a group kill misses
+    await tracker.killAll().catch(() => {})
   }
 
   let stopping
