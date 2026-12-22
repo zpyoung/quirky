@@ -134,6 +134,38 @@ describe('registerWorktreeHandlers', () => {
     expect(listWorktreesMock).toHaveBeenCalledTimes(1)
   })
 
+  it('answers with the visibility saved while its scan was running', async () => {
+    const hidden = {
+      id: 'repo-1',
+      path: '/workspace/repo',
+      displayName: 'repo',
+      badgeColor: '#000',
+      addedAt: 0,
+      externalWorktreeVisibility: 'hide' as const,
+      // a legacy repo shows external worktrees even when hidden
+      externalWorktreeVisibilityLegacy: false
+    }
+    store.getRepos.mockReturnValue([hidden])
+    listWorktreesMock.mockImplementation(async () => {
+      store.getRepos.mockReturnValue([{ ...hidden, externalWorktreeVisibility: 'show' as const }])
+      return [
+        {
+          path: '/workspace/external',
+          head: 'external-head',
+          branch: 'refs/heads/external',
+          isBare: false,
+          isMainWorktree: false
+        }
+      ]
+    })
+
+    const result = (await handlers['worktrees:listDetected'](null, {
+      repoId: 'repo-1'
+    })) as { worktrees: { visible: boolean }[] }
+
+    expect(result.worktrees[0].visible).toBe(true)
+  })
+
   it('rechecks detected worktree metadata while reusing a cached raw scan', async () => {
     listWorktreesMock.mockResolvedValue([
       {
