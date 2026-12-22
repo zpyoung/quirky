@@ -49,8 +49,14 @@ export function registerLocalHooks(pi, probe) {
     return undefined
   })
 
-  pi.on('tool_result', (event) => {
-    const { trimOutput } = probe.readConfig()
+  pi.on('tool_result', async (event, ctx) => {
+    const { saveBeforeEdit, trimOutput } = probe.readConfig()
+    if (saveBeforeEdit && FILE_TOOLS.includes(event.toolName)) {
+      // a late read exposes a pi-bolt that starts the next edit without waiting for this hook
+      await delay(10)
+      const bytes = await readBytes(path.resolve(ctx.cwd, event.input.path))
+      probe.log({ type: 'saved-after', toolCallId: event.toolCallId, bytes })
+    }
     if (!trimOutput) {
       return undefined
     }
