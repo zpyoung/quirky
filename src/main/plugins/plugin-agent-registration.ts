@@ -80,7 +80,9 @@ export function installPluginAgentRegistration(input: {
     const approved = approvedById()
     for (const [agent, entry] of added) {
       // The driver decides the adapter and the handle format; everything else is read live.
-      if (approved.get(agent)?.harness.driver === entry.latest.harness.driver) {
+      const next = approved.get(agent)
+      // A driver nobody approved yet waits, since removing the agent would stop its running chats.
+      if (next && (next.problem || next.harness.driver === entry.latest.harness.driver)) {
         continue
       }
       try {

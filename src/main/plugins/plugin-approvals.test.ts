@@ -241,6 +241,28 @@ describe('plugin agent approvals', () => {
     expect(await h.row()).toMatchObject({ state: 'changed' })
   })
 
+  it('keeps an agent listed, but unstartable, until a re-read plugin has been read', async () => {
+    await install('1.0.0')
+    const h = harness(await plugin(join(dir, 'v1')))
+    await h.decide()
+    const listed = () => h.approvals.approvedAgents().map(({ problem }) => problem)
+
+    h.replace(await plugin(join(dir, 'v2')))
+    expect(listed()).toEqual(['changed'])
+    await h.row()
+    expect(listed()).toEqual([undefined])
+
+    const next = await plugin(join(dir, 'v3'))
+    h.replace(next)
+    h.setState('disabled')
+    expect(listed()).toEqual([])
+    h.setState('pending')
+    expect(listed()).toEqual([])
+    h.setState('approved')
+    h.replace({ ...next, pluginKey: 'lab.other' })
+    expect(listed()).toEqual([])
+  })
+
   it('stores nothing for a stale review', async () => {
     await install('1.5.0')
     const h = harness(await plugin(join(dir, 'v1')))

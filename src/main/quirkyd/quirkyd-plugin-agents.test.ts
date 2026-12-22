@@ -2,17 +2,20 @@
 // registration, session host and Pi driver, over a real child process.
 
 import {
+  appendFileSync,
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
 import { AGENT_SESSION_AGENTS_METHOD } from '../../shared/agent-session-registered-agents'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
@@ -25,6 +28,9 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import { closeTestStores, createStore, testState } from '../persistence-test-harness'
+import { hashPluginTree } from '../plugins/plugin-content-hash'
+import { getUserPluginsDir } from '../plugins/plugin-discovery'
+import { installPluginFromLocalPath } from '../plugins/plugin-install'
 import { peekOpenedAgentSessionRecordStore } from '../runtime/agent-session-record-store-slot'
 import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../runtime/rpc/core'
@@ -68,8 +74,26 @@ afterEach(async () => {
   rmSync(testState.dir, { force: true, recursive: true })
 })
 
+/** Writes what `quirky plugin dev` leaves: the build under its hash, then the marker naming it. */
+async function publishBuild(root: string) {
+  const metadata = join(root, '.quirky')
+  const stage = join(metadata, 'stage')
+  for (const file of ['quirky-plugin.json', 'bin/pi-bolt', 'icon.svg']) {
+    cpSync(join(root, file), join(stage, file))
+  }
+  const tree = await hashPluginTree(stage)
+  if (!tree.ok) {
+    throw new Error(tree.error)
+  }
+  mkdirSync(join(metadata, 'builds'), { recursive: true })
+  renameSync(stage, join(metadata, 'builds', tree.hash))
+  const marker = { format: 1, pluginKey: PLUGIN, hash: tree.hash }
+  writeFileSync(join(metadata, 'ready.tmp'), JSON.stringify(marker))
+  renameSync(join(metadata, 'ready.tmp'), join(metadata, 'ready.json'))
+}
+
 /** A linked plugin whose program ships with it, and everything a windowless host runs it on. */
-function setup() {
+function setup({ chatView = false } = {}) {
   testState.dir = mkdtempSync(join(tmpdir(), 'quirky-plugin-agent-'))
   const root = join(testState.dir, 'plugin')
   const workspace = join(testState.dir, 'workspace')
@@ -84,6 +108,11 @@ function setup() {
     `#!${process.execPath}\nglobalThis.launchLog = ${JSON.stringify(launchLog)}\n${source}`,
     { mode: 0o755 }
   )
+  writeFileSync(join(root, 'icon.svg'), '<svg/>')
+  if (chatView) {
+    mkdirSync(join(root, 'view'))
+    writeFileSync(join(root, 'view', 'index.mjs'), 'export default 1')
+  }
   writeFileSync(
     join(root, 'quirky-plugin.json'),
     JSON.stringify({
@@ -94,13 +123,24 @@ function setup() {
       version: '1.0.0',
       name: 'Pi-Bolt',
       engines: { quirky: '>=1.0.0' },
-      requires: { agentHarness: 1 },
-      capabilities: [{ kind: 'agentHarness:run' }],
+      requires: { agentHarness: 1, ...(chatView ? { chatView: 1 } : {}) },
+      capabilities: [
+        { kind: 'agentHarness:run' },
+        ...(chatView ? [{ kind: 'chatView:appCode' }] : [])
+      ],
       contributes: {
+        ...(chatView
+          ? {
+              chatViews: [
+                { id: 'board', title: 'Board', entry: 'view/index.mjs', defaultFor: ['pi-bolt'] }
+              ]
+            }
+          : {}),
         agentHarnesses: [
           {
             id: 'pi-bolt',
             title: 'Pi-Bolt',
+            icon: 'icon.svg',
             driver: 'pi-rpc',
             command: './bin/pi-bolt',
             args: [],
@@ -142,7 +182,54 @@ function setup() {
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line))
-  return { store, deps, call, startPlugins, launches, workspace, piFolder }
+  const install = async () => {
+    store.updateSettings({ devPluginPaths: [] })
+    const pluginsDir = getUserPluginsDir(testState.dir)
+    await expect(
+      installPluginFromLocalPath({ pluginsDir, sourcePath: root, hostVersion: '2.0.0' })
+    ).resolves.toMatchObject({ ok: true })
+  }
+  /** Chats started over RPC, each one a process of its own; version checks aren't. */
+  const chatProcesses = () => launches().filter((argv) => argv.includes('--mode')).length
+  const supportsNewChat = () =>
+    resolveHostStructuredAgentCreateSupport({
+      agent: AGENT,
+      worktreeSelector: 'id:folder-1',
+      location: LOCATION,
+      runtime: {
+        requireStore: () => ({ getSettings: () => store.getSettings() }),
+        resolveRuntimeFileTarget: async () => ({ worktree: { path: workspace } })
+      }
+    })
+  return {
+    root,
+    store,
+    deps,
+    call,
+    startPlugins,
+    install,
+    launches,
+    chatProcesses,
+    supportsNewChat,
+    piFolder
+  }
+}
+
+/** Links `root` the way `quirky plugin link` does, which binds the folder to the plugin's name. */
+async function link(call: ReturnType<typeof setup>['call'], path: string) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a preview answers with the folder's hash.
+  const { hash } = (await call('plugins.manage', {
+    action: 'preview',
+    source: { kind: 'folder', path }
+  })) as { hash: string }
+  const request = { action: 'link', path, pluginKey: PLUGIN, hash, expectedGeneration: null }
+  await expect(call('plugins.manage', request)).resolves.not.toMatchObject({ conflict: true })
+}
+
+async function agentRow(call: ReturnType<typeof setup>['call']) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the approvals route answers with rows.
+  const rows = (await call('plugins.approvals')) as PluginApprovalRow[]
+  return rows.find(({ subject }) => subject.kind === 'agent')
 }
 
 /** Approves the one declared agent and answers with the program the approval names. */
@@ -288,10 +375,11 @@ describe('a plugin agent on a windowless host', () => {
 
   it('runs nothing of a bundled program replaced after its approval', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { store, deps, call, startPlugins, workspace, piFolder } = setup()
+    const { store, deps, call, startPlugins, install, supportsNewChat, piFolder } = setup()
+    // Installed: a linked plugin's checked copy changing rejects the whole plugin instead.
+    await install()
     startPlugins()
     const host = await ensureStructuredAgentSessionHost(deps)
-    // A linked plugin runs from a copy of its build, which is the file replaced here.
     const program = await approve(call)
     await expect(createChat(host, piFolder, 'hello')).resolves.toMatchObject({ ok: true })
     await answered(host, 'Reply to: hello')
@@ -303,18 +391,12 @@ describe('a plugin agent on a windowless host', () => {
       mode: 0o755
     })
     const settings = { requireStore: () => ({ getSettings: () => store.getSettings() }) }
+    // Makes quirkyd read its plugins again, so the reason below holds after any late read.
+    store.updateSettings({ pluginViewsOff: {} }, { notifyListeners: true })
+    await call('plugins.list')
+    await expect(call('plugins.approvals')).resolves.toMatchObject([{ state: 'changed' }])
 
-    await expect(
-      resolveHostStructuredAgentCreateSupport({
-        agent: AGENT,
-        worktreeSelector: 'id:folder-1',
-        location: LOCATION,
-        runtime: {
-          ...settings,
-          resolveRuntimeFileTarget: async () => ({ worktree: { path: workspace } })
-        }
-      })
-    ).resolves.toMatchObject({ supported: false })
+    await expect(supportsNewChat()).resolves.toMatchObject({ supported: false })
 
     const seen: unknown[] = []
     installStructuredAgentAvailability(null, settings).subscribe((agents) =>
@@ -346,4 +428,95 @@ describe('a plugin agent on a windowless host', () => {
     }, WAIT)
     expect(existsSync(marker)).toBe(false)
   }, 90_000)
+
+  it.each(['folder', 'marker'] as const)(
+    'leaves a running turn alone while a linked %s changes under it',
+    async (linked) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const chatView = linked === 'folder'
+      const fixture = setup({ chatView })
+      const { root, store, deps, call, startPlugins, chatProcesses, piFolder } = fixture
+      if (linked === 'marker') {
+        await publishBuild(root)
+      }
+      store.updateSettings({ devPluginPaths: [] })
+      startPlugins()
+      const host = await ensureStructuredAgentSessionHost(deps)
+      await link(call, root)
+      let program = await approve(call)
+      await expect(createChat(host, piFolder, 'hello')).resolves.toMatchObject({ ok: true })
+      await answered(host, 'Reply to: hello')
+      await expect(send(host, 'slow one')).resolves.toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(host.readStatusSummary(SESSION)?.status).toBe('working'), WAIT)
+      const running = chatProcesses()
+      const removed = vi.spyOn(structuredAgentRoster, 'remove')
+      onTestFinished(() => removed.mockRestore())
+
+      const reread = () => {
+        store.updateSettings({ pluginViewsOff: {} }, { notifyListeners: true })
+        return call('plugins.list')
+      }
+      const untouched = async (approval: 'approved' | 'changed') => {
+        expect(removed).not.toHaveBeenCalled()
+        expect(host.loadedSessionIds()).toEqual([SESSION])
+        expect(host.readStatusSummary(SESSION)?.status).toBe('working')
+        await expect(call(AGENT_SESSION_AGENTS_METHOD, {})).resolves.toMatchObject({
+          agents: expect.arrayContaining([expect.objectContaining({ agent: AGENT })])
+        })
+        await expect(fixture.supportsNewChat()).resolves.toMatchObject({
+          supported: approval === 'approved'
+        })
+      }
+      const changes = async (edit: () => void, approval: 'approved' | 'changed') => {
+        edit()
+        if (linked === 'marker') {
+          await publishBuild(root)
+        }
+        await reread()
+        await vi.waitFor(async () => {
+          const row = await agentRow(call)
+          expect(row?.agent?.resolvedPath).not.toBe(program)
+          program = row?.agent?.resolvedPath ?? program
+          expect(row?.state).toBe(approval)
+        }, WAIT)
+        await untouched(approval)
+      }
+      /** Something an editor or a build is partway through, which leaves the plugin unreadable. */
+      const passes = async (halfway: () => void, done: () => unknown) => {
+        halfway()
+        await expect(reread()).resolves.toMatchObject([{ reloadError: expect.any(String) }])
+        await untouched('approved')
+        await done()
+        await reread()
+      }
+
+      if (linked === 'folder') {
+        const manifest = join(root, 'quirky-plugin.json')
+        const whole = readFileSync(manifest)
+        await passes(
+          () => writeFileSync(manifest, '{"pluginApi"'),
+          () => writeFileSync(manifest, whole)
+        )
+        await changes(() => writeFileSync(join(root, 'README.md'), 'Read me.'), 'approved')
+        await changes(
+          () => writeFileSync(join(root, 'view', 'index.mjs'), 'export default 2'),
+          'approved'
+        )
+      } else {
+        const builds = join(root, '.quirky')
+        await passes(
+          () => rmSync(builds, { recursive: true }),
+          () => publishBuild(root)
+        )
+      }
+      await changes(() => writeFileSync(join(root, 'icon.svg'), '<svg />'), 'approved')
+      await changes(() => appendFileSync(join(root, 'bin', 'pi-bolt'), '\n// edited\n'), 'changed')
+
+      writeFileSync(join(piFolder, 'finish'), '')
+      await answered(host, 'Finished after all.')
+      expect((await turns(host)).map(({ state }) => state)).toEqual(['completed', 'completed'])
+      expect(chatProcesses()).toBe(running)
+    },
+    90_000
+  )
 })

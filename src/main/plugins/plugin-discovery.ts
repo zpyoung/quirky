@@ -352,25 +352,29 @@ async function readDevelopmentPlugin(
       return invalid('Waiting for the first build. Run quirky plugin dev in the linked project.')
     }
     if ((linked?.marker || previous?.marker || saved?.marker) && !marker) {
+      // Thrown so the running build is kept while the folder is being rebuilt.
+      if (previous?.manifest.pluginApi === 2) {
+        throw new Error('build marker missing')
+      }
       return invalid('build marker missing')
     }
     if (expected && marker && expected !== marker.pluginKey) {
       return invalid('linked plugin identity changed')
     }
     let plugin = marker ? null : await readManifestDir(devPath, options.hostVersion, true)
-    if (
-      linked &&
-      plugin &&
-      (plugin.pluginKey !== linked.pluginKey ||
-        (!isInvalidDiscoveredPlugin(plugin) && plugin.manifest.pluginApi !== 2))
-    ) {
-      return invalid('linked plugin identity changed')
-    }
+    // First: an unreadable manifest names no plugin, so it can't show that the identity changed.
     if (plugin && isInvalidDiscoveredPlugin(plugin)) {
       if (previous?.manifest.pluginApi === 2) {
         throw new Error('invalid candidate')
       }
-      return { ...plugin, pluginKey: previous?.pluginKey ?? plugin.pluginKey }
+      return { ...plugin, pluginKey: expected ?? plugin.pluginKey }
+    }
+    if (
+      linked &&
+      plugin &&
+      (plugin.pluginKey !== linked.pluginKey || plugin.manifest.pluginApi !== 2)
+    ) {
+      return invalid('linked plugin identity changed')
     }
     if (
       previous &&

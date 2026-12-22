@@ -168,6 +168,7 @@ vi.mock('../chat-plugin/chat-release-protocol', () => ({
   installChatReleaseProtocolHandler: vi.fn()
 }))
 vi.mock('../ipc/chat-release', () => ({ registerChatReleaseHandlers: vi.fn() }))
+vi.mock('../ipc/plugin-chat-views', () => ({ installPluginViewProtocolHandler: vi.fn() }))
 vi.mock('../local-modules/desktop', () => ({ startLocalModules: vi.fn() }))
 
 // browser-session-startup and browser-session-registry are deliberately NOT mocked: they are the

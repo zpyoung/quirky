@@ -268,6 +268,28 @@ describe('plugin agent registration', () => {
     warn.mockRestore()
   })
 
+  it('keeps an agent whose driver changed until the new one is approved', async () => {
+    const pi = testApprovedAgent({ resolvedPath: process.execPath })
+    const acp = testApprovedAgent({
+      harness: testHarness({ driver: 'acp' }),
+      resolvedPath: process.execPath
+    })
+    const { registration, change, find, host, profiles } = setup([pi])
+    await registration.reconcile()
+    const old = find(pi.agent)
+
+    await change([{ ...acp, problem: 'changed' }])
+
+    expect(find(pi.agent)).toBe(old)
+    expect(host.unmount).not.toHaveBeenCalled()
+    expect(() => profiles[0]?.resolveCommand({})).toThrow('needs your approval')
+
+    await change([{ ...acp, fingerprint: 'approved-2' }])
+
+    expect(host.unmount).toHaveBeenCalledOnce()
+    expect(find(pi.agent)?.presentation?.driver).toBe('acp')
+  })
+
   it('starts a Pi chat only while a fresh read of the approval still matches', async () => {
     const pi = testApprovedAgent({ resolvedPath: process.execPath })
     const { registration, state, startPi } = setup([pi])
