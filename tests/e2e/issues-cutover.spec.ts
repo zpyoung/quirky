@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { configureGoldenStubAgent, getGoldenStubAgentLaunchEnv } from './helpers/golden-stub-agent'
+import { tmpdir } from 'node:os'
+import { delimiter, join, resolve } from 'node:path'
 import { captureIssuePanel } from './helpers/issues-pilot'
 import { prepareLegacyTracker } from './helpers/legacy-tracker-profile'
 import { expect, test } from './helpers/quirky-app'
@@ -13,12 +13,31 @@ const projectKey = `project:repo:${repoId}`
 const present = existsSync(resolve('plugins/issues/quirky-plugin.json'))
 let repo = ''
 
+// Stands in for OpenCode: it opens a composer the way the real one does, then records its
+// arguments and input, since a launch may hand over the prompt either way.
+const agentDirectory = mkdtempSync(join(tmpdir(), 'quirky-cutover-agent-'))
+const received = join(agentDirectory, 'received.txt')
+writeFileSync(
+  join(agentDirectory, 'opencode'),
+  `#!/usr/bin/env node
+const { appendFileSync } = require('node:fs')
+if (process.argv.includes('--version')) {
+  console.log('1.0.0')
+  process.exit(0)
+}
+appendFileSync(${JSON.stringify(received)}, process.argv.slice(2).join(' '))
+process.stdin.setRawMode?.(true)
+process.stdin.resume()
+process.stdin.on('data', (data) => appendFileSync(${JSON.stringify(received)}, data))
+process.stdout.write('\\x1b[?2004h\\x1b[2J\\x1b[HReady\\r\\n> \\x1b[?25h')
+`,
+  { mode: 0o755 }
+)
+
 test.skip(!present, 'Optional tracker package is absent')
 test.use({
   seedTestRepo: false,
-  quirkyAppExtraEnv: Object.fromEntries(
-    Object.entries(getGoldenStubAgentLaunchEnv()).map(([key, value]) => [key, value ?? ''])
-  ),
+  quirkyAppExtraEnv: { PATH: [agentDirectory, process.env.PATH ?? ''].join(delimiter) },
   profileSetup: {
     prepare: async (directory) => {
       if (!present) {
@@ -31,7 +50,12 @@ test.use({
       profile.repos = [
         { id: repoId, path: repo, displayName: 'Journal', badgeColor: 'blue', addedAt: Date.now() }
       ]
-      profile.settings = { ...profile.settings, pluginSystemEnabled: true }
+      profile.settings = {
+        ...profile.settings,
+        pluginSystemEnabled: true,
+        defaultTuiAgent: 'opencode',
+        agentCmdOverrides: { opencode: join(agentDirectory, 'opencode') }
+      }
       await writeFile(file, JSON.stringify(profile))
     }
   }
@@ -43,7 +67,7 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
 }) => {
   test.setTimeout(300000)
   registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
-  await configureGoldenStubAgent(page, { agent: 'grok' })
+  registerPostElectronShutdownCleanup(() => rm(agentDirectory, { recursive: true, force: true }))
   await page
     .locator(`[role="option"][data-worktree-id^="${repoId}::"]`)
     .first()
@@ -93,7 +117,9 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
 
   await click('Start work…')
   const dialog = frame.getByRole('dialog', { name: 'Start work on ARC-41' })
-  await expect(dialog.getByLabel('Agent', { exact: true })).toHaveValue('grok', { timeout: 30000 })
+  await expect(dialog.getByLabel('Agent', { exact: true })).toHaveValue('opencode', {
+    timeout: 30000
+  })
   await expect(dialog.getByLabel('New worktree')).toBeChecked()
   await expect(dialog.getByLabel('Prompt', { exact: true })).toHaveValue(
     /^Work on ARC-41: Review the archive/
@@ -105,7 +131,11 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
     await dialog.getByRole('button', { name: 'Start', exact: true }).dispatchEvent('click')
     // The dialog keeps checking while the worktree is created and the agent boots.
     await expect(dialog).toHaveCount(0, { timeout: 150000 })
-    await expect(frame.getByText(/grok working/i).first()).toBeVisible({ timeout: 15000 })
+    // The list keeps its own copy of the marker, hidden behind the open issue.
+    await expect(
+      frame.getByRole('region', { name: 'Issue details' }).getByText('opencode working')
+    ).toBeVisible({ timeout: 15000 })
+    await expect(frame.getByText(/did not receive the prompt/)).toHaveCount(0)
     await captureIssuePanel(page, cdp, 'issues-agent-working')
   } finally {
     await cdp.detach()
@@ -116,4 +146,7 @@ test('grants a project in Settings, imports the old tracker and starts an agent 
       return trees.filter((tree) => tree.branch?.endsWith('arc-41-review')).length
     }, repoId)
   await expect.poll(started, { timeout: 30000 }).toBe(1)
+  const prompt = () => readFile(received, 'utf8').catch(() => '')
+  await expect.poll(prompt, { timeout: 30000 }).toContain('Work on ARC-41: Review the archive')
+  expect((await prompt()).split('Work on ARC-41').length - 1).toBe(1)
 })
