@@ -1,17 +1,18 @@
 name: Packaged local modules
 
+# Startup and local module qualification package the same source, so one run builds its JavaScript.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    # Every path of both lanes in packaged-mac-lane-scope.mjs, which then picks the lanes to run.
     paths:
       - '.github/workflows/local-modules-package.yml'
       - '.github/workflows/macos-packaged-startup.yml'
       - '.github/workflows/release-javascript.yml'
+      - 'config/scripts/packaged-mac-lane-scope.mjs'
       - 'config/scripts/release-javascript-artifact.mjs'
-      - 'config/module-lab/**'
-      - 'config/scripts/local-modules-*'
       - 'config/scripts/ci-packaged-native-helpers.mjs'
-      - 'config/scripts/ci-packaged-native-helpers.test.mjs'
+      - 'config/module-lab/**'
       - 'config/build-plugins/renderer-react-compiler.ts'
       - 'config/scripts/run-electron-vite-build.mjs'
       - 'config/scripts/project-renderer-web-client.mjs'
@@ -19,15 +20,29 @@ on:
       - 'electron.vite.config.ts'
       - 'src/main/local-modules/**'
       - 'src/shared/local-modules/**'
-      - 'src/**/local-modules-*'
-      - 'src/**/LocalModule*'
-      - 'src/cli/handlers/dev.ts'
-      - 'src/cli/specs/dev.ts'
       - 'tests/e2e/packaged-module-overrides.spec.ts'
       - 'tests/e2e/packaged-local-modules-*.spec.ts'
       - 'tests/e2e/helpers/local-modules-*.ts'
       - 'tests/e2e/helpers/packaged-old-quirky.ts'
       - 'tests/e2e/helpers/quirky-app.ts'
+      - 'src/main/hang-watchdog/**'
+      - 'tests/e2e/macos-packaged-startup.spec.ts'
+      - 'tests/e2e/packaged-plugin-pilots.spec.ts'
+      - 'tests/e2e/packaged-plugin-swap.spec.ts'
+      - 'tests/e2e/packaged-issues.spec.ts'
+      - 'tests/e2e/helpers/issues-pilot.ts'
+      - 'tests/e2e/packaged-pipelines.spec.ts'
+      - 'tests/e2e/helpers/pipelines-pilot.ts'
+      - 'tests/e2e/packaged-workstreams.spec.ts'
+      - 'tests/e2e/helpers/workstreams-pilot.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'config/scripts/local-modules-*'
+      - 'config/scripts/ci-packaged-native-helpers.test.mjs'
+      - 'src/**/local-modules-*'
+      - 'src/**/LocalModule*'
+      - 'src/cli/handlers/dev.ts'
+      - 'src/cli/specs/dev.ts'
 
 permissions:
   contents: read
@@ -37,11 +52,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  qualify:
+  scope:
+    name: select packaged lanes
     if: github.event.pull_request.draft != true
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      startup: ${{ steps.lanes.outputs.startup }}
+      modules: ${{ steps.lanes.outputs.modules }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: config/scripts/packaged-mac-lane-scope.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: lanes
+        run: node config/scripts/packaged-mac-lane-scope.mjs
+
+  # A failed-only rerun has no artifact for its attempt, so every rerun builds on the Mac.
+  stock-javascript:
+    if: &portable >-
+      ${{ github.run_attempt == '1' && github.event.pull_request.draft != true &&
+      github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      part: stock
+
+  companion-javascript:
+    if: *portable
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      part: companion
+      # startup samples stacks by function name; it shares every other file with the stock app
+      named_main: true
+
+  qualify:
+    needs: &producers [scope, stock-javascript, companion-javascript]
+    if: ${{ !cancelled() && !failure() && github.event.pull_request.draft != true && needs.scope.outputs.modules != 'false' }}
     # a called job cannot request more than its caller grants
     permissions:
       contents: read
     uses: ./.github/workflows/macos-packaged-startup.yml
     with:
       module_experiment: true
+      producers: ${{ toJSON(needs) }}
+
+  startup:
+    needs: *producers
+    if: ${{ !cancelled() && !failure() && github.event.pull_request.draft != true && needs.scope.outputs.startup != 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-packaged-startup.yml
+    with:
+      module_experiment: false
+      producers: ${{ toJSON(needs) }}

@@ -1,47 +1,15 @@
 name: macOS packaged startup evidence
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - '.github/workflows/macos-packaged-startup.yml'
-      - '.github/workflows/release-javascript.yml'
-      - 'config/scripts/release-javascript-artifact.mjs'
-      - 'config/scripts/ci-packaged-native-helpers.mjs'
-      - 'src/main/hang-watchdog/**'
-      - 'tests/e2e/macos-packaged-startup.spec.ts'
-      - 'tests/e2e/packaged-plugin-pilots.spec.ts'
-      - 'tests/e2e/packaged-plugin-swap.spec.ts'
-      - 'tests/e2e/packaged-issues.spec.ts'
-      - 'tests/e2e/helpers/issues-pilot.ts'
-      - 'tests/e2e/packaged-pipelines.spec.ts'
-      - 'tests/e2e/helpers/pipelines-pilot.ts'
-      - 'tests/e2e/packaged-workstreams.spec.ts'
-      - 'tests/e2e/helpers/workstreams-pilot.ts'
-      - 'tests/e2e/packaged-module-overrides.spec.ts'
-      - 'tests/e2e/packaged-local-modules-integration.spec.ts'
-      - 'tests/e2e/packaged-local-modules-mobile.spec.ts'
-      - 'tests/e2e/packaged-local-modules-recovery.spec.ts'
-      - 'tests/e2e/packaged-local-modules-routes.spec.ts'
-      - 'tests/e2e/packaged-local-modules-coverage.spec.ts'
-      - 'tests/e2e/helpers/local-modules-*.ts'
-      - 'tests/e2e/helpers/packaged-old-quirky.ts'
-      - 'tests/e2e/helpers/quirky-app.ts'
-      - 'src/main/local-modules/**'
-      - 'src/shared/local-modules/**'
-      - 'config/module-lab/**'
-      - 'config/build-plugins/renderer-react-compiler.ts'
-      - 'config/scripts/run-electron-vite-build.mjs'
-      - 'config/scripts/project-renderer-web-client.mjs'
-      - 'config/electron-builder.config.cjs'
-      - 'electron.vite.config.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
   workflow_call:
     inputs:
       module_experiment:
         type: boolean
         required: true
+      producers:
+        description: The caller's needs context, when it built this commit's JavaScript in the same run
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       module_experiment:
@@ -62,21 +30,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # the stock app and its local module companion are separate bundles, joined on macOS; both
-  # workflows need the same pair, and the stock control package needs the first one alone
+  # Pull requests pass in bundles their caller built; only the split trials build their own here.
   stock-javascript:
-    # a failed-only rerun has no artifact for its attempt, so every rerun builds locally
     if: &portable >-
-      ${{ github.run_attempt == '1' &&
+      ${{ github.run_attempt == '1' && inputs.producers == '' &&
       (inputs.trial == 'split' && !inputs.module_experiment ||
-      inputs.trial == 'candidate-split' && inputs.module_experiment == true ||
-      github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
-      github.event.pull_request.head.repo.full_name == github.repository) }}
+      inputs.trial == 'candidate-split' && inputs.module_experiment == true) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
       ref: ${{ github.sha }}
       part: stock
-      keep_main_names: ${{ !inputs.module_experiment }}
 
   companion-javascript:
     if: *portable
@@ -84,6 +47,7 @@ jobs:
     with:
       ref: ${{ github.sha }}
       part: companion
+      named_main: ${{ !inputs.module_experiment }}
 
   packaged-startup:
     name: packaged-startup${{ inputs.module_experiment && format(' ({0})', matrix.lane.name) || '' }}
@@ -132,10 +96,10 @@ jobs:
         env:
           MODULES: ${{ inputs.module_experiment }}
           NEEDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
-          STOCK_SUPPORTED: ${{ needs.stock-javascript.outputs.supported }}
-          COMPANION_SUPPORTED: ${{ needs.companion-javascript.outputs.supported }}
-          STOCK_SHA: ${{ needs.stock-javascript.outputs.source_sha }}
-          COMPANION_SHA: ${{ needs.companion-javascript.outputs.source_sha }}
+          STOCK_SUPPORTED: ${{ fromJSON(inputs.producers || toJSON(needs)).stock-javascript.outputs.supported }}
+          COMPANION_SUPPORTED: ${{ fromJSON(inputs.producers || toJSON(needs)).companion-javascript.outputs.supported }}
+          STOCK_SHA: ${{ fromJSON(inputs.producers || toJSON(needs)).stock-javascript.outputs.source_sha }}
+          COMPANION_SHA: ${{ fromJSON(inputs.producers || toJSON(needs)).companion-javascript.outputs.source_sha }}
           EXPECTED_SHA: ${{ github.sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
@@ -183,7 +147,8 @@ jobs:
           }
           BASH
           printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
-      # exact match only: the same helper sources, build inputs and runner image
+      # exact match only: the same helper sources, build inputs and runner image; change the version
+      # when the build command below changes
       - name: Restore native helpers built from these sources
         id: native-cache
         if: &joins steps.portable.outputs.variant != ''
@@ -198,7 +163,7 @@ jobs:
             native/quirky-sidecar/.build/darwin-arm64
             native/quirky-terminal-host/.build/darwin-arm64
             ${{ runner.temp }}/ci-native-helpers.json
-          key: native-helpers-v2-${{ steps.portable.outputs.image }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/macos-packaged-startup.yml', 'package.json', 'native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'config/scripts/pnpm-cli-invocation.mjs', 'config/scripts/ci-packaged-native-helpers.mjs', 'resources/build/icon.icns') }}
+          key: native-helpers-v3-${{ steps.portable.outputs.image }}-${{ runner.arch }}-${{ hashFiles('package.json', 'native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'config/scripts/pnpm-cli-invocation.mjs', 'config/scripts/ci-packaged-native-helpers.mjs', 'resources/build/icon.icns') }}
       # a partial or corrupt restore must not leave outputs for the rebuild or the package to reuse
       - name: Check the restored native helpers
         id: restored-native
@@ -243,6 +208,15 @@ jobs:
         with:
           name: companion-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/companion-javascript
+          digest-mismatch: error
+      - name: Download the main process with its function names
+        id: named-main-download
+        background: true
+        uses: actions/download-artifact@v8
+        if: steps.portable.outputs.variant == 'startup'
+        with:
+          name: named-main-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/named-main-javascript
           digest-mismatch: error
       - uses: ./.github/actions/install-node-dependencies
         id: node-dependencies
@@ -333,7 +307,7 @@ jobs:
           else
             build_startup_package
           fi
-      - wait: [stock-download, companion-download]
+      - wait: [stock-download, companion-download, named-main-download]
       - name: Package the stock control
         id: stock-portable-package
         if: steps.portable.outputs.stock == 'true'
@@ -370,11 +344,14 @@ jobs:
           QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: stock
           QUIRKY_SKIP_MODULE_COMPANION: '1'
-          QUIRKY_MAIN_KEEP_NAMES: ${{ steps.portable.outputs.variant == 'startup' && '1' || '' }}
+          VARIANT: ${{ steps.portable.outputs.variant }}
         run: |
+          parts=("$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript")
+          if [ "$VARIANT" = startup ]; then
+            parts+=("$RUNNER_TEMP/named-main-javascript")
+          fi
           {
-            node config/scripts/release-javascript-artifact.mjs restore \
-              "$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript" &&
+            node config/scripts/release-javascript-artifact.mjs restore "${parts[@]}" &&
             pnpm run verify:built-skills-cli
           } 2>&1 | tee "${QUIRKY_LAB_REPORT_DIR:-$RUNNER_TEMP}/renderer-build.log"
       - name: Package the split startup build
@@ -382,7 +359,6 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           measure_build package_startup

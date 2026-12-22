@@ -158,7 +158,12 @@ function startupConfigurationFixture() {
     QUIRKY_RELEASE_JAVASCRIPT_PART: 'companion',
     QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
   }
-  return { root, env, devEnv, startupEnv, stockEnv, companionEnv }
+  const namedMainEnv = {
+    ...stockEnv,
+    QUIRKY_RELEASE_JAVASCRIPT_PART: 'named-main',
+    QUIRKY_MAIN_KEEP_NAMES: '1'
+  }
+  return { root, env, devEnv, startupEnv, stockEnv, companionEnv, namedMainEnv }
 }
 
 describe('release JavaScript configuration', () => {
@@ -255,16 +260,18 @@ describe('release JavaScript configuration', () => {
     )
   })
 
-  it('marks the stock and companion parts of a source-bound development build', () => {
-    const { root, devEnv, stockEnv, companionEnv } = startupConfigurationFixture()
+  it('marks each part of a source-bound development build', () => {
+    const { root, devEnv, stockEnv, companionEnv, namedMainEnv } = startupConfigurationFixture()
     const ordinary = releaseJavascriptConfiguration(root, devEnv)
     expect(releaseJavascriptConfiguration(root, stockEnv)).toStrictEqual({
       ...ordinary,
       part: 'stock'
     })
-    expect(
-      releaseJavascriptConfiguration(root, { ...stockEnv, QUIRKY_MAIN_KEEP_NAMES: '1' })
-    ).toStrictEqual({ ...ordinary, mainKeepNames: true, part: 'stock' })
+    expect(releaseJavascriptConfiguration(root, namedMainEnv)).toStrictEqual({
+      ...ordinary,
+      mainKeepNames: true,
+      part: 'named-main'
+    })
     expect(releaseJavascriptConfiguration(root, companionEnv)).toStrictEqual({
       ...ordinary,
       part: 'companion'
@@ -286,9 +293,11 @@ describe('release JavaScript configuration', () => {
   })
 
   it.each([
-    ['stock', { QUIRKY_SKIP_MODULE_COMPANION: '' }, 'Only the stock part skips'],
-    ['companion', { QUIRKY_SKIP_MODULE_COMPANION: '1' }, 'Only the stock part skips'],
-    ['companion', { QUIRKY_MAIN_KEEP_NAMES: '1' }, 'no main names to retain'],
+    ['stock', { QUIRKY_SKIP_MODULE_COMPANION: '' }, 'Every part but the companion skips'],
+    ['companion', { QUIRKY_SKIP_MODULE_COMPANION: '1' }, 'Every part but the companion skips'],
+    ['companion', { QUIRKY_MAIN_KEEP_NAMES: '1' }, 'Only the named main part retains'],
+    ['stock', { QUIRKY_MAIN_KEEP_NAMES: '1' }, 'Only the named main part retains'],
+    ['stock', { QUIRKY_RELEASE_JAVASCRIPT_PART: 'named-main' }, 'Only the named main part retains'],
     ['stock', { QUIRKY_RELEASE_JAVASCRIPT_PART: 'renderer' }, 'Unknown JavaScript bundle part'],
     ['stock', { QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: '' }, 'requires its source SHA'],
     [
@@ -303,13 +312,16 @@ describe('release JavaScript configuration', () => {
   })
 })
 
-/** Packs the fixture's stock and companion files as the two bundles CI builds separately. */
-function packedParts({ keepNames = false } = {}) {
-  const { root: checkout, devEnv, stockEnv, companionEnv } = startupConfigurationFixture()
-  const stock = releaseJavascriptConfiguration(checkout, {
-    ...stockEnv,
-    ...(keepNames && { QUIRKY_MAIN_KEEP_NAMES: '1' })
-  })
+/** Packs the fixture's files as the separate bundles CI builds, with a distinct named main. */
+function packedParts() {
+  const {
+    root: checkout,
+    devEnv,
+    stockEnv,
+    companionEnv,
+    namedMainEnv
+  } = startupConfigurationFixture()
+  const stock = releaseJavascriptConfiguration(checkout, stockEnv)
   const companion = releaseJavascriptConfiguration(checkout, companionEnv)
   const ordinary = releaseJavascriptConfiguration(checkout, devEnv)
   const complete = fixture()
@@ -323,10 +335,20 @@ function packedParts({ keepNames = false } = {}) {
     packReleaseJavascript({ root, artifactDir, configuration })
     return { root, artifactDir, configuration }
   }
+  // a whole build tree, as the producer has; only its main process may be packed
+  const named = {
+    ...fixture(),
+    configuration: releaseJavascriptConfiguration(checkout, namedMainEnv)
+  }
+  rmSync(join(named.root, 'out', 'main', 'index.js.map'))
+  writeFileSync(join(named.root, 'out', 'main', 'index.js'), 'named main')
+  writeFileSync(join(named.root, 'out', 'main', 'named-chunk.js'), 'named chunk')
+  packReleaseJavascript(named)
   return {
     root: complete.root,
     inventory,
     ordinary,
+    named,
     stock: part(stock, (file) => !isCompanion(file)),
     companion: part(companion, isCompanion)
   }
@@ -438,20 +460,69 @@ describe('release JavaScript transfer', () => {
     expect(restoreReleaseJavascript(options).configuration).toEqual(configuration)
   })
 
-  it.each([false, true])(
-    'joins the stock and companion parts into the complete build when keepNames is %s',
-    (keepNames) => {
-      const { root, inventory, stock, companion } = packedParts({ keepNames })
-      writeFileSync(join(root, 'out', 'stale.js'), 'old')
-      const stockOnly = { root, artifactDir: stock.artifactDir, configuration: stock.configuration }
-      restoreReleaseJavascript(stockOnly)
-      expect(
-        javascriptInventory(join(root, 'out')).filter(({ path }) => path.includes('local-modules/'))
-      ).toEqual([])
-      restoreReleaseJavascript({ ...stockOnly, companionDir: companion.artifactDir })
-      expect(javascriptInventory(join(root, 'out'))).toEqual(inventory)
+  it('joins the stock and companion parts into the complete build', () => {
+    const { root, inventory, stock, companion } = packedParts()
+    writeFileSync(join(root, 'out', 'stale.js'), 'old')
+    const stockOnly = { root, artifactDir: stock.artifactDir, configuration: stock.configuration }
+    restoreReleaseJavascript(stockOnly)
+    expect(
+      javascriptInventory(join(root, 'out')).filter(({ path }) => path.includes('local-modules/'))
+    ).toEqual([])
+    restoreReleaseJavascript({ ...stockOnly, companionDir: companion.artifactDir })
+    expect(javascriptInventory(join(root, 'out'))).toEqual(inventory)
+  })
+
+  it('replaces the whole stock main process with the named one and changes nothing else', () => {
+    const { root, inventory, stock, companion, named } = packedParts()
+    const { files } = restoreReleaseJavascript({
+      root,
+      artifactDir: stock.artifactDir,
+      companionDir: companion.artifactDir,
+      namedMainDir: named.artifactDir,
+      configuration: stock.configuration
+    })
+    const isMain = ({ path }) => path.startsWith('main/')
+    const restored = javascriptInventory(join(root, 'out'))
+    expect(restored.filter(isMain)).toEqual(
+      javascriptInventory(join(named.root, 'out', 'main'), 'main')
+    )
+    expect(restored.filter((file) => !isMain(file))).toEqual(
+      inventory.filter((file) => !isMain(file))
+    )
+    const byPath = (left, right) => (left.path < right.path ? -1 : 1)
+    expect([...files].sort(byPath)).toEqual([...restored].sort(byPath))
+  })
+
+  it('refuses a named main from another source, a swapped part, or an incomplete one', () => {
+    const { root, stock, companion, named } = packedParts()
+    writeFileSync(join(root, 'out', 'main', 'index.js'), 'current build')
+    const restore = (options) => () =>
+      restoreReleaseJavascript({
+        root,
+        artifactDir: stock.artifactDir,
+        configuration: stock.configuration,
+        ...options
+      })
+    for (const namedMainDir of [stock.artifactDir, companion.artifactDir]) {
+      expect(restore({ namedMainDir })).toThrow('JavaScript build configuration differs')
     }
-  )
+    expect(restore({ artifactDir: named.artifactDir })).toThrow(
+      'JavaScript build configuration differs'
+    )
+    const other = { ...named, artifactDir: join(named.root, '.build', 'other') }
+    packReleaseJavascript({
+      ...other,
+      configuration: { ...named.configuration, sourceSha: 'b'.repeat(40) }
+    })
+    expect(restore({ namedMainDir: other.artifactDir })).toThrow(
+      'JavaScript build configuration differs'
+    )
+    rmSync(join(named.root, 'out', 'main', 'local-module-worker-entry.js'))
+    expect(() => packReleaseJavascript(named)).toThrow(
+      'Missing JavaScript output: main/local-module-worker-entry.js'
+    )
+    expect(readFileSync(join(root, 'out', 'main', 'index.js'), 'utf8')).toBe('current build')
+  })
 
   it('refuses parts from another source, in the wrong place, or with stray files', () => {
     const { root, ordinary, stock, companion } = packedParts()

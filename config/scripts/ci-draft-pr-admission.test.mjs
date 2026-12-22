@@ -142,7 +142,9 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
   }
 })
 
-const packagedStartup = workflows.find(({ file }) => file === 'macos-packaged-startup.yml').workflow
+const packagedStartup = parse(readFileSync('.github/workflows/macos-packaged-startup.yml', 'utf8'))
+
+const packagedEntry = workflows.find(({ file }) => file === 'local-modules-package.yml').workflow
 
 const chatProof = workflows.find(({ file }) => file === 'chat-workflow-proof.yml').workflow
 
@@ -178,18 +180,32 @@ function portableJavascriptBuilds(job, workflow = packagedStartup) {
 }
 
 it.each(['stock-javascript', 'companion-javascript'])(
-  'builds %s on Linux only for first attempts of own-repo PRs and matching manual runs',
+  'builds %s once per packaging run, on first attempts of own-repo PRs',
+  (job) => {
+    const builds = portableJavascriptBuilds(job, packagedEntry)
+    expect(builds()).toBe('true')
+    expect(builds({ draft: true })).toBe('false')
+    expect(builds({ head: 'contributor/quirky' })).toBe('false')
+    expect(builds({ attempt: '2' })).toBe('false')
+    // a called run never builds a second copy, whatever its caller managed to produce
+    const called = portableJavascriptBuilds(job)
+    for (const module_experiment of [true, false]) {
+      expect(called({ inputs: { module_experiment, producers: '{}' } })).toBe('false')
+      expect(called({ inputs: { module_experiment, producers: '' } })).toBe('false')
+    }
+  }
+)
+
+it.each(['stock-javascript', 'companion-javascript'])(
+  'builds %s for a matching manual split trial only',
   (job) => {
     const builds = portableJavascriptBuilds(job)
     const manual = (trial, module_experiment, attempt) =>
-      builds({ event: 'workflow_dispatch', attempt, inputs: { trial, module_experiment } })
-
-    for (const inputs of [{}, { module_experiment: true }]) {
-      expect(builds({ inputs })).toBe('true')
-      expect(builds({ inputs, draft: true })).toBe('false')
-      expect(builds({ inputs, head: 'contributor/quirky' })).toBe('false')
-      expect(builds({ inputs, attempt: '2' })).toBe('false')
-    }
+      builds({
+        event: 'workflow_dispatch',
+        attempt,
+        inputs: { trial, module_experiment, producers: '' }
+      })
     expect(manual('split', false)).toBe('true')
     expect(manual('split', true)).toBe('false')
     expect(manual('candidate-split', true)).toBe('true')
@@ -201,6 +217,30 @@ it.each(['stock-javascript', 'companion-javascript'])(
     expect(manual('parallel', false)).toBe('false')
   }
 )
+
+it('runs each packaged lane set unless the scope job proves it unaffected', () => {
+  const producers = (scope, result = 'success') => ({
+    scope: { result, outputs: scope },
+    'stock-javascript': { result: 'success', outputs: {} },
+    'companion-javascript': { result: 'success', outputs: {} }
+  })
+  const starts = (scope, result) =>
+    ['qualify', 'startup'].filter((id) =>
+      admitted(packagedEntry.jobs[id].if, false, producers(scope, result))
+    )
+  expect(starts({ startup: 'true', modules: 'true' })).toEqual(['qualify', 'startup'])
+  expect(starts({ startup: 'true', modules: 'false' })).toEqual(['startup'])
+  expect(starts({ startup: 'false', modules: 'true' })).toEqual(['qualify'])
+  expect(starts({})).toEqual(['qualify', 'startup'])
+  expect(starts({}, 'failure')).toEqual([])
+  for (const id of ['qualify', 'startup']) {
+    const job = packagedEntry.jobs[id]
+    expect(job.needs).toEqual(['scope', 'stock-javascript', 'companion-javascript'])
+    expect(job.with.producers).toBe('${{ toJSON(needs) }}')
+    expect(job.with.module_experiment).toBe(id === 'qualify')
+    expect(admitted(job.if, true, producers({}))).toBe(false)
+  }
+})
 
 it.each(['stock-javascript', 'companion-javascript'])(
   'builds the chat proof %s on Linux only when the Mac job will package it',
@@ -292,12 +332,13 @@ it.each([
       String(step.uses ?? '').startsWith('actions/download-artifact@')
     )
     const bundles = downloads.filter((step) =>
-      /^(stock|companion)-javascript-\$\{\{ github\.run_attempt \}\}$/.test(step.with?.name ?? '')
+      /^(stock|companion|named-main)-javascript-\$\{\{ github\.run_attempt \}\}$/.test(
+        step.with?.name ?? ''
+      )
     )
-    expect(bundles.map((step) => step.with.name).sort()).toEqual([
-      'companion-javascript-${{ github.run_attempt }}',
-      'stock-javascript-${{ github.run_attempt }}'
-    ])
+    expect(bundles.map((step) => step.with.name.replace(/-javascript-.*$/, '')).sort()).toEqual(
+      mac === 'packaged' ? ['companion', 'stock'] : ['companion', 'named-main', 'stock']
+    )
     for (const step of bundles) {
       expect(step.with['digest-mismatch']).toBe('error')
     }
@@ -308,8 +349,7 @@ it('has no polling scripts left and triggers the packaged workflows on the manif
   expect(existsSync('.github/scripts/await-job-runners.sh')).toBe(false)
   expect(existsSync('.github/scripts/await-run-artifact.sh')).toBe(false)
   expect(existsSync('config/scripts/ci-await-job-runners.test.mjs')).toBe(false)
-  const localModules = workflows.find(({ file }) => file === 'local-modules-package.yml').workflow
-  for (const workflow of [packagedStartup, chatProof, localModules]) {
+  for (const workflow of [chatProof, packagedEntry]) {
     const paths = workflow.on.pull_request.paths
     expect(paths).toContain('config/scripts/release-javascript-artifact.mjs')
     expect(paths).not.toContain('.github/scripts/await-job-runners.sh')
@@ -442,6 +482,7 @@ function releaseSupported(options) {
       ...process.env,
       DEV_BUILD: String(Boolean(options.dev)),
       EXPOSE_STORE: String(Boolean(options.expose)),
+      NAMED_MAIN: String(Boolean(options.namedMain)),
       PART: options.part ?? ''
     }
   })
@@ -452,6 +493,7 @@ function releaseSupported(options) {
 it('detects legacy release sources before an incompatible part build', () => {
   expect(releaseSource.env.EXPOSE_STORE).toContain('inputs.expose_store')
   expect(releaseSource.env.PART).toContain('inputs.part')
+  expect(releaseSource.env.NAMED_MAIN).toContain('inputs.named_main')
   expect(releaseSource.env.DEV_BUILD).toContain('inputs.dev_build')
   const scripts = {
     'build:release:javascript': 'build',
@@ -464,6 +506,12 @@ it('detects legacy release sources before an incompatible part build', () => {
   expect(supported({ artifact: modern, expose: true, part: 'stock' })).toBe('supported=true')
   expect(supported({ artifact: noStore, expose: true, part: 'stock' })).toBe('supported=false')
   expect(supported({ artifact: noStore, part: 'companion' })).toBe('supported=true')
+  expect(supported({ artifact: noStore, part: 'companion', namedMain: true })).toBe(
+    'supported=false'
+  )
+  expect(supported({ artifact: `${modern} named-main`, part: 'companion', namedMain: true })).toBe(
+    'supported=true'
+  )
   expect(supported({ artifact: null, part: 'stock' })).toBe('supported=false')
   expect(supported({ artifact: null, part: '' })).toBe('supported=true')
   expect(supported({ artifact: modern, dev: true, devDependencies: { tsrs: '1' } })).toBe(

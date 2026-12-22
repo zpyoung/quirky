@@ -14,8 +14,8 @@ on:
         description: Build only the stock app or only its local module companion, for a CI package
         type: string
         default: ''
-      keep_main_names:
-        description: Retain main-process function names for watchdog sampling in a stock part
+      named_main:
+        description: Also build a part holding only the main process, with its function names retained
         type: boolean
         default: false
       expose_store:
@@ -76,11 +76,15 @@ jobs:
           if (process.env.EXPOSE_STORE === 'true' && !artifact.includes('exposeStore')) {
             result = false
           }
+          if (process.env.NAMED_MAIN === 'true' && !artifact.includes('named-main')) {
+            result = false
+          }
           console.log('supported=' + result)
           NODE
         env:
           DEV_BUILD: ${{ inputs.dev_build }}
           EXPOSE_STORE: ${{ inputs.expose_store }}
+          NAMED_MAIN: ${{ inputs.named_main }}
           PART: ${{ inputs.part }}
 
       - uses: ./.github/actions/install-node-dependencies
@@ -108,7 +112,6 @@ jobs:
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.part != '') && 'dev' || '' }}
           QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.part != '' && inputs.ref || '' }}
-          QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.keep_main_names && '1' || '' }}
           VITE_EXPOSE_STORE: ${{ inputs.expose_store && 'true' || '' }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: ${{ inputs.part }}
           QUIRKY_SKIP_MODULE_COMPANION: ${{ inputs.part == 'stock' && '1' || '' }}
@@ -125,6 +128,31 @@ jobs:
         with:
           name: ${{ inputs.part != '' && format('{0}-javascript-{1}', inputs.part, github.run_attempt) || 'release-javascript' }}
           path: .build/release-javascript/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      # The archive above is already sealed, so this build may replace out/main.
+      - name: Build and archive the main process with its function names
+        if: steps.source.outputs.supported == 'true' && inputs.named_main
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_ELECTRON_VITE_TARGET: main
+          QUIRKY_MAIN_KEEP_NAMES: '1'
+          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.ref }}
+          QUIRKY_RELEASE_JAVASCRIPT_PART: named-main
+          QUIRKY_SKIP_MODULE_COMPANION: '1'
+          VITE_EXPOSE_STORE: ${{ inputs.expose_store && 'true' || '' }}
+        run: |
+          node config/scripts/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+          node config/scripts/release-javascript-artifact.mjs pack .build/named-main-javascript
+
+      - uses: actions/upload-artifact@v7
+        if: steps.source.outputs.supported == 'true' && inputs.named_main
+        with:
+          name: named-main-javascript-${{ github.run_attempt }}
+          path: .build/named-main-javascript/
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
