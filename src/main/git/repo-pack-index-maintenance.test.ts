@@ -211,12 +211,6 @@ describe('idle pack index maintenance', () => {
     vi.restoreAllMocks()
   })
 
-  it('isolates directory stamps by the execution host', async () => {
-    const options = args()
-    await maintainRepoPackIndex(options)
-    await expect(maintainRepoPackIndex({ ...options })).resolves.toBe('written')
-  })
-
   it('protects metadata discovered after the pack threshold during the final probe', async () => {
     opendirMock.mockResolvedValueOnce({
       async *[Symbol.asyncIterator]() {

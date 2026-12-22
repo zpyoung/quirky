@@ -30,7 +30,8 @@ export const MAX_PENDING_OS_OPENED_DOCUMENTS = 32
 function localPathFromArgument(argument: string): string | null {
   if (argument.startsWith('file://')) {
     try {
-      return fileURLToPath(argument)
+      // Why the explicit flag: without options Bun keeps malformed percent-escapes instead of throwing.
+      return fileURLToPath(argument, { windows: false })
     } catch {
       return null
     }

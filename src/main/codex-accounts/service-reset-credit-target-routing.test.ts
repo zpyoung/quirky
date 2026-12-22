@@ -56,7 +56,8 @@ describe('CodexAccountService config sync', () => {
       outcome: 'noCredit'
     })
     expect(runtimeHome.prepareForRateLimitFetch).toHaveBeenCalledWith({
-      runtime: 'host'
+      runtime: 'host',
+      wslDistro: null
     })
     expect(consume).toHaveBeenCalledWith({
       idempotencyKey: expect.any(String),

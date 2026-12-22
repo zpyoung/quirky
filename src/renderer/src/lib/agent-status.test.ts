@@ -464,8 +464,8 @@ describe('getAgentLabel', () => {
 
   it('still labels real agent titles that contain the name as a token', () => {
     expect(getAgentLabel('OpenCode ready')).toBe('OpenCode')
-    expect(getAgentLabel('claude.exe')).toBe('Claude Code')
-    expect(getAgentLabel('openclaude.cmd')).toBe('OpenClaude')
+    expect(getAgentLabel('claude ready')).toBe('Claude Code')
+    expect(getAgentLabel('openclaude ready')).toBe('OpenClaude')
     expect(getAgentLabel('⠋ Codex')).toBe('Codex')
     expect(getAgentLabel('Aider idle')).toBe('Aider')
     expect(getAgentLabel('Devin working')).toBe('Devin')

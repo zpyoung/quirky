@@ -277,18 +277,14 @@ describe('Session History ownership read from the agent registration', () => {
     ).rejects.toThrow('agent_session_conflict')
   })
 
-  it.each(
-    ['\\', '`', '^'].flatMap((mark) =>
-      ['\n', '\r', '\r\n'].map((lineBreak) => ({ mark, lineBreak }))
-    )
-  )(
-    'reads a command continued with $mark and a $lineBreak line break as one',
-    async ({ mark, lineBreak }) => {
+  it.each(['\n', '\r', '\r\n'])(
+    'reads a command continued with \\ and a %j line break as one',
+    async (lineBreak) => {
       installOwnership({ provider: 'claude' })
 
       await expect(
         assertLegacyAiVaultResumeCommandAllowed(
-          `claude ${mark}${lineBreak}  --resume ${PROVIDER_SESSION}`,
+          `claude \\${lineBreak}  --resume ${PROVIDER_SESSION}`,
           async () => undefined
         )
       ).rejects.toThrow('agent_session_conflict')

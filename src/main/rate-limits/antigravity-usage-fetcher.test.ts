@@ -136,7 +136,7 @@ describe('fetchAntigravityRateLimits', () => {
     expect(usageSpec.args).toEqual(ANTIGRAVITY_USAGE_ARGS)
     expect(usageSpec.env).toEqual(probeEnv)
     expect(usageSpec.timeoutMs).toBeGreaterThan(0)
-    expect(h.resolveCommand).toHaveBeenCalledWith('agy', { platform: 'darwin', env: probeEnv })
+    expect(h.resolveCommand).toHaveBeenCalledWith('agy', { env: probeEnv })
     // The login-shell env is a shared cache entry; the probe must not write into it.
     expect(loginShellEnv).toEqual({ PATH: '/Users/x/.local/bin:/usr/bin' })
   })

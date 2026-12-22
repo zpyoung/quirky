@@ -40,7 +40,7 @@ set -e __quirky_codex_type
 set -l __quirky_claude_type (type -t claude 2>/dev/null)
 if test -n "$QUIRKY_CLAUDE_PROFILE_POINTER"; and test "$__quirky_claude_type" = file
   function claude
-    # Why: a WSL pane's pointer is relative to the guest home, which the host cannot know at spawn.
+    # Why: a pointer can be relative to the pane's home, which the host cannot know at spawn.
     set -l pointer (string replace -r '^~/' "$HOME/" -- "$QUIRKY_CLAUDE_PROFILE_POINTER")
     set -l profile (cat "$pointer" 2>/dev/null)
     set -l own (string trim -r -c / -- "$QUIRKY_CLAUDE_USER_CONFIG_DIR")

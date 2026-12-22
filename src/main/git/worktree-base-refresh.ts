@@ -69,7 +69,7 @@ export async function refreshLocalBaseRefForWorktreeCreate(
   if (!parsed) {
     return undefined
   }
-  const key = `${''}\0${normalizeRuntimePathForComparison(repoPath)}\0${parsed.fullRef}`
+  const key = `\0${normalizeRuntimePathForComparison(repoPath)}\0${parsed.fullRef}`
   const git = localBaseBranchGit(options)
   const outcome = await waitAtMost(
     // Why: the run can outlive this create's wait, so it clears git read caches itself when it moves main.

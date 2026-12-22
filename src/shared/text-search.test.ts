@@ -18,8 +18,8 @@ import { splitSearchGlobPatterns, toGitGlobPathspecs } from './text-search-glob-
 import { normalizeRelativePath } from './text-search-paths'
 
 describe('normalizeRelativePath', () => {
-  it('collapses mixed separators and strips leading slashes', () => {
-    expect(normalizeRelativePath('a\\b\\c')).toBe('a/b/c')
+  it('collapses slashes, strips leading ones and keeps backslashes as name characters', () => {
+    expect(normalizeRelativePath('a\\b/c')).toBe('a\\b/c')
     expect(normalizeRelativePath('/a/b')).toBe('a/b')
     expect(normalizeRelativePath('///a//b')).toBe('a/b')
   })

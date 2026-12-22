@@ -297,7 +297,6 @@ describe('PR conversation request reuse', () => {
       getPRComments('/repo', 7, { ...options, noCache: true }),
       getPRComments('/repo', 7, { ...options, noCache: true }),
       getPRComments('/repo', 7, { prRepo: { ...repository, host: 'github.example.com' } }),
-      getPRComments('/repo', 7, options, null, {}),
       getPRComments('/repo', 7, options, 'ssh-1')
     ]
     vi.stubEnv('GH_TOKEN', 'different-test-account')
@@ -305,7 +304,7 @@ describe('PR conversation request reuse', () => {
     try {
       const results = await Promise.all(reads)
       expect(results.every((comments) => comments[0]?.id === 10)).toBe(true)
-      expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(7)
+      expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(6)
     } finally {
       vi.unstubAllEnvs()
     }

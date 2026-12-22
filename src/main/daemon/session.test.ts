@@ -249,7 +249,6 @@ describe('Session', () => {
 
     it('classifies startup queries and cooked echoes before model, persistence, and fanout', () => {
       createSession({
-        ownerBackend: 'windows-conpty',
         startupIngress: {
           colors: { foreground: '#2e3434', background: '#ffffff' },
           deadlineMs: 5_000
@@ -258,7 +257,7 @@ describe('Session', () => {
       const onData = vi.fn()
       session.attachClient({ onData, onExit: () => {} })
       const query = '\x1b]10;?\x07'
-      const echo = ']10;rgb:2e2e/3434/3434\\'
+      const echo = '^[]10;rgb:2e2e/3434/3434^[\\'
 
       subprocess.simulateData(query)
       subprocess.simulateData(echo)
@@ -282,19 +281,18 @@ describe('Session', () => {
 
     it('releases a held cooked-echo prefix before taking a snapshot', () => {
       createSession({
-        ownerBackend: 'windows-conpty',
         startupIngress: {
           colors: { foreground: '#2e3434', background: '#ffffff' },
           deadlineMs: 5_000
         }
       })
       subprocess.simulateData('\x1b]10;?\x07')
-      subprocess.simulateData(']10;rgb:2e2e/')
+      subprocess.simulateData('^[]10;rgb:2e2e/')
 
       const snapshot = session.getSnapshot()
 
-      expect(snapshot?.snapshotAnsi).toContain(']10;rgb:2e2e/')
-      expect(snapshot?.outputSequence).toBe('\x1b]10;?\x07]10;rgb:2e2e/'.length)
+      expect(snapshot?.snapshotAnsi).toContain('^[]10;rgb:2e2e/')
+      expect(snapshot?.outputSequence).toBe('\x1b]10;?\x07^[]10;rgb:2e2e/'.length)
     })
 
     it('answers a late query itself on every backend, so no downstream view is asked', () => {

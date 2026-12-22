@@ -74,7 +74,7 @@ export async function maintainRepoPackIndex(
     if (!stamp) {
       return outcome('below_threshold')
     }
-    const key = `${'local'}::${args.commonDir}`
+    const key = `local::${args.commonDir}`
     const previous = indexedDirectories.get(key)
     if (
       previous?.stamp === stamp &&

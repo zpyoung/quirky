@@ -135,8 +135,9 @@ describe('keepOpenedDirectoryLinks', () => {
 })
 
 describe('clearFailedOpenedDirectoryLink', () => {
-  it.each(['/w/link', 'C:\\link'])('drops only inferred folder state for failed %s', (linkPath) => {
-    const parentPath = linkPath.startsWith('C:') ? 'C:\\' : '/w'
+  it('drops only inferred folder state for a failed link', () => {
+    const linkPath = '/w/link'
+    const parentPath = '/w'
     const cache: Record<string, DirCache> = {
       [parentPath]: {
         children: [

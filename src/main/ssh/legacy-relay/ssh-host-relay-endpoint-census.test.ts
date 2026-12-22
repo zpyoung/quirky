@@ -156,7 +156,7 @@ describe('the host-side relay endpoint census', () => {
     const noPathNode = vi.fn(async () => null)
 
     await expect(census(noPathNode)).resolves.toEqual({ verdict: 'idle', count: 0 })
-    expect(probeRelayEndpointIncumbent).toHaveBeenCalledWith(conn, linux, pinned, sock(1), {
+    expect(probeRelayEndpointIncumbent).toHaveBeenCalledWith(conn, pinned, sock(1), {
       signal: undefined
     })
     expect(countRelayEndpointPtys).toHaveBeenCalledWith(conn, pinned, sock(1), undefined)

@@ -1,13 +1,19 @@
-import { afterEach, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createFakePipedChild } from '../../shared/__fixtures__/fake-spawned-child'
+import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
-const { signalTree, killChild } = vi.hoisted(() => ({ signalTree: vi.fn(), killChild: vi.fn() }))
-vi.mock('@quirky/process-host/process-tree-termination', () => ({
-  signalProcessTree: signalTree
-}))
+const { killChild } = vi.hoisted(() => ({ killChild: vi.fn() }))
 vi.mock('../../shared/ripgrep-process-availability', () => ({
   killSpawnedRipgrepProcess: killChild
 }))
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.clearAllMocks()
+
+describe('bundled search process termination', () => {
+  it('coalesces duplicate stops of one child', () => {
+    const child = createFakePipedChild()
+
+    stopBundledRipgrep(child)
+    stopBundledRipgrep(child)
+
+    expect(killChild).toHaveBeenCalledExactlyOnceWith(child)
+  })
 })

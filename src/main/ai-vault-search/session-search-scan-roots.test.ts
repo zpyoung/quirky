@@ -58,18 +58,24 @@ it('attributes a file by path segment, not by string prefix', () => {
 })
 
 it('reads a re-resolved root set as the same trees when only spelling order differs', () => {
-  expect(sameSessionSearchRoots({ openclawStateDir: STATE }, { openclawStateDir: STATE })).toBe(
-    true
-  )
+  expect(
+    sameSessionSearchRoots(
+      { openclawStateDir: STATE, additionalCodexSessionsDirs: ['/a', '/b'] },
+      { additionalCodexSessionsDirs: ['/b', '/a'], openclawStateDir: STATE }
+    )
+  ).toBe(true)
   // An absent key and an explicitly undefined one are the same absence.
-  expect(sameSessionSearchRoots({ openclawStateDir: STATE }, { openclawStateDir: STATE })).toBe(
-    true
-  )
+  expect(
+    sameSessionSearchRoots(
+      { openclawStateDir: STATE },
+      { openclawStateDir: STATE, openclawLegacyStateDir: undefined }
+    )
+  ).toBe(true)
 })
 
 it('reads an added, dropped or changed root as a different set', () => {
-  const base = { openclawStateDir: STATE }
+  const base = { openclawStateDir: STATE, additionalCodexSessionsDirs: ['/a'] }
   expect(sameSessionSearchRoots(base, { ...base, openclawLegacyStateDir: LEGACY })).toBe(false)
   expect(sameSessionSearchRoots(base, { openclawStateDir: STATE })).toBe(false)
-  expect(sameSessionSearchRoots(base, { ...base })).toBe(false)
+  expect(sameSessionSearchRoots(base, { ...base, additionalCodexSessionsDirs: ['/b'] })).toBe(false)
 })

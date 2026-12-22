@@ -107,7 +107,7 @@ describe('structured worker session', () => {
 
   it('forgets the identity and discards the session when the start fails', async () => {
     // A session that resolves outside the local host is not a worker this runtime can own.
-    installHost({ executionHostId: 'local' })
+    installHost({ executionHostId: 'ssh:build-box' })
     const closed: string[] = []
     ;(hostRef.current as { close: (id: string) => Promise<void> }).close = async (id) => {
       closed.push(id)
@@ -120,7 +120,7 @@ describe('structured worker session', () => {
         dispatchId: 'd_fail',
         onJournalActivity: () => {}
       })
-    ).rejects.toThrow(/local execution host /)
+    ).rejects.toThrow(/local execution host/)
     // Neither a live provider child nor a registry entry may outlive the failed start.
     expect(closed).toHaveLength(1)
     expect(structuredWorkerIdentities.getBySessionId(closed[0]!)).toBeNull()

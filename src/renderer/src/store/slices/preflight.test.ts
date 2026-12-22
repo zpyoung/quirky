@@ -341,8 +341,9 @@ describe('createPreflightSlice', () => {
   it('clears checked status immediately when refreshing a different local context', async () => {
     resetPreflightMocks()
     const host = deferred<PreflightStatus>()
-    const wsl = deferred<PreflightStatus>()
-    preflightCheck.mockReturnValueOnce(host.promise).mockReturnValueOnce(wsl.promise)
+    const remote = deferred<PreflightStatus>()
+    preflightCheck.mockReturnValueOnce(host.promise)
+    callRuntimeRpc.mockReturnValueOnce(remote.promise)
     const store = createTestStore()
 
     const first = store.getState().refreshPreflightStatus()
@@ -351,9 +352,7 @@ describe('createPreflightSlice', () => {
     expect(store.getState().preflightStatusChecked).toBe(true)
 
     store.setState({
-      repos: [makeRepo({ id: 'repo-1', path: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo' })],
-      activeRepoId: 'repo-1',
-      activeWorktreeId: null
+      settings: { activeRuntimeEnvironmentId: 'runtime-1' }
     } as Partial<AppState>)
     const second = store.getState().refreshPreflightStatus()
 
@@ -361,7 +360,7 @@ describe('createPreflightSlice', () => {
     expect(store.getState().preflightStatusChecked).toBe(false)
     expect(store.getState().preflightStatusLoading).toBe(true)
 
-    wsl.resolve(makeStatus(false))
+    remote.resolve(makeStatus(false))
     await second
     expect(store.getState().preflightStatus?.glab?.installed).toBe(false)
   })

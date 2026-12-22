@@ -7,8 +7,6 @@ it('keeps bounded root-relative candidates without accepting outside paths or tr
       'src/file.ts',
       '../file',
       '/external',
-      'C:/external',
-      '\\\\host\\share\\file',
       'nested/../file',
       'bad\0file'
     ])

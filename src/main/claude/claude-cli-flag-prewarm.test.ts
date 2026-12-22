@@ -43,7 +43,6 @@ describe('prewarming the Claude version check at startup', () => {
       record('a', { dir: '/scratch/a' }),
       record('codex', { provider: 'codex', dir: '/scratch/codex' }),
       record('remote', { host: 'ssh:box', dir: '/scratch/remote' }),
-      record('wsl', { dir: '/scratch/wsl' }),
       record('b', { dir: '/scratch/b' }),
       record('unpinned'),
       record('c', { dir: '/scratch/c' }),

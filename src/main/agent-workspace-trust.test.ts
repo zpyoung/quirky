@@ -138,8 +138,7 @@ describe('applyAgentWorkspaceTrust on this machine', () => {
       '/home/agent',
       { ...noConfig, env: { ...noConfig.env, HOME: '/home/agent' } }
     ],
-    ['a filesystem root', '/', noConfig],
-    ['a drive root', 'C:\\', noConfig]
+    ['a filesystem root', '/', noConfig]
   ])(
     'never pre-trusts %s for an agent that inherits trust from it',
     async (_label, workspacePath, context) => {

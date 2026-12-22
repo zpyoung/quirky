@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { getTerminalPasteIngestMs } from '../../../../../../shared/agent-prompt-injection'
-import { ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS } from '../../../../../../shared/orchestration-timing-budgets'
 import {
   isWorkerStartTaskSpecTooLarge,
   ORCHESTRATION_WORKER_START_PROMPT_MAX_BYTES,
@@ -10,19 +8,8 @@ import { getTerminalInputByteLength } from '../../../../../../shared/terminal-in
 import { buildDispatchPreamble } from '../../../../orchestration/preamble'
 
 describe('worker-start prompt budget', () => {
-  it('refuses an 8 MiB Task spec whose fake-Windows ingest outlives RPC grace', async () => {
+  it('refuses an 8 MiB Task spec', async () => {
     const spec = 'x'.repeat(8 * 1024 * 1024)
-    const prompt = buildDispatchPreamble({
-      taskId: 'task_test',
-      dispatchId: 'ctx_test',
-      taskSpec: spec,
-      coordinatorHandle: 'term_coordinator',
-      workerHandle: 'term_worker'
-    })
-
-    expect(getTerminalPasteIngestMs(getTerminalInputByteLength(prompt))).toBeGreaterThan(
-      ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
-    )
     await expect(isWorkerStartTaskSpecTooLarge(spec)).resolves.toBe(true)
   })
 

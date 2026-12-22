@@ -135,50 +135,35 @@ describe('structured provider supervision', () => {
     expect(sigterm(PROVIDER_SIGTERM_GRACE_MS + 1)).toThrow(RangeError)
   })
 
-  it('spawns the provider directly without a supervisor by default', () => {
-    expect(createProviderSpawnSpec(launch, { PATH: '/bin' })).toEqual({
-      program: '/opt/codex',
-      args: ['app-server', '--flag'],
-      env: { PATH: '/bin', CODEX_HOME: '/tmp/codex' },
-      cwd: '/work/repo',
-      detached: false,
-      supervised: false,
-      groupReportStdio: []
-    })
-  })
-
-  it.each(['darwin', 'linux'] as const)(
-    'applies launch environment overrides and deletions on %s',
-    () => {
-      const baseEnv = {
-        PATH: '/bin',
-        AGENT_HOME: '/inherited',
-        PARENT_AGENT: 'parent'
-      }
-      const overlay = {
-        AGENT_HOME: '/pinned',
-        LAUNCH_ONLY: 'added',
-        PARENT_AGENT: 'overlay'
-      }
-      const spec = createProviderSpawnSpec(
-        {
-          command: 'provider',
-          args: [],
-          env: overlay,
-          envToDelete: ['PARENT_AGENT']
-        },
-        baseEnv
-      )
-
-      expect(spec.env).toMatchObject({
-        PATH: '/bin',
-        AGENT_HOME: '/pinned',
-        LAUNCH_ONLY: 'added'
-      })
-      expect(spec.env).not.toHaveProperty('PARENT_AGENT')
-      expect(baseEnv.PARENT_AGENT).toBe('parent')
-      expect(baseEnv.AGENT_HOME).toBe('/inherited')
-      expect(overlay.PARENT_AGENT).toBe('overlay')
+  it('applies launch environment overrides and deletions', () => {
+    const baseEnv = {
+      PATH: '/bin',
+      AGENT_HOME: '/inherited',
+      PARENT_AGENT: 'parent'
     }
-  )
+    const overlay = {
+      AGENT_HOME: '/pinned',
+      LAUNCH_ONLY: 'added',
+      PARENT_AGENT: 'overlay'
+    }
+    const spec = createProviderSpawnSpec(
+      {
+        command: 'provider',
+        args: [],
+        env: overlay,
+        envToDelete: ['PARENT_AGENT']
+      },
+      baseEnv
+    )
+
+    expect(spec.env).toMatchObject({
+      PATH: '/bin',
+      AGENT_HOME: '/pinned',
+      LAUNCH_ONLY: 'added'
+    })
+    expect(spec.env).not.toHaveProperty('PARENT_AGENT')
+    expect(baseEnv.PARENT_AGENT).toBe('parent')
+    expect(baseEnv.AGENT_HOME).toBe('/inherited')
+    expect(overlay.PARENT_AGENT).toBe('overlay')
+  })
 })

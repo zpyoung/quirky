@@ -2,13 +2,11 @@ import { expect, test } from 'vitest'
 import {
   admitProcessTreeKill,
   setProcessTreeKillGate,
-  type ProcessTreeKill,
-  type ProcessTreeKillScope
+  type ProcessTreeKill
 } from '../../process-tree-kill-gate'
 
 test('applies the current policy to each request and admits again after clearing it', () => {
-  const allowedScope: ProcessTreeKillScope = 'posix-process-group'
-  const group: ProcessTreeKill = { pid: 1, site: '', scope: allowedScope }
+  const group: ProcessTreeKill = { pid: 1, site: '', scope: 'posix-process-group' }
   const tree: ProcessTreeKill = { pid: 42, site: 'shutdown', scope: 'posix-process-group' }
   const requests: ProcessTreeKill[] = []
 
@@ -17,7 +15,7 @@ test('applies the current policy to each request and admits again after clearing
 
     setProcessTreeKillGate((request) => {
       requests.push({ ...request })
-      return request.scope === allowedScope
+      return request.pid === group.pid
     })
     expect(admitProcessTreeKill(tree)).toBe(false)
     expect(admitProcessTreeKill(group)).toBe(true)

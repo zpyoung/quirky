@@ -431,17 +431,6 @@ describe('registerShellHandlers', () => {
         ['--new-window', normalize(workspacePath)],
         HIDDEN_EDITOR_LAUNCH_OPTIONS
       )
-      resolveCliCommandMock.mockReturnValueOnce('C:\\Cursor\\cursor.cmd')
-      await expect(
-        handler({}, { path: workspacePath, command: 'cursor', ownerHostId: 'local' })
-      ).resolves.toEqual({
-        ok: true
-      })
-      expect(spawnMock).toHaveBeenLastCalledWith(
-        'C:\\Cursor\\cursor.cmd',
-        ['--new-window', normalize(workspacePath)],
-        HIDDEN_EDITOR_LAUNCH_OPTIONS
-      )
     })
 
     it('falls back to VS Code when command is blank', async () => {

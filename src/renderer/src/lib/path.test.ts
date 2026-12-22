@@ -34,12 +34,9 @@ it.each(['/native/repo\\root', '/ssh/repo\\root'])(
   }
 )
 
-it('treats a backslash as a name character only in absolute POSIX paths', () => {
+it('treats a backslash as a name character', () => {
   const file = '/home/u/report\\draft.txt'
   expect(joinPath(dirname(file), basename(file))).toBe(file)
   expect(dirname('/home/u\\v/a.txt')).toBe('/home/u\\v')
-  expect(dirname('C:\\a\\b.txt')).toBe('C:\\a')
-  expect(dirname('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('\\\\wsl.localhost\\Ubuntu\\home')
-  expect(dirname('//wsl.localhost/Ubuntu/home/a.txt')).toBe('//wsl.localhost/Ubuntu/home')
-  expect(dirname('docs\\a.ts')).toBe('docs')
+  expect(dirname('docs\\a.ts')).toBe('.')
 })

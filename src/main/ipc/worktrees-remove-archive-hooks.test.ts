@@ -155,9 +155,7 @@ describe('registerWorktreeHandlers', () => {
     expect(runHookMock).toHaveBeenCalledWith(
       'archive',
       '/workspace/feature-wt',
-      expect.objectContaining({ id: 'repo-1' }),
-      undefined,
-      {}
+      expect.objectContaining({ id: 'repo-1' })
     )
     expect(removeWorktreeMock).toHaveBeenCalledWith(
       '/workspace/repo',

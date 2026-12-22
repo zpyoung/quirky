@@ -302,18 +302,18 @@ describe('createNestedProjectGroupResolver', () => {
 
   it('normalizes accepted stopped-scan import paths before importing', () => {
     const selection = resolveNestedRepoImportPaths({
-      parentPath: 'C:\\workspace\\platform',
+      parentPath: '/workspace//platform/',
       projectPaths: [
-        'C:\\workspace\\platform\\api',
-        'C:\\workspace\\platform\\apps\\..\\tools',
-        'C:\\workspace\\outside'
+        '/workspace/platform//api/',
+        '/workspace/platform/apps/../tools',
+        '/workspace/outside'
       ]
     })
 
     expect(selection.selectedPaths).toEqual([
-      'C:/workspace/platform/api',
-      'C:/workspace/platform/tools'
+      '/workspace/platform/api',
+      '/workspace/platform/tools'
     ])
-    expect(selection.rejectedPaths).toEqual(['C:\\workspace\\outside'])
+    expect(selection.rejectedPaths).toEqual(['/workspace/outside'])
   })
 })

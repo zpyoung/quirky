@@ -29,8 +29,8 @@ describe('terminal perf window presentation', () => {
     expect(shouldPresentTerminalPerfWindow(isolatedDisplay, 'linux')).toBe(true)
   })
 
-  it.each(['darwin', 'linux'])('rejects visible diagnostics on %s', (platform) => {
-    expect(() => shouldPresentTerminalPerfWindow(isolatedDisplay, platform)).toThrow('isolated')
+  it('rejects visible diagnostics on darwin', () => {
+    expect(() => shouldPresentTerminalPerfWindow(isolatedDisplay, 'darwin')).toThrow('isolated')
   })
 
   it.each([

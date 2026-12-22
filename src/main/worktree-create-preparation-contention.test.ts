@@ -297,7 +297,7 @@ describe('claimed worktree preparation', () => {
     }
   })
 
-  it('does not hold another repo, workspace root, or Git host behind the claim', async () => {
+  it('does not hold another repo or workspace root behind the claim', async () => {
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
     const result = await consume()
     expect(result.status).toBe('hit')
@@ -305,8 +305,7 @@ describe('claimed worktree preparation', () => {
     await prepareWorktreeCreateForRepo(store, { ...repo, path: '/other-repo' }, 'origin/main')
     mocks.computeWorkspaceRootAsync.mockResolvedValueOnce('/other-workspace')
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-    await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-    expect(mocks.prepare).toHaveBeenCalledTimes(4)
+    expect(mocks.prepare).toHaveBeenCalledTimes(3)
     if (result.status === 'hit') {
       result.rearm()
     }

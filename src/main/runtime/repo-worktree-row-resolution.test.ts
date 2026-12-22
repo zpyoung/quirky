@@ -403,8 +403,8 @@ describe('scoped worktree id resolution across path spellings (#16243)', () => {
 
 describe('folder-to-Git checkout identity', () => {
   it.each([
-    ['C:\\projects\\draft', 'C:/projects/draft'],
-    ['C:\\projects\\draft', 'c:/projects/draft']
+    ['/projects//draft', '/projects/draft'],
+    ['/projects/draft/', '/projects/draft']
   ])(
     'preserves the live folder locator %s in desktop and runtime listings',
     async (folderPath, gitPath) => {

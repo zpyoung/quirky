@@ -79,7 +79,7 @@ export async function getProjectRefForRemote(
 ): Promise<ProjectRef | null> {
   // Why: `knownHosts` carries the glab auth state, so logging into a self-hosted
   // instance re-asks rather than reusing a ref resolved while that host was unknown.
-  const runtimeKey = connectionId ?? `local:${'host'}`
+  const runtimeKey = connectionId ?? 'local:host'
   const cacheKey = `${runtimeKey}\0${repoPath}\0${remoteName}\0${knownHosts.join(',')}`
   const cached = projectRefCache.get(cacheKey)
   if (cached) {

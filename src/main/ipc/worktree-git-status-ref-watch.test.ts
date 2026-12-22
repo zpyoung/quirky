@@ -9,7 +9,7 @@ import {
 function makeTarget(): GitStatusRefWatchTarget {
   return {
     kind: 'git-common',
-    path: 'C:\\repo\\.git',
+    path: '/repo/.git',
     repos: new Map([['repo-1', { repoId: 'repo-1', repoName: 'repo', nestWorkspaces: false }]]),
     gitStatusRefPaths: new Set()
   }
@@ -20,8 +20,8 @@ describe('worktree git status ref watch binding', () => {
 
   function request(overrides: Partial<GitStatusRefBindingRequest> = {}) {
     return {
-      worktreeId: 'repo-1::C:\\repo',
-      worktreePath: 'C:\\repo',
+      worktreeId: 'repo-1::/repo',
+      worktreePath: '/repo',
       executionHostId: 'local',
       branch: 'refs/heads/feature/main',
       upstreamName: 'origin/feature/main',
@@ -37,7 +37,7 @@ describe('worktree git status ref watch binding', () => {
       async () => 'refs/custom/origin/main'
     )
 
-    expect([...target.gitStatusRefPaths]).toEqual(['C:/repo/.git/refs/custom/origin/main'])
+    expect([...target.gitStatusRefPaths]).toEqual(['/repo/.git/refs/custom/origin/main'])
   })
 
   it('does not spend the dynamic ref stat on a slash-named local upstream', async () => {
@@ -60,7 +60,7 @@ describe('worktree git status ref watch binding', () => {
     )
 
     expect([...target.gitStatusRefPaths]).toEqual([
-      'C:/repo/.git/refs/remotes/team/fork/feature/main'
+      '/repo/.git/refs/remotes/team/fork/feature/main'
     ])
   })
 
@@ -94,7 +94,7 @@ describe('worktree git status ref watch binding', () => {
 
     expect(first.gitStatusRefPaths).toEqual(new Set())
     expect([...replacement.gitStatusRefPaths]).toEqual([
-      'C:/repo/.git/refs/remotes/origin/feature/main'
+      '/repo/.git/refs/remotes/origin/feature/main'
     ])
 
     const latest = makeTarget()
@@ -102,6 +102,6 @@ describe('worktree git status ref watch binding', () => {
     const resolve = vi.fn(async () => 'refs/remotes/origin/feature/main')
     await updateActiveGitStatusRefBinding(request(), () => current, resolve)
     expect(resolve).not.toHaveBeenCalled()
-    expect([...latest.gitStatusRefPaths]).toEqual(['C:/repo/.git/refs/remotes/origin/feature/main'])
+    expect([...latest.gitStatusRefPaths]).toEqual(['/repo/.git/refs/remotes/origin/feature/main'])
   })
 })

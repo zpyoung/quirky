@@ -28,14 +28,11 @@ describe('preflight on an SSH target', () => {
   })
 
   // Why (#25523): an empty list would be cached as "no agents installed" on that host.
-  it.each(['preflight:detectRemoteAgents', 'preflight:detectRemoteWindowsTerminalCapabilities'])(
-    '%s rejects instead of answering',
-    async (channel) => {
-      registerPreflightHandlers()
-      await expect(handlers.get(channel)!(undefined, { connectionId: 'ssh-1' })).rejects.toThrow(
-        SSH_HOST_NOT_SERVED_MESSAGE
-      )
-      expect(isCommandOnPathMock).not.toHaveBeenCalled()
-    }
-  )
+  it('preflight:detectRemoteAgents rejects instead of answering', async () => {
+    registerPreflightHandlers()
+    await expect(
+      handlers.get('preflight:detectRemoteAgents')!(undefined, { connectionId: 'ssh-1' })
+    ).rejects.toThrow(SSH_HOST_NOT_SERVED_MESSAGE)
+    expect(isCommandOnPathMock).not.toHaveBeenCalled()
+  })
 })

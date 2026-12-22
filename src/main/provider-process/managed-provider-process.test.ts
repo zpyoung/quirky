@@ -40,7 +40,7 @@ function launch(fixture: ReturnType<typeof fakeChild>, platform: NodeJS.Platform
       platform,
       site: 'fixture-provider-teardown',
       acceptClose: (result) => result.root === 'exited',
-      policy: () => ({ gracefulExitMs: 100, forcedExitMs: 50 })
+      policy: () => ({ gracefulExitMs: PROVIDER_SUPERVISOR_MAX_STOP_MS, forcedExitMs: 50 })
     }
   )
 }
@@ -133,7 +133,7 @@ describe('managed provider process', () => {
     const managed = launch(fixture)
     const first = managed.close()
     expect(managed.close()).toBe(first)
-    await vi.advanceTimersByTimeAsync(150)
+    await vi.advanceTimersByTimeAsync(PROVIDER_SUPERVISOR_MAX_STOP_MS + 50)
     await expect(first).resolves.toMatchObject({ root: 'live' })
     expect(fixture.child.kill).toHaveBeenCalledWith('SIGKILL')
     expect(managed.rootVerdict).toBe('live')
@@ -142,7 +142,7 @@ describe('managed provider process', () => {
       return true
     })
     const second = managed.close()
-    await vi.advanceTimersByTimeAsync(150)
+    await vi.advanceTimersByTimeAsync(PROVIDER_SUPERVISOR_MAX_STOP_MS + 50)
     await expect(second).resolves.toMatchObject({ root: 'exited' })
     expect(fixture.spawn).toHaveBeenCalledOnce()
     expect(vi.getTimerCount()).toBe(0)
@@ -155,7 +155,7 @@ describe('managed provider process', () => {
     const report = vi.fn()
     managed.onExit(report)
     const close = managed.close()
-    await vi.advanceTimersByTimeAsync(150)
+    await vi.advanceTimersByTimeAsync(PROVIDER_SUPERVISOR_MAX_STOP_MS + 50)
     await expect(close).resolves.toMatchObject({ root: 'live' })
     fixture.child.emit('exit', 0, null)
     fixture.child.emit('close', 0, null)

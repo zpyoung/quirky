@@ -5,7 +5,7 @@ import {
 } from './codex-reset-credit-attempt-ledger'
 
 const hostScope = {
-  target: { runtime: 'host' as const },
+  target: { runtime: 'host' as const, wslDistro: null },
   accountId: 'account-host',
   accountRevision: 42,
   offerRevision: 'v1:offer-host'
@@ -110,7 +110,7 @@ describe('Codex reset credit attempt ledger', () => {
             idempotencyKey: '11111111-1111-4111-8111-111111111111',
             expectedScope: {
               ...hostScope,
-              target: { runtime: 'wsl' }
+              target: { runtime: 'wsl', wslDistro: null }
             },
             state: 'providerPending'
           }

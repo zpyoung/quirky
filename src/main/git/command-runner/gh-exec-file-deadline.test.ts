@@ -73,7 +73,7 @@ describe('gh exec deadline', () => {
     expect(processKillMock).toHaveBeenCalledWith(-4321, undefined)
   })
 
-  it('spawns with hidden console and captured stdio, never an inherited or shell stdio', async () => {
+  it('spawns with captured stdio, never an inherited or shell stdio', async () => {
     const child = mockChild()
     spawnMock.mockImplementation(() => {
       queueMicrotask(() => settleChild(child, 'HTTP/2.0 204 No Content\r\n'))
@@ -88,7 +88,6 @@ describe('gh exec deadline', () => {
     const [command, args, options] = spawnMock.mock.calls[0]
     expect(command).toBe('gh')
     expect(args).toEqual(['api', '--include', 'user/starred/stablyai/orca'])
-    expect(options.windowsHide).toBe(true)
     expect(options.stdio).toEqual(['pipe', 'pipe', 'pipe'])
     expect(options.shell).toBe(false)
   })

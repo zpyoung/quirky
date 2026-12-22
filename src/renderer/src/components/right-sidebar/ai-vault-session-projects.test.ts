@@ -699,19 +699,19 @@ describe('AI vault session project attribution reuse', () => {
   it('keys on the raw cwd so equivalent spellings still resolve correctly', () => {
     // The key is deliberately NOT canonicalized: two spellings of one folder miss
     // each other's entry and are recomputed, which is correct but unshared.
-    const repos = [makeRepo({ id: 'repo-win', path: 'C:\\Users\\Ada\\repo' })]
+    const repos = [makeRepo({ id: 'repo-win', path: '/Users/Ada/repo' })]
     const result = buildAiVaultSessionProjectById({
       repos,
       worktrees: [],
       projectHostSetupProjection: makeProjection({}),
       sessions: [
-        { ...baseSession, id: 'back', cwd: 'C:\\Users\\Ada\\repo\\app' },
-        { ...baseSession, id: 'fwd', cwd: 'c:/users/ada/repo/app' },
-        { ...baseSession, id: 'trail', cwd: 'C:/Users/Ada/repo/app/' }
+        { ...baseSession, id: 'plain', cwd: '/Users/Ada/repo/app' },
+        { ...baseSession, id: 'doubled', cwd: '/Users/Ada/repo//app' },
+        { ...baseSession, id: 'trail', cwd: '/Users/Ada/repo/app/' }
       ]
     })
 
-    for (const id of ['back', 'fwd', 'trail']) {
+    for (const id of ['plain', 'doubled', 'trail']) {
       expect({ id, key: result.get(id)?.key }).toEqual({ id, key: 'repo:repo-win' })
     }
   })

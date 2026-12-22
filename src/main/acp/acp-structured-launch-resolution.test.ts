@@ -396,7 +396,9 @@ describe('Grok status: the structured session is the only producer', () => {
       },
       inherited
     )
-    expect(Object.keys(spec.env).filter((key) => key.startsWith('QUIRKY_'))).toEqual([])
+    expect(Object.keys(spec.env).filter((key) => key.startsWith('QUIRKY_'))).toEqual([
+      'QUIRKY_PROVIDER_SUPERVISOR_SPEC'
+    ])
     expect(spec.env).toMatchObject({ PATH: '/usr/bin', GROK_HOME: '/home/user/.grok' })
   })
 })

@@ -132,7 +132,7 @@ const cases: ParityCase[] = [
     'detectConflictOperation',
     (p) => p.detectConflictOperation(WT),
     'detectConflictOperation',
-    [WT, {}]
+    [WT]
   ],
   ['abortMerge', (p) => p.abortMerge(WT), 'abortMerge', [WT, interactive]],
   ['abortRebase', (p) => p.abortRebase(WT), 'abortRebase', [WT, interactive]],

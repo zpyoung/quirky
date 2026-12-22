@@ -87,9 +87,7 @@ async function quarantineAlternates(objects: GitObjectsDirectory): Promise<strin
     return undefined
   }
   const realStore = quoteAlternate(objects.gitPath)
-  return objects.inheritedAlternates
-    ? `${objects.inheritedAlternates}${':'}${realStore}`
-    : realStore
+  return objects.inheritedAlternates ? `${objects.inheritedAlternates}:${realStore}` : realStore
 }
 
 /**

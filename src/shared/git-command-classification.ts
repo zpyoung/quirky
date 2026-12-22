@@ -1,3 +1,87 @@
+// Subcommands that only ever read.
+const ALWAYS_READ_SUBCOMMANDS = new Set([
+  'blame',
+  'cat-file',
+  'check-attr',
+  'check-ref-format',
+  'check-ignore',
+  'describe',
+  'diff',
+  'diff-tree',
+  'for-each-ref',
+  'log',
+  'ls-files',
+  'ls-tree',
+  'merge-base',
+  'name-rev',
+  'rev-list',
+  'rev-parse',
+  'show',
+  'show-ref',
+  'status',
+  'var'
+])
+
+// Read markers that appear as a flag anywhere after the subcommand.
+const READ_FLAG_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  branch: new Set([
+    '--list',
+    '-l',
+    '--show-current',
+    '--contains',
+    '--points-at',
+    '--all',
+    '-a',
+    '--remotes',
+    '-r'
+  ]),
+  config: new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l'])
+}
+
+const BRANCH_MUTATION_FLAGS = new Set([
+  '--copy',
+  '--create-reflog',
+  '--delete',
+  '--edit-description',
+  '--force',
+  '--move',
+  '--no-create-reflog',
+  '--no-track',
+  '--recurse-submodules',
+  '--set-upstream-to',
+  '--track',
+  '--unset-upstream'
+])
+const BRANCH_MUTATION_SHORT_FLAGS = new Set(['c', 'C', 'd', 'D', 'f', 'm', 'M', 't', 'u'])
+
+function hasBranchMutationFlag(args: readonly string[]): boolean {
+  return args.some((arg) => {
+    const flag = arg.split('=')[0]
+    if (BRANCH_MUTATION_FLAGS.has(flag)) {
+      return true
+    }
+    return (
+      /^-[^-]/.test(flag) &&
+      flag
+        .slice(1)
+        .split('')
+        .some((part) => BRANCH_MUTATION_SHORT_FLAGS.has(part))
+    )
+  })
+}
+
+// Read markers that must be the *first non-flag* argument, i.e. the action.
+// Position matters here: matching them anywhere would read `worktree remove list`
+// as a listing, because a worktree may legitimately be named "list".
+const READ_ACTION_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  remote: new Set(['get-url']),
+  submodule: new Set(['status']),
+  worktree: new Set(['list'])
+}
+
+// Subcommands whose action-less form only lists (`git remote`, `git submodule`).
+const BARE_FORM_IS_READ = new Set(['remote', 'submodule'])
+
 /** Leading `-c key=value` / `--git-dir=...` style options precede the subcommand. */
 export function findGitSubcommandIndex(args: readonly string[]): number {
   for (let index = 0; index < args.length; index += 1) {
@@ -12,6 +96,47 @@ export function findGitSubcommandIndex(args: readonly string[]): number {
     return index
   }
   return -1
+}
+
+/** Whether a git invocation only reads, so a stuck one can be timed out without losing work. */
+function isGitReadCommand(args: readonly string[]): boolean {
+  const subcommandIndex = findGitSubcommandIndex(args)
+  if (subcommandIndex === -1) {
+    return false
+  }
+  const subcommand = args[subcommandIndex]
+  if (ALWAYS_READ_SUBCOMMANDS.has(subcommand)) {
+    return true
+  }
+  const rest = args.slice(subcommandIndex + 1)
+
+  if (subcommand === 'symbolic-ref') {
+    if (rest.some((arg) => arg === '-d' || arg === '--delete' || arg === '-m')) {
+      return false
+    }
+    // Reading takes one ref; a second positional is the value being written.
+    return rest.filter((arg) => arg !== '--' && !arg.startsWith('-')).length <= 1
+  }
+
+  if (subcommand === 'branch' && hasBranchMutationFlag(rest)) {
+    return false
+  }
+
+  const readActions = READ_ACTION_SUBCOMMANDS[subcommand]
+  if (readActions) {
+    const action = rest.find((arg) => !arg.startsWith('-'))
+    if (!action) {
+      return BARE_FORM_IS_READ.has(subcommand)
+    }
+    // `remote show` queries the transport unless -n is given.
+    if (subcommand === 'remote' && action === 'show') {
+      return rest.includes('-n')
+    }
+    return readActions.has(action)
+  }
+
+  const readFlags = READ_FLAG_SUBCOMMANDS[subcommand]
+  return Boolean(readFlags && rest.some((arg) => readFlags.has(arg.split('=')[0])))
 }
 
 export type GitCommandClass = 'network' | 'read' | 'other'
@@ -39,5 +164,5 @@ export function classifyGitCommand(args: readonly string[]): GitCommandClass {
   ) {
     return 'network'
   }
-  return 'other'
+  return isGitReadCommand(args) ? 'read' : 'other'
 }

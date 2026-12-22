@@ -16,7 +16,6 @@ import { QUIRKY_SKILLS_REPOSITORY_URL } from '../../../../shared/fork-skills-rep
 import { LOCAL_SETTINGS_HOST_SCOPE, type SettingsHostScope } from './settings-host-scope'
 
 const INSTALL_COMMAND = `npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-orchestration --global`
-const WINDOWS_INSTALL_COMMAND = `cmd.exe /d /s /c "where.exe npx >nul 2>nul & if errorlevel 1 (echo ERROR: npx was not found. Install Node.js LTS from https://nodejs.org/ to get npx. & echo Then close this terminal and start skill setup again - a new terminal picks up the updated PATH. & exit /b 1) else (npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-orchestration --global)"`
 
 const mocks = vi.hoisted(() => ({
   dialogProps: [] as Record<string, unknown>[],
@@ -139,20 +138,10 @@ describe('OrchestrationPane', () => {
       value: {
         ...window.api,
         platform: {
-          get: () => ({ platform: 'win32', osRelease: 'test' })
-        },
-        wsl: {
-          isAvailable: vi.fn().mockResolvedValue(false),
-          listDistros: vi.fn().mockResolvedValue([])
-        },
-        pwsh: {
-          isAvailable: vi.fn().mockResolvedValue(false)
-        },
-        gitBash: {
-          isAvailable: vi.fn().mockResolvedValue(false)
+          get: () => ({ platform: 'darwin', osRelease: 'test' })
         },
         runtime: {
-          getStatus: vi.fn().mockResolvedValue({ hostPlatform: 'win32' })
+          getStatus: vi.fn().mockResolvedValue({ hostPlatform: 'darwin' })
         }
       }
     })
@@ -284,9 +273,7 @@ describe('OrchestrationPane', () => {
   it('passes the install command, which also updates, without a manual-copy path', async () => {
     const rendered = await renderPane()
 
-    expect(mocks.panelProps.at(-1)).toEqual(
-      expect.objectContaining({ command: WINDOWS_INSTALL_COMMAND })
-    )
+    expect(mocks.panelProps.at(-1)).toEqual(expect.objectContaining({ command: INSTALL_COMMAND }))
     expect(mocks.panelProps.at(-1)?.installedCommand).toBeUndefined()
 
     expect(rendered.textContent).not.toContain('Prefer your own terminal?')
@@ -320,10 +307,10 @@ describe('OrchestrationPane', () => {
 
     expect(mocks.dialogProps.at(-1)).toEqual(
       expect.objectContaining({
-        command: WINDOWS_INSTALL_COMMAND,
+        command: INSTALL_COMMAND,
         open: true
       })
     )
-    expect(rendered.textContent).toContain(WINDOWS_INSTALL_COMMAND)
+    expect(rendered.textContent).toContain(INSTALL_COMMAND)
   })
 })

@@ -104,11 +104,9 @@ describe('summarizeWorktreeNesting', () => {
     expect(
       summarizeWorktreeNesting([
         { path: '/', hostId: 'ssh:openclaw' },
-        { path: '/repo', hostId: 'ssh:openclaw' },
-        { path: 'C:\\', hostId: 'windows' },
-        { path: 'C:\\repo', hostId: 'windows' }
+        { path: '/repo', hostId: 'ssh:openclaw' }
       ])
-    ).toEqual({ maxDepth: 1, nestedWorktrees: 2 })
+    ).toEqual({ maxDepth: 1, nestedWorktrees: 1 })
   })
 
   it('ignores prefix matches that are not path boundaries', () => {

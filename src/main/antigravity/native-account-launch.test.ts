@@ -66,14 +66,13 @@ describe('native account verification before agy launch', () => {
     }
   )
 
-  it('preserves owning-host and distro boundaries without reading client credentials', async () => {
+  it('preserves the owning-host boundary without reading client credentials', async () => {
     await prepareAntigravityAccountForLaunch({
       launchAgent: 'antigravity',
       command: 'agy',
       connectionId: 'ssh-owner',
       hostOwnedFreshLaunch: true
     })
-    await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity' })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'codex' })
     expect(existsSync).not.toHaveBeenCalled()
     expect(getAntigravityAccountService).not.toHaveBeenCalled()

@@ -52,14 +52,6 @@ describe('GeneralPane navigation search keywords', () => {
 })
 
 describe('GeneralPane search entries', () => {
-  it('includes the default project runtime setting', () => {
-    const entries = getGeneralPaneSearchEntries()
-
-    expect(matchesSettingsSearch('default project runtime', entries)).toBe(true)
-    expect(matchesSettingsSearch('windows host', entries)).toBe(true)
-    expect(matchesSettingsSearch('wsl', entries)).toBe(true)
-  })
-
   it('includes file-editor word-wrap and horizontal-scroll keywords', () => {
     const entries = getGeneralPaneSearchEntries()
 

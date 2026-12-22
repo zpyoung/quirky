@@ -52,22 +52,6 @@ describe('listSystemFontFamilies', () => {
     runProcessMock.mockReset()
   })
 
-  it('spawns the Windows font script without an -ExecutionPolicy switch', async () => {
-    // Why: execution policy gates script *files*, never -Command, so the switch
-    // was a no-op -- and it is the highest-weighted token on the command lines
-    // Defender flags (#17858).
-    await withPlatform('win32', async () => {
-      runProcessMock.mockResolvedValue(ok('Consolas\n'))
-      const { listSystemFontFamilies } = await import('./system-fonts')
-      await listSystemFontFamilies()
-
-      const args = runProcessMock.mock.calls[0]?.[0].args ?? []
-      expect(args).toContain('-Command')
-      expect(args).not.toContain('-ExecutionPolicy')
-      expect(args).not.toContain('Bypass')
-    })
-  })
-
   it('falls back when the platform font command never exits', async () => {
     runProcessMock.mockResolvedValue(timedOut)
 
@@ -90,11 +74,10 @@ describe('listSystemFontFamilies', () => {
 
   it.each([
     ['darwin' as NodeJS.Platform, 45_000],
-    ['linux' as NodeJS.Platform, 15_000],
-    ['win32' as NodeJS.Platform, 15_000]
+    ['linux' as NodeJS.Platform, 15_000]
   ])('asks for the %s font command timeout of %dms', async (platform, timeoutMs) => {
     await withPlatform(platform, async () => {
-      runProcessMock.mockResolvedValue(ok('Consolas\n'))
+      runProcessMock.mockResolvedValue(ok('Menlo\n'))
       const { listSystemFontFamilies } = await import('./system-fonts')
       await listSystemFontFamilies()
 

@@ -566,22 +566,22 @@ describe('hydrateLocalPtyRegistryAtBoot', () => {
 
   it('fails closed when live worktrees collide on one normalized key', async () => {
     const { hydrate, listRegisteredPtys } = await loadFresh()
-    const ptyId = 'repo-a::C:/Users/Neil/Quirky@@cafebabe'
+    const ptyId = 'repo-a::/Users/Neil/Quirky@@cafebabe'
     getDaemonProviderMock.mockReturnValue(
       makeProvider([
-        { sessionId: ptyId, pid: 4242, cwd: 'C:/Users/Neil/Quirky' } as unknown as SessionInfo
+        { sessionId: ptyId, pid: 4242, cwd: '/Users/Neil/Quirky' } as unknown as SessionInfo
       ])
     )
     listLocalRepoWorktreesStrictMock.mockResolvedValue([
       {
-        path: 'C:/Users/Neil/Quirky',
+        path: '/Users/Neil/Quirky',
         head: '',
         branch: '',
         isBare: false,
         isMainWorktree: true
       },
       {
-        path: 'c:\\users\\neil\\quirky',
+        path: '/Users/Neil//Quirky',
         head: '',
         branch: '',
         isBare: false,
@@ -589,7 +589,7 @@ describe('hydrateLocalPtyRegistryAtBoot', () => {
       }
     ])
 
-    await hydrate(makeStore([{ id: 'repo-a', path: 'C:/Users/Neil/Quirky' }]))
+    await hydrate(makeStore([{ id: 'repo-a', path: '/Users/Neil/Quirky' }]))
 
     expect(listRegisteredPtys()).toHaveLength(0)
   })

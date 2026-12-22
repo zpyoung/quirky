@@ -81,7 +81,7 @@ function readSharedRawWorktreeGraph(
   // Why: strip per-caller signals so one caller aborting never cancels or splits the shared scan.
   // Rows are translated against the creator's repoPath spelling, so spellings stay separate; the
   // canonical prefix keeps generation fencing shared across them.
-  const key = `${canonicalRepo}\0${repoPath}\0${''}\0${generation}\0${admissionTier}\0${effectiveTimeout}`
+  const key = `${canonicalRepo}\0${repoPath}\0\0${generation}\0${admissionTier}\0${effectiveTimeout}`
   let scan = inFlightRawWorktreeGraphs.get(key)
   if (!scan) {
     const sharedOptions: GitWorktreeExecOptions = {

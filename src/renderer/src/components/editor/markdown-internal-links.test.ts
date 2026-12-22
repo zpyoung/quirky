@@ -100,20 +100,6 @@ describe('resolveMarkdownLinkTarget', () => {
     })
   })
 
-  it('classifies explicit UNC file URLs without losing the server name', () => {
-    const r = resolveMarkdownLinkTarget(
-      'file://server/share/repo/docs/image.png',
-      '\\\\server\\share\\repo\\docs\\note.md',
-      '\\\\server\\share\\repo'
-    )
-    expect(r).toMatchObject({
-      kind: 'file',
-      uri: 'file://server/share/repo/docs/image.png',
-      absolutePath: '//server/share/repo/docs/image.png',
-      relativePath: 'docs/image.png'
-    })
-  })
-
   it('classifies explicit file URLs outside the worktree without a relative path', () => {
     const r = resolveMarkdownLinkTarget('file:///tmp/image.png', SOURCE, ROOT)
     expect(r).toMatchObject({

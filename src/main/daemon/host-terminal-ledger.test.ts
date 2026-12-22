@@ -194,8 +194,5 @@ describe('defaultHostTerminalLedgerDir', () => {
   it('uses the per-user machine-local base beside relocated daemon sockets', () => {
     expect(defaultHostTerminalLedgerDir(1000)).toBe('/tmp/.quirky-daemon-1000/terminals')
     expect(defaultHostTerminalLedgerDir(501)).toBe('/tmp/.quirky-daemon-501/terminals')
-    expect(defaultHostTerminalLedgerDir(undefined)).toBe(
-      join(tmpdir(), 'quirky-daemon-host-terminals')
-    )
   })
 })

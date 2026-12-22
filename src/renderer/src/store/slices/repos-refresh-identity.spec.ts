@@ -151,21 +151,22 @@ export function registerReposRefreshIdentityTests(): void {
       expect(store.getState().projects[0]?.gitRemoteIdentity?.remoteName).toBe('upstream')
     })
 
-    it('treats clearing localWindowsRuntimePreference as a change', async () => {
+    it('treats clearing an optional project field as a change', async () => {
       const store = createTestStore()
       await store.getState().fetchRepos(catalogOwner(store))
       const projectId = store.getState().projects[0]!.id
-      const withPreference: Project = {
-        ...store.getState().projects[0]!
+      const withIcon: Project = {
+        ...store.getState().projects[0]!,
+        repoIcon: { type: 'emoji', emoji: 'x' }
       }
-      store.setState({ projects: [withPreference] })
+      store.setState({ projects: [withIcon] })
 
       await store.getState().fetchRepos(catalogOwner(store))
 
       // Why: a local-host refresh is authoritative; an absent key must not read as unchanged.
-      expect(store.getState().projects[0]).not.toBe(withPreference)
+      expect(store.getState().projects[0]).not.toBe(withIcon)
       expect(store.getState().projects[0]?.id).toBe(projectId)
-      expect(undefined).toBeUndefined()
+      expect(store.getState().projects[0]?.repoIcon).toEqual({ type: 'lucide', name: 'Box' })
     })
 
     it('reuses an unchanged setup element while a sibling changes', async () => {

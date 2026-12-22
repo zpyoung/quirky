@@ -279,7 +279,7 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
 }
 
 export function getDetectedWorktreeScanCacheKey(repoId: string): string {
-  return `${repoId}\0${'host'}`
+  return `${repoId}\0host`
 }
 
 export function rememberLocalWorktreeRoots(

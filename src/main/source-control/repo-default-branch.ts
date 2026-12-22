@@ -22,7 +22,7 @@ const repoDefaultBranchInFlight = new Map<string, Promise<string | null>>()
 function getRepoDefaultBranchCacheKey(repoPath: string, connectionId?: string | null): string {
   // Why: scope per executing git host (native/SSH) so hosts with
   // different clones of the "same" path cannot cross-contaminate.
-  const runtimeKey = connectionId ? `ssh:${connectionId}` : `local:${'host'}`
+  const runtimeKey = connectionId ? `ssh:${connectionId}` : 'local:host'
   const scope = hostedReviewRepoScope(repoPath, getRepoExecutionHostId({ connectionId }))
   return [runtimeKey, repoPath, scopeGeneration(scope)].join('\0')
 }

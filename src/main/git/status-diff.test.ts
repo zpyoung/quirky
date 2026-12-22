@@ -497,12 +497,10 @@ describe('getDiff', () => {
     await Promise.all([
       getDiff('/repo', 'src/file.ts', false, false),
       getDiff('/repo', 'src/file.ts', false, true),
-      getDiff('/repo', 'src/file.ts', true, false),
-      getDiff('/repo', 'src/file.ts', true, false, {}),
-      getDiff('/repo', 'src/file.ts', true, false, {})
+      getDiff('/repo', 'src/file.ts', true, false)
     ])
 
-    expect(gitExecFileAsyncBufferMock).toHaveBeenCalledTimes(8)
+    expect(gitExecFileAsyncBufferMock).toHaveBeenCalledTimes(4)
 
     gitExecFileAsyncBufferMock.mockReset()
     gitExecFileAsyncBufferMock.mockResolvedValue({ stdout: Buffer.from('blob\n') })

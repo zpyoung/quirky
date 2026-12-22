@@ -168,10 +168,8 @@ function ownerExited(owner: AccessOwner): boolean {
     return hasCode(error, 'ESRCH')
   }
   const recordedStart = owner.processStartIdentity
-  // GetProcessTimes records an absolute creation time, so it also detects reuse after reboot.
-  const canCompareStart = sameBoot || false
   const actualStart =
-    !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
+    !sameBoot || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
   return (
     actualStart !== null &&
     recordedStart != null &&

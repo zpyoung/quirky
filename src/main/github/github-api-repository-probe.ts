@@ -4,7 +4,7 @@ export function githubApiRepositoryProbeCacheKey(
   connectionId: string | null | undefined,
   requireVerifiedSshProbe: boolean
 ): string {
-  const runtimeKey = connectionId ? `ssh:${connectionId}` : `local:${'host'}`
+  const runtimeKey = connectionId ? `ssh:${connectionId}` : 'local:host'
   return `${runtimeKey}\0${repoPath}\0${remoteName}\0${requireVerifiedSshProbe ? 'verified' : 'tolerant'}`
 }
 

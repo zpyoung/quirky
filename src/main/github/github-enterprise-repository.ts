@@ -52,7 +52,7 @@ function runtimeCacheKey(connectionId?: string | null): string {
   if (connectionId) {
     return `connection:${connectionId}`
   }
-  return `local:${'host'}`
+  return 'local:host'
 }
 
 /** @internal - exposed for tests only */

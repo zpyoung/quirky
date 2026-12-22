@@ -16,16 +16,14 @@ describe('session tab unsubscribe RPC methods', () => {
 
     await dispatcher.dispatchStreaming(
       request('session.tabs.unsubscribe', {
-        worktree: 'id:repo::G:\\git\\example',
+        worktree: 'id:repo::/git//example/',
         subscriptionId: 'sub-1'
       }),
       vi.fn(),
       { connectionId: 'conn-1' }
     )
 
-    expect(cleanupSubscription).toHaveBeenCalledWith(
-      'session.tabs:conn-1:repo::g:/git/example:sub-1'
-    )
+    expect(cleanupSubscription).toHaveBeenCalledWith('session.tabs:conn-1:repo::/git/example:sub-1')
     expect(list).not.toHaveBeenCalled()
   })
 
@@ -120,15 +118,12 @@ describe('session tab unsubscribe RPC methods', () => {
   ])(
     'unsubscribes a path alias after the initial snapshot resolves its spelling (%j)',
     async ({ subscriptionId, useCanonicalId }) => {
-      const selector = 'id:repo::G:/git/example'
-      const { dispatcher, ends } = await subscribeTwiceToOneWorktree(
-        selector,
-        'repo::G:\\git\\example'
-      )
+      const selector = 'id:repo::/git//example'
+      const { dispatcher, ends } = await subscribeTwiceToOneWorktree(selector, 'repo::/git/example')
 
       await dispatcher.dispatchStreaming(
         request('session.tabs.unsubscribe', {
-          worktree: useCanonicalId ? 'id:repo::G:\\git\\example' : selector,
+          worktree: useCanonicalId ? 'id:repo::/git/example' : selector,
           subscriptionId
         }),
         vi.fn(),

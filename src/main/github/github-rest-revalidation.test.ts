@@ -42,7 +42,7 @@ describe('GitHub REST revalidation', () => {
       'If-None-Match: W/"v1"'
     ])
     expect(spend).toHaveBeenCalledTimes(1)
-    expect(spend).toHaveBeenCalledWith(repository, 'core', 1, expect.objectContaining(options))
+    expect(spend).toHaveBeenCalledWith(repository, 'core', 1)
   })
 
   it('replaces the validator when GitHub returns changed data', async () => {
@@ -69,12 +69,11 @@ describe('GitHub REST revalidation', () => {
     expect(gh.mock.calls[2][0]).not.toContain('-H')
   })
 
-  it('keeps credentials, hosts, runtimes, directories, and endpoints separate', async () => {
+  it('keeps credentials, hosts, directories, and endpoints separate', async () => {
     gh.mockResolvedValue(http(200, '{"number":7}', '"v1"'))
     await read(repository, endpoint, options)
     await read(repository, `${endpoint}/files`, options)
     await read(repository, endpoint, { cwd: '/other' })
-    await read(repository, endpoint, { ...options })
     await read({ ...repository, host: 'github.example.com' }, endpoint, options)
     await read(repository, endpoint, {
       ...options,
@@ -83,7 +82,7 @@ describe('GitHub REST revalidation', () => {
     vi.stubEnv('GH_TOKEN', 'different-test-account')
     await read(repository, endpoint, options)
     expect(gh.mock.calls.every(([args]) => !args.includes('-H'))).toBe(true)
-    expect(gh.mock.calls[4][1].host).toBe('github.example.com')
+    expect(gh.mock.calls[3][1].host).toBe('github.example.com')
   })
 
   it('does not retain malformed or validator-free bodies and rejects ungrounded 304 responses', async () => {

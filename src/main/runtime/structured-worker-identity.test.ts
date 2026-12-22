@@ -167,7 +167,6 @@ describe('structured worker identity', () => {
       kind: 'local',
       hostId: 'local'
     })
-    expect(structuredWorkerHostScope(record({}).location)).toBeNull()
     expect(structuredWorkerHostScope(record({ executionHostId: 'ssh:host-1' }).location)).toBeNull()
   })
 

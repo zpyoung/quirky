@@ -75,9 +75,6 @@ describe('documentPathsFromArguments', () => {
   })
 
   it('normalizes parent segments before deduping', () => {
-    expect(documentPathsFromArguments(['C:\\notes\\sub\\..\\a.md', 'C:\\notes\\a.md'])).toEqual([
-      'C:\\notes\\a.md'
-    ])
     expect(documentPathsFromArguments(['/docs/../notes/a.md', '/notes/a.md'])).toEqual([
       '/notes/a.md'
     ])

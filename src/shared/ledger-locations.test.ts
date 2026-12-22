@@ -3,8 +3,8 @@ import { normalizeLedgerLocation, ledgerLocationKey } from './ledger-locations'
 
 const context = {
   base: { kind: 'project' as const, id: 'p1', host: 'builder' },
-  rootPath: 'C:\\repo',
-  platform: 'win32' as const,
+  rootPath: '/repo',
+  platform: 'posix' as const,
   host: 'builder'
 }
 describe('ledger locations', () => {
@@ -13,14 +13,25 @@ describe('ledger locations', () => {
     expect(
       normalizeLedgerLocation({ path: 'src/a.ts', line: 9, base: context.base }, context)
     ).toMatchObject({ path: 'src/a.ts', line: 9 })
-    expect(
-      normalizeLedgerLocation('/repo/src/a.ts:12', {
-        base: context.base,
-        rootPath: '/repo',
-        platform: 'posix',
-        host: 'builder'
-      })
-    ).toMatchObject({ path: 'src/a.ts', line: 12, external: false })
+    expect(normalizeLedgerLocation('/repo/src/a.ts:12', context)).toMatchObject({
+      path: 'src/a.ts',
+      line: 12,
+      external: false
+    })
+  })
+  it('marks paths outside the root as external on the owning host', () => {
+    expect(normalizeLedgerLocation('/other/a.ts:7', context)).toMatchObject({
+      path: '/other/a.ts',
+      line: 7,
+      external: true,
+      host: 'builder'
+    })
+    expect(normalizeLedgerLocation('../outside/a.ts:12', context)).toMatchObject({
+      path: '/outside/a.ts',
+      line: 12,
+      external: true,
+      host: 'builder'
+    })
   })
   it('qualifies workspace locations by host but project locations by project identity', () => {
     const a = { path: 'src/a.ts', base: { kind: 'project' as const, id: 'old' } }

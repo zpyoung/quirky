@@ -144,9 +144,7 @@ describe('getWorkItemDetails Enterprise host routing', () => {
     expect(getWorkItemMock).toHaveBeenCalledWith('/remote/repo', 7, 'issue', 'ssh-1', {}, undefined)
     expect(getWorkItemByOwnerRepoMock).not.toHaveBeenCalled()
     expect(getEnterpriseGitHubRepoSlugMock).toHaveBeenCalledTimes(1)
-    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(enterpriseRepository, 'graphql', {
-      host: 'github.acme-corp.com'
-    })
+    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(enterpriseRepository, 'graphql')
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalled()
     expect(
       ghExecFileAsyncMock.mock.calls.every(

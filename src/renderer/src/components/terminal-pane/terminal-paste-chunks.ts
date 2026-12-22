@@ -24,7 +24,7 @@ export function* iterateTerminalPastePlanChunks(plan: TerminalPastePlan): Genera
   yield* iterateTextByUtf8Bytes(
     plan.payload.plainText,
     maxChunkBytes,
-    plan.bracketed || false,
+    plan.bracketed,
     plan.newlinePolicy
   )
   if (plan.bracketed) {

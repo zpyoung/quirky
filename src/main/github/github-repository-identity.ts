@@ -136,7 +136,7 @@ export async function getOwnerRepoForRemote(
   if (probeOptions.requireVerifiedSshProbe) {
     requireReachableGitRoute(getConnectionExecutionHostId(context.connectionId))
   }
-  const runtimeKey = context.connectionId ? `ssh:${context.connectionId}` : `local:${'host'}`
+  const runtimeKey = context.connectionId ? `ssh:${context.connectionId}` : 'local:host'
   const cacheKey = `${runtimeKey}\0${context.repoPath}\0${remoteName}`
   const now = Date.now()
   pruneOwnerRepoCache(now)

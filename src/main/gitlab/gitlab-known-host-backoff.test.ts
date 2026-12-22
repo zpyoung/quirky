@@ -74,11 +74,10 @@ it('lets an explicit reset retry immediately', async () => {
 it('isolates failures by execution context', async () => {
   for (let index = 0; index < 2; index++) {
     await getGlabKnownHosts()
-    await getGlabKnownHosts(undefined, {})
-    await getGlabKnownHosts(undefined, {})
-    await getGlabKnownHosts('connection')
+    await getGlabKnownHosts('connection-a')
+    await getGlabKnownHosts('connection-b')
   }
-  expect(execute).toHaveBeenCalledTimes(4)
+  expect(execute).toHaveBeenCalledTimes(3)
 })
 
 it('does not publish an old failure after an explicit reset', async () => {

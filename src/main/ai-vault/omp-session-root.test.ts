@@ -141,6 +141,5 @@ describe('OMP session root parity', () => {
     await expect(
       resolveSessionFilePath('omp', 'omp-session', { ompSessionsDir: '' })
     ).resolves.toBeNull()
-    await expect(resolveSessionFilePath('omp', 'omp-session', {})).resolves.toBeNull()
   })
 })

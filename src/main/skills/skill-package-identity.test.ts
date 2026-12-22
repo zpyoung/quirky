@@ -45,27 +45,6 @@ describe('skill package identity', () => {
     expect(binary.classification).toBe('binary')
   })
 
-  it('infers shebang scripts as executable without an executable bit', async () => {
-    const root = await temporarySkill()
-    await writeFile(join(root, 'SKILL.md'), 'skill\n')
-    await writeFile(join(root, 'run.sh'), '#!/bin/sh\necho ok\n')
-
-    const observed = await observeSkillPackage(root, undefined, undefined, undefined)
-
-    expect(observed.files.find((file) => file.path === 'run.sh')?.executable).toBe(true)
-    expect(observed.files.find((file) => file.path === 'SKILL.md')?.executable).toBe(false)
-  })
-
-  it('matches receipt executable paths case-insensitively', async () => {
-    const root = await temporarySkill()
-    await writeFile(join(root, 'SKILL.md'), 'skill\n')
-    await writeFile(join(root, 'run.sh'), '#!/bin/sh\necho ok\n')
-
-    const observed = await observeSkillPackage(root, undefined, new Set(['Run.sh']), undefined)
-
-    expect(observed.files.find((file) => file.path === 'run.sh')?.executable).toBe(true)
-  })
-
   it('orders package files by locale-independent code units', async () => {
     const root = await temporarySkill()
     await writeFile(join(root, 'apple.md'), 'apple')
@@ -93,7 +72,7 @@ describe('skill package identity', () => {
     ).rejects.toThrow('skill-package-entry-limit')
   })
 
-  it.runIf(true)('rejects hardlinks, FIFOs, and Unix sockets', async () => {
+  it('rejects hardlinks, FIFOs, and Unix sockets', async () => {
     const root = await temporarySkill()
     const source = join(root, 'SKILL.md')
     await writeFile(source, 'skill')
@@ -191,7 +170,7 @@ describe('skill package identity', () => {
     expect(matchesBundledSkillFiles(await observeSkillPackage(partial), official.files)).toBe(false)
   })
 
-  it.runIf(true)('tracks executable mode in package identity', async () => {
+  it('tracks executable mode in package identity', async () => {
     const root = await temporarySkill()
     await mkdir(join(root, 'scripts'))
     const script = join(root, 'scripts', 'run.sh')

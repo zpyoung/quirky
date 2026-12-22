@@ -17,7 +17,7 @@ export function hostedReviewLocalGitOptionArgs(
 }
 
 export function githubPRStackExecutionScope(connectionId?: string | null): string {
-  return connectionId ? `ssh:${connectionId}` : `local:${'host'}`
+  return connectionId ? `ssh:${connectionId}` : 'local:host'
 }
 
 export function sameOwnerRepo(left: OwnerRepo | null, right: OwnerRepo | null): boolean {

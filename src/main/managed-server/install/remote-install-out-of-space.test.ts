@@ -58,7 +58,7 @@ describe('a failed install write on a full host', () => {
     await expect(upload).rejects.toThrow(
       /out of disk space: the filesystem holding \/root\/\.quirky-remote\/quirkyd-0\.1\.0\+abc has 12 KB free, and Quirky needs about 2\.0 MB/
     )
-    expect(vi.mocked(execHostCommand).mock.calls[0]?.[2]).toBe(
+    expect(vi.mocked(execHostCommand).mock.calls[0]?.[1]).toBe(
       remoteFreeSpaceProbeCommand('/root/.quirky-remote/quirkyd-0.1.0+abc')
     )
   })

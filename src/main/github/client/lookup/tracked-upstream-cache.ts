@@ -138,6 +138,6 @@ export function getTrackedUpstreamBranchCacheKey(
   repoPath: string,
   connectionId?: string | null
 ): string {
-  const runtimeKey = connectionId ? `ssh:${connectionId}` : `local:${'host'}`
+  const runtimeKey = connectionId ? `ssh:${connectionId}` : 'local:host'
   return [runtimeKey, repoPath].join('\0')
 }

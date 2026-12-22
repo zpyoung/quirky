@@ -90,7 +90,7 @@ describe('reference metadata catalog', () => {
           id: 'notes',
           projectGroupId: 'group',
           name: 'notes',
-          folderPath: 'C:\\notes',
+          folderPath: '/notes',
           linkedTask: {
             provider: 'linear',
             type: 'issue',
@@ -110,7 +110,7 @@ describe('reference metadata catalog', () => {
         }
       ]
     })
-    expect(selectReferenceWorkspace(rows, 'path:C:/notes')).toMatchObject({
+    expect(selectReferenceWorkspace(rows, 'path:/notes/')).toMatchObject({
       id: 'folder:notes',
       kind: 'folder'
     })

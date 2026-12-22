@@ -288,8 +288,6 @@ describe('getAllowedRoots', () => {
     expect.soft(counts.getRepos).toBe(1)
     expect.soft(counts.getProjectGroups).toBe(1)
     expect.soft(counts.getFolderWorkspaces).toBe(1)
-    // Batched runtime resolution scans the project list once, not once per local repo.
-    expect.soft(counts.getProjects).toBe(1)
     // The per-scope subtree walk no longer rebuilds the parent->children index.
     expect.soft(vi.mocked(buildProjectGroupChildIndex)).toHaveBeenCalledTimes(1)
     expect.soft(vi.mocked(getProjectGroupSubtreeIds)).not.toHaveBeenCalled()
@@ -331,7 +329,6 @@ describe('resolveAuthorizedPath allowed-root reuse', () => {
     // One build per authorization, not one per raw-path check plus one per realpath check.
     expect.soft(counts.getFolderWorkspaces).toBe(buildCount)
     expect.soft(counts.getRepos).toBe(buildCount)
-    expect.soft(counts.getProjects).toBe(buildCount)
     expect.soft(vi.mocked(buildProjectGroupChildIndex)).toHaveBeenCalledTimes(buildCount)
     expect.soft(vi.mocked(getProjectGroupSubtreeIds)).not.toHaveBeenCalled()
   })

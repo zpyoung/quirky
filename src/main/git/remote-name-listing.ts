@@ -35,7 +35,7 @@ function parseRemoteNames(stdout: string): string[] {
 }
 
 function remoteNameListingCacheKey(repoPath: string): string {
-  return `local:${'host'}\0${repoPath}`
+  return `local:host\0${repoPath}`
 }
 
 function pruneRemoteNameListingCache(now: number): void {

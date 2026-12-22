@@ -95,14 +95,10 @@ describe('selectDeletionRoots', () => {
     expect(selectDeletionRoots([file, dir])).toEqual([dir])
   })
 
-  it.each([
-    ['/repo/docs/', '/repo/docs/guide.md', '/repo/docs-other/guide.md'],
-    ['C:\\Repo\\Docs\\', 'c:/repo/docs/guide.md', 'C:/Repo/Docs-other/guide.md'],
-    ['\\\\Server\\Share\\Docs', '//server/share/docs/guide.md', '//server/other/docs/guide.md']
-  ])('retains path boundaries for %s', (parentPath, childPath, outsidePath) => {
-    const parent = node(parentPath, true)
-    const child = node(childPath)
-    const outside = node(outsidePath)
+  it('retains path boundaries for a directory spelled with a trailing slash', () => {
+    const parent = node('/repo/docs/', true)
+    const child = node('/repo/docs/guide.md')
+    const outside = node('/repo/docs-other/guide.md')
     expect(selectDeletionRoots([outside, child, parent])).toEqual([outside, parent])
   })
 

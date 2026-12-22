@@ -55,7 +55,7 @@ function sshRuntimeCacheKey(context: SshConfigResolutionContext): string {
   if (context.connectionId) {
     return `ssh:${context.connectionId}`
   }
-  return `local:${'host'}`
+  return 'local:host'
 }
 
 async function resolveSshHostnameInRuntime(

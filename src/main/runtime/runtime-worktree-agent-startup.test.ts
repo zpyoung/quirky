@@ -132,7 +132,7 @@ it('quotes a worktree startup for its fact, not the Settings shell, and hands th
     getLaunchRuntime: () => ({ platform: 'darwin', shell: 'posix', launchRuntime }),
     toSessionOptions: () => undefined
   })
-  expect(result.startup.command).toContain("'fix Bob'\\''s bug'")
+  expect(result.startup.command).toContain(`'fix Bob'"'"'s bug'`)
   expect(result.launchRuntime).toBe(launchRuntime)
 })
 

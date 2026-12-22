@@ -147,7 +147,6 @@ describe('workspace matching, which binds the agents that store conversations pe
 
 describe('aiVaultSessionCwdRelation', () => {
   it('recognizes the same folder independently of its spelling', () => {
-    expect(aiVaultSessionCwdRelation('C:\\repo\\Quirky', 'c:/repo/quirky')).toBe('same')
     expect(aiVaultSessionCwdRelation('/repo/quirky/', '/repo/quirky')).toBe('same')
     expect(aiVaultSessionCwdRelation(' /repo/quirky ', '/repo/quirky')).toBe('same')
   })

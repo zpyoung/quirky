@@ -147,7 +147,10 @@ it('discovers a new root through the parent exchange on manual reconciliation', 
     ['freshroots'],
     id
   )
-  currentRoots = { ...harness.roots }
+  currentRoots = {
+    ...harness.roots,
+    claudeProfileProjectsDirs: [join(lateHome, '.claude', 'projects')]
+  }
   await call({ type: 'request', operation: 'searchReconcile' })
   const response = await searchSessions('freshroots')
   expect(response.kind).toBe('results')

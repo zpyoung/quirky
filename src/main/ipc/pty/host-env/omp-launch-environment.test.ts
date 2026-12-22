@@ -65,7 +65,6 @@ describe('OMP launch directory environment', () => {
   })
 
   it.each([
-    { launchAgent: 'omp' },
     { launchAgent: 'pi' },
     { launchAgent: 'claude' },
     { launchCommand: 'pi' },

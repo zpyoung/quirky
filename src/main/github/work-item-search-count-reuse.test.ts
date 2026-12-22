@@ -123,6 +123,6 @@ it('does not share totals across predicates, credentials or execution scopes', a
   expect(await countWorkItems('fixture/other', 'is:issue')).toBe(17)
   vi.stubEnv('GH_TOKEN', 'fixture-new-credential')
   expect(await countWorkItems('fixture/repo', 'is:issue')).toBe(17)
-  expect(await countWorkItems('fixture/repo', 'is:issue', undefined, undefined, {})).toBe(17)
+  expect(await countWorkItems('fixture/repo', 'is:issue', undefined, 'ssh-1')).toBe(17)
   expect(api.graphqlFields).toBe(5)
 })

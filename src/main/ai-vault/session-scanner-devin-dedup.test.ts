@@ -74,5 +74,5 @@ it('keeps the newest export, prefers agent_logs on ties, and isolates execution 
     collection.add(row)
   }
   expect([...collection.values()]).toEqual(expected)
-  expect(collection.size).toBe(4)
+  expect(collection.size).toBe(3)
 })

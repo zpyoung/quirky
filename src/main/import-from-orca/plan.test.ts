@@ -42,6 +42,7 @@ describe('import mapping', () => {
             id: 'a1',
             email: 'a@b.c',
             managedAuthPath: '/src/orca/claude-accounts/a1',
+            wslLinuxAuthPath: '/home/x/.claude',
             authMethod: 'unknown'
           }
         ]
@@ -89,7 +90,11 @@ describe('import mapping', () => {
 
   it('normalizes away items that name a removed provider or host kind', () => {
     const plan = planFor({
-      repos: [repo('keep'), repo('wsl-repo', {}), repo('bb', { provider: 'bitbucket' })],
+      repos: [
+        repo('keep'),
+        repo('wsl-repo', { wslDistro: 'Ubuntu' }),
+        repo('bb', { provider: 'bitbucket' })
+      ],
       worktreeMeta: {
         'keep::/w/a': { displayName: 'a' },
         'wsl-repo::/w/b': { displayName: 'b' }
@@ -122,7 +127,7 @@ describe('import mapping', () => {
       '/u/codex-accounts/c1/home'
     )
     expect(rewriteManagedPath('/elsewhere/auth', '/u')).toBeNull()
-    expect(namesRemovedProvider({})).toBe(false)
+    expect(namesRemovedProvider({ wslDistro: null })).toBe(false)
     expect(namesRemovedProvider({ executionHostId: 'wsl:Ubuntu' })).toBe(true)
   })
 })

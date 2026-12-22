@@ -266,25 +266,21 @@ describe('getWorkItemDetails', () => {
     // Why: issue identities resolve hosted, pinned to github.com for dotcom.
     expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      'graphql',
-      { cwd: '/repo-root', host: 'github.com' }
+      'graphql'
     )
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
       'graphql',
-      1,
-      { cwd: '/repo-root', host: 'github.com' }
+      1
     )
     expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      'core',
-      { cwd: '/repo-root', host: 'github.com' }
+      'core'
     )
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
       'core',
-      1,
-      { cwd: '/repo-root', host: 'github.com' }
+      1
     )
   })
 
@@ -507,8 +503,7 @@ describe('getWorkItemDetails', () => {
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
       'core',
-      2,
-      { cwd: '/repo-root', host: 'github.com' }
+      2
     )
     expect(details?.body).toBe('Issue body')
     expect(details?.participants).toEqual([])

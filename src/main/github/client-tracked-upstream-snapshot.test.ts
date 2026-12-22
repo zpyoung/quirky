@@ -148,15 +148,13 @@ describe('getPRForBranch', () => {
     expect(trackedUpstreamCalls).toHaveLength(1)
   })
 
-  it('releases tracked-upstream probe generations across runtime identities', async () => {
+  it('releases tracked-upstream probe generations across cache identities', async () => {
     getOwnerRepoMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
     ghExecFileAsyncMock.mockResolvedValue({ stdout: JSON.stringify([]) })
     gitExecFileAsyncMock.mockResolvedValue({ stdout: 'feature\0\n', stderr: '' })
 
     await getPRForBranch('/repo-root', 'feature')
-    await getPRForBranch('/repo-root', 'feature', null, null, null, {
-      localGitExecOptions: {}
-    })
+    await getPRForBranch('/other-root', 'feature')
 
     expect(_getTrackedUpstreamBranchCacheSizesForTests()).toEqual({
       snapshots: 2,

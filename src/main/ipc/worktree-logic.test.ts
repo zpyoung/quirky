@@ -437,17 +437,6 @@ describe('computeWorktreePath', () => {
         { useConfiguredAbsolutePath: true }
       )
     ).toBe('/remote/project/worktrees/feature')
-    expect(
-      computeRemoteWorktreePath(
-        'feature',
-        'C:\\Remote\\repo',
-        {
-          nestWorkspaces: false,
-          workspaceDir: '..\\worktrees'
-        },
-        { useConfiguredAbsolutePath: true }
-      )
-    ).toBe('C:\\Remote\\worktrees\\feature')
   })
 
   it('keeps repo-specific absolute SSH workspace directories unqualified', () => {

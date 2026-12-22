@@ -190,7 +190,7 @@ const SPREAD_SOURCES: Record<string, { file: string; anchor: string }> = {
     file: 'src/main/quirkyd/quirkyd-paired-environment-options.ts',
     anchor: 'runtimeOptions: {'
   },
-  'accountLaunch?.runtimeDeps': {
+  'accountLaunch.runtimeDeps': {
     file: 'src/main/quirkyd/quirkyd-account-services.ts',
     anchor: 'runtimeDeps: {'
   },

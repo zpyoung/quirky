@@ -10,9 +10,9 @@ describe('file explorer path helpers', () => {
   })
 
   it('builds reveal ancestors from the worktree casing and target relative casing', () => {
-    expect(getRevealAncestors('C:\\Repo', 'c:\\repo\\Src\\Nested\\File.ts')).toEqual([
-      'C:\\Repo\\Src',
-      'C:\\Repo\\Src\\Nested'
+    expect(getRevealAncestors('/repo', '/repo/Src/Nested/File.ts')).toEqual([
+      '/repo/Src',
+      '/repo/Src/Nested'
     ])
     expect(getRevealAncestors('/repo', '/Repo/Src/File.ts')).toBeNull()
   })

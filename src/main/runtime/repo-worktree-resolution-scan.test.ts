@@ -28,6 +28,6 @@ describe('scanLocalRepoWorktreesForResolution', () => {
       ok: true,
       worktrees: []
     })
-    expect(listWorktreesStrict).toHaveBeenCalledWith('/repo', {})
+    expect(listWorktreesStrict).toHaveBeenCalledWith('/repo')
   })
 })

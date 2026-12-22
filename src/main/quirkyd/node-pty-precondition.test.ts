@@ -204,9 +204,7 @@ describe('buildNodePtyLoadProbeScript', () => {
     const script = buildNodePtyLoadProbeScript('/opt/app/node_modules/node-pty')
     expect(script).toContain('"/opt/app/node_modules/node-pty/lib/index.js"')
     expect(script).toContain('"/opt/app/node_modules/node-pty/lib/utils.js"')
-    expect(script).toContain('loadNativeModule')
-    // Windows defers conpty.node to first spawn, so requiring the package proves nothing there.
-    expect(script).toContain('conpty')
+    expect(script).toContain("loadNativeModule('pty')")
     // The raw dlopen must precede requiring the package, or node-pty's own loader
     // re-wraps the loader error into a misleading "Cannot find module".
     expect(script.indexOf('process.dlopen')).toBeLessThan(script.indexOf('lib/index.js'))

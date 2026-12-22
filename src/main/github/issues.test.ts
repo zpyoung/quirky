@@ -420,7 +420,7 @@ describe('issue source operations', () => {
     expect(ghExecFileAsyncMock.mock.calls[1][1]?.stdin).toBe(
       JSON.stringify({ title: 'Fields issue', body: '', labels: ['bug'], assignees: ['octo'] })
     )
-    expect(ghExecFileAsyncMock.mock.calls.every(() => false)).toBe(true)
+    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.cwd === '/repo-root')).toBe(true)
     expect(resolveIssueSourceMock).toHaveBeenCalledWith(
       '/repo-root',
       undefined,

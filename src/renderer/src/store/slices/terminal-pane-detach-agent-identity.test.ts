@@ -112,7 +112,5 @@ describe('syncPaneDetachPtyOwnership agent identity', () => {
       agent: 'antigravity',
       shellForeground: false
     })
-    expect(undefined).toBe('csi-u')
-    expect(undefined).toBe('alt-enter')
   })
 })

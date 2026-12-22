@@ -593,16 +593,15 @@ describe('launchAgentInNewTab', () => {
     vi.stubGlobal('console', { ...originalConsole, error: consoleError })
     mockPasteDraftWhenAgentReady.mockRejectedValue(error)
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
-    const prompt = 'x'.repeat(25_000)
+    const prompt = 'review this before sending'
 
     try {
       const result = launchAgentInNewTab({
         requestId: 'request-18',
-        agent: 'claude',
+        agent: 'codex',
         worktreeId: 'wt-1',
         prompt,
-        promptDelivery: 'draft',
-        launchPlatform: 'linux'
+        promptDelivery: 'draft'
       })
 
       expect(result).not.toHaveProperty('promptDeliveryResult')

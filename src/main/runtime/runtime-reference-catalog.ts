@@ -155,12 +155,7 @@ export function selectReferenceWorkspace(
     matches = workspaces.filter((row) => matchesName(row.name))
   } else if (selector.startsWith('path:')) {
     const path = selector.slice(5)
-    const linuxPath = path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
-    matches = workspaces.filter(
-      (row) =>
-        runtimePathsEqual(row.path, path) ||
-        (cwd && linuxPath && row.hostId === 'local' && undefined)
-    )
+    matches = workspaces.filter((row) => runtimePathsEqual(row.path, path))
   } else if (selector.startsWith('branch:')) {
     matches = workspaces.filter(
       (row) => row.branch && branchSelectorMatches(row.branch, selector.slice(7))
