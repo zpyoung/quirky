@@ -276,6 +276,22 @@ describe('ChangesCard for a turn that can be reviewed', () => {
     expect(button(/src\/retry\.ts/)).toHaveTextContent('reverted')
   })
 
+  it.each(['constructor', '__proto__', 'toString'])(
+    'draws a changed file named %s and marks it once reverted',
+    async (name) => {
+      const reverted = parseUnifiedPatchHunks(name, PATCH).map((hunk) => hunk.id)
+      show({ files: [modified('src/retry.ts'), modified(name)], review: { reverted } })
+      fireEvent.click(button(/2 files changed/))
+      fireEvent.click(button(/src\/retry\.ts/))
+      await screen.findByRole('table')
+      expect(button(new RegExp(name))).not.toHaveTextContent('reverted')
+
+      fireEvent.click(button(new RegExp(name)))
+
+      await waitFor(() => expect(button(new RegExp(name))).toHaveTextContent('reverted'))
+    }
+  )
+
   it('leaves a file with only some changes reverted unmarked', async () => {
     const [first] = parseUnifiedPatchHunks('src/retry.ts', PATCH)
     show({ files: [modified('src/retry.ts')], review: { reverted: [first!.id] } })
@@ -305,9 +321,9 @@ describe('ChangesCard for a turn that can be reviewed', () => {
         views: {
           [tabId]: {
             ...EMPTY_TURN_CHANGES_TAB_VIEW,
-            patches: {
-              'src/retry.ts': { state: 'ready', hunks, truncated: false, binary: false }
-            }
+            patches: new Map([
+              ['src/retry.ts', { state: 'ready', hunks, truncated: false, binary: false }]
+            ])
           }
         }
       })

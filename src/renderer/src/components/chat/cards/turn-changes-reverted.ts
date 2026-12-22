@@ -9,18 +9,24 @@ import { parseUnifiedPatchHunks } from '../../../../../shared/unified-patch-hunk
 import { isBinaryPatch, isWholeFileReverted } from '../turn-changes-tab/turn-changes-files'
 import { useTurnChangesTabStore } from '../turn-changes-tab/turn-changes-tab-store'
 
-type HunkIdsByPath = Readonly<Record<string, readonly string[]>>
+type HunkIdsByPath = ReadonlyMap<string, readonly string[]>
 
 // Why kept apart from the rows and the tab: both forget their patches when closed.
 const useReadHunksStore = create<{ turns: Record<string, HunkIdsByPath> }>()(() => ({ turns: {} }))
 
 /** A turn's hunks come from fixed snapshots, so the first read of a file holds for good. */
 function rememberHunks(turnKey: string, path: string, hunks: readonly { id: string }[]): void {
-  if (hunks.length === 0 || useReadHunksStore.getState().turns[turnKey]?.[path]) {
+  if (hunks.length === 0 || useReadHunksStore.getState().turns[turnKey]?.has(path)) {
     return
   }
   useReadHunksStore.setState(({ turns }) => ({
-    turns: { ...turns, [turnKey]: { ...turns[turnKey], [path]: hunks.map((hunk) => hunk.id) } }
+    turns: {
+      ...turns,
+      [turnKey]: new Map(turns[turnKey]).set(
+        path,
+        hunks.map((hunk) => hunk.id)
+      )
+    }
   }))
 }
 
@@ -61,7 +67,7 @@ export function useRevertedTurnFiles({
     tabId === undefined ? undefined : state.views[tabId]?.patches
   )
   useEffect(() => {
-    for (const [path, patch] of Object.entries(tabPatches ?? {})) {
+    for (const [path, patch] of tabPatches ?? []) {
       if (patch.state === 'ready' && !patch.truncated && !patch.binary) {
         rememberHunks(turnKey, path, patch.hunks)
       }
@@ -71,7 +77,7 @@ export function useRevertedTurnFiles({
   return useMemo(() => {
     const ids = new Set(reverted)
     const allHunksReverted = (path: string): boolean =>
-      read?.[path]?.every((id) => ids.has(id)) === true
+      read?.get(path)?.every((id) => ids.has(id)) === true
     return new Set(
       files
         .filter(
