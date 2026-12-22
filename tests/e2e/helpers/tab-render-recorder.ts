@@ -10,9 +10,10 @@ type Fiber = {
   flags: number
   child: Fiber | null
   sibling: Fiber | null
-  return: Fiber | null
   stateNode: unknown
 }
+
+type MountedFiber = Fiber & { return: MountedFiber | null }
 
 export type ReactCommitHook = {
   onCommitFiberRoot?: (rendererId: unknown, root: { current: Fiber }, ...rest: unknown[]) => unknown
@@ -37,7 +38,7 @@ export async function startRecordingTabRenders(page: Page): Promise<void> {
     if (!slot || !fiberKey) {
       throw new Error('No rendered tab to take the React root from')
     }
-    let hostRoot: Fiber = Reflect.get(slot, fiberKey)
+    let hostRoot: MountedFiber = Reflect.get(slot, fiberKey)
     while (hostRoot.return) {
       hostRoot = hostRoot.return
     }
