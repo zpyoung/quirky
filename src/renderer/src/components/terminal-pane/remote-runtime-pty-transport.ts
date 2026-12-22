@@ -3359,12 +3359,20 @@ export function createRemoteRuntimePtyTransport(
     if (!replay) {
       settleSignInConnectWait()
     }
-    const expected = recoveryInputHold.expect(restoredInputEndpoint(options.sessionId))
+    const restored = restoredInputEndpoint(options.sessionId)
+    const mayTakeTyping = (): boolean => opts.releasePreconnectInput?.() ?? true
+    const expected =
+      !restored && opts.bufferInputUntilConnect && mayTakeTyping()
+        ? recoveryInputHold.expectNewTerminal(mayTakeTyping)
+        : recoveryInputHold.expect(restored)
     let result: PtyConnectResult | undefined
     try {
       result = await connectPane(options)
     } finally {
-      recoveryInputHold.settleExpectation(expected, handle !== null && !destroyed)
+      recoveryInputHold.settleExpectation(
+        expected,
+        handle !== null && !destroyed ? heldInputEndpoint(handle) : null
+      )
       if (handle && recoveryInputHold.isHolding()) {
         releaseHeldInput()
       }
