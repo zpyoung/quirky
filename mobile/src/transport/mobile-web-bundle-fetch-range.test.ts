@@ -1,24 +1,20 @@
-import { sha256 } from '@noble/hashes/sha256'
 import { gzipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
-import { computeMobileWebBundleId } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
-import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
-import type { RpcClient } from './rpc-client'
-import type { RpcResponse } from './types'
+import {
+  bundleWindow,
+  encodeBase64,
+  noiseBytes,
+  publishedBundle,
+  refusalOf
+} from './mobile-web-bundle-host.test-fixture'
 
-// Hashed before it resolves, as the native module's synchronous digest is.
-vi.mock('expo-crypto', async () => {
-  const { sha256: hash } = await import('@noble/hashes/sha256')
-  return {
-    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
-    digest: async (_algorithm: string, data: Uint8Array) => hash(data).buffer
-  }
-})
+vi.mock('expo-crypto', async () =>
+  (await import('./mobile-web-bundle-host.test-fixture')).expoCryptoDigestStub()
+)
 
-/** The grids this fake host names on its manifest reply. The phone pages whatever grid the host
- *  names, so a few KiB exercises the same shapes as the real 384 KiB range and 48 KiB chunk; the
- *  desktop suite pins that the real host names `MOBILE_WEB_BUNDLE_RANGE_BYTES`. */
+/** The phone pages whatever grid the host names, so a few KiB exercises the real shapes. */
 const RANGE_GRID = 4096
 const CHUNK_GRID = 1024
 
@@ -46,34 +42,11 @@ vi.mock('fflate', async (importOriginal) => {
   }
 })
 
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary)
-}
-
 /** Script-like: repetitive enough to gzip well, varied enough that a misplaced window shows. */
 function scriptBytes(byteLength: number, seed: number): Uint8Array {
   return Uint8Array.from({ length: byteLength }, (_, index) =>
     index % 97 === 0 ? (seed + index / 97) % 256 : 97 + ((index * 7 + seed) % 26)
   )
-}
-
-/** Deterministic and incompressible, so the host sends it as identity. */
-function noiseBytes(byteLength: number): Uint8Array {
-  let state = 0x9e3779b9
-  return Uint8Array.from({ length: byteLength }, () => {
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    return state & 0xff
-  })
 }
 
 type HostCall = { method: string; params: Record<string, unknown> }
@@ -87,28 +60,7 @@ function rangeHost(
   files: Record<string, Uint8Array>,
   options: { ranges?: boolean; tamper?: (call: HostCall, body: string) => string } = {}
 ) {
-  const digests = new Map(
-    Object.entries(files).map(([path, content]) => [path, toHex(sha256(content))])
-  )
-  const assets = Object.entries(files)
-    .map(([path, content]) => ({
-      path,
-      sha256: digests.get(path)!,
-      byteLength: content.byteLength,
-      contentType: 'text/javascript'
-    }))
-    .sort((left, right) => (left.path < right.path ? -1 : 1))
-  const buildId = computeMobileWebBundleId(assets)
-  const manifest = {
-    schemaVersion: 1,
-    buildId,
-    desktopVersion: '1.4.200',
-    minCompatibleRuntimeProtocolVersion: 2,
-    runtimeProtocolVersion: 2,
-    entrypoint: assets[0]!.path,
-    totalBytes: assets.reduce((total, entry) => total + entry.byteLength, 0),
-    assets
-  }
+  const manifest = publishedBundle(files, 'text/javascript')
   const calls: HostCall[] = []
   const sentGzipBodies = new Set<string>()
   let wireBase64Bytes = 0
@@ -119,25 +71,10 @@ function rangeHost(
     if (call.method === 'mobileWeb.bundle.manifest') {
       return options.ranges === false
         ? { manifest, chunkBytes: CHUNK_GRID }
-        : {
-            manifest,
-            chunkBytes: CHUNK_GRID,
-            rangeBytes: RANGE_GRID
-          }
+        : { manifest, chunkBytes: CHUNK_GRID, rangeBytes: RANGE_GRID }
     }
-    const path = String(call.params.path)
-    const offset = Number(call.params.offset)
-    const content = files[path]!
     const grid = call.method === 'mobileWeb.bundle.range' ? RANGE_GRID : CHUNK_GRID
-    const slice = content.subarray(offset, offset + grid)
-    const header = {
-      buildId,
-      path,
-      offset,
-      assetByteLength: content.byteLength,
-      sha256: digests.get(path)!,
-      eof: offset + slice.byteLength >= content.byteLength
-    }
+    const { header, slice } = bundleWindow(manifest.buildId, files, call.params, grid)
     if (call.method === 'mobileWeb.bundle.chunk') {
       return { ...header, dataBase64: encodeBase64(slice) }
     }
@@ -151,31 +88,21 @@ function rangeHost(
     return { ...header, encoding, dataBase64 }
   }
 
-  const client: RpcClient = {
-    sendRequest: vi.fn(async (method: string, params?: unknown): Promise<RpcResponse> => {
-      const call: HostCall = { method, params: Object(params) }
-      calls.push(call)
-      inFlight += 1
-      peakInFlight = Math.max(peakInFlight, inFlight)
-      try {
-        await new Promise((resolve) => setTimeout(resolve, 0))
-        const result = answer(call)
-        const body: unknown = Object(result).dataBase64
-        wireBase64Bytes += typeof body === 'string' ? body.length : 0
-        return { id: 'rpc-1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
-      } finally {
-        inFlight -= 1
-      }
-    }),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
+  const client = rpcTestClient(async (method, params) => {
+    const call: HostCall = { method, params: Object(params) }
+    calls.push(call)
+    inFlight += 1
+    peakInFlight = Math.max(peakInFlight, inFlight)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const result = answer(call)
+      const body: unknown = Object(result).dataBase64
+      wireBase64Bytes += typeof body === 'string' ? body.length : 0
+      return rpcOk(result)
+    } finally {
+      inFlight -= 1
+    }
+  })
   return {
     client,
     calls,
@@ -221,14 +148,6 @@ function slotsOn(grid: number, files: Record<string, Uint8Array> = FILES): numbe
     (total, file) => total + Math.max(1, Math.ceil(file.byteLength / grid)),
     0
   )
-}
-
-async function refusalOf(failed: Promise<unknown>): Promise<string | null> {
-  const error = await failed.then(
-    () => null,
-    (thrown: unknown) => thrown
-  )
-  return error instanceof MobileWebBundleFetchError ? error.refusal : null
 }
 
 describe('fetchMobileWebBundle from a host whose manifest names a range grid', () => {

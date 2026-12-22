@@ -1,658 +1,351 @@
 import { describe, expect, it, vi } from 'vitest'
-
-const {
+import {
   callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
+  calledMethods,
+  createParams,
+  created,
+  expectUsageError,
+  listing,
+  logged,
+  stdout,
+  reply,
+  rpcFailure,
+  run,
+  stderr,
+  useCli,
+  worktree
+} from './cli-main-fixture'
 
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
-})
+const CREATE_CHILD = 'worktree create --repo id:repo-1 --name child'
+const PARENT_SRC = '/tmp/repo/parent/src'
 
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
+function workspaceLineage(parentWorkspaceKey: string, source: string, confidence = 'explicit') {
+  return {
+    childWorkspaceKey: 'worktree:repo-1::/tmp/repo/child',
+    childInstanceId: 'child-instance',
+    parentWorkspaceKey,
+    parentInstanceId: null,
+    origin: 'cli',
+    capture: { source, confidence },
+    createdAt: 1
+  }
+}
 
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
-import { RuntimeRpcFailureError } from './runtime-client'
-import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
-import { useWorktreeAwarenessEnvironment } from './index-test-harness'
-
-describe('quirky cli worktree awareness', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
-
-  it('refuses to remove the workspace owning the calling terminal, even with force', async () => {
-    const priorExitCode = process.exitCode
-    process.env.QUIRKY_TERMINAL_HANDLE = 'calling-terminal'
-    const worktree = { ...buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1'), hostId: 'local' }
-    queueFixtures(
-      callMock,
-      okFixture('worktree', { worktree }),
-      okFixture('terminal', {
-        terminal: { worktreeId: worktree.id, handle: 'calling-terminal', connected: true }
-      })
-    )
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      await main(
-        ['worktree', 'rm', '--worktree', `id:${worktree.id}`, '--force', '--json'],
-        worktree.path
-      )
-      expect(log).toHaveBeenCalledWith(
-        expect.stringContaining('caller_terminal_in_target_workspace')
-      )
-      expect(callMock.mock.calls.some(([method]) => method === 'worktree.rm')).toBe(false)
-    } finally {
-      process.exitCode = priorExitCode
-    }
-  })
+describe('quirky cli worktree create lineage', () => {
+  useCli()
 
   it('refuses to infer a child project from two registrations of the same checkout', async () => {
-    const priorExitCode = process.exitCode
-    queueFixtures(
-      callMock,
-      worktreeListFixture([
-        buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1'),
-        buildWorktree('/tmp/repo', 'main', 'abc', 'repo-2')
-      ])
-    )
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      await main(
-        ['worktree', 'create', '--name', 'child', '--no-parent', '--json'],
-        '/tmp/repo/sub'
-      )
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('selector_ambiguous'))
-      expect(callMock.mock.calls.some(([method]) => method === 'worktree.create')).toBe(false)
-    } finally {
-      process.exitCode = priorExitCode
-    }
+    reply(listing(worktree(), worktree('/tmp/repo', 'main', 'repo-2')))
+
+    await run('worktree create --name child --no-parent --json', '/tmp/repo/sub')
+
+    expect(stdout()).toContain('selector_ambiguous')
+    expect(calledMethods()).not.toContain('worktree.create')
   })
 
   it('passes an explicit parent through worktree.create without cwd inference', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_create', {
-        worktree: {
-          ...buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-          parentWorktreeId: 'repo-1::/tmp/repo/parent',
-          lineage: {
-            worktreeId: 'repo-1::/tmp/repo/child',
-            worktreeInstanceId: 'child-instance',
-            parentWorktreeId: 'repo-1::/tmp/repo/parent',
-            parentWorktreeInstanceId: 'parent-instance',
-            origin: 'cli',
-            capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-            createdAt: 1
-          }
-        },
-        lineage: {
-          worktreeId: 'repo-1::/tmp/repo/child',
-          worktreeInstanceId: 'child-instance',
-          parentWorktreeId: 'repo-1::/tmp/repo/parent',
-          parentWorktreeInstanceId: 'parent-instance',
-          origin: 'cli',
-          capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-          createdAt: 1
-        },
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const lineage = {
+      worktreeId: 'repo-1::/tmp/repo/child',
+      worktreeInstanceId: 'child-instance',
+      parentWorktreeId: 'repo-1::/tmp/repo/parent',
+      parentWorktreeInstanceId: 'parent-instance',
+      origin: 'cli',
+      capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+      createdAt: 1
+    }
+    reply({
+      worktree: {
+        ...worktree('/tmp/repo/child', 'child'),
+        parentWorktreeId: 'repo-1::/tmp/repo/parent',
+        lineage
+      },
+      lineage,
+      warnings: []
+    })
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'child',
-        '--parent-worktree',
-        'id:repo-1::/tmp/repo/parent',
-        '--json'
-      ],
-      '/tmp/repo/parent/src'
-    )
+    await run(`${CREATE_CHILD} --parent-worktree id:repo-1::/tmp/repo/parent --json`, PARENT_SRC)
 
     expect(callMock).toHaveBeenCalledTimes(1)
-    expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: 'id:repo-1::/tmp/repo/parent',
-      noParent: false,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
+    expect(callMock).toHaveBeenCalledWith(
+      'worktree.create',
+      createParams('child', { parentWorktree: 'id:repo-1::/tmp/repo/parent' })
+    )
   })
 
   it('routes traditional parent-worktree selectors through parentWorktree', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_create', {
-        worktree: {
-          ...buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-          parentWorktreeId: 'repo-1::/tmp/repo/parent'
-        },
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    reply(created())
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'child',
-        '--parent-worktree',
-        'branch:feature/parent',
-        '--json'
-      ],
-      '/tmp/repo/parent/src'
-    )
+    await run(`${CREATE_CHILD} --parent-worktree branch:feature/parent --json`, PARENT_SRC)
 
     expect(callMock).toHaveBeenCalledTimes(1)
-    expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: 'branch:feature/parent',
-      noParent: false,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
+    expect(callMock).toHaveBeenCalledWith(
+      'worktree.create',
+      createParams('child', { parentWorktree: 'branch:feature/parent' })
+    )
   })
 
-  it('routes workspace-key parent-worktree selectors through parentWorkspace', async () => {
-    const cases = [
-      { selector: 'folder:folder-1', parentWorkspace: 'folder:folder-1' },
-      {
-        selector: 'worktree:repo-1::/tmp/repo/parent',
-        parentWorkspace: 'worktree:repo-1::/tmp/repo/parent'
-      },
-      { selector: 'id:folder:folder-1', parentWorkspace: 'folder:folder-1' },
-      {
-        selector: 'id:worktree:repo-1::/tmp/repo/parent',
-        parentWorkspace: 'worktree:repo-1::/tmp/repo/parent'
-      }
-    ]
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+  it.each([
+    ['folder:folder-1', 'folder:folder-1'],
+    ['worktree:repo-1::/tmp/repo/parent', 'worktree:repo-1::/tmp/repo/parent'],
+    ['id:folder:folder-1', 'folder:folder-1'],
+    ['id:worktree:repo-1::/tmp/repo/parent', 'worktree:repo-1::/tmp/repo/parent']
+  ])('routes parent-worktree %s through parentWorkspace', async (selector, parentWorkspace) => {
+    reply({
+      ...created(),
+      workspaceLineage: workspaceLineage(parentWorkspace, 'explicit-cli-flag')
+    })
 
-    for (const testCase of cases) {
-      callMock.mockReset()
-      queueFixtures(
-        callMock,
-        okFixture('req_create', {
-          worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-          lineage: null,
-          workspaceLineage: {
-            childWorkspaceKey: 'worktree:repo-1::/tmp/repo/child',
-            childInstanceId: 'child-instance',
-            parentWorkspaceKey: testCase.parentWorkspace,
-            parentInstanceId: null,
-            origin: 'cli',
-            capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-            createdAt: 1
-          },
-          warnings: []
-        })
-      )
+    await run(`${CREATE_CHILD} --parent-worktree ${selector} --json`, PARENT_SRC)
 
-      await main(
-        [
-          'worktree',
-          'create',
-          '--repo',
-          'id:repo-1',
-          '--name',
-          'child',
-          '--parent-worktree',
-          testCase.selector,
-          '--json'
-        ],
-        '/tmp/repo/parent/src'
-      )
-
-      expect(callMock).toHaveBeenCalledTimes(1)
-      expect(callMock).toHaveBeenCalledWith('worktree.create', {
-        repo: 'id:repo-1',
-        name: 'child',
-        displayName: 'child',
-        displayNameKind: 'user',
-        baseBranch: undefined,
-        linkedIssue: undefined,
-        comment: undefined,
-        runHooks: false,
-        activate: false,
-        parentWorktree: undefined,
-        parentWorkspace: testCase.parentWorkspace,
-        noParent: false,
-        callerTerminalHandle: undefined,
-        cliProvenanceRequest: {}
-      })
-    }
+    expect(callMock).toHaveBeenCalledTimes(1)
+    expect(callMock).toHaveBeenCalledWith(
+      'worktree.create',
+      createParams('child', { parentWorkspace })
+    )
   })
 
   it('passes folder workspace environment lineage through worktree.create', async () => {
     process.env.QUIRKY_WORKSPACE_ID = 'folder:folder-1'
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-        lineage: null,
-        workspaceLineage: {
-          childWorkspaceKey: 'worktree:repo-1::/tmp/repo/child',
-          childInstanceId: 'child-instance',
-          parentWorkspaceKey: 'folder:folder-1',
-          parentInstanceId: null,
-          origin: 'cli',
-          capture: { source: 'env-workspace', confidence: 'inferred' },
-          createdAt: 1
-        },
-        warnings: []
+    reply(listing(worktree()), {
+      ...created(),
+      workspaceLineage: workspaceLineage('folder:folder-1', 'env-workspace', 'inferred')
+    })
+
+    await run(`${CREATE_CHILD} --json`)
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'worktree.create',
+      createParams('child', {
+        envParentWorkspace: 'folder:folder-1',
+        cwdParentWorktree: 'id:repo-1::/tmp/repo'
       })
     )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--json'],
-      '/tmp/repo'
-    )
-
-    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: undefined,
-      envParentWorkspace: 'folder:folder-1',
-      cwdParentWorktree: 'id:repo-1::/tmp/repo',
-      noParent: false,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
   })
 
   it('resolves current for explicit parent-worktree on create', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/parent', 'feature/parent', 'abc', 'repo-1')]),
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    reply(listing(worktree('/tmp/repo/parent', 'feature/parent')), created())
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'child',
-        '--parent-worktree',
-        'current',
-        '--json'
-      ],
-      '/tmp/repo/parent/src'
-    )
+    await run(`${CREATE_CHILD} --parent-worktree current --json`, PARENT_SRC)
 
-    expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: 'id:repo-1::/tmp/repo/parent',
-      noParent: false,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'worktree.create',
+      createParams('child', { parentWorktree: 'id:repo-1::/tmp/repo/parent' })
+    )
   })
 
-  it('routes active/current folder workspace parent selectors through parentWorkspace on create', async () => {
-    const folderWorkspace = {
-      ...buildWorktree('/tmp/folder', '', '', 'folder-workspace:group-1'),
-      id: 'folder:folder-1',
-      repoId: 'folder-workspace:group-1',
-      displayName: 'Folder'
-    }
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    for (const parentSelector of ['current', 'active']) {
-      callMock.mockReset()
-      queueFixtures(
-        callMock,
-        worktreeListFixture([folderWorkspace]),
-        okFixture('req_create', {
-          worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-          lineage: null,
-          workspaceLineage: {
-            childWorkspaceKey: 'worktree:repo-1::/tmp/repo/child',
-            childInstanceId: 'child-instance',
-            parentWorkspaceKey: 'folder:folder-1',
-            parentInstanceId: null,
-            origin: 'cli',
-            capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-            createdAt: 1
-          },
-          warnings: []
-        })
-      )
-
-      await main(
-        [
-          'worktree',
-          'create',
-          '--repo',
-          'id:repo-1',
-          '--name',
-          'child',
-          '--parent-worktree',
-          parentSelector,
-          '--json'
-        ],
-        '/tmp/folder/src'
-      )
-
-      expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-        repo: 'id:repo-1',
-        name: 'child',
-        displayName: 'child',
-        displayNameKind: 'user',
-        baseBranch: undefined,
-        linkedIssue: undefined,
-        comment: undefined,
-        runHooks: false,
-        activate: false,
-        parentWorktree: undefined,
-        parentWorkspace: 'folder:folder-1',
-        noParent: false,
-        callerTerminalHandle: undefined,
-        cliProvenanceRequest: {}
+  it.each(['current', 'active'])(
+    'routes the %s folder workspace parent selector through parentWorkspace on create',
+    async (selector) => {
+      const folder = {
+        ...worktree('/tmp/folder', '', 'folder-workspace:group-1'),
+        id: 'folder:folder-1',
+        displayName: 'Folder'
+      }
+      reply(listing(folder), {
+        ...created(),
+        workspaceLineage: workspaceLineage('folder:folder-1', 'explicit-cli-flag')
       })
+
+      await run(`${CREATE_CHILD} --parent-worktree ${selector} --json`, '/tmp/folder/src')
+
+      expect(callMock).toHaveBeenNthCalledWith(
+        2,
+        'worktree.create',
+        createParams('child', { parentWorkspace: 'folder:folder-1' })
+      )
     }
-  })
+  )
 
-  it('rejects contradictory parent flags on worktree.create before resolving selectors', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'child',
-        '--parent-worktree',
-        'current',
-        '--no-parent',
-        '--json'
-      ],
+  it.each([
+    [
+      'contradictory parent flags before resolving selectors',
+      '--parent-worktree current --no-parent --json',
+      'Choose either one parent selector or --no-parent.',
       '/tmp/not-managed'
-    )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
-      'Choose either one parent selector or --no-parent.'
-    )
-    expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
-  })
-
-  it('rejects removed parent-workspace on worktree.create', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-    const outputModes = [[], ['--json']]
-
-    for (const outputArgs of outputModes) {
-      logSpy.mockClear()
-      errSpy.mockClear()
-      process.exitCode = priorExitCode
-
-      await main(
-        [
-          'worktree',
-          'create',
-          '--repo',
-          'id:repo-1',
-          '--name',
-          'child',
-          '--parent-workspace',
-          'folder:folder-1',
-          ...outputArgs
-        ],
-        '/tmp/repo'
-      )
-
-      const output = [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')
-      expect(output).toContain('Unknown flag --parent-workspace for command: worktree create')
-      expect(callMock).not.toHaveBeenCalled()
-      expect(process.exitCode).toBe(2)
-    }
-
-    process.exitCode = priorExitCode
-  })
-
-  it('rejects bare parent-worktree on worktree.create', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'child',
-        '--parent-worktree',
-        '--json'
-      ],
+    ],
+    [
+      'the removed --parent-workspace in text output',
+      '--parent-workspace folder:folder-1',
+      'Unknown flag --parent-workspace for command: worktree create',
       '/tmp/repo'
-    )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
-      'Missing required --parent-worktree'
-    )
-    expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
+    ],
+    [
+      'the removed --parent-workspace in json output',
+      '--parent-workspace folder:folder-1 --json',
+      'Unknown flag --parent-workspace for command: worktree create',
+      '/tmp/repo'
+    ],
+    [
+      'a bare --parent-worktree',
+      '--parent-worktree --json',
+      'Missing required --parent-worktree',
+      '/tmp/repo'
+    ]
+  ])('rejects %s', async (_name, flags, message, cwd) => {
+    await expectUsageError(`${CREATE_CHILD} ${flags}`, message, cwd)
   })
 
   it('reports runtime parent selector failures without hidden flag guidance', async () => {
     callMock.mockRejectedValueOnce(
-      new RuntimeRpcFailureError({
-        id: 'req_create',
-        ok: false,
-        error: {
-          code: 'LINEAGE_PARENT_NOT_FOUND',
-          message: 'Parent selector was not found.',
-          data: {
-            nextSteps: [
-              'Pass a valid --parent-worktree selector such as folder:<id>, worktree:<worktreeId>, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<absolute-path>, or active/current.',
-              'Retry with --no-parent to create without lineage.'
-            ]
-          }
-        },
-        _meta: { runtimeId: 'runtime-1' }
+      rpcFailure({
+        code: 'LINEAGE_PARENT_NOT_FOUND',
+        message: 'Parent selector was not found.',
+        data: {
+          nextSteps: [
+            'Pass a valid --parent-worktree selector such as folder:<id>, worktree:<worktreeId>, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<absolute-path>, or active/current.',
+            'Retry with --no-parent to create without lineage.'
+          ]
+        }
       })
     )
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
 
-    await main(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'child',
-        '--parent-worktree',
-        'folder:missing',
-        '--json'
-      ],
-      '/tmp/repo'
+    await run(`${CREATE_CHILD} --parent-worktree folder:missing --json`)
+
+    expect(callMock).toHaveBeenCalledWith(
+      'worktree.create',
+      createParams('child', { parentWorkspace: 'folder:missing' })
     )
-
-    const output = String(logSpy.mock.calls[0][0])
-    expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: undefined,
-      parentWorkspace: 'folder:missing',
-      noParent: false,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
+    const output = logged()
     expect(output).toContain('"ok": false')
     expect(output).toContain('Parent selector was not found.')
     expect(output).toContain('--parent-worktree selector')
     expect(output).not.toContain('--parent-workspace')
-    expect(errSpy).not.toHaveBeenCalled()
+    expect(console.error).not.toHaveBeenCalled()
     expect(process.exitCode).toBe(1)
-
-    process.exitCode = priorExitCode
   })
 
   it('passes no-parent through worktree.create and skips cwd inference', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-        lineage: null,
-        warnings: []
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    reply(created())
 
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--no-parent', '--json'],
-      '/tmp/repo/parent/src'
-    )
+    await run(`${CREATE_CHILD} --no-parent --json`, PARENT_SRC)
 
     expect(callMock).toHaveBeenCalledTimes(1)
-    expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      repo: 'id:repo-1',
-      name: 'child',
-      displayName: 'child',
-      displayNameKind: 'user',
-      baseBranch: undefined,
-      linkedIssue: undefined,
-      comment: undefined,
-      runHooks: false,
-      activate: false,
-      parentWorktree: undefined,
-      noParent: true,
-      callerTerminalHandle: undefined,
-      cliProvenanceRequest: {}
-    })
+    expect(callMock).toHaveBeenCalledWith(
+      'worktree.create',
+      createParams('child', { noParent: true })
+    )
   })
 
   it('prints a warning line in text mode when the port range is full', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_create', {
-        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
-        lineage: null,
-        warnings: [],
-        portBlockWarning: 'port_range_exhausted'
+    reply({ ...created(), portBlockWarning: 'port_range_exhausted' })
+
+    await run(`${CREATE_CHILD} --no-parent`, PARENT_SRC)
+
+    expect(stderr()).toContain('port range')
+  })
+
+  it('passes caller terminal handle through worktree.create with cwd fallback', async () => {
+    process.env.QUIRKY_TERMINAL_HANDLE = 'term_parent'
+    reply(listing(worktree()), created())
+
+    await run(`${CREATE_CHILD} --json`)
+
+    expect(callMock).toHaveBeenCalledTimes(2)
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'worktree.create',
+      createParams('child', {
+        cwdParentWorktree: 'id:repo-1::/tmp/repo',
+        callerTerminalHandle: 'term_parent',
+        cliProvenanceRequest: { callerTerminalHandle: 'term_parent' }
       })
     )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
 
-    await main(
-      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--no-parent'],
-      '/tmp/repo/parent/src'
+  it('marks every worktree.create as CLI-created even from an external shell', async () => {
+    // Why: the sidebar badge/filter must catch hand-typed creates too, so the
+    // provenance request is sent with no terminal handle rather than omitted.
+    reply(created())
+
+    await run(`${CREATE_CHILD} --no-parent --json`)
+
+    expect(callMock).toHaveBeenCalledWith(
+      'worktree.create',
+      expect.objectContaining({ cliProvenanceRequest: {} })
+    )
+  })
+
+  it('passes explicit activation through worktree.create', async () => {
+    reply(listing(worktree()), { worktree: worktree('/tmp/repo/feature', 'feature') })
+
+    await run('worktree create --repo id:repo-1 --name feature --activate --json')
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'worktree.create',
+      createParams('feature', {
+        activate: true,
+        navigation: 'host',
+        cwdParentWorktree: 'id:repo-1::/tmp/repo'
+      })
+    )
+  })
+
+  it('opts into setup and activation when worktree.create runs hooks', async () => {
+    reply(listing(worktree()), { worktree: worktree('/tmp/repo/feature', 'feature') })
+
+    await run('worktree create --repo id:repo-1 --name feature --run-hooks --json')
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'worktree.create',
+      createParams('feature', {
+        runHooks: true,
+        activate: true,
+        // CLI activation targets the host desktop.
+        navigation: 'host',
+        cwdParentWorktree: 'id:repo-1::/tmp/repo'
+      })
+    )
+  })
+
+  it('tells the user which --setup flag answers an undecided ask repo', async () => {
+    callMock.mockRejectedValueOnce(
+      rpcFailure({ code: 'runtime_error', message: 'Setup decision required for this repository' })
     )
 
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('port range'))
+    await run(`${CREATE_CHILD} --no-parent`)
+
+    expect(stderr()).toBe(
+      'Setup decision required for this repository\n' +
+        'Next step: Pass --setup run to run the setup script, or --setup skip to create without it.'
+    )
+    expect(process.exitCode).toBe(1)
+  })
+
+  describe('from a worktree another host shares an id with', () => {
+    const SSH_CALLER = {
+      QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_KIND: 'ssh',
+      QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_ID: 'box-b',
+      QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION: 'inc-1',
+      QUIRKY_ORCHESTRATION_COMPATIBILITY_ATTACHMENT: 'att-1'
+    }
+
+    it('infers the repo while the parent stays the exact host-scoped identity', async () => {
+      for (const [key, value] of Object.entries(SSH_CALLER)) {
+        vi.stubEnv(key, value)
+      }
+      reply(
+        listing(
+          { ...worktree('/srv/app'), hostId: 'ssh:box-a', identity: { key: 'wt2:a' } },
+          { ...worktree('/srv/app'), hostId: 'ssh:box-b', identity: { key: 'wt2:b' } }
+        ),
+        created('/srv/app-child')
+      )
+
+      await run('worktree create --name child --json', '/srv/app/src')
+
+      expect(callMock).toHaveBeenNthCalledWith(
+        2,
+        'worktree.create',
+        expect.objectContaining({
+          repo: 'id:repo-1',
+          repoHostId: 'ssh:box-b',
+          cwdParentWorktree: 'identity:wt2:b'
+        })
+      )
+    })
   })
 })

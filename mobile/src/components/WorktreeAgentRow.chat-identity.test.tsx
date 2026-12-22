@@ -5,13 +5,6 @@ import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import { WorktreeAgentSummary } from './WorktreeAgentSummary'
 
-vi.mock('react-native', () => ({
-  StyleSheet: { create: <T,>(styles: T) => styles },
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View'
-}))
-vi.mock('lucide-react-native', () => ({ ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight' }))
 vi.mock('./AgentStateDot', () => ({ AgentStateDot: () => null }))
 vi.mock('./MobileAgentIcon', () => ({
   MobileAgentIcon: ({ agentId }: { agentId: string }) =>

@@ -3,13 +3,11 @@ import { INITIAL_MOBILE_VIEW } from '../../../worktree/workspace-view-settings'
 import { hookMount, performHookAction } from '../hook-mount'
 import { observableModel, projectObservable } from '../observable-model'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 
-/**
- * The host screen's shared view settings, and the Home card's per-host stats read. Both belong to
- * the host list: one mirrors the desktop's workspace view store, the other fills the card's counts.
- */
+/** The host screen's shared view settings and the Home card's per-host stats read. */
 export function hostScreenMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -33,21 +31,13 @@ export function hostScreenMountAdapters(
         })
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'sync') {
-            return actions.syncViewSettingsFromDesktop()
-          }
-          if (name === 'sort') {
-            return performHookAction(() => actions.handleSortChange('name'))
-          }
-          if (name === 'hide-sleeping') {
-            return performHookAction(() => actions.setFilter('hideSleepingWorkspaces', true))
-          }
-          throw new Error(`Unknown view settings action: ${name}`)
-        },
+        action: actionTable('view settings action', {
+          mount: hook.mount,
+          sync: () => actions.syncViewSettingsFromDesktop(),
+          sort: () => performHookAction(() => actions.handleSortChange('name')),
+          'hide-sleeping': () =>
+            performHookAction(() => actions.setFilter('hideSleepingWorkspaces', true))
+        }),
         state: () => projectObservable({ view: state.view }),
         dispose: hook.unmount
       }

@@ -1,25 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { fanOutSmartSearch } from './smart-source-fan-out'
 
-type Call = { method: string; params: Record<string, unknown> }
-
-function fakeClient(byMethod: Record<string, unknown>, calls: Call[]): RpcClient {
-  return {
-    sendRequest: async (method: string, params?: unknown) => {
-      calls.push({ method, params: (params ?? {}) as Record<string, unknown> })
-      const result = byMethod[method]
-      if (result instanceof Error) {
-        return {
-          id: '1',
-          ok: false,
-          error: { code: 'x', message: result.message },
-          _meta: { runtimeId: 'r' }
-        }
-      }
-      return { id: '1', ok: true, result: result ?? { items: [] }, _meta: { runtimeId: 'r' } }
-    }
-  } as unknown as RpcClient
+function fakeClient(byMethod: Record<string, unknown>) {
+  const client = rpcTestClient((method) => {
+    const result = byMethod[method]
+    return result instanceof Error ? rpcFail(result.message) : rpcOk(result ?? { items: [] })
+  })
+  return { client, methods: () => client.sendRequest.mock.calls.map(([method]) => method) }
 }
 
 const workItem = {
@@ -54,24 +42,20 @@ const smartArgs = {
 
 describe('fanOutSmartSearch', () => {
   it('fans out to every provider in smart mode and stamps repoId', async () => {
-    const calls: Call[] = []
-    const client = fakeClient(
-      {
-        'github.listWorkItems': {
-          items: [{ ...workItem, id: 'g1', type: 'issue', number: 1, title: 'A' }]
-        },
-        'gitlab.listWorkItems': {
-          items: [{ ...workItem, id: 'gl1', type: 'mr', number: 2, title: 'B' }]
-        },
-        'linear.searchIssues': {
-          items: [{ ...linearIssue, id: 'l1', identifier: 'ENG-1', title: 'C' }]
-        },
-        'repo.searchRefs': { refDetails: [{ refName: 'main', localBranchName: 'main' }] }
+    const { client, methods } = fakeClient({
+      'github.listWorkItems': {
+        items: [{ ...workItem, id: 'g1', type: 'issue', number: 1, title: 'A' }]
       },
-      calls
-    )
+      'gitlab.listWorkItems': {
+        items: [{ ...workItem, id: 'gl1', type: 'mr', number: 2, title: 'B' }]
+      },
+      'linear.searchIssues': {
+        items: [{ ...linearIssue, id: 'l1', identifier: 'ENG-1', title: 'C' }]
+      },
+      'repo.searchRefs': { refDetails: [{ refName: 'main', localBranchName: 'main' }] }
+    })
     const result = await fanOutSmartSearch({ client, ...smartArgs })
-    expect(calls.map((c) => c.method).sort()).toEqual([
+    expect(methods().sort()).toEqual([
       'github.listWorkItems',
       'gitlab.listWorkItems',
       'linear.searchIssues',
@@ -85,50 +69,47 @@ describe('fanOutSmartSearch', () => {
   })
 
   it('swallows a single provider failure in smart mode (best-effort)', async () => {
-    const calls: Call[] = []
-    const client = fakeClient(
-      {
-        'github.listWorkItems': new Error('gh down'),
-        'gitlab.listWorkItems': {
-          items: [{ ...workItem, id: 'gl1', type: 'mr', number: 2, title: 'B' }]
-        },
-        'linear.searchIssues': { items: [] },
-        'repo.searchRefs': { refDetails: [] }
+    const { client } = fakeClient({
+      'github.listWorkItems': new Error('gh down'),
+      'gitlab.listWorkItems': {
+        items: [{ ...workItem, id: 'gl1', type: 'mr', number: 2, title: 'B' }]
       },
-      calls
-    )
+      'linear.searchIssues': { items: [] },
+      'repo.searchRefs': { refDetails: [] }
+    })
     const result = await fanOutSmartSearch({ client, ...smartArgs })
     expect(result.error).toBe('')
     expect(result.gitlabItems).toHaveLength(1)
   })
 
   it('surfaces the error for a single-provider mode', async () => {
-    const calls: Call[] = []
-    const client = fakeClient({ 'gitlab.listWorkItems': new Error('gl boom') }, calls)
+    const { client, methods } = fakeClient({ 'gitlab.listWorkItems': new Error('gl boom') })
     const result = await fanOutSmartSearch({ ...smartArgs, mode: 'gitlab', client })
-    expect(calls.map((c) => c.method)).toEqual(['gitlab.listWorkItems'])
+    expect(methods()).toEqual(['gitlab.listWorkItems'])
     expect(result.error).toBe('gl boom')
   })
 
-  it('only searches branches in smart mode when the query is non-empty', async () => {
-    const calls: Call[] = []
-    const client = fakeClient({}, calls)
-    await fanOutSmartSearch({ ...smartArgs, query: '', client })
-    expect(calls.map((c) => c.method)).not.toContain('repo.searchRefs')
-  })
-
-  it('skips GitHub in smart mode when GitHub is unavailable', async () => {
-    const calls: Call[] = []
-    const client = fakeClient({}, calls)
-    await fanOutSmartSearch({ ...smartArgs, githubAvailable: false, client })
-    expect(calls.map((c) => c.method)).not.toContain('github.listWorkItems')
+  it.each([
+    [
+      'only searches branches in smart mode when the query is non-empty',
+      { query: '' },
+      'repo.searchRefs'
+    ],
+    [
+      'skips GitHub in smart mode when GitHub is unavailable',
+      { githubAvailable: false },
+      'github.listWorkItems'
+    ]
+  ])('%s', async (_name, overrides, skipped) => {
+    const { client, methods } = fakeClient({})
+    await fanOutSmartSearch({ ...smartArgs, ...overrides, client })
+    expect(methods()).not.toContain(skipped)
   })
 
   it('does not send oversized source queries to any provider', async () => {
-    const calls: Call[] = []
-    const client = fakeClient({}, calls)
+    const { client, methods } = fakeClient({})
     const result = await fanOutSmartSearch({ ...smartArgs, query: 'x'.repeat(2049), client })
-    expect(calls).toEqual([])
+    expect(methods()).toEqual([])
     expect(result).toMatchObject({
       githubItems: [],
       gitlabItems: [],

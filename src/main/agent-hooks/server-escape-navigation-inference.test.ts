@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentInterruptInputIntent } from '../../shared/agent-interrupt-intent'
 import type { EnrichedAgentHookEventPayload } from './server/server-types'
 import { AgentHookServer, _internals } from './server'
-import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
+import { PANE } from './server.test-fixtures'
+import {
+  disposeHookRig,
+  hookPoster,
+  pressKey,
+  startHookServer
+} from './server-hook-rig.test-fixture'
 
 type HookRow = {
   source: string
@@ -30,26 +36,9 @@ function ingest(server: AgentHookServer, row: HookRow): void {
   )
 }
 
-/** The request `createAgentInterruptInference` emits for this row after its settle window.
- *  Its shape is pinned on the renderer side by agent-interrupt-inference.test.ts; the renderer
- *  cannot be imported here because tsconfig.node.json maps neither `@/` nor renderer sources. */
-function pressInterruptKey(
-  server: AgentHookServer,
-  intent: AgentInterruptInputIntent,
-  presses = 1
-): boolean {
-  const row = server.getStatusSnapshotForPane(PANE)[0]
-  return server.inferInterrupt({
-    paneKey: PANE,
-    baselineUpdatedAt: row.receivedAt,
-    baselineStateStartedAt: row.stateStartedAt,
-    baselinePrompt: row.prompt,
-    baselineAgentType: row.agentType,
-    intent,
-    ...(presses > 1 ? { inputCount: presses } : {})
-  })
-}
-
+// pressKey sends the request `createAgentInterruptInference` emits after its settle window; its shape
+// is pinned on the renderer side by agent-interrupt-inference.test.ts, since tsconfig.node.json maps
+// neither `@/` nor renderer sources.
 function collectPublishedStates(server: AgentHookServer): EnrichedAgentHookEventPayload[] {
   const published: EnrichedAgentHookEventPayload[] = []
   server.subscribeEnrichedStatus((payload) => published.push(payload))
@@ -63,27 +52,44 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  disposeHookRig()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
+const CLAUDE_TOOL: HookRow = {
+  source: 'claude',
+  hookEventName: 'PreToolUse',
+  state: 'working',
+  prompt: 'migrate the schema',
+  agentType: 'claude',
+  toolName: 'Bash'
+}
+const OMP_TOOL: HookRow = {
+  source: 'omp',
+  hookEventName: 'tool_execution_start',
+  state: 'working',
+  prompt: 'refactor the parser',
+  agentType: 'omp'
+}
+
+function ingested(row: HookRow): AgentHookServer {
+  const server = new AgentHookServer()
+  ingest(server, row)
+  return server
+}
+
+const current = (server: AgentHookServer) => server.getStatusSnapshotForPane(PANE)[0]
+
 describe('navigation Escape during an open tool call', () => {
   it('leaves Claude working when Escape dismisses the /btw composer mid-tool (#13547)', () => {
-    const server = new AgentHookServer()
-    ingest(server, {
-      source: 'claude',
-      hookEventName: 'PreToolUse',
-      state: 'working',
-      prompt: 'migrate the schema',
-      agentType: 'claude',
-      toolName: 'Bash'
-    })
+    const server = ingested(CLAUDE_TOOL)
     const published = collectPublishedStates(server)
 
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'plain-escape')).toBe(false)
+    expect(pressKey(server, 'plain-escape')).toBe(false)
 
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+    expect(current(server)).toMatchObject({
       state: 'working',
       toolName: 'Bash'
     })
@@ -91,51 +97,30 @@ describe('navigation Escape during an open tool call', () => {
   })
 
   it('leaves OMP top-level work running when Escape closes a focused child or settings view (#9208)', () => {
-    const server = new AgentHookServer()
-    ingest(server, {
-      source: 'omp',
-      hookEventName: 'tool_execution_start',
-      state: 'working',
-      prompt: 'refactor the parser',
-      agentType: 'omp',
-      toolName: 'shell'
-    })
+    const server = ingested({ ...OMP_TOOL, toolName: 'shell' })
     const published = collectPublishedStates(server)
 
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'plain-escape')).toBe(false)
+    expect(pressKey(server, 'plain-escape')).toBe(false)
     // Why: OMP's second Escape is more navigation, so even a double-press request must not infer.
     vi.setSystemTime(1_400)
-    expect(pressInterruptKey(server, 'plain-escape', 2)).toBe(false)
+    expect(pressKey(server, 'plain-escape', 2)).toBe(false)
 
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+    expect(current(server)).toMatchObject({
       state: 'working'
     })
     expect(published).toEqual([])
   })
 
   it('still settles an OMP main-view abort from the provider lifecycle', () => {
-    const server = new AgentHookServer()
-    ingest(server, {
-      source: 'omp',
-      hookEventName: 'tool_execution_start',
-      state: 'working',
-      prompt: 'refactor the parser',
-      agentType: 'omp'
-    })
+    const server = ingested(OMP_TOOL)
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'plain-escape')).toBe(false)
+    expect(pressKey(server, 'plain-escape')).toBe(false)
 
     vi.setSystemTime(1_500)
-    ingest(server, {
-      source: 'omp',
-      hookEventName: 'agent_end',
-      state: 'done',
-      prompt: 'refactor the parser',
-      agentType: 'omp'
-    })
+    ingest(server, { ...OMP_TOOL, hookEventName: 'agent_end', state: 'done' })
 
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+    expect(current(server)).toMatchObject({
       state: 'done'
     })
   })
@@ -144,84 +129,62 @@ describe('navigation Escape during an open tool call', () => {
     ['pi', 'tool_call'],
     ['prime-agent', 'tool_execution_start']
   ])('leaves %s work running when Escape closes an overlay mid-%s', (agentType, hookEventName) => {
-    const server = new AgentHookServer()
-    ingest(server, {
+    const server = ingested({
+      ...OMP_TOOL,
       source: agentType,
       hookEventName,
-      state: 'working',
-      prompt: 'refactor the parser',
       agentType,
       toolName: 'shell'
     })
 
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'plain-escape')).toBe(false)
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({ state: 'working' })
+    expect(pressKey(server, 'plain-escape')).toBe(false)
+    expect(current(server)).toMatchObject({ state: 'working' })
   })
 
   it('still infers Ctrl+C during an open tool call', () => {
-    const server = new AgentHookServer()
-    ingest(server, {
-      source: 'claude',
-      hookEventName: 'PreToolUse',
-      state: 'working',
-      prompt: 'migrate the schema',
-      agentType: 'claude',
-      toolName: 'Bash'
-    })
+    const server = ingested(CLAUDE_TOOL)
 
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'ctrl-c')).toBe(true)
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+    expect(pressKey(server, 'ctrl-c')).toBe(true)
+    expect(current(server)).toMatchObject({
       state: 'done',
       interrupted: true
     })
   })
 
   it('keeps a genuine Claude interrupt hook authoritative during an open tool call', () => {
-    const server = new AgentHookServer()
-    ingest(server, {
-      source: 'claude',
-      hookEventName: 'PreToolUse',
-      state: 'working',
-      prompt: 'migrate the schema',
-      agentType: 'claude',
-      toolName: 'Bash'
-    })
+    const server = ingested(CLAUDE_TOOL)
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'plain-escape')).toBe(false)
+    expect(pressKey(server, 'plain-escape')).toBe(false)
 
     vi.setSystemTime(1_400)
     ingest(server, {
-      source: 'claude',
+      ...CLAUDE_TOOL,
       hookEventName: 'Stop',
       state: 'done',
-      prompt: 'migrate the schema',
-      agentType: 'claude',
+      toolName: undefined,
       interrupted: true
     })
 
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+    expect(current(server)).toMatchObject({
       state: 'done',
       interrupted: true
     })
   })
 
   it('keeps Claude AskUserQuestion dismissal working while its PreToolUse row waits', () => {
-    const server = new AgentHookServer()
-    ingest(server, {
-      source: 'claude',
-      hookEventName: 'PreToolUse',
+    const server = ingested({
+      ...CLAUDE_TOOL,
       state: 'waiting',
       prompt: 'pick a branch name',
-      agentType: 'claude',
       toolName: 'AskUserQuestion'
     })
 
     vi.setSystemTime(1_200)
-    expect(pressInterruptKey(server, 'plain-escape')).toBe(true)
+    expect(pressKey(server, 'plain-escape')).toBe(true)
     // Why: dismissal restores the lead state the question displaced, so the waiting card clears.
-    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+    expect(current(server)).toMatchObject({
       state: 'working'
     })
   })
@@ -260,36 +223,23 @@ describe('navigation Escape over the loopback hook listener', () => {
     'a Claude row last seen on $hookEventName answers $intent with $expectedInference',
     async ({ hookEventName, intent, expectedInference, expectedState }) => {
       vi.useRealTimers()
-      const server = new AgentHookServer()
-      await server.start({ env: 'production' })
-      try {
-        await postHookEvent(
-          server,
-          buildBody({ hook_event_name: 'UserPromptSubmit', prompt: 'migrate the schema' })
-        )
-        await postHookEvent(
-          server,
-          buildBody({
-            hook_event_name: 'PreToolUse',
-            tool_name: 'Bash',
-            tool_input: { command: 'pnpm migrate' }
-          })
-        )
-        if (hookEventName === 'PostToolUse') {
-          await postHookEvent(
-            server,
-            buildBody({ hook_event_name: 'PostToolUse', tool_name: 'Bash' })
-          )
-        }
-
-        expect(pressInterruptKey(server, intent)).toBe(expectedInference)
-        expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
-          state: expectedState,
-          ...(expectedInference ? { interrupted: true } : {})
-        })
-      } finally {
-        server.stop()
+      const server = await startHookServer()
+      const post = hookPoster(server)
+      await post({ hook_event_name: 'UserPromptSubmit', prompt: 'migrate the schema' })
+      await post({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'pnpm migrate' }
+      })
+      if (hookEventName === 'PostToolUse') {
+        await post({ hook_event_name: 'PostToolUse', tool_name: 'Bash' })
       }
+
+      expect(pressKey(server, intent)).toBe(expectedInference)
+      expect(current(server)).toMatchObject({
+        state: expectedState,
+        ...(expectedInference ? { interrupted: true } : {})
+      })
     }
   )
 })

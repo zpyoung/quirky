@@ -3,15 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PickerModal } from './PickerModal'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({ Check: 'Check' }))
-
 vi.mock('./BottomDrawer', async () => {
   const React = await import('react')
   return {

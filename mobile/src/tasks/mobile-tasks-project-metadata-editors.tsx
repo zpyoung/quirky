@@ -6,14 +6,13 @@ import {
 import {
   View,
   Text,
-  ActivityIndicator,
   colors,
   Pressable,
-  Check,
   TextInput,
   MobileMarkdown
 } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
+import { SuggestionChips } from './mobile-tasks-suggestion-chips'
 
 export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentationModel) {
   const {
@@ -28,62 +27,36 @@ export function renderMobileTasksProjectLabelsEditor(model: ConnectionPresentati
   if (!projectRowItem) {
     return null
   }
+  const labels =
+    projectRowDetail?.provider === 'github'
+      ? projectRowDetail.labels
+      : projectRowItem.content.labels.map((label) => label.name)
   return SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowType(projectRowItem) ? (
     <View style={styles.detailSection}>
       <View style={styles.detailSectionHeader}>
         <Text style={styles.detailSectionTitle}>Labels</Text>
-        <Text style={styles.detailSectionMeta}>
-          {(projectRowDetail?.provider === 'github'
-            ? projectRowDetail.labels
-            : projectRowItem.content.labels.map((label) => label.name)
-          ).length || 'None'}
-        </Text>
+        <Text style={styles.detailSectionMeta}>{labels.length || 'None'}</Text>
       </View>
-      {projectLabelsLoading ? (
-        <View style={styles.detailLoadingInline}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-          <Text style={styles.detailMuted}>Loading labels...</Text>
-        </View>
-      ) : projectLabelsError ? (
-        <Text style={styles.detailError}>{projectLabelsError}</Text>
-      ) : projectAvailableLabels.length === 0 ? (
-        <Text style={styles.detailMuted}>No labels in this repository.</Text>
-      ) : (
-        <View style={styles.chipRow}>
-          {[
-            ...new Set([
-              ...projectAvailableLabels,
-              ...(projectRowDetail?.provider === 'github'
-                ? projectRowDetail.labels
-                : projectRowItem.content.labels.map((label) => label.name))
-            ])
-          ].map((label) => {
-            const selected = (
-              projectRowDetail?.provider === 'github'
-                ? projectRowDetail.labels
-                : projectRowItem.content.labels.map((entry) => entry.name)
-            ).includes(label)
-            return (
-              <Pressable
-                key={label}
-                style={[styles.detailChip, selected ? styles.detailChipSelected : undefined]}
-                disabled={projectMutating}
-                onPress={() =>
-                  void mutateProjectRowMetadata(
-                    projectRowItem,
-                    selected ? { removeLabels: [label] } : { addLabels: [label] }
-                  )
-                }
-              >
-                <View style={styles.issueTypeChipContent}>
-                  {selected ? <Check size={12} color={colors.accent} /> : null}
-                  <Text style={styles.detailChipText}>{label}</Text>
-                </View>
-              </Pressable>
-            )
-          })}
-        </View>
-      )}
+      <SuggestionChips
+        loading={projectLabelsLoading}
+        loadingText="Loading labels..."
+        error={projectLabelsError}
+        empty={projectAvailableLabels.length === 0}
+        emptyText="No labels in this repository."
+        chips={[...new Set([...projectAvailableLabels, ...labels])].map((label) => {
+          const selected = labels.includes(label)
+          return {
+            label,
+            selected,
+            disabled: projectMutating,
+            onPress: () =>
+              void mutateProjectRowMetadata(
+                projectRowItem,
+                selected ? { removeLabels: [label] } : { addLabels: [label] }
+              )
+          }
+        })}
+      />
     </View>
   ) : null
 }
@@ -101,69 +74,44 @@ export function renderMobileTasksProjectAssigneesEditor(model: ConnectionPresent
   if (!projectRowItem) {
     return null
   }
+  const assignees =
+    projectRowDetail?.provider === 'github'
+      ? projectRowDetail.assignees
+      : projectRowItem.content.assignees.map((assignee) => assignee.login)
   return SHOW_MOBILE_PROJECT_METADATA_EDITORS && projectRowType(projectRowItem) ? (
     <View style={styles.detailSection}>
       <View style={styles.detailSectionHeader}>
         <Text style={styles.detailSectionTitle}>Assignees</Text>
-        <Text style={styles.detailSectionMeta}>
-          {(projectRowDetail?.provider === 'github'
-            ? projectRowDetail.assignees
-            : projectRowItem.content.assignees.map((assignee) => assignee.login)
-          ).length || 'None'}
-        </Text>
+        <Text style={styles.detailSectionMeta}>{assignees.length || 'None'}</Text>
       </View>
-      {projectAssignableUsersLoading ? (
-        <View style={styles.detailLoadingInline}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-          <Text style={styles.detailMuted}>Loading assignees...</Text>
-        </View>
-      ) : projectAssignableUsersError ? (
-        <Text style={styles.detailError}>{projectAssignableUsersError}</Text>
-      ) : projectAssignableUsers.length === 0 ? (
-        <Text style={styles.detailMuted}>No assignable users found for this repository.</Text>
-      ) : (
-        <View style={styles.chipRow}>
-          {[
-            ...new Map(
-              [
-                ...projectAssignableUsers,
-                ...projectRowItem.content.assignees,
-                ...(projectRowDetail?.provider === 'github'
-                  ? projectRowDetail.assignees.map((login) => ({
-                      login,
-                      name: null,
-                      avatarUrl: null
-                    }))
-                  : [])
-              ].map((user) => [user.login, user])
-            ).values()
-          ].map((user) => {
-            const selected = (
-              projectRowDetail?.provider === 'github'
-                ? projectRowDetail.assignees
-                : projectRowItem.content.assignees.map((assignee) => assignee.login)
-            ).includes(user.login)
-            return (
-              <Pressable
-                key={user.login}
-                style={[styles.detailChip, selected ? styles.detailChipSelected : undefined]}
-                disabled={projectMutating}
-                onPress={() =>
-                  void mutateProjectRowMetadata(
-                    projectRowItem,
-                    selected ? { removeAssignees: [user.login] } : { addAssignees: [user.login] }
-                  )
-                }
-              >
-                <View style={styles.issueTypeChipContent}>
-                  {selected ? <Check size={12} color={colors.accent} /> : null}
-                  <Text style={styles.detailChipText}>{user.login}</Text>
-                </View>
-              </Pressable>
-            )
-          })}
-        </View>
-      )}
+      <SuggestionChips
+        loading={projectAssignableUsersLoading}
+        loadingText="Loading assignees..."
+        error={projectAssignableUsersError}
+        empty={projectAssignableUsers.length === 0}
+        emptyText="No assignable users found for this repository."
+        chips={[
+          ...new Set(
+            [
+              ...projectAssignableUsers,
+              ...projectRowItem.content.assignees,
+              ...assignees.map((login) => ({ login }))
+            ].map((user) => user.login)
+          )
+        ].map((login) => {
+          const selected = assignees.includes(login)
+          return {
+            label: login,
+            selected,
+            disabled: projectMutating,
+            onPress: () =>
+              void mutateProjectRowMetadata(
+                projectRowItem,
+                selected ? { removeAssignees: [login] } : { addAssignees: [login] }
+              )
+          }
+        })}
+      />
     </View>
   ) : null
 }

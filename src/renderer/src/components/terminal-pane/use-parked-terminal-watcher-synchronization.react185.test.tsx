@@ -127,30 +127,32 @@ function UnparkedWatcherSynchronizationHarness({
   return null
 }
 
+let container: HTMLDivElement
+let root: Root | undefined
+
+function mountSplitTabStore(): void {
+  harness.syncCalls = 0
+  harness.disposeCalls = 0
+  harness.reconciliationPtyReads = 0
+  harness.watchedPtyIds.clear()
+  useAppStore.setState({
+    ptyIdsByTabId: { [TAB_ID]: [FIRST_PTY_ID, OLD_SECOND_PTY_ID] },
+    runtimePaneTitlesByTabId: { [TAB_ID]: { 1: 'active', 2: 'split' } },
+    terminalLayoutsByTabId: { [TAB_ID]: splitLayout(OLD_SECOND_PTY_ID) }
+  })
+  container = document.createElement('div')
+  document.body.appendChild(container)
+}
+
+afterEach(() => {
+  act(() => root?.unmount())
+  root = undefined
+  capturedPanesByTabId.delete(TAB_ID)
+  container.remove()
+})
+
 describe('parked terminal watcher synchronization', () => {
-  let container: HTMLDivElement
-  let root: Root | undefined
-
-  beforeEach(() => {
-    harness.syncCalls = 0
-    harness.disposeCalls = 0
-    harness.reconciliationPtyReads = 0
-    harness.watchedPtyIds.clear()
-    useAppStore.setState({
-      ptyIdsByTabId: { [TAB_ID]: [FIRST_PTY_ID, OLD_SECOND_PTY_ID] },
-      runtimePaneTitlesByTabId: { [TAB_ID]: { 1: 'active', 2: 'split' } },
-      terminalLayoutsByTabId: { [TAB_ID]: splitLayout(OLD_SECOND_PTY_ID) }
-    })
-    container = document.createElement('div')
-    document.body.appendChild(container)
-  })
-
-  afterEach(() => {
-    act(() => root?.unmount())
-    root = undefined
-    capturedPanesByTabId.delete(TAB_ID)
-    container.remove()
-  })
+  beforeEach(mountSplitTabStore)
 
   it('reinstates parked watchers after StrictMode effect replay cleanup', () => {
     root = createRoot(container)
@@ -272,9 +274,6 @@ function ConfigurableWatcherSynchronizationHarness({
 }
 
 describe('parked terminal watcher synchronization key semantics', () => {
-  let container: HTMLDivElement
-  let root: Root | undefined
-
   function renderHarness(props: {
     inputsKey?: string
     assignmentsKey?: string
@@ -292,24 +291,8 @@ describe('parked terminal watcher synchronization key semantics', () => {
   }
 
   beforeEach(() => {
-    harness.syncCalls = 0
-    harness.disposeCalls = 0
-    harness.watchedPtyIds.clear()
-    useAppStore.setState({
-      ptyIdsByTabId: { [TAB_ID]: [FIRST_PTY_ID, OLD_SECOND_PTY_ID] },
-      runtimePaneTitlesByTabId: { [TAB_ID]: { 1: 'active', 2: 'split' } },
-      terminalLayoutsByTabId: { [TAB_ID]: splitLayout(OLD_SECOND_PTY_ID) }
-    })
-    container = document.createElement('div')
-    document.body.appendChild(container)
+    mountSplitTabStore()
     root = createRoot(container)
-  })
-
-  afterEach(() => {
-    act(() => root?.unmount())
-    root = undefined
-    capturedPanesByTabId.delete(TAB_ID)
-    container.remove()
   })
 
   it('does not resynchronize when nothing the key covers changed', () => {

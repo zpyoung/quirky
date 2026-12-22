@@ -57,6 +57,12 @@ function desktopRoutes(declares: boolean): MobileWebPageRoute[] {
   ]
 }
 
+const manifestRead = (routes: MobileWebPageRoute[]) =>
+  [
+    { type: 'cache-read', generation: null },
+    { type: 'manifest-read', manifest: manifestFacts({ ...MANIFEST_WIRE, routes }) }
+  ] as const
+
 function wideStateFor(routes: MobileWebPageRoute[] | null, pathname = HOST_ROUTE) {
   const opened = run(
     createMobileWebShellSession(pathname),
@@ -64,14 +70,7 @@ function wideStateFor(routes: MobileWebPageRoute[] | null, pathname = HOST_ROUTE
     // No bundle capability is a desktop that serves no page at all.
     { type: 'gates-changed', gates: routes === null ? gates({ hostCapabilities: [] }) : gates() }
   )
-  if (routes === null) {
-    return opened.session
-  }
-  return run(
-    opened.session,
-    { type: 'cache-read', generation: null },
-    { type: 'manifest-read', manifest: manifestFacts({ ...MANIFEST_WIRE, routes }) }
-  ).session
+  return routes === null ? opened.session : run(opened.session, ...manifestRead(routes)).session
 }
 
 describe('the page declaring it can own the host area', () => {
@@ -171,8 +170,7 @@ describe('a layout change on a mounted session', () => {
     return run(
       createMobileWebShellSession(pathname),
       { type: 'gates-changed', gates: gates() },
-      { type: 'cache-read', generation: null },
-      { type: 'manifest-read', manifest: manifestFacts({ ...MANIFEST_WIRE, routes }) }
+      ...manifestRead(routes)
     ).session
   }
 
@@ -182,14 +180,7 @@ describe('a layout change on a mounted session', () => {
     const wide = run(narrow, { type: 'layout-changed', wide: true })
     expect(wide.session.flow).toBe(narrow.flow + 1)
     expect(wide.effects).toEqual([{ kind: 'open-cache' }])
-    const served = run(
-      wide.session,
-      { type: 'cache-read', generation: null },
-      {
-        type: 'manifest-read',
-        manifest: manifestFacts({ ...MANIFEST_WIRE, routes: desktopRoutes(true) })
-      }
-    ).session
+    const served = run(wide.session, ...manifestRead(desktopRoutes(true))).session
     expect(served.pageRouteGrants.map((pair) => pair.pathname)).not.toContain('/h/[hostId]')
   })
 
@@ -206,14 +197,7 @@ describe('a layout change on a mounted session', () => {
     const wide = run(narrow, { type: 'layout-changed', wide: true })
     expect(wide.session.flow).toBe(narrow.flow + 1)
     expect(wide.effects).toEqual([{ kind: 'open-cache' }])
-    const served = run(
-      wide.session,
-      { type: 'cache-read', generation: null },
-      {
-        type: 'manifest-read',
-        manifest: manifestFacts({ ...MANIFEST_WIRE, routes: desktopRoutes(true) })
-      }
-    ).session
+    const served = run(wide.session, ...manifestRead(desktopRoutes(true))).session
     expect(served.ownsHostArea).toBe(true)
     expect(served.routeGrants).toContain('native.storage.read')
   })

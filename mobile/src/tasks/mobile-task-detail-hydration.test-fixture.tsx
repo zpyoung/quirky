@@ -1,5 +1,6 @@
-import { createElement, useState } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { useState } from 'react'
+import { act } from 'react-test-renderer'
+import { mountHookAsync } from '../test-support/mounted-react'
 import { createFakeRpcClient, type SentRequest } from '../mobile-web-shell/bridge-host-test-fakes'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
@@ -108,28 +109,13 @@ export function detailClient() {
   }
 }
 
-type DetailState = {
-  actionItem: ActionableTaskItem | null
-  items: TaskItem[]
-  payload: DetailPayload | null
-  loading: boolean
-  error: string
-}
-
+/** Mounts the hydration hook over real screen state; unmounted by the suite's afterEach. */
 export async function mountDetail(
   initial: ActionableTaskItem = gitlabItem(),
   initialItems: TaskItem[] = [initial]
 ) {
   const transport = detailClient()
-  const observation: { state?: DetailState } = {}
-  let renderer: ReactTestRenderer | undefined
-  const commands = {
-    select: (_item: ActionableTaskItem | null): void => {},
-    refresh: (): void => {},
-    client: (_client: RpcClient): void => {},
-    rerender: (): void => {}
-  }
-  function Probe(): null {
+  const hook = await mountHookAsync(() => {
     const [actionItem, setActionItem] = useState<ActionableTaskItem | null>(initial)
     const [items, setItems] = useState(initialItems)
     const [payload, setDetailPayload] = useState<DetailPayload | null>(null)
@@ -138,11 +124,6 @@ export async function mountDetail(
     const [detailRefreshSeq, setRefreshSeq] = useState(0)
     const [client, setClient] = useState<RpcClient>(transport.client)
     const [, setUnrelated] = useState(0)
-    commands.select = setActionItem
-    commands.refresh = () => setRefreshSeq((value) => value + 1)
-    commands.client = setClient
-    commands.rerender = () => setUnrelated((value) => value + 1)
-    observation.state = { actionItem, items, payload, loading, error }
     useMobileTasksItemDetailLoading({
       actionItem,
       client,
@@ -154,36 +135,24 @@ export async function mountDetail(
       setDetailError,
       tasksSupported: true
     })
-    return null
-  }
-  await act(async () => {
-    renderer = create(createElement(Probe))
-  })
+    const state = { actionItem, items, payload, loading, error }
+    return { state, setActionItem, setRefreshSeq, setClient, setUnrelated }
+  }, undefined)
   return {
     transport,
-    state() {
-      if (!observation.state) {
-        throw new Error('Detail hook did not mount')
-      }
-      return observation.state
-    },
+    state: () => hook.current.state,
     async select(item: ActionableTaskItem | null) {
-      await act(async () => commands.select(item))
+      await act(async () => hook.current.setActionItem(item))
     },
     async refresh() {
-      await act(async () => commands.refresh())
+      await act(async () => hook.current.setRefreshSeq((value) => value + 1))
     },
     async replaceClient(client: RpcClient) {
-      await act(async () => commands.client(client))
+      await act(async () => hook.current.setClient(client))
     },
     async rerender() {
-      await act(async () => commands.rerender())
+      await act(async () => hook.current.setUnrelated((value) => value + 1))
     },
-    async dispose() {
-      await act(async () => {
-        renderer?.unmount()
-        renderer = undefined
-      })
-    }
+    dispose: () => hook.unmount()
   }
 }

@@ -1,5 +1,8 @@
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react'
+import type { ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import {
@@ -12,18 +15,18 @@ import { FLOATING_WORKSPACE_WORKTREE_ID } from './floating-workspace'
 import type { MobileNewTabOption } from './mobile-new-tab-agent-options'
 import { useMobileNewTabAgentOptions } from './use-mobile-new-tab-agent-options'
 
-const claude: RpcResponse = { id: '1', ok: true, result: ['claude'] }
-const codex: RpcResponse = { id: '1', ok: true, result: ['codex'] }
+const claude = rpcOk(['claude'])
+const codex = rpcOk(['codex'])
 
 type FakeHost = {
   agents: () => RpcResponse | Promise<RpcResponse>
   settings?: unknown
 }
 
-function createClient(host: FakeHost): RpcClient & { sendRequest: ReturnType<typeof vi.fn> } {
-  const sendRequest = vi.fn(async (method: string) => {
+function createClient(host: FakeHost) {
+  return rpcTestClient(async (method) => {
     if (method === 'settings.get') {
-      return { ok: true, result: { settings: host.settings ?? {} } }
+      return rpcOk({ settings: host.settings ?? {} })
     }
     if (method === 'preflight.detectAgents') {
       return host.agents()
@@ -34,10 +37,6 @@ function createClient(host: FakeHost): RpcClient & { sendRequest: ReturnType<typ
     }
     throw new Error(`unexpected request: ${method}`)
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double implements the two members the loader calls.
-  return { sendRequest, subscribe: vi.fn(() => () => {}) } as unknown as RpcClient & {
-    sendRequest: ReturnType<typeof vi.fn>
-  }
 }
 
 function agentEntries(options: unknown): unknown[] {
@@ -47,7 +46,7 @@ function agentEntries(options: unknown): unknown[] {
     .map(({ kind: _kind, ...agent }) => agent)
 }
 
-function probes(client: { sendRequest: ReturnType<typeof vi.fn> }): unknown[] {
+function probes(client: ReturnType<typeof createClient>): unknown[] {
   return client.sendRequest.mock.calls
     .map(([method]) => method)
     .filter((method) => method !== 'settings.get')
@@ -80,13 +79,11 @@ function mountDrawer(hostId: string) {
         <Probe client={client} open={open} />
       </WorkspaceExecutionHostContext.Provider>
     )
-    await act(async () => {
-      if (renderer) {
-        renderer.update(tree)
-      } else {
-        renderer = create(tree)
-      }
-    })
+    if (renderer) {
+      await act(async () => renderer?.update(tree))
+    } else {
+      renderer = await mountTreeAsync(tree)
+    }
   }
   const states = (): unknown[] => setLoadState.mock.calls.map(([state]) => state)
   const reset = (): void => {
@@ -99,7 +96,7 @@ function mountDrawer(hostId: string) {
 describe('useMobileNewTabAgentOptions', () => {
   it('reopening the drawer shows the last agents at once and does not detect again', async () => {
     const drawer = mountDrawer('host-reopen')
-    const host: FakeHost = { agents: () => ({ id: '1', ok: true, result: ['claude', 'codex'] }) }
+    const host: FakeHost = { agents: () => rpcOk(['claude', 'codex']) }
     const client = createClient(host)
     await drawer.render(client, true)
     expect(drawer.states()).toEqual(['loading', 'loaded'])
@@ -146,12 +143,7 @@ describe('useMobileNewTabAgentOptions', () => {
     const client = createClient(host)
     await first.render(client, true)
     first.unmount()
-    host.agents = () => ({
-      id: '1',
-      ok: false,
-      error: { code: 'runtime_error', message: WORKSPACE_ON_OTHER_RUNTIME },
-      _meta: { runtimeId: 'r' }
-    })
+    host.agents = () => rpcFail(WORKSPACE_ON_OTHER_RUNTIME, 'runtime_error')
 
     const drawer = mountDrawer('host-refusal')
     await drawer.render(client, true)

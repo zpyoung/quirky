@@ -1,41 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { AgentHookServer, _internals } from './server'
-import { buildBody, postHookEvent, PANE } from './server.test-fixtures'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PANE } from './server.test-fixtures'
+import { restartableHookServers } from './hook-server-restart-fixture'
+import { postHook } from './hook-status-row-fixture'
 
 const RESUMED = { key: 'session_id' as const, id: 'resumed-session' }
 
 // #10923: Codex runs SessionStart only at its first turn, so a resumed pane is silent until the
 // user types; the host that launched the resume seeds the identity every reader joins on.
 describe('a resume launch seeds the pane identity', () => {
-  const servers: AgentHookServer[] = []
-  let userDataPath: string
-
-  beforeEach(() => {
-    _internals.resetCachesForTests()
-    userDataPath = mkdtempSync(join(tmpdir(), 'quirky-launch-resume-identity-'))
-  })
+  const hooks = restartableHookServers('quirky-launch-resume-identity-')
 
   afterEach(() => {
-    for (const server of servers) {
-      server.stop()
-    }
-    servers.length = 0
-    rmSync(userDataPath, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
 
-  async function startServer(): Promise<AgentHookServer> {
-    const server = new AgentHookServer()
-    servers.push(server)
-    await server.start({ env: 'production', userDataPath })
-    return server
-  }
-
   it('publishes an identity-only row before the agent reports', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     server.recordLaunchResumeIdentity({
       paneKey: PANE,
       worktreeId: 'wt-1',
@@ -56,14 +36,13 @@ describe('a resume launch seeds the pane identity', () => {
   })
 
   it("yields to the agent's own report and is replaced by its first hook", async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     const launchedAt = Date.now() - 1_000
-    const response = await postHookEvent(
+    await postHook(
       server,
-      buildBody({ hook_event_name: 'SessionStart', session_id: 'agent-reported' }),
-      '/hook/codex'
+      { hook_event_name: 'SessionStart', session_id: 'agent-reported' },
+      'codex'
     )
-    expect(response.status).toBe(204)
     server.recordLaunchResumeIdentity({
       paneKey: PANE,
       agentType: 'codex',
@@ -74,13 +53,8 @@ describe('a resume launch seeds the pane identity', () => {
   })
 
   it("replaces a row left by the pane's previous process", async () => {
-    const server = await startServer()
-    const response = await postHookEvent(
-      server,
-      buildBody({ hook_event_name: 'Stop', session_id: 'previous-run' }),
-      '/hook/codex'
-    )
-    expect(response.status).toBe(204)
+    const server = await hooks.start()
+    await postHook(server, { hook_event_name: 'Stop', session_id: 'previous-run' }, 'codex')
     server.recordLaunchResumeIdentity({
       paneKey: PANE,
       agentType: 'codex',
@@ -92,10 +66,10 @@ describe('a resume launch seeds the pane identity', () => {
       providerSessionOnly: true
     })
 
-    await postHookEvent(
+    await postHook(
       server,
-      buildBody({ hook_event_name: 'UserPromptSubmit', session_id: RESUMED.id, prompt: 'go on' }),
-      '/hook/codex'
+      { hook_event_name: 'UserPromptSubmit', session_id: RESUMED.id, prompt: 'go on' },
+      'codex'
     )
     const [row] = server.getStatusSnapshotForPane(PANE)
     expect(row?.providerSessionOnly).toBeUndefined()
@@ -103,7 +77,7 @@ describe('a resume launch seeds the pane identity', () => {
   })
 
   it('keeps the seeded identity when terminal evidence starts the first turn', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     server.recordLaunchResumeIdentity({
       paneKey: PANE,
       agentType: 'opencode2',
@@ -122,7 +96,7 @@ describe('a resume launch seeds the pane identity', () => {
   })
 
   it('keeps the seeded identity across a host restart', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     server.recordLaunchResumeIdentity({
       paneKey: PANE,
       worktreeId: 'wt-1',
@@ -132,8 +106,7 @@ describe('a resume launch seeds the pane identity', () => {
     })
     // Synchronous flush via stop() captures the trailing-debounced write.
     server.stop()
-    servers.length = 0
-    const restarted = await startServer()
+    const restarted = await hooks.start()
     expect(restarted.getStatusSnapshotForPane(PANE)).toEqual([
       expect.objectContaining({
         agentType: 'codex',
@@ -144,7 +117,7 @@ describe('a resume launch seeds the pane identity', () => {
   })
 
   it('ignores a pane key that is not a stable tab:leaf key', async () => {
-    const server = await startServer()
+    const server = await hooks.start()
     server.recordLaunchResumeIdentity({
       paneKey: 'not-a-pane',
       agentType: 'codex',

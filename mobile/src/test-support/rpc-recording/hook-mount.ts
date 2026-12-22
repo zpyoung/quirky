@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type SetStateAction } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 
 export function hookMount(render: () => void) {
@@ -33,4 +33,10 @@ export function performHookAction<T>(action: () => T): T {
     result = action()
   })
   return result
+}
+
+/** The value a React state setter would store for `update`, for fixtures that keep state in a local. */
+export function nextState<T>(update: SetStateAction<T>, previous: T): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SetStateAction's function arm is exactly this updater; the typeof check is what narrows it.
+  return typeof update === 'function' ? (update as (value: T) => T)(previous) : update
 }

@@ -7,27 +7,19 @@ type FileEvent = {
   options?: { overwrite?: boolean; encoding?: string }
 }
 
-type StorageState = {
-  files: Map<string, Uint8Array>
-  events: FileEvent[]
-  writeFailure: unknown
-  deleteFailure: unknown
-  createFailure: unknown
-  readFailure: unknown
-  partialBytes: number
-}
+const storage = vi.hoisted(() => {
+  const unset: unknown = null
+  return {
+    files: new Map<string, Uint8Array>(),
+    events: new Array<FileEvent>(),
+    writeFailure: unset,
+    deleteFailure: unset,
+    createFailure: unset,
+    readFailure: unset,
+    partialBytes: 0
+  }
+})
 
-const storage = vi.hoisted<StorageState>(() => ({
-  files: new Map(),
-  events: [],
-  writeFailure: null,
-  deleteFailure: null,
-  createFailure: null,
-  readFailure: null,
-  partialBytes: 0
-}))
-
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-clipboard', () => ({
   getImageAsync: () => Promise.resolve({ data: 'data:image/png;base64,AQID' })
 }))
@@ -105,6 +97,12 @@ function device() {
   return nativeMediaDeviceDeps(new MediaHandleRegistry({ now: () => 0, discard: vi.fn() }))
 }
 
+const STAGED = 'file:///cache/quirky-media-1234-0.25'
+const onDisk = (operation: FileEvent['operation'], extension: string) => ({
+  operation,
+  uri: `${STAGED}.${extension}`
+})
+
 function thrownBy(operation: () => unknown): unknown {
   try {
     operation()
@@ -135,10 +133,7 @@ it.each([0, 4096])('releases an unreturned file after a write fails with %i byte
   expect(thrownBy(() => device().stageBase64('AQID'))).toBe(original)
   expect(heldBytes()).toBe(0)
   expect(storage.files.size).toBe(0)
-  expect(storage.events.at(-1)).toEqual({
-    operation: 'delete',
-    uri: 'file:///cache/quirky-media-1234-0.25.png'
-  })
+  expect(storage.events.at(-1)).toEqual(onDisk('delete', 'png'))
 })
 
 it('preserves the write failure when best-effort deletion also fails', () => {
@@ -195,11 +190,7 @@ it('retains the provider-copy cleanup and original read error when deletion fail
   storage.deleteFailure = new Error('cache delete failed')
   expect(thrownBy(() => copyPickedMediaIntoCache('content://media/1'))).toBe(original)
   expect(storage.events).toEqual([
-    {
-      operation: 'create',
-      uri: 'file:///cache/quirky-media-1234-0.25.bin',
-      options: { overwrite: true }
-    },
-    { operation: 'delete', uri: 'file:///cache/quirky-media-1234-0.25.bin' }
+    { ...onDisk('create', 'bin'), options: { overwrite: true } },
+    onDisk('delete', 'bin')
   ])
 })

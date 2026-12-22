@@ -7,7 +7,6 @@ import {
   buildReplyParams,
   buildResolveParams,
   canAddRootComment,
-  canDeleteComment,
   canEditComment,
   isMutablePRConversationComment,
   isResolvableComment,
@@ -36,11 +35,8 @@ describe('isResolvableComment', () => {
 
 describe('canAddRootComment', () => {
   it('allows root comments only on open/draft PRs', () => {
-    expect(canAddRootComment('open')).toBe(true)
-    expect(canAddRootComment('draft')).toBe(true)
-    expect(canAddRootComment('closed')).toBe(false)
-    expect(canAddRootComment('merged')).toBe(false)
-    expect(canAddRootComment(null)).toBe(false)
+    const states = ['open', 'draft', 'closed', 'merged', null] as const
+    expect(states.map(canAddRootComment)).toEqual([true, true, false, false, false])
   })
 })
 
@@ -60,24 +56,20 @@ describe('buildReplyParams', () => {
   it('omits optional thread context for plain comments', () => {
     const params = buildReplyParams(7, comment(), 'reply')
     expect(params).toEqual({ prNumber: 7, commentId: 42, body: 'reply' })
-    expect('threadId' in params).toBe(false)
-    expect('path' in params).toBe(false)
-    expect('line' in params).toBe(false)
+    for (const key of ['threadId', 'path', 'line']) {
+      expect(params).not.toHaveProperty(key)
+    }
   })
 })
 
 describe('buildResolveParams', () => {
-  it('toggles to resolve when currently unresolved', () => {
-    expect(buildResolveParams(comment({ threadId: 'T_1' }))).toEqual({
+  it.each([
+    ['toggles to resolve when currently unresolved', undefined, true],
+    ['toggles to unresolve when currently resolved', true, false]
+  ])('%s', (_name, isResolved, resolve) => {
+    expect(buildResolveParams(comment({ threadId: 'T_1', isResolved }))).toEqual({
       threadId: 'T_1',
-      resolve: true
-    })
-  })
-
-  it('toggles to unresolve when currently resolved', () => {
-    expect(buildResolveParams(comment({ threadId: 'T_1', isResolved: true }))).toEqual({
-      threadId: 'T_1',
-      resolve: false
+      resolve
     })
   })
 
@@ -119,16 +111,15 @@ describe('isMutablePRConversationComment', () => {
   })
 })
 
-describe('canEditComment / canDeleteComment', () => {
+describe('canEditComment', () => {
   const slug = { owner: 'o', repo: 'r' }
 
   it('require both a repo slug and a mutable comment', () => {
     expect(canEditComment(comment(), slug)).toBe(true)
-    expect(canDeleteComment(comment(), slug)).toBe(true)
     expect(canEditComment(comment(), null)).toBe(false)
-    expect(canDeleteComment(comment(), undefined)).toBe(false)
+    expect(canEditComment(comment(), undefined)).toBe(false)
     expect(canEditComment(comment({ threadId: 'T_1' }), slug)).toBe(false)
-    expect(canDeleteComment(comment({ path: 'a.ts' }), slug)).toBe(false)
+    expect(canEditComment(comment({ path: 'a.ts' }), slug)).toBe(false)
   })
 })
 
@@ -136,17 +127,10 @@ describe('buildEditCommentParams / buildDeleteCommentParams', () => {
   it('build slug-addressed params', () => {
     const slug = { owner: 'o', repo: 'r', host: 'github.acme.test' }
     expect(buildEditCommentParams(slug, 42, 'new body')).toEqual({
-      owner: 'o',
-      repo: 'r',
-      host: 'github.acme.test',
+      ...slug,
       commentId: 42,
       body: 'new body'
     })
-    expect(buildDeleteCommentParams(slug, 42)).toEqual({
-      owner: 'o',
-      repo: 'r',
-      host: 'github.acme.test',
-      commentId: 42
-    })
+    expect(buildDeleteCommentParams(slug, 42)).toEqual({ ...slug, commentId: 42 })
   })
 })

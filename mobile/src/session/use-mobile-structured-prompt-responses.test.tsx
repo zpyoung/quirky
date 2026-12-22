@@ -1,6 +1,7 @@
-import { createElement, useRef } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useRef } from 'react'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHook } from '../test-support/mounted-react'
 import type { AgentSessionPromptResult } from '../../../src/shared/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import {
@@ -22,10 +23,16 @@ import { useMobileStructuredPromptResponses } from './use-mobile-structured-prom
 
 type PromptResponses = ReturnType<typeof useMobileStructuredPromptResponses>
 
-let currentHook: PromptResponses | null = null
-let renderer: ReactTestRenderer | null = null
-
 function groupedPrompt(itemId: string, revision: number): AgentJournalRenderItem {
+  const question = (id: string, text: string, label: string) => ({
+    id,
+    question: text,
+    multiSelect: false,
+    options: [
+      { id: `${id}:choice-1`, label },
+      { id: `${id}:choice-2`, label: `Another ${label.toLowerCase()}` }
+    ]
+  })
   return {
     itemId,
     revision,
@@ -35,29 +42,22 @@ function groupedPrompt(itemId: string, revision: number): AgentJournalRenderItem
       kind: 'question',
       question: '2 grouped questions from Claude',
       options: [],
-      questions: [
-        {
-          id: 'q1',
-          question: 'First?',
-          multiSelect: false,
-          options: [
-            { id: 'q1:choice-1', label: 'One' },
-            { id: 'q1:choice-2', label: 'Another one' }
-          ]
-        },
-        {
-          id: 'q2',
-          question: 'Second?',
-          multiSelect: false,
-          options: [
-            { id: 'q2:choice-1', label: 'Two' },
-            { id: 'q2:choice-2', label: 'Another two' }
-          ]
-        }
-      ],
+      questions: [question('q1', 'First?', 'One'), question('q2', 'Second?', 'Two')],
       resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
     }
   }
+}
+
+/** The grouped prompt with a typed-answer field on the question at `index`. */
+function groupedPromptTypedAt(index: 0 | 1): AgentJournalRenderItem {
+  const base = groupedPrompt('item-g', 1)
+  if (base.body.kind !== 'question' || !base.body.questions) {
+    throw new Error('expected a grouped question')
+  }
+  const questions = base.body.questions.map((question, at) =>
+    at === index ? { ...question, freeTextQuestionId: question.id } : question
+  )
+  return { ...base, body: { ...base.body, questions } }
 }
 
 function sessionState(prompt: AgentJournalRenderItem): StructuredAgentSessionState {
@@ -73,37 +73,35 @@ function projectedResponse(prompt: AgentJournalRenderItem, draft: PromptResponse
   return response
 }
 
-function Probe(props: {
-  sessionKey: string
-  state: StructuredAgentSessionState
+type Props = {
+  sessionKey?: string
+  prompt: AgentJournalRenderItem
   mutate: StructuredAgentSessionMutate
   questionAnswersSupported?: boolean | null
   onSendError?: (message: string) => void
-}) {
-  const stateRef = useRef(props.state)
-  stateRef.current = props.state
-  currentHook = useMobileStructuredPromptResponses({
-    stateRef,
-    sessionKey: props.sessionKey,
-    mutate: props.mutate,
-    questionAnswersSupported: props.questionAnswersSupported ?? null,
-    onSendError: props.onSendError ?? vi.fn()
-  })
-  return null
 }
 
-function hook(): PromptResponses {
-  if (!currentHook) {
-    throw new Error('Hook probe is not mounted')
+function mount(initial: Props) {
+  const mounted = mountHook((props: Props) => {
+    const stateRef = useRef(sessionState(props.prompt))
+    stateRef.current = sessionState(props.prompt)
+    return useMobileStructuredPromptResponses({
+      stateRef,
+      sessionKey: props.sessionKey ?? 'session-a',
+      mutate: props.mutate,
+      questionAnswersSupported: props.questionAnswersSupported ?? null,
+      onSendError: props.onSendError ?? vi.fn()
+    })
+  }, initial)
+  const respond = async (answer: string) => {
+    let accepted = false
+    await act(async () => {
+      accepted = await mounted.current.respondQuestion(answer)
+    })
+    return accepted
   }
-  return currentHook
+  return { mounted, respond, hook: () => mounted.current }
 }
-
-afterEach(() => {
-  act(() => renderer?.unmount())
-  currentHook = null
-  renderer = null
-})
 
 describe('useMobileStructuredPromptResponses', () => {
   it.each([
@@ -121,20 +119,11 @@ describe('useMobileStructuredPromptResponses', () => {
       >((resolve) => {
         resolveMutation = resolve
       })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub cannot produce the generic mutate's per-call value type.
       const mutate = vi.fn(() => pendingMutation) as unknown as StructuredAgentSessionMutate
+      const { mounted, respond, hook } = mount({ prompt: firstPrompt, mutate })
 
-      act(() => {
-        renderer = create(
-          createElement(Probe, {
-            sessionKey: 'session-a',
-            state: sessionState(firstPrompt),
-            mutate
-          })
-        )
-      })
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(firstPrompt, null))
-      })
+      await respond(projectedResponse(firstPrompt, null))
       let firstSubmission!: Promise<boolean>
       act(() => {
         firstSubmission = hook().respondQuestion(
@@ -142,18 +131,8 @@ describe('useMobileStructuredPromptResponses', () => {
         )
       })
 
-      act(() => {
-        renderer?.update(
-          createElement(Probe, {
-            sessionKey: nextSession,
-            state: sessionState(nextPrompt),
-            mutate
-          })
-        )
-      })
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(nextPrompt, null))
-      })
+      mounted.rerender({ sessionKey: nextSession, prompt: nextPrompt, mutate })
+      await respond(projectedResponse(nextPrompt, null))
       expect(hook().groupedDraft?.answers).toHaveLength(1)
 
       await act(async () => {
@@ -183,6 +162,9 @@ describe('useMobileStructuredPromptResponses', () => {
 
   describe('answer wire', () => {
     const LONG_ANSWER = 'Proceed with the replacement, but wait for the capture. '.repeat(30).trim()
+    const TOO_LONG = 'Update Quirky on your computer to send answers this long'
+    const SINGLE_FIELDS = { itemId: 'item-s', expectedRevision: 3 }
+    const GROUPED_FIELDS = { itemId: 'item-g', expectedRevision: 1 }
 
     function singlePrompt(): StructuredQuestionItem {
       return {
@@ -208,111 +190,66 @@ describe('useMobileStructuredPromptResponses', () => {
       }
     }
 
-    // Records what was sent; the verdict is irrelevant to the wire shape under test.
-    function recordingMutate() {
+    /** Mounts over a mutate that records what was sent; its verdict is irrelevant to the wire. */
+    function mountRecording(
+      prompt: AgentJournalRenderItem,
+      questionAnswersSupported: boolean | null
+    ) {
       const sent: { method: string; fields: Record<string, unknown> }[] = []
       const mutate: StructuredAgentSessionMutate = async (method, _fingerprint, fields) => {
         sent.push({ method, fields })
         return { status: 'rejected' }
       }
-      return { mutate, sent }
+      const onSendError = vi.fn()
+      const props = { prompt, mutate, questionAnswersSupported, onSendError }
+      const sentFields = () => {
+        expect(sent).toHaveLength(1)
+        expect(sent[0]!.method).toBe('agentSession.respondToQuestion')
+        return sent[0]!.fields
+      }
+      return { ...mount(props), props, sent, sentFields, onSendError }
     }
 
-    function mount(
-      prompt: AgentJournalRenderItem,
-      mutate: StructuredAgentSessionMutate,
-      questionAnswersSupported: boolean | null,
-      onSendError?: (message: string) => void
-    ): void {
-      act(() => {
-        renderer = create(
-          createElement(Probe, {
-            sessionKey: 'session-a',
-            state: sessionState(prompt),
-            mutate,
-            questionAnswersSupported,
-            onSendError
-          })
-        )
-      })
+    const typed = (prompt: AgentJournalRenderItem, text: string) =>
+      formatQuestionFreeTextAnswer(projectStructuredQuestion(prompt)!, text)
+
+    const LONG_STRUCTURED = {
+      answers: [{ questionId: 'notes', optionIds: [], other: LONG_ANSWER }]
     }
 
-    function sentFields(sent: ReturnType<typeof recordingMutate>['sent']): Record<string, unknown> {
-      expect(sent).toHaveLength(1)
-      expect(sent[0]!.method).toBe('agentSession.respondToQuestion')
-      return sent[0]!.fields
-    }
-
-    it('sends a long typed answer as structured answers to a capable host', async () => {
+    it.each([
+      {
+        name: 'sends a long typed answer as structured answers to a capable host',
+        supported: true,
+        text: LONG_ANSWER,
+        wire: LONG_STRUCTURED
+      },
+      {
+        name: 'packs a typed answer into the option id for a host that predates answers',
+        supported: null,
+        text: '  DuckDB  ',
+        wire: { optionId: 'notes:DuckDB' }
+      },
+      {
+        name: 'tries structured answers for an answer too long to pack while support is unknown',
+        supported: null,
+        text: LONG_ANSWER,
+        wire: LONG_STRUCTURED
+      }
+    ])('$name', async ({ supported, text, wire }) => {
       const prompt = singlePrompt()
-      const { mutate, sent } = recordingMutate()
-      mount(prompt, mutate, true)
-      const card = projectStructuredQuestion(prompt)!
-
-      await act(async () => {
-        await hook().respondQuestion(formatQuestionFreeTextAnswer(card, LONG_ANSWER))
-      })
-
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-s',
-        expectedRevision: 3,
-        answers: [{ questionId: 'notes', optionIds: [], other: LONG_ANSWER }]
-      })
-    })
-
-    it('packs a typed answer into the option id for a host that predates answers', async () => {
-      const prompt = singlePrompt()
-      const { mutate, sent } = recordingMutate()
-      mount(prompt, mutate, null)
-      const card = projectStructuredQuestion(prompt)!
-
-      await act(async () => {
-        await hook().respondQuestion(formatQuestionFreeTextAnswer(card, '  DuckDB  '))
-      })
-
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-s',
-        expectedRevision: 3,
-        optionId: 'notes:DuckDB'
-      })
-    })
-
-    it('tries structured answers for an answer too long to pack while support is unknown', async () => {
-      const prompt = singlePrompt()
-      const { mutate, sent } = recordingMutate()
-      mount(prompt, mutate, null)
-
-      await act(async () => {
-        await hook().respondQuestion(
-          formatQuestionFreeTextAnswer(projectStructuredQuestion(prompt)!, LONG_ANSWER)
-        )
-      })
-
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-s',
-        expectedRevision: 3,
-        answers: [{ questionId: 'notes', optionIds: [], other: LONG_ANSWER }]
-      })
+      const { respond, sentFields } = mountRecording(prompt, supported)
+      await respond(typed(prompt, text))
+      expect(sentFields()).toEqual({ ...SINGLE_FIELDS, ...wire })
     })
 
     it('tells the user to update an older host instead of sending an answer it must refuse', async () => {
       const prompt = singlePrompt()
-      const { mutate, sent } = recordingMutate()
-      const onSendError = vi.fn()
-      mount(prompt, mutate, false, onSendError)
+      const { respond, sent, onSendError } = mountRecording(prompt, false)
 
-      let accepted = true
-      await act(async () => {
-        accepted = await hook().respondQuestion(
-          formatQuestionFreeTextAnswer(projectStructuredQuestion(prompt)!, LONG_ANSWER)
-        )
-      })
-
-      expect(accepted).toBe(false)
+      expect(await respond(typed(prompt, LONG_ANSWER))).toBe(false)
       expect(sent).toEqual([])
-      expect(onSendError).toHaveBeenCalledWith(
-        'Update Quirky on your computer to send answers this long'
-      )
+      expect(onSendError).toHaveBeenCalledWith(TOO_LONG)
     })
 
     it.each([
@@ -322,36 +259,25 @@ describe('useMobileStructuredPromptResponses', () => {
       'answers an option tap for the question it was shown on (answers: %s)',
       async (supported, wire) => {
         const prompt = singlePrompt()
-        const { mutate, sent } = recordingMutate()
-        mount(prompt, mutate, supported)
-
-        await act(async () => {
-          await hook().respondQuestion(projectStructuredQuestion(prompt)!.optionTokens[1]!)
-        })
-
-        expect(sentFields(sent)).toEqual({ itemId: 'item-s', expectedRevision: 3, ...wire })
+        const { respond, sentFields } = mountRecording(prompt, supported)
+        await respond(projectStructuredQuestion(prompt)!.optionTokens[1]!)
+        expect(sentFields()).toEqual({ ...SINGLE_FIELDS, ...wire })
       }
     )
 
     it.each([true, false])('submits a grouped question once (answers: %s)', async (supported) => {
       const prompt = groupedPrompt('item-g', 1)
-      const { mutate, sent } = recordingMutate()
-      mount(prompt, mutate, supported)
+      const { respond, hook, sentFields } = mountRecording(prompt, supported)
 
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(prompt, null))
-      })
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(prompt, hook().groupedDraft))
-      })
+      await respond(projectedResponse(prompt, null))
+      await respond(projectedResponse(prompt, hook().groupedDraft))
 
       const answers = [
         { questionId: 'q1', optionIds: ['q1:choice-1'] },
         { questionId: 'q2', optionIds: ['q2:choice-1'] }
       ]
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-g',
-        expectedRevision: 1,
+      expect(sentFields()).toEqual({
+        ...GROUPED_FIELDS,
         ...(supported ? { answers } : { optionId: encodeAgentSessionQuestionAnswers(answers) })
       })
     })
@@ -362,37 +288,20 @@ describe('useMobileStructuredPromptResponses', () => {
       [null, true],
       [false, false]
     ])('submits a grouped long typed answer (answers: %s)', async (supported, expectSent) => {
-      const base = groupedPrompt('item-g', 1)
-      if (base.body.kind !== 'question' || !base.body.questions) {
-        throw new Error('expected a grouped question')
-      }
-      const [first, second] = base.body.questions
-      const prompt: AgentJournalRenderItem = {
-        ...base,
-        body: { ...base.body, questions: [first!, { ...second!, freeTextQuestionId: 'q2' }] }
-      }
-      const { mutate, sent } = recordingMutate()
-      const onSendError = vi.fn()
-      mount(prompt, mutate, supported, onSendError)
+      const prompt = groupedPromptTypedAt(1)
+      const { respond, hook, sent, sentFields, onSendError } = mountRecording(prompt, supported)
 
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(prompt, null))
-      })
+      await respond(projectedResponse(prompt, null))
       const step = projectStructuredQuestion(prompt, hook().groupedDraft)!
-      await act(async () => {
-        await hook().respondQuestion(formatQuestionFreeTextAnswer(step, LONG_ANSWER))
-      })
+      await respond(formatQuestionFreeTextAnswer(step, LONG_ANSWER))
 
       if (!expectSent) {
         expect(sent).toEqual([])
-        expect(onSendError).toHaveBeenCalledWith(
-          'Update Quirky on your computer to send answers this long'
-        )
+        expect(onSendError).toHaveBeenCalledWith(TOO_LONG)
         return
       }
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-g',
-        expectedRevision: 1,
+      expect(sentFields()).toEqual({
+        ...GROUPED_FIELDS,
         answers: [
           { questionId: 'q1', optionIds: ['q1:choice-1'] },
           { questionId: 'q2', optionIds: [], other: LONG_ANSWER }
@@ -401,54 +310,24 @@ describe('useMobileStructuredPromptResponses', () => {
     })
 
     it('keeps a grouped draft an older host cannot take so it sends after an update', async () => {
-      const base = groupedPrompt('item-g', 1)
-      if (base.body.kind !== 'question' || !base.body.questions) {
-        throw new Error('expected a grouped question')
-      }
-      const [first, second] = base.body.questions
-      const prompt: AgentJournalRenderItem = {
-        ...base,
-        body: { ...base.body, questions: [{ ...first!, freeTextQuestionId: 'q1' }, second!] }
-      }
-      const { mutate, sent } = recordingMutate()
-      const onSendError = vi.fn()
-      mount(prompt, mutate, false, onSendError)
+      const prompt = groupedPromptTypedAt(0)
+      const { mounted, respond, hook, props, sent, sentFields, onSendError } = mountRecording(
+        prompt,
+        false
+      )
 
-      let advanced = false
-      await act(async () => {
-        advanced = await hook().respondQuestion(
-          formatQuestionFreeTextAnswer(projectStructuredQuestion(prompt, null)!, LONG_ANSWER)
-        )
-      })
-      expect(advanced).toBe(true)
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(prompt, hook().groupedDraft))
-      })
+      expect(await respond(typed(prompt, LONG_ANSWER))).toBe(true)
+      await respond(projectedResponse(prompt, hook().groupedDraft))
 
       expect(sent).toEqual([])
-      expect(onSendError).toHaveBeenCalledWith(
-        'Update Quirky on your computer to send answers this long'
-      )
+      expect(onSendError).toHaveBeenCalledWith(TOO_LONG)
       expect(hook().groupedDraft).not.toBeNull()
 
-      act(() => {
-        renderer?.update(
-          createElement(Probe, {
-            sessionKey: 'session-a',
-            state: sessionState(prompt),
-            mutate,
-            questionAnswersSupported: true,
-            onSendError
-          })
-        )
-      })
-      await act(async () => {
-        await hook().respondQuestion(projectedResponse(prompt, hook().groupedDraft))
-      })
+      mounted.rerender({ ...props, questionAnswersSupported: true })
+      await respond(projectedResponse(prompt, hook().groupedDraft))
 
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-g',
-        expectedRevision: 1,
+      expect(sentFields()).toEqual({
+        ...GROUPED_FIELDS,
         answers: [
           { questionId: 'q1', optionIds: [], other: LONG_ANSWER },
           { questionId: 'q2', optionIds: ['q2:choice-1'] }
@@ -460,16 +339,12 @@ describe('useMobileStructuredPromptResponses', () => {
       const base = singlePrompt()
       const { freeTextQuestionId: _omitted, ...body } = base.body
       const prompt: StructuredQuestionItem = { ...base, body }
-      const { mutate, sent } = recordingMutate()
-      mount(prompt, mutate, true)
+      const { respond, sentFields } = mountRecording(prompt, true)
 
-      await act(async () => {
-        await hook().respondQuestion(projectStructuredQuestion(prompt)!.optionTokens[0]!)
-      })
+      await respond(projectStructuredQuestion(prompt)!.optionTokens[0]!)
 
-      expect(sentFields(sent)).toEqual({
-        itemId: 'item-s',
-        expectedRevision: 3,
+      expect(sentFields()).toEqual({
+        ...SINGLE_FIELDS,
         answers: [{ questionId: 'q1', optionIds: ['yes'] }]
       })
     })

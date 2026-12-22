@@ -43,12 +43,6 @@ function serializeNotebook(root: Record<string, unknown>): string {
   return `${JSON.stringify(root, null, 1)}\n`
 }
 
-export function updateIpynbCellSource(content: string, index: number, source: string): string {
-  const root = parseNotebookRoot(content)
-  ensureCell(root, index).source = splitIpynbSource(source)
-  return serializeNotebook(root)
-}
-
 export function updateIpynbCellSources(
   content: string,
   updates: { index: number; source: string }[]
@@ -136,17 +130,6 @@ export function moveIpynbCell(content: string, index: number, direction: -1 | 1)
   }
   const [cell] = cells.splice(index, 1)
   cells.splice(nextIndex, 0, cell)
-  return serializeNotebook(root)
-}
-
-export function updateIpynbCellRun(
-  content: string,
-  index: number,
-  outputs: Record<string, unknown>[],
-  executionCount: number | null
-): string {
-  const root = parseNotebookRoot(content)
-  applyIpynbCellRun(root, index, outputs, executionCount)
   return serializeNotebook(root)
 }
 

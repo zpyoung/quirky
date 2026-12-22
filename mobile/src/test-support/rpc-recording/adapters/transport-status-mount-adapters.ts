@@ -2,14 +2,11 @@ import type { ConnectionState } from '../../../transport/types'
 import type { MountAdapter, MountContext } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
 import { hookMount } from '../hook-mount'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 
-/**
- * The `status.get` readers the transport owns: the protocol gate hook and the retrying capability
- * probe. They agree on acceptance and disagree on what a refusal costs, which is what the
- * recordings have to show.
- */
+/** The protocol gate and capability probe agree on acceptance but not on what a refusal costs. */
 export function transportStatusMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -24,20 +21,16 @@ export function transportStatusMountAdapters(
         gates = useGates({ hostId: HOST, client, connState })
       })
       return {
-        action(name, args) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'state') {
+        action: actionTable('host-status-gates action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          state: (args) => {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario names one of the connection states the hook switches on.
             connState = String(args.connState ?? 'connected') as ConnectionState
             return hook.update()
           }
-          throw new Error(`Unknown host-status-gates action: ${name}`)
-        },
+        }),
         state: () => ({
           capabilities: gates?.hostCapabilities ?? null,
           floatingWorkspace: gates?.floatingWorkspaceEnabled ?? null,
@@ -55,20 +48,19 @@ export function transportStatusMountAdapters(
       const published: unknown[] = []
       let stop: (() => void) | null = null
       return {
-        action(name) {
-          if (name === 'start') {
+        action: actionTable('capability-probe action', {
+          start: () => {
             stop = start(client, (capabilities) => {
               published.push([...capabilities])
             })
             return
-          }
-          if (name === 'stop') {
+          },
+          stop: () => {
             stop?.()
             stop = null
             return
           }
-          throw new Error(`Unknown capability-probe action: ${name}`)
-        },
+        }),
         state: () => ({ published }),
         dispose: () => stop?.()
       }

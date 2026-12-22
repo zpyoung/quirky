@@ -5,12 +5,10 @@ import { useAppStore } from '@/store'
 import { diffViewStateCache, setWithLRU } from '@/lib/scroll-cache'
 import { computeDiffEditorFontSize, resolveEditorFontFamily } from '@/lib/editor-font-zoom'
 import { useContextualCopySetup } from './useContextualCopySetup'
-import { selectWorktreeDiffComments } from '@/store/worktree-diff-comments-selector'
 import { useDiffCommentDecorator } from '../diff-comments/useDiffCommentDecorator'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { applyDiffEditorLineNumberOptions } from './diff-editor-line-number-options'
-import type { DiffComment } from '../../../../shared/diff-comment-types'
 import { isDiffComment } from '@/lib/diff-comment-compat'
 import { installEditorSaveShortcut, installMonacoEditorFindShortcut } from './editor-shortcuts'
 import { diffEditorScrollbarOptions } from './diff-editor-scrollbar-options'
@@ -34,6 +32,7 @@ import { monacoFindOptions } from './monaco-find-options'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
+import { useFileReviewComments } from './use-file-review-comments'
 
 export default function DiffViewer({
   modelKey,
@@ -64,19 +63,14 @@ export default function DiffViewer({
   const diffCollapseUnchangedRegions = useAppStore((s) => s.settings?.diffCollapseUnchangedRegions)
   const isDark = useDocumentDarkTheme()
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
-  // Why: subscribe to the raw array so selector identity only changes when this worktree's comments change; filtering happens below.
-  const allDiffComments = useAppStore((s): DiffComment[] | undefined =>
-    selectWorktreeDiffComments(s, worktreeId)
-  )
-  const diffComments = useMemo(
-    () => (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isDiffComment(c)),
-    [allDiffComments, relativePath]
-  )
+  const {
+    comments: diffComments,
+    addDiffComment,
+    deleteDiffComment,
+    updateDiffComment,
+    scrollToDiffCommentId,
+    setScrollToDiffCommentId
+  } = useFileReviewComments(worktreeId, relativePath, isDiffComment)
   const terminalFontSize = terminalFontSizeSetting ?? 13,
     diffEditorFontSize = computeDiffEditorFontSize(terminalFontSize, editorFontZoomLevel)
 

@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createHookListenerState, type HookListenerState } from '../listener-state'
-import { normalizeAndAccept, PANE_KEY } from '../../agent-hook-listener-test-harness'
+import { hookPane, PANE_KEY, trackTempDirs } from '../../agent-hook-listener-test-harness'
 
 const SESSION_ID = '01a0caa3-0e77-7d41-bad7-46283a45633d'
 const TURN_ID = 'e495d1a5-59aa-47b4-8efb-a1bd75509afc'
@@ -24,6 +22,11 @@ const envelope = {
   model_provider: 'meta'
 }
 const main = { ...envelope, session_id: SESSION_ID, turn_id: TURN_ID }
+const onMain = (hook_event_name: string, extra: Record<string, unknown> = {}) => ({
+  ...main,
+  hook_event_name,
+  ...extra
+})
 const child = { ...envelope, session_id: CHILD_ID, turn_id: CHILD_ID }
 const reminderInput = { decision: 'none', skill_id: 'bundled:grill' }
 
@@ -65,19 +68,25 @@ function childReminderHooks(): Record<string, unknown>[] {
 }
 
 describe('Muse hook events', () => {
-  let state: HookListenerState
+  const newDataHome = trackTempDirs('muse-events-')
+  let pane: ReturnType<typeof hookPane>
   let dataHome: string
 
   beforeEach(() => {
-    state = createHookListenerState()
-    dataHome = mkdtempSync(join(tmpdir(), 'muse-events-'))
+    pane = hookPane('muse')
+    dataHome = newDataHome()
     vi.stubEnv('XDG_DATA_HOME', dataHome)
   })
 
   afterEach(() => {
     vi.unstubAllEnvs()
-    rmSync(dataHome, { recursive: true, force: true })
   })
+
+  const send = (payload: Record<string, unknown>) => pane.accept(payload)
+  const row = () => pane.state.lastStatusByPaneKey.get(PANE_KEY)?.payload
+  const submit = (prompt: string) => send(onMain('UserPromptSubmit', { prompt }))
+  const mainStop = (last_assistant_message: string) =>
+    onMain('Stop', { stop_hook_active: false, last_assistant_message })
 
   function sessionLogPath(): string {
     const date = new Date(Number.parseInt(SESSION_ID.replace(/-/g, '').slice(0, 12), 16))
@@ -94,79 +103,49 @@ describe('Muse hook events', () => {
     return join(dir, 'session.jsonl')
   }
 
+  const expectChildHooksDropped = () => {
+    for (const hook of childReminderHooks()) {
+      expect(send(hook)).toBeNull()
+    }
+  }
+
   it('drops reminder-subagent hooks announced by SubagentStart, even after Stop', () => {
-    normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'UserPromptSubmit',
-      prompt: 'list files'
-    })
-    const start = normalizeAndAccept(state, 'muse', {
+    submit('list files')
+    const start = send({
       ...child,
       hook_event_name: 'SubagentStart',
       subagent_id: 'skill-reminder',
       child_session_id: CHILD_ID
     })
     expect(start).toBeNull()
-    for (const hook of childReminderHooks()) {
-      expect(normalizeAndAccept(state, 'muse', hook)).toBeNull()
-    }
+    expectChildHooksDropped()
 
-    const stopped = normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'Stop',
-      stop_hook_active: false,
-      last_assistant_message: 'Here are the files.'
-    })
-    expect(stopped?.payload.state).toBe('done')
-    for (const hook of childReminderHooks()) {
-      expect(normalizeAndAccept(state, 'muse', hook)).toBeNull()
-    }
-    expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload).toMatchObject({
-      state: 'done',
-      lastAssistantMessage: 'Here are the files.'
-    })
+    expect(send(mainStop('Here are the files.'))?.payload.state).toBe('done')
+    expectChildHooksDropped()
+    expect(row()).toMatchObject({ state: 'done', lastAssistantMessage: 'Here are the files.' })
   })
 
   // Why: a SubagentStart that predates this listener (restart, relay reconnect) is never seen.
   it('drops child-session hooks whose turn id equals their session id without SubagentStart', () => {
-    normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'Stop',
-      stop_hook_active: false,
-      last_assistant_message: 'done'
-    })
-    for (const hook of childReminderHooks()) {
-      expect(normalizeAndAccept(state, 'muse', hook)).toBeNull()
-    }
-    expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.state).toBe('done')
+    send(mainStop('done'))
+    expectChildHooksDropped()
+    expect(row()?.state).toBe('done')
   })
 
   it('shows the approval card only once Muse notifies a permission prompt', () => {
-    const bash = { command: 'rm -rf build' }
-    normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'PreToolUse',
-      tool_name: 'bash',
-      tool_input: bash,
-      tool_use_id: 'call_1'
-    })
-    expect(
-      normalizeAndAccept(state, 'muse', {
-        ...main,
-        hook_event_name: 'PermissionRequest',
-        tool_name: 'bash',
-        tool_input: bash
-      })
-    ).toBeNull()
-    expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.state).toBe('working')
+    const bash = { tool_name: 'bash', tool_input: { command: 'rm -rf build' } }
+    const call = { ...bash, tool_use_id: 'call_1' }
+    send(onMain('PreToolUse', call))
+    expect(send(onMain('PermissionRequest', bash))).toBeNull()
+    expect(row()?.state).toBe('working')
 
-    const waiting = normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'Notification',
-      notification_type: 'permission_prompt',
-      title: 'ws — waiting for approval',
-      message: 'bash wants to run rm -rf build'
-    })
+    const waiting = send(
+      onMain('Notification', {
+        notification_type: 'permission_prompt',
+        title: 'ws — waiting for approval',
+        message: 'bash wants to run rm -rf build'
+      })
+    )
     expect(waiting?.payload).toMatchObject({
       agentType: 'muse',
       state: 'waiting',
@@ -174,50 +153,34 @@ describe('Muse hook events', () => {
       interactivePrompt: JSON.stringify({ approval: { tool: 'bash', summary: 'rm -rf build' } })
     })
 
-    const approved = normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'PostToolUse',
-      tool_name: 'bash',
-      tool_input: bash,
-      tool_use_id: 'call_1'
-    })
+    const approved = send(onMain('PostToolUse', call))
     expect(approved?.payload.state).toBe('working')
     expect(approved?.payload.interactivePrompt).toBeUndefined()
   })
 
   it('ignores Notification types other than permission_prompt', () => {
-    expect(
-      normalizeAndAccept(state, 'muse', {
-        ...main,
-        hook_event_name: 'Notification',
-        notification_type: 'idle_prompt',
-        message: 'Muse is waiting for your input'
-      })
-    ).toBeNull()
+    const idle = {
+      notification_type: 'idle_prompt',
+      message: 'Muse is waiting for your input'
+    }
+    expect(send(onMain('Notification', idle))).toBeNull()
   })
 
   const SPAWNED_ID = '01a1afae-e716-7a93-8ecf-67cb69c7e7aa'
-  const spawned = { ...envelope, session_id: CHILD_ID, turn_id: CHILD_ID }
-  const leadStop = {
-    ...main,
-    hook_event_name: 'Stop',
-    stop_hook_active: false,
-    last_assistant_message: 'SPAWNED'
-  }
+  const spawned = (hook_event_name: string) => ({
+    ...envelope,
+    session_id: CHILD_ID,
+    turn_id: CHILD_ID,
+    hook_event_name,
+    subagent_id: SPAWNED_ID,
+    child_session_id: CHILD_ID
+  })
+  const leadStop = mainStop('SPAWNED')
 
   function holdLeadStopForSpawnedChild(): void {
-    normalizeAndAccept(state, 'muse', {
-      ...main,
-      hook_event_name: 'UserPromptSubmit',
-      prompt: 'go'
-    })
-    normalizeAndAccept(state, 'muse', {
-      ...spawned,
-      hook_event_name: 'SubagentStart',
-      subagent_id: SPAWNED_ID,
-      child_session_id: CHILD_ID
-    })
-    expect(normalizeAndAccept(state, 'muse', leadStop)?.payload).toMatchObject({
+    submit('go')
+    send(spawned('SubagentStart'))
+    expect(send(leadStop)?.payload).toMatchObject({
       state: 'working',
       mainAgent: { state: 'done' }
     })
@@ -225,28 +188,20 @@ describe('Muse hook events', () => {
 
   it('holds the finished turn working until the spawned subagent stops', () => {
     holdLeadStopForSpawnedChild()
-    expect(
-      normalizeAndAccept(state, 'muse', {
-        ...spawned,
-        hook_event_name: 'SubagentStop',
-        subagent_id: SPAWNED_ID,
-        child_session_id: CHILD_ID
-      })
-    ).toBeNull()
-    expect(normalizeAndAccept(state, 'muse', leadStop)?.payload.state).toBe('done')
+    expect(send(spawned('SubagentStop'))).toBeNull()
+    expect(send(leadStop)?.payload.state).toBe('done')
   })
 
   it('releases a held turn when the user interrupts Muse', () => {
     holdLeadStopForSpawnedChild()
-    expect(normalizeAndAccept(state, 'muse', { ...main, hook_event_name: 'Interrupt' })).toBeNull()
-    expect(normalizeAndAccept(state, 'muse', leadStop)?.payload.state).toBe('done')
+    expect(send(onMain('Interrupt'))).toBeNull()
+    expect(send(leadStop)?.payload.state).toBe('done')
   })
 
   it('reports a request_user_input question from the session log until it settles', () => {
     const logPath = sessionLogPath()
-    const body = { ...main, hook_event_name: 'UserPromptSubmit', prompt: 'ask my favorite color' }
-    const working = normalizeAndAccept(state, 'muse', body)
-    expect(working?.payload.state).toBe('working')
+    const prompt = 'ask my favorite color'
+    expect(submit(prompt)?.payload.state).toBe('working')
 
     writeFileSync(
       logPath,
@@ -257,12 +212,11 @@ describe('Muse hook events', () => {
         questions: [QUESTION]
       })
     )
-    const waiting = normalizeAndAccept(state, 'muse', body)
-    expect(waiting?.payload).toMatchObject({
+    expect(submit(prompt)?.payload).toMatchObject({
       agentType: 'muse',
       state: 'waiting',
       toolName: 'request_user_input',
-      prompt: 'ask my favorite color',
+      prompt,
       interactivePrompt: JSON.stringify({ questions: [QUESTION] })
     })
 
@@ -275,7 +229,7 @@ describe('Muse hook events', () => {
         answers: [{ id: 'fav_color', selected_label: 'Blue' }]
       })
     )
-    const answered = normalizeAndAccept(state, 'muse', body)
+    const answered = submit(prompt)
     expect(answered?.payload.state).toBe('working')
     expect(answered?.payload.interactivePrompt).toBeUndefined()
   })

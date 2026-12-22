@@ -39,6 +39,17 @@ describe('startHostWorktreeRefresh', () => {
     stop = null
   })
 
+  const fakeFeed = () => ({
+    refresh: vi.fn(),
+    changed: vi.fn(),
+    onInstalled: vi.fn((_listener: () => void) => () => {})
+  })
+
+  function clearReads(): void {
+    fetchWorktrees.mockClear()
+    fetchRepoMetadata.mockClear()
+  }
+
   function start(
     sidebarFeed: Parameters<typeof startHostWorktreeRefresh>[0]['sidebarFeed'] = null,
     rowEvents = false
@@ -99,8 +110,7 @@ describe('startHostWorktreeRefresh', () => {
 
   it('refreshes both snapshots immediately on foreground return', () => {
     start()
-    fetchWorktrees.mockClear()
-    fetchRepoMetadata.mockClear()
+    clearReads()
 
     appState.currentState = 'active'
     appState.listener?.('active')
@@ -114,15 +124,13 @@ describe('startHostWorktreeRefresh', () => {
     // Mount force-fetch.
     expect(fetchRepoMetadata).toHaveBeenCalledTimes(1)
 
-    // Foregrounded: repo.list rides the interval as a convergence safety-net for hosts on an
-    // older build, whose Settings edits emit no runtime reposChanged (the callee self-throttles).
+    // Older hosts emit no reposChanged for Settings edits, so repo.list rides the interval too.
     await vi.advanceTimersByTimeAsync(9_000)
     expect(fetchWorktrees).toHaveBeenCalledTimes(4)
     expect(fetchRepoMetadata).toHaveBeenCalledTimes(4)
 
     // Backgrounded: neither snapshot is polled.
-    fetchWorktrees.mockClear()
-    fetchRepoMetadata.mockClear()
+    clearReads()
     appState.currentState = 'background'
     await vi.advanceTimersByTimeAsync(9_000)
     expect(fetchWorktrees).not.toHaveBeenCalled()
@@ -136,8 +144,7 @@ describe('startHostWorktreeRefresh', () => {
 
   it('re-reads only the shared Workspace options on workspaceViewChanged', () => {
     start()
-    fetchWorktrees.mockClear()
-    fetchRepoMetadata.mockClear()
+    clearReads()
     syncViewSettings.mockClear()
 
     eventListener?.({ type: 'workspaceViewChanged' })
@@ -149,8 +156,7 @@ describe('startHostWorktreeRefresh', () => {
 
   it('refreshes worktrees and repo metadata on reposChanged', () => {
     start()
-    fetchWorktrees.mockClear()
-    fetchRepoMetadata.mockClear()
+    clearReads()
 
     eventListener?.({ type: 'reposChanged' })
 
@@ -161,8 +167,7 @@ describe('startHostWorktreeRefresh', () => {
 
   it('re-reads repo metadata, which carries SSH host health, on sshStateChanged', () => {
     start()
-    fetchWorktrees.mockClear()
-    fetchRepoMetadata.mockClear()
+    clearReads()
 
     eventListener?.({
       type: 'sshStateChanged',
@@ -176,8 +181,7 @@ describe('startHostWorktreeRefresh', () => {
 
   it('refreshes worktrees on worktreesChanged and both snapshots after stream replay', () => {
     start()
-    fetchWorktrees.mockClear()
-    fetchRepoMetadata.mockClear()
+    clearReads()
 
     eventListener?.({ type: 'worktreesChanged', repoId: 'repo-1' })
     expect(fetchWorktrees).toHaveBeenCalledTimes(1)
@@ -190,7 +194,7 @@ describe('startHostWorktreeRefresh', () => {
 
   describe('with the host’s sidebar feed', () => {
     it('reads it at start, on every ready and on foreground, and never polls', async () => {
-      const sidebarFeed = { refresh: vi.fn(), changed: vi.fn(), onInstalled: vi.fn(() => () => {}) }
+      const sidebarFeed = fakeFeed()
       start(sidebarFeed)
       expect(sidebarFeed.refresh).toHaveBeenCalledTimes(1)
       eventListener?.({ type: 'ready', subscriptionId: 'events-1' })
@@ -209,14 +213,11 @@ describe('startHostWorktreeRefresh', () => {
     it('re-reads each row’s live content on every install, queued behind a read in flight', () => {
       let installed = (): void => {}
       const stopFollowing = vi.fn()
-      const sidebarFeed = {
-        refresh: vi.fn(),
-        changed: vi.fn(),
-        onInstalled: vi.fn((listener: () => void) => {
-          installed = listener
-          return stopFollowing
-        })
-      }
+      const sidebarFeed = fakeFeed()
+      sidebarFeed.onInstalled.mockImplementation((listener) => {
+        installed = listener
+        return stopFollowing
+      })
       start(sidebarFeed)
       fetchWorktrees.mockClear()
       installed()
@@ -227,7 +228,7 @@ describe('startHostWorktreeRefresh', () => {
     })
 
     it('hands each change notice to the feed', () => {
-      const sidebarFeed = { refresh: vi.fn(), changed: vi.fn(), onInstalled: vi.fn(() => () => {}) }
+      const sidebarFeed = fakeFeed()
       start(sidebarFeed)
       eventListener?.({ type: 'sidebarInputsChanged', generation: 'g', revision: 4 })
       expect(sidebarFeed.changed).toHaveBeenCalledWith(

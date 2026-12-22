@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ActionableTaskItem } from './mobile-tasks-project-workspace-types'
 import {
   detailClient,
@@ -18,21 +18,9 @@ vi.mock('./mobile-tasks-dependencies', async () => {
 
 vi.mock('./mobile-tasks-legacy-foundation', async () => import('./mobile-tasks-item-mapping'))
 
-const mounts: Awaited<ReturnType<typeof mountDetail>>[] = []
-async function mount(...args: Parameters<typeof mountDetail>) {
-  const fixture = await mountDetail(...args)
-  mounts.push(fixture)
-  return fixture
-}
-afterEach(async () => {
-  for (const fixture of mounts.splice(0)) {
-    await fixture.dispose()
-  }
-})
-
 describe('task detail request lifetime', () => {
   it('ignores results after another client becomes authoritative', async () => {
-    const fixture = await mount(hydratedItem())
+    const fixture = await mountDetail(hydratedItem())
     const next = detailClient()
     await fixture.replaceClient(next.client)
     await fixture.transport.answer(success({ ...GITLAB_DETAILS, body: 'Old client' }))
@@ -43,7 +31,7 @@ describe('task detail request lifetime', () => {
   })
 
   it('ignores an old item reply after selecting another item', async () => {
-    const fixture = await mount(hydratedItem())
+    const fixture = await mountDetail(hydratedItem())
     const next = hydratedItem({ id: 'mr:99', number: 99 })
     const old = fixture.transport.pending()
     await fixture.select(next)
@@ -58,7 +46,7 @@ describe('task detail request lifetime', () => {
   })
 
   it('stops requests and ignores an outstanding reply on close', async () => {
-    const fixture = await mount()
+    const fixture = await mountDetail()
     await fixture.select(null)
     await fixture.transport.answer()
     expect(fixture.state()).toMatchObject({ actionItem: null, payload: null, loading: false })
@@ -66,9 +54,9 @@ describe('task detail request lifetime', () => {
   })
 
   it('ignores a reply after unmount', async () => {
-    const fixture = await mount()
+    const fixture = await mountDetail()
     const state = fixture.state()
-    await fixture.dispose()
+    fixture.dispose()
     await fixture.transport.answer()
     expect(fixture.state()).toBe(state)
     expect(fixture.transport.requests).toHaveLength(1)
@@ -79,7 +67,7 @@ describe('task detail request lifetime', () => {
     success('invalid'),
     { id: 'detail', ok: false as const, error: { code: 'refused', message: 'Access refused' } }
   ])('does not retry refused or unreadable details', async (reply) => {
-    const fixture = await mount()
+    const fixture = await mountDetail()
     await fixture.transport.answer(reply)
     expect(fixture.transport.requests).toHaveLength(1)
     expect(fixture.transport.pending()).toHaveLength(0)
@@ -88,7 +76,7 @@ describe('task detail request lifetime', () => {
   })
 
   it('does not retry a transport failure', async () => {
-    const fixture = await mount()
+    const fixture = await mountDetail()
     await fixture.transport.reject(new Error('Transport lost'))
     expect(fixture.state()).toMatchObject({ loading: false, error: 'Transport lost' })
     expect(fixture.transport.requests).toHaveLength(1)
@@ -103,7 +91,7 @@ describe('other detail providers', () => {
       provider: 'github',
       source: { ...gitlab.source, type: 'pr', state: 'open' }
     }
-    const fixture = await mount(github)
+    const fixture = await mountDetail(github)
     await fixture.transport.answer(success({ body: 'GitHub body' }))
     expect(fixture.transport.requests).toHaveLength(1)
     expect(fixture.state()).toMatchObject({ loading: false, payload: { provider: 'github' } })

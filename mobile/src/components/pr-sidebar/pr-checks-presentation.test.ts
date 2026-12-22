@@ -22,24 +22,18 @@ function check(over: Partial<PRCheckDetail>): PRCheckDetail {
 }
 
 describe('checkOutcome', () => {
-  it('treats a completed null-conclusion check as neutral, not failure', () => {
-    expect(checkOutcome(check({ status: 'completed', conclusion: null }))).toBe('neutral')
-  })
-  it('treats queued/in_progress as pending', () => {
-    expect(checkOutcome(check({ status: 'queued', conclusion: null }))).toBe('pending')
-    expect(checkOutcome(check({ status: 'in_progress', conclusion: null }))).toBe('pending')
-  })
-  it('maps failure/cancelled/timed_out to failure', () => {
-    expect(checkOutcome(check({ conclusion: 'failure' }))).toBe('failure')
-    expect(checkOutcome(check({ conclusion: 'cancelled' }))).toBe('failure')
-    expect(checkOutcome(check({ conclusion: 'timed_out' }))).toBe('failure')
-  })
-  it('maps an action_required gate to pending, matching the shared classifier', () => {
-    expect(checkOutcome(check({ conclusion: 'action_required' }))).toBe('pending')
-  })
-  it('maps skipped to success and neutral to neutral (desktop parity)', () => {
-    expect(checkOutcome(check({ conclusion: 'skipped' }))).toBe('success')
-    expect(checkOutcome(check({ conclusion: 'neutral' }))).toBe('neutral')
+  it.each([
+    ['completed', null, 'neutral'],
+    ['queued', null, 'pending'],
+    ['in_progress', null, 'pending'],
+    ['completed', 'failure', 'failure'],
+    ['completed', 'cancelled', 'failure'],
+    ['completed', 'timed_out', 'failure'],
+    ['completed', 'action_required', 'pending'],
+    ['completed', 'skipped', 'success'],
+    ['completed', 'neutral', 'neutral']
+  ] as const)('reads a %s check concluding %s as %s', (status, conclusion, outcome) => {
+    expect(checkOutcome(check({ status, conclusion }))).toBe(outcome)
   })
 })
 
@@ -110,15 +104,11 @@ describe('summarizePRChecks', () => {
     expect(summary.label).toBe('1 failing · 1 pending · 1 passed')
   })
   it('reports pending when no failures but some pending', () => {
-    expect(
-      summarizePRChecks([
-        check({ conclusion: 'success' }),
-        check({ status: 'queued', conclusion: null })
-      ]).outcome
-    ).toBe('pending')
+    const checks = [check({}), check({ status: 'queued', conclusion: null })]
+    expect(summarizePRChecks(checks).outcome).toBe('pending')
   })
   it('reports success when all pass', () => {
-    expect(summarizePRChecks([check({ conclusion: 'success' })]).outcome).toBe('success')
+    expect(summarizePRChecks([check({})]).outcome).toBe('success')
   })
   it('reports a neutral-only set as neutral with a labeled count (not empty success)', () => {
     const summary = summarizePRChecks([
@@ -130,18 +120,13 @@ describe('summarizePRChecks', () => {
       passed: 0,
       pending: 0,
       failed: 0,
-      outcome: 'neutral'
+      outcome: 'neutral',
+      label: '2 neutral'
     })
-    expect(summary.label).toBe('2 neutral')
   })
   it('counts skipped as passed so the sidebar matches desktop and the tasks grid', () => {
-    const summary = summarizePRChecks([
-      check({ conclusion: 'success' }),
-      check({ conclusion: 'success' }),
-      check({ conclusion: 'skipped' })
-    ])
-    expect(summary).toMatchObject({ total: 3, passed: 3, outcome: 'success' })
-    expect(summary.label).toBe('3 passed')
+    const summary = summarizePRChecks([check({}), check({}), check({ conclusion: 'skipped' })])
+    expect(summary).toMatchObject({ total: 3, passed: 3, outcome: 'success', label: '3 passed' })
   })
 })
 
@@ -154,11 +139,13 @@ describe('prCheckKey', () => {
 })
 
 describe('prStateBadge', () => {
-  it('maps each PR state to a label + status-color token matching the workspace-list badge', () => {
-    expect(prStateBadge('open')).toEqual({ label: 'Open', token: 'statusGreen' })
-    expect(prStateBadge('closed')).toEqual({ label: 'Closed', token: 'statusRed' })
-    expect(prStateBadge('merged')).toEqual({ label: 'Merged', token: 'statusPurple' })
-    expect(prStateBadge('draft')).toEqual({ label: 'Draft', token: 'textSecondary' })
+  it.each([
+    ['open', 'Open', 'statusGreen'],
+    ['closed', 'Closed', 'statusRed'],
+    ['merged', 'Merged', 'statusPurple'],
+    ['draft', 'Draft', 'textSecondary']
+  ] as const)('badges a %s PR like the workspace list', (state, label, token) => {
+    expect(prStateBadge(state)).toEqual({ label, token })
   })
 })
 

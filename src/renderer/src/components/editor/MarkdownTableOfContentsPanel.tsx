@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/button'
 import type { MarkdownTocItem, MarkdownTocLevel } from './markdown-table-of-contents'
 import {
   collapseMarkdownTocToLevel,
-  pruneMarkdownTocCollapsedIds,
-  toggleMarkdownTocCollapsedId
+  pruneMarkdownTocCollapsedIds
 } from './markdown-toc-collapse-state'
 import { translate } from '@/i18n/i18n'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
@@ -18,6 +17,7 @@ import {
   clampMarkdownTocPanelWidth,
   computeMaxMarkdownTocPanelWidth
 } from './markdown-toc-panel-width'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 type MarkdownTableOfContentsPanelProps = {
   virtualized?: boolean
@@ -79,7 +79,7 @@ export function MarkdownTableOfContentsPanel({
   }
 
   const toggleCollapsed = (id: string): void => {
-    setCollapsedIds((current) => toggleMarkdownTocCollapsedId(current, id))
+    setCollapsedIds((current) => toggleSetMember(current, id))
   }
 
   return (

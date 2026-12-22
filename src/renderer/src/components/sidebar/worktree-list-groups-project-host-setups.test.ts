@@ -1,52 +1,93 @@
 import { describe, expect, it } from 'vitest'
 import { projectHostSetupProjectionFromRepos } from '../../../../shared/project-host-setup-projection'
-import { buildRows } from './worktree-list/grouping/build-rows.test-fixture'
-import { getGroupKeyForWorktree } from '../../../../shared/sidebar-list/worktree-group-keys'
-import {
-  LOCAL_HOST_LABEL,
-  repo,
-  worktree,
-  remoteRepo,
-  remoteWorktree,
-  project,
-  projectHostSetups,
-  makeDetectedWorktree
-} from './worktree-list-groups-test-fixtures'
+import type { ProjectGroupingModel } from '../../../../shared/project-section-grouping'
 import type { Project, ProjectHostSetup } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
+import { getGroupKeyForWorktree } from '../../../../shared/sidebar-list/worktree-group-keys'
 import type { Worktree } from '../../../../shared/worktree/types'
+import {
+  buildSidebarRows,
+  headerKeys,
+  headerRows,
+  LOCAL_HOST_LABEL,
+  makeDetectedWorktree,
+  project,
+  projectHostSetups,
+  remoteRepo,
+  remoteWorktree,
+  repo,
+  worktree
+} from './worktree-list-groups-test-fixtures'
 
-describe('buildRows with pinned worktrees', () => {
+const PROJECT_KEY = 'project:github:stablyai/orca'
+const localSetup = projectHostSetups[0]!
+const sshSetup = projectHostSetups[1]!
+
+function setupFor(owner: Repo, overrides: Partial<ProjectHostSetup> = {}): ProjectHostSetup {
+  return {
+    ...localSetup,
+    id: owner.id,
+    repoId: owner.id,
+    path: owner.path,
+    displayName: owner.displayName,
+    ...overrides
+  }
+}
+
+function localCheckout(id: string, displayName: string): Repo {
+  return { ...repo, id, path: `/tmp/${displayName}`, displayName }
+}
+
+function worktreeOf(owner: Repo, id: string, path = `${owner.path}-feature`): Worktree {
+  return { ...worktree, id, repoId: owner.id, path }
+}
+
+function groupingOf(
+  members: readonly Repo[],
+  projectHostSetups: ProjectHostSetup[]
+): ProjectGroupingModel {
+  return {
+    projects: [{ ...project, sourceRepoIds: members.map((entry) => entry.id) }],
+    projectHostSetups
+  }
+}
+
+function sampleApp(id: string, overrides: Partial<Repo>, remoteUrl: string): Repo {
+  return {
+    ...repo,
+    id,
+    displayName: 'sample-app',
+    gitRemoteIdentity: {
+      canonicalKey: 'git.company.test/team/sample-app',
+      remoteName: 'origin',
+      remoteUrl
+    },
+    ...overrides
+  }
+}
+
+function projectedGrouping(members: Repo[]): ProjectGroupingModel {
+  const projection = projectHostSetupProjectionFromRepos(members)
+  return { projects: projection.projects, projectHostSetups: projection.setups }
+}
+
+describe('buildRows project headers across host setups', () => {
+  const localRepoB = localCheckout('repo-local-b', 'quirky-b')
+  const localWorktreeB = worktreeOf(localRepoB, 'wt-local-b')
+  const runtimeRepoB = localCheckout('repo-runtime-b', 'quirky-runtime-b')
+  const runtimeWorktreeB = worktreeOf(runtimeRepoB, 'wt-runtime-b')
+  // A recipe-created ephemeral copy shares the project's remote identity but must not split the
+  // user's real checkout into two headers (#6320 / #5374).
+  const runtimeSetupB = setupFor(runtimeRepoB, { setupMethod: 'provisioned' })
+
   it('groups multiple host setups for the same project under one project header', () => {
-    const rows = buildRows(
-      'repo',
-      [worktree, remoteWorktree],
-      new Map([
-        [repo.id, repo],
-        [remoteRepo.id, remoteRepo]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [worktree.id, worktree],
-        [remoteWorktree.id, remoteWorktree]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      { projects: [project], projectHostSetups }
-    )
+    const rows = buildSidebarRows('repo', [worktree, remoteWorktree], {
+      repos: [repo, remoteRepo],
+      grouping: { projects: [project], projectHostSetups }
+    })
 
     expect(rows).toMatchObject([
-      { type: 'header', key: 'project:github:stablyai/orca', label: 'Quirky', count: 2 },
+      { type: 'header', key: PROJECT_KEY, label: 'Quirky', count: 2 },
       { type: 'item', worktree: { id: worktree.id }, hostContextLabel: LOCAL_HOST_LABEL },
       { type: 'item', worktree: { id: remoteWorktree.id }, hostContextLabel: 'gpu-vm' }
     ])
@@ -56,142 +97,48 @@ describe('buildRows with pinned worktrees', () => {
     // Why: the project header must read the project's own display name, not the
     // anchor checkout's repo name, however many sections are visible — toggling
     // "Hide sleeping workspaces" must not rename a project (#16127).
-    const otherRepo: Repo = {
-      ...repo,
-      id: 'repo-other',
-      path: '/tmp/design-assets',
-      displayName: 'design-assets'
-    }
-    const otherWorktree: Worktree = {
-      ...worktree,
-      id: 'wt-other',
-      repoId: otherRepo.id,
-      path: '/tmp/design-assets-feature',
-      displayName: 'palette'
-    }
-    const buildHeaders = (extraWorktrees: Worktree[], extraRepos: Repo[]) => {
-      const worktrees = [worktree, remoteWorktree, ...extraWorktrees]
-      const rows = buildRows(
-        'repo',
-        worktrees,
-        new Map([
-          [repo.id, repo],
-          [remoteRepo.id, remoteRepo],
-          ...extraRepos.map((entry): [string, Repo] => [entry.id, entry])
-        ]),
-        null,
-        new Set(),
-        undefined,
-        undefined,
-        undefined,
-        {},
-        new Map(worktrees.map((entry) => [entry.id, entry])),
-        false,
-        undefined,
-        [],
-        new Set(),
-        new Map(),
-        new Map(),
-        [],
-        { projects: [project], projectHostSetups }
+    const otherRepo = localCheckout('repo-other', 'design-assets')
+    const headers = (extraRepos: Repo[]) =>
+      headerRows(
+        buildSidebarRows(
+          'repo',
+          [worktree, remoteWorktree, ...extraRepos.map((entry) => worktreeOf(entry, 'wt-other'))],
+          {
+            repos: [repo, remoteRepo, ...extraRepos],
+            grouping: { projects: [project], projectHostSetups }
+          }
+        )
       )
-      return rows.filter((row) => row.type === 'header')
-    }
 
-    expect(buildHeaders([], [])).toMatchObject([
-      { key: 'project:github:stablyai/orca', label: 'Quirky' }
-    ])
-    expect(buildHeaders([otherWorktree], [otherRepo])).toMatchObject([
-      { key: 'project:github:stablyai/orca', label: 'Quirky' },
+    expect(headers([])).toMatchObject([{ key: PROJECT_KEY, label: 'Quirky' }])
+    expect(headers([otherRepo])).toMatchObject([
+      { key: PROJECT_KEY, label: 'Quirky' },
       { key: 'repo:repo-other', label: 'design-assets' }
     ])
   })
 
   it('renders same-project records with git remote identity as one mixed-host project header', () => {
-    const localRepo: Repo = {
-      ...repo,
-      id: 'local-sample-app',
-      path: '/Users/alice/work/sample-app',
-      displayName: 'sample-app',
-      gitRemoteIdentity: {
-        canonicalKey: 'git.company.test/team/sample-app',
-        remoteName: 'origin',
-        remoteUrl: 'git@git.company.test:team/sample-app.git'
-      }
-    }
-    const sshRepo: Repo = {
-      ...repo,
-      id: 'ssh-sample-app',
-      path: '/home/alice/src/sample-app',
-      displayName: 'sample-app',
-      connectionId: 'build server',
-      gitRemoteIdentity: {
-        canonicalKey: 'git.company.test/team/sample-app',
-        remoteName: 'origin',
-        remoteUrl: 'https://git.company.test/team/sample-app.git'
-      }
-    }
-    const runtimeRepo: Repo = {
-      ...repo,
-      id: 'runtime-sample-app',
-      path: '/workspace/sample-app',
-      displayName: 'sample-app',
-      executionHostId: 'runtime:dev-container',
-      gitRemoteIdentity: {
-        canonicalKey: 'git.company.test/team/sample-app',
-        remoteName: 'origin',
-        remoteUrl: 'ssh://git@git.company.test/team/sample-app.git'
-      }
-    }
-    const localWorktree: Worktree = {
-      ...worktree,
-      id: 'wt-local-sample-app',
-      repoId: localRepo.id,
-      path: '/Users/alice/work/sample-app-feature'
-    }
-    const sshWorktree: Worktree = {
-      ...worktree,
-      id: 'wt-ssh-sample-app',
-      repoId: sshRepo.id,
-      path: '/home/alice/src/sample-app-feature'
-    }
-    const runtimeWorktree: Worktree = {
-      ...worktree,
-      id: 'wt-runtime-sample-app',
-      repoId: runtimeRepo.id,
-      path: '/workspace/sample-app-feature'
-    }
-    const projection = projectHostSetupProjectionFromRepos([localRepo, sshRepo, runtimeRepo])
-    const rows = buildRows(
+    const localRepo = sampleApp(
+      'local-sample-app',
+      { path: '/Users/alice/work/sample-app' },
+      'git@git.company.test:team/sample-app.git'
+    )
+    const sshRepo = sampleApp(
+      'ssh-sample-app',
+      { path: '/home/alice/src/sample-app', connectionId: 'build server' },
+      'https://git.company.test/team/sample-app.git'
+    )
+    const runtimeRepo = sampleApp(
+      'runtime-sample-app',
+      { path: '/workspace/sample-app', executionHostId: 'runtime:dev-container' },
+      'ssh://git@git.company.test/team/sample-app.git'
+    )
+    const members = [localRepo, sshRepo, runtimeRepo]
+
+    const rows = buildSidebarRows(
       'repo',
-      [localWorktree, sshWorktree, runtimeWorktree],
-      new Map([
-        [localRepo.id, localRepo],
-        [sshRepo.id, sshRepo],
-        [runtimeRepo.id, runtimeRepo]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [localWorktree.id, localWorktree],
-        [sshWorktree.id, sshWorktree],
-        [runtimeWorktree.id, runtimeWorktree]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      {
-        projects: projection.projects,
-        projectHostSetups: projection.setups
-      }
+      members.map((owner) => worktreeOf(owner, `wt-${owner.id}`)),
+      { repos: members, grouping: projectedGrouping(members) }
     )
 
     expect(rows).toMatchObject([
@@ -201,88 +148,35 @@ describe('buildRows with pinned worktrees', () => {
         label: 'sample-app',
         count: 3
       },
-      { type: 'item', worktree: { id: localWorktree.id }, hostContextLabel: LOCAL_HOST_LABEL },
-      { type: 'item', worktree: { id: sshWorktree.id }, hostContextLabel: 'build server' },
-      { type: 'item', worktree: { id: runtimeWorktree.id }, hostContextLabel: 'dev-container' }
+      { type: 'item', worktree: { id: 'wt-local-sample-app' }, hostContextLabel: LOCAL_HOST_LABEL },
+      { type: 'item', worktree: { id: 'wt-ssh-sample-app' }, hostContextLabel: 'build server' },
+      { type: 'item', worktree: { id: 'wt-runtime-sample-app' }, hostContextLabel: 'dev-container' }
     ])
   })
 
   it('keeps mixed-host project item order while inserting inbox rows before worktrees', () => {
-    const localRepo: Repo = {
-      ...repo,
-      id: 'local-sample-app',
-      displayName: 'sample-app',
-      gitRemoteIdentity: {
-        canonicalKey: 'git.company.test/team/sample-app',
-        remoteName: 'origin',
-        remoteUrl: 'https://git.company.test/team/sample-app.git'
-      }
-    }
-    const sshRepo: Repo = {
-      ...repo,
-      id: 'ssh-sample-app',
-      path: '/home/alice/src/sample-app',
-      displayName: 'sample-app',
-      connectionId: 'build server',
-      gitRemoteIdentity: {
-        canonicalKey: 'git.company.test/team/sample-app',
-        remoteName: 'origin',
-        remoteUrl: 'https://git.company.test/team/sample-app.git'
-      }
-    }
-    const localFirst: Worktree = {
-      ...worktree,
-      id: 'wt-local-first',
-      repoId: localRepo.id,
-      path: '/Users/alice/work/sample-app-a'
-    }
-    const sshWorktree: Worktree = {
-      ...worktree,
-      id: 'wt-ssh',
-      repoId: sshRepo.id,
-      path: '/home/alice/src/sample-app-b'
-    }
-    const localSecond: Worktree = {
-      ...worktree,
-      id: 'wt-local-second',
-      repoId: localRepo.id,
-      path: '/Users/alice/work/sample-app-c'
-    }
-    const projection = projectHostSetupProjectionFromRepos([localRepo, sshRepo])
-    const rows = buildRows(
+    const remoteUrl = 'https://git.company.test/team/sample-app.git'
+    const localRepo = sampleApp('local-sample-app', {}, remoteUrl)
+    const sshRepo = sampleApp(
+      'ssh-sample-app',
+      { path: '/home/alice/src/sample-app', connectionId: 'build server' },
+      remoteUrl
+    )
+
+    const rows = buildSidebarRows(
       'repo',
-      [localFirst, sshWorktree, localSecond],
-      new Map([
-        [localRepo.id, localRepo],
-        [sshRepo.id, sshRepo]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [localFirst.id, localFirst],
-        [sshWorktree.id, sshWorktree],
-        [localSecond.id, localSecond]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map([
-        [
-          localRepo.id,
-          { repo: localRepo, inboxWorktrees: [makeDetectedWorktree({ id: 'local-inbox' })] }
-        ],
-        [sshRepo.id, { repo: sshRepo, inboxWorktrees: [makeDetectedWorktree({ id: 'ssh-inbox' })] }]
-      ]),
-      [],
+      [
+        worktreeOf(localRepo, 'wt-local-first'),
+        worktreeOf(sshRepo, 'wt-ssh'),
+        worktreeOf(localRepo, 'wt-local-second')
+      ],
       {
-        projects: projection.projects,
-        projectHostSetups: projection.setups
+        repos: [localRepo, sshRepo],
+        inbox: [
+          [localRepo, [makeDetectedWorktree({ id: 'local-inbox' })]],
+          [sshRepo, [makeDetectedWorktree({ id: 'ssh-inbox' })]]
+        ],
+        grouping: projectedGrouping([localRepo, sshRepo])
       }
     )
 
@@ -290,9 +184,9 @@ describe('buildRows with pinned worktrees', () => {
       { type: 'header' },
       { type: 'new-external-worktrees-inbox', repo: { id: localRepo.id } },
       { type: 'new-external-worktrees-inbox', repo: { id: sshRepo.id } },
-      { type: 'item', worktree: { id: localFirst.id } },
-      { type: 'item', worktree: { id: sshWorktree.id } },
-      { type: 'item', worktree: { id: localSecond.id } }
+      { type: 'item', worktree: { id: 'wt-local-first' } },
+      { type: 'item', worktree: { id: 'wt-ssh' } },
+      { type: 'item', worktree: { id: 'wt-local-second' } }
     ])
   })
 
@@ -304,195 +198,71 @@ describe('buildRows with pinned worktrees', () => {
       sourceRepoIds: ['repo-analytics']
     }
     const analyticsRepo: Repo = {
-      ...repo,
-      id: 'repo-analytics',
-      path: '/tmp/analytics',
-      displayName: 'analytics',
+      ...localCheckout('repo-analytics', 'analytics'),
       upstream: { owner: 'stablyai', repo: 'analytics' }
     }
-    const analyticsWorktree: Worktree = {
-      ...worktree,
-      id: 'wt-analytics',
-      repoId: analyticsRepo.id,
-      displayName: 'analytics'
-    }
-    const analyticsSetup: ProjectHostSetup = {
-      ...projectHostSetups[0]!,
-      id: analyticsRepo.id,
-      projectId: analyticsProject.id,
-      repoId: analyticsRepo.id,
-      path: analyticsRepo.path,
-      displayName: analyticsRepo.displayName
-    }
-    const repoOrder = new Map([
-      [repo.id, 0],
-      [remoteRepo.id, 1],
-      [analyticsRepo.id, 2]
-    ])
 
-    const rows = buildRows(
-      'repo',
-      [worktree, analyticsWorktree, remoteWorktree],
-      new Map([
-        [repo.id, repo],
-        [remoteRepo.id, remoteRepo],
-        [analyticsRepo.id, analyticsRepo]
-      ]),
-      null,
-      new Set(),
-      repoOrder,
-      undefined,
-      'manual',
-      {},
-      new Map([
-        [worktree.id, worktree],
-        [remoteWorktree.id, remoteWorktree],
-        [analyticsWorktree.id, analyticsWorktree]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      {
-        projects: [project, analyticsProject],
-        projectHostSetups: [...projectHostSetups, analyticsSetup]
-      }
+    const headers = headerRows(
+      buildSidebarRows(
+        'repo',
+        [worktree, worktreeOf(analyticsRepo, 'wt-analytics'), remoteWorktree],
+        {
+          repos: [repo, remoteRepo, analyticsRepo],
+          repoOrder: [repo.id, remoteRepo.id, analyticsRepo.id],
+          projectOrderBy: 'manual',
+          grouping: {
+            projects: [project, analyticsProject],
+            projectHostSetups: [
+              ...projectHostSetups,
+              setupFor(analyticsRepo, { projectId: analyticsProject.id })
+            ]
+          }
+        }
+      )
     )
 
-    const headers = rows.filter((row) => row.type === 'header')
     expect(headers.map((row) => row.key)).toEqual([
-      'project:github:stablyai/orca',
+      PROJECT_KEY,
       'project:github:stablyai/analytics'
     ])
     expect(headers[0]).toMatchObject({
-      key: 'project:github:stablyai/orca',
+      key: PROJECT_KEY,
       repo: { id: repo.id, badgeColor: repo.badgeColor }
     })
   })
 
   it('splits same-host checkouts of one project into separate per-setup groups', () => {
-    const repoB: Repo = { ...repo, id: 'repo-2', path: '/tmp/quirky-2', displayName: 'quirky-2' }
-    const worktreeB: Worktree = {
-      ...worktree,
-      id: 'wt-2',
-      repoId: repoB.id,
-      path: '/tmp/quirky-2-feature',
-      displayName: 'feature-b'
-    }
-    const localSetupB: ProjectHostSetup = {
-      ...projectHostSetups[0]!,
-      id: repoB.id,
-      repoId: repoB.id,
-      path: repoB.path,
-      displayName: repoB.displayName
-    }
-    const rows = buildRows(
-      'repo',
-      [worktree, worktreeB],
-      new Map([
-        [repo.id, repo],
-        [repoB.id, repoB]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [worktree.id, worktree],
-        [worktreeB.id, worktreeB]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      {
-        projects: [{ ...project, sourceRepoIds: [repo.id, repoB.id] }],
-        projectHostSetups: [projectHostSetups[0]!, localSetupB]
-      }
+    const repoB = localCheckout('repo-2', 'quirky-2')
+
+    const headers = headerRows(
+      buildSidebarRows('repo', [worktree, worktreeOf(repoB, 'wt-2')], {
+        repos: [repo, repoB],
+        grouping: groupingOf([repo, repoB], [localSetup, setupFor(repoB)])
+      })
     )
 
-    const headers = rows.filter((row) => row.type === 'header')
     expect(headers).toHaveLength(2)
     expect(headers).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          key: 'project:github:stablyai/orca::setup:repo-1',
-          label: 'quirky'
-        }),
-        expect.objectContaining({
-          key: 'project:github:stablyai/orca::setup:repo-2',
-          label: 'quirky-2'
-        })
+        expect.objectContaining({ key: `${PROJECT_KEY}::setup:repo-1`, label: 'quirky' }),
+        expect.objectContaining({ key: `${PROJECT_KEY}::setup:repo-2`, label: 'quirky-2' })
       ])
     )
   })
 
   it('splits only the surface with duplicate checkouts', () => {
-    const localRepoB: Repo = {
-      ...repo,
-      id: 'repo-local-b',
-      path: '/tmp/quirky-b',
-      displayName: 'quirky-b'
-    }
-    const localWorktreeB: Worktree = {
-      ...worktree,
-      id: 'wt-local-b',
-      repoId: localRepoB.id,
-      path: '/tmp/quirky-b-feature',
-      displayName: 'feature-b'
-    }
-    const localSetupB: ProjectHostSetup = {
-      ...projectHostSetups[0]!,
-      id: localRepoB.id,
-      repoId: localRepoB.id,
-      path: localRepoB.path,
-      displayName: localRepoB.displayName
-    }
-    const rows = buildRows(
-      'repo',
-      [worktree, localWorktreeB, remoteWorktree],
-      new Map([
-        [repo.id, repo],
-        [localRepoB.id, localRepoB],
-        [remoteRepo.id, remoteRepo]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [worktree.id, worktree],
-        [localWorktreeB.id, localWorktreeB],
-        [remoteWorktree.id, remoteWorktree]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      {
-        projects: [{ ...project, sourceRepoIds: [repo.id, localRepoB.id, remoteRepo.id] }],
-        projectHostSetups: [projectHostSetups[0]!, localSetupB, projectHostSetups[1]!]
-      }
-    )
+    const rows = buildSidebarRows('repo', [worktree, localWorktreeB, remoteWorktree], {
+      repos: [repo, localRepoB, remoteRepo],
+      grouping: groupingOf(
+        [repo, localRepoB, remoteRepo],
+        [localSetup, setupFor(localRepoB), sshSetup]
+      )
+    })
 
-    const headers = rows.filter((row) => row.type === 'header')
-    expect(headers.map((row) => row.key)).toEqual([
-      'project:github:stablyai/orca::setup:repo-1',
-      'project:github:stablyai/orca::setup:repo-local-b',
-      'project:github:stablyai/orca'
+    expect(headerKeys(rows)).toEqual([
+      `${PROJECT_KEY}::setup:repo-1`,
+      `${PROJECT_KEY}::setup:repo-local-b`,
+      PROJECT_KEY
     ])
   })
 
@@ -505,56 +275,47 @@ describe('buildRows with pinned worktrees', () => {
       connectionId: undefined,
       executionHostId: runtimeHostId
     }
-    const runtimeWorktree: Worktree = {
-      ...remoteWorktree,
-      id: 'wt-runtime',
-      repoId: runtimeRepo.id,
-      path: '/home/alice/quirky-runtime-feature'
-    }
-    const runtimeSetup: ProjectHostSetup = {
-      ...projectHostSetups[1]!,
-      id: runtimeRepo.id,
-      repoId: runtimeRepo.id,
-      path: runtimeRepo.path,
-      hostId: runtimeHostId,
-      executionHostId: runtimeHostId
-    }
     const derivedSetup: ProjectHostSetup = {
-      ...projectHostSetups[1]!,
+      ...sshSetup,
       hostId: runtimeHostId,
       connectionId: 'intel mac',
       executionHostId: runtimeHostId
     }
-    const authoritativeSetup: ProjectHostSetup = {
-      ...derivedSetup,
-      id: 'setup-authoritative',
-      path: `${derivedSetup.path}/`,
-      connectionId: null,
-      executionHostId: 'ssh:intel%20mac'
-    }
-    const grouping = {
-      projects: [{ ...project, sourceRepoIds: [remoteRepo.id, runtimeRepo.id] }],
-      projectHostSetups: [runtimeSetup, derivedSetup, authoritativeSetup]
-    }
-
-    expect([
+    const grouping = groupingOf(
+      [remoteRepo, runtimeRepo],
+      [
+        {
+          ...sshSetup,
+          id: runtimeRepo.id,
+          repoId: runtimeRepo.id,
+          path: runtimeRepo.path,
+          hostId: runtimeHostId,
+          executionHostId: runtimeHostId
+        },
+        derivedSetup,
+        {
+          ...derivedSetup,
+          id: 'setup-authoritative',
+          path: `${derivedSetup.path}/`,
+          connectionId: null,
+          executionHostId: 'ssh:intel%20mac'
+        }
+      ]
+    )
+    const keyOf = (target: Worktree, owner: Repo) =>
       getGroupKeyForWorktree(
         'repo',
-        remoteWorktree,
-        new Map([[remoteRepo.id, remoteRepo]]),
-        null,
-        undefined,
-        grouping
-      ),
-      getGroupKeyForWorktree(
-        'repo',
-        runtimeWorktree,
-        new Map([[runtimeRepo.id, runtimeRepo]]),
+        target,
+        new Map([[owner.id, owner]]),
         null,
         undefined,
         grouping
       )
-    ]).toEqual(['project:github:stablyai/orca', 'project:github:stablyai/orca'])
+
+    expect([
+      keyOf(remoteWorktree, remoteRepo),
+      keyOf(worktreeOf(runtimeRepo, 'wt-runtime'), runtimeRepo)
+    ]).toEqual([PROJECT_KEY, PROJECT_KEY])
   })
 
   it('keeps Git hosts grouped when folder setups share the project identity', () => {
@@ -565,224 +326,126 @@ describe('buildRows with pinned worktrees', () => {
       path: 'C:\\Users\\neil\\quirky\\quirky',
       executionHostId: windowsHostId
     }
-    const folderRepoA: Repo = {
-      ...repo,
-      id: 'folder-qa-a',
-      path: '/tmp/pr11751-folder-qa',
-      displayName: 'pr11751-folder-qa',
+    const folderRepo = (id: string, name: string): Repo => ({
+      ...localCheckout(id, name),
       kind: 'folder'
-    }
-    const folderRepoB: Repo = {
-      ...folderRepoA,
-      id: 'folder-qa-b',
-      path: '/tmp/pr11767-runtime-folder',
-      displayName: 'pr11767-runtime-folder'
-    }
-    const setups: ProjectHostSetup[] = [
-      projectHostSetups[0]!,
-      { ...projectHostSetups[0]!, id: 'projection-twin' },
-      projectHostSetups[1]!,
-      {
-        ...projectHostSetups[0]!,
-        id: windowsRepo.id,
-        repoId: windowsRepo.id,
-        path: windowsRepo.path,
-        hostId: windowsHostId,
-        executionHostId: windowsHostId
-      },
-      {
-        ...projectHostSetups[0]!,
-        id: folderRepoA.id,
-        repoId: folderRepoA.id,
-        path: folderRepoA.path,
-        displayName: folderRepoA.displayName,
-        kind: 'folder'
-      },
-      {
-        ...projectHostSetups[0]!,
-        id: folderRepoB.id,
-        repoId: folderRepoB.id,
-        path: folderRepoB.path,
-        displayName: folderRepoB.displayName,
-        kind: 'folder'
-      }
-    ]
+    })
+    const folderRepoA = folderRepo('folder-qa-a', 'pr11751-folder-qa')
+    const folderRepoB = folderRepo('folder-qa-b', 'pr11767-runtime-folder')
     const repos = [repo, remoteRepo, windowsRepo, folderRepoA, folderRepoB]
-    const grouping = {
-      projects: [{ ...project, sourceRepoIds: repos.map((entry) => entry.id) }],
-      projectHostSetups: setups
-    }
+    const grouping = groupingOf(repos, [
+      localSetup,
+      { ...localSetup, id: 'projection-twin' },
+      sshSetup,
+      setupFor(windowsRepo, { hostId: windowsHostId, executionHostId: windowsHostId }),
+      setupFor(folderRepoA, { kind: 'folder' }),
+      setupFor(folderRepoB, { kind: 'folder' })
+    ])
 
     const groupKeys = repos.map((entry) =>
       getGroupKeyForWorktree(
         'repo',
-        { ...worktree, id: `wt-${entry.id}`, repoId: entry.id, path: entry.path },
+        worktreeOf(entry, `wt-${entry.id}`, entry.path),
         new Map([[entry.id, entry]]),
         null,
         undefined,
         grouping
       )
     )
-    expect(new Set(groupKeys)).toEqual(new Set(['project:github:stablyai/orca']))
+
+    expect(new Set(groupKeys)).toEqual(new Set([PROJECT_KEY]))
   })
 
   it('keeps a provisioned runtime copy under the project header alongside a same-host checkout', () => {
-    const runtimeRepoB: Repo = {
-      ...repo,
-      id: 'repo-runtime-b',
-      path: '/tmp/quirky-runtime-b',
-      displayName: 'quirky-runtime-b'
-    }
-    const runtimeWorktreeB: Worktree = {
-      ...worktree,
-      id: 'wt-runtime-b',
-      repoId: runtimeRepoB.id,
-      path: '/tmp/quirky-runtime-b-feature',
-      displayName: 'feature-runtime-b'
-    }
-    // Why: a `provisioned` (recipe-created ephemeral) copy shares the project's
-    // remote identity but must not split the user's real checkout into two
-    // headers; it nests under the project. See #6320 / #5374.
-    const runtimeSetupB: ProjectHostSetup = {
-      ...projectHostSetups[0]!,
-      id: runtimeRepoB.id,
-      repoId: runtimeRepoB.id,
-      path: runtimeRepoB.path,
-      displayName: runtimeRepoB.displayName,
-      setupMethod: 'provisioned'
-    }
-    const rows = buildRows(
-      'repo',
-      [worktree, runtimeWorktreeB],
-      new Map([
-        [repo.id, repo],
-        [runtimeRepoB.id, runtimeRepoB]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [worktree.id, worktree],
-        [runtimeWorktreeB.id, runtimeWorktreeB]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      {
-        projects: [{ ...project, sourceRepoIds: [repo.id, runtimeRepoB.id] }],
-        projectHostSetups: [projectHostSetups[0]!, runtimeSetupB]
-      }
+    const headers = headerRows(
+      buildSidebarRows('repo', [worktree, runtimeWorktreeB], {
+        repos: [repo, runtimeRepoB],
+        grouping: groupingOf([repo, runtimeRepoB], [localSetup, runtimeSetupB])
+      })
     )
 
-    const headers = rows.filter((row) => row.type === 'header')
     expect(headers).toHaveLength(1)
-    expect(headers[0]).toMatchObject({
-      key: 'project:github:stablyai/orca',
-      label: 'Quirky',
-      count: 2
-    })
+    expect(headers[0]).toMatchObject({ key: PROJECT_KEY, label: 'Quirky', count: 2 })
   })
 
   it('splits duplicate user checkouts while a provisioned copy nests, on one host', () => {
     // Why: guards the intersection of #5374 (real same-host checkouts split) and
-    // #6320 (provisioned copies nest). Two legacy checkouts must each get their own
-    // header while a provisioned copy of the same project stays under the plain
-    // project header — all on one host surface, simultaneously.
-    const localRepoB: Repo = {
-      ...repo,
-      id: 'repo-local-b',
-      path: '/tmp/quirky-b',
-      displayName: 'quirky-b'
-    }
-    const localWorktreeB: Worktree = {
-      ...worktree,
-      id: 'wt-local-b',
-      repoId: localRepoB.id,
-      path: '/tmp/quirky-b-feature',
-      displayName: 'feature-b'
-    }
-    const localSetupB: ProjectHostSetup = {
-      ...projectHostSetups[0]!,
-      id: localRepoB.id,
-      repoId: localRepoB.id,
-      path: localRepoB.path,
-      displayName: localRepoB.displayName
-    }
-    const runtimeRepoB: Repo = {
-      ...repo,
-      id: 'repo-runtime-b',
-      path: '/tmp/quirky-runtime-b',
-      displayName: 'quirky-runtime-b'
-    }
-    const runtimeWorktreeB: Worktree = {
-      ...worktree,
-      id: 'wt-runtime-b',
-      repoId: runtimeRepoB.id,
-      path: '/tmp/quirky-runtime-b-feature',
-      displayName: 'feature-runtime-b'
-    }
-    const runtimeSetupB: ProjectHostSetup = {
-      ...projectHostSetups[0]!,
-      id: runtimeRepoB.id,
-      repoId: runtimeRepoB.id,
-      path: runtimeRepoB.path,
-      displayName: runtimeRepoB.displayName,
-      setupMethod: 'provisioned'
-    }
-    const rows = buildRows(
-      'repo',
-      [worktree, localWorktreeB, runtimeWorktreeB],
-      new Map([
-        [repo.id, repo],
-        [localRepoB.id, localRepoB],
-        [runtimeRepoB.id, runtimeRepoB]
-      ]),
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [worktree.id, worktree],
-        [localWorktreeB.id, localWorktreeB],
-        [runtimeWorktreeB.id, runtimeWorktreeB]
-      ]),
-      false,
-      undefined,
-      [],
-      new Set(),
-      new Map(),
-      new Map(),
-      [],
-      {
-        projects: [{ ...project, sourceRepoIds: [repo.id, localRepoB.id, runtimeRepoB.id] }],
-        projectHostSetups: [projectHostSetups[0]!, localSetupB, runtimeSetupB]
-      }
+    // #6320 (provisioned copies nest), all on one host surface at once.
+    const members = [repo, localRepoB, runtimeRepoB]
+    const headers = headerRows(
+      buildSidebarRows('repo', [worktree, localWorktreeB, runtimeWorktreeB], {
+        repos: members,
+        grouping: groupingOf(members, [localSetup, setupFor(localRepoB), runtimeSetupB])
+      })
     )
 
-    const headers = rows.filter((row) => row.type === 'header')
     expect(headers.map((row) => row.key).sort()).toEqual([
-      'project:github:stablyai/orca',
-      'project:github:stablyai/orca::setup:repo-1',
-      'project:github:stablyai/orca::setup:repo-local-b'
+      PROJECT_KEY,
+      `${PROJECT_KEY}::setup:repo-1`,
+      `${PROJECT_KEY}::setup:repo-local-b`
     ])
     // The provisioned copy nests under the plain project key with only its own
     // worktree; it never gets a path-scoped `::setup:` header like the real
     // checkouts do, and that header keeps the project's own display name.
-    expect(
-      headers.some((row) => row.key === 'project:github:stablyai/orca::setup:repo-runtime-b')
-    ).toBe(false)
-    expect(headers.find((row) => row.key === 'project:github:stablyai/orca')).toMatchObject({
+    expect(headers.some((row) => row.key === `${PROJECT_KEY}::setup:repo-runtime-b`)).toBe(false)
+    expect(headers.find((row) => row.key === PROJECT_KEY)).toMatchObject({
       label: 'Quirky',
       count: 1
     })
+  })
+})
+
+// Every tracked repo is projected into a project, so `project:` headers, not just `repo:` ones,
+// are where identical display names collide; keeping the project's own label (#16127) must not
+// turn path disambiguation off.
+describe('sidebar section headers with colliding display names', () => {
+  const workRepo: Repo = { ...repo, id: 'repo-work', path: '/work/api', displayName: 'api' }
+  const ossRepo: Repo = { ...repo, id: 'repo-oss', path: '/oss/api', displayName: 'api' }
+  const tracked = [
+    { owner: workRepo, projectId: 'github:acme/api' },
+    { owner: ossRepo, projectId: 'gitlab:me/api' }
+  ]
+
+  function headers(repos: Repo[], projected: typeof tracked) {
+    return headerRows(
+      buildSidebarRows(
+        'repo',
+        repos.map((entry) => ({ ...worktree, id: `wt-${entry.id}`, repoId: entry.id })),
+        {
+          repos,
+          grouping: {
+            projects: projected.map(({ owner, projectId }) => ({
+              ...project,
+              id: projectId,
+              displayName: 'api',
+              sourceRepoIds: [owner.id]
+            })),
+            projectHostSetups: projected.map(({ owner, projectId }) =>
+              setupFor(owner, { projectId })
+            )
+          }
+        }
+      )
+    )
+  }
+
+  it('path-disambiguates two project headers that share a display name', () => {
+    expect(headers([workRepo, ossRepo], tracked)).toMatchObject([
+      { key: 'project:github:acme/api', label: 'work/api' },
+      { key: 'project:gitlab:me/api', label: 'oss/api' }
+    ])
+  })
+
+  it('leaves a lone project header un-suffixed', () => {
+    expect(headers([workRepo], tracked.slice(0, 1))).toMatchObject([
+      { key: 'project:github:acme/api', label: 'api' }
+    ])
+  })
+
+  it('path-disambiguates untracked repo headers that share a display name', () => {
+    expect(headers([workRepo, ossRepo], [])).toMatchObject([
+      { key: 'repo:repo-work', label: 'work/api' },
+      { key: 'repo:repo-oss', label: 'oss/api' }
+    ])
   })
 })

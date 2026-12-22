@@ -41,6 +41,19 @@ function projectTerminalRows(
   }
 }
 
+function blankComposerDraft(
+  visible: ReturnType<TerminalProjectionEmulator['getVisibleRows']>,
+  draft: NonNullable<ReturnType<typeof detectTerminalComposerDraft>>
+): void {
+  visible[draft.promptRow] = {
+    text: draft.promptGlyph,
+    metadata: { wrapped: false, trailingSpaces: 0 }
+  }
+  for (let row = draft.promptRow + 1; row <= draft.endRow; row += 1) {
+    visible[row] = { text: '', metadata: { wrapped: false, trailingSpaces: 0 } }
+  }
+}
+
 export function projectTerminalTailLines(
   emulator: TerminalProjectionEmulator,
   limit: number
@@ -50,13 +63,7 @@ export function projectTerminalTailLines(
   const visibleRange = emulator.getVisibleBufferRange()
   const draft = detectTerminalComposerDraft(emulator.getCursorLineContext())
   if (draft && visibleRange.endExclusive === visibleRange.totalLength) {
-    visible[draft.promptRow] = {
-      text: draft.promptGlyph,
-      metadata: { wrapped: false, trailingSpaces: 0 }
-    }
-    for (let row = draft.promptRow + 1; row <= draft.endRow; row += 1) {
-      visible[row] = { text: '', metadata: { wrapped: false, trailingSpaces: 0 } }
-    }
+    blankComposerDraft(visible, draft)
     const scrollbackTail = tail.slice(0, Math.max(0, tail.length - visible.length))
     tail.splice(0, tail.length, ...scrollbackTail, ...visible)
   }
@@ -74,13 +81,7 @@ export function projectTerminalVisibleLines(emulator: TerminalProjectionEmulator
   const visible = emulator.getVisibleRows()
   const draft = detectTerminalComposerDraft(emulator.getCursorLineContext())
   if (draft) {
-    visible[draft.promptRow] = {
-      text: draft.promptGlyph,
-      metadata: { wrapped: false, trailingSpaces: 0 }
-    }
-    for (let row = draft.promptRow + 1; row <= draft.endRow; row += 1) {
-      visible[row] = { text: '', metadata: { wrapped: false, trailingSpaces: 0 } }
-    }
+    blankComposerDraft(visible, draft)
   }
   return {
     ...projectTerminalRows(visible),

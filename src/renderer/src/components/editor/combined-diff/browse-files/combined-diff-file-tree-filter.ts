@@ -8,7 +8,6 @@ import {
   flattenSourceControlTree
 } from '@/components/right-sidebar/source-control-tree'
 import {
-  getCombinedDiffFileTreeSectionKey,
   isGitStatusEntry,
   type CombinedDiffBranchTreeArea,
   type CombinedDiffFileTreeEntry,
@@ -70,37 +69,6 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
       return false
     }
     return normalizedQuery.length === 0 || getEntrySearchText(entry).includes(normalizedQuery)
-  })
-}
-
-export function getFilteredCombinedDiffFileTreeEntries({
-  entries,
-  mode,
-  query,
-  excludedExtensions,
-  includeViewed,
-  viewedSectionKeys
-}: {
-  entries: readonly CombinedDiffFileTreeEntry[]
-  mode: CombinedDiffFileTreeMode
-  query: string
-  excludedExtensions: ReadonlySet<string>
-  includeViewed: boolean
-  viewedSectionKeys: ReadonlySet<string>
-}): CombinedDiffFileTreeEntry[] {
-  const staticFilteredEntries = getCombinedDiffFileTreeEntriesMatchingStaticFilters({
-    entries,
-    query,
-    excludedExtensions
-  })
-  if (includeViewed) {
-    return [...staticFilteredEntries]
-  }
-  return staticFilteredEntries.filter((entry) => {
-    if (!includeViewed && viewedSectionKeys.has(getCombinedDiffFileTreeSectionKey(mode, entry))) {
-      return false
-    }
-    return true
   })
 }
 

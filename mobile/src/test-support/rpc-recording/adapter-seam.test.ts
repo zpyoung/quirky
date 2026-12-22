@@ -22,14 +22,11 @@ describe('the adapter directory', () => {
   })
 
   it('keeps the host-client context exposure in one place, still anchored on the product source', () => {
-    // The exposure reaches for a module-private local by name, which no type checker follows: a
-    // rename lands as a `ReferenceError` several seconds into a recording. One copy, asserted
-    // against the declaration it names, turns that into one failure that says what moved.
+    // `tsc` cannot see a rename of the module-private local, so pin its declaration.
     const [, source] = hostClientContextExposure
     const declaration = `const ${HOST_CLIENT_CONTEXT_LOCAL} = createContext`
     const context = readFileSync(join(root, 'mobile/src/transport/client-context.tsx'), 'utf8')
     expect(context.split(declaration).length - 1).toBe(1)
-    // Sources only, since the README quotes the string to document it.
     const copies = [engine, directory]
       .flatMap((from) =>
         readdirSync(from, { withFileTypes: true })

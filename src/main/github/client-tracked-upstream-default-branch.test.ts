@@ -1,30 +1,6 @@
 // #26948: tracking a base branch must not attach its integration PR to a feature branch.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
+import { beforeEach, describe, expect, it } from 'vitest'
+import { githubMocks, reply, ACME, viewPR } from './github-client-fixture'
 
 import { getPRForBranch } from './client/lookup/get-pr-for-branch'
 import { getPRForBranchOutcome } from './client/lookup/pr-for-branch-outcome'
@@ -38,9 +14,8 @@ const {
   getOwnerRepoForRemoteMock,
   resolvePRRepositoryCandidatesMock,
   gitExecFileAsyncMock
-} = clientMocks
+} = githubMocks
 
-const ACME = { owner: 'acme', repo: 'widgets' }
 const UPSTREAM = { owner: 'stablyai', repo: 'widgets' }
 const CONTRIBUTOR = { owner: 'contributor', repo: 'widgets' }
 
@@ -114,13 +89,13 @@ function primeGh(
         const list = (listsByHead[decodeURIComponent(match[2])] ?? []).filter(
           (pr) => repositoryHost(pr) === host && repositorySlug(pr) === match[1]
         )
-        return { stdout: JSON.stringify(list) }
+        return reply(list)
       }
       const exactRestMatch = args[1]?.match(/^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/)
       if (args[0] === 'api' && exactRestMatch) {
         const pr = prsByRepositoryAndNumber.get(`${host}/${exactRestMatch[1]}#${exactRestMatch[2]}`)
         if (pr) {
-          return { stdout: JSON.stringify(pr) }
+          return reply(pr)
         }
         throw new Error('HTTP 404 Not Found')
       }
@@ -130,14 +105,11 @@ function primeGh(
         if (!exact) {
           throw new Error('HTTP 404 Not Found')
         }
-        return {
-          stdout: JSON.stringify({
-            number: exact.number,
+        return reply(
+          viewPR(exact.number, {
             title: exact.title,
             state: exact.merged_at ? 'MERGED' : exact.state.toUpperCase(),
             url: exact.html_url,
-            statusCheckRollup: [],
-            updatedAt: exact.updated_at,
             isDraft: exact.draft,
             mergeable: 'UNKNOWN',
             baseRefName: exact.base?.ref,
@@ -147,7 +119,7 @@ function primeGh(
             headRepositoryOwner: exact.head?.repo?.owner,
             headRepository: exact.head?.repo ? { name: exact.head.repo.name } : null
           })
-        }
+        )
       }
       throw new Error(`gh unavailable: ${args.join(' ')}`)
     }
@@ -165,9 +137,15 @@ function primeForkWithUpstream(): void {
   )
 }
 
+const lookup = (linked: number | null = null, fallback?: number) =>
+  getPRForBranch('/repo-root', 'feature/my-change', linked, null, fallback)
+const outcomeWithCachedNumber = (options?: Parameters<typeof getPRForBranchOutcome>[5]) =>
+  getPRForBranchOutcome('/repo-root', 'feature/my-change', null, null, 7, options)
+const AT_FEATURE_HEAD = { currentHeadOid: 'feature-head-oid', acceptMergedFallbackPR: true }
+
 describe('issue #26948: a branch tracking the default branch', () => {
   beforeEach(() => {
-    resetPRForBranchMocks(clientMocks)
+    resetPRForBranchMocks(githubMocks)
     getOwnerRepoMock.mockResolvedValue(ACME)
   })
 
@@ -175,16 +153,14 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGit('refs/remotes/origin/develop')
     primeGh({ 'acme:develop': [restPR('develop')] })
 
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change')
-
-    expect(pr).toBeNull()
+    expect(await lookup()).toBeNull()
   })
 
   it('drops a cached PR number whose head is the tracked default branch', async () => {
     primeGit('refs/remotes/origin/develop')
     primeGh({})
 
-    const outcome = await getPRForBranchOutcome('/repo-root', 'feature/my-change', null, null, 7)
+    const outcome = await outcomeWithCachedNumber()
 
     expect(outcome.kind).toBe('no-pr')
   })
@@ -198,12 +174,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     }
     primeGh({ 'acme:develop': [integrationPR] })
 
-    expect(
-      await getPRForBranchOutcome('/repo-root', 'feature/my-change', null, null, 7, {
-        currentHeadOid: 'feature-head-oid',
-        acceptMergedFallbackPR: true
-      })
-    ).toMatchObject({
+    expect(await outcomeWithCachedNumber(AT_FEATURE_HEAD)).toMatchObject({
       kind: 'no-pr',
       rejectedPRUrls: ['https://github.com/acme/widgets/pull/7']
     })
@@ -214,9 +185,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGit('refs/remotes/upstream/develop', { origin: 'develop', upstream: 'develop' })
     primeGh({ 'stablyai:develop': [restPR('develop', UPSTREAM, UPSTREAM)] })
 
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change')
-
-    expect(pr).toBeNull()
+    expect(await lookup()).toBeNull()
   })
 
   it("uses the tracked remote's own default branch when it differs from origin's", async () => {
@@ -224,9 +193,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGit('refs/remotes/upstream/develop', { origin: 'main', upstream: 'develop' })
     primeGh({ 'stablyai:develop': [restPR('develop', UPSTREAM, UPSTREAM)] })
 
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change')
-
-    expect(pr).toBeNull()
+    expect(await lookup()).toBeNull()
   })
 
   it("keeps a PR headed by a tracked branch that is only origin's default", async () => {
@@ -234,7 +201,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGit('refs/remotes/upstream/develop', { origin: 'develop', upstream: 'main' })
     primeGh({ 'stablyai:develop': [restPR('develop', UPSTREAM, UPSTREAM)] })
 
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change')
+    const pr = await lookup()
 
     expect(pr).toMatchObject({ number: 7 })
   })
@@ -246,7 +213,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGit('refs/remotes/contributor/develop')
     primeGh({ 'contributor:develop': [{ ...restPR('develop', CONTRIBUTOR), state: 'open' }] })
 
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change')
+    const pr = await lookup()
 
     expect(pr).toMatchObject({ number: 7, headRepo: { owner: 'contributor', repo: 'widgets' } })
   })
@@ -254,7 +221,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
   it('preserves a cached contributor PR sharing the tracked default branch name', async () => {
     primeGit('refs/remotes/origin/develop')
     primeGh({}, { ...restPR('develop', CONTRIBUTOR), state: 'open' })
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)
+    const pr = await lookup(null, 7)
     expect(pr).toMatchObject({ number: 7, headRepo: CONTRIBUTOR })
   })
 
@@ -262,16 +229,14 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeForkWithUpstream()
     primeGit('refs/remotes/origin/develop')
     primeGh({ 'acme:develop': [{ ...restPR('develop', ACME, UPSTREAM), state: 'open' }] })
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change')
+    const pr = await lookup()
     expect(pr).toMatchObject({ number: 7, headRepo: ACME, prRepo: UPSTREAM })
   })
 
   it('clears an old cached integration PR after upstream tracking is removed', async () => {
     primeGit('')
     primeGh({})
-    expect(
-      (await getPRForBranchOutcome('/repo-root', 'feature/my-change', null, null, 7)).kind
-    ).toBe('no-pr')
+    expect((await outcomeWithCachedNumber()).kind).toBe('no-pr')
   })
 
   it.each(['closed', 'merged'] as const)(
@@ -293,12 +258,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
         }
       )
 
-      expect(
-        await getPRForBranchOutcome('/repo-root', 'feature/my-change', null, null, 7, {
-          currentHeadOid: 'feature-head-oid',
-          acceptMergedFallbackPR: true
-        })
-      ).toMatchObject({
+      expect(await outcomeWithCachedNumber(AT_FEATURE_HEAD)).toMatchObject({
         kind: 'no-pr',
         rejectedPRUrls: ['https://github.com/stablyai/widgets/pull/7']
       })
@@ -321,7 +281,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
       }
     )
 
-    expect(await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)).toMatchObject({
+    expect(await lookup(null, 7)).toMatchObject({
       number: 7,
       headRefName: 'develop'
     })
@@ -340,20 +300,18 @@ describe('issue #26948: a branch tracking the default branch', () => {
             throw new Error('network unavailable')
           }
           const pr = restPR('develop', ACME, UPSTREAM)
-          return {
-            stdout: JSON.stringify({
-              ...pr,
-              head: {
-                ...pr.head,
-                repo: { name: 'widgets', owner: { login: 'acme' }, default_branch: 'develop' }
-              }
-            })
-          }
+          return reply({
+            ...pr,
+            head: {
+              ...pr.head,
+              repo: { name: 'widgets', owner: { login: 'acme' }, default_branch: 'develop' }
+            }
+          })
         }
         return ghImplementation?.(args, options)
       })
 
-      expect(await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)).toMatchObject({
+      expect(await lookup(null, 7)).toMatchObject({
         number: 7,
         headRepo: UPSTREAM
       })
@@ -366,7 +324,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
       { 'acme:develop': [restPR()] },
       { ...restPR('feature/my-change'), number: 8, state: 'open' }
     )
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change', null, null, 8)
+    const pr = await lookup(null, 8)
     expect(pr).toMatchObject({ number: 8, headRefName: 'feature/my-change' })
   })
 
@@ -374,7 +332,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeForkWithUpstream()
     primeGit('refs/remotes/upstream/develop', { origin: 'develop' })
     primeGh({ 'stablyai:develop': [restPR('develop', UPSTREAM, UPSTREAM)] })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change')).toMatchObject({ number: 7 })
+    expect(await lookup()).toMatchObject({ number: 7 })
   })
 
   it('uses PR head default metadata when upstream has no recorded HEAD', async () => {
@@ -392,13 +350,13 @@ describe('issue #26948: a branch tracking the default branch', () => {
         }
       ]
     })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change')).toBeNull()
+    expect(await lookup()).toBeNull()
   })
 
   it('preserves explicit links to integration PRs', async () => {
     primeGit('refs/remotes/origin/develop')
     primeGh({})
-    expect(await getPRForBranch('/repo-root', 'feature/my-change', 7)).toMatchObject({ number: 7 })
+    expect(await lookup(7)).toMatchObject({ number: 7 })
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
@@ -412,7 +370,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGit('refs/remotes/origin/develop')
     const pr = restPR()
     primeGh({}, { ...pr, head: { ref: 'develop', sha: 'deleted-fork-oid', repo: null } })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)).toMatchObject({
+    expect(await lookup(null, 7)).toMatchObject({
       number: 7
     })
   })
@@ -420,7 +378,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
   it('does not fetch the rejected integration PR twice when its number is cached', async () => {
     primeGit('refs/remotes/origin/develop')
     primeGh({ 'acme:develop': [restPR()] })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)).toBeNull()
+    expect(await lookup(null, 7)).toBeNull()
     const exactCalls = ghExecFileAsyncMock.mock.calls.filter(
       ([args]) => args[0] === 'pr' && args[1] === 'view'
     )
@@ -433,7 +391,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     const unrelated = restPR('develop', UPSTREAM, UPSTREAM)
     const cached = { ...restPR('feature/my-change'), state: 'open' }
     primeGh({ 'stablyai:develop': [unrelated] }, [unrelated, cached])
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)
+    const pr = await lookup(null, 7)
     expect(pr).toMatchObject({ number: 7, prRepo: ACME, headRefName: 'feature/my-change' })
   })
 
@@ -444,7 +402,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
       restPR('develop', UPSTREAM, UPSTREAM),
       { ...restPR('feature/my-change'), state: 'open' }
     ])
-    const pr = await getPRForBranch('/repo-root', 'feature/my-change', null, null, 7)
+    const pr = await lookup(null, 7)
     expect(pr).toMatchObject({ number: 7, prRepo: ACME, headRefName: 'feature/my-change' })
   })
 
@@ -458,7 +416,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     primeGh({
       'acme:feature/my-change': [{ ...restPR('feature/my-change', other, other), state: 'open' }]
     })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change')).toBeNull()
+    expect(await lookup()).toBeNull()
   })
 
   it('does not query another GitHub server for a known public GitHub head', async () => {
@@ -473,7 +431,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
         { ...restPR('feature/my-change', enterprise, enterprise), state: 'open' }
       ]
     })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change')).toBeNull()
+    expect(await lookup()).toBeNull()
     expect(
       ghExecFileAsyncMock.mock.calls.some(([, options]) => options?.host === 'ghe.example')
     ).toBe(false)
@@ -486,7 +444,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
     )
     primeGit('refs/remotes/contributor/develop')
     primeGh({ 'contributor:develop': [{ ...restPR('develop', fork), state: 'open' }] })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change')).toMatchObject({
+    expect(await lookup()).toMatchObject({
       number: 7,
       headRepo: fork,
       prRepo: ACME
@@ -506,7 +464,7 @@ describe('issue #26948: a branch tracking the default branch', () => {
         { ...restPR('feature/my-change'), state: 'open' }
       ]
     })
-    expect(await getPRForBranch('/repo-root', 'feature/my-change')).toMatchObject({
+    expect(await lookup()).toMatchObject({
       number: 7,
       headRepo: ACME,
       prRepo: ACME

@@ -1,14 +1,7 @@
 import { matrixSites } from './reply-matrix'
 import type { RecordingScenario } from './recording-scenario'
 
-/**
- * The matrix's `normal` partition replays a result the family already records, so no migrator has
- * to invent a plausible payload per domain. A few sites have no recorded success to replay, and
- * those are inventoried here rather than skipped: a new domain whose scenarios only record failures
- * fails the suite until it is given a fulfilled scenario or a line below. Both directions are
- * checked — an entry whose family has since recorded a success fails too, and family-recordings
- * asserts every entry names a live matrix site — so the list only shrinks.
- */
+/** Sites with no recorded success; an entry whose family gains one fails. */
 export type ReplyMatrixNormalResult = {
   readonly family: string
   readonly request: string
@@ -54,8 +47,7 @@ function fulfilledResult(reply: unknown): { found: boolean; result: unknown } {
     return { found: false, result: undefined }
   }
   const envelope: { ok?: unknown; result?: unknown } = reply
-  // Neither an absent/undefined result nor `null` counts: both are partitions of their own, so
-  // replaying one as `normal` would leave the site with eight shapes and no success control.
+  // Absent and `null` are partitions of their own, so neither is a success control.
   return envelope.ok === true && envelope.result !== undefined && envelope.result !== null
     ? { found: true, result: envelope.result }
     : { found: false, result: undefined }

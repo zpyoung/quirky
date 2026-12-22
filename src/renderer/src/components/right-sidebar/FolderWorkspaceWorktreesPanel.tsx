@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getAttachedWorktreesForFolderWorkspace } from './folder-workspace-attached-worktrees'
 import { useState } from 'react'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 export default function FolderWorkspaceWorktreesPanel(): React.JSX.Element {
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
@@ -34,15 +35,7 @@ export default function FolderWorkspaceWorktreesPanel(): React.JSX.Element {
     })
 
   const toggleLineage = (worktreeId: string): void => {
-    setCollapsedLineageWorktreeIds((current) => {
-      const next = new Set(current)
-      if (next.has(worktreeId)) {
-        next.delete(worktreeId)
-      } else {
-        next.add(worktreeId)
-      }
-      return next
-    })
+    setCollapsedLineageWorktreeIds((current) => toggleSetMember(current, worktreeId))
   }
 
   const renderChildWorktree = (

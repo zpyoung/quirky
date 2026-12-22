@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveGitCommonDirectory } from '../../shared/git-common-directory'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
@@ -6,6 +6,7 @@ import {
   BACKGROUND_WORKTREE_FS_CONCURRENCY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
+import { isSafeRefName, readTrimmedFile } from '../git/source-control/worktree-diff-stamp'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
@@ -103,17 +104,6 @@ async function readHeadStamp(commonDir: string, headDir: string): Promise<string
   return [head, tip ?? MISSING].join(FIELD_SEPARATOR)
 }
 
-/** Keep a hand-edited HEAD from steering the probe outside the repo's ref store. */
-function isSafeRefName(refName: string): boolean {
-  const segments = refName.split(/[\\/]/)
-  return (
-    segments[0] === 'refs' &&
-    segments.length > 1 &&
-    segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..') &&
-    !path.isAbsolute(refName)
-  )
-}
-
 async function readLinkedWorktreeNames(adminDir: string): Promise<string[]> {
   try {
     const entries = await readdir(adminDir, { withFileTypes: true })
@@ -125,18 +115,6 @@ async function readLinkedWorktreeNames(adminDir: string): Promise<string[]> {
     // A repo with no linked worktrees has no admin dir at all; anything else is a real read failure.
     if (isMissingEntryError(err)) {
       return []
-    }
-    throw err
-  }
-}
-
-async function readTrimmedFile(filePath: string): Promise<string | null> {
-  try {
-    const trimmed = (await readFile(filePath, 'utf-8')).trim()
-    return trimmed.length > 0 ? trimmed : null
-  } catch (err) {
-    if (isMissingEntryError(err)) {
-      return null
     }
     throw err
   }

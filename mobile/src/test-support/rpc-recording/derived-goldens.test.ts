@@ -13,8 +13,7 @@ const directory =
   process.env.RPC_FOUNDATION_GOLDENS ?? resolve(root, 'mobile/rpc-foundation/goldens')
 
 describe('derived goldens', () => {
-  // Fails closed both ways: a golden the derivation dropped stays on disk with nothing replaying it,
-  // and one it derives with no file on disk was never recorded.
+  // Fails both ways: an orphaned golden and a never-recorded one.
   it('derives exactly the goldens on disk', () => {
     const derived = derivedGoldens(input.scenarios).map((golden) => golden.id)
     const onDisk = readdirSync(directory)

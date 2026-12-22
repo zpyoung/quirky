@@ -30,10 +30,7 @@ export type GroupedDifference = Omit<RecordingDifference, 'checkpoint'> & { chec
 
 export const IDENTITY_FIELDS = ['operation', 'family', 'namedDeltas'] as const
 
-/**
- * Resolves a pooled golden without judging its format version, so a diff can read both sides of a
- * format change. `readGolden` is the strict reader the recording suites use.
- */
+/** Reads any format version; `readGolden` is the strict reader. */
 export function decodeGoldenFile(file: unknown, id: string): DecodedGolden {
   if (file === null || typeof file !== 'object' || Array.isArray(file)) {
     throw new Error(`Golden ${id} is not a JSON object`)
@@ -105,10 +102,7 @@ export function excerpt(value: RecordedValue, limit = 600): string {
   return json === undefined ? 'absent' : json.length > limit ? `${json.slice(0, limit)}…` : json
 }
 
-/**
- * Checkpoint names keyed by occurrence, because an id may repeat within one golden
- * (`tk-list-linear` records `load-settled` twice). A repeat is shown as `id#2`.
- */
+/** An id may repeat within one golden; repeats show as `id#2`. */
 function checkpointKeys(recording: Recording): string[] {
   const seen = new Map<string, number>()
   return recording.checkpoints.map((checkpoint) => {

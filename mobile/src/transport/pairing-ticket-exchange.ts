@@ -6,18 +6,14 @@ import {
 } from '../../../src/shared/pairing-ticket-exchange-capability'
 import type { HostStatusReply } from './host-status-reply-schema'
 import type { RpcClient } from './rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from './rpc-operation'
+import { rpcResultOrThrow } from './rpc-operation'
 import { rpcResultVariant } from './rpc-operation-result-reader'
 
-export const pairingTicketExchange = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'pairing.exchange-ticket',
-    method: EXCHANGE_PAIRING_TICKET_METHOD,
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('ticket-exchanged', z.object({ deviceId: z.string().min(1) }))
-  })
-)
+export const pairingTicketExchange = rpcResultOrThrow({
+  name: 'pairing.exchange-ticket',
+  method: EXCHANGE_PAIRING_TICKET_METHOD,
+  read: rpcResultVariant('ticket-exchanged', z.object({ deviceId: z.string().min(1) }))
+})
 
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')

@@ -3,18 +3,6 @@
 // files.list result so the Files tab stays browsable against old desktops.
 import type { DirectoryCache, MobileDirEntry } from './file-tree'
 
-export type LegacyMobileFileEntry = {
-  relativePath: string
-  basename: string
-  kind: 'text' | 'binary'
-}
-
-export type LegacyFilesListResult = {
-  files: LegacyMobileFileEntry[]
-  totalCount: number
-  truncated: boolean
-}
-
 // Takes only the member it reads: the explorer's reply reader checks `relativePath` and passes the
 // rest of each row through, so naming the whole row here would re-declare what it deliberately did not.
 export function directoryCacheFromFileList(

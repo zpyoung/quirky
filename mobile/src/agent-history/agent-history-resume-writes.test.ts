@@ -4,25 +4,12 @@ import { createFakeRpcClient, type FakeRpcClient } from '../mobile-web-shell/bri
 import { isRpcDeliveryUnknown, markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { resumeAiVaultSessionInTerminal } from '../session/ai-vault-resume-launch'
 import { prepareMobileAiVaultSessionResume } from '../session/ai-vault-resume-preparation'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import type { AiVaultSession } from '../../../src/shared/ai-vault-types'
 
-/**
- * The three writes a resume makes, answered by the shell's own RPC client instead of the page's.
- *
- * These are the modes no golden replays: the corpus scripts a refusal and a locked terminal, and
- * nothing in it loses a reply or closes the door mid-flight. The claim under test is not that the
- * page has its own handling — it has none, and should have none — but that the descriptor's
- * handling survives the extra hop, so the native screen and the page fail identically.
- *
- * Each case is run twice, once on a client the page holds through the bridge and once on the same
- * fake directly, and the two verdicts are compared rather than written down. A change that moved
- * the native behaviour would move both and pass a written-down expectation.
- *
- * One case has no second leg and cannot have one: a shell that goes away mid-write is something
- * only the bridged transport can do, so there is no native run to compare it against. It asserts
- * the property directly instead, and says so where it is.
- */
+// Every case runs on the page's bridged client and on the same fake directly, and the two verdicts
+// are compared, so a change that moved native behaviour cannot pass a written-down expectation.
 
 const LAUNCH = { command: 'codex resume abc' }
 
@@ -52,8 +39,10 @@ const SESSION: AiVaultSession = {
   subagent: null
 }
 
-/** What a caller saw: the message it would paint, and whether the send was ambiguous. */
 type Verdict = { message: string; deliveryUnknown: boolean }
+type Caller = Parameters<typeof resumeAiVaultSessionInTerminal>[0]
+type Request = FakeRpcClient['requests'][number]
+type Flush = () => Promise<void>
 
 async function verdictOf(run: Promise<unknown>): Promise<Verdict> {
   try {
@@ -67,27 +56,8 @@ async function verdictOf(run: Promise<unknown>): Promise<Verdict> {
   }
 }
 
-/** The first request the shell's client was asked to make, once the page's frame has crossed. */
-async function firstRequest(
-  rpc: FakeRpcClient,
-  flush: () => Promise<void>
-): Promise<FakeRpcClient['requests'][number]> {
-  return nthRequest(rpc, flush, 0)
-}
-
-/**
- * The nth request, waited for rather than read once.
- *
- * A resume is two writes and the second is only made after the first settles, so on the bridged
- * leg it is two more lane round trips away: reading `requests[1]` straight after settling the
- * create finds nothing, and a test that treated that as "the send never happened" would pass while
- * proving the opposite of what it says.
- */
-async function nthRequest(
-  rpc: FakeRpcClient,
-  flush: () => Promise<void>,
-  index: number
-): Promise<FakeRpcClient['requests'][number]> {
+// Waited for, because a later write is only made once the earlier one has crossed back.
+async function nthRequest(rpc: FakeRpcClient, flush: Flush, index: number): Promise<Request> {
   for (let attempt = 0; attempt < 10 && rpc.requests.length <= index; attempt += 1) {
     await flush()
   }
@@ -98,174 +68,96 @@ async function nthRequest(
   return request
 }
 
-/** A create the send below is addressed to: the one reply shape the tab reader accepts. */
-const CREATED_TERMINAL: RpcResponse = {
-  id: 'reply-create',
-  ok: true,
-  result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1' } },
-  _meta: { runtimeId: 'runtime-a' }
-}
-
-/**
- * Drives both writes on one transport and returns what the caller was left with.
- *
- * `caller` is what the screen holds and `rpc` is what the shell holds; on the direct leg they are
- * the same object, which is the point — the only difference between the two runs is the bridge.
- */
-async function resumeVerdict(args: {
-  caller: Parameters<typeof resumeAiVaultSessionInTerminal>[0]
-  rpc: FakeRpcClient
-  flush: () => Promise<void>
-  sendReply: RpcResponse
-}): Promise<Verdict> {
-  const run = verdictOf(resumeAiVaultSessionInTerminal(args.caller, 'wt-1', LAUNCH))
-  ;(await nthRequest(args.rpc, args.flush, 0)).resolve(CREATED_TERMINAL)
-  ;(await nthRequest(args.rpc, args.flush, 1)).resolve(args.sendReply)
-  await args.flush()
-  return run
-}
-
-/** Both legs of one send reply, so a case reads as the one comparison it is making. */
-async function bothLegs(sendReply: RpcResponse): Promise<{ bridged: Verdict; direct: Verdict }> {
+async function bridgedClient() {
   const pair = createFakeBridgePortPair()
   await pair.flush()
-  const bridged = await resumeVerdict({
-    caller: pair.client,
-    rpc: pair.rpc,
-    flush: pair.flush,
-    sendReply
-  })
+  return pair
+}
+
+/** Starts the same call on both transports and settles its requests in order. */
+async function bothLegs<T>(
+  start: (caller: Caller) => Promise<T>,
+  settle: ((request: Request) => void)[]
+): Promise<{ bridged: T; direct: T }> {
+  const leg = async (caller: Caller, rpc: FakeRpcClient, flush: Flush) => {
+    const run = start(caller)
+    for (const [index, answer] of settle.entries()) {
+      answer(await nthRequest(rpc, flush, index))
+    }
+    await flush()
+    return run
+  }
+  const pair = await bridgedClient()
+  const bridged = await leg(pair.client, pair.rpc, pair.flush)
   const native = createFakeRpcClient()
-  const direct = await resumeVerdict({
-    caller: native,
-    rpc: native,
-    flush: async () => {},
-    sendReply
-  })
+  const direct = await leg(native, native, async () => {})
   return { bridged, direct }
 }
 
+const resume = (caller: Caller) => verdictOf(resumeAiVaultSessionInTerminal(caller, 'wt-1', LAUNCH))
+const reply = (response: RpcResponse) => (request: Request) => request.resolve(response)
+const createdTerminal = reply(rpcOk({ tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1' } }))
+
 describe('a resume write through the bridge answers the caller as the native client does', () => {
   it('raises the host message on a refused create, on both transports', async () => {
-    // `id`, because the page reads the reply with `isRpcResponse` where the native client does
-    // not: a real host always sends one, and a double without one is not the reply under test.
-    const refusal: RpcResponse = {
-      id: 'reply-1',
-      ok: false,
-      error: { code: 'busy', message: 'No room for a terminal.' },
-      _meta: { runtimeId: 'runtime-a' }
-    }
-
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
-    const bridged = verdictOf(resumeAiVaultSessionInTerminal(pair.client, 'wt-1', LAUNCH))
-    ;(await firstRequest(pair.rpc, pair.flush)).resolve(refusal)
-    await pair.flush()
-
-    const native = createFakeRpcClient()
-    const direct = verdictOf(resumeAiVaultSessionInTerminal(native, 'wt-1', LAUNCH))
-    ;(await firstRequest(native, async () => {})).resolve(refusal)
-
-    expect(await bridged).toEqual(await direct)
-    expect(await bridged).toEqual({
-      message: 'No room for a terminal.',
-      deliveryUnknown: false
-    })
+    const { bridged, direct } = await bothLegs(resume, [
+      reply(rpcFail('No room for a terminal.', 'busy'))
+    ])
+    expect(bridged).toEqual(direct)
+    expect(bridged).toEqual({ message: 'No room for a terminal.', deliveryUnknown: false })
   })
 
+  // Without the mark crossing, a timed-out create reads as definite and a retry duplicates it.
   it('keeps a lost reply ambiguous rather than reporting a failure the user can retry blindly', async () => {
-    const lost = () =>
-      markRpcDeliveryUnknown(new Error('Request timed out: session.tabs.createTerminal'))
-
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
-    const bridged = verdictOf(resumeAiVaultSessionInTerminal(pair.client, 'wt-1', LAUNCH))
-    ;(await firstRequest(pair.rpc, pair.flush)).reject(lost())
-    await pair.flush()
-
-    const native = createFakeRpcClient()
-    const direct = verdictOf(resumeAiVaultSessionInTerminal(native, 'wt-1', LAUNCH))
-    ;(await firstRequest(native, async () => {})).reject(lost())
-
-    // The mark is a schema field on the captured error, so it crosses; without that the page would
-    // read a timed-out create as a definite failure and offer a retry that duplicates a terminal.
-    expect((await bridged).deliveryUnknown).toBe(true)
-    expect(await bridged).toEqual(await direct)
+    const { bridged, direct } = await bothLegs(resume, [
+      (request) =>
+        request.reject(
+          markRpcDeliveryUnknown(new Error('Request timed out: session.tabs.createTerminal'))
+        )
+    ])
+    expect(bridged.deliveryUnknown).toBe(true)
+    expect(bridged).toEqual(direct)
   })
 
-  // The one case with no direct leg: a fake RPC client has no door to shut, so there is no native
-  // run to compare against. The property is asserted rather than differenced.
+  // No direct leg: a fake RPC client has no door to shut.
   it('leaves a write in flight when the shell goes ambiguous, not failed', async () => {
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
-    const bridged = verdictOf(resumeAiVaultSessionInTerminal(pair.client, 'wt-1', LAUNCH))
-    await firstRequest(pair.rpc, pair.flush)
-    // The door shutting on an in-flight create: the desktop may already have run it.
+    const pair = await bridgedClient()
+    const bridged = resume(pair.client)
+    await nthRequest(pair.rpc, pair.flush, 0)
+    // The desktop may already have run the in-flight create.
     pair.host.dispose()
     await pair.flush()
     expect((await bridged).deliveryUnknown).toBe(true)
   })
 
-  it('raises the host message on a refused send, which no earlier case reached', async () => {
-    // Every case above settles the create, so `terminal.send` had never crossed the bridge at all
-    // and the second half of the resume was uncompared.
-    const { bridged, direct } = await bothLegs({
-      id: 'reply-send',
-      ok: false,
-      error: { code: 'busy', message: 'That terminal is gone.' },
-      _meta: { runtimeId: 'runtime-a' }
-    })
+  it.each([
+    {
+      title: 'raises the host message on a refused send, which no earlier case reached',
+      send: rpcFail('That terminal is gone.', 'busy'),
+      message: 'That terminal is gone.'
+    },
+    {
+      title: 'says the terminal is locked when the send is accepted and refuses in-band',
+      send: rpcOk({ send: { accepted: false } }),
+      message: 'Terminal input is locked'
+    },
+    {
+      title: 'resolves through both writes when the host takes them, on both transports',
+      send: rpcOk({ send: { accepted: true } }),
+      message: '(resolved)'
+    }
+  ])('$title', async ({ send, message }) => {
+    const { bridged, direct } = await bothLegs(resume, [createdTerminal, reply(send)])
     expect(bridged).toEqual(direct)
-    expect(bridged).toEqual({ message: 'That terminal is gone.', deliveryUnknown: false })
-  })
-
-  it('says the terminal is locked when the send is accepted and refuses in-band', async () => {
-    // An accepted envelope reporting `accepted: false` is a different failure from a refused send,
-    // and it is the branch the caller words itself; the reader answers that one question.
-    const { bridged, direct } = await bothLegs({
-      id: 'reply-send',
-      ok: true,
-      result: { send: { accepted: false } },
-      _meta: { runtimeId: 'runtime-a' }
-    })
-    expect(bridged).toEqual(direct)
-    expect(bridged).toEqual({ message: 'Terminal input is locked', deliveryUnknown: false })
-  })
-
-  it('resolves through both writes when the host takes them, on both transports', async () => {
-    // The presence precondition for the two above: a run that failed at the create would give the
-    // same shape of verdict, and this is what says the send is reached at all.
-    const { bridged, direct } = await bothLegs({
-      id: 'reply-send',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'runtime-a' }
-    })
-    expect(bridged).toEqual(direct)
-    expect(bridged).toEqual({ message: '(resolved)', deliveryUnknown: false })
+    expect(bridged).toEqual({ message, deliveryUnknown: false })
   })
 
   it('resumes on the shared home when an older host cannot prepare, through the bridge too', async () => {
-    const unavailable: RpcResponse = {
-      id: 'reply-1',
-      ok: false,
-      error: { code: 'method_not_found', message: 'Unknown method' },
-      _meta: { runtimeId: 'runtime-a' }
-    }
-
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
-    const bridged = prepareMobileAiVaultSessionResume(pair.client, SESSION)
-    ;(await firstRequest(pair.rpc, pair.flush)).resolve(unavailable)
-    await pair.flush()
-
-    const native = createFakeRpcClient()
-    const direct = prepareMobileAiVaultSessionResume(native, SESSION)
-    ;(await firstRequest(native, async () => {})).resolve(unavailable)
-
-    // Read raw at the call site rather than through the acceptance policy, which is what makes an
-    // older host a fallback instead of the failure `require-result-or-throw-message` would give.
-    expect(await bridged).toEqual(await direct)
-    expect((await bridged).codexHome).toBe(LEGACY_CODEX_HOME)
+    const { bridged, direct } = await bothLegs(
+      (caller) => prepareMobileAiVaultSessionResume(caller, SESSION),
+      [reply(rpcFail('Unknown method', 'method_not_found'))]
+    )
+    expect(bridged).toEqual(direct)
+    expect(bridged.codexHome).toBe(LEGACY_CODEX_HOME)
   })
 })

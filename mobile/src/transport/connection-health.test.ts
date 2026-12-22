@@ -15,28 +15,19 @@ describe('classifyConnection auth-failed verdict', () => {
 })
 
 describe('classifyConnection Tailscale hint', () => {
-  const base = {
-    state: 'reconnecting' as const,
-    lastConnectedAt: null,
-    nowMs: 1_000_000
-  }
+  const base = { state: 'reconnecting' as const, lastConnectedAt: null, nowMs: 1_000_000 }
 
   it('adds the hint to the warning verdict for a tailnet CGNAT endpoint', () => {
-    const verdict = classifyConnection({
-      ...base,
-      reconnectAttempts: 3,
-      endpoint: 'ws://100.65.9.106:6768'
+    const endpoint = 'ws://100.65.9.106:6768'
+    expect(classifyConnection({ ...base, reconnectAttempts: 3, endpoint })).toMatchObject({
+      kind: 'warning',
+      hint: 'check Tailscale'
     })
-    expect(verdict).toMatchObject({ kind: 'warning', hint: 'check Tailscale' })
   })
 
   it('adds the hint to the unreachable verdict for a MagicDNS endpoint', () => {
-    const verdict = classifyConnection({
-      ...base,
-      reconnectAttempts: 12,
-      endpoint: 'ws://my-desktop.tailnet-1234.ts.net:6768'
-    })
-    expect(verdict).toMatchObject({
+    const endpoint = 'ws://my-desktop.tailnet-1234.ts.net:6768'
+    expect(classifyConnection({ ...base, reconnectAttempts: 12, endpoint })).toMatchObject({
       kind: 'unreachable',
       reason: 'never-connected',
       hint: 'check Tailscale'
@@ -44,11 +35,8 @@ describe('classifyConnection Tailscale hint', () => {
   })
 
   it('keeps plain labels for LAN endpoints', () => {
-    const warning = classifyConnection({
-      ...base,
-      reconnectAttempts: 3,
-      endpoint: 'ws://192.168.1.50:6768'
-    })
+    const endpoint = 'ws://192.168.1.50:6768'
+    const warning = classifyConnection({ ...base, reconnectAttempts: 3, endpoint })
     expect(warning.kind).toBe('warning')
     expect('hint' in warning && warning.hint).toBeFalsy()
   })
@@ -65,9 +53,7 @@ describe('classifyConnection Tailscale hint', () => {
   })
 })
 
-// Issue #10119: every redial re-enters 'connecting', which used to revert an
-// escalated verdict to "Connecting…" for the whole dial window — on a loop that
-// had already failed for minutes, the user mostly saw the reassuring label.
+// A redial re-enters 'connecting', which must not revert an escalated verdict to "Connecting…".
 describe('classifyConnection while dialing (issue #10119)', () => {
   const base = { lastConnectedAt: null, nowMs: 1_000_000 }
 
@@ -85,10 +71,10 @@ describe('classifyConnection while dialing (issue #10119)', () => {
 
   it('applies the stale heuristic while dialing too', () => {
     const verdict = classifyConnection({
+      ...base,
       state: 'handshaking',
       reconnectAttempts: 12,
-      lastConnectedAt: 900_000,
-      nowMs: 1_000_000
+      lastConnectedAt: 900_000
     })
     expect(verdict).toMatchObject({ kind: 'unreachable', reason: 'stale' })
   })

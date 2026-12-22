@@ -30,19 +30,25 @@ function arrayOfNodes(nodes: number): string {
   return `[${Array.from({ length: nodes - 1 }, () => '0').join(',')}]`
 }
 
+const OK = { ok: true }
+const OVERSIZED = { ok: false, refusal: 'oversized' }
+const MALFORMED = { ok: false, refusal: 'malformed-json' }
+const TOO_DEEP = { ok: false, refusal: 'too-deep' }
+const TOO_MANY_NODES = { ok: false, refusal: 'too-many-nodes' }
+
 describe('utf8ByteLength', () => {
+  const encoded = (sample: string): number => new TextEncoder().encode(sample).length
+
   it('agrees with TextEncoder across the encoding widths', () => {
-    const encoder = new TextEncoder()
     for (const sample of ['', 'plain ascii', 'é', 'ünïcodé', '中文', '😀', 'a😀b中é']) {
-      expect(utf8ByteLength(sample)).toBe(encoder.encode(sample).length)
+      expect(utf8ByteLength(sample)).toBe(encoded(sample))
     }
   })
 
   it('counts a lone surrogate as its replacement, like TextEncoder does', () => {
-    const loneHigh = '\ud83d'
-    const loneLow = '\ude00'
-    expect(utf8ByteLength(loneHigh)).toBe(new TextEncoder().encode(loneHigh).length)
-    expect(utf8ByteLength(`a${loneLow}b`)).toBe(new TextEncoder().encode(`a${loneLow}b`).length)
+    for (const sample of ['\ud83d', 'a\ude00b']) {
+      expect(utf8ByteLength(sample)).toBe(encoded(sample))
+    }
   })
 
   it('counts a surrogate pair once, not twice', () => {
@@ -67,72 +73,47 @@ function listingReply(rows: number): string {
   })
 }
 
+function parsed(raw: string, direction: 'page-to-shell' | 'shell-to-page' = 'page-to-shell') {
+  const read = parseBridgeMessage(raw, direction)
+  return read.ok ? { ok: true } : read
+}
+
 describe('parseBridgeMessage byte cap', () => {
   it('accepts a frame of exactly the cap', () => {
     const raw = jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES)
     expect(utf8ByteLength(raw)).toBe(BRIDGE_MAX_MESSAGE_BYTES)
-    expect(parseBridgeMessage(raw, 'page-to-shell').ok).toBe(true)
+    expect(parsed(raw)).toEqual(OK)
   })
 
   it('refuses a frame one byte over the cap', () => {
-    const raw = jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES + 1)
-    expect(parseBridgeMessage(raw, 'page-to-shell')).toEqual({ ok: false, refusal: 'oversized' })
+    expect(parsed(jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES + 1))).toEqual(OVERSIZED)
   })
 
   it('measures bytes, not code units, so multi-byte text cannot slip past', () => {
-    // Half the cap in code units, every one of them two bytes: under the length guard, over the cap.
-    const body = 'é'.repeat(BRIDGE_MAX_MESSAGE_BYTES / 2)
-    const raw = `"${body}"`
+    const raw = `"${'é'.repeat(BRIDGE_MAX_MESSAGE_BYTES / 2)}"`
     expect(raw.length).toBeLessThan(BRIDGE_MAX_MESSAGE_BYTES)
-    expect(parseBridgeMessage(raw, 'page-to-shell')).toEqual({ ok: false, refusal: 'oversized' })
+    expect(parsed(raw)).toEqual(OVERSIZED)
   })
 })
 
 describe('parseBridgeMessage document caps', () => {
-  it('refuses text that is not JSON', () => {
-    expect(parseBridgeMessage('{', 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'malformed-json'
-    })
-    expect(parseBridgeMessage('', 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'malformed-json'
-    })
-  })
+  const objectEntries = Array.from({ length: BRIDGE_MAX_NODES }, (_, index) => `"k${index}":0`)
 
-  it('accepts nesting of exactly the depth cap', () => {
-    expect(parseBridgeMessage(nestedArrays(BRIDGE_MAX_DEPTH), 'page-to-shell').ok).toBe(true)
-  })
-
-  it('refuses nesting one level past the depth cap', () => {
-    expect(parseBridgeMessage(nestedArrays(BRIDGE_MAX_DEPTH + 1), 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'too-deep'
-    })
-  })
-
-  it('counts object nesting the same as array nesting', () => {
-    const deep = `${'{"a":'.repeat(BRIDGE_MAX_DEPTH)}0${'}'.repeat(BRIDGE_MAX_DEPTH)}`
-    expect(parseBridgeMessage(deep, 'page-to-shell')).toEqual({ ok: false, refusal: 'too-deep' })
-  })
-
-  it('accepts exactly the node cap', () => {
-    expect(parseBridgeMessage(arrayOfNodes(BRIDGE_MAX_NODES), 'page-to-shell').ok).toBe(true)
-  })
-
-  it('refuses one node past the cap', () => {
-    expect(parseBridgeMessage(arrayOfNodes(BRIDGE_MAX_NODES + 1), 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'too-many-nodes'
-    })
-  })
-
-  it('counts object values as nodes too', () => {
-    const entries = Array.from({ length: BRIDGE_MAX_NODES }, (_, index) => `"k${index}":0`)
-    expect(parseBridgeMessage(`{${entries.join(',')}}`, 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'too-many-nodes'
-    })
+  it.each([
+    ['text that is not JSON', '{', MALFORMED],
+    ['an empty string', '', MALFORMED],
+    ['nesting of exactly the depth cap', nestedArrays(BRIDGE_MAX_DEPTH), OK],
+    ['nesting one level past the depth cap', nestedArrays(BRIDGE_MAX_DEPTH + 1), TOO_DEEP],
+    [
+      'object nesting, the same as array nesting',
+      `${'{"a":'.repeat(BRIDGE_MAX_DEPTH)}0${'}'.repeat(BRIDGE_MAX_DEPTH)}`,
+      TOO_DEEP
+    ],
+    ['exactly the node cap', arrayOfNodes(BRIDGE_MAX_NODES), OK],
+    ['one node past the cap', arrayOfNodes(BRIDGE_MAX_NODES + 1), TOO_MANY_NODES],
+    ['object values counted as nodes too', `{${objectEntries.join(',')}}`, TOO_MANY_NODES]
+  ])('judges %s', (_name, raw, expected) => {
+    expect(parsed(raw)).toEqual(expected)
   })
 
   it('returns the parsed document when every cap holds', () => {
@@ -145,8 +126,7 @@ describe('parseBridgeMessage document caps', () => {
 
 describe('the agreed numbers', () => {
   it('pins what a released shell and a served page believe about each other', () => {
-    // These are wire, not tuning: the page bundle and the installed shell agree on them without
-    // ever negotiating, so a change here is a change both sides have to ship for.
+    // wire, not tuning: the page bundle and the installed shell never negotiate these
     expect({
       messageBytes: BRIDGE_MAX_MESSAGE_BYTES,
       depth: BRIDGE_MAX_DEPTH,
@@ -181,84 +161,54 @@ describe('parseBridgeMessage direction', () => {
   it('lets a reply past the node cap through, and refuses the same document from the page', () => {
     const raw = listingReply(5_000)
     expect(utf8ByteLength(raw)).toBeLessThan(BRIDGE_MAX_MESSAGE_BYTES)
-    expect(parseBridgeMessage(raw, 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'too-many-nodes'
-    })
-    expect(parseBridgeMessage(raw, 'shell-to-page').ok).toBe(true)
+    expect(parsed(raw)).toEqual(TOO_MANY_NODES)
+    expect(parsed(raw, 'shell-to-page')).toEqual(OK)
   })
 
-  it('accepts exactly the node count the design note called out', () => {
-    // 5 000 records x 4 fields, plus the records and the array: past 20 000 either way you count.
-    expect(parseBridgeMessage(arrayOfNodes(25_000), 'shell-to-page').ok).toBe(true)
-    expect(parseBridgeMessage(arrayOfNodes(25_000), 'page-to-shell')).toEqual({
-      ok: false,
-      refusal: 'too-many-nodes'
-    })
+  it.each([
+    ['exactly the node count the design note called out', arrayOfNodes(25_000), TOO_MANY_NODES],
+    ['nesting past the depth cap', nestedArrays(BRIDGE_MAX_DEPTH + 1), TOO_DEEP]
+  ])('takes %s from the shell and refuses it from the page', (_name, raw, fromPage) => {
+    expect(parsed(raw, 'shell-to-page')).toEqual(OK)
+    expect(parsed(raw)).toEqual(fromPage)
   })
 
-  it('lets a reply nest past the depth cap, and refuses the same nesting from the page', () => {
-    const raw = nestedArrays(BRIDGE_MAX_DEPTH + 1)
-    expect(parseBridgeMessage(raw, 'shell-to-page').ok).toBe(true)
-    expect(parseBridgeMessage(raw, 'page-to-shell')).toEqual({ ok: false, refusal: 'too-deep' })
-  })
-
-  it('holds a reply to the frame byte cap all the same', () => {
-    expect(
-      parseBridgeMessage(jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES), 'shell-to-page').ok
-    ).toBe(true)
-    expect(
-      parseBridgeMessage(jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES + 1), 'shell-to-page')
-    ).toEqual({
-      ok: false,
-      refusal: 'oversized'
-    })
-  })
-
-  it('holds a reply to being JSON at all', () => {
-    expect(parseBridgeMessage('{', 'shell-to-page')).toEqual({
-      ok: false,
-      refusal: 'malformed-json'
-    })
+  it.each([
+    ['a frame of exactly the byte cap', jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES), OK],
+    ['one byte over it', jsonStringOfBytes(BRIDGE_MAX_MESSAGE_BYTES + 1), OVERSIZED],
+    ['text that is not JSON', '{', MALFORMED]
+  ])('holds a reply to the same rule for %s', (_name, raw, expected) => {
+    expect(parsed(raw, 'shell-to-page')).toEqual(expected)
   })
 })
 
-/**
- * Which URLs the shell will open for a page.
- *
- * Parsed rather than prefix-matched on purpose: a scheme is what a URL parser says it is, and a
- * `startsWith('https:')` reads one out of `javascript:alert("https://x")`. Both sides run this —
- * the envelope refuses the frame and the page's seam refuses the call — so the rule lives once.
- */
+// parsed rather than prefix-matched: `startsWith` reads a scheme out of `javascript:alert("https://x")`
 describe('the URLs a page may hand to the shell', () => {
-  it('takes the three schemes a task source produces, on any host and any path', () => {
-    for (const url of [
-      'https://github.com/stablyai/orca/pull/1',
-      'http://localhost:3000/x?y=1#z',
-      'mailto:someone@example.com?subject=hi',
-      'https://user:pass@example.com/a%20b'
-    ]) {
-      expect(isBridgeExternalLinkUrl(url), url).toBe(true)
-    }
+  it.each([
+    'https://github.com/stablyai/orca/pull/1',
+    'http://localhost:3000/x?y=1#z',
+    'mailto:someone@example.com?subject=hi',
+    'https://user:pass@example.com/a%20b'
+  ])('takes %s', (url) => {
+    expect(isBridgeExternalLinkUrl(url)).toBe(true)
   })
 
-  it('refuses every other scheme, including one hiding an allowed word', () => {
-    for (const url of [
-      'javascript:alert("https://example.com")',
-      'file:///etc/passwd',
-      'data:text/html,<script>1</script>',
-      'intent://scan/#Intent;scheme=zxing;end',
-      'quirky-mobile-web://session/x',
-      'ftp://example.com/f'
-    ]) {
-      expect(isBridgeExternalLinkUrl(url), url).toBe(false)
-    }
-  })
-
-  it('refuses a target that is not an absolute URL at all', () => {
-    for (const url of ['', '/h/host-a/tasks', '//example.com', 'example.com', 'https://']) {
-      expect(isBridgeExternalLinkUrl(url), url).toBe(false)
-    }
+  it.each([
+    'javascript:alert("https://example.com")',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'data:text/html,<script>1</script>',
+    'intent://scan/#Intent;scheme=zxing;end',
+    'quirky-mobile-web://session/x',
+    'ftp://example.com/f',
+    '',
+    '/h/host-a/tasks',
+    '//example.com',
+    'example.com',
+    'https://'
+  ])('refuses %j, another scheme or no absolute URL at all', (url) => {
+    expect(isBridgeExternalLinkUrl(url)).toBe(false)
+    expect(readBridgeExternalLinkUrl(url)).toBeNull()
   })
 
   it('holds the URL to the same cap a route href gets', () => {
@@ -269,37 +219,19 @@ describe('the URLs a page may hand to the shell', () => {
   })
 })
 
-/**
- * What crosses is the parser's URL, not the page's string.
- *
- * The WHATWG parser strips tab, LF and CR from anywhere in a URL and trims leading and trailing C0
- * and space before it reads the scheme. So a string the check accepts is not always the string a
- * handler should be given: forwarding it raw hands the device a URL that reads as allowed here and
- * as something else there. Normalizing is the fix; refusing anything that differs from its
- * normalization is not, because `https://example.com` differs from its own href by a slash.
- */
+// the WHATWG parser strips tab, LF, CR and outer space, so the parsed href is what has to cross
 describe('the URL that actually crosses', () => {
-  it('is the parsed href, for the four shapes that survive the scheme check unchanged', () => {
-    expect(readBridgeExternalLinkUrl('ht\ntps://example.com')).toBe('https://example.com/')
-    expect(readBridgeExternalLinkUrl('https://example.com/a\r\n')).toBe('https://example.com/a')
-    expect(readBridgeExternalLinkUrl('  https://example.com/a  ')).toBe('https://example.com/a')
-    expect(readBridgeExternalLinkUrl('https:example.com')).toBe('https://example.com/')
-  })
-
-  it('takes an ordinary URL that differs from its own href, rather than refusing it', () => {
-    // The whole reason this normalizes instead of comparing: a bare origin gains a path slash.
-    expect(readBridgeExternalLinkUrl('https://example.com')).toBe('https://example.com/')
-  })
-
-  it('answers null for exactly what the predicate refuses', () => {
-    for (const url of ['javascript:alert(1)', 'file:///etc/passwd', '/h/host-a/tasks', '']) {
-      expect(readBridgeExternalLinkUrl(url), url).toBeNull()
-      expect(isBridgeExternalLinkUrl(url), url).toBe(false)
-    }
+  it.each([
+    ['ht\ntps://example.com', 'https://example.com/'],
+    ['https://example.com/a\r\n', 'https://example.com/a'],
+    ['  https://example.com/a  ', 'https://example.com/a'],
+    ['https:example.com', 'https://example.com/'],
+    ['https://example.com', 'https://example.com/']
+  ])('reads %j as its parsed href', (raw, href) => {
+    expect(readBridgeExternalLinkUrl(raw)).toBe(href)
   })
 
   it('holds the normalized form to the cap, not just the string it was handed', () => {
-    // Percent-encoding expands, so a raw string inside the cap can normalize past it.
     const raw = `https://example.com/${'\u00e9'.repeat(BRIDGE_MAX_EXTERNAL_LINK_CHARS - 21)}`
     expect(raw.length).toBeLessThanOrEqual(BRIDGE_MAX_EXTERNAL_LINK_CHARS)
     expect(new URL(raw).href.length).toBeGreaterThan(BRIDGE_MAX_EXTERNAL_LINK_CHARS)

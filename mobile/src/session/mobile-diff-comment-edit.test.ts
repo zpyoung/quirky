@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
 import {
   clearSentMobileDiffComments,
-  countUnsentMobileDiffComments,
   getUnsentMobileDiffComments,
   markMobileDiffCommentsSent,
   updateMobileDiffComment
@@ -43,7 +42,6 @@ describe('mobile diff comment editing', () => {
     )
 
     expect(comments[0]?.sentAt).toBe(250)
-    expect(countUnsentMobileDiffComments(comments)).toBe(1)
     expect(getUnsentMobileDiffComments(comments)).toEqual([comment({ id: 'b' })])
   })
 

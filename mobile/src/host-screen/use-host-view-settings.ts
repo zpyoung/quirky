@@ -340,5 +340,3 @@ export function useHostViewSettings(args: {
     toggleWorktreeLineage
   }
 }
-
-export type HostViewSettings = ReturnType<typeof useHostViewSettings>

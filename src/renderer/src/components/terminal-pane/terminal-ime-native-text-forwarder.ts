@@ -125,6 +125,19 @@ function isNativeTextKeydown(event: ImeNativeTextKeyEvent, compositionActive: bo
   )
 }
 
+function releaseFieldsOf(event: ImeNativeTextKeyEvent): ImeReleaseKeyEvent {
+  return {
+    key: event.key,
+    code: event.code,
+    shiftKey: event.shiftKey === true,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    capsLock: event.getModifierState?.('CapsLock') === true,
+    numLock: event.getModifierState?.('NumLock') === true
+  }
+}
+
 function matchesClaimedPress(
   event: ImeNativeTextKeyEvent,
   claimedPress: { key: string; code?: string }
@@ -258,16 +271,7 @@ export function installTerminalImeNativeTextForwarder(args: {
         // Why: a fresh same-key press proves the prior press ended; settle its owed release first.
         const staleRecordId = findClaimedRecordId(event)
         if (staleRecordId !== null) {
-          settleRelease(staleRecordId, {
-            key: event.key,
-            code: event.code,
-            shiftKey: event.shiftKey === true,
-            ctrlKey: event.ctrlKey,
-            altKey: event.altKey,
-            metaKey: event.metaKey,
-            capsLock: event.getModifierState?.('CapsLock') === true,
-            numLock: event.getModifierState?.('NumLock') === true
-          })
+          settleRelease(staleRecordId, releaseFieldsOf(event))
         }
       }
       if (!isNativeTextKeydown(event, args.isComposing())) {
@@ -290,16 +294,7 @@ export function installTerminalImeNativeTextForwarder(args: {
       if (pendingCommit && matchesClaimedPress(event, pendingCommit.press)) {
         // Copy the release's own fields: the commit has not happened yet, and
         // the encoder needs the modifier state as of the actual release.
-        pendingCommit.keyup = {
-          key: event.key,
-          code: event.code,
-          shiftKey: event.shiftKey === true,
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          capsLock: event.getModifierState?.('CapsLock') === true,
-          numLock: event.getModifierState?.('NumLock') === true
-        }
+        pendingCommit.keyup = releaseFieldsOf(event)
         return true
       }
       const recordId = findClaimedRecordId(event)
@@ -310,16 +305,7 @@ export function installTerminalImeNativeTextForwarder(args: {
       // state is defensively reset while the application tracker stays active,
       // so delegating the release would either lose it or emit it under flags
       // the app never negotiated.
-      settleRelease(recordId, {
-        key: event.key,
-        code: event.code,
-        shiftKey: event.shiftKey === true,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-        metaKey: event.metaKey,
-        capsLock: event.getModifierState?.('CapsLock') === true,
-        numLock: event.getModifierState?.('NumLock') === true
-      })
+      settleRelease(recordId, releaseFieldsOf(event))
       return true
     }
     // Keep the keydown's armed state but still bypass xterm so it does not

@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react-native'
+import { ChevronRight, type LucideIcon } from 'lucide-react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { SettingsScreenHeader } from './SettingsScreenHeader'
 
 export function MobileSettingsFrame({
   children,
@@ -19,17 +20,11 @@ export function MobileSettingsFrame({
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.topRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.backButton}
-          onPress={onBack ?? (() => router.back())}
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>Settings</Text>
-      </View>
+      <SettingsScreenHeader
+        title="Settings"
+        onBack={onBack ?? (() => router.back())}
+        spacing="flush"
+      />
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
         showsVerticalScrollIndicator={false}
@@ -90,16 +85,6 @@ export function MobileSettingsSection({
 
 const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase, paddingHorizontal: spacing.lg },
-  topRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xl },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  heading: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
   section: { backgroundColor: colors.bgPanel, borderRadius: 12, overflow: 'hidden' },
   sectionSpacer: { marginTop: spacing.md },
   sectionTitle: {

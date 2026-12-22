@@ -1,85 +1,61 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
+import { describe, expect, it } from 'vitest'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import {
   isMobileHostedReviewCommitFailure,
   runMobileHostedReviewCreateIntent
 } from './mobile-hosted-review-create-intent-runner'
+import {
+  gitEntry,
+  gitStatusReply,
+  reviewEligibility,
+  sentMethods
+} from './mobile-hosted-review.test-fixture'
 
-function ok(result: unknown): RpcSuccess {
-  return { id: 'r', ok: true, result, _meta: { runtimeId: 'rt' } }
-}
-
-function fail(message: string): RpcFailure {
-  return { id: 'r', ok: false, error: { code: 'x', message }, _meta: { runtimeId: 'rt' } }
-}
-
-function status(entries: unknown[], upstreamStatus = { hasUpstream: true, ahead: 0, behind: 0 }) {
-  return {
-    entries,
-    conflictOperation: 'unknown',
-    branch: 'feature/x',
-    head: 'sha',
-    upstreamStatus
-  }
-}
-
-function entry(area: 'unstaged' | 'staged') {
-  return { path: 'a.ts', status: 'modified', area }
-}
-
-function eligibility(overrides: Record<string, unknown>) {
-  return {
-    provider: 'github',
-    review: null,
-    defaultBaseRef: 'main',
-    title: 'Ship mobile PR create',
-    body: 'Generated body',
-    // Accepted no-review lookup so Create / Push & Create is allowed unless overridden.
-    reviewLookupOutcome: 'not_found',
-    ...overrides
-  }
-}
-
-function clientWith(responses: RpcResponse[]): Pick<RpcClient, 'sendRequest'> & {
-  calls: Array<{ method: string; params: unknown }>
-} {
-  const calls: Array<{ method: string; params: unknown }> = []
-  return {
-    calls,
-    sendRequest: vi.fn(async (method: string, params?: unknown) => {
-      calls.push({ method, params })
-      return responses.shift() ?? fail(`unexpected ${method}`)
+const done = () => rpcOk({ success: true })
+const statusOf = (...entries: unknown[]) => rpcOk(gitStatusReply(entries))
+const eligibility = (overrides: Parameters<typeof reviewEligibility>[0] = {}) =>
+  rpcOk(
+    reviewEligibility({
+      title: 'Ship mobile PR create',
+      body: 'Generated body',
+      // Accepted no-review lookup, so Create / Push & Create is allowed unless overridden.
+      reviewLookupOutcome: 'not_found',
+      ...overrides
     })
-  }
+  )
+
+function run(responses: RpcResponse[], commitMessage?: string) {
+  const client = rpcTestClient(responses)
+  const progress: string[] = []
+  const result = runMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
+    branch: 'feature/x',
+    title: 'feature/x',
+    status: null,
+    commitMessage,
+    onProgress: (step) => progress.push(step)
+  })
+  return { client, progress, result }
 }
 
 describe('runMobileHostedReviewCreateIntent', () => {
   it('prepares the branch and creates the hosted review in one flow', async () => {
-    const client = clientWith([
-      ok(status([entry('unstaged')])),
-      ok({ success: true }),
-      ok(status([entry('staged')])),
-      ok({ success: true, message: 'Ship mobile PR create' }),
-      ok({ success: true }),
-      ok(status([], { hasUpstream: true, ahead: 1, behind: 0 })),
-      ok(eligibility({ canCreate: false, blockedReason: 'needs_push', nextAction: 'push' })),
-      ok({ success: true }),
-      ok(status([], { hasUpstream: true, ahead: 0, behind: 0 })),
-      ok(eligibility({ canCreate: true, blockedReason: null, nextAction: null })),
-      ok({ ok: true, number: 42, url: 'https://github.com/o/r/pull/42' }),
-      ok({ worktree: { linkedPR: 42 } })
+    const { client, progress, result } = run([
+      statusOf(gitEntry('unstaged')),
+      done(),
+      statusOf(gitEntry('staged')),
+      rpcOk({ success: true, message: 'Ship mobile PR create' }),
+      done(),
+      rpcOk(gitStatusReply([], { hasUpstream: true, ahead: 1, behind: 0 })),
+      eligibility({ canCreate: false, blockedReason: 'needs_push', nextAction: 'push' }),
+      done(),
+      statusOf(),
+      eligibility(),
+      rpcOk({ ok: true, number: 42, url: 'https://github.com/o/r/pull/42' }),
+      rpcOk({ worktree: { linkedPR: 42 } })
     ])
-    const progress: string[] = []
 
-    const result = await runMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-      branch: 'feature/x',
-      title: 'feature/x',
-      status: null,
-      onProgress: (step) => progress.push(step)
-    })
-
-    expect(result).toEqual(
+    await expect(result).resolves.toEqual(
       expect.objectContaining({
         ok: true,
         committed: true,
@@ -93,7 +69,7 @@ describe('runMobileHostedReviewCreateIntent', () => {
       'pushing',
       'creating_review'
     ])
-    expect(client.calls.map((call) => call.method)).toEqual([
+    expect(sentMethods(client)).toEqual([
       'git.status',
       'git.bulkStage',
       'git.status',
@@ -110,46 +86,33 @@ describe('runMobileHostedReviewCreateIntent', () => {
   })
 
   it('does not create when eligibility remains blocked', async () => {
-    const client = clientWith([
-      ok(status([])),
-      ok(eligibility({ canCreate: false, blockedReason: 'auth_required', nextAction: 'auth' }))
+    const { client, result } = run([
+      statusOf(),
+      eligibility({ canCreate: false, blockedReason: 'auth_required', nextAction: 'authenticate' })
     ])
 
-    await expect(
-      runMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null
-      })
-    ).resolves.toEqual({
+    await expect(result).resolves.toEqual({
       ok: false,
       error: 'Authenticate before creating a pull request.',
       committed: false,
       status: expect.objectContaining({ entries: [] })
     })
-    expect(client.calls.map((call) => call.method)).toEqual([
-      'git.status',
-      'hostedReview.getCreationEligibility'
-    ])
+    expect(sentMethods(client)).toEqual(['git.status', 'hostedReview.getCreationEligibility'])
   })
 
   it('reports committed work when creation fails after the automatic commit', async () => {
-    const client = clientWith([
-      ok(status([entry('staged')])),
-      ok({ success: true }),
-      ok(status([])),
-      ok(eligibility({ canCreate: true, blockedReason: null, nextAction: null })),
-      ok({ ok: false, code: 'validation', error: 'Create PR failed: bad base' })
-    ])
+    const { result } = run(
+      [
+        statusOf(gitEntry('staged')),
+        done(),
+        statusOf(),
+        eligibility(),
+        rpcOk({ ok: false, code: 'validation', error: 'Create PR failed: bad base' })
+      ],
+      'Use my message'
+    )
 
-    await expect(
-      runMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null,
-        commitMessage: 'Use my message'
-      })
-    ).resolves.toEqual({
+    await expect(result).resolves.toEqual({
       ok: false,
       error: 'Create PR failed: bad base',
       committed: true,
@@ -160,41 +123,21 @@ describe('runMobileHostedReviewCreateIntent', () => {
 
 describe('isMobileHostedReviewCommitFailure', () => {
   it('only treats failed commit attempts as commit failures', () => {
-    expect(
+    const failed = (
+      committed: boolean,
+      entries: unknown[],
+      stage: 'committing' | 'staging',
+      error: string
+    ) =>
       isMobileHostedReviewCommitFailure(
-        {
-          ok: false,
-          error: 'lint-staged failed',
-          committed: false,
-          status: status([entry('staged')]),
-          commitMessage: 'Generated commit'
-        },
-        'committing'
+        { ok: false, error, committed, status: gitStatusReply(entries) },
+        stage
       )
-    ).toBe(true)
 
-    expect(
-      isMobileHostedReviewCommitFailure(
-        {
-          ok: false,
-          error: 'Authenticate before creating a pull request.',
-          committed: true,
-          status: status([])
-        },
-        'committing'
-      )
-    ).toBe(false)
-
-    expect(
-      isMobileHostedReviewCommitFailure(
-        {
-          ok: false,
-          error: 'Failed to stage changes',
-          committed: false,
-          status: status([entry('unstaged')])
-        },
-        'staging'
-      )
-    ).toBe(false)
+    expect(failed(false, [gitEntry('staged')], 'committing', 'lint-staged failed')).toBe(true)
+    expect(failed(true, [], 'committing', 'Authenticate before creating a pull request.')).toBe(
+      false
+    )
+    expect(failed(false, [gitEntry('unstaged')], 'staging', 'Failed to stage changes')).toBe(false)
   })
 })

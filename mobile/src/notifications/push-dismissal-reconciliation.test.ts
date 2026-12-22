@@ -1,25 +1,21 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import * as Notifications from 'expo-notifications'
 import { loadHostCatalog } from '../transport/host-store'
-import { deriveHostFingerprint } from './push-host-fingerprint'
+import { HOST_A, presentedPush } from './push-world.test-fixture'
 import { requestNotificationCatchup } from './push-dismissal-reconciliation'
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: vi.fn() }))
 vi.mock('expo-notifications', () => ({
   getPresentedNotificationsAsync: vi.fn(),
   dismissNotificationAsync: vi.fn()
 }))
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: async () => null, setItem: async () => {} }
-}))
-const publicKeyB64 = Buffer.alloc(32, 1).toString('base64')
-const hostFingerprint = deriveHostFingerprint(publicKeyB64)
+const { publicKeyB64, fingerprint: hostFingerprint } = HOST_A
 const id = {
   notificationId: 'old-alert',
   notificationEpoch: 'previous-host-process',
   notificationSeq: 12
 }
 function presented(identifier: string, overrides = {}) {
-  return { request: { identifier, content: { data: { hostFingerprint, ...id, ...overrides } } } }
+  return presentedPush(identifier, { hostFingerprint, ...id, ...overrides })
 }
 beforeEach(() => {
   vi.clearAllMocks()

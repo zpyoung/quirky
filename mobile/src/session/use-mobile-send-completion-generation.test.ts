@@ -1,6 +1,6 @@
-import { createElement, Suspense } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, createElement, Suspense } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { mountHook, mountTree } from '../test-support/mounted-react'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
 
 let focusCleanup: (() => void) | undefined
@@ -14,35 +14,23 @@ vi.mock('expo-router', () => ({
 describe('mobile send completion generation', () => {
   it('invalidates completions on a surface change and retained-route blur', () => {
     const onBlur = vi.fn()
-    let getGeneration: (() => number) | null = null
-    let renderer: ReactTestRenderer
+    const hook = mountHook<string, () => number>(
+      (surfaceKey) => useMobileSendCompletionGeneration({ onBlur, surfaceKey }),
+      'tab-a'
+    )
+    const initialGeneration = hook.current()
+    hook.rerender('tab-b')
+    expect(hook.current()).toBeGreaterThan(initialGeneration)
 
-    function Harness({ surfaceKey }: { surfaceKey: string }): null {
-      getGeneration = useMobileSendCompletionGeneration({ onBlur, surfaceKey })
-      return null
-    }
-
-    act(() => {
-      renderer = create(createElement(Harness, { surfaceKey: 'tab-a' }))
-    })
-    const initialGeneration = getGeneration!()
-    act(() => {
-      renderer.update(createElement(Harness, { surfaceKey: 'tab-b' }))
-    })
-    expect(getGeneration!()).toBeGreaterThan(initialGeneration)
-
-    const surfaceGeneration = getGeneration!()
+    const surfaceGeneration = hook.current()
     act(() => focusCleanup?.())
-    expect(getGeneration!()).toBeGreaterThan(surfaceGeneration)
+    expect(hook.current()).toBeGreaterThan(surfaceGeneration)
     expect(onBlur).toHaveBeenCalledTimes(1)
-
-    act(() => renderer.unmount())
   })
 
   it('does not invalidate the committed surface during a suspended render', () => {
     const never = new Promise<never>(() => undefined)
     let getGeneration: (() => number) | null = null
-    let renderer: ReactTestRenderer
 
     function Harness({ surfaceKey, suspend }: { surfaceKey: string; suspend: boolean }): null {
       getGeneration = useMobileSendCompletionGeneration({ onBlur: vi.fn(), surfaceKey })
@@ -51,28 +39,13 @@ describe('mobile send completion generation', () => {
       }
       return null
     }
+    const screen = (surfaceKey: string, suspend: boolean) =>
+      createElement(Suspense, { fallback: null }, createElement(Harness, { surfaceKey, suspend }))
 
-    act(() => {
-      renderer = create(
-        createElement(
-          Suspense,
-          { fallback: null },
-          createElement(Harness, { surfaceKey: 'tab-a', suspend: false })
-        )
-      )
-    })
+    const renderer = mountTree(screen('tab-a', false))
     const committedGeneration = getGeneration!()
-    act(() => {
-      renderer.update(
-        createElement(
-          Suspense,
-          { fallback: null },
-          createElement(Harness, { surfaceKey: 'tab-b', suspend: true })
-        )
-      )
-    })
+    act(() => renderer.update(screen('tab-b', true)))
 
     expect(getGeneration!()).toBe(committedGeneration)
-    act(() => renderer.unmount())
   })
 })

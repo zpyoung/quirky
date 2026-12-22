@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 
-import { act, type ReactNode } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DashboardAgentRow } from '@/components/dashboard/useDashboardData'
+import { agentStore, agentView, mockAgent, resetAgentFixture } from './worktree-card-agents-fixture'
 import {
   clearWorktreeAgentExpansionStateForTests,
   getWorktreeAgentExpansionCountForTests,
@@ -10,56 +12,7 @@ import {
   seedWorktreeAgentExpansionStateForTests,
   useWorktreeAgentExpansionState
 } from './worktree-card-agents-expansion-state'
-
-let mockAgents: unknown[] = []
-
-function mockAgent(paneKey: string, prompt: string): unknown {
-  return {
-    paneKey,
-    tab: { id: paneKey.split(':')[0] },
-    agentType: 'codex',
-    rowSource: undefined,
-    state: 'done',
-    startedAt: 1000,
-    entry: {
-      prompt,
-      lastAssistantMessage: undefined,
-      state: 'done',
-      stateStartedAt: 1000,
-      stateHistory: [],
-      orchestration: undefined
-    },
-    lineage: undefined
-  }
-}
-
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      agentActivityDisplayMode: 'compact',
-      acknowledgedAgentsByPaneKey: {},
-      retainedAgentsByPaneKey: {},
-      cacheTimerByKey: {},
-      dropAgentStatus: vi.fn(),
-      dismissRetainedAgent: vi.fn(),
-      agentSendPopoverTargetMode: null,
-      agentStatusByPaneKey: {},
-      agentStatusEpoch: 0,
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      runtimePaneTitlesByTabId: {},
-      sendPromptToSidebarAgentTarget: vi.fn(),
-      settings: { promptCacheTimerEnabled: false, promptCacheTtlMs: 60_000 }
-    })
-}))
-
-vi.mock('./useWorktreeAgentRows', () => ({
-  useWorktreeAgentRows: vi.fn(() => mockAgents)
-}))
-
-vi.mock('@/hooks/use-now', () => ({
-  useNow: vi.fn(() => 2000)
-}))
+import WorktreeCardAgents from './WorktreeCardAgents'
 
 vi.mock('./CacheTimer', () => ({
   default: () => null,
@@ -67,19 +20,9 @@ vi.mock('./CacheTimer', () => ({
   usePromptCacheCountdownStartedAt: () => null
 }))
 
-vi.mock('@/lib/worktree-activation', () => ({
-  activateAndRevealWorktree: vi.fn()
-}))
-
-vi.mock('@/lib/activate-tab-and-focus-pane', () => ({
-  activateTabAndFocusPane: vi.fn()
-}))
-
-vi.mock('@/components/ui/tooltip', () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>
-}))
+function doneAgent(paneKey: string, prompt: string): DashboardAgentRow {
+  return mockAgent({ paneKey, agentType: 'codex', state: 'done', startedAt: 1000, prompt })
+}
 
 const mountedRoots: { root: Root; host: HTMLElement }[] = []
 
@@ -88,7 +31,6 @@ async function mountAgents(worktreeId: string): Promise<HTMLElement> {
   document.body.append(host)
   const root = createRoot(host)
   mountedRoots.push({ root, host })
-  const { default: WorktreeCardAgents } = await import('./WorktreeCardAgents')
   await act(async () => {
     root.render(<WorktreeCardAgents worktreeId={worktreeId} />)
   })
@@ -107,8 +49,10 @@ function summaryButton(host: HTMLElement): HTMLButtonElement {
 
 describe('WorktreeCardAgents inline-list expansion durability', () => {
   beforeEach(() => {
+    resetAgentFixture()
+    agentStore.agentActivityDisplayMode = 'compact'
     clearWorktreeAgentExpansionStateForTests()
-    mockAgents = [mockAgent('tab-1:1', 'One'), mockAgent('tab-2:2', 'Two')]
+    agentView.agents = [doneAgent('tab-1:1', 'One'), doneAgent('tab-2:2', 'Two')]
   })
 
   afterEach(async () => {

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
-  countPastePayloadLines,
-  getPastePayloadUtf8ByteLength,
-  hasPastePayloadControlSequence,
   measurePastePayloadMetadata,
   measurePastePayloadMetadataWithYield
 } from './paste-payload-metadata'
@@ -34,9 +31,6 @@ describe('paste payload metadata', () => {
       lineEndingByteLength: 3,
       lineCount: 3
     })
-    expect(getPastePayloadUtf8ByteLength(text)).toBe(26)
-    expect(countPastePayloadLines(text)).toBe(3)
-    expect(hasPastePayloadControlSequence(text)).toBe(true)
   })
 
   it('stops measuring when the payload exceeds the configured byte limit', () => {
@@ -50,7 +44,7 @@ describe('paste payload metadata', () => {
       lineEndingByteLength: 0,
       lineCount: 1
     })
-    expect(metadata.byteLength).toBeLessThan(getPastePayloadUtf8ByteLength(text))
+    expect(metadata.byteLength).toBeLessThan(measurePastePayloadMetadata(text).byteLength)
   })
 
   it('yields while measuring accepted large paste metadata', async () => {

@@ -1,57 +1,15 @@
-import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
-import { MobileNativeChatView } from './MobileNativeChatView'
+import {
+  installChatViewHooks,
+  list,
+  listIds,
+  render
+} from './MobileNativeChatView.harness.test-fixture'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return {
-    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-    ActivityIndicator: 'ActivityIndicator',
-    FlatList: React.forwardRef((props, ref) => {
-      React.useImperativeHandle(ref, () => ({ scrollToEnd: vi.fn(), scrollToOffset: vi.fn() }), [])
-      return React.createElement('FlatList', props)
-    }),
-    Platform: { OS: 'ios' },
-    Pressable: 'Pressable',
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-    Text: 'Text',
-    View: 'View'
-  }
-})
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
-}))
-vi.mock('react-native-gesture-handler', () => {
-  const chain = { runOnJS: () => chain, onStart: () => chain, onUpdate: () => chain }
-  return {
-    Gesture: { Simultaneous: () => ({}), Native: () => ({}), Pinch: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
-})
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: 'ArrowDown',
-  ChevronsDownUp: 'ChevronsDownUp',
-  ChevronsUpDown: 'ChevronsUpDown',
-  Square: 'Square'
-}))
-vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
-vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
-vi.mock('./MobileNativeChatComposer', () => ({ MobileNativeChatComposer: 'Composer' }))
-// The queue's action sheet pulls in the animation runtime, which this react-native mock can't host.
-vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
-vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
-vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
-vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
-
-let renderer: ReactTestRenderer | null = null
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
+installChatViewHooks()
 
 function user(id: string, text: string, queued = false): NativeChatMessage {
   return {
@@ -75,47 +33,29 @@ function row(itemId: string, sequence: number, body: AgentJournalRenderItem['bod
   }
 }
 
-function renderView(
+async function renderView(
   folded: NativeChatMessage[],
   items: AgentJournalRenderItem[]
-): { listed: string[]; footer: string[] } {
-  act(() => {
-    renderer = create(
-      createElement(MobileNativeChatView, {
-        messages: [],
-        folded,
-        status: 'ready',
-        streaming: null,
-        onSend: vi.fn().mockResolvedValue(true),
-        sendSurfaceId: 'tab-a',
-        getSendCompletionGeneration: () => 0,
-        getComposerEditGeneration: () => 0,
-        pending: [],
-        composerText: '',
-        onComposerTextChange: vi.fn(),
-        structuredActivityUi: true,
-        agentWorking: true,
-        turnJournal: { items, submissions: [] }
-      })
-    )
+): Promise<{ listed: string[]; footer: string[] }> {
+  await render({
+    folded,
+    structuredActivityUi: true,
+    agentWorking: true,
+    turnJournal: { items, submissions: [] }
   })
-  const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
   let footer: ReactTestRenderer | null = null
   act(() => {
-    footer = create(list.props.ListFooterComponent)
+    footer = create(list().props.ListFooterComponent)
   })
   const drawn = footer!.root
     .findAll((node) => String(node.type) === 'LiveStatus' || String(node.type) === 'ChatMessage')
     .map((node) => (String(node.type) === 'LiveStatus' ? 'status' : node.props.message.id))
   act(() => footer!.unmount())
-  return {
-    listed: list.props.data.map((message: NativeChatMessage) => message.id),
-    footer: drawn
-  }
+  return { listed: listIds(), footer: drawn }
 }
 
-it('draws a message waiting behind a running /compact after the live status, not in the list', () => {
-  const drawn = renderView(
+it('draws a message waiting behind a running /compact after the live status, not in the list', async () => {
+  const drawn = await renderView(
     [user('compact', '/compact'), user('held', 'Say DONE', true)],
     [
       row('compact', 1, {
@@ -142,8 +82,8 @@ it('draws a message waiting behind a running /compact after the live status, not
   expect(drawn).toEqual({ listed: ['compact'], footer: ['status', 'held'] })
 })
 
-it('keeps a steer on its way into an ordinary running turn in the list, above the live status', () => {
-  const drawn = renderView(
+it('keeps a steer on its way into an ordinary running turn in the list, above the live status', async () => {
+  const drawn = await renderView(
     [user('ask', 'List three fruits'), user('steer', 'Make it four', true)],
     [
       row('ask', 1, {

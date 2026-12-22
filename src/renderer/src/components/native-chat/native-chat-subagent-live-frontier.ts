@@ -17,7 +17,7 @@ import type { AgentJournalPosition } from '../../../../shared/agent-session-jour
 import { normalizeSubagentState } from '../../../../shared/native-chat-subagent-summary'
 import { nativeChatRowRendersContent } from '../../../../shared/native-chat-row-content'
 import type { NativeChatMessage } from '../../../../shared/native-chat-types'
-import { compareMessages } from './native-chat-session-assembler'
+import { compareMessages } from './native-chat-message-order'
 import {
   isNativeChatCodexCollabCallFrameRow,
   nativeChatSubagentDelegation

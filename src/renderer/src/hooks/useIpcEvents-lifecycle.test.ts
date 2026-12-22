@@ -48,6 +48,23 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
       }
     }))
 
+    const pendingRead = (property: string): boolean =>
+      /^(get|list|consumePending)/.test(property) ||
+      property === 'takeRestoredMoves' ||
+      property === 'clientId'
+    const readReply = (property: string): unknown => {
+      if (property === 'getStatus') {
+        return { state: 'idle' }
+      }
+      if (property === 'get') {
+        return { limits: {}, lastUpdatedAt: 0 }
+      }
+      const nullReply =
+        property === 'getState' ||
+        property === 'clientId' ||
+        (property.startsWith('consumePending') && property !== 'consumePendingPairingNotifications')
+      return nullReply ? null : []
+    }
     const namespace = (name: string): Record<string, unknown> =>
       new Proxy(
         {},
@@ -77,45 +94,10 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
                 }
               }
             }
-            if (property === 'getStatus') {
+            if (pendingRead(property)) {
               return () => {
                 registrationOrder.push(`${name}.${property}`)
-                return Promise.resolve({ state: 'idle' })
-              }
-            }
-            if (property === 'get') {
-              return () => {
-                registrationOrder.push(`${name}.${property}`)
-                return Promise.resolve({ limits: {}, lastUpdatedAt: 0 })
-              }
-            }
-            if (property === 'getState') {
-              return () => {
-                registrationOrder.push(`${name}.${property}`)
-                return Promise.resolve(null)
-              }
-            }
-            if (property === 'clientId') {
-              return () => {
-                registrationOrder.push(`${name}.${property}`)
-                return Promise.resolve(null)
-              }
-            }
-            if (
-              property.startsWith('get') ||
-              property.startsWith('list') ||
-              property === 'takeRestoredMoves' ||
-              property === 'consumePendingPairingNotifications'
-            ) {
-              return () => {
-                registrationOrder.push(`${name}.${property}`)
-                return Promise.resolve([])
-              }
-            }
-            if (property.startsWith('consumePending')) {
-              return () => {
-                registrationOrder.push(`${name}.${property}`)
-                return Promise.resolve(null)
+                return Promise.resolve(readReply(property))
               }
             }
             return vi.fn()
@@ -163,9 +145,9 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
       'updater.getStatus',
       'updater.onStatus'
     ])
-    expect(
+    const onePerChannel = (): boolean =>
       [...listeners.values()].every((records) => records.filter((item) => item.active).length === 1)
-    ).toBe(true)
+    expect(onePerChannel()).toBe(true)
     const activeSubscriptionCount = storeSubscriptions.filter((item) => item.active).length
     expect(activeSubscriptionCount).toBeGreaterThan(0)
     const documentListenerTypes = [
@@ -178,26 +160,24 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
     ]
     expect(addDocumentListener.mock.calls.map(([type]) => type)).toEqual(documentListenerTypes)
 
-    firstCleanup()
-    expect(runtimeSubscriptions.every((unsubscribe) => unsubscribe.mock.calls.length === 1)).toBe(
-      true
-    )
-    expect([...listeners.values()].every((records) => records.every((item) => !item.active))).toBe(
-      true
-    )
-    expect(storeSubscriptions.filter((item) => item.active)).toHaveLength(0)
-    expect(storeSubscriptions.every((item) => item.cleanup.mock.calls.length === 1)).toBe(true)
-    expect(removeDocumentListener.mock.calls).toEqual(addDocumentListener.mock.calls)
-    expect(
-      [...listeners.values()].every((records) =>
-        records.every((item) => item.cleanup.mock.calls.length === 1)
+    const everyRecord = (check: (item: ListenerRecord) => boolean): boolean =>
+      [...listeners.values()].every((records) => records.every(check))
+    const expectEverythingReleased = (): void => {
+      expect(runtimeSubscriptions.every((unsubscribe) => unsubscribe.mock.calls.length === 1)).toBe(
+        true
       )
-    ).toBe(true)
+      expect(everyRecord((item) => !item.active)).toBe(true)
+      expect(storeSubscriptions.filter((item) => item.active)).toHaveLength(0)
+      expect(storeSubscriptions.every((item) => item.cleanup.mock.calls.length === 1)).toBe(true)
+      expect(removeDocumentListener.mock.calls).toEqual(addDocumentListener.mock.calls)
+      expect(everyRecord((item) => item.cleanup.mock.calls.length === 1)).toBe(true)
+    }
+
+    firstCleanup()
+    expectEverythingReleased()
 
     const secondCleanup = installAppLifetimeIpcEvents()
-    expect(
-      [...listeners.values()].every((records) => records.filter((item) => item.active).length === 1)
-    ).toBe(true)
+    expect(onePerChannel()).toBe(true)
     expect(storeSubscriptions.filter((item) => item.active)).toHaveLength(activeSubscriptionCount)
     expect(addDocumentListener.mock.calls.map(([type]) => type)).toEqual([
       ...documentListenerTypes,
@@ -207,20 +187,7 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
     secondCleanup()
     await Promise.resolve()
     await Promise.resolve()
-    expect(runtimeSubscriptions.every((unsubscribe) => unsubscribe.mock.calls.length === 1)).toBe(
-      true
-    )
-    expect([...listeners.values()].every((records) => records.every((item) => !item.active))).toBe(
-      true
-    )
-    expect(storeSubscriptions.filter((item) => item.active)).toHaveLength(0)
-    expect(storeSubscriptions.every((item) => item.cleanup.mock.calls.length === 1)).toBe(true)
-    expect(removeDocumentListener.mock.calls).toEqual(addDocumentListener.mock.calls)
-    expect(
-      [...listeners.values()].every((records) =>
-        records.every((item) => item.cleanup.mock.calls.length === 1)
-      )
-    ).toBe(true)
+    expectEverythingReleased()
     expect(
       [...moduleListeners.values()].every((records) =>
         records.every((item) => item.active && item.cleanup.mock.calls.length === 0)

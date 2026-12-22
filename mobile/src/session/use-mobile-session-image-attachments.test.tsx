@@ -1,7 +1,6 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { mountHook } from '../test-support/mounted-react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import { useMobileSessionImageAttachments } from './use-mobile-session-image-attachments'
 
 const mocks = vi.hoisted(() => ({
@@ -30,7 +29,7 @@ type HookArgs = Parameters<typeof useMobileSessionImageAttachments>[0]
 
 function baseArgs(overrides: Partial<HookArgs> = {}): HookArgs {
   return {
-    client: {} as RpcClient,
+    client: rpcTestClient([]),
     activeHandle: 'term-1',
     activeHandleRef: { current: null },
     canSend: true,
@@ -53,18 +52,8 @@ function baseArgs(overrides: Partial<HookArgs> = {}): HookArgs {
 }
 
 describe('useMobileSessionImageAttachments', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  function Harness({ args }: { args: HookArgs }): null {
-    useMobileSessionImageAttachments(args)
-    return null
-  }
-
   beforeEach(() => {
-    mocks.useMobileImageAttachment.mockReturnValue({
-      attachImage: vi.fn(),
-      isAttaching: false
-    })
+    mocks.useMobileImageAttachment.mockReturnValue({ attachImage: vi.fn(), isAttaching: false })
     mocks.useMobileNativeChatImageAttachments.mockReturnValue({
       attachments: [],
       isAttaching: false,
@@ -75,59 +64,37 @@ describe('useMobileSessionImageAttachments', () => {
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.clearAllMocks()
   })
 
-  function render(args: HookArgs): void {
-    act(() => {
-      renderer = create(createElement(Harness, { args }))
-    })
-  }
-
-  it('enables native-chat image sends for connected structured sessions without a terminal lease', () => {
-    render(baseArgs())
-
-    expect(mocks.useMobileNativeChatImageAttachments).toHaveBeenCalledWith(
-      expect.objectContaining({
-        enabled: true,
-        structuredNativeChat: true
-      })
-    )
-  })
-
-  it('keeps terminal-backed native-chat image sends gated on the input lease', () => {
-    render(
-      baseArgs({
+  it.each<[string, Partial<HookArgs>, boolean, boolean]>([
+    [
+      'enables native-chat image sends for connected structured sessions without a terminal lease',
+      {},
+      true,
+      true
+    ],
+    [
+      'keeps terminal-backed native-chat image sends gated on the input lease',
+      {
         activeHandleRef: { current: 'term-1' },
         nativeChatInputLeaseReady: false,
         structuredNativeChat: false
-      })
-    )
+      },
+      false,
+      false
+    ],
+    [
+      'disables structured native-chat image sends while disconnected',
+      { connState: 'connecting', nativeChatInputLeaseReady: true, structuredNativeChat: true },
+      false,
+      true
+    ]
+  ])('%s', (_name, overrides, enabled, structuredNativeChat) => {
+    mountHook(useMobileSessionImageAttachments, baseArgs(overrides))
 
     expect(mocks.useMobileNativeChatImageAttachments).toHaveBeenCalledWith(
-      expect.objectContaining({
-        enabled: false,
-        structuredNativeChat: false
-      })
-    )
-  })
-
-  it('disables structured native-chat image sends while disconnected', () => {
-    render(
-      baseArgs({
-        connState: 'connecting',
-        nativeChatInputLeaseReady: true,
-        structuredNativeChat: true
-      })
-    )
-
-    expect(mocks.useMobileNativeChatImageAttachments).toHaveBeenCalledWith(
-      expect.objectContaining({
-        enabled: false,
-        structuredNativeChat: true
-      })
+      expect.objectContaining({ enabled, structuredNativeChat })
     )
   })
 })

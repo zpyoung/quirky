@@ -1,24 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status'
+import './store-toast-and-agent-title-mocks-fixture'
+import './store-pty-dispatcher-mock-fixture'
 import { installActiveWorktreeRemovalSuccessor } from '@/lib/active-worktree-removal-successor'
-import { createTestStore, makeWorktree, seedStore, TEST_REPO } from './store-test-helpers'
-import { createStoreCascadesMockApi } from './store-cascades-test-harness'
 import { clearSshHostWorkspaces } from '@/components/sidebar/ssh-host-remove-workspaces'
+import { createStoreCascadesMockApi } from './store-cascades-test-harness'
+import { createTestStore, makeWorktree, seedStore, TEST_REPO } from './store-test-helpers'
 
 const storeAccess = vi.hoisted(() => ({ getState: vi.fn() }))
 vi.mock('@/store', () => ({ useAppStore: storeAccess }))
-
-vi.mock('sonner', () => ({
-  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
-}))
-vi.mock('@/components/terminal-pane/pty-dispatcher', () => ({
-  restorePtyDataHandlersAfterFailedShutdown: vi.fn(),
-  unregisterPtyDataHandlers: vi.fn(() => [])
-}))
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return { ...actual, detectAgentStatusFromTitle: vi.fn().mockReturnValue(null) }
-})
 vi.mock('@/lib/worktree-activation', () => ({ activateAndRevealWorktree: vi.fn() }))
 
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
@@ -68,6 +57,7 @@ const resolution = {
   hostRepoIds: ['repo1'],
   workspaceCount: 1
 }
+const firstActivated = () => vi.mocked(activateAndRevealWorktree).mock.calls[0]?.[0]
 
 describe('deleting the active workspace', () => {
   it('hands off from a browser-only workspace after returning from Settings', async () => {
@@ -77,7 +67,7 @@ describe('deleting the active workspace', () => {
     store.getState().closeSettingsPage()
     expect(await forget(store, active)).toEqual({ ok: true })
     expect(activateAndRevealWorktree).toHaveBeenCalledOnce()
-    expect(vi.mocked(activateAndRevealWorktree).mock.calls[0][0]).toBe(sibling.id)
+    expect(firstActivated()).toBe(sibling.id)
   })
 
   it('respects a user closing the last browser tab after startup dropped its row', async () => {
@@ -101,7 +91,7 @@ describe('deleting the active workspace', () => {
     expect(store.getState().activeWorktreeId).toBe(active.id)
     expect(activateAndRevealWorktree).not.toHaveBeenCalled()
     await forget(store, active)
-    expect(vi.mocked(activateAndRevealWorktree).mock.calls[0]?.[0]).toBe(sibling.id)
+    expect(firstActivated()).toBe(sibling.id)
   })
 
   it('stays on Landing when an SSH host is forgotten after its last PTY exited', async () => {
@@ -124,6 +114,6 @@ describe('deleting the active workspace', () => {
     store.getState().purgeStaleRuntimeHostState(['unrelated'])
     await forget(store, sibling)
     await Promise.resolve()
-    expect(vi.mocked(activateAndRevealWorktree).mock.calls[0]?.[0]).toBe(main.id)
+    expect(firstActivated()).toBe(main.id)
   })
 })

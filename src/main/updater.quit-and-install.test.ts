@@ -1,33 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PRE_COMMIT_INSTALL_FAILURE } from './updater-test-harness'
-import { loadUpdaterModule, warmUpdaterModule } from './updater-test-module-loader'
+import {
+  checkedRecently,
+  offering,
+  pending,
+  scriptChecks,
+  squirrelStaged,
+  startUpdater,
+  updaterMocks,
+  useUpdaterDefaults
+} from './updater-suite-fixture'
+import type { UpdaterSetupOptions } from './updater'
 
 const {
-  nativeUpdaterMock,
   autoUpdaterMock,
   killAllPtyMock,
   armExitWatchdogMock,
   disarmExitWatchdogMock,
-  fetchNewerReleaseTagsMock,
-  moduleFactories,
-  resetUpdaterMocks
-} = await vi.hoisted(async () => (await import('./updater-test-harness')).createUpdaterMocks())
+  fetchNewerReleaseTagsMock
+} = updaterMocks
 
 const { launchPathScope } = vi.hoisted(() => ({
   launchPathScope: { active: false, calls: 0 }
 }))
 
-vi.mock('electron', () => moduleFactories.electron())
-vi.mock('electron-updater', () => moduleFactories.electronUpdater())
-vi.mock('./electron-updater-loader', () => moduleFactories.electronUpdaterLoader())
-vi.mock('@electron-toolkit/utils', () => moduleFactories.electronToolkitUtils())
-vi.mock('./ipc/pty/kill-all', () => moduleFactories.ptyKillAll())
-vi.mock('./linux-update-package-type', () => moduleFactories.linuxUpdatePackageType())
-vi.mock('./updater-lifecycle-diagnostics', () => moduleFactories.updaterLifecycleDiagnostics())
-vi.mock('./update-install-exit-watchdog', () => moduleFactories.updateInstallExitWatchdog())
-vi.mock('./updater-prerelease-feed', () => moduleFactories.updaterPrereleaseFeed())
-vi.mock('./local-builds/local-build-switch', () => moduleFactories.localBuildSwitch())
-vi.mock('./local-builds/local-build-feed-server', () => moduleFactories.localBuildFeedServer())
 vi.mock('./startup/hydrate-shell-path', () => ({
   runWithLaunchPath: (action: () => unknown): unknown => {
     launchPathScope.active = true
@@ -40,93 +36,81 @@ vi.mock('./startup/hydrate-shell-path', () => ({
   }
 }))
 
-warmUpdaterModule()
+const AVAILABLE = { state: 'available', version: '1.0.61', changelog: null }
+const CLEANUP_ABORTED = expect.objectContaining({
+  state: 'error',
+  message: expect.stringContaining('Could not restart to install the update')
+})
 
-describe('updater', () => {
-  beforeEach(() => {
-    resetUpdaterMocks()
-    launchPathScope.active = false
-    launchPathScope.calls = 0
+/** Fakes the clock, sets up, requests an install and lets the launch delay elapse. */
+async function requestInstall(options?: UpdaterSetupOptions) {
+  vi.useFakeTimers()
+  const updater = await startUpdater(options)
+  updater.quitAndInstall()
+  await vi.advanceTimersByTimeAsync(100)
+  return updater
+}
+
+async function offerUpdate() {
+  fetchNewerReleaseTagsMock.mockResolvedValue({ tags: ['v1.0.61'], state: 'ready' })
+  scriptChecks(offering('1.0.61'))
+  const updater = await startUpdater(checkedRecently)
+  updater.checkForUpdatesFromMenu()
+  await vi.waitFor(() => {
+    expect(updater.send).toHaveBeenCalledWith('updater:status', AVAILABLE)
   })
+  return updater
+}
+
+function heldCleanup() {
+  const cleanup = pending()
+  return { onBeforeQuit: vi.fn(() => cleanup.promise), finish: () => cleanup.resolve() }
+}
+
+function failInstallSynchronously(): void {
+  // Why: BaseUpdater dispatches 'error' synchronously inside install() for the common "no staged update filepath" path.
+  autoUpdaterMock.quitAndInstall.mockImplementation(() => {
+    autoUpdaterMock.emit('error', new Error("No update filepath provided, can't quit and install"))
+  })
+}
+
+describe('updater download', () => {
+  useUpdaterDefaults()
 
   it('still surfaces updater error events while a download is in flight', async () => {
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: ['v1.0.61'], state: 'ready' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => {
-        autoUpdaterMock.emit('update-available', { version: '1.0.61' })
-      })
-      return Promise.resolve(undefined)
-    })
     autoUpdaterMock.downloadUpdate.mockImplementation(() => {
       autoUpdaterMock.emit('error', new Error('download failed'))
       return new Promise(() => {})
     })
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
+    const { send, downloadUpdate } = await offerUpdate()
 
-    const { setupAutoUpdater, checkForUpdatesFromMenu, downloadUpdate } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
-    await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'available',
-        version: '1.0.61',
-        changelog: null
-      })
-    })
-
-    sendMock.mockClear()
+    send.mockClear()
     downloadUpdate()
 
     expect(autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1)
-    expect(sendMock).toHaveBeenCalledWith(
+    expect(send).toHaveBeenCalledWith(
       'updater:status',
       expect.objectContaining({ state: 'error', message: 'download failed' })
     )
   })
 
   it('surfaces an accepted retry before electron-updater emits download progress', async () => {
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: ['v1.0.61'], state: 'ready' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => {
-        autoUpdaterMock.emit('update-available', { version: '1.0.61' })
-      })
-      return Promise.resolve(undefined)
-    })
     autoUpdaterMock.downloadUpdate
       .mockRejectedValueOnce(new Error('signature check blocked'))
       .mockImplementationOnce(() => new Promise(() => {}))
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu, downloadUpdate } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-    await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'available',
-        version: '1.0.61',
-        changelog: null
-      })
-    })
+    const { send, downloadUpdate } = await offerUpdate()
 
     downloadUpdate()
     await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
+      expect(send).toHaveBeenCalledWith('updater:status', {
         state: 'error',
         message: 'signature check blocked'
       })
     })
 
-    sendMock.mockClear()
+    send.mockClear()
     downloadUpdate()
-
-    expect(sendMock).toHaveBeenCalledWith('updater:status', {
+    expect(send).toHaveBeenCalledWith('updater:status', {
       state: 'downloading',
       percent: 0,
       version: '1.0.61'
@@ -135,26 +119,26 @@ describe('updater', () => {
     downloadUpdate()
     expect(autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(2)
   })
+})
+
+describe('updater quit and install', () => {
+  useUpdaterDefaults()
 
   it('defers quitAndInstall and runs its launcher within the launch PATH scope', async () => {
+    launchPathScope.calls = 0
     vi.useFakeTimers()
     let launcherSawLaunchPathScope = false
     autoUpdaterMock.quitAndInstall.mockImplementation(() => {
       launcherSawLaunchPathScope = launchPathScope.active
     })
-
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never)
+    const { quitAndInstall } = await startUpdater()
     quitAndInstall()
 
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
-
     await vi.advanceTimersByTimeAsync(99)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
-
     await vi.advanceTimersByTimeAsync(1)
+
     expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1)
     expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledWith(false, true)
     expect(launcherSawLaunchPathScope).toBe(true)
@@ -163,16 +147,9 @@ describe('updater', () => {
   })
 
   it('runs pre-quit cleanup before local PTY cleanup during update install', async () => {
-    vi.useFakeTimers()
-
     const onBeforeQuit = vi.fn()
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall } = await loadUpdaterModule()
 
-    setupAutoUpdater(mainWindow as never, { onBeforeQuit })
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
+    await requestInstall({ onBeforeQuit })
 
     expect(onBeforeQuit).toHaveBeenCalledTimes(1)
     expect(killAllPtyMock).toHaveBeenCalledTimes(1)
@@ -182,45 +159,24 @@ describe('updater', () => {
   })
 
   it('aborts native install when required pre-quit cleanup fails', async () => {
-    vi.useFakeTimers()
-
     const onBeforeQuit = vi.fn().mockRejectedValue(new Error('profile state export failed'))
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-    const { setupAutoUpdater, quitAndInstall, isQuittingForUpdate } = await loadUpdaterModule()
 
-    setupAutoUpdater(mainWindow as never, {
+    const { send, isQuittingForUpdate } = await requestInstall({
       onBeforeQuit,
       onBeforeQuitFailure: 'abort'
     })
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
 
     expect(onBeforeQuit).toHaveBeenCalledTimes(1)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
     expect(killAllPtyMock).not.toHaveBeenCalled()
     expect(isQuittingForUpdate()).toBe(false)
-    expect(sendMock).toHaveBeenCalledWith(
-      'updater:status',
-      expect.objectContaining({
-        state: 'error',
-        message: expect.stringContaining('Could not restart to install the update')
-      })
-    )
+    expect(send).toHaveBeenCalledWith('updater:status', CLEANUP_ABORTED)
   })
 
   it('keeps optional pre-quit cleanup fail-and-continue behavior by default', async () => {
-    vi.useFakeTimers()
-
     const onBeforeQuit = vi.fn().mockRejectedValue(new Error('optional cleanup failed'))
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall } = await loadUpdaterModule()
 
-    setupAutoUpdater(mainWindow as never, { onBeforeQuit })
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
+    await requestInstall({ onBeforeQuit })
 
     expect(onBeforeQuit).toHaveBeenCalledTimes(1)
     expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1)
@@ -228,13 +184,11 @@ describe('updater', () => {
   })
 
   it('allows a required profile export to finish beyond the optional cleanup budget', async () => {
-    vi.useFakeTimers()
     const onBeforeQuit = vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 5_000)))
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall } = await loadUpdaterModule()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updater only reads the mocked webContents.send in this lifecycle test.
-    setupAutoUpdater(mainWindow as never, { onBeforeQuit, onBeforeQuitFailure: 'abort' })
+    vi.useFakeTimers()
+    const { quitAndInstall } = await startUpdater({ onBeforeQuit, onBeforeQuitFailure: 'abort' })
     quitAndInstall()
+
     await vi.advanceTimersByTimeAsync(2_600)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(2_500)
@@ -242,20 +196,11 @@ describe('updater', () => {
   })
 
   it('aborts native install when required pre-quit cleanup times out', async () => {
-    vi.useFakeTimers()
-
     const onBeforeQuit = vi.fn(() => new Promise<void>(() => {}))
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-    const { setupAutoUpdater, quitAndInstall, isQuittingForUpdate } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, {
+    const { send, isQuittingForUpdate } = await requestInstall({
       onBeforeQuit,
       onBeforeQuitFailure: 'abort'
     })
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(90_000)
@@ -264,22 +209,12 @@ describe('updater', () => {
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
     expect(killAllPtyMock).not.toHaveBeenCalled()
     expect(isQuittingForUpdate()).toBe(false)
-    expect(sendMock).toHaveBeenCalledWith(
-      'updater:status',
-      expect.objectContaining({
-        state: 'error',
-        message: expect.stringContaining('Could not restart to install the update')
-      })
-    )
+    expect(send).toHaveBeenCalledWith('updater:status', CLEANUP_ABORTED)
   })
 
   it('ignores duplicate quitAndInstall requests while the shared delay is pending', async () => {
     vi.useFakeTimers()
-
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never)
+    const { quitAndInstall } = await startUpdater()
     quitAndInstall()
     quitAndInstall()
 
@@ -289,28 +224,14 @@ describe('updater', () => {
   })
 
   it('ignores duplicate quitAndInstall requests while async pre-quit cleanup is running', async () => {
-    vi.useFakeTimers()
-
-    let finishCleanup!: () => void
-    const onBeforeQuit = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishCleanup = resolve
-        })
-    )
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { onBeforeQuit })
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
+    const { onBeforeQuit, finish } = heldCleanup()
+    const { quitAndInstall } = await requestInstall({ onBeforeQuit })
 
     expect(onBeforeQuit).toHaveBeenCalledTimes(1)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
 
     quitAndInstall()
-    finishCleanup()
+    finish()
     await vi.advanceTimersByTimeAsync(0)
 
     expect(onBeforeQuit).toHaveBeenCalledTimes(1)
@@ -318,82 +239,34 @@ describe('updater', () => {
   })
 
   it('recovers quit-for-update state on sync quitAndInstall error event without killing PTYs', async () => {
-    vi.useFakeTimers()
+    failInstallSynchronously()
 
-    autoUpdaterMock.quitAndInstall.mockImplementation(() => {
-      // Why: BaseUpdater dispatches 'error' synchronously inside install() for the common "no staged update filepath" path.
-      autoUpdaterMock.emit(
-        'error',
-        new Error("No update filepath provided, can't quit and install")
-      )
-    })
-
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-    const { setupAutoUpdater, quitAndInstall, isQuittingForUpdate } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never)
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
+    const { send, isQuittingForUpdate } = await requestInstall()
 
     expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1)
     expect(isQuittingForUpdate()).toBe(false)
     // Why: destructive prep runs only after quitAndInstall returns still in progress; sync recovery clears flags first so PTYs stay alive.
     expect(killAllPtyMock).not.toHaveBeenCalled()
-    expect(sendMock).toHaveBeenCalledWith(
+    // Why: a pre-commit install failure is not fixed by restarting, so the copy must not suggest it
+    // (except on macOS, where quitting re-stages); the updater's text is the only record of the cause.
+    expect(send).toHaveBeenCalledWith(
       'updater:status',
       expect.objectContaining({
         state: 'error',
-        // Why: a pre-commit install failure is not fixed by restarting, so the copy must not
-        // suggest it — except on macOS, where quitting does re-stage a Squirrel update.
-        // The updater's own text is appended because it is the only record of why the install never ran.
         message: `${PRE_COMMIT_INSTALL_FAILURE} (No update filepath provided, can't quit and install)`
       })
     )
   })
 
   it('does not recover quit-for-update state from late errors after install commit', async () => {
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: ['v1.0.61'], state: 'ready' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => {
-        autoUpdaterMock.emit('update-available', { version: '1.0.61' })
-      })
-      return Promise.resolve(undefined)
-    })
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu, quitAndInstall, isQuittingForUpdate } =
-      await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
+    const { send, quitAndInstall, isQuittingForUpdate } = await offerUpdate()
     // Why: reach the downloaded state so a late post-commit error isn't mistaken for a download/install UI failure.
-    await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'available',
-        version: '1.0.61',
-        changelog: null
-      })
-    })
-
     autoUpdaterMock.emit('download-progress', { percent: 100 })
     autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
-
-    // Why: on macOS install commits only once Squirrel is ready; mark it ready so this test covers the post-commit path on all platforms.
-    if (process.platform === 'darwin') {
-      const nativeDownloadedHandler = nativeUpdaterMock.on.mock.calls.find(
-        ([eventName]) => eventName === 'update-downloaded'
-      )?.[1] as (() => void) | undefined
-      expect(nativeDownloadedHandler).toBeTypeOf('function')
-      nativeDownloadedHandler?.()
-    }
-
+    // Why: on macOS install commits only once Squirrel is ready; mark it ready so this test covers the post-commit path.
+    squirrelStaged()
     await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith(
+      expect(send).toHaveBeenCalledWith(
         'updater:status',
         expect.objectContaining({ state: 'downloaded', version: '1.0.61' })
       )
@@ -406,49 +279,18 @@ describe('updater', () => {
     expect(killAllPtyMock).toHaveBeenCalledTimes(1)
     expect(isQuittingForUpdate()).toBe(true)
 
-    sendMock.mockClear()
+    send.mockClear()
     autoUpdaterMock.emit('error', new Error('late post-commit install error'))
 
     expect(isQuittingForUpdate()).toBe(true)
     // Why: handoff still owns the process after commit — no recovery message or check/download error status.
-    expect(sendMock).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('arms the forced-exit watchdog once the install commits', async () => {
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-    fetchNewerReleaseTagsMock.mockResolvedValue({ tags: ['v1.0.61'], state: 'ready' })
-    autoUpdaterMock.checkForUpdates.mockImplementation(() => {
-      autoUpdaterMock.emit('checking-for-update')
-      queueMicrotask(() => {
-        autoUpdaterMock.emit('update-available', { version: '1.0.61' })
-      })
-      return Promise.resolve(undefined)
-    })
-
-    const { setupAutoUpdater, checkForUpdatesFromMenu, quitAndInstall } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, { getLastUpdateCheckAt: () => Date.now() })
-    checkForUpdatesFromMenu()
-
-    await vi.waitFor(() => {
-      expect(sendMock).toHaveBeenCalledWith('updater:status', {
-        state: 'available',
-        version: '1.0.61',
-        changelog: null
-      })
-    })
-
+    const { quitAndInstall } = await offerUpdate()
     autoUpdaterMock.emit('update-downloaded', { version: '1.0.61' })
-    // Why: on macOS install commits only once Squirrel is ready; mark it ready so this test covers the committed path on all platforms.
-    if (process.platform === 'darwin') {
-      const nativeDownloadedHandler = nativeUpdaterMock.on.mock.calls.find(
-        ([eventName]) => eventName === 'update-downloaded'
-      )?.[1] as (() => void) | undefined
-      expect(nativeDownloadedHandler).toBeTypeOf('function')
-      nativeDownloadedHandler?.()
-    }
-
+    squirrelStaged()
     expect(armExitWatchdogMock).not.toHaveBeenCalled()
 
     quitAndInstall()
@@ -461,22 +303,9 @@ describe('updater', () => {
   })
 
   it('disarms the forced-exit watchdog when sync install error recovery keeps the app open', async () => {
-    vi.useFakeTimers()
+    failInstallSynchronously()
 
-    autoUpdaterMock.quitAndInstall.mockImplementation(() => {
-      autoUpdaterMock.emit(
-        'error',
-        new Error("No update filepath provided, can't quit and install")
-      )
-    })
-
-    const mainWindow = { webContents: { send: vi.fn() } }
-    const { setupAutoUpdater, quitAndInstall, isQuittingForUpdate } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never)
-    quitAndInstall()
-
-    await vi.advanceTimersByTimeAsync(100)
+    const { isQuittingForUpdate } = await requestInstall()
 
     expect(isQuittingForUpdate()).toBe(false)
     // Why: recovery leaves the app running; a live watchdog would force-exit a healthy session 20s later.
@@ -485,38 +314,24 @@ describe('updater', () => {
   })
 
   it('does not treat pre-native autoUpdater errors as quitAndInstall recovery', async () => {
-    vi.useFakeTimers()
-
-    let finishCleanup!: () => void
-    const onBeforeQuit = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishCleanup = resolve
-        })
-    )
-    const sendMock = vi.fn()
-    const mainWindow = { webContents: { send: sendMock } }
-    const { setupAutoUpdater, quitAndInstall, isQuittingForUpdate } = await loadUpdaterModule()
-
-    setupAutoUpdater(mainWindow as never, {
+    const { onBeforeQuit, finish } = heldCleanup()
+    const { send, isQuittingForUpdate } = await requestInstall({
       onBeforeQuit,
-      getLastUpdateCheckAt: () => Date.now()
+      ...checkedRecently
     })
-    quitAndInstall()
-    await vi.advanceTimersByTimeAsync(100)
 
     expect(onBeforeQuit).toHaveBeenCalledTimes(1)
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled()
     expect(isQuittingForUpdate()).toBe(true)
 
-    sendMock.mockClear()
+    send.mockClear()
     // Why: unrelated error during pre-quit cleanup must not clear quittingForUpdate or emit install-recovery status (native not invoked).
     autoUpdaterMock.emit('error', new Error('pre-native concurrent error'))
 
     expect(isQuittingForUpdate()).toBe(true)
-    expect(sendMock).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
 
-    finishCleanup()
+    finish()
     await vi.advanceTimersByTimeAsync(0)
 
     expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledTimes(1)

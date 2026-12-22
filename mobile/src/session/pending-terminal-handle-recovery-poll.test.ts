@@ -1,8 +1,7 @@
 import { createElement, Suspense } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcSuccess } from '../transport/types'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-health'
 import { PENDING_TERMINAL_HANDLE_RECOVERY_ATTEMPTS } from './pending-terminal-handle-recovery'
 import { useMobileSessionTabsReconciliation } from './use-mobile-session-tabs-reconciliation'
@@ -58,22 +57,14 @@ function makeHarness() {
   let streamListener: ((payload: unknown) => void) | null = null
   let actions: ReturnType<typeof useMobileSessionTabsReconciliation<TestResult, string>> | null =
     null
-  const sendRequest = vi.fn(async (): Promise<RpcSuccess> => {
+  const client = rpcTestClient(() => {
     requestTimes.push(Date.now())
-    return {
-      id: `list-${requestTimes.length}`,
-      ok: true,
-      result: result(),
-      _meta: { runtimeId: 'runtime-1' }
-    }
+    return rpcOk(result())
   })
-  const subscribe = vi.fn(
-    (_method: string, _params: unknown, listener: (payload: unknown) => void) => {
-      streamListener = listener
-      return () => {}
-    }
-  )
-  const client = { sendRequest, subscribe } as unknown as RpcClient
+  client.subscribe.mockImplementation((_method, _params, listener) => {
+    streamListener = listener
+    return () => {}
+  })
   const consumeAcceptedSessionTabs = () => {}
   const fetchTerminals = async () => {}
   const getPendingTerminalRecoveryContextKey = () => contextKey
@@ -111,7 +102,7 @@ function makeHarness() {
     },
     parkedContexts,
     requestTimes,
-    sendRequest,
+    sendRequest: client.sendRequest,
     setConnectionState(value: typeof connState) {
       connState = value
     },
@@ -130,9 +121,7 @@ async function flush(): Promise<void> {
   }
 }
 
-// react-test-renderer's types do not resolve in the type-aware lint project, so both
-// ReactTestRenderer and ReturnType<typeof create> degrade to `any` and poison this union.
-// Name the two methods this suite actually uses instead.
+// Naming the two used methods keeps `any` out of this union in the type-aware lint project.
 type MountedHarness = {
   unmount: () => void
   update: (element: ReturnType<typeof createElement>) => void
@@ -155,11 +144,23 @@ describe('bounded pending-handle reconciliation cadence', () => {
     vi.useRealTimers()
   })
 
-  async function mount(harness: ReturnType<typeof makeHarness>): Promise<void> {
+  async function inAct(run: () => unknown = () => {}): Promise<void> {
     await act(async () => {
-      renderer = create(createElement(harness.Harness))
+      await run()
       await flush()
     })
+  }
+
+  const mountElement = (element: ReturnType<typeof createElement>) =>
+    inAct(() => {
+      renderer = create(element)
+    })
+
+  const rerender = (element: ReturnType<typeof createElement>) =>
+    inAct(() => renderer?.update(element))
+
+  async function mount(harness: ReturnType<typeof makeHarness>): Promise<void> {
+    await mountElement(createElement(harness.Harness))
     await act(async () => {
       harness.emit(result('snapshot'))
       await flush()
@@ -179,13 +180,10 @@ describe('bounded pending-handle reconciliation cadence', () => {
 
   async function setAppState(state: string): Promise<void> {
     lifecycle.appState = state
-    await act(async () => {
-      for (const listener of lifecycle.listeners) {
-        listener(state)
-      }
-      await flush()
-    })
+    await inAct(() => lifecycle.listeners.forEach((listener) => listener(state)))
   }
+
+  const firstBudgetTimes = [2000, 4000, 6000, 8000, 10_000]
 
   it('drops the main baseline from 1800 lists per hour to five, then parks', async () => {
     const harness = makeHarness()
@@ -193,7 +191,7 @@ describe('bounded pending-handle reconciliation cadence', () => {
 
     await advance(3_600_000)
 
-    expect(harness.requestTimes).toEqual([2000, 4000, 6000, 8000, 10_000])
+    expect(harness.requestTimes).toEqual(firstBudgetTimes)
     expect(harness.parkedContexts).toContain('terminal-a')
   })
 
@@ -221,16 +219,10 @@ describe('bounded pending-handle reconciliation cadence', () => {
     await advance(12_000)
 
     harness.setContextKey(null)
-    await act(async () => {
-      renderer?.update(createElement(harness.Harness))
-      await flush()
-    })
+    await rerender(createElement(harness.Harness))
     expect(harness.parkedContexts.at(-1)).toBeNull()
     harness.setContextKey('terminal-a')
-    await act(async () => {
-      renderer?.update(createElement(harness.Harness))
-      await flush()
-    })
+    await rerender(createElement(harness.Harness))
     expect(harness.parkedContexts.at(-1)).toBeNull()
     await advance(2000)
 
@@ -243,10 +235,7 @@ describe('bounded pending-handle reconciliation cadence', () => {
     await advance(12_000)
     expect(harness.parkedContexts.at(-1)).toBe('terminal-a')
 
-    await act(async () => {
-      renderer?.update(createElement(harness.Harness))
-      await flush()
-    })
+    await rerender(createElement(harness.Harness))
 
     expect(harness.parkedContexts.at(-1)).toBe('terminal-a')
     await advance(2000)
@@ -258,32 +247,13 @@ describe('bounded pending-handle reconciliation cadence', () => {
     const committedCallback = vi.fn()
     const suspendedCallback = vi.fn()
     const neverCommits = new Promise<never>(() => {})
-    await act(async () => {
-      renderer = create(
-        createElement(
-          Suspense,
-          { fallback: null },
-          createElement(harness.Harness, { onParked: committedCallback })
-        )
-      )
-      await flush()
-    })
+    const suspendable = (props: HarnessProps) =>
+      createElement(Suspense, { fallback: null }, createElement(harness.Harness, props))
+    await mountElement(suspendable({ onParked: committedCallback }))
     const committedActions = harness.actions()
     committedCallback.mockClear()
 
-    await act(async () => {
-      renderer?.update(
-        createElement(
-          Suspense,
-          { fallback: null },
-          createElement(harness.Harness, {
-            onParked: suspendedCallback,
-            suspend: neverCommits
-          })
-        )
-      )
-      await flush()
-    })
+    await rerender(suspendable({ onParked: suspendedCallback, suspend: neverCommits }))
     await act(async () => {
       await committedActions?.retryPendingTerminalRecovery()
     })
@@ -296,17 +266,11 @@ describe('bounded pending-handle reconciliation cadence', () => {
     const harness = makeHarness()
     const previousCallback = vi.fn()
     const committedCallback = vi.fn()
-    await act(async () => {
-      renderer = create(createElement(harness.Harness, { onParked: previousCallback }))
-      await flush()
-    })
+    await mountElement(createElement(harness.Harness, { onParked: previousCallback }))
     previousCallback.mockClear()
 
     harness.setContextKey('terminal-b')
-    await act(async () => {
-      renderer?.update(createElement(harness.Harness, { onParked: committedCallback }))
-      await flush()
-    })
+    await rerender(createElement(harness.Harness, { onParked: committedCallback }))
 
     expect(committedCallback).toHaveBeenCalledWith(null)
     expect(previousCallback).not.toHaveBeenCalled()
@@ -316,12 +280,19 @@ describe('bounded pending-handle reconciliation cadence', () => {
     const harness = makeHarness()
     await mount(harness)
     await advance(12_000)
-    expect(harness.requestTimes).toEqual([2000, 4000, 6000, 8000, 10_000])
+    expect(harness.requestTimes).toEqual(firstBudgetTimes)
 
     harness.setOtherRecoveryNeeded(true)
     await advance(14_000)
     expect(harness.requestTimes).toEqual([
-      2000, 4000, 6000, 8000, 10_000, 14_000, 16_000, 18_000, 20_000, 22_000, 24_000, 26_000
+      ...firstBudgetTimes,
+      14_000,
+      16_000,
+      18_000,
+      20_000,
+      22_000,
+      24_000,
+      26_000
     ])
 
     harness.setOtherRecoveryNeeded(false)
@@ -352,19 +323,10 @@ describe('bounded pending-handle reconciliation cadence', () => {
     await advance(10_000)
 
     harness.setConnectionState('disconnected')
-    await act(async () => {
-      renderer?.update(createElement(harness.Harness))
-      await flush()
-    })
+    await rerender(createElement(harness.Harness))
     harness.setConnectionState('connected')
-    await act(async () => {
-      renderer?.update(createElement(harness.Harness))
-      await flush()
-    })
-    await act(async () => {
-      harness.emit(result('updated'))
-      await flush()
-    })
+    await rerender(createElement(harness.Harness))
+    await inAct(() => harness.emit(result('updated')))
     const afterReconnect = harness.requestTimes.length
     await advance(2000)
     expect(harness.requestTimes).toHaveLength(afterReconnect + 1)

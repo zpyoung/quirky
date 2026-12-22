@@ -1,47 +1,93 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status'
+import './store-toast-and-agent-title-mocks-fixture'
+import './store-pty-dispatcher-mock-fixture'
+import { toast } from 'sonner'
+import { createStoreCascadesMockApi } from './store-cascades-test-harness'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { createCompatibleRuntimeStatusResponseIfNeeded } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
-import { toast } from 'sonner'
-import {
-  createTestStore,
-  makeLayout,
-  makeOpenFile,
-  makeTab,
-  makeWorktree,
-  seedStore
-} from './store-test-helpers'
 import {
   loadSessionCommitDrafts,
   saveSessionCommitDrafts
 } from '@/lib/source-control-commit-draft-session'
-import { createStoreCascadesMockApi } from './store-cascades-test-harness'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-
-const mockUnregisterPtyDataHandlers = vi.hoisted(() => vi.fn<() => unknown[]>(() => []))
-const mockRestorePtyDataHandlersAfterFailedShutdown = vi.hoisted(() => vi.fn())
-
-// Mock sonner (imported by repos.ts)
-vi.mock('sonner', () => ({
-  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
-}))
-
-vi.mock('@/components/terminal-pane/pty-dispatcher', () => ({
-  restorePtyDataHandlersAfterFailedShutdown: mockRestorePtyDataHandlersAfterFailedShutdown,
-  unregisterPtyDataHandlers: mockUnregisterPtyDataHandlers
-}))
-
-// Mock agent-status (imported by terminal-helpers)
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return {
-    ...actual,
-    detectAgentStatusFromTitle: vi.fn().mockReturnValue(null)
-  }
-})
+import type { AppState } from '../types'
+import { createTestStore, makeLayout, makeOpenFile, seedStore } from './store-test-helpers'
+import {
+  WT1,
+  WT2,
+  seedWorktrees,
+  terminalRows,
+  worktreeAt
+} from './store-workspace-scenario-fixture'
+import { answerRuntimeRpc, rpcOk } from './store-sleep-fixture'
 
 const mockApi = createStoreCascadesMockApi()
+
+const remove = (store: ReturnType<typeof createTestStore>, id: string, force?: boolean) =>
+  store.getState().removeWorktree({ id, executionHostId: null }, force)
+
+function seedWithTerminal(id: string, state: Partial<AppState> = {}) {
+  const store = createTestStore()
+  seedWorktrees(store, [id], {
+    tabsByWorktree: { [id]: terminalRows(id, 'tab1') },
+    ptyIdsByTabId: { tab1: ['pty1'] },
+    terminalLayoutsByTabId: { tab1: makeLayout() },
+    ...state
+  })
+  return store
+}
+
+function searchState(query: string, collapsed: string[]) {
+  return {
+    query,
+    caseSensitive: true,
+    wholeWord: false,
+    useRegex: false,
+    includePattern: '*.ts',
+    excludePattern: '',
+    results: { files: [], totalMatches: 0, truncated: false },
+    resultOwner: null,
+    loading: false,
+    collapsedFiles: new Set(collapsed)
+  }
+}
+
+type DeleteRow = AppState['deleteStateByWorktreeId'][string]
+
+const deleteRow = (overrides: Partial<DeleteRow>): DeleteRow => ({
+  isDeleting: false,
+  error: null,
+  canForceDelete: false,
+  forceDeleteReason: null,
+  ...overrides
+})
+
+const inFlight = (phase: 'queued' | 'deleting') => deleteRow({ isDeleting: true, phase })
+const failedDirty = deleteRow({
+  error: 'old failure',
+  canForceDelete: true,
+  forceDeleteReason: 'dirty'
+})
+
+const marked = (phase: 'queued' | 'deleting') => ({
+  isDeleting: true,
+  phase,
+  error: null,
+  canForceDelete: false
+})
+
+const FEATURE = 'repo1::/workspace/feature-wt'
+const IPC = "Error invoking remote method 'worktrees:remove': Error: "
+const NESTED =
+  'Refusing to delete worktree because it contains another registered worktree: /path/wt1/child'
+const LOCKED =
+  "fatal: cannot remove a locked working tree, lock reason: claude session\nuse 'remove -f -f' to override or unlock first"
+const RAW_DIRTY =
+  "fatal: '/workspace/feature-wt' contains modified or untracked files, use --force to delete it"
+const GONE = 'Worktree is no longer registered with Git and its directory is already gone.'
+const ORPHANED = 'Worktree is no longer registered with Git but its directory remains.'
+const DIRTY_PREFLIGHT = 'Failed to delete worktree at /workspace/feature-wt. ?? scratch.txt'
 
 describe('removeWorktree cascade', () => {
   beforeEach(() => {
@@ -51,223 +97,118 @@ describe('removeWorktree cascade', () => {
     mockApi.worktrees.remove.mockResolvedValue(undefined)
     mockApi.worktrees.forceDeletePreservedBranch.mockResolvedValue({ deleted: true })
     mockApi.runtimeEnvironments.call.mockReset()
-    mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) =>
-      Promise.resolve(
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'rpc-default',
-          ok: true,
-          result: {},
-          _meta: { runtimeId: 'remote-runtime' }
-        }
-      )
-    )
+    answerRuntimeRpc(mockApi, () => undefined)
   })
 
   it('cleans up all associated state on successful removal', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [worktreeId]: [
-          makeTab({ id: 'tab1', worktreeId }),
-          makeTab({ id: 'tab2', worktreeId, sortOrder: 1 })
-        ]
-      },
-      ptyIdsByTabId: {
-        tab1: ['pty1'],
-        tab2: ['pty2']
-      },
-      terminalLayoutsByTabId: {
-        tab1: makeLayout(),
-        tab2: makeLayout()
-      },
-      deleteStateByWorktreeId: {
-        [worktreeId]: {
-          isDeleting: false,
-          error: null,
-          canForceDelete: false,
-          forceDeleteReason: null
-        }
-      },
-      fileSearchStateByWorktree: {
-        [worktreeId]: {
-          query: 'needle',
-          caseSensitive: true,
-          wholeWord: false,
-          useRegex: false,
-          includePattern: '*.ts',
-          excludePattern: 'dist/**',
-          results: { files: [], totalMatches: 0, truncated: false },
-          resultOwner: null,
-          loading: false,
-          collapsedFiles: new Set(['/path/wt1/file.ts'])
-        }
-      },
-      activeWorktreeId: worktreeId,
+    const file = '/path/wt1/file.ts'
+    const store = seedWithTerminal(WT1, {
+      tabsByWorktree: { [WT1]: terminalRows(WT1, 'tab1', 'tab2') },
+      ptyIdsByTabId: { tab1: ['pty1'], tab2: ['pty2'] },
+      terminalLayoutsByTabId: { tab1: makeLayout(), tab2: makeLayout() },
+      deleteStateByWorktreeId: { [WT1]: deleteRow({}) },
+      fileSearchStateByWorktree: { [WT1]: searchState('needle', [file]) },
+      activeWorktreeId: WT1,
       activeTabId: 'tab1',
-      openFiles: [makeOpenFile({ id: '/path/wt1/file.ts', worktreeId })],
-      activeFileId: '/path/wt1/file.ts',
+      openFiles: [makeOpenFile({ id: file, worktreeId: WT1 })],
+      activeFileId: file,
       activeTabType: 'editor',
-      activeFileIdByWorktree: { [worktreeId]: '/path/wt1/file.ts' },
-      activeTabTypeByWorktree: { [worktreeId]: 'editor' },
-      rightSidebarExplorerViewByWorktree: { [worktreeId]: 'search' }
+      activeFileIdByWorktree: { [WT1]: file },
+      activeTabTypeByWorktree: { [WT1]: 'editor' },
+      rightSidebarExplorerViewByWorktree: { [WT1]: 'search' }
     })
-    saveSessionCommitDrafts({
-      [worktreeId]: 'feat: stale draft',
-      'repo1::/path/wt2': 'fix: keep draft'
-    })
+    saveSessionCommitDrafts({ [WT1]: 'feat: stale draft', [WT2]: 'fix: keep draft' })
 
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
+    const result = await remove(store, WT1)
     const s = store.getState()
 
     expect(result).toEqual({ ok: true })
     expect(s.worktreesByRepo['repo1']).toEqual([])
-    expect(s.tabsByWorktree[worktreeId]).toBeUndefined()
-    expect(s.ptyIdsByTabId['tab1']).toBeUndefined()
-    expect(s.ptyIdsByTabId['tab2']).toBeUndefined()
-    expect(s.terminalLayoutsByTabId['tab1']).toBeUndefined()
-    expect(s.terminalLayoutsByTabId['tab2']).toBeUndefined()
-    expect(s.deleteStateByWorktreeId[worktreeId]).toBeUndefined()
-    expect(s.fileSearchStateByWorktree[worktreeId]).toBeUndefined()
+    expect(s.tabsByWorktree[WT1]).toBeUndefined()
+    for (const tabId of ['tab1', 'tab2']) {
+      expect(s.ptyIdsByTabId[tabId]).toBeUndefined()
+      expect(s.terminalLayoutsByTabId[tabId]).toBeUndefined()
+    }
+    expect(s.deleteStateByWorktreeId[WT1]).toBeUndefined()
+    expect(s.fileSearchStateByWorktree[WT1]).toBeUndefined()
     expect(s.activeWorktreeId).toBeNull()
     expect(s.activeTabId).toBeNull()
     expect(s.openFiles).toEqual([])
     expect(s.activeFileId).toBeNull()
     expect(s.activeTabType).toBe('terminal')
-    expect(s.activeFileIdByWorktree[worktreeId]).toBeUndefined()
-    expect(s.activeTabTypeByWorktree[worktreeId]).toBeUndefined()
-    expect(s.rightSidebarExplorerViewByWorktree[worktreeId]).toBeUndefined()
-    expect(loadSessionCommitDrafts()).toEqual({ 'repo1::/path/wt2': 'fix: keep draft' })
+    expect(s.activeFileIdByWorktree[WT1]).toBeUndefined()
+    expect(s.activeTabTypeByWorktree[WT1]).toBeUndefined()
+    expect(s.rightSidebarExplorerViewByWorktree[WT1]).toBeUndefined()
+    expect(loadSessionCommitDrafts()).toEqual({ [WT2]: 'fix: keep draft' })
   })
 
-  it('warns when workspace removal keeps the local branch', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
+  it.each([
+    ['warns when workspace removal keeps the local branch', false],
+    ['can suppress preserved branch warning toasts for batched cleanup removal', true]
+  ])('%s', async (_title, suppress) => {
     mockApi.worktrees.remove.mockResolvedValueOnce({
       preservedBranch: { branchName: 'feature/test', head: 'def456' }
     })
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({
-            id: worktreeId,
-            repoId: 'repo1',
-            path: '/path/wt1',
-            displayName: 'Review cleanup'
-          })
-        ]
-      }
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
-
-    expect(result).toEqual({
-      ok: true,
-      preservedBranch: { branchName: 'feature/test', head: 'def456', hostId: 'local' }
-    })
-    expect(toast.warning).toHaveBeenCalledWith('Worktree deleted, branch kept', {
-      id: 'preserved-branch:feature/test:def456',
-      description: expect.anything(),
-      dismissible: true,
-      duration: Infinity
-    })
-  })
-
-  it('can suppress preserved branch warning toasts for batched cleanup removal', async () => {
     const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
-    mockApi.worktrees.remove.mockResolvedValueOnce({
-      preservedBranch: { branchName: 'feature/test', head: 'def456' }
-    })
-
     seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({
-            id: worktreeId,
-            repoId: 'repo1',
-            path: '/path/wt1',
-            displayName: 'Review cleanup'
-          })
-        ]
-      }
+      worktreesByRepo: { repo1: [worktreeAt(WT1, { displayName: 'Review cleanup' })] }
     })
 
     const result = await store
       .getState()
-      .removeWorktree({ id: worktreeId, executionHostId: null }, false, {
-        suppressPreservedBranchToast: true
-      })
+      .removeWorktree(
+        { id: WT1, executionHostId: null },
+        false,
+        suppress ? { suppressPreservedBranchToast: true } : undefined
+      )
 
     expect(result).toEqual({
       ok: true,
       preservedBranch: { branchName: 'feature/test', head: 'def456', hostId: 'local' }
     })
-    expect(toast.warning).not.toHaveBeenCalled()
+    if (suppress) {
+      expect(toast.warning).not.toHaveBeenCalled()
+    } else {
+      expect(toast.warning).toHaveBeenCalledWith('Worktree deleted, branch kept', {
+        id: 'preserved-branch:feature/test:def456',
+        description: expect.anything(),
+        dismissible: true,
+        duration: Infinity
+      })
+    }
   })
 
   it('sets delete state with dirty/untracked error and canForceDelete=true on failure', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
     const error = 'Worktree has uncommitted or untracked changes.'
-
     mockApi.worktrees.remove.mockRejectedValueOnce(new Error(error))
+    const store = seedWithTerminal(WT1, { activeWorktreeId: WT1, activeTabId: 'tab1' })
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: { [worktreeId]: [makeTab({ id: 'tab1', worktreeId })] },
-      ptyIdsByTabId: { tab1: ['pty1'] },
-      terminalLayoutsByTabId: { tab1: makeLayout() },
-      activeWorktreeId: worktreeId,
-      activeTabId: 'tab1'
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
+    const result = await remove(store, WT1)
     const s = store.getState()
 
     expect(result).toEqual({ ok: false, error })
-    expect(s.deleteStateByWorktreeId[worktreeId]).toEqual({
-      isDeleting: false,
-      error,
-      canForceDelete: true,
-      forceDeleteReason: 'dirty'
-    })
-    // State NOT cleaned up
+    expect(s.deleteStateByWorktreeId[WT1]).toEqual(
+      deleteRow({ error, canForceDelete: true, forceDeleteReason: 'dirty' })
+    )
     expect(s.worktreesByRepo['repo1']).toHaveLength(1)
-    expect(s.tabsByWorktree[worktreeId]).toHaveLength(1)
+    expect(s.tabsByWorktree[WT1]).toHaveLength(1)
     expect(s.ptyIdsByTabId['tab1']).toEqual(['pty1'])
     expect(mockApi.pty.kill).not.toHaveBeenCalled()
-    expect(s.activeWorktreeId).toBe(worktreeId)
+    expect(s.activeWorktreeId).toBe(WT1)
   })
 
-  it('marks multiple worktrees deleting in one optimistic state update', () => {
+  it.each([
+    ['deleting', 'markWorktreesDeleting'],
+    ['queued', 'markWorktreesQueuedForDeletion']
+  ] as const)('marks multiple worktrees %s in one optimistic state update', (phase, action) => {
     const store = createTestStore()
-    const first = 'repo1::/path/wt1'
-    const second = 'repo1::/path/wt2'
+    seedStore(store, { deleteStateByWorktreeId: { [WT1]: failedDirty } })
 
-    seedStore(store, {
-      deleteStateByWorktreeId: {
-        [first]: {
-          isDeleting: false,
-          error: 'old failure',
-          canForceDelete: true,
-          forceDeleteReason: 'dirty'
-        }
-      }
-    })
-
-    store.getState().markWorktreesDeleting([first, second, first])
+    store.getState()[action]([WT1, WT2, WT1])
 
     expect(store.getState().deleteStateByWorktreeId).toMatchObject({
-      [first]: { isDeleting: true, error: null, canForceDelete: false },
-      [second]: { isDeleting: true, error: null, canForceDelete: false }
+      [WT1]: marked(phase),
+      [WT2]: marked(phase)
     })
   })
 
@@ -275,295 +216,123 @@ describe('removeWorktree cascade', () => {
     const store = createTestStore()
     const local = { id: 'repo1::/path/shared', hostId: 'local' as const }
     const remote = { id: local.id, hostId: 'ssh:box' as const }
+    const rowOf = (target: typeof local | typeof remote) =>
+      store.getState().deleteStateByWorktreeId[getWorktreeHostIdentity(target)]
 
     store.getState().markWorktreesDeleting([local, remote])
 
-    expect(store.getState().deleteStateByWorktreeId).toMatchObject({
-      [getWorktreeHostIdentity(local)]: { isDeleting: true, executionHostId: 'local' },
-      [getWorktreeHostIdentity(remote)]: { isDeleting: true, executionHostId: 'ssh:box' }
-    })
+    expect(rowOf(local)).toMatchObject({ isDeleting: true, executionHostId: 'local' })
+    expect(rowOf(remote)).toMatchObject({ isDeleting: true, executionHostId: 'ssh:box' })
 
     store.getState().clearWorktreeDeleteState(local.id, local.hostId)
 
-    expect(store.getState().deleteStateByWorktreeId[getWorktreeHostIdentity(local)]).toBeUndefined()
-    expect(store.getState().deleteStateByWorktreeId[getWorktreeHostIdentity(remote)]).toMatchObject(
-      {
-        isDeleting: true,
-        executionHostId: 'ssh:box'
-      }
-    )
+    expect(rowOf(local)).toBeUndefined()
+    expect(rowOf(remote)).toMatchObject({ isDeleting: true, executionHostId: 'ssh:box' })
   })
 
   it('promotes a queued row to deleting when a real delete starts (phase-aware skip guard)', () => {
     const store = createTestStore()
-    const queued = 'repo1::/path/queued'
-    const inProgress = 'repo1::/path/in-progress'
-
     seedStore(store, {
-      deleteStateByWorktreeId: {
-        [queued]: {
-          isDeleting: true,
-          phase: 'queued',
-          error: null,
-          canForceDelete: false,
-          forceDeleteReason: null
-        },
-        [inProgress]: {
-          isDeleting: true,
-          phase: 'deleting',
-          error: null,
-          canForceDelete: false,
-          forceDeleteReason: null
-        }
-      }
+      deleteStateByWorktreeId: { [WT1]: inFlight('queued'), [WT2]: inFlight('deleting') }
     })
 
-    store.getState().markWorktreesDeleting([queued, inProgress])
+    store.getState().markWorktreesDeleting([WT1, WT2])
 
     expect(store.getState().deleteStateByWorktreeId).toMatchObject({
-      // A queued row is promoted so the sidebar shows real deletion progress.
-      [queued]: { isDeleting: true, phase: 'deleting', error: null, canForceDelete: false },
-      // A row already in the deleting phase is left untouched.
-      [inProgress]: { isDeleting: true, phase: 'deleting', error: null, canForceDelete: false }
-    })
-  })
-
-  it('marks multiple worktrees queued for deletion in one optimistic state update', () => {
-    const store = createTestStore()
-    const first = 'repo1::/path/wt1'
-    const second = 'repo1::/path/wt2'
-
-    seedStore(store, {
-      deleteStateByWorktreeId: {
-        [first]: {
-          isDeleting: false,
-          error: 'old failure',
-          canForceDelete: true,
-          forceDeleteReason: 'dirty'
-        }
-      }
-    })
-
-    store.getState().markWorktreesQueuedForDeletion([first, second, first])
-
-    expect(store.getState().deleteStateByWorktreeId).toMatchObject({
-      [first]: { isDeleting: true, phase: 'queued', error: null, canForceDelete: false },
-      [second]: { isDeleting: true, phase: 'queued', error: null, canForceDelete: false }
+      [WT1]: marked('deleting'),
+      [WT2]: marked('deleting')
     })
   })
 
   it('keeps active deletion state when cleanup queues stale rows', () => {
     const store = createTestStore()
-    const active = 'repo1::/path/deleting'
-    const queued = 'repo1::/path/queued'
+    seedStore(store, { deleteStateByWorktreeId: { [WT1]: inFlight('deleting') } })
 
-    seedStore(store, {
-      deleteStateByWorktreeId: {
-        [active]: {
-          isDeleting: true,
-          phase: 'deleting',
-          error: null,
-          canForceDelete: false,
-          forceDeleteReason: null
-        }
-      }
-    })
-
-    store.getState().markWorktreesQueuedForDeletion([active, queued])
+    store.getState().markWorktreesQueuedForDeletion([WT1, WT2])
 
     expect(store.getState().deleteStateByWorktreeId).toMatchObject({
-      [active]: { isDeleting: true, phase: 'deleting', error: null, canForceDelete: false },
-      [queued]: { isDeleting: true, phase: 'queued', error: null, canForceDelete: false }
+      [WT1]: marked('deleting'),
+      [WT2]: marked('queued')
     })
   })
 
-  // Why a table (#19334): these three differ only in the wrapped message and the classification it
-  // earns. The shared body is what matters — the IPC wrapper is stripped for display while
-  // classification still reads the wrapped input.
+  // Why a table (#19334): these differ only in the raised message and the classification it earns;
+  // the IPC wrapper is stripped for display while classification still reads the wrapped input.
   it.each([
     [
       'offers force delete for Electron-wrapped local dirty preflight errors',
-      "Error invoking remote method 'worktrees:remove': Error: Failed to delete worktree at /workspace/feature-wt. ?? scratch.txt",
-      'Failed to delete worktree at /workspace/feature-wt. ?? scratch.txt',
+      IPC + DIRTY_PREFLIGHT,
+      DIRTY_PREFLIGHT,
       { canForceDelete: true, forceDeleteReason: 'dirty' }
     ],
     [
       'offers force delete when Git already removed an unregistered worktree',
-      "Error invoking remote method 'worktrees:remove': Error: Worktree is no longer registered with Git and its directory is already gone.",
-      'Worktree is no longer registered with Git and its directory is already gone.',
+      IPC + GONE,
+      GONE,
       { canForceDelete: true, forceDeleteReason: 'missing-registration' }
     ],
     [
       'does not offer force delete when Electron wraps SSH filesystem provider failures',
-      "Error invoking remote method 'worktrees:remove': Error: SSH filesystem provider unavailable",
+      `${IPC}SSH filesystem provider unavailable`,
       'SSH filesystem provider unavailable',
       { canForceDelete: false, forceDeleteReason: null }
+    ],
+    [
+      'offers force delete for SSH raw Git dirty removal errors',
+      RAW_DIRTY,
+      RAW_DIRTY,
+      { canForceDelete: true, forceDeleteReason: 'dirty' }
+    ],
+    [
+      'does not offer force delete for locked worktree removal errors',
+      LOCKED,
+      LOCKED,
+      { canForceDelete: false, forceDeleteReason: null, lockReason: null }
+    ],
+    [
+      'does not offer force delete for protected worktree removal failures',
+      NESTED,
+      NESTED,
+      { canForceDelete: false, forceDeleteReason: null }
+    ],
+    [
+      'does not offer force delete when Electron wraps protected removal failures',
+      IPC + NESTED,
+      NESTED,
+      { canForceDelete: false, forceDeleteReason: null }
+    ],
+    [
+      'offers force delete for orphaned Quirky worktree directories',
+      IPC + ORPHANED,
+      ORPHANED,
+      { canForceDelete: true, forceDeleteReason: 'orphan-directory' }
     ]
-  ])('%s', async (_title, wrapped, displayed, classification) => {
+  ])('%s', async (_title, raised, displayed, classification) => {
+    mockApi.worktrees.remove.mockRejectedValueOnce(new Error(raised))
     const store = createTestStore()
-    const worktreeId = 'repo1::/workspace/feature-wt'
-    mockApi.worktrees.remove.mockRejectedValueOnce(new Error(wrapped))
-    seedStore(store, {
-      worktreesByRepo: { repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })] },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
+    seedWorktrees(store, [FEATURE])
 
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
+    const result = await remove(store, FEATURE)
 
     expect(result).toEqual({ ok: false, error: displayed })
-    expect(store.getState().deleteStateByWorktreeId[worktreeId]).toEqual({
+    expect(store.getState().deleteStateByWorktreeId[FEATURE]).toEqual({
       isDeleting: false,
       error: displayed,
       ...classification
     })
   })
 
-  it('offers force delete for SSH raw Git dirty removal errors', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/workspace/feature-wt'
-    const error =
-      "fatal: '/workspace/feature-wt' contains modified or untracked files, use --force to delete it"
-
-    mockApi.worktrees.remove.mockRejectedValueOnce(new Error(error))
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
-
-    expect(result).toEqual({ ok: false, error })
-    expect(store.getState().deleteStateByWorktreeId[worktreeId]).toEqual({
-      isDeleting: false,
-      error,
-      canForceDelete: true,
-      forceDeleteReason: 'dirty'
-    })
-  })
-
-  it('does not offer force delete for locked worktree removal errors', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/workspace/feature-wt'
-    const error =
-      "fatal: cannot remove a locked working tree, lock reason: claude session\nuse 'remove -f -f' to override or unlock first"
-
-    mockApi.worktrees.remove.mockRejectedValueOnce(new Error(error))
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
-
-    expect(result).toEqual({ ok: false, error })
-    expect(store.getState().deleteStateByWorktreeId[worktreeId]).toEqual({
-      isDeleting: false,
-      error,
-      canForceDelete: false,
-      forceDeleteReason: null,
-      lockReason: null
-    })
-  })
-
   it('sets canForceDelete=false when force=true removal fails', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
-
     mockApi.worktrees.remove.mockRejectedValueOnce(new Error('fatal error'))
+    const store = createTestStore()
+    seedWorktrees(store, [WT1])
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const result = await store
-      .getState()
-      .removeWorktree({ id: worktreeId, executionHostId: null }, true)
-    const s = store.getState()
+    const result = await remove(store, WT1, true)
 
     expect(result).toEqual({ ok: false, error: 'fatal error' })
-    expect(s.deleteStateByWorktreeId[worktreeId]).toEqual({
-      isDeleting: false,
-      error: 'fatal error',
-      canForceDelete: false,
-      forceDeleteReason: null
-    })
-  })
-
-  it('does not offer force delete for protected worktree removal failures', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
-
-    mockApi.worktrees.remove.mockRejectedValueOnce(
-      new Error(
-        'Refusing to delete worktree because it contains another registered worktree: /path/wt1/child'
-      )
+    expect(store.getState().deleteStateByWorktreeId[WT1]).toEqual(
+      deleteRow({ error: 'fatal error' })
     )
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
-
-    expect(result).toEqual({
-      ok: false,
-      error:
-        'Refusing to delete worktree because it contains another registered worktree: /path/wt1/child'
-    })
-    expect(store.getState().deleteStateByWorktreeId[worktreeId]).toEqual({
-      isDeleting: false,
-      error:
-        'Refusing to delete worktree because it contains another registered worktree: /path/wt1/child',
-      canForceDelete: false,
-      forceDeleteReason: null
-    })
-  })
-
-  it('does not offer force delete when Electron wraps protected removal failures', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
-
-    mockApi.worktrees.remove.mockRejectedValueOnce(
-      new Error(
-        "Error invoking remote method 'worktrees:remove': Error: Refusing to delete worktree because it contains another registered worktree: /path/wt1/child"
-      )
-    )
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
-
-    expect(result.ok).toBe(false)
-    expect(store.getState().deleteStateByWorktreeId[worktreeId]?.canForceDelete).toBe(false)
   })
 
   it.each([
@@ -573,180 +342,75 @@ describe('removeWorktree cascade', () => {
   ])(
     'does not offer force delete for wrapped remote runtime failure: %s',
     async (runtimeFailure) => {
-      const store = createTestStore()
-      const worktreeId = 'repo1::/path/wt1'
-      const error = `Error invoking remote method 'runtime-environments:call': Error: ${runtimeFailure}`
-      // The wrapper is stripped for display; the runtime failure text is what the user sees.
-      const displayed = runtimeFailure
-
-      mockApi.runtimeEnvironments.call.mockImplementation((args: { method: string }) => {
+      const wrapped = `Error invoking remote method 'runtime-environments:call': Error: ${runtimeFailure}`
+      mockApi.runtimeEnvironments.call.mockImplementation(async (args: { method: string }) => {
         const compatibility = createCompatibleRuntimeStatusResponseIfNeeded(args)
         if (compatibility) {
-          return Promise.resolve(compatibility)
+          return compatibility
         }
         if (args.method === 'repo.hooksCheck') {
-          return Promise.resolve({
-            id: 'rpc-hooks',
-            ok: true,
-            result: { hasHooks: false, hooks: null, mayNeedUpdate: false },
-            _meta: { runtimeId: 'remote-runtime' }
-          })
+          return rpcOk({ hasHooks: false, hooks: null, mayNeedUpdate: false })
         }
-        return Promise.reject(new Error(error))
+        throw new Error(wrapped)
       })
-
+      const store = createTestStore()
       seedStore(store, {
         settings: { ...getDefaultSettings('/tmp'), activeRuntimeEnvironmentId: 'env-1' },
-        worktreesByRepo: {
-          repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1', hostId: 'runtime:env-1' })]
-        },
-        tabsByWorktree: {},
-        ptyIdsByTabId: {},
-        terminalLayoutsByTabId: {}
+        worktreesByRepo: { repo1: [worktreeAt(WT1, { hostId: 'runtime:env-1' })] }
       })
 
-      const result = await store
-        .getState()
-        .removeWorktree({ id: worktreeId, executionHostId: null })
+      const result = await remove(store, WT1)
 
-      expect(result).toEqual({ ok: false, error: displayed })
-      expect(store.getState().deleteStateByWorktreeId[worktreeId]).toEqual({
-        isDeleting: false,
-        error: displayed,
-        canForceDelete: false,
-        forceDeleteReason: null
-      })
+      // The wrapper is stripped for display; the runtime failure text is what the user sees.
+      expect(result).toEqual({ ok: false, error: runtimeFailure })
+      expect(store.getState().deleteStateByWorktreeId[WT1]).toEqual(
+        deleteRow({ error: runtimeFailure })
+      )
       expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
     }
   )
 
-  it('offers force delete for orphaned Quirky worktree directories', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
-
-    mockApi.worktrees.remove.mockRejectedValueOnce(
-      new Error(
-        "Error invoking remote method 'worktrees:remove': Error: Worktree is no longer registered with Git but its directory remains."
-      )
-    )
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1' })]
-      },
-      tabsByWorktree: {},
-      ptyIdsByTabId: {},
-      terminalLayoutsByTabId: {}
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
-
-    expect(result.ok).toBe(false)
-    expect(store.getState().deleteStateByWorktreeId[worktreeId]?.canForceDelete).toBe(true)
-  })
-
   it('does NOT affect other worktrees', async () => {
     const store = createTestStore()
-    const wt1 = 'repo1::/path/wt1'
-    const wt2 = 'repo1::/path/wt2'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({ id: wt1, repoId: 'repo1', path: '/path/wt1' }),
-          makeWorktree({ id: wt2, repoId: 'repo1', path: '/path/wt2', displayName: 'wt2' })
-        ]
-      },
-      tabsByWorktree: {
-        [wt1]: [makeTab({ id: 'tab1', worktreeId: wt1 })],
-        [wt2]: [makeTab({ id: 'tab2', worktreeId: wt2 })]
-      },
-      ptyIdsByTabId: {
-        tab1: ['pty1'],
-        tab2: ['pty2']
-      },
-      terminalLayoutsByTabId: {
-        tab1: makeLayout(),
-        tab2: makeLayout()
-      },
-      fileSearchStateByWorktree: {
-        [wt1]: {
-          query: 'old',
-          caseSensitive: false,
-          wholeWord: false,
-          useRegex: false,
-          includePattern: '',
-          excludePattern: '',
-          results: { files: [], totalMatches: 0, truncated: false },
-          resultOwner: null,
-          loading: false,
-          collapsedFiles: new Set()
-        },
-        [wt2]: {
-          query: 'keep',
-          caseSensitive: true,
-          wholeWord: true,
-          useRegex: false,
-          includePattern: '*.md',
-          excludePattern: '',
-          results: { files: [], totalMatches: 1, truncated: false },
-          resultOwner: null,
-          loading: false,
-          collapsedFiles: new Set(['/path/wt2/notes.md'])
-        }
-      },
-      activeWorktreeId: wt2,
+    const kept = { ...searchState('keep', ['/path/wt2/notes.md']), includePattern: '*.md' }
+    seedWorktrees(store, [WT1, WT2], {
+      tabsByWorktree: { [WT1]: terminalRows(WT1, 'tab1'), [WT2]: terminalRows(WT2, 'tab2') },
+      ptyIdsByTabId: { tab1: ['pty1'], tab2: ['pty2'] },
+      terminalLayoutsByTabId: { tab1: makeLayout(), tab2: makeLayout() },
+      fileSearchStateByWorktree: { [WT1]: searchState('old', []), [WT2]: kept },
+      activeWorktreeId: WT2,
       activeTabId: 'tab2'
     })
 
-    await store.getState().removeWorktree({ id: wt1, executionHostId: null })
+    await remove(store, WT1)
     const s = store.getState()
 
-    // wt2 is untouched
-    expect(s.tabsByWorktree[wt2]).toHaveLength(1)
-    expect(s.tabsByWorktree[wt2][0].id).toBe('tab2')
+    expect(s.tabsByWorktree[WT2]).toHaveLength(1)
+    expect(s.tabsByWorktree[WT2][0].id).toBe('tab2')
     expect(s.ptyIdsByTabId['tab2']).toEqual(['pty2'])
     expect(s.terminalLayoutsByTabId['tab2']).toEqual(makeLayout())
-    expect(s.fileSearchStateByWorktree[wt2]?.query).toBe('keep')
-    expect(s.activeWorktreeId).toBe(wt2)
+    expect(s.fileSearchStateByWorktree[WT2]?.query).toBe('keep')
+    expect(s.activeWorktreeId).toBe(WT2)
     expect(s.activeTabId).toBe('tab2')
 
-    // wt1 is gone
-    expect(s.worktreesByRepo['repo1'].find((w) => w.id === wt1)).toBeUndefined()
-    expect(s.tabsByWorktree[wt1]).toBeUndefined()
+    expect(s.worktreesByRepo['repo1'].find((w) => w.id === WT1)).toBeUndefined()
+    expect(s.tabsByWorktree[WT1]).toBeUndefined()
     expect(s.ptyIdsByTabId['tab1']).toBeUndefined()
     expect(s.terminalLayoutsByTabId['tab1']).toBeUndefined()
-    expect(s.fileSearchStateByWorktree[wt1]).toBeUndefined()
+    expect(s.fileSearchStateByWorktree[WT1]).toBeUndefined()
   })
 
   it('shuts down terminals after the backend confirms worktree removal', async () => {
-    const store = createTestStore()
-    const worktreeId = 'repo1::/path/wt1'
     const callOrder: string[] = []
-
     mockApi.pty.kill.mockImplementationOnce(async () => {
       callOrder.push('kill')
     })
     mockApi.worktrees.remove.mockImplementationOnce(async () => {
       callOrder.push('remove')
     })
+    const store = seedWithTerminal(WT1)
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      tabsByWorktree: {
-        [worktreeId]: [makeTab({ id: 'tab1', worktreeId })]
-      },
-      ptyIdsByTabId: {
-        tab1: ['pty1']
-      },
-      terminalLayoutsByTabId: {
-        tab1: makeLayout()
-      }
-    })
-
-    const result = await store.getState().removeWorktree({ id: worktreeId, executionHostId: null })
+    const result = await remove(store, WT1)
 
     expect(result).toEqual({ ok: true })
     expect(callOrder).toEqual(['remove', 'kill'])

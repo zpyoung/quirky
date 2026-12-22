@@ -3,6 +3,7 @@ import type { MountOptions } from '../mounted-operation-module'
 import { observableModel } from '../observable-model'
 import { operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
+import { actionTable } from '../action-table'
 
 /** Task-model mounts: GitHub project metadata, Linear issue detail and task client settings. */
 export function taskMountAdapters(
@@ -46,19 +47,15 @@ export function taskMountAdapters(
         actions = useMetadata(model as unknown as Parameters<typeof useMetadata>[0])
       })
       return {
-        action(name) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'submit') {
-            return actions.mutateProjectRowMetadata(
+        action: actionTable('project action', {
+          mount: hook.mount,
+          submit: () =>
+            actions.mutateProjectRowMetadata(
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario supplies the row as JSON, not as a typed model.
               row as unknown as Parameters<typeof actions.mutateProjectRowMetadata>[0],
               { addLabels: ['recorded'] }
             )
-          }
-          throw new Error(`Unknown project action: ${name}`)
-        },
+        }),
         state: () => ({
           mutating: model.projectMutating,
           error: model.projectRowDetailError,
@@ -94,22 +91,18 @@ export function taskMountAdapters(
         useDetail(model as unknown as Parameters<typeof useDetail>[0])
       })
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return hook.mount()
-          }
-          if (name === 'unmount') {
-            return hook.unmount()
-          }
-          if (name === 'reset') {
+        action: actionTable('detail action', {
+          mount: hook.mount,
+          remount: hook.mount,
+          unmount: hook.unmount,
+          reset: () => {
             model.detailRefreshSeq = Number(model.detailRefreshSeq) + 1
             return hook.update()
-          }
-          if (name === 'blur') {
+          },
+          blur: () => {
             return
           }
-          throw new Error(`Unknown detail action: ${name}`)
-        },
+        }),
         state: () => ({
           loading: model.detailLoading,
           error: model.detailError,
@@ -142,24 +135,16 @@ export function taskMountAdapters(
         actions = usePreferences(model as unknown as Parameters<typeof usePreferences>[0])
       })
       return {
-        action(name, args) {
-          if (name === 'mount') {
-            return hook.mount()
-          }
-          if (name === 'write') {
-            return actions.persistDefaultGitHubPreset(
+        action: actionTable('preferences action', {
+          mount: hook.mount,
+          write: (args) =>
+            actions.persistDefaultGitHubPreset(
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preset arrives from the scenario JSON as a string.
               args.preset as Parameters<typeof actions.persistDefaultGitHubPreset>[0]
-            )
-          }
-          if (name === 'resume') {
-            return actions.persistTaskResumeState({ githubItemsPreset: 'issues' })
-          }
-          if (name === 'trust') {
-            return actions.persistSetupHookTrust('repo-1', 'hash-1', false)
-          }
-          throw new Error(`Unknown preferences action: ${name}`)
-        },
+            ),
+          resume: () => actions.persistTaskResumeState({ githubItemsPreset: 'issues' }),
+          trust: () => actions.persistSetupHookTrust('repo-1', 'hash-1', false)
+        }),
         state: () => ({ preset: model.defaultGitHubPreset }),
         dispose: hook.unmount
       }

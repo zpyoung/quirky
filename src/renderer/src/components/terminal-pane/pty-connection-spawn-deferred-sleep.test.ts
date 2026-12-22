@@ -1,77 +1,12 @@
-import type * as React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { connectSuitePane, installPaneConnectionSuite } from './pty-connection-pane-suite-fixture'
 import { flushAsyncTicks } from './pty-connection-test-async'
-import { createMockTransport, createPane, createManager } from './pty-connection-test-pane-fixtures'
-import { buildPaneConnectionDeps } from './pty-connection-test-deps'
-import { createInitialStoreState } from './pty-connection-test-store-fixtures'
-import type { StoreState } from './pty-connection-test-store-state'
-import type { MockTransport } from './pty-connection-test-pane-fixtures'
 import {
-  installTerminalTestGlobals,
-  restoreTerminalTestGlobals
-} from './pty-connection-test-environment'
-
-const {
-  resetAndRefreshAllTerminalWebglAtlases,
-  scheduleTerminalWebglAtlasRecovery,
-  scheduleRuntimeGraphSync,
-  shouldSeedCacheTimerOnInitialTitle,
-  toastInfo,
-  notifyCodexPaneBoundForStaleSweep
-} = vi.hoisted(() => ({
-  resetAndRefreshAllTerminalWebglAtlases: vi.fn(),
-  scheduleTerminalWebglAtlasRecovery: vi.fn(),
-  scheduleRuntimeGraphSync: vi.fn(),
-  shouldSeedCacheTimerOnInitialTitle: vi.fn(() => false),
-  toastInfo: vi.fn(),
-  notifyCodexPaneBoundForStaleSweep: vi.fn()
-}))
-
-let mockStoreState: StoreState
-let transportFactoryQueue: MockTransport[] = []
-let createdTransportOptions: Record<string, unknown>[] = []
-let storeSubscribers: ((state: StoreState) => void)[] = []
-
-vi.mock('@/runtime/sync-runtime-graph', () => ({
-  scheduleRuntimeGraphSync
-}))
-
-vi.mock('@/lib/pane-manager/pane-manager-registry', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  resetAndRefreshAllTerminalWebglAtlases
-}))
-
-vi.mock('./terminal-webgl-atlas-recovery', () => ({
-  scheduleTerminalWebglAtlasRecovery
-}))
-
-vi.mock('@/store', () => ({
-  useAppStore: {
-    getState: () => mockStoreState,
-    subscribe: (listener: (state: StoreState) => void) => {
-      storeSubscribers.push(listener)
-      return () => {
-        storeSubscribers = storeSubscribers.filter((candidate) => candidate !== listener)
-      }
-    }
-  }
-}))
-
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const { buildAgentStatusModuleMock } = await import('./pty-connection-test-environment')
-  return buildAgentStatusModuleMock(await importOriginal<Record<string, unknown>>())
-})
-
-vi.mock('./cache-timer-seeding', () => ({
-  shouldSeedCacheTimerOnInitialTitle
-}))
-
-vi.mock('sonner', () => ({
-  toast: {
-    info: toastInfo
-  }
-}))
+  createMockTransport,
+  createPane,
+  type MockTransport
+} from './pty-connection-test-pane-fixtures'
 
 const { canResumeHostAutomaticRestores, resumeHostAutomaticRestores } = vi.hoisted(() => ({
   canResumeHostAutomaticRestores: vi.fn(async () => true),
@@ -101,57 +36,21 @@ vi.mock('./terminal-pane-recovery', async (importOriginal) => ({
   requestTerminalPaneRecovery: vi.fn(async () => {})
 }))
 
-vi.mock('@/lib/codex-stale-pane-sweep', () => ({
-  notifyCodexPaneBoundForStaleSweep
-}))
-
-// Why: the working→idle test invokes the real useNotificationDispatch hook outside React, so useCallback must pass through (safe suite-wide: no test here renders React).
-vi.mock('react', async (importOriginal) => {
-  const actual = await importOriginal<typeof React>()
-  return {
-    ...actual,
-    useCallback: <T extends (...args: unknown[]) => unknown>(fn: T): T => fn
-  }
-})
-
-vi.mock('./pty-transport', () => ({
-  createIpcPtyTransport: vi.fn((options: Record<string, unknown>) => {
-    createdTransportOptions.push(options)
-    const nextTransport = transportFactoryQueue.shift()
-    if (!nextTransport) {
-      throw new Error('No mock transport queued')
-    }
-    return nextTransport
-  })
-}))
-
-vi.mock('./remote-runtime-pty-transport', () => ({
-  createRemoteRuntimePtyTransport: vi.fn(
-    (_environmentId: string, options: Record<string, unknown>) => {
-      createdTransportOptions.push(options)
-      const nextTransport = transportFactoryQueue.shift()
-      if (!nextTransport) {
-        throw new Error('No mock transport queued')
-      }
-      return nextTransport
-    }
-  )
-}))
-
-// Why: stub only getEagerPtyBufferHandle so tests can simulate a live eager buffer (adopt path) without standing up the real IPC dispatcher.
-vi.mock('./pty-dispatcher', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  return {
-    ...actual,
-    getEagerPtyBufferHandle: vi.fn(() => undefined)
-  }
-})
-
-function createDeps(overrides: Record<string, unknown> = {}) {
-  return buildPaneConnectionDeps(() => mockStoreState, overrides)
+const RESUME = { key: 'session_id', id: 'provider-session-1' } as const
+const RESUME_STARTUP = {
+  command: "claude '--resume' 'provider-session-1'",
+  launchAgent: 'claude',
+  resumeProviderSession: RESUME
 }
 
-const RESUME = { key: 'session_id', id: 'provider-session-1' } as const
+const suite = installPaneConnectionSuite((target) => {
+  drain.queued.clear()
+  target.state.rememberSleepingAgentSession = vi.fn((record: { paneKey: string }) => {
+    target.state.sleepingAgentSessionsByPaneKey[record.paneKey] ??= record
+  })
+  target.state.pendingStartupByTabId = {}
+  target.state.automaticAgentResumeClaimsByTabId = {}
+})
 
 function freshSpawns(transport: MockTransport): Record<string, unknown>[] {
   return transport.connect.mock.calls.flatMap((call: unknown[]) => {
@@ -179,76 +78,72 @@ function deferringTransport(reason = 'live_cap'): MockTransport {
   return transport
 }
 
+/** Connects a pane resuming RESUME whose restore the host answers with a deferral. */
+async function connectDeferredPane(
+  options: { visible?: boolean; reason?: string; startup?: Record<string, unknown> } = {}
+) {
+  const { getPaneSpawnDeferral, isPaneSpawnDeferred } =
+    await import('@/lib/pane-spawn-deferral-registry')
+  const transport = suite.queue(deferringTransport(options.reason))
+  const pane = createPane(1)
+  const paneKey = makePaneKey('tab-1', pane.leafId)
+  const isVisibleRef = { current: options.visible ?? false }
+  const onPtyError = vi.fn()
+  const binding = await connectSuitePane(
+    suite,
+    {
+      isVisibleRef,
+      onPtyErrorRef: { current: onPtyError },
+      startup: options.startup ?? RESUME_STARTUP
+    },
+    pane
+  )
+  await flushAsyncTicks(20)
+  const deferral = () => getPaneSpawnDeferral(paneKey)
+  return { transport, paneKey, isVisibleRef, onPtyError, binding, deferral, isPaneSpawnDeferred }
+}
+
+async function openPane(pane: {
+  isVisibleRef: { current: boolean }
+  binding: { noteVisibilityResume: () => void }
+}): Promise<void> {
+  pane.isVisibleRef.current = true
+  pane.binding.noteVisibilityResume()
+  await flushAsyncTicks(20)
+}
+
 describe('connectPanePty: a restore the host kept asleep', () => {
-  beforeEach(async () => {
-    vi.resetModules()
-    vi.clearAllMocks()
-    transportFactoryQueue = []
-    drain.queued.clear()
-    createdTransportOptions = []
-    storeSubscribers = []
-    mockStoreState = createInitialStoreState(() => mockStoreState)
-    mockStoreState.rememberSleepingAgentSession = vi.fn((record: { paneKey: string }) => {
-      mockStoreState.sleepingAgentSessionsByPaneKey[record.paneKey] ??= record
-    })
-    mockStoreState.pendingStartupByTabId = {}
-    mockStoreState.automaticAgentResumeClaimsByTabId = {}
-    await installTerminalTestGlobals()
-  })
-
-  afterEach(async () => {
-    await restoreTerminalTestGlobals()
-  })
-
   it('keeps the pane sleeping with its resume handle and resumes it when opened', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
-    const transport = deferringTransport()
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME,
-        launchConfig: { agentArgs: '', agentEnv: {} }
-      }
+    const pane = await connectDeferredPane({
+      startup: { ...RESUME_STARTUP, launchConfig: { agentArgs: '', agentEnv: {} } }
     })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
+    const { transport, paneKey } = pane
 
     expect(freshSpawns(transport)).toEqual([
       expect.objectContaining({ resumeSpawnIntent: 'automatic-restore' })
     ])
-    expect(getPaneSpawnDeferral(paneKey)?.reason).toBe('live_cap')
-    expect(mockStoreState.sleepingAgentSessionsByPaneKey[paneKey]).toMatchObject({
+    expect(pane.deferral()?.reason).toBe('live_cap')
+    expect(suite.state.sleepingAgentSessionsByPaneKey[paneKey]).toMatchObject({
       paneKey,
       agent: 'claude',
       providerSession: RESUME,
       origin: 'quit',
       restoreOnTabOpenOnly: true
     })
-    expect(deps.onPtyErrorRef.current).not.toHaveBeenCalled()
+    expect(pane.onPtyError).not.toHaveBeenCalled()
 
     transport.connect.mockImplementation(async () => 'resumed-pty')
-    deps.isVisibleRef.current = true
-    binding.noteVisibilityResume()
-    await flushAsyncTicks(20)
+    await openPane(pane)
 
     expect(freshSpawns(transport)).toHaveLength(2)
     expect(freshSpawns(transport)[1]).toMatchObject({ resumeSpawnIntent: 'user-resume' })
-    expect(getPaneSpawnDeferral(paneKey)).toBeUndefined()
-    binding.dispose()
+    expect(pane.deferral()).toBeUndefined()
+    pane.binding.dispose()
   })
 
   it.each(['room', 'close', 'new sleep'] as const)(
     'retries the same restored terminal after refusal until %s',
     async (ending) => {
-      const { connectPanePty } = await import('./pty-connection')
       const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
       const pane = createPane(1)
       const paneKey = makePaneKey('tab-1', pane.leafId)
@@ -265,25 +160,24 @@ describe('connectPanePty: a restore the host kept asleep', () => {
         updatedAt: 1,
         origin: 'worktree-sleep'
       }
-      mockStoreState.sleepingAgentSessionsByPaneKey[paneKey] = record
-      mockStoreState.tabsByWorktree['wt-1'] = [{ id: 'tab-1', ptyId: sessionId }]
-      const deps = createDeps({
+      suite.state.sleepingAgentSessionsByPaneKey[paneKey] = record
+      suite.state.tabsByWorktree['wt-1'] = [{ id: 'tab-1', ptyId: sessionId }]
+      const overrides = {
         isVisibleRef: { current: true },
         restoredLeafId: pane.leafId,
         restoredPtyIdByLeafId: { [pane.leafId]: sessionId }
-      })
+      }
       const transport = createMockTransport()
       transport.connect.mockImplementationOnce(async ({ callbacks }) => {
         callbacks?.onSpawnDeferred?.('live_cap')
         return undefined
       })
-      transportFactoryQueue.push(transport)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same pane/manager/deps fixture as the other connection cases.
-      const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
+      suite.queue(transport)
+      const binding = await connectSuitePane(suite, overrides, pane)
       try {
         await flushAsyncTicks(20)
         expect(getPaneSpawnDeferral(paneKey)?.reason).toBe('live_cap')
-        expect(mockStoreState.sleepingAgentSessionsByPaneKey[paneKey]).toBe(record)
+        expect(suite.state.sleepingAgentSessionsByPaneKey[paneKey]).toBe(record)
         expect(freshSpawns(transport)).toEqual([])
         transport.connect.mockRejectedValueOnce(new Error('host control socket closed'))
         await expect(drain.queued.get(paneKey)?.()).resolves.toBe(false)
@@ -293,7 +187,7 @@ describe('connectPanePty: a restore the host kept asleep', () => {
         if (ending === 'close') {
           binding.dispose()
         } else if (ending === 'new sleep') {
-          mockStoreState.sleepingAgentSessionsByPaneKey[paneKey] = {
+          suite.state.sleepingAgentSessionsByPaneKey[paneKey] = {
             ...record,
             capturedAt: 2,
             updatedAt: 2
@@ -323,31 +217,15 @@ describe('connectPanePty: a restore the host kept asleep', () => {
   )
 
   it('resumes a hidden pane in the background once the host has room, as an automatic restore', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
-    const transport = deferringTransport()
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
+    const pane = await connectDeferredPane()
+    const { transport, paneKey } = pane
     const retry = drain.queued.get(paneKey)
     expect(retry).toBeTypeOf('function')
 
     // Still capped: deferred again, and queued again for a later turn.
     await expect(retry?.()).resolves.toBe(false)
     await flushAsyncTicks(20)
-    expect(getPaneSpawnDeferral(paneKey)?.reason).toBe('live_cap')
+    expect(pane.deferral()?.reason).toBe('live_cap')
     expect(drain.queued.has(paneKey)).toBe(true)
 
     transport.connect.mockImplementation(async () => 'resumed-pty')
@@ -355,92 +233,43 @@ describe('connectPanePty: a restore the host kept asleep', () => {
     await flushAsyncTicks(20)
     expect(freshSpawns(transport)).toHaveLength(3)
     expect(freshSpawns(transport)[2]).toMatchObject({ resumeSpawnIntent: 'automatic-restore' })
-    expect(getPaneSpawnDeferral(paneKey)).toBeUndefined()
-    binding.dispose()
+    expect(pane.deferral()).toBeUndefined()
+    pane.binding.dispose()
   })
 
   it('stops the background retry when the pane is opened or closed', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = deferringTransport()
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
-    expect(drain.queued.has(paneKey)).toBe(true)
-    binding.dispose()
-    expect(drain.queued.has(paneKey)).toBe(false)
+    const pane = await connectDeferredPane()
+    expect(drain.queued.has(pane.paneKey)).toBe(true)
+    pane.binding.dispose()
+    expect(drain.queued.has(pane.paneKey)).toBe(false)
   })
 
   it('does not remount a deferred pane, which would only be deferred again', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
     const { requestTerminalPaneRecovery } = await import('./terminal-pane-recovery')
-    transportFactoryQueue.push(deferringTransport())
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
+    const pane = await connectDeferredPane()
 
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
-
-    expect(getPaneSpawnDeferral(paneKey)?.reason).toBe('live_cap')
+    expect(pane.deferral()?.reason).toBe('live_cap')
     expect(requestTerminalPaneRecovery).not.toHaveBeenCalled()
-    binding.dispose()
-    expect(getPaneSpawnDeferral(paneKey)).toBeUndefined()
+    pane.binding.dispose()
+    expect(pane.deferral()).toBeUndefined()
   })
 
   it('does not resume a session that meanwhile started in another tab', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
-    const transport = deferringTransport()
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
-    expect(getPaneSpawnDeferral(paneKey)).toBeDefined()
+    const pane = await connectDeferredPane()
+    expect(pane.deferral()).toBeDefined()
 
     const otherLeaf = '22222222-2222-4222-8222-222222222222'
-    mockStoreState.agentStatusByPaneKey[makePaneKey('tab-2', otherLeaf)] = {
+    suite.state.agentStatusByPaneKey[makePaneKey('tab-2', otherLeaf)] = {
       paneKey: makePaneKey('tab-2', otherLeaf),
       agentType: 'claude',
       providerSession: RESUME,
       state: 'working'
     }
-    mockStoreState = {
-      ...mockStoreState,
-      ptyIdsByTabId: { ...mockStoreState.ptyIdsByTabId, 'tab-2': ['pty-elsewhere'] },
+    suite.state = {
+      ...suite.state,
+      ptyIdsByTabId: { ...suite.state.ptyIdsByTabId, 'tab-2': ['pty-elsewhere'] },
       terminalLayoutsByTabId: {
-        ...mockStoreState.terminalLayoutsByTabId,
+        ...suite.state.terminalLayoutsByTabId,
         'tab-2': {
           root: { type: 'leaf', leafId: otherLeaf },
           activeLeafId: otherLeaf,
@@ -448,115 +277,61 @@ describe('connectPanePty: a restore the host kept asleep', () => {
         }
       }
     }
-    deps.isVisibleRef.current = true
-    binding.noteVisibilityResume()
-    await flushAsyncTicks(20)
+    await openPane(pane)
 
-    expect(freshSpawns(transport)).toHaveLength(1)
-    expect(getPaneSpawnDeferral(paneKey)).toBeUndefined()
-    binding.dispose()
+    expect(freshSpawns(pane.transport)).toHaveLength(1)
+    expect(pane.deferral()).toBeUndefined()
+    pane.binding.dispose()
   })
 
   it('stays the owner while its retry is in flight, then hands over to the PTY', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const { getPaneSpawnDeferral, isPaneSpawnDeferred } =
-      await import('@/lib/pane-spawn-deferral-registry')
-    const transport = deferringTransport()
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
+    const pane = await connectDeferredPane()
 
     let bind: (ptyId: string) => void = () => {}
-    transport.connect.mockImplementation(
+    pane.transport.connect.mockImplementation(
       () =>
         new Promise<string>((resolve) => {
           bind = resolve
         })
     )
-    deps.isVisibleRef.current = true
-    binding.noteVisibilityResume()
+    pane.isVisibleRef.current = true
+    pane.binding.noteVisibilityResume()
     await flushAsyncTicks(5)
 
-    expect(isPaneSpawnDeferred(paneKey)).toBe(true)
-    expect(getPaneSpawnDeferral(paneKey)?.resuming).toBe(true)
+    expect(pane.isPaneSpawnDeferred(pane.paneKey)).toBe(true)
+    expect(pane.deferral()?.resuming).toBe(true)
     bind('resumed-pty')
     await flushAsyncTicks(20)
-    expect(isPaneSpawnDeferred(paneKey)).toBe(false)
-    binding.dispose()
+    expect(pane.isPaneSpawnDeferred(pane.paneKey)).toBe(false)
+    pane.binding.dispose()
   })
 
   it('does not resume a session another tab has already queued', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = deferringTransport()
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
-    mockStoreState.pendingStartupByTabId = {
+    const pane = await connectDeferredPane()
+    suite.state.pendingStartupByTabId = {
       'tab-9': { command: 'claude', launchAgent: 'claude', resumeProviderSession: RESUME }
     }
-    deps.isVisibleRef.current = true
-    binding.noteVisibilityResume()
-    await flushAsyncTicks(20)
+    await openPane(pane)
 
-    expect(freshSpawns(transport)).toHaveLength(1)
-    binding.dispose()
+    expect(freshSpawns(pane.transport)).toHaveLength(1)
+    pane.binding.dispose()
   })
 
   it('offers to clear a crash pause on the host, then resumes the pane', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
-    const transport = deferringTransport('paused')
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const paneKey = makePaneKey('tab-1', pane.leafId)
-    const deps = createDeps({
-      isVisibleRef: { current: true },
-      startup: {
-        command: "claude '--resume' 'provider-session-1'",
-        launchAgent: 'claude',
-        resumeProviderSession: RESUME
-      }
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared pane fixtures stand in for the xterm-backed pane, manager and deps connectPanePty reads, as in the sibling connectPanePty specs.
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(20)
+    const pane = await connectDeferredPane({ visible: true, reason: 'paused' })
 
     expect(canResumeHostAutomaticRestores).toHaveBeenCalledWith(null)
     // A crash pause waits for the user; nothing retries it in the background.
-    expect(drain.queued.has(paneKey)).toBe(false)
-    const offer = getPaneSpawnDeferral(paneKey)?.resumeAutomaticRestores
+    expect(drain.queued.has(pane.paneKey)).toBe(false)
+    const offer = pane.deferral()?.resumeAutomaticRestores
     expect(offer).toBeTypeOf('function')
-    transport.connect.mockImplementation(async () => 'resumed-pty')
+    pane.transport.connect.mockImplementation(async () => 'resumed-pty')
     offer?.()
     await flushAsyncTicks(20)
 
     expect(resumeHostAutomaticRestores).toHaveBeenCalledWith(null)
-    expect(freshSpawns(transport)).toHaveLength(2)
-    expect(getPaneSpawnDeferral(paneKey)).toBeUndefined()
-    binding.dispose()
+    expect(freshSpawns(pane.transport)).toHaveLength(2)
+    expect(pane.deferral()).toBeUndefined()
+    pane.binding.dispose()
   })
 })

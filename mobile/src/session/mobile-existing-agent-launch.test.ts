@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { isTerminalLeafId } from '../../../src/shared/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../../src/shared/terminal-tab-id'
 import { structuredSessionOperationId } from './structured-session-operation-id'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../transport/types'
@@ -15,27 +16,6 @@ import {
 } from './mobile-existing-agent-launch'
 import { mobileCreatedStructuredSession } from './mobile-created-structured-sessions'
 
-// A connected client whose only behaviour is the scripted `sendRequest`.
-function requestPortRpcClient(sendRequest: RpcClient['sendRequest']): RpcClient {
-  return {
-    sendRequest,
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-}
-
-function requestParam(params: unknown, key: string): unknown {
-  return params && typeof params === 'object' && key in params
-    ? Object.getOwnPropertyDescriptor(params, key)?.value
-    : undefined
-}
-
 const LAUNCH_CAPABILITIES = [
   'agent.launch.v2',
   'agent.launch.replay.v1',
@@ -48,27 +28,21 @@ const RECEIPT = {
   detail: 'Started a terminal agent.'
 }
 
-function launched(result: Record<string, unknown>): RpcResponse {
-  return {
-    id: '1',
-    ok: true,
-    result: {
-      outcome: { kind: 'terminal', handle: 'term-1' },
-      worktreeId: 'wt-1',
-      receipt: RECEIPT,
-      ...result
-    },
-    _meta: { runtimeId: 'r' }
-  }
+function launched(result: Record<string, unknown> = {}): RpcResponse {
+  return rpcOk({
+    outcome: { kind: 'terminal', handle: 'term-1' },
+    worktreeId: 'wt-1',
+    receipt: RECEIPT,
+    ...result
+  })
 }
 
-function refused(code: string, message = code): RpcResponse {
-  return { id: '1', ok: false, error: { code, message }, _meta: { runtimeId: 'r' } }
-}
+const refused = (code: string, message = code) => rpcFail(message, code)
 
-function scriptedClient(...outcomes: Array<RpcResponse | { throws: unknown }>) {
+// The last outcome repeats for every later send.
+function scriptedClient(...outcomes: (RpcResponse | { throws: unknown })[]) {
   let call = 0
-  const sendRequest = vi.fn(async (_method: string, _params?: unknown, _options?: unknown) => {
+  const client = rpcTestClient(() => {
     const outcome = outcomes[Math.min(call, outcomes.length - 1)]!
     call += 1
     if ('throws' in outcome) {
@@ -76,7 +50,15 @@ function scriptedClient(...outcomes: Array<RpcResponse | { throws: unknown }>) {
     }
     return outcome
   })
-  return { client: requestPortRpcClient(sendRequest), sendRequest }
+  return { client, sendRequest: client.sendRequest }
+}
+
+function sentParams(sendRequest: ReturnType<typeof rpcTestClient>['sendRequest'], key: string) {
+  return sendRequest.mock.calls.map(([, params]) =>
+    params && typeof params === 'object'
+      ? Object.getOwnPropertyDescriptor(params, key)?.value
+      : undefined
+  )
 }
 
 function launch(
@@ -103,10 +85,8 @@ describe('supportsMobileExistingAgentLaunch', () => {
 })
 
 describe('reserveMobileAgentLaunch', () => {
-  // The host's schema accepting these, and an older one dropping them, is pinned host-side
-  // (agent-launch-params.test.ts) and through the real dispatcher (agent-launch-mobile-replay).
   it('sends the pane and chat it reserved as the launch params', async () => {
-    const { client, sendRequest } = scriptedClient(launched({}))
+    const { client, sendRequest } = scriptedClient(launched())
     const reservation = reserveMobileAgentLaunch('claude')
     await launch(client, { reservation, mintOperationId: () => '1790000000000-' + 'a'.repeat(32) })
     const params = sendRequest.mock.calls[0]![1]
@@ -122,15 +102,13 @@ describe('reserveMobileAgentLaunch', () => {
   })
 
   it('asks for the new tab after the one the user is on', async () => {
-    const { client, sendRequest } = scriptedClient(launched({}))
+    const { client, sendRequest } = scriptedClient(launched())
     await launch(client, {
       placement: { afterTabId: 'tab-current' },
       mintOperationId: () => `1790000000000-${'b'.repeat(32)}`
     })
 
-    expect(requestParam(sendRequest.mock.calls[0]![1], 'placement')).toEqual({
-      afterTabId: 'tab-current'
-    })
+    expect(sentParams(sendRequest, 'placement')).toEqual([{ afterTabId: 'tab-current' }])
   })
 
   it('mints a pane the host adopts even where the runtime has no crypto.randomUUID', () => {
@@ -152,7 +130,7 @@ describe('reserveMobileAgentLaunch', () => {
 
 describe('launchAgentInExistingWorkspace', () => {
   it('sends nothing to a host without the launch capabilities', async () => {
-    const { client, sendRequest } = scriptedClient(launched({}))
+    const { client, sendRequest } = scriptedClient(launched())
     await expect(launch(client, { hostCapabilities: ['agent.launch.v2'] })).resolves.toEqual({
       kind: 'unsupported'
     })
@@ -183,7 +161,7 @@ describe('launchAgentInExistingWorkspace', () => {
   })
 
   it('keeps the default timeout for a launch with no prompt', async () => {
-    const { client, sendRequest } = scriptedClient(launched({}))
+    const { client, sendRequest } = scriptedClient(launched())
     await expect(launch(client)).resolves.toMatchObject({
       kind: 'launched',
       promptDelivered: null
@@ -191,32 +169,26 @@ describe('launchAgentInExistingWorkspace', () => {
     expect(sendRequest.mock.calls[0]![2]).toBeUndefined()
   })
 
-  it('reports a journaled prompt as delivered', async () => {
-    const { client } = scriptedClient(
-      launched({
+  it.each([
+    [
+      'reports a journaled prompt as delivered',
+      {
         outcome: { kind: 'structured', sessionId: 'claude_s1', handle: 'h' },
         prompt: { delivery: 'submit', outcome: 'journaled', messageId: 'm-1' }
-      })
-    )
+      },
+      true
+    ],
+    [
+      'reports not-delivered so the caller keeps the prompt',
+      { prompt: { delivery: 'submit', outcome: 'not-delivered' } },
+      false
+    ],
+    ['under-claims a prompted launch whose receipt carries no prompt disposal', {}, false]
+  ])('%s', async (_name, receipt, promptDelivered) => {
+    const { client } = scriptedClient(launched(receipt))
     await expect(
       launch(client, { prompt: { text: 'Fix it', delivery: 'submit' } })
-    ).resolves.toMatchObject({ kind: 'launched', promptDelivered: true })
-  })
-
-  it('reports not-delivered so the caller keeps the prompt', async () => {
-    const { client } = scriptedClient(
-      launched({ prompt: { delivery: 'submit', outcome: 'not-delivered' } })
-    )
-    await expect(
-      launch(client, { prompt: { text: 'Fix it', delivery: 'submit' } })
-    ).resolves.toMatchObject({ kind: 'launched', promptDelivered: false })
-  })
-
-  it('under-claims a prompted launch whose receipt carries no prompt disposal', async () => {
-    const { client } = scriptedClient(launched({}))
-    await expect(
-      launch(client, { prompt: { text: 'Fix it', delivery: 'submit' } })
-    ).resolves.toMatchObject({ kind: 'launched', promptDelivered: false })
+    ).resolves.toMatchObject({ kind: 'launched', promptDelivered })
   })
 
   it('treats a refusal of the first send as an unsupported host', async () => {
@@ -234,65 +206,55 @@ describe('launchAgentInExistingWorkspace', () => {
       message: AGENT_LAUNCH_UNCONFIRMED_MESSAGE
     })
     // The replay reuses the same operation id.
-    expect(sendRequest.mock.calls.map(([, params]) => requestParam(params, 'operationId'))).toEqual(
-      ['op-1', 'op-1']
-    )
+    expect(sentParams(sendRequest, 'operationId')).toEqual(['op-1', 'op-1'])
   })
 
-  it('maps an unknown outcome to readable copy instead of the raw code', async () => {
-    const { client } = scriptedClient(refused('agent_session_operation_unknown'))
-    await expect(launch(client)).resolves.toEqual({
-      kind: 'unknown',
-      message: AGENT_LAUNCH_UNCONFIRMED_MESSAGE
-    })
-  })
+  const unconfirmed = { kind: 'unknown', message: AGENT_LAUNCH_UNCONFIRMED_MESSAGE }
 
-  it('surfaces a refusal from before the launch with the host message', async () => {
-    const { client } = scriptedClient(refused('selector_not_found', 'Workspace not found'))
-    await expect(launch(client)).resolves.toEqual({
-      kind: 'failed',
-      message: 'Workspace not found'
-    })
-  })
-
-  it('reads a closed tab as the user stopping the launch, not as the launch failing', async () => {
-    const { client } = scriptedClient(refused('agent_launch_tab_closed'))
-    await expect(launch(client)).resolves.toEqual({
-      kind: 'tab-closed',
-      message: AGENT_LAUNCH_TAB_CLOSED_MESSAGE
-    })
-  })
-
-  it('reports unknown when no answer arrives at all', async () => {
-    const { client } = scriptedClient({ throws: new Error('Request timed out') })
-    await expect(launch(client)).resolves.toEqual({
-      kind: 'unknown',
-      message: AGENT_LAUNCH_UNCONFIRMED_MESSAGE
-    })
+  it.each([
+    [
+      'maps an unknown outcome to readable copy instead of the raw code',
+      refused('agent_session_operation_unknown'),
+      unconfirmed
+    ],
+    [
+      'surfaces a refusal from before the launch with the host message',
+      refused('selector_not_found', 'Workspace not found'),
+      { kind: 'failed', message: 'Workspace not found' }
+    ],
+    [
+      'reads a closed tab as the user stopping the launch, not as the launch failing',
+      refused('agent_launch_tab_closed'),
+      { kind: 'tab-closed', message: AGENT_LAUNCH_TAB_CLOSED_MESSAGE }
+    ],
+    [
+      'reports unknown when no answer arrives at all',
+      { throws: new Error('Request timed out') },
+      unconfirmed
+    ]
+  ])('%s', async (_name, answer, outcome) => {
+    const { client } = scriptedClient(answer)
+    await expect(launch(client)).resolves.toEqual(outcome)
   })
 
   it("sends a named operation id unchanged, so a retry replays the host's recorded answer", async () => {
-    const { client, sendRequest } = scriptedClient(launched({}))
+    const { client, sendRequest } = scriptedClient(launched())
     const reservation = reserveMobileAgentLaunch('claude')
     const mintOperationId = vi.fn(() => 'minted')
     await launch(client, { reservation, operationId: 'op-named', mintOperationId })
     await launch(client, { reservation, operationId: 'op-named', mintOperationId })
 
-    expect(sendRequest.mock.calls.map(([, params]) => requestParam(params, 'operationId'))).toEqual(
-      ['op-named', 'op-named']
-    )
+    expect(sentParams(sendRequest, 'operationId')).toEqual(['op-named', 'op-named'])
     expect(sendRequest.mock.calls[1]![1]).toEqual(sendRequest.mock.calls[0]![1])
     expect(mintOperationId).not.toHaveBeenCalled()
   })
 
   it('mints a new operation for every call so a later tap is a new launch', async () => {
-    const { client, sendRequest } = scriptedClient(launched({}))
+    const { client, sendRequest } = scriptedClient(launched())
     const ids = ['op-a', 'op-b']
     await launch(client, { mintOperationId: () => ids.shift()! })
     await launch(client, { mintOperationId: () => ids.shift()! })
-    expect(sendRequest.mock.calls.map(([, params]) => requestParam(params, 'operationId'))).toEqual(
-      ['op-a', 'op-b']
-    )
+    expect(sentParams(sendRequest, 'operationId')).toEqual(['op-a', 'op-b'])
   })
 
   it('works against a v1.4.206-shaped host', async () => {
@@ -307,7 +269,7 @@ describe('launchAgentInExistingWorkspace', () => {
       'reuseTerminal'
     ])
     let parsed: Record<string, unknown> | null = null
-    const client = requestPortRpcClient(async (_method, params) => {
+    const client = rpcTestClient((_method, params) => {
       parsed = Object.fromEntries(
         Object.entries(params ?? {}).filter(([key]) => v1_4_206Keys.has(key))
       )

@@ -1,19 +1,14 @@
-/**
- * The pane's dialog card against a host that answers the way Chromium does.
- *
- * Measured on Chromium 1217, 2026-09-20: a page that opens a dialog runs nothing else until the
- * dialog is answered, and `Page.javascriptDialogClosed` is what says it was. So the card is the
- * page's block, not a local overlay — closing it on the press reports an answer the page never
- * got, and hides a page that is still waiting.
- */
+// Chromium runs nothing else until a dialog is answered, so the card is the page's block.
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
 import { HostStatusGatesContext } from '../components/host-protocol-gates-context'
 import { createBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
 import { createFakeRpcClient, rpcSuccess } from '../mobile-web-shell/bridge-host-test-fakes'
-import { MobileBrowserPane, type MobileBrowserTab } from './MobileBrowserPane'
+import { browserPaneTab } from './browser-pane-tab.test-fixture'
+import { MobileBrowserPane } from './MobileBrowserPane'
 
 vi.mock('./use-browser-binary-screencast-grant', () => ({
   useBrowserBinaryScreencastGrant: vi.fn(() => true)
@@ -22,47 +17,13 @@ vi.mock('./use-browser-binary-screencast-grant', () => ({
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
 vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-  Image: 'Image',
-  PanResponder: { create: () => ({ panHandlers: {} }) },
-  PixelRatio: { get: () => 2 },
-  Platform: { OS: 'android' },
-  Pressable: 'Pressable',
-  StyleSheet: {
-    absoluteFillObject: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-    create: (styles: unknown) => styles
-  },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    Platform: { OS: 'android' }
+  })
+)
 
-vi.mock('lucide-react-native', () => ({
-  ArrowUp: 'ArrowUp',
-  ChevronLeft: 'ChevronLeft',
-  ChevronRight: 'ChevronRight',
-  Ellipsis: 'Ellipsis',
-  Keyboard: 'Keyboard',
-  Monitor: 'Monitor',
-  RefreshCw: 'RefreshCw',
-  Smartphone: 'Smartphone',
-  X: 'X'
-}))
-
-const TAB: MobileBrowserTab = {
-  type: 'browser',
-  id: 'tab-1',
-  title: 'Dialogs',
-  browserWorkspaceId: 'bw-1',
-  browserPageId: 'page-1',
-  url: 'https://dialogs.example/',
-  loading: false,
-  canGoBack: false,
-  canGoForward: false,
-  isActive: true
-}
+const TAB = browserPaneTab({ title: 'Dialogs', url: 'https://dialogs.example/' })
 
 /**
  * A page that runs `alert('first')` and then `confirm('second')`, stopped at each one.
@@ -126,40 +87,27 @@ async function openPaneOverTheBridge(hostCapabilities: string[] = []) {
   const rpc = createFakeRpcClient()
   const pair = createBridgePortPair({ rpc, routeGrants: ['screencastBinary'] })
   await pair.flush()
-  let renderer!: ReactTestRenderer
-  await act(async () => {
-    const pane = createElement(MobileBrowserPane, {
-      client: pair.client,
-      worktreeId: 'worktree-1',
-      tab: TAB,
-      screencastSupported: true,
-      keyboardLift: 0,
-      bottomInset: 0,
-      onToast: () => {}
-    })
-    renderer = create(
-      createElement(
-        HostStatusGatesContext.Provider,
-        {
-          value: {
-            hostCapabilities,
-            floatingWorkspaceEnabled: false,
-            desktopAppVersion: null,
-            compatVerdict: { kind: 'ok' },
-            hostProtocolWindow: {
-              protocolVersion: undefined,
-              minCompatibleMobileVersion: undefined
-            },
-            statusPending: false,
-            statusReadable: true
-          }
-        },
-        pane
-      ),
-      { createNodeMock: () => ({ setNativeProps: () => {} }) }
-    )
-    await Promise.resolve()
+  const pane = createElement(MobileBrowserPane, {
+    client: pair.client,
+    worktreeId: 'worktree-1',
+    tab: TAB,
+    screencastSupported: true,
+    keyboardLift: 0,
+    bottomInset: 0,
+    onToast: () => {}
   })
+  const gates = {
+    hostCapabilities,
+    floatingWorkspaceEnabled: false,
+    desktopAppVersion: null,
+    compatVerdict: { kind: 'ok' as const },
+    hostProtocolWindow: { protocolVersion: undefined, minCompatibleMobileVersion: undefined },
+    statusPending: false,
+    statusReadable: true
+  }
+  const renderer = await mountTreeAsync(
+    createElement(HostStatusGatesContext.Provider, { value: gates }, pane)
+  )
   const viewport = nodesOfType(renderer.root, 'View').find(
     (node) => typeof node.props.onLayout === 'function'
   )
@@ -194,80 +142,84 @@ async function openPaneOverTheBridge(hostCapabilities: string[] = []) {
   return { answerFromTheHost, flush, page, renderer, rpc, stream }
 }
 
+/** The pane with the page stopped at its first alert. */
+async function openAtAlert() {
+  const pane = await openPaneOverTheBridge()
+  await act(async () => {
+    pane.page.start()
+    await pane.flush()
+  })
+  return pane
+}
+
+/** Presses `label` and lets the request reach the host. */
+async function answer(
+  pane: Awaited<ReturnType<typeof openPaneOverTheBridge>>,
+  label: string
+): Promise<void> {
+  pressButton(pane.renderer, label)
+  await pane.flush()
+}
+
 describe('the pane keeps its dialog card until the page is unblocked', () => {
   it('answers a streamed permission prompt by request ID', async () => {
     const pane = await openPaneOverTheBridge([BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY])
-    try {
-      const requestId = 'permission-1'
-      expect(pane.stream.params).toMatchObject({ pagePrompts: 1 })
-      await act(async () => {
-        pane.stream.emit({
-          type: 'pagePrompt',
-          request: {
-            requestId,
-            kind: 'site-permission',
-            details: { origin: 'https://example.test', permissions: ['camera'] }
-          }
-        })
-        await pane.flush()
+    const requestId = 'permission-1'
+    expect(pane.stream.params).toMatchObject({ pagePrompts: 1 })
+    await act(async () => {
+      pane.stream.emit({
+        type: 'pagePrompt',
+        request: {
+          requestId,
+          kind: 'site-permission',
+          details: { origin: 'https://example.test', permissions: ['camera'] }
+        }
       })
-      expect(cardMessages(pane.renderer)).toContain('Use the camera')
-      pressButton(pane.renderer, 'Allow')
       await pane.flush()
-      const request = pane.rpc.requests.at(-1)
-      expect(request?.args.slice(0, 2)).toEqual([
-        'browser.pagePromptAnswer',
-        { requestId, answer: 'allow' }
-      ])
-      await act(async () => {
-        request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
-        await pane.flush()
-      })
-      expect(cardMessages(pane.renderer)).not.toContain('Use the camera')
-    } finally {
-      act(() => pane.renderer.unmount())
-    }
+    })
+    expect(cardMessages(pane.renderer)).toContain('Use the camera')
+    await answer(pane, 'Allow')
+    const request = pane.rpc.requests.at(-1)
+    expect(request?.args.slice(0, 2)).toEqual([
+      'browser.pagePromptAnswer',
+      { requestId, answer: 'allow' }
+    ])
+    await act(async () => {
+      request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
+      await pane.flush()
+    })
+    expect(cardMessages(pane.renderer)).not.toContain('Use the camera')
   })
 
   it('sends an edited prompt response to the page through the bridge', async () => {
     const pane = await openPaneOverTheBridge()
-    try {
-      expect(pane.stream.params).not.toHaveProperty('pagePrompts')
-      await act(async () => {
-        pane.stream.emit({
-          type: 'dialog',
-          dialogType: 'prompt',
-          message: 'Name?',
-          defaultPromptText: 'default'
-        })
-        await pane.flush()
+    expect(pane.stream.params).not.toHaveProperty('pagePrompts')
+    await act(async () => {
+      pane.stream.emit({
+        type: 'dialog',
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultPromptText: 'default'
       })
-      const input = nodesOfType(pane.renderer.root, 'TextInput').find(
-        (node) => node.props.accessibilityLabel === 'Prompt response'
-      )
-      expect(input?.props.value).toBe('default')
-      act(() => input?.props.onChangeText('phone'))
-      pressButton(pane.renderer, 'OK')
       await pane.flush()
-      const request = pane.rpc.requests.at(-1)
-      expect(request?.method).toBe('browser.dialogAccept')
-      expect(request?.args[1]).toMatchObject({ text: 'phone' })
-      await pane.answerFromTheHost(true)
-    } finally {
-      act(() => pane.renderer.unmount())
-    }
+    })
+    const input = nodesOfType(pane.renderer.root, 'TextInput').find(
+      (node) => node.props.accessibilityLabel === 'Prompt response'
+    )
+    expect(input?.props.value).toBe('default')
+    act(() => input?.props.onChangeText('phone'))
+    await answer(pane, 'OK')
+    const request = pane.rpc.requests.at(-1)
+    expect(request?.method).toBe('browser.dialogAccept')
+    expect(request?.args[1]).toMatchObject({ text: 'phone' })
+    await pane.answerFromTheHost(true)
   })
 
   it('raises the second dialog and answers the confirm with OK', async () => {
-    const pane = await openPaneOverTheBridge()
-    await act(async () => {
-      pane.page.start()
-      await pane.flush()
-    })
+    const pane = await openAtAlert()
     expect(cardMessages(pane.renderer)).toContain('first')
 
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    await answer(pane, 'OK')
     // The host has the reply and has not answered the page. The alert is still up on the page,
     // so it is still up here.
     expect(cardMessages(pane.renderer)).toContain('first')
@@ -278,23 +230,17 @@ describe('the pane keeps its dialog card until the page is unblocked', () => {
     expect(cardMessages(pane.renderer)).not.toContain('first')
     expect(cardMessages(pane.renderer)).toContain('Cancel')
 
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    await answer(pane, 'OK')
     await pane.answerFromTheHost(true)
     expect(pane.page.confirmValue()).toBe(true)
     expect(cardMessages(pane.renderer)).not.toContain('second')
   })
 
   it('keeps the card pressable and says so when the answer does not reach the page', async () => {
-    const pane = await openPaneOverTheBridge()
-    await act(async () => {
-      pane.page.start()
-      await pane.flush()
-    })
+    const pane = await openAtAlert()
     expect(cardMessages(pane.renderer)).toContain('first')
 
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    await answer(pane, 'OK')
     const refused = pane.rpc.requests.at(-1)
     await act(async () => {
       refused?.reject(new Error('the host refused'))
@@ -306,22 +252,16 @@ describe('the pane keeps its dialog card until the page is unblocked', () => {
     expect(cardMessages(pane.renderer)).toContain('That answer did not reach the page.')
 
     // And the button still works: the retry reaches the host, which answers, and the page moves on.
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    await answer(pane, 'OK')
     await pane.answerFromTheHost(true)
     expect(cardMessages(pane.renderer)).toContain('second')
     expect(cardMessages(pane.renderer)).not.toContain('That answer did not reach the page.')
   })
 
   it('kills the card buttons while an answer is in flight, so a double tap sends one', async () => {
-    const pane = await openPaneOverTheBridge()
-    await act(async () => {
-      pane.page.start()
-      await pane.flush()
-    })
+    const pane = await openAtAlert()
 
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    await answer(pane, 'OK')
     const inFlight = pane.rpc.requests.length
     // The host takes one answer per dialog: a second would be refused, or would settle the page's
     // next dialog unseen. The button is what stops the second tap from ever being sent.
@@ -336,15 +276,10 @@ describe('the pane keeps its dialog card until the page is unblocked', () => {
   })
 
   it('stamps the failure on the dialog that was answered, never on the one that replaced it', async () => {
-    const pane = await openPaneOverTheBridge()
-    await act(async () => {
-      pane.page.start()
-      await pane.flush()
-    })
+    const pane = await openAtAlert()
     expect(cardMessages(pane.renderer)).toContain('first')
 
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    await answer(pane, 'OK')
     const answeringFirst = pane.rpc.requests.at(-1)
 
     // The page moves on without the pane hearing about it: the alert was settled and the confirm
@@ -368,17 +303,11 @@ describe('the pane keeps its dialog card until the page is unblocked', () => {
   })
 
   it('answers the confirm with Cancel', async () => {
-    const pane = await openPaneOverTheBridge()
-    await act(async () => {
-      pane.page.start()
-      await pane.flush()
-    })
-    pressButton(pane.renderer, 'OK')
-    await pane.flush()
+    const pane = await openAtAlert()
+    await answer(pane, 'OK')
     await pane.answerFromTheHost(true)
 
-    pressButton(pane.renderer, 'Cancel')
-    await pane.flush()
+    await answer(pane, 'Cancel')
     expect(pane.rpc.requests.at(-1)?.method).toBe('browser.dialogDismiss')
     await pane.answerFromTheHost(false)
     expect(pane.page.confirmValue()).toBe(false)

@@ -1,43 +1,28 @@
-import type { ChildProcess } from 'node:child_process'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  spawnMock,
+  spawnChild,
+  answerSpawns,
+  load,
+  installFakeProcessHooks
+} from './check-process-fixture'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as excerpt from '../../../../shared/check-job-log-excerpt'
 import * as extraction from '../../../../shared/check-job-log-tail-slice'
 import { TERMINAL_CONTROL_CHARACTER_PATTERN } from '../../../../shared/ansi-escape-sequences'
 import { createCheckLogFixture } from '../../../../../config/scripts/check-job-log-test-fixture.mjs'
-import {
-  completeFakeSpawn,
-  createFakeSpawnedChild
-} from '../../../../shared/__fixtures__/fake-spawned-child'
+import { completeFakeSpawn } from '../../../../shared/__fixtures__/fake-spawned-child'
 import { attachLogFixture, failedLogJob } from './check-job-log-test-fixture'
 import { prCheckLogTailCache } from './check-job-log-tails'
 import parserFixture from './__fixtures__/gh-api-unknown-escape-flag.json'
 
-const { spawnMock } = vi.hoisted(() => ({ spawnMock: vi.fn() }))
-vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
 const failureFixture = {
   ...createCheckLogFixture(),
   escapeRefusalStderr:
     'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway'
 }
-const children: ChildProcess[] = []
 let raw = ''
 let stderr = ''
 let code = 0
-let active = 0
-let peak = 0
-
-function spawn(): ChildProcess {
-  const child = createFakeSpawnedChild()
-  children.push(child)
-  active += 1
-  peak = Math.max(peak, active)
-  queueMicrotask(() => {
-    active -= 1
-    completeFakeSpawn(child, { stdout: raw, stderr, code })
-  })
-  return child
-}
-
 function expectSafe(value: string | null): void {
   expect(typeof value).toBe('string')
   if (value === null) {
@@ -49,29 +34,16 @@ function expectSafe(value: string | null): void {
   expect(value).not.toMatch(TERMINAL_CONTROL_CHARACTER_PATTERN)
 }
 
+installFakeProcessHooks({ drainMs: 0 })
+
 describe('actual shared text pipeline through host capture, cache and jobs', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    children.length = 0
     raw = failureFixture.rawLog
     stderr = ''
     code = 0
-    active = 0
-    peak = 0
-    spawnMock.mockReset().mockImplementation(spawn)
-    prCheckLogTailCache.clear()
+    answerSpawns(() => ({ stdout: raw, stderr, code }))
     vi.spyOn(excerpt, 'sanitizeCheckJobLogExcerpt')
     vi.spyOn(extraction, 'sliceCheckLogTail')
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
-  afterEach(async () => {
-    for (const child of children) {
-      child.emit('close', 0, null)
-    }
-    await vi.advanceTimersByTimeAsync(0)
-    expect(vi.getTimerCount()).toBe(0)
-    vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   it('captures the real flagged fixture, retains diagnostic/stack and sanitizes once for two readers and warm cache', async () => {
@@ -106,8 +78,7 @@ describe('actual shared text pipeline through host capture, cache and jobs', () 
 
   it('uses the saved old-parser fallback with real fixture output and only one final sanitation', async () => {
     spawnMock.mockImplementationOnce(() => {
-      const child = createFakeSpawnedChild()
-      children.push(child)
+      const child = spawnChild()
       queueMicrotask(() => completeFakeSpawn(child, parserFixture))
       return child
     })
@@ -208,25 +179,14 @@ describe('actual shared text pipeline through host capture, cache and jobs', () 
   })
 
   it('keeps mixed successful, empty, error and limit-skipped metadata with sequential five-job selection', async () => {
-    spawnMock.mockImplementation((_program, argv: string[]) => {
-      const child = createFakeSpawnedChild()
-      children.push(child)
-      active += 1
-      peak = Math.max(peak, active)
+    answerSpawns((argv) => {
       const id = argv
         .find((arg) => arg.endsWith('/logs'))
         ?.split('/')
         .at(-2)
-      queueMicrotask(() => {
-        active -= 1
-        completeFakeSpawn(
-          child,
-          id === '2'
-            ? { code: 1, stderr: failureFixture.escapeRefusalStderr }
-            : { stdout: id === '3' ? '\x1b[31m\x00\x1b[0m' : raw }
-        )
-      })
-      return child
+      return id === '2'
+        ? { code: 1, stderr: failureFixture.escapeRefusalStderr }
+        : { stdout: id === '3' ? '\x1b[31m\x00\x1b[0m' : raw }
     })
     const jobs = Array.from({ length: 6 }, (_, index) => failedLogJob(index + 1))
     await attachLogFixture(jobs)
@@ -242,7 +202,7 @@ describe('actual shared text pipeline through host capture, cache and jobs', () 
       Array.from({ length: 6 }, (_, index) => `job ${index + 1}`)
     )
     expect(spawnMock).toHaveBeenCalledTimes(5)
-    expect(peak).toBe(1)
+    expect(load.peak).toBe(1)
     expect(excerpt.sanitizeCheckJobLogExcerpt).toHaveBeenCalledTimes(4)
     expect(prCheckLogTailCache.size).toBe(4)
     expect(

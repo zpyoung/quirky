@@ -3,17 +3,12 @@ import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 
 describe('isMobileMermaidLanguage', () => {
-  it('matches mermaid case-insensitively after trim', () => {
-    expect(isMobileMermaidLanguage('mermaid')).toBe(true)
-    expect(isMobileMermaidLanguage('Mermaid')).toBe(true)
-    expect(isMobileMermaidLanguage(' MERMAID ')).toBe(true)
+  it.each(['mermaid', 'Mermaid', ' MERMAID '])('matches %j', (language) => {
+    expect(isMobileMermaidLanguage(language)).toBe(true)
   })
 
-  it('rejects non-mermaid languages and missing language', () => {
-    expect(isMobileMermaidLanguage(undefined)).toBe(false)
-    expect(isMobileMermaidLanguage('')).toBe(false)
-    expect(isMobileMermaidLanguage('ts')).toBe(false)
-    expect(isMobileMermaidLanguage('mermaidx')).toBe(false)
+  it.each([undefined, '', 'ts', 'mermaidx'])('rejects %j', (language) => {
+    expect(isMobileMermaidLanguage(language)).toBe(false)
   })
 })
 
@@ -45,85 +40,121 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
     ).toBe('Use `&lt;button&gt;`')
   })
 
-  it('preserves angle brackets and generics inside fenced and inline code', () => {
-    expect(normalizeMobileMarkdownPreviewHtml('```html\n<div>x</div>\n```')).toBe(
-      '```html\n<div>x</div>\n```'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('```ts\nconst x: Array<string> = []\n```')).toBe(
-      '```ts\nconst x: Array<string> = []\n```'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('```ts\nconst x: Array<string> = []')).toBe(
-      '```ts\nconst x: Array<string> = []'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('Use `Array<string>` here')).toBe(
-      'Use `Array<string>` here'
-    )
+  it.each([
+    '```html\n<div>x</div>\n```',
+    '```ts\nconst x: Array<string> = []\n```',
+    '```ts\nconst x: Array<string> = []',
+    'Use `Array<string>` here',
+    '1 < 2 and 3 > 1',
+    'Array<string> in prose',
+    'Promise<Result> in prose',
+    'Promise<Array<string>> in prose',
+    'Map<string, Array<number>> in prose',
+    'type Box<T = string> = { value: T }',
+    'type Box<T extends object, Value = string> = { value: Value }',
+    'a<b=c>',
+    '<T> is a type parameter',
+    '<mailto:quirky@example.com>',
+    '<ftp://example.com/file>',
+    '<tel:+15551234567>',
+    '<https://example.com>',
+    'Replace <your-api-key> now',
+    'Use <insert name here> next'
+  ])('keeps code and non-tag angle brackets as written: %j', (text) => {
+    expect(normalizeMobileMarkdownPreviewHtml(text)).toBe(text)
   })
 
-  it('preserves non-tag angle bracket prose while stripping known HTML tags', () => {
-    expect(normalizeMobileMarkdownPreviewHtml('1 < 2 and 3 > 1')).toBe('1 < 2 and 3 > 1')
-    expect(normalizeMobileMarkdownPreviewHtml('Array<string> in prose')).toBe(
-      'Array<string> in prose'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('Promise<Result> in prose')).toBe(
-      'Promise<Result> in prose'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('Promise<Array<string>> in prose')).toBe(
-      'Promise<Array<string>> in prose'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('Map<string, Array<number>> in prose')).toBe(
-      'Map<string, Array<number>> in prose'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('type Box<T = string> = { value: T }')).toBe(
-      'type Box<T = string> = { value: T }'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        'type Box<T extends object, Value = string> = { value: Value }'
-      )
-    ).toBe('type Box<T extends object, Value = string> = { value: Value }')
-    expect(normalizeMobileMarkdownPreviewHtml('a<b=c>')).toBe('a<b=c>')
-    expect(normalizeMobileMarkdownPreviewHtml('<T> is a type parameter')).toBe(
-      '<T> is a type parameter'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<mailto:quirky@example.com>')).toBe(
-      '<mailto:quirky@example.com>'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<ftp://example.com/file>')).toBe(
-      '<ftp://example.com/file>'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<tel:+15551234567>')).toBe('<tel:+15551234567>')
-    expect(normalizeMobileMarkdownPreviewHtml('<https://example.com>')).toBe(
-      '<https://example.com>'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        "<https://en.wikipedia.org/wiki/O'Brien> <svg>hidden</svg>"
-      )
-    ).toBe("<https://en.wikipedia.org/wiki/O'Brien> hidden")
-    expect(normalizeMobileMarkdownPreviewHtml('Replace <your-api-key> now')).toBe(
+  it.each([
+    [
+      "<https://en.wikipedia.org/wiki/O'Brien> <svg>hidden</svg>",
+      "<https://en.wikipedia.org/wiki/O'Brien> hidden"
+    ],
+    [
+      '<span title="</your-api-key>"></span> Replace <your-api-key> now',
       'Replace <your-api-key> now'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<span title="</your-api-key>"></span> Replace <your-api-key> now'
-      )
-    ).toBe('Replace <your-api-key> now')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<span title="</string>"></span> Array<string> now')
-    ).toBe('Array<string> now')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<span title=</your-api-key>></span> Replace <your-api-key> now'
-      )
-    ).toBe('Replace <your-api-key> now')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<span title=</string>></span> Array<string> now')
-    ).toBe('Array<string> now')
-    expect(normalizeMobileMarkdownPreviewHtml('Use <insert name here> next')).toBe(
-      'Use <insert name here> next'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<div>Readable text</div>')).toBe('Readable text')
+    ],
+    ['<span title="</string>"></span> Array<string> now', 'Array<string> now'],
+    [
+      '<span title=</your-api-key>></span> Replace <your-api-key> now',
+      'Replace <your-api-key> now'
+    ],
+    ['<span title=</string>></span> Array<string> now', 'Array<string> now'],
+    ['<div>Readable text</div>', 'Readable text'],
+    ['<p>Logo<svg viewBox="0 0 1 1"><g><path d="M0 > 0"/></g></svg> done</p>', 'Logo done'],
+    ['Logo<svg/onload=alert(1)><path/></svg> done', 'Logo done'],
+    ['Logo<svg=invalid><path/></svg> done', 'Logo done'],
+    ['Logo<svg=invalid>Hi', 'LogoHi'],
+    ['Logo<SVG=invalid>Hi', 'LogoHi'],
+    ['Logo<path=invalid>Hi', 'LogoHi'],
+    ['Logo<p=invalid>Hi', 'LogoHi'],
+    ['Logo<strong=invalid>Hi', 'LogoHi'],
+    ['Logo<math=invalid>Hi', 'LogoHi'],
+    ['Logo<foo=invalid>Hi', 'LogoHi'],
+    ['Logo<my-widget=invalid>Hi', 'LogoHi'],
+    ['Logo<my-widget disabled>Hi', 'LogoHi'],
+    ['<svg=invalid><path/>', ''],
+    ['Logo<my-widget=invalid>Hi</my-widget> done', 'LogoHi done'],
+    ['<SVG><PATH/></SVG>', ''],
+    ['Logo<svg>Hi<path>there', 'LogoHithere'],
+    ['Logo<p>Hi', 'LogoHi'],
+    ['Logo<B>Hi', 'LogoHi'],
+    ['Logo<strong>Hi', 'LogoHi'],
+    ['Logo<center>Hi <font>there <marquee>now', 'LogoHi there now'],
+    ['<center>Title</center>', 'Title'],
+    ['<my-widget>Hi</my-widget>', 'Hi'],
+    ['<my:widget>', ''],
+    ['<svg:path>', ''],
+    ['Logo<foo>Hi</foo> done', 'LogoHi done'],
+    ['</1>Logo<svg>Hi</svg> done', '</1>LogoHi done'],
+    ['Logo<svg>Hi</svg   > done', 'LogoHi done'],
+    ['&lt;svg&gt;&lt;path/&gt;&lt;/svg&gt;', '<svg><path/></svg>'],
+    ['<p>Use &lt;svg&gt; icons</p>', 'Use <svg> icons'],
+    ['<p title="a > b">x</p>', 'x'],
+    ["<p title='a > b'>x</p>", 'x'],
+    ['<img alt="a > b">', 'a > b'],
+    ['<a title="a > b" href="https://example.com">link</a>', '[link](https://example.com)'],
+    ['<a href="https://example.com">first <a href="https://example.com">second', 'first second'],
+    [
+      '<a-widget href="https://wrong.example">custom</a-widget> <a href="https://example.com">real</a>',
+      'custom [real](https://example.com)'
+    ],
+    [
+      '<a data-href="https://wrong.example" href="https://example.com">real</a>',
+      '[real](https://example.com)'
+    ],
+    [
+      '<a title="see href=https://wrong.example" href="https://example.com">real</a>',
+      '[real](https://example.com)'
+    ],
+    ['<a data-href="https://wrong.example">plain</a>', 'plain'],
+    ['<img data-alt="wrong" alt="right">', 'right'],
+    [
+      '<a:widget href="https://wrong.example">custom</a:widget> <a href="https://example.com">real</a>',
+      'custom [real](https://example.com)'
+    ],
+    [
+      '<a=invalid href="https://wrong.example">bad <a href="https://example.com">real</a>',
+      'bad [real](https://example.com)'
+    ],
+    [
+      '<a href="https://wrong.example"/>bad <a href="https://example.com">real</a>',
+      'bad [real](https://example.com)'
+    ],
+    [
+      '<a href="https://wrong.example">bad <a href="https://example.com">real</a>',
+      'bad [real](https://example.com)'
+    ],
+    ['before<p title="unterminated>middle<svg><path/></svg>after', 'beforemiddleafter'],
+    ['before<p title=x<svg><path/></svg>after', 'beforeafter'],
+    ['<p>first</p><p>second', 'first\nsecond'],
+    ['<strong>first</strong><strong>second', '**first**second'],
+    ['<strong-widget>custom</strong-widget> <strong>real</strong>', 'custom **real**'],
+    ['Logo<strong=invalid>Hi <strong>real</strong> done', 'LogoHi **real** done'],
+    ['Logo<strong />Hi <strong>real</strong> done', 'LogoHi **real** done'],
+    ['<strong>bad <strong>real</strong> done', 'bad **real** done'],
+    [`${'<p>x'.repeat(4096)}</p>`, `${'x'.repeat(4095)}\nx`]
+  ])('strips known HTML from %j', (html, readable) => {
+    expect(normalizeMobileMarkdownPreviewHtml(html)).toBe(readable)
   })
 
   it('preserves angle brackets inside Markdown code produced from HTML code tags', () => {
@@ -141,131 +172,35 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
       `${literalPlaceholder} and \`Array<string>\``
     )
   })
+})
 
-  it('strips nested HTML and SVG markup without leaking tag variants', () => {
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<p>Logo<svg viewBox="0 0 1 1"><g><path d="M0 > 0"/></g></svg> done</p>'
-      )
-    ).toBe('Logo done')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<svg/onload=alert(1)><path/></svg> done')).toBe(
-      'Logo done'
+const marker = '\uE000QUIRKY_MD_CODE_'
+const suffix = '\uE000'
+
+describe('mobile Markdown code placeholder collisions', () => {
+  it.each([0, 1, 2, 15, 128, 16384])('preserves a literal marker with %i underscores', (length) => {
+    const literal = `${marker}${'_'.repeat(length)}0${suffix}`
+    const input = `${literal} and \`Array<string>\`\n\n\`\`\`html\n<p>literal</p>\n\`\`\``
+    expect(normalizeMobileMarkdownPreviewHtml(input)).toBe(input)
+  })
+
+  it('handles adjacent markers and repeated maximum suffixes', () => {
+    const literal = `${marker}${marker}__0${suffix}${marker}__1${suffix}${marker}_2${suffix}`
+    expect(normalizeMobileMarkdownPreviewHtml(`<p>${literal} and \`<div>\`</p>`)).toBe(
+      `${literal} and \`<div>\``
     )
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<svg=invalid><path/></svg> done')).toBe(
-      'Logo done'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<svg=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<SVG=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<path=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<p=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<strong=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<math=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<foo=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<my-widget=invalid>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<my-widget disabled>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('<svg=invalid><path/>')).toBe('')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<my-widget=invalid>Hi</my-widget> done')).toBe(
-      'LogoHi done'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<SVG><PATH/></SVG>')).toBe('')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<svg>Hi<path>there')).toBe('LogoHithere')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<p>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<B>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<strong>Hi')).toBe('LogoHi')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<center>Hi <font>there <marquee>now')).toBe(
-      'LogoHi there now'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<center>Title</center>')).toBe('Title')
-    expect(normalizeMobileMarkdownPreviewHtml('<my-widget>Hi</my-widget>')).toBe('Hi')
-    expect(normalizeMobileMarkdownPreviewHtml('<my:widget>')).toBe('')
-    expect(normalizeMobileMarkdownPreviewHtml('<svg:path>')).toBe('')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<foo>Hi</foo> done')).toBe('LogoHi done')
-    expect(normalizeMobileMarkdownPreviewHtml('</1>Logo<svg>Hi</svg> done')).toBe('</1>LogoHi done')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<svg>Hi</svg   > done')).toBe('LogoHi done')
-    expect(normalizeMobileMarkdownPreviewHtml('&lt;svg&gt;&lt;path/&gt;&lt;/svg&gt;')).toBe(
-      '<svg><path/></svg>'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<p>Use &lt;svg&gt; icons</p>')).toBe(
-      'Use <svg> icons'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<p title="a > b">x</p>')).toBe('x')
-    expect(normalizeMobileMarkdownPreviewHtml("<p title='a > b'>x</p>")).toBe('x')
-    expect(normalizeMobileMarkdownPreviewHtml('<img alt="a > b">')).toBe('a > b')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<a title="a > b" href="https://example.com">link</a>')
-    ).toBe('[link](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a href="https://example.com">first <a href="https://example.com">second'
-      )
-    ).toBe('first second')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a-widget href="https://wrong.example">custom</a-widget> <a href="https://example.com">real</a>'
-      )
-    ).toBe('custom [real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a data-href="https://wrong.example" href="https://example.com">real</a>'
-      )
-    ).toBe('[real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a title="see href=https://wrong.example" href="https://example.com">real</a>'
-      )
-    ).toBe('[real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<a data-href="https://wrong.example">plain</a>')
-    ).toBe('plain')
-    expect(normalizeMobileMarkdownPreviewHtml('<img data-alt="wrong" alt="right">')).toBe('right')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a:widget href="https://wrong.example">custom</a:widget> <a href="https://example.com">real</a>'
-      )
-    ).toBe('custom [real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a=invalid href="https://wrong.example">bad <a href="https://example.com">real</a>'
-      )
-    ).toBe('bad [real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a href="https://wrong.example"/>bad <a href="https://example.com">real</a>'
-      )
-    ).toBe('bad [real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<a href="https://wrong.example">bad <a href="https://example.com">real</a>'
-      )
-    ).toBe('bad [real](https://example.com)')
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        'before<p title="unterminated>middle<svg><path/></svg>after'
-      )
-    ).toBe('beforemiddleafter')
-    expect(normalizeMobileMarkdownPreviewHtml('before<p title=x<svg><path/></svg>after')).toBe(
-      'beforeafter'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<p>first</p><p>second')).toBe('first\nsecond')
-    expect(normalizeMobileMarkdownPreviewHtml('<strong>first</strong><strong>second')).toBe(
-      '**first**second'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<strong-widget>custom</strong-widget> <strong>real</strong>'
-      )
-    ).toBe('custom **real**')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('Logo<strong=invalid>Hi <strong>real</strong> done')
-    ).toBe('LogoHi **real** done')
-    expect(normalizeMobileMarkdownPreviewHtml('Logo<strong />Hi <strong>real</strong> done')).toBe(
-      'LogoHi **real** done'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<strong>bad <strong>real</strong> done')).toBe(
-      'bad **real** done'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml(`${'<p>x'.repeat(4096)}</p>`)).toBe(
-      `${'x'.repeat(4095)}\nx`
-    )
+  })
+
+  it('preserves authored markers across generated suffix orders and HTML islands', () => {
+    let seed = 173
+    for (let sample = 0; sample < 500; sample++) {
+      const literals: string[] = []
+      for (let index = 0; index < 8; index++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        literals.push(`${marker}${'_'.repeat(seed % 32)}${index}${suffix}`)
+      }
+      const text = literals.join(' ') + ' and `Array<string>`'
+      expect(normalizeMobileMarkdownPreviewHtml(`<p>${text}</p>`)).toBe(text)
+    }
   })
 })

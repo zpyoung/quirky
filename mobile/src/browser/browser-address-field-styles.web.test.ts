@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 
-// StyleSheet.create is identity in React Native and on RN Web alike, and every other export of the
-// module reaches the native runtime this test does not have.
-vi.mock('react-native', () => ({
-  StyleSheet: { create: (styles: unknown) => styles }
-}))
-
 // The seam as the page bundle resolves it. Without this the `.web.ts` styles below would read the
 // native seam and the test would pass on a size that no browser ever renders.
 vi.mock(

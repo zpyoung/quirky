@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_MR_STATE_FILTER,
   MR_STATE_FILTER_OPTIONS,
-  normalizeSmartMode,
   resolveAvailableSmartModes,
   resolveDefaultSmartMode
 } from './mobile-smart-source-modes'
@@ -79,18 +77,8 @@ describe('resolveDefaultSmartMode', () => {
   })
 })
 
-describe('normalizeSmartMode', () => {
-  it('keeps a valid mode and snaps an unavailable one back to default', () => {
-    expect(normalizeSmartMode('gitlab', fullyAvailable)).toBe('gitlab')
-    expect(normalizeSmartMode('gitlab', { ...fullyAvailable, gitlabAvailable: false })).toBe(
-      'smart'
-    )
-  })
-})
-
 describe('MR state filters', () => {
-  it('exposes Open/Merged/Closed/All with an Open default', () => {
+  it('exposes Open/Merged/Closed/All', () => {
     expect(MR_STATE_FILTER_OPTIONS.map((o) => o.id)).toEqual(['opened', 'merged', 'closed', 'all'])
-    expect(DEFAULT_MR_STATE_FILTER).toBe('opened')
   })
 })

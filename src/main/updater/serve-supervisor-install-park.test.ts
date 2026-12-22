@@ -59,6 +59,18 @@ describe('parkServeSupervisorsForInstall', () => {
     return parseServeParkRecord(JSON.parse(await readFile(parkRecordPath(dir), 'utf8')))
   }
 
+  /** A `sleep` during which the supervisor acknowledges the current park attempt. */
+  async function acknowledge(): Promise<void> {
+    const record = await readRecord()
+    await mkdir(acksDir(dir), { recursive: true })
+    await writeFile(join(acksDir(dir), ackFileName(record!.attemptId, process.pid)), '{}')
+  }
+
+  async function park(): Promise<void> {
+    await register(CHILD)
+    await parkServeSupervisorsForInstall(executable, [CHILD], deps({ sleep: acknowledge }))
+  }
+
   const deps = (overrides: Partial<Parameters<typeof parkServeSupervisorsForInstall>[2]> = {}) => ({
     macUserDataRoot: join(root, 'data'),
     listBlockers: async () => [],
@@ -88,13 +100,7 @@ describe('parkServeSupervisorsForInstall', () => {
     const result = await parkServeSupervisorsForInstall(
       executable,
       [CHILD],
-      deps({
-        sleep: async () => {
-          const record = await readRecord()
-          await mkdir(acksDir(dir), { recursive: true })
-          await writeFile(join(acksDir(dir), ackFileName(record!.attemptId, process.pid)), '{}')
-        }
-      })
+      deps({ sleep: acknowledge })
     )
     expect(result).toEqual({ kind: 'parked' })
     expect((await readRecord())?.phase).toBe('park')
@@ -138,9 +144,7 @@ describe('parkServeSupervisorsForInstall', () => {
         listBlockers: async () => [CHILD],
         ackWaitMs: 50,
         sleep: async () => {
-          const record = await readRecord()
-          await mkdir(acksDir(dir), { recursive: true })
-          await writeFile(join(acksDir(dir), ackFileName(record!.attemptId, process.pid)), '{}')
+          await acknowledge()
           await new Promise((r) => setTimeout(r, 20))
         }
       })
@@ -150,18 +154,7 @@ describe('parkServeSupervisorsForInstall', () => {
   })
 
   it('fails the commit when the park already lapsed, so supervisors are never raced', async () => {
-    await register(CHILD)
-    await parkServeSupervisorsForInstall(
-      executable,
-      [CHILD],
-      deps({
-        sleep: async () => {
-          const record = await readRecord()
-          await mkdir(acksDir(dir), { recursive: true })
-          await writeFile(join(acksDir(dir), ackFileName(record!.attemptId, process.pid)), '{}')
-        }
-      })
-    )
+    await park()
     await expect(
       commitServeSupervisorPark(
         async () => [],
@@ -172,36 +165,14 @@ describe('parkServeSupervisorsForInstall', () => {
   })
 
   it('fails the commit when a server is running again', async () => {
-    await register(CHILD)
-    await parkServeSupervisorsForInstall(
-      executable,
-      [CHILD],
-      deps({
-        sleep: async () => {
-          const record = await readRecord()
-          await mkdir(acksDir(dir), { recursive: true })
-          await writeFile(join(acksDir(dir), ackFileName(record!.attemptId, process.pid)), '{}')
-        }
-      })
-    )
+    await park()
     await expect(commitServeSupervisorPark(async () => [CHILD + 1])).rejects.toThrow()
     expect((await readRecord())?.phase).toBe('unpark')
   })
 
   it('a same-version reinstall still changes the bundle identity', async () => {
     const plist = join(root, 'Quirky.app', 'Contents', 'Info.plist')
-    await register(CHILD)
-    await parkServeSupervisorsForInstall(
-      executable,
-      [CHILD],
-      deps({
-        sleep: async () => {
-          const record = await readRecord()
-          await mkdir(acksDir(dir), { recursive: true })
-          await writeFile(join(acksDir(dir), ackFileName(record!.attemptId, process.pid)), '{}')
-        }
-      })
-    )
+    await park()
     const before = (await readRecord())!.bundleBefore
     await utimes(plist, new Date(), new Date(Date.now() + 5_000))
     expect(formatBundleIdentity(await stat(plist))).not.toBe(before)

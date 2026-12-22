@@ -12,10 +12,6 @@ const TERMINAL_PASTE_INERT_ESCAPE = '\u241b'
 const LINE_FEED_CODE_POINT = 0x0a
 const CARRIAGE_RETURN_CODE_POINT = 0x0d
 
-export function chunkTerminalPastePlan(plan: TerminalPastePlan): string[] {
-  return [...iterateTerminalPastePlanChunks(plan)]
-}
-
 export function* iterateTerminalPastePlanChunks(plan: TerminalPastePlan): Generator<string> {
   const maxChunkBytes = Math.max(4, plan.maxChunkBytes ?? TERMINAL_PASTE_CHUNK_MAX_BYTES)
   if (plan.bracketed) {

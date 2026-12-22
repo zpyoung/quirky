@@ -1,82 +1,56 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
-import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
+import { describe, expect, it } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import type { RpcResponse } from '../transport/types'
 import { prepareMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent'
+import {
+  gitEntry,
+  gitStatusReply,
+  reviewEligibility,
+  sentMethods
+} from './mobile-hosted-review.test-fixture'
 
-function ok(result: unknown): RpcSuccess {
-  return { id: 'r', ok: true, result, _meta: { runtimeId: 'rt' } }
+const conflicted = {
+  path: 'conflicted.ts',
+  status: 'modified',
+  area: 'unstaged',
+  conflictStatus: 'unresolved'
 }
+const done = () => rpcOk({ success: true })
+const statusOf = (...entries: unknown[]) => rpcOk(gitStatusReply(entries))
+const eligibility = (overrides: Parameters<typeof reviewEligibility>[0]) =>
+  rpcOk(reviewEligibility({ title: 'feature/x', ...overrides }))
+const withEntry = (fields: Record<string, unknown>) =>
+  expect.objectContaining({ entries: [expect.objectContaining(fields)] })
 
-function fail(message: string): RpcFailure {
-  return { id: 'r', ok: false, error: { code: 'x', message }, _meta: { runtimeId: 'rt' } }
-}
-
-function status(entries: unknown[], upstreamStatus = { hasUpstream: true, ahead: 0, behind: 0 }) {
-  return {
-    entries,
-    conflictOperation: 'unknown',
+function prepare(responses: RpcResponse[], commitMessage?: string) {
+  const client = rpcTestClient(responses)
+  const progress: string[] = []
+  const result = prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
     branch: 'feature/x',
-    head: 'sha',
-    upstreamStatus
-  }
-}
-
-function entry(area: 'unstaged' | 'untracked' | 'staged') {
-  return { path: 'a.ts', status: 'modified', area }
-}
-
-function unresolvedEntry(area: 'unstaged' | 'staged') {
-  return { path: 'conflicted.ts', status: 'modified', area, conflictStatus: 'unresolved' }
-}
-
-function eligibility(overrides: Record<string, unknown>) {
-  return {
-    provider: 'github',
-    review: null,
-    defaultBaseRef: 'main',
     title: 'feature/x',
-    body: '',
-    ...overrides
-  }
-}
-
-function clientWith(responses: RpcResponse[]): Pick<RpcClient, 'sendRequest'> & {
-  calls: Array<{ method: string; params: unknown }>
-} {
-  const calls: Array<{ method: string; params: unknown }> = []
-  return {
-    calls,
-    sendRequest: vi.fn(async (method: string, params?: unknown) => {
-      calls.push({ method, params })
-      return responses.shift() ?? fail(`unexpected ${method}`)
-    })
-  }
+    status: null,
+    commitMessage,
+    onProgress: (step) => progress.push(step)
+  })
+  return { client, progress, result }
 }
 
 describe('prepareMobileHostedReviewCreateIntent', () => {
   it('stages, generates a commit, commits, pushes, then returns an eligible prefill', async () => {
-    const client = clientWith([
-      ok(status([entry('unstaged')])),
-      ok({ success: true }),
-      ok(status([entry('staged')])),
-      ok({ success: true, message: 'Ship mobile PR create' }),
-      ok({ success: true }),
-      ok(status([], { hasUpstream: true, ahead: 1, behind: 0 })),
-      ok(eligibility({ canCreate: false, blockedReason: 'needs_push', nextAction: 'push' })),
-      ok({ success: true }),
-      ok(status([], { hasUpstream: true, ahead: 0, behind: 0 })),
-      ok(eligibility({ canCreate: true, blockedReason: null, nextAction: null }))
+    const { client, progress, result } = prepare([
+      statusOf(gitEntry('unstaged')),
+      done(),
+      statusOf(gitEntry('staged')),
+      rpcOk({ success: true, message: 'Ship mobile PR create' }),
+      done(),
+      rpcOk(gitStatusReply([], { hasUpstream: true, ahead: 1, behind: 0 })),
+      eligibility({ canCreate: false, blockedReason: 'needs_push', nextAction: 'push' }),
+      done(),
+      statusOf(),
+      eligibility({})
     ])
-    const progress: string[] = []
 
-    const result = await prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-      branch: 'feature/x',
-      title: 'feature/x',
-      status: null,
-      onProgress: (step) => progress.push(step)
-    })
-
-    expect(result).toEqual({
+    await expect(result).resolves.toEqual({
       ok: true,
       committed: true,
       status: expect.objectContaining({
@@ -86,7 +60,7 @@ describe('prepareMobileHostedReviewCreateIntent', () => {
       prefill: expect.objectContaining({ canCreate: true, blockedReason: null })
     })
     expect(progress).toEqual(['staging', 'generating_commit_message', 'committing', 'pushing'])
-    expect(client.calls.map((call) => call.method)).toEqual([
+    expect(sentMethods(client)).toEqual([
       'git.status',
       'git.bulkStage',
       'git.status',
@@ -101,203 +75,127 @@ describe('prepareMobileHostedReviewCreateIntent', () => {
   })
 
   it('uses a provided commit message instead of generating one', async () => {
-    const client = clientWith([
-      ok(status([entry('staged')])),
-      ok({ success: true }),
-      ok(status([], { hasUpstream: true, ahead: 0, behind: 0 })),
-      ok(eligibility({ canCreate: true, blockedReason: null, nextAction: null }))
-    ])
+    const { client, result } = prepare(
+      [statusOf(gitEntry('staged')), done(), statusOf(), eligibility({})],
+      'Use my draft'
+    )
 
-    await expect(
-      prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null,
-        commitMessage: 'Use my draft'
-      })
-    ).resolves.toEqual(expect.objectContaining({ ok: true, committed: true }))
-
-    expect(client.calls.map((call) => call.method)).toEqual([
+    await expect(result).resolves.toEqual(expect.objectContaining({ ok: true, committed: true }))
+    expect(sentMethods(client)).toEqual([
       'git.status',
       'git.commit',
       'git.status',
       'hostedReview.getCreationEligibility'
     ])
-    expect(client.calls[1].params).toEqual({
+    expect(client.sendRequest.mock.calls[1][1]).toEqual({
       worktree: 'id:repo-1::/tmp/wt',
       message: 'Use my draft'
     })
   })
 
   it('blocks when refreshed status loses its branch during staging', async () => {
-    const client = clientWith([
-      ok(status([entry('unstaged')])),
-      ok({ success: true }),
-      ok({ ...status([entry('staged')]), branch: null })
+    const { client, result } = prepare([
+      statusOf(gitEntry('unstaged')),
+      done(),
+      rpcOk({ ...gitStatusReply([gitEntry('staged')]), branch: null })
     ])
 
-    const result = await prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-      branch: 'feature/x',
-      title: 'feature/x',
-      status: null
-    })
-
-    expect(result).toEqual({
+    const settled = await result
+    expect(settled).toEqual({
       ok: false,
       error: 'Branch changed while preparing the pull request.',
       committed: false,
-      status: expect.objectContaining({
-        entries: [expect.objectContaining({ area: 'staged' })]
-      })
+      status: withEntry({ area: 'staged' })
     })
-    expect(result.status?.branch).toBeUndefined()
-
-    expect(client.calls.map((call) => call.method)).toEqual([
-      'git.status',
-      'git.bulkStage',
-      'git.status'
-    ])
+    expect(settled.status?.branch).toBeUndefined()
+    expect(sentMethods(client)).toEqual(['git.status', 'git.bulkStage', 'git.status'])
   })
 
-  it('preserves the status refresh error after staging instead of reporting a branch change', async () => {
-    const client = clientWith([
-      ok(status([entry('unstaged')])),
-      ok({ success: true }),
-      fail('Desktop disconnected while refreshing status')
-    ])
+  it.each<{
+    name: string
+    responses: RpcResponse[]
+    commitMessage?: string
+    outcome: Record<string, unknown>
+    methods: string[]
+  }>([
+    {
+      name: 'preserves the status refresh error after staging instead of reporting a branch change',
+      responses: [
+        statusOf(gitEntry('unstaged')),
+        done(),
+        rpcFail('Desktop disconnected while refreshing status')
+      ],
+      outcome: {
+        error: 'Desktop disconnected while refreshing status',
+        committed: false,
+        status: withEntry({ area: 'unstaged' })
+      },
+      methods: ['git.status', 'git.bulkStage', 'git.status']
+    },
+    {
+      name: 'reports refresh failures after a successful commit without hiding that commit happened',
+      responses: [statusOf(gitEntry('staged')), done(), rpcFail('Unable to refresh after commit')],
+      commitMessage: 'Use my message',
+      outcome: {
+        error: 'Unable to refresh after commit',
+        committed: true,
+        status: withEntry({ area: 'staged' })
+      },
+      methods: ['git.status', 'git.commit', 'git.status']
+    },
+    {
+      name: 'returns an actionable error when commit message generation fails',
+      responses: [
+        statusOf(gitEntry('staged')),
+        rpcOk({ success: false, error: 'no model configured' })
+      ],
+      outcome: {
+        error: 'Could not generate a commit message. Add one in Source Control, then retry.',
+        committed: false,
+        status: withEntry({ area: 'staged' })
+      },
+      methods: ['git.status', 'git.generateCommitMessage']
+    },
+    {
+      name: 'returns the attempted commit message and staged snapshot when commit fails',
+      responses: [
+        statusOf(gitEntry('unstaged')),
+        done(),
+        statusOf(gitEntry('staged')),
+        rpcOk({ success: true, message: 'Generated mobile commit' }),
+        rpcOk({ success: false, error: 'lint-staged failed' })
+      ],
+      outcome: {
+        error: 'lint-staged failed',
+        committed: false,
+        commitMessage: 'Generated mobile commit',
+        status: withEntry({ area: 'staged' })
+      },
+      methods: [
+        'git.status',
+        'git.bulkStage',
+        'git.status',
+        'git.generateCommitMessage',
+        'git.commit'
+      ]
+    },
+    {
+      name: 'blocks unresolved conflicts before attempting a commit',
+      responses: [statusOf(gitEntry('staged'), conflicted)],
+      commitMessage: 'Use my message',
+      outcome: {
+        error: 'Resolve conflicts before creating a pull request.',
+        committed: false,
+        status: expect.objectContaining({
+          entries: expect.arrayContaining([expect.objectContaining({ path: 'conflicted.ts' })])
+        })
+      },
+      methods: ['git.status']
+    }
+  ])('$name', async ({ responses, commitMessage, outcome, methods }) => {
+    const { client, result } = prepare(responses, commitMessage)
 
-    await expect(
-      prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null
-      })
-    ).resolves.toEqual({
-      ok: false,
-      error: 'Desktop disconnected while refreshing status',
-      committed: false,
-      status: expect.objectContaining({
-        entries: [expect.objectContaining({ area: 'unstaged' })]
-      })
-    })
-
-    expect(client.calls.map((call) => call.method)).toEqual([
-      'git.status',
-      'git.bulkStage',
-      'git.status'
-    ])
-  })
-
-  it('reports refresh failures after a successful commit without hiding that commit happened', async () => {
-    const client = clientWith([
-      ok(status([entry('staged')])),
-      ok({ success: true }),
-      fail('Unable to refresh after commit')
-    ])
-
-    await expect(
-      prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null,
-        commitMessage: 'Use my message'
-      })
-    ).resolves.toEqual({
-      ok: false,
-      error: 'Unable to refresh after commit',
-      committed: true,
-      status: expect.objectContaining({
-        entries: [expect.objectContaining({ area: 'staged' })]
-      })
-    })
-
-    expect(client.calls.map((call) => call.method)).toEqual([
-      'git.status',
-      'git.commit',
-      'git.status'
-    ])
-  })
-
-  it('returns an actionable error when commit message generation fails', async () => {
-    const client = clientWith([
-      ok(status([entry('staged')])),
-      ok({ success: false, error: 'no model configured' })
-    ])
-
-    await expect(
-      prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null
-      })
-    ).resolves.toEqual({
-      ok: false,
-      error: 'Could not generate a commit message. Add one in Source Control, then retry.',
-      committed: false,
-      status: expect.objectContaining({
-        entries: [expect.objectContaining({ area: 'staged' })]
-      })
-    })
-
-    expect(client.calls.map((call) => call.method)).toEqual([
-      'git.status',
-      'git.generateCommitMessage'
-    ])
-  })
-
-  it('returns the attempted commit message and staged snapshot when commit fails', async () => {
-    const client = clientWith([
-      ok(status([entry('unstaged')])),
-      ok({ success: true }),
-      ok(status([entry('staged')])),
-      ok({ success: true, message: 'Generated mobile commit' }),
-      ok({ success: false, error: 'lint-staged failed' })
-    ])
-
-    await expect(
-      prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null
-      })
-    ).resolves.toEqual({
-      ok: false,
-      error: 'lint-staged failed',
-      committed: false,
-      commitMessage: 'Generated mobile commit',
-      status: expect.objectContaining({
-        entries: [expect.objectContaining({ area: 'staged' })]
-      })
-    })
-
-    expect(client.calls.map((call) => call.method)).toEqual([
-      'git.status',
-      'git.bulkStage',
-      'git.status',
-      'git.generateCommitMessage',
-      'git.commit'
-    ])
-  })
-
-  it('blocks unresolved conflicts before attempting a commit', async () => {
-    const client = clientWith([ok(status([entry('staged'), unresolvedEntry('unstaged')]))])
-
-    await expect(
-      prepareMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
-        branch: 'feature/x',
-        title: 'feature/x',
-        status: null,
-        commitMessage: 'Use my message'
-      })
-    ).resolves.toEqual({
-      ok: false,
-      error: 'Resolve conflicts before creating a pull request.',
-      committed: false,
-      status: expect.objectContaining({
-        entries: expect.arrayContaining([expect.objectContaining({ path: 'conflicted.ts' })])
-      })
-    })
-
-    expect(client.calls.map((call) => call.method)).toEqual(['git.status'])
+    await expect(result).resolves.toEqual({ ok: false, ...outcome })
+    expect(sentMethods(client)).toEqual(methods)
   })
 })

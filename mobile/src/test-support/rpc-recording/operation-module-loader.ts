@@ -18,9 +18,8 @@ export type OperationMutation = {
 /** Source appended to a mounted module after transpile, keyed by the file suffix it applies to. */
 export type OperationExposure = readonly [suffix: string, source: string]
 
-// Why shared rather than evaluated: the delivery-unknown mark is a WeakSet keyed on the rejection
-// object, so a second copy of the module has a second, empty registry and every marked rejection
-// reads as a definite failure inside the mounted operation. Same reason React is shared.
+// Shared, not re-evaluated: the delivery-unknown mark is a WeakSet, and a second copy would not see
+// marked rejections.
 const SHARED_MODULE = 'mobile/src/transport/rpc-delivery-ambiguity.ts'
 
 // Only mounting boundaries are substituted; every operation and projection is loaded from source.
@@ -55,10 +54,7 @@ export function operationModuleLoader(
       return new Proxy(
         {},
         {
-          // Answering `__esModule` binds this trap as the module itself in every import form; the
-          // rule is in the `__esModule` paragraph of `native-module-traps.ts`. The refusal then
-          // lands on the first member the emit reads, which for a default import is `.default`
-          // rather than whichever member the product went on to touch.
+          // `__esModule` binds the trap as the module; see `native-module-traps.ts`.
           get: (_target, key) => {
             if (key === '__esModule') {
               return true

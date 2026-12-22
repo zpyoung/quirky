@@ -1,10 +1,9 @@
 import { createElement, Profiler, useLayoutEffect, useState, type ReactElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 
-// iOS cannot present a native Modal while another is still presented, even mid-close. Each mounted
-// MountedBottomDrawer is one native Modal; this mock records when each mounts and unmounts, in which
-// commit, and which sheets it ever showed, so the tests can check the drawer's lifecycle directly.
+// iOS cannot present a native Modal while another is up; this mock records each one's lifecycle.
 
 type Drawer = {
   id: number
@@ -89,13 +88,11 @@ function tree(sheet: Sheet | null, onClose: (presented: Sheet) => void = () => {
 }
 
 function request(sheet: Sheet | null): void {
-  act(() => {
-    if (renderer) {
-      renderer.update(tree(sheet))
-    } else {
-      renderer = create(tree(sheet))
-    }
-  })
+  if (renderer) {
+    act(() => renderer?.update(tree(sheet)))
+  } else {
+    renderer = mountTree(tree(sheet))
+  }
 }
 
 function only(): Drawer | null {
@@ -135,7 +132,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => renderer?.unmount())
   renderer = null
 })
 
@@ -234,9 +230,7 @@ describe('KeyedBottomDrawer', () => {
 
   it('reports the close with the sheet that was presented', () => {
     const onClose = vi.fn()
-    act(() => {
-      renderer = create(tree({ name: 'a', version: 3 }, onClose))
-    })
+    renderer = mountTree(tree({ name: 'a', version: 3 }, onClose))
     act(() => only()?.onClose())
     expect(onClose).toHaveBeenCalledExactlyOnceWith({ name: 'a', version: 3 })
   })

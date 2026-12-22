@@ -1,4 +1,5 @@
 import type { GitStatusEntry } from './git-status-types'
+import { isWhitespaceCode } from './whitespace-code'
 
 const FALLBACK_PUSH_FAILURE_SUMMARY = 'Push failed.'
 const LINT_PUSH_FAILURE_SUMMARY = 'Lint failed during push.'
@@ -139,7 +140,7 @@ function foldPushFailureComparisonWhitespace(value: string): string {
   let pendingSpace = false
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
-    if (isPushFailureComparisonWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingSpace = result.length > 0
       continue
     }
@@ -150,22 +151,6 @@ function foldPushFailureComparisonWhitespace(value: string): string {
     result += value[index]
   }
   return result
-}
-
-function isPushFailureComparisonWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 function truncatePromptText(value: string, limit: number): string {

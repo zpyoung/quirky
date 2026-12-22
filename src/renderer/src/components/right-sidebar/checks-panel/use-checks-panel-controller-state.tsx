@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'rea
 import { useSidebarPanelVisible } from '../dock-panel-visibility'
 import { useWorktreeGitOwnerTarget } from '../worktree-git-owner-target'
 import { useAppStore, type AppState } from '@/store'
+import { useSaveLaunchActionDefault } from '../source-control/ai/use-save-launch-action-default'
 import { useActiveWorktree, useRepoById } from '@/store/selectors'
 import { useChecksPanelTerminalWorktree } from '../use-checks-panel-terminal-worktree'
 import { getConnectionId } from '@/lib/connection-context'
@@ -11,14 +12,6 @@ import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/git-identity-display'
 import { resolveRepoWorktreeLaunchPlatform } from '@/lib/execution-host-facts'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
-import {
-  saveSourceControlActionRecipe,
-  type SourceControlAiWriteTarget
-} from '../../../../../shared/source-control-ai-recipe-save'
-import type {
-  SourceControlActionRecipe,
-  SourceControlLaunchActionId
-} from '../../../../../shared/source-control-ai-actions'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
 import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { PRRefreshErrorType } from '../../../../../shared/github/pull-request-refresh-types'
@@ -184,36 +177,7 @@ export function useChecksPanelControllerState() {
   const setPullRequestGenerationRecord = useAppStore((s) => s.setPullRequestGenerationRecord)
   const updatePullRequestGenerationRecord = useAppStore((s) => s.updatePullRequestGenerationRecord)
 
-  const saveLaunchActionDefault = useCallback(
-    async (
-      target: SourceControlAiWriteTarget,
-      actionId: SourceControlLaunchActionId,
-      recipe: SourceControlActionRecipe
-    ): Promise<void> => {
-      const state = useAppStore.getState()
-      const latestSettings = state.settings
-      if (!latestSettings) {
-        throw new Error('Settings are not loaded.')
-      }
-      const latestRepo =
-        target.type === 'repo'
-          ? (state.repos.find((candidate) => candidate.id === target.repoId) ?? null)
-          : null
-      const result = saveSourceControlActionRecipe({
-        target,
-        settings: latestSettings,
-        repo: latestRepo,
-        actionId,
-        recipe
-      })
-      if ('sourceControlAi' in result) {
-        await updateSettings({ sourceControlAi: result.sourceControlAi })
-        return
-      }
-      await updateRepo(result.target.repoId, result.update)
-    },
-    [updateRepo, updateSettings]
-  )
+  const saveLaunchActionDefault = useSaveLaunchActionDefault()
   const asyncResultKeyRef = useRef<string>('')
   const refreshRequestKeyRef = useRef<string | null>(null)
   const refreshContextKeyRef = useRef<string | null>(null)

@@ -1,14 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-const storage = vi.hoisted(() => new Map<string, string>())
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn(async (key: string) => storage.get(key) ?? null),
-    setItem: async (key: string, value: string) => {
-      storage.set(key, value)
-    }
-  }
-}))
+import { deferredPromise } from '../test-support/deferred-promise'
+import { deviceStorage } from './push-world.test-fixture'
+vi.mock('@react-native-async-storage/async-storage', async () =>
+  (await import('./push-world.test-fixture')).deviceStorageStub()
+)
 import {
   rememberPushDismissal,
   rememberPushDismissals,
@@ -21,10 +17,10 @@ const payload = {
   notificationSeq: 2
 }
 beforeEach(() => {
-  storage.clear()
+  deviceStorage.clear()
   vi.mocked(AsyncStorage.getItem)
     .mockReset()
-    .mockImplementation(async (key) => storage.get(key) ?? null)
+    .mockImplementation(async (key) => deviceStorage.get(key) ?? null)
   vi.useRealTimers()
 })
 
@@ -81,18 +77,16 @@ it('expires retained metadata and ignores unversioned dismissals', async () => {
 })
 
 it('joins an overtaking JavaScript write before retrying a delayed negative snapshot', async () => {
-  let finish!: () => void
+  const read = deferredPromise<void>()
   vi.mocked(AsyncStorage.getItem).mockImplementationOnce(async (key) => {
-    const snapshot = storage.get(key) ?? null
-    await new Promise<void>((resolve) => {
-      finish = resolve
-    })
+    const snapshot = deviceStorage.get(key) ?? null
+    await read.promise
     return snapshot
   })
   const pending = wasPushDismissed(payload)
-  await vi.waitFor(() => expect(finish).toBeDefined())
+  await vi.waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalled())
   await rememberPushDismissal(payload)
-  finish()
+  read.resolve()
   expect(await pending).toBe(true)
   expect(AsyncStorage.getItem).toHaveBeenCalledTimes(3)
   expect(await wasPushDismissed({ ...payload, notificationSeq: 3 })).toBe(false)

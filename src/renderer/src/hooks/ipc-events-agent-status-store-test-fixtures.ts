@@ -244,3 +244,29 @@ export function buildStoreState(overrides: StoreLike): StoreLike {
   installMockAgentStatusTransaction(state)
   return state
 }
+
+/** `tab-future` as the only tab of `wt-1`, the shape most status events are routed against. */
+export function futureTab(title: string): Record<string, unknown> {
+  return { 'wt-1': [{ id: 'tab-future', ptyId: 'pty-1', worktreeId: 'wt-1', title }] }
+}
+
+export function singleLeafLayout(tabId: string, leafId: string): Record<string, unknown> {
+  return {
+    [tabId]: { root: { type: 'leaf', leafId }, activeLeafId: leafId, expandedLeafId: null }
+  }
+}
+
+export function statusEvent(
+  receivedAt: number,
+  overrides: Partial<AgentStatusSetData> = {}
+): AgentStatusSetData {
+  return {
+    paneKey: FUTURE_PANE_KEY,
+    state: 'working',
+    prompt: 'p',
+    agentType: 'claude',
+    receivedAt,
+    stateStartedAt: receivedAt,
+    ...overrides
+  }
+}

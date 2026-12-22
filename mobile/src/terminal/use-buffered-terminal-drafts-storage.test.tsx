@@ -42,6 +42,9 @@ function hook() {
   }
   return current
 }
+async function type(text: string) {
+  await act(async () => hook().setInput(text))
+}
 async function mount(scope = 'paired', handle = 'terminal-a') {
   await act(async () => {
     tree = create(createElement(Probe, { scope, handle }))
@@ -65,7 +68,7 @@ afterEach(async () => {
 
 it('restores an unsent command after leaving and remounting the workspace', async () => {
   await mount()
-  await act(async () => hook().setInput('Review release plan'))
+  await type('Review release plan')
   await leave()
   await mount()
   expect(hook().input).toBe('Review release plan')
@@ -73,7 +76,7 @@ it('restores an unsent command after leaving and remounting the workspace', asyn
 
 it('restores to the same surface when a terminal handle has been reminted', async () => {
   await mount()
-  await act(async () => hook().setInput('Keep this draft'))
+  await type('Keep this draft')
   await leave()
   await mount('paired', 'terminal-new')
   expect(hook().input).toBe('Keep this draft')
@@ -81,11 +84,11 @@ it('restores to the same surface when a terminal handle has been reminted', asyn
 
 it('isolates execution hosts and preserves both drafts in the same workspace key', async () => {
   await mount('ssh-one')
-  await act(async () => hook().setInput('First host draft'))
+  await type('First host draft')
   await leave()
   await mount('ssh-two')
   expect(hook().input).toBe('')
-  await act(async () => hook().setInput('Second host draft'))
+  await type('Second host draft')
   await leave()
   await mount('ssh-one')
   expect(hook().input).toBe('First host draft')
@@ -96,7 +99,7 @@ it('isolates execution hosts and preserves both drafts in the same workspace key
 
 it('does not resurrect a sent command after a remount', async () => {
   await mount()
-  await act(async () => hook().setInput('echo sent'))
+  await type('echo sent')
   await act(async () => {
     const send = hook().beginBufferedTerminalDraftSend('terminal-a', hook().input)
     hook().settleBufferedTerminalDraftSend(send)
@@ -108,7 +111,7 @@ it('does not resurrect a sent command after a remount', async () => {
 
 it('keeps a rejected send available after leaving the workspace', async () => {
   await mount()
-  await act(async () => hook().setInput('echo retry'))
+  await type('echo retry')
   await act(async () => {
     const send = hook().beginBufferedTerminalDraftSend('terminal-a', hook().input)
     hook().restoreRejectedDraft(send)
@@ -149,7 +152,7 @@ it('does not replace input typed while storage hydration is still pending', asyn
 
 it('prunes a closed tab rather than restoring its draft on another terminal', async () => {
   await mount()
-  await act(async () => hook().setInput('Closed tab draft'))
+  await type('Closed tab draft')
   await act(async () =>
     hook().reconcileTerminalTabs([{ id: 'tab-a', leafId: 'leaf-a', terminal: 'terminal-a' }], [])
   )

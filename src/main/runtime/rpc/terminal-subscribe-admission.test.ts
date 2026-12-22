@@ -5,82 +5,48 @@ import type { RpcRequest } from './core'
 import { RpcDispatcher } from './dispatcher'
 import { TERMINAL_METHODS } from './methods/terminal'
 import { TerminalUnsubscribe } from '../../../shared/rpc-contract/terminal-viewport-schemas-params'
-import { createSubscriptionRegistryDouble } from './subscription-registry-test-double'
+import { pendingPtyWaits, resultTypes } from './terminal-multiplex-test-harness'
+import {
+  PTY_ID,
+  binaryParams,
+  leaseOnlyParams,
+  phoneConnection,
+  stubSubscribeRuntime
+} from './terminal-subscribe-fixture'
 
-const PTY_ID = 'pty-1'
 const SUBSCRIPTION_ID = 'terminal-1:phone-1'
-
-const binaryParams = {
-  terminal: 'terminal-1',
-  client: { id: 'phone-1', type: 'mobile' },
-  viewport: { cols: 40, rows: 20 },
-  capabilities: { terminalBinaryStream: 1 }
-}
-
-const leaseOnlyParams = {
-  terminal: 'terminal-1',
-  client: { id: 'phone-1', type: 'mobile' },
-  capabilities: { terminalBinaryStream: 1, mobileInputLeaseOnly: 1 }
-}
+const mobileParams = { ...binaryParams, viewport: { cols: 40, rows: 20 } }
 
 let nextRequestId = 0
-const subscribeRequest = (params: unknown): RpcRequest => ({
+const request = (method: string, params: unknown): RpcRequest => ({
   id: `req-${++nextRequestId}`,
   authToken: 'tok',
-  method: 'terminal.subscribe',
+  method,
   params
 })
-const unsubscribeRequest = (): RpcRequest => ({
-  id: `req-${++nextRequestId}`,
-  authToken: 'tok',
-  method: 'terminal.unsubscribe',
-  params: { subscriptionId: SUBSCRIPTION_ID }
-})
-
+const subscribeRequest = (params: unknown): RpcRequest => request('terminal.subscribe', params)
+const unsubscribeRequest = (): RpcRequest =>
+  request('terminal.unsubscribe', { subscriptionId: SUBSCRIPTION_ID })
 /** What a phone that addresses its request sends; the slot fields stay for older hosts. */
 const phoneUnsubscribeParams = (requestId: string) => ({
   subscriptionId: SUBSCRIPTION_ID,
   client: { id: 'phone-1' },
   requestId
 })
-const requestUnsubscribe = (requestId: string): RpcRequest => ({
-  id: `req-${++nextRequestId}`,
-  authToken: 'tok',
-  method: 'terminal.unsubscribe',
-  params: phoneUnsubscribeParams(requestId)
-})
-
-const phoneConnection = (connectionId: string, signal?: AbortSignal) => ({
-  connectionId,
-  signal,
-  sendBinary: vi.fn(),
-  registerBinaryStreamHandler: vi.fn(() => vi.fn())
-})
-
-const resultTypes = (messages: string[]): unknown[] =>
-  messages.map((message) => JSON.parse(message).result?.type)
+const requestUnsubscribe = (requestId: string): RpcRequest =>
+  request('terminal.unsubscribe', phoneUnsubscribeParams(requestId))
 
 const flush = (ms = 20): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Resolves pending `waitForLeafPtyId` calls on demand and rejects them when their signal aborts, like the runtime. */
-function createPtyWaits() {
-  const waits: { resolve: (ptyId: string) => void }[] = []
+/** `waitForLeafPtyId` stays pending until `spawn`, which also makes the leaf resolve. */
+function delayedSpawn() {
+  const { waits, waitForLeafPtyId } = pendingPtyWaits()
+  let ready = false
   return {
-    waits,
-    waitForLeafPtyId: vi.fn(
-      (_handle: string, _timeoutMs?: number, signal?: AbortSignal) =>
-        new Promise<string>((resolve, reject) => {
-          if (signal?.aborted) {
-            reject(new Error('request_aborted'))
-            return
-          }
-          signal?.addEventListener('abort', () => reject(new Error('request_aborted')), {
-            once: true
-          })
-          waits.push({ resolve })
-        })
-    ),
-    spawn: () => {
+    waitForLeafPtyId,
+    leaf: () => ({ ptyId: ready ? PTY_ID : null }),
+    spawn: (): void => {
+      ready = true
       for (const wait of waits.splice(0)) {
         wait.resolve(PTY_ID)
       }
@@ -88,63 +54,67 @@ function createPtyWaits() {
   }
 }
 
-function stubRuntime(overrides: Record<string, unknown> = {}) {
-  const registry = createSubscriptionRegistryDouble()
-  const ptyWaits = createPtyWaits()
-  let ptyReady = false
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This partial runtime supplies the terminal RPC methods these tests invoke.
-  const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    registerRemoteTerminalViewSubscriber: () => () => {},
-    requestRendererTerminalTabMount: vi.fn(() => false),
-    resolveLeafForHandle: vi.fn(() => ({ ptyId: ptyReady ? PTY_ID : null })),
-    waitForLeafPtyId: ptyWaits.waitForLeafPtyId,
-    handleMobileSubscribe: vi.fn().mockResolvedValue(true),
-    handleMobileUnsubscribe: vi.fn(),
-    subscribeToTerminalData: vi.fn(() => vi.fn()),
-    readTerminal: vi.fn().mockResolvedValue({ tail: ['scrollback'], truncated: false }),
-    serializeTerminalBuffer: vi
-      .fn()
-      .mockResolvedValue({ data: 'snapshot', cols: 40, rows: 20, seq: 4 }),
-    getTerminalSize: vi.fn().mockReturnValue({ cols: 40, rows: 20 }),
-    getMobileDisplayMode: vi.fn().mockReturnValue('auto'),
-    getLayout: vi.fn().mockReturnValue({ seq: 1 }),
-    isTerminalAlternateScreen: vi.fn().mockReturnValue(false),
-    subscribeToTerminalResize: vi.fn(() => vi.fn()),
-    subscribeToFitOverrideChanges: vi.fn(() => vi.fn()),
-    subscribeToPtyExit: vi.fn(() => vi.fn()),
-    registerOwnedSubscriptionCleanup: registry.registerOwnedSubscriptionCleanup,
-    cleanupSubscriptionIfOwnedByConnection: registry.cleanupSubscriptionIfOwnedByConnection,
-    getSubscriptionRegistrationVersion: registry.getSubscriptionRegistrationVersion,
-    releaseSubscriptionByRequest: registry.releaseSubscriptionByRequest,
-    ...overrides
-  } as unknown as QuirkyRuntimeService
-  const spawn = (): void => {
-    ptyReady = true
-    ptyWaits.spawn()
+function withDispatcher(runtime: QuirkyRuntimeService) {
+  const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+  /** Subscribes a phone and records its replies. */
+  const subscribe = (
+    subscription: RpcRequest = subscribeRequest(mobileParams),
+    options = phoneConnection('conn-a')
+  ) => {
+    const messages: string[] = []
+    const done = dispatcher.dispatchStreaming(
+      subscription,
+      (message) => messages.push(message),
+      options
+    )
+    return { messages, done }
   }
-  return { runtime, registry, ptyWaits, spawn }
+  const send = async (rpc: RpcRequest, connectionId?: string): Promise<string[]> => {
+    const replies: string[] = []
+    await dispatcher.dispatchStreaming(
+      rpc,
+      (reply) => replies.push(reply),
+      connectionId ? { connectionId } : undefined
+    )
+    return replies
+  }
+  return { dispatcher, subscribe, send }
 }
 
+function startStub(overrides: Record<string, unknown> = {}) {
+  const ptyWaits = delayedSpawn()
+  const { runtime, registry } = stubSubscribeRuntime({
+    resolveLeafForHandle: vi.fn(ptyWaits.leaf),
+    waitForLeafPtyId: ptyWaits.waitForLeafPtyId,
+    readTerminal: vi.fn().mockResolvedValue({ tail: ['scrollback'], truncated: false }),
+    ...overrides
+  })
+  return { runtime, registry, spawn: ptyWaits.spawn, ...withDispatcher(runtime) }
+}
+
+/** A stub whose pty is already live. */
+const liveStub = (overrides: Record<string, unknown> = {}) =>
+  startStub({ resolveLeafForHandle: vi.fn(() => ({ ptyId: PTY_ID })), ...overrides })
+
 /** The real runtime, with only handle resolution, the pty wait, the scrollback read and tab mounting doubled. */
-function createRealRuntime() {
+function startRealRuntime() {
   const runtime = new QuirkyRuntimeService()
   const sizes = new Map<string, { cols: number; rows: number }>([[PTY_ID, { cols: 120, rows: 40 }]])
-  runtime.setPtyController({
-    write: () => true,
-    kill: () => true,
-    getForegroundProcess: async () => null,
-    resize: (ptyId, cols, rows) => {
-      sizes.set(ptyId, { cols, rows })
-      return true
-    },
-    getSize: (ptyId) => sizes.get(ptyId) ?? null
-  })
-  const ptyWaits = createPtyWaits()
-  let ptyReady = false
-  vi.spyOn(runtime, 'resolveLeafForHandle').mockImplementation(() => ({
-    ptyId: ptyReady ? PTY_ID : null
-  }))
+  const setPtyController = (onResize: () => void = () => {}): void =>
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      resize: (ptyId, cols, rows) => {
+        sizes.set(ptyId, { cols, rows })
+        onResize()
+        return true
+      },
+      getSize: (ptyId) => sizes.get(ptyId) ?? null
+    })
+  setPtyController()
+  const ptyWaits = delayedSpawn()
+  vi.spyOn(runtime, 'resolveLeafForHandle').mockImplementation(ptyWaits.leaf)
   vi.spyOn(runtime, 'waitForLeafPtyId').mockImplementation(ptyWaits.waitForLeafPtyId)
   vi.spyOn(runtime, 'readTerminal').mockResolvedValue({
     handle: 'terminal-1',
@@ -154,29 +124,21 @@ function createRealRuntime() {
     nextCursor: null
   })
   vi.spyOn(runtime, 'requestRendererTerminalTabMount').mockReturnValue(false)
-  const spawn = (): void => {
-    ptyReady = true
-    ptyWaits.spawn()
-  }
-  return { runtime, ptyWaits, spawn, sizes }
+  return { runtime, spawn: ptyWaits.spawn, setPtyController, ...withDispatcher(runtime) }
 }
+
+const waitingForPty = (runtime: QuirkyRuntimeService, calls = 1) =>
+  vi.waitFor(() => expect(runtime.waitForLeafPtyId).toHaveBeenCalledTimes(calls))
+const joined = (runtime: QuirkyRuntimeService, calls = 1) =>
+  vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalledTimes(calls))
 
 describe('terminal.subscribe registers at admission', () => {
   it('lets an unsubscribe end a subscribe that is still waiting for its pty', async () => {
-    const { runtime, registry, ptyWaits, spawn } = stubRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(ptyWaits.waitForLeafPtyId).toHaveBeenCalled())
+    const { runtime, registry, spawn, subscribe, send } = startStub()
+    const { messages, done } = subscribe()
+    await waitingForPty(runtime)
 
-    const replies: string[] = []
-    await dispatcher.dispatchStreaming(unsubscribeRequest(), (reply) => replies.push(reply), {
-      connectionId: 'conn-a'
-    })
+    const replies = await send(unsubscribeRequest(), 'conn-a')
     spawn()
     await flush()
 
@@ -187,22 +149,16 @@ describe('terminal.subscribe registers at admission', () => {
       expect(resultTypes(messages)).toEqual(['end'])
     } finally {
       registry.cleanupSubscriptionsForConnection('conn-a')
-      await subscribe
+      await done
     }
   })
 
   it('leaves the desktop driver idle when the phone leaves before the pty is ready', async () => {
-    const { runtime, ptyWaits, spawn } = createRealRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(ptyWaits.waitForLeafPtyId).toHaveBeenCalled())
+    const { runtime, spawn, subscribe, send } = startRealRuntime()
+    const { messages, done } = subscribe()
+    await waitingForPty(runtime)
 
-    await dispatcher.dispatchStreaming(unsubscribeRequest(), vi.fn(), { connectionId: 'conn-a' })
+    await send(unsubscribeRequest(), 'conn-a')
     spawn()
     await flush()
 
@@ -212,74 +168,50 @@ describe('terminal.subscribe registers at admission', () => {
       expect(resultTypes(messages)).toEqual(['end'])
     } finally {
       runtime.cleanupSubscriptionsForConnection('conn-a')
-      await subscribe
+      await done
     }
   })
 
   it('ends a pending subscribe replaced by the same slot without adding its presence', async () => {
-    const { runtime, registry, ptyWaits, spawn } = stubRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const firstMessages: string[] = []
-    const first = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => firstMessages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(ptyWaits.waitForLeafPtyId).toHaveBeenCalledTimes(1))
-
-    const second = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      vi.fn(),
-      phoneConnection('conn-b')
-    )
-    await vi.waitFor(() => expect(ptyWaits.waitForLeafPtyId).toHaveBeenCalledTimes(2))
+    const { runtime, registry, spawn, subscribe } = startStub()
+    const first = subscribe()
+    await waitingForPty(runtime)
+    const second = subscribe(subscribeRequest(mobileParams), phoneConnection('conn-b'))
+    await waitingForPty(runtime, 2)
     const replacement = registry.peekCleanup(SUBSCRIPTION_ID)
+
     spawn()
-    await first
+    await first.done
     await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
     await flush()
 
     try {
-      expect(resultTypes(firstMessages)).toEqual(['end'])
+      expect(resultTypes(first.messages)).toEqual(['end'])
       // Only the replacement joins; the evicted request never adds presence behind it.
       expect(runtime.handleMobileSubscribe).toHaveBeenCalledOnce()
       expect(runtime.handleMobileUnsubscribe).not.toHaveBeenCalled()
       expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBe(replacement)
     } finally {
       registry.cleanupSubscriptionsForConnection('conn-b')
-      await second
+      await second.done
     }
   })
 
   it('leaves the desktop driver idle when the phone leaves during the phone-fit layout', async () => {
-    const { runtime, sizes } = createRealRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { runtime, setPtyController, subscribe } = startRealRuntime()
     let leaveDuringLayout = true
-    runtime.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => null,
-      resize: (ptyId, cols, rows) => {
-        sizes.set(ptyId, { cols, rows })
-        // The phone's unsubscribe lands while handleMobileSubscribe awaits its layout.
-        if (leaveDuringLayout) {
-          leaveDuringLayout = false
-          runtime.cleanupSubscriptionIfOwnedByConnection(SUBSCRIPTION_ID, 'conn-a')
-        }
-        return true
-      },
-      getSize: (ptyId) => sizes.get(ptyId) ?? null
+    setPtyController(() => {
+      // The phone's unsubscribe lands while handleMobileSubscribe awaits its layout.
+      if (leaveDuringLayout) {
+        leaveDuringLayout = false
+        runtime.cleanupSubscriptionIfOwnedByConnection(SUBSCRIPTION_ID, 'conn-a')
+      }
     })
     vi.spyOn(runtime, 'resolveLeafForHandle').mockReturnValue({ ptyId: PTY_ID })
-    const messages: string[] = []
+    const { messages, done } = subscribe()
 
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
     await vi.waitFor(() => expect(leaveDuringLayout).toBe(false))
-    await subscribe
+    await done
 
     await vi.waitFor(() => expect(runtime.getDriver(PTY_ID).kind).toBe('idle'), {
       timeout: 2_000
@@ -288,20 +220,17 @@ describe('terminal.subscribe registers at admission', () => {
   })
 
   it('leaves no registration when the request aborts while the pty is pending', async () => {
-    const { runtime, registry, ptyWaits, spawn } = stubRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const request = new AbortController()
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a', request.signal)
+    const { runtime, registry, spawn, subscribe } = startStub()
+    const abort = new AbortController()
+    const { messages, done } = subscribe(
+      subscribeRequest(mobileParams),
+      phoneConnection('conn-a', abort.signal)
     )
-    await vi.waitFor(() => expect(ptyWaits.waitForLeafPtyId).toHaveBeenCalled())
+    await waitingForPty(runtime)
 
-    request.abort()
+    abort.abort()
     spawn()
-    await subscribe
+    await done
     await flush()
 
     expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
@@ -312,8 +241,7 @@ describe('terminal.subscribe registers at admission', () => {
 
   it('does not follow a released stream end with an error', async () => {
     let rejectSubscribe = (_error: Error): void => {}
-    const { runtime, registry } = stubRuntime({
-      resolveLeafForHandle: vi.fn(() => ({ ptyId: PTY_ID })),
+    const { runtime, registry, subscribe } = liveStub({
       handleMobileSubscribe: vi.fn(
         () =>
           new Promise<boolean>((_resolve, reject) => {
@@ -321,18 +249,12 @@ describe('terminal.subscribe registers at admission', () => {
           })
       )
     })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(leaseOnlyParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
+    const { messages, done } = subscribe(subscribeRequest(leaseOnlyParams))
+    await joined(runtime)
 
     registry.cleanupSubscriptionIfOwnedByConnection(SUBSCRIPTION_ID, 'conn-a')
     rejectSubscribe(new Error('subscribe_failed'))
-    await subscribe
+    await done
 
     expect(messages.map((message) => JSON.parse(message))).toEqual([
       expect.objectContaining({ ok: true, result: { type: 'end' } })
@@ -340,18 +262,11 @@ describe('terminal.subscribe registers at admission', () => {
   })
 
   it('fails without end when the stream errors before anything released it', async () => {
-    const { runtime, registry } = stubRuntime({
-      resolveLeafForHandle: vi.fn(() => ({ ptyId: PTY_ID })),
+    const { runtime, registry, subscribe } = liveStub({
       handleMobileSubscribe: vi.fn().mockRejectedValue(new Error('subscribe_failed'))
     })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
-
-    await dispatcher.dispatchStreaming(
-      subscribeRequest(leaseOnlyParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
+    const { messages, done } = subscribe(subscribeRequest(leaseOnlyParams))
+    await done
 
     expect(messages.map((message) => JSON.parse(message).ok)).toEqual([false])
     expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
@@ -361,18 +276,14 @@ describe('terminal.subscribe registers at admission', () => {
 })
 
 describe('terminal.subscribe characterization', () => {
-  it('answers a dead pty with a scrollback preview, then one end, and keeps no registration', async () => {
-    const { runtime, registry } = stubRuntime({
-      waitForLeafPtyId: vi.fn().mockRejectedValue(new Error('Timed out waiting for PTY to spawn'))
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
+  const neverSpawns = () => ({
+    waitForLeafPtyId: vi.fn().mockRejectedValue(new Error('Timed out waiting for PTY to spawn'))
+  })
 
-    await dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
+  it('answers a dead pty with a scrollback preview, then one end, and keeps no registration', async () => {
+    const { runtime, registry, subscribe } = startStub(neverSpawns())
+    const { messages, done } = subscribe()
+    await done
 
     expect(runtime.waitForLeafPtyId).toHaveBeenCalled()
     expect(messages.map((message) => JSON.parse(message).result)).toEqual([
@@ -383,27 +294,22 @@ describe('terminal.subscribe characterization', () => {
   })
 
   it('stops listening to a long-lived IPC signal once the stream is released', async () => {
-    const { runtime, registry } = stubRuntime({
-      resolveLeafForHandle: vi.fn(() => ({ ptyId: PTY_ID }))
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { runtime, registry, subscribe } = liveStub()
     // IPC keeps one controller per subscription id and it outlives the dispatch.
     const ipcSubscription = new AbortController()
     const addAbort = vi.spyOn(ipcSubscription.signal, 'addEventListener')
     const removeAbort = vi.spyOn(ipcSubscription.signal, 'removeEventListener')
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      { ...phoneConnection('ipc-a'), signal: ipcSubscription.signal }
+    const { messages, done } = subscribe(
+      subscribeRequest(mobileParams),
+      phoneConnection('ipc-a', ipcSubscription.signal)
     )
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
+    await joined(runtime)
     expect(addAbort).toHaveBeenCalledWith('abort', expect.any(Function), { once: true })
 
     registry.cleanupSubscriptionIfOwnedByConnection(SUBSCRIPTION_ID, 'ipc-a')
-    await subscribe
-    expect(removeAbort).toHaveBeenCalledWith('abort', addAbort.mock.calls[0]![1])
+    await done
 
+    expect(removeAbort).toHaveBeenCalledWith('abort', addAbort.mock.calls[0]![1])
     ipcSubscription.abort()
     await flush()
     expect(runtime.handleMobileUnsubscribe).toHaveBeenCalledOnce()
@@ -411,21 +317,16 @@ describe('terminal.subscribe characterization', () => {
   })
 
   it('ends a stream when its IPC subscription is aborted', async () => {
-    const { runtime, registry } = stubRuntime({
-      resolveLeafForHandle: vi.fn(() => ({ ptyId: PTY_ID }))
-    })
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+    const { runtime, registry, subscribe } = liveStub()
     const ipcSubscription = new AbortController()
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      { ...phoneConnection('ipc-a'), signal: ipcSubscription.signal }
+    const { messages, done } = subscribe(
+      subscribeRequest(mobileParams),
+      phoneConnection('ipc-a', ipcSubscription.signal)
     )
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
+    await joined(runtime)
 
     ipcSubscription.abort()
-    await subscribe
+    await done
 
     expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
     expect(runtime.handleMobileUnsubscribe).toHaveBeenCalledWith(PTY_ID, 'phone-1')
@@ -433,19 +334,14 @@ describe('terminal.subscribe characterization', () => {
   })
 
   it('rejects a phone without binary streaming before it can replace the live stream', async () => {
-    const { runtime, registry } = stubRuntime({
-      waitForLeafPtyId: vi.fn().mockRejectedValue(new Error('Timed out waiting for PTY to spawn'))
-    })
+    const { runtime, registry, send } = startStub(neverSpawns())
     const live = vi.fn()
     registry.registerOwnedSubscriptionCleanup(SUBSCRIPTION_ID, live, 'conn-a')
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
 
     // A pre-binary phone subscribing to a pty that never spawned: this used to get a preview and end.
-    await dispatcher.dispatchStreaming(
+    const messages = await send(
       subscribeRequest({ terminal: 'terminal-1', client: { id: 'phone-1', type: 'mobile' } }),
-      (message) => messages.push(message),
-      { connectionId: 'conn-b' }
+      'conn-b'
     )
 
     expect(JSON.parse(messages[0]!)).toMatchObject({
@@ -460,53 +356,35 @@ describe('terminal.subscribe characterization', () => {
 })
 
 describe('terminal.unsubscribe addressed by request', () => {
-  const liveStub = () => stubRuntime({ resolveLeafForHandle: vi.fn(() => ({ ptyId: PTY_ID })) })
-
   it('does not let a replaced request end the newer stream on the same slot', async () => {
-    const { runtime, registry } = liveStub()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const older = subscribeRequest(binaryParams)
-    const first = dispatcher.dispatchStreaming(older, vi.fn(), phoneConnection('conn-a'))
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalledTimes(1))
-    const newerMessages: string[] = []
-    const second = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => newerMessages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalledTimes(2))
+    const { runtime, registry, subscribe, send } = liveStub()
+    const older = subscribeRequest(mobileParams)
+    const first = subscribe(older)
+    await joined(runtime)
+    const second = subscribe()
+    await joined(runtime, 2)
     const replacement = registry.peekCleanup(SUBSCRIPTION_ID)
 
     // The phone disposes the older stream only after the newer one registered.
-    await dispatcher.dispatchStreaming(requestUnsubscribe(older.id), vi.fn(), {
-      connectionId: 'conn-a'
-    })
+    await send(requestUnsubscribe(older.id), 'conn-a')
     await flush()
 
     try {
       expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBe(replacement)
-      expect(resultTypes(newerMessages)).not.toContain('end')
+      expect(resultTypes(second.messages)).not.toContain('end')
     } finally {
       registry.cleanupSubscriptionsForConnection('conn-a')
-      await Promise.all([first, second])
+      await Promise.all([first.done, second.done])
     }
   })
 
   it('ends a subscribe still waiting for its pty, addressed by its request id', async () => {
-    const { runtime, ptyWaits, spawn } = createRealRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const pending = subscribeRequest(binaryParams)
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      pending,
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(ptyWaits.waitForLeafPtyId).toHaveBeenCalled())
+    const { runtime, spawn, subscribe, send } = startRealRuntime()
+    const pending = subscribeRequest(mobileParams)
+    const { messages, done } = subscribe(pending)
+    await waitingForPty(runtime)
 
-    await dispatcher.dispatchStreaming(requestUnsubscribe(pending.id), vi.fn(), {
-      connectionId: 'conn-a'
-    })
+    await send(requestUnsubscribe(pending.id), 'conn-a')
     spawn()
     await flush()
 
@@ -516,7 +394,7 @@ describe('terminal.unsubscribe addressed by request', () => {
       expect(resultTypes(messages)).toEqual(['end'])
     } finally {
       runtime.cleanupSubscriptionsForConnection('conn-a')
-      await subscribe
+      await done
     }
   })
 
@@ -525,30 +403,17 @@ describe('terminal.unsubscribe addressed by request', () => {
     ['the unsubscribe itself', (unsubscribeId: string) => unsubscribeId],
     ['a non-terminal stream', () => 'req-tabs']
   ])('treats %s as a no-op without touching the slot', async (_label, target) => {
-    const { runtime, registry } = liveStub()
+    const { runtime, registry, subscribe, send } = liveStub()
     const tabsCleanup = vi.fn()
     registry.registerSubscriptionCleanup('session.tabs:conn-a:wt:req-tabs', tabsCleanup, 'conn-a')
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
+    const { messages, done } = subscribe()
+    await joined(runtime)
     const live = registry.peekCleanup(SUBSCRIPTION_ID)
 
-    const unsubscribeId = `req-${++nextRequestId}`
-    const replies: string[] = []
-    await dispatcher.dispatchStreaming(
-      {
-        id: unsubscribeId,
-        authToken: 'tok',
-        method: 'terminal.unsubscribe',
-        params: phoneUnsubscribeParams(target(unsubscribeId))
-      },
-      (reply) => replies.push(reply),
-      { connectionId: 'conn-a' }
+    const unsubscribe = requestUnsubscribe('')
+    const replies = await send(
+      { ...unsubscribe, params: phoneUnsubscribeParams(target(unsubscribe.id)) },
+      'conn-a'
     )
     await flush()
 
@@ -559,26 +424,25 @@ describe('terminal.unsubscribe addressed by request', () => {
       expect(tabsCleanup).not.toHaveBeenCalled()
     } finally {
       registry.cleanupSubscriptionsForConnection('conn-a')
-      await subscribe
+      await done
     }
   })
 
   it('is a no-op on a socket without a connection id', async () => {
-    const { runtime, registry } = liveStub()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const live = subscribeRequest(binaryParams)
-    const subscribe = dispatcher.dispatchStreaming(live, vi.fn(), phoneConnection('conn-a'))
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
+    const { runtime, registry, subscribe, send } = liveStub()
+    const live = subscribeRequest(mobileParams)
+    const { done } = subscribe(live)
+    await joined(runtime)
     const liveCleanup = registry.peekCleanup(SUBSCRIPTION_ID)
 
-    await dispatcher.dispatchStreaming(requestUnsubscribe(live.id), vi.fn())
+    await send(requestUnsubscribe(live.id))
     await flush()
 
     try {
       expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBe(liveCleanup)
     } finally {
       registry.cleanupSubscriptionsForConnection('conn-a')
-      await subscribe
+      await done
     }
   })
 
@@ -588,49 +452,25 @@ describe('terminal.unsubscribe addressed by request', () => {
     const legacyParams = legacySchema.parse(phoneUnsubscribeParams('req-any'))
     expect(legacyParams).toEqual({ subscriptionId: SUBSCRIPTION_ID, client: { id: 'phone-1' } })
 
-    const { runtime, registry } = liveStub()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const messages: string[] = []
-    const subscribe = dispatcher.dispatchStreaming(
-      subscribeRequest(binaryParams),
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    await vi.waitFor(() => expect(runtime.handleMobileSubscribe).toHaveBeenCalled())
+    const { runtime, registry, subscribe, send } = liveStub()
+    const { messages, done } = subscribe()
+    await joined(runtime)
 
-    await dispatcher.dispatchStreaming(
-      {
-        id: `req-${++nextRequestId}`,
-        authToken: 'tok',
-        method: 'terminal.unsubscribe',
-        params: legacyParams
-      },
-      vi.fn(),
-      { connectionId: 'conn-a' }
-    )
-    await subscribe
+    await send(request('terminal.unsubscribe', legacyParams), 'conn-a')
+    await done
 
     expect(registry.peekCleanup(SUBSCRIPTION_ID)).toBeUndefined()
     expect(resultTypes(messages).at(-1)).toBe('end')
   })
 
   it('never lets a back-to-back unsubscribe overtake the subscribe it names', async () => {
-    const { runtime, registry } = liveStub()
+    const { runtime, registry, subscribe, send } = liveStub()
     const register = vi.spyOn(runtime, 'registerOwnedSubscriptionCleanup')
     const release = vi.spyOn(runtime, 'releaseSubscriptionByRequest')
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
-    const subscribe = subscribeRequest(binaryParams)
-    const messages: string[] = []
-
-    const streaming = dispatcher.dispatchStreaming(
-      subscribe,
-      (message) => messages.push(message),
-      phoneConnection('conn-a')
-    )
-    const unsubscribing = dispatcher.dispatchStreaming(requestUnsubscribe(subscribe.id), vi.fn(), {
-      connectionId: 'conn-a'
-    })
-    await Promise.all([streaming, unsubscribing])
+    const subscription = subscribeRequest(mobileParams)
+    const { messages, done } = subscribe(subscription)
+    const unsubscribing = send(requestUnsubscribe(subscription.id), 'conn-a')
+    await Promise.all([done, unsubscribing])
     await flush()
 
     expect(register.mock.invocationCallOrder[0]).toBeLessThan(release.mock.invocationCallOrder[0]!)
@@ -640,26 +480,19 @@ describe('terminal.unsubscribe addressed by request', () => {
   })
 
   it('heals a half-open socket: the replay on a new socket is what the leave ends', async () => {
-    const { runtime, spawn } = createRealRuntime()
+    const { runtime, spawn, subscribe, send } = startRealRuntime()
     spawn()
-    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
     // Replay after a reconnect resends the same request id on the new socket.
-    const replayed = subscribeRequest(binaryParams)
-    const halfOpenMessages: string[] = []
-    const halfOpen = dispatcher.dispatchStreaming(
-      replayed,
-      (message) => halfOpenMessages.push(message),
-      phoneConnection('conn-1')
-    )
+    const replayed = subscribeRequest(mobileParams)
+    const halfOpen = subscribe(replayed, phoneConnection('conn-1'))
     await vi.waitFor(() => expect(runtime.getDriver(PTY_ID).kind).toBe('mobile'))
-    const replay = dispatcher.dispatchStreaming(replayed, vi.fn(), phoneConnection('conn-2'))
-    await halfOpen
-    expect(resultTypes(halfOpenMessages).at(-1)).toBe('end')
 
-    await dispatcher.dispatchStreaming(requestUnsubscribe(replayed.id), vi.fn(), {
-      connectionId: 'conn-2'
-    })
-    await replay
+    const replay = subscribe(replayed, phoneConnection('conn-2'))
+    await halfOpen.done
+    expect(resultTypes(halfOpen.messages).at(-1)).toBe('end')
+
+    await send(requestUnsubscribe(replayed.id), 'conn-2')
+    await replay.done
 
     await vi.waitFor(() => expect(runtime.getDriver(PTY_ID).kind).toBe('idle'), {
       timeout: 2_000

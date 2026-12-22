@@ -307,3 +307,51 @@ export function bindDeferredRpcOperation<
     }
   })
 }
+
+type DeferredReadDefinition<Method extends RpcMethodName, Variant extends string, Value> = {
+  name: string
+  // the desktop allowlist test finds mobile's methods by scanning for this key; don't make it positional
+  method: Method
+  read: RpcCompatibleReader<unknown, Variant, Value>
+}
+
+/** A deferred operation that throws the host's own message on a refusal, and on an unreadable reply. */
+export function rpcResultOrThrowMessage<
+  Method extends RpcMethodName,
+  Variant extends string,
+  Value
+>(definition: DeferredReadDefinition<Method, Variant, Value>) {
+  return bindDeferredRpcOperation(
+    defineRpcOperation({
+      ...definition,
+      acceptance: 'require-result-or-throw-message',
+      barrier: 'after-caller-barrier'
+    })
+  )
+}
+
+/** A deferred operation that throws `code: message` on a refusal, and on an unreadable reply. */
+export function rpcResultOrThrow<Method extends RpcMethodName, Variant extends string, Value>(
+  definition: DeferredReadDefinition<Method, Variant, Value>
+) {
+  return bindDeferredRpcOperation(
+    defineRpcOperation({
+      ...definition,
+      acceptance: 'require-result-or-throw',
+      barrier: 'after-caller-barrier'
+    })
+  )
+}
+
+/** A deferred operation whose refusal is a skip for the caller; an unreadable reply still throws. */
+export function rpcResultOrSkip<Method extends RpcMethodName, Variant extends string, Value>(
+  definition: DeferredReadDefinition<Method, Variant, Value>
+) {
+  return bindDeferredRpcOperation(
+    defineRpcOperation({
+      ...definition,
+      acceptance: 'success-result-or-skip',
+      barrier: 'after-caller-barrier'
+    })
+  )
+}

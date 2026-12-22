@@ -1,21 +1,21 @@
-import { sha256 } from '@noble/hashes/sha256'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computeMobileWebBundleId } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import { MOBILE_WEB_BUNDLE_WINDOW_STALL_MS, fetchMobileWebBundle } from './mobile-web-bundle-fetch'
+import {
+  bundleWindow,
+  encodeBase64,
+  noiseBytes,
+  publishedBundle
+} from './mobile-web-bundle-host.test-fixture'
 import { isMobileWebBundleTransportFailure } from './mobile-web-bundle-operations'
 import type { RpcClient } from './rpc-client'
 import { RpcClientRequestTracker } from './rpc-client-request-tracker'
 import type { RpcRequestFrame } from './rpc-envelope-fields'
 import type { RpcResponse } from './types'
 
-// Hashed before it resolves, as the native module's synchronous digest is.
-vi.mock('expo-crypto', async () => {
-  const { sha256: hash } = await import('@noble/hashes/sha256')
-  return {
-    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
-    digest: async (_algorithm: string, data: Uint8Array) => hash(data).buffer
-  }
-})
+vi.mock('expo-crypto', async () =>
+  (await import('./mobile-web-bundle-host.test-fixture')).expoCryptoDigestStub()
+)
 
 // The phone pages whatever grid the host names, so a small one keeps hashing and base64 cheap; the
 // link's cost per window is modelled in time below, not derived from the payload's size.
@@ -24,29 +24,6 @@ const ONE_WAY_LATENCY_MS = 150
 /** One 384 KiB window sealed at ~40 KB/s, the slow relayed path #29697 reported. */
 const WINDOW_TRANSFER_MS = 17_000
 
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = ''
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary)
-}
-
-/** Incompressible, like the bundle's images and fonts, so the host sends it as identity. */
-function noiseBytes(byteLength: number, seed: number): Uint8Array {
-  let state = 0x9e3779b9 ^ seed
-  return Uint8Array.from({ length: byteLength }, () => {
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    return state & 0xff
-  })
-}
-
 /**
  * A host behind one ordered link: replies leave in the order they were made and each window
  * occupies the link for `windowTransferMs`, as on the desktop's E2EE socket. Requests go through
@@ -54,44 +31,13 @@ function noiseBytes(byteLength: number, seed: number): Uint8Array {
  * `windowTransferMs: null` is a link that stops carrying anything after the manifest.
  */
 function slowLinkHost(files: Record<string, Uint8Array>, windowTransferMs: number | null) {
-  const assets = Object.entries(files)
-    .map(([path, content]) => ({
-      path,
-      sha256: toHex(sha256(content)),
-      byteLength: content.byteLength,
-      contentType: 'image/png'
-    }))
-    .sort((left, right) => (left.path < right.path ? -1 : 1))
-  const buildId = computeMobileWebBundleId(assets)
-  const manifest = {
-    schemaVersion: 1,
-    buildId,
-    desktopVersion: '1.4.227',
-    minCompatibleRuntimeProtocolVersion: 2,
-    runtimeProtocolVersion: 2,
-    entrypoint: assets[0]!.path,
-    totalBytes: assets.reduce((total, entry) => total + entry.byteLength, 0),
-    assets
-  }
+  const manifest = publishedBundle(files, 'image/png')
   const answer = (frame: RpcRequestFrame): unknown => {
     if (frame.method === 'mobileWeb.bundle.manifest') {
       return { manifest, chunkBytes: 48 * 1024, rangeBytes: RANGE_GRID }
     }
-    const params: Record<string, unknown> = Object(frame.params)
-    const path = String(params.path)
-    const offset = Number(params.offset)
-    const content = files[path]!
-    const slice = content.subarray(offset, offset + RANGE_GRID)
-    return {
-      buildId,
-      path,
-      offset,
-      assetByteLength: content.byteLength,
-      sha256: toHex(sha256(content)),
-      eof: offset + slice.byteLength >= content.byteLength,
-      encoding: 'identity',
-      dataBase64: encodeBase64(slice)
-    }
+    const { header, slice } = bundleWindow(manifest.buildId, files, frame.params, RANGE_GRID)
+    return { ...header, encoding: 'identity', dataBase64: encodeBase64(slice) }
   }
 
   let linkFreeAt = 0
@@ -126,15 +72,8 @@ function slowLinkHost(files: Record<string, Uint8Array>, windowTransferMs: numbe
     }
   })
   const client: RpcClient = {
-    sendRequest: (method, params, options) => tracker.sendRequest(method, params, options),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
+    ...rpcTestClient([]),
+    sendRequest: (method, params, options) => tracker.sendRequest(method, params, options)
   }
   return { client, delivered: () => delivered, pending: () => tracker.size() }
 }

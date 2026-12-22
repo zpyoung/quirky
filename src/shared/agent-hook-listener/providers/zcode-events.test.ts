@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createHookListenerState, type HookListenerState } from '../listener-state'
-import { normalizeAndAccept } from '../../agent-hook-listener-test-harness'
+import { hookPane } from '../../agent-hook-listener-test-harness'
 
 const SESSION_ID = 'sess_01a0caa30e777d41bad746283a45633d'
 const TURN_ID = 'turn_e495d1a559aa478efba1bd75509afc'
@@ -40,19 +39,18 @@ function toolFields(toolName: string, toolInput: unknown): Record<string, unknow
   }
 }
 
-let state: HookListenerState
+let pane: ReturnType<typeof hookPane>
 beforeEach(() => {
-  state = createHookListenerState()
+  pane = hookPane('zcode')
 })
+
+const send = (hookEventName: string, extra?: Record<string, unknown>) =>
+  pane.accept(zcodeEvent(hookEventName, extra))
+const bash = (command: string) => toolFields('Bash', { command })
 
 describe('normalizeZCodeEvent', () => {
   it('lands a startup SessionStart as an idle session boundary, not a spinner', () => {
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('SessionStart', { source: 'startup' })
-    )
-    expect(event?.payload).toMatchObject({
+    expect(send('SessionStart', { source: 'startup' })?.payload).toMatchObject({
       state: 'done',
       agentType: 'zcode',
       sessionBoundary: true
@@ -60,18 +58,11 @@ describe('normalizeZCodeEvent', () => {
   })
 
   it('drops a compact SessionStart, which fires mid-turn', () => {
-    expect(
-      normalizeAndAccept(state, 'zcode', zcodeEvent('SessionStart', { source: 'compact' }))
-    ).toBeNull()
+    expect(send('SessionStart', { source: 'compact' })).toBeNull()
   })
 
   it('reports working from UserPromptSubmit and carries the prompt', () => {
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('UserPromptSubmit', { prompt: 'refactor the parser' })
-    )
-    expect(event?.payload).toMatchObject({
+    expect(send('UserPromptSubmit', { prompt: 'refactor the parser' })?.payload).toMatchObject({
       state: 'working',
       agentType: 'zcode',
       prompt: 'refactor the parser'
@@ -79,25 +70,20 @@ describe('normalizeZCodeEvent', () => {
   })
 
   it('reports working for an ordinary PreToolUse and names the tool', () => {
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('PreToolUse', toolFields('Bash', { command: 'pnpm test' }))
-    )
-    expect(event?.payload).toMatchObject({ state: 'working', agentType: 'zcode', toolName: 'Bash' })
+    expect(send('PreToolUse', bash('pnpm test'))?.payload).toMatchObject({
+      state: 'working',
+      agentType: 'zcode',
+      toolName: 'Bash'
+    })
   })
 
   it('reports waiting for PermissionRequest — ZCode only fires it with the card on screen', () => {
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('PermissionRequest', {
-        ...toolFields('Bash', { command: 'rm -rf build' }),
-        reason: 'Tool Bash requires approval',
-        riskLevel: 'high'
-      })
-    )
-    expect(event?.payload).toMatchObject({
+    const request = {
+      ...bash('rm -rf build'),
+      reason: 'Tool Bash requires approval',
+      riskLevel: 'high'
+    }
+    expect(send('PermissionRequest', request)?.payload).toMatchObject({
       state: 'waiting',
       agentType: 'zcode',
       toolName: 'Bash'
@@ -116,38 +102,26 @@ describe('normalizeZCodeEvent', () => {
         multiSelect: false
       }
     ]
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('PreToolUse', toolFields('AskUserQuestion', { questions }))
-    )
+    const event = send('PreToolUse', toolFields('AskUserQuestion', { questions }))
     expect(event?.payload).toMatchObject({ state: 'waiting', agentType: 'zcode' })
     // Why: the clients render this verbatim as a live question card.
     expect(JSON.parse(event?.payload.interactivePrompt ?? '{}')).toMatchObject({ questions })
   })
 
-  it('returns to working after PostToolUse and after a tool failure', () => {
-    for (const eventName of ['PostToolUse', 'PostToolUseFailure']) {
-      const event = normalizeAndAccept(
-        state,
-        'zcode',
-        zcodeEvent(eventName, toolFields('Bash', { command: 'pnpm test' }))
-      )
-      expect(event?.payload).toMatchObject({ state: 'working', agentType: 'zcode' })
-    }
+  it.each(['PostToolUse', 'PostToolUseFailure'])('returns to working after %s', (eventName) => {
+    expect(send(eventName, bash('pnpm test'))?.payload).toMatchObject({
+      state: 'working',
+      agentType: 'zcode'
+    })
   })
 
   it('reports done on Stop and surfaces the final assistant message', () => {
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('Stop', {
-        last_assistant_message: 'All tests pass.',
-        stop_hook_active: false,
-        responsePreview: 'All tests pass.'
-      })
-    )
-    expect(event?.payload).toMatchObject({
+    const final = {
+      last_assistant_message: 'All tests pass.',
+      stop_hook_active: false,
+      responsePreview: 'All tests pass.'
+    }
+    expect(send('Stop', final)?.payload).toMatchObject({
       state: 'done',
       agentType: 'zcode',
       lastAssistantMessage: 'All tests pass.'
@@ -155,15 +129,11 @@ describe('normalizeZCodeEvent', () => {
   })
 
   it('marks an interrupted Stop so the row does not read as a clean finish', () => {
-    const event = normalizeAndAccept(
-      state,
-      'zcode',
-      zcodeEvent('Stop', { is_interrupt: true, last_assistant_message: '' })
-    )
+    const event = send('Stop', { is_interrupt: true, last_assistant_message: '' })
     expect(event?.payload).toMatchObject({ state: 'done', interrupted: true })
   })
 
   it('ignores lifecycle events it does not model', () => {
-    expect(normalizeAndAccept(state, 'zcode', zcodeEvent('SomethingElse'))).toBeNull()
+    expect(send('SomethingElse')).toBeNull()
   })
 })

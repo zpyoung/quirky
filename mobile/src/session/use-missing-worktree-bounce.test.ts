@@ -1,5 +1,4 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { mountHook } from '../test-support/mounted-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeShowResolution } from '../worktree/worktree-show-resolution'
 import { isSyntheticWorkspaceRoute } from './synthetic-workspace-route'
@@ -23,56 +22,38 @@ describe('shouldBounceMissingWorktree', () => {
 })
 
 describe('useMissingWorktreeBounce', () => {
-  let renderer: ReactTestRenderer | null = null
   const bounce = vi.fn()
 
   beforeEach(() => {
     bounce.mockReset()
-    renderer = null
   })
 
-  function Harness(props: { worktreeId: string; resolution: WorktreeShowResolution }): null {
-    useMissingWorktreeBounce({
-      hostId: 'host-1',
-      worktreeId: props.worktreeId,
-      resolution: props.resolution,
-      bounce
-    })
-    return null
-  }
-
-  function render(worktreeId: string, resolution: WorktreeShowResolution): void {
-    act(() => {
-      const element = createElement(Harness, { worktreeId, resolution })
-      if (renderer) {
-        renderer.update(element)
-      } else {
-        renderer = create(element)
-      }
-    })
-  }
+  type Route = { worktreeId: string; resolution: WorktreeShowResolution }
+  const mount = (initial: Route) =>
+    mountHook<Route, void>(
+      (route) => useMissingWorktreeBounce({ hostId: 'host-1', ...route, bounce }),
+      initial
+    )
 
   it('bounces exactly once per worktree even across re-renders', () => {
-    render('repo::wt', 'unknown')
+    const hook = mount({ worktreeId: 'repo::wt', resolution: 'unknown' })
     expect(bounce).not.toHaveBeenCalled()
 
-    render('repo::wt', 'missing')
+    hook.rerender({ worktreeId: 'repo::wt', resolution: 'missing' })
     expect(bounce).toHaveBeenCalledExactlyOnceWith('host-1')
 
-    // Why: navigation lands after the render, so the pre-unmount renders must not re-fire.
-    render('repo::wt', 'missing')
+    // Navigation lands after the render, so the pre-unmount renders must not re-fire.
+    hook.rerender({ worktreeId: 'repo::wt', resolution: 'missing' })
     expect(bounce).toHaveBeenCalledTimes(1)
-    act(() => renderer?.unmount())
   })
 
   it('re-arms for a different worktree on the reused screen', () => {
-    render('repo::wt-1', 'missing')
+    const hook = mount({ worktreeId: 'repo::wt-1', resolution: 'missing' })
     expect(bounce).toHaveBeenCalledTimes(1)
 
-    render('repo::wt-2', 'unknown')
+    hook.rerender({ worktreeId: 'repo::wt-2', resolution: 'unknown' })
     expect(bounce).toHaveBeenCalledTimes(1)
-    render('repo::wt-2', 'missing')
+    hook.rerender({ worktreeId: 'repo::wt-2', resolution: 'missing' })
     expect(bounce).toHaveBeenCalledTimes(2)
-    act(() => renderer?.unmount())
   })
 })

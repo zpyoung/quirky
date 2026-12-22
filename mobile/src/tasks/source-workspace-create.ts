@@ -38,6 +38,11 @@ export type CreateWorkspaceFromComposerArgs = {
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
 }
 
+type ComposerCreateArgs<Kind extends MobileComposerCreateSelection['kind']> =
+  CreateWorkspaceFromComposerArgs & {
+    selection: Extract<MobileComposerCreateSelection, { kind: Kind }>
+  }
+
 export async function createWorkspaceFromComposerSource(
   args: CreateWorkspaceFromComposerArgs
 ): Promise<WorktreeCreateResult> {
@@ -106,17 +111,9 @@ function toTaskItem(item: MobileLinkedWorkItem, targetRepoId: string): Workspace
   }
 }
 
-async function createWorkItemWorkspace(args: {
-  client: RpcClient
-  selection: Extract<MobileComposerCreateSelection, { kind: 'work-item' }>
-  targetRepoId: string
-  setupDecision: WorkspaceCreateSetupDecision
-  agent: WorkspaceCreateAgentBundle
-  workspaceName: string | undefined
-  nameIsAutoManaged?: boolean
-  note: string | undefined
-  worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-}): Promise<WorktreeCreateResult> {
+async function createWorkItemWorkspace(
+  args: ComposerCreateArgs<'work-item'>
+): Promise<WorktreeCreateResult> {
   const { client, selection, targetRepoId, setupDecision, agent, workspaceName, note } = args
   const item = selection.item
   const taskItem = toTaskItem(item, targetRepoId)
@@ -168,18 +165,9 @@ async function createWorkItemWorkspace(args: {
   })
 }
 
-async function createBranchWorkspace(args: {
-  client: RpcClient
-  selection: Extract<MobileComposerCreateSelection, { kind: 'branch' }>
-  targetRepoId: string
-  setupDecision: WorkspaceCreateSetupDecision
-  agent: WorkspaceCreateAgentBundle
-  workspaceName: string | undefined
-  nameIsAutoManaged?: boolean
-  note: string | undefined
-  worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
-}): Promise<WorktreeCreateResult> {
+async function createBranchWorkspace(
+  args: ComposerCreateArgs<'branch'>
+): Promise<WorktreeCreateResult> {
   const {
     client,
     selection,
@@ -261,18 +249,9 @@ async function createBranchWorkspace(args: {
   })
 }
 
-async function createNewBranchWorkspace(args: {
-  client: RpcClient
-  selection: Extract<MobileComposerCreateSelection, { kind: 'new-branch' }>
-  targetRepoId: string
-  setupDecision: WorkspaceCreateSetupDecision
-  agent: WorkspaceCreateAgentBundle
-  workspaceName: string | undefined
-  nameIsAutoManaged?: boolean
-  note: string | undefined
-  worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
-}): Promise<WorktreeCreateResult> {
+async function createNewBranchWorkspace(
+  args: ComposerCreateArgs<'new-branch'>
+): Promise<WorktreeCreateResult> {
   const {
     client,
     selection,

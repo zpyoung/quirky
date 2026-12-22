@@ -1,49 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as MacDaemonLaunchd from './macos-daemon-launchd'
-import type { DaemonLauncher } from './daemon-spawner'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../startup/first-window-startup-services'
 import { DAEMON_CHILD_STARTUP_TIMEOUT_MS } from './daemon-launched-child'
+import {
+  daemonInit,
+  forkNextDaemonChild,
+  startDaemonLauncher,
+  useDaemonInitLifecycle
+} from './daemon-init-launch-fixture'
 
-const {
-  stableLaunch,
-  materializeMock,
-  forkMock,
-  isPackagedMock,
-  getAppPathMock,
-  checkDaemonHealthMock,
-  spawnerInstances,
-  importFresh,
-  installDefaultNetConnectStub,
-  moduleFactories
-} = await vi.hoisted(async () => {
+const { stableLaunch, materializeMock } = vi.hoisted(() => {
   const stableLaunch: {
     failure: 'unavailable' | 'fatal' | 'real'
     deadlinesMs: number[]
   } = { failure: 'unavailable', deadlinesMs: [] }
-  return {
-    stableLaunch,
-    materializeMock: vi.fn(),
-    ...(await (await import('./daemon-init-test-harness')).createDaemonInitMocks())
-  }
+  return { stableLaunch, materializeMock: vi.fn() }
 })
 
-vi.mock('fs', () => moduleFactories.fs())
-vi.mock('child_process', async (importOriginal) =>
-  moduleFactories.childProcess(await importOriginal<Record<string, unknown>>())
-)
-vi.mock('net', () => moduleFactories.net())
-vi.mock('./daemon-health', () => moduleFactories.daemonHealth())
-vi.mock('./daemon-pid-identity', () => moduleFactories.daemonPidIdentity())
-vi.mock('./daemon-tcc-attribution', () => moduleFactories.daemonTccAttribution())
-vi.mock('./daemon-bundle-staleness', () => moduleFactories.daemonBundleStaleness())
-vi.mock('./daemon-stale-kill', () => moduleFactories.daemonStaleKill())
-vi.mock('./daemon-process-start-time', () => moduleFactories.daemonProcessStartTime())
-vi.mock('./daemon-pid-file-parse', () => moduleFactories.daemonPidFileParse())
-vi.mock('./client', () => moduleFactories.client())
-vi.mock('./daemon-spawner', () => moduleFactories.daemonSpawner())
-vi.mock('./daemon-pty-adapter', () => moduleFactories.daemonPtyAdapter())
-vi.mock('../ipc/pty/provider/registry', () => moduleFactories.ptyProviderRegistry())
-vi.mock('../ipc/pty/provider/listener-lifecycle', () => moduleFactories.ptyListenerLifecycle())
+const { forkMock, isPackagedMock, getAppPathMock, checkDaemonHealthMock } = daemonInit
+
 vi.mock('./macos-daemon-launchd', async (importOriginal) => {
   const actual = await importOriginal<typeof MacDaemonLaunchd>()
   return {
@@ -69,56 +44,27 @@ vi.mock('./macos-daemon-bundle', async (importOriginal) => ({
   materializeMacDaemonBundle: materializeMock
 }))
 
-function isDaemonLauncher(value: unknown): value is DaemonLauncher {
-  return typeof value === 'function'
-}
-
-function readyChild(): unknown {
-  return {
-    pid: 12345,
-    on(event: string, cb: (arg?: unknown) => void) {
-      if (event === 'message') {
-        queueMicrotask(() => cb({ type: 'ready', pid: 12345, startedAtMs: 1_000_000 }))
-      }
-      return this
-    },
-    off: vi.fn(),
-    disconnect: vi.fn(),
-    unref: vi.fn()
-  }
-}
-
 describe('daemon-init: macOS stable-bundle launch fallback', () => {
+  useDaemonInitLifecycle()
+
   beforeEach(() => {
     stableLaunch.deadlinesMs = []
-    installDefaultNetConnectStub()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-    vi.clearAllMocks()
   })
 
   let launcherCalledAtMs = 0
 
   async function launchOnce(): Promise<unknown> {
-    const mod = await importFresh()
+    const { launch } = await startDaemonLauncher({ macosLoginSessionWatch: true })
     if (stableLaunch.failure === 'real') {
       // The real launcher only runs from a packaged app.
       isPackagedMock.mockReturnValue(true)
       getAppPathMock.mockReturnValue('/Applications/Quirky.app/Contents/Resources/app.asar')
     }
     checkDaemonHealthMock.mockResolvedValue('unreachable')
-    await mod.initDaemonPtyProvider(undefined, { macosLoginSessionWatch: true })
-    const launcher = spawnerInstances.at(-1)?.launcher
-    if (!isDaemonLauncher(launcher)) {
-      throw new Error('initDaemonPtyProvider did not construct a spawner')
-    }
-    forkMock.mockClear()
-    forkMock.mockReturnValueOnce(readyChild())
+    forkNextDaemonChild()
     launcherCalledAtMs = Date.now()
-    return launcher('/fake/socket', '/fake/token')
+    return launch()
   }
 
   it('forks the daemon from the app when no stable-bundle job can claim the endpoint', async () => {

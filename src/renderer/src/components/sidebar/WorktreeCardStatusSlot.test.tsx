@@ -28,6 +28,25 @@ vi.mock('./use-worktree-sleep-state', () => ({
   useIsSleepingWorktree: () => mocks.sleeping
 }))
 
+type SlotProps = React.ComponentProps<typeof WorktreeCardStatusSlot>
+
+const UNREAD = { showUnreadAction: true, isUnread: true, unreadTooltip: 'Mark as read' }
+
+function renderSlot(props: Partial<SlotProps> = {}): string {
+  return renderToStaticMarkup(
+    <WorktreeCardStatusSlot
+      worktreeId="wt-1"
+      showStatus
+      showUnreadAction={false}
+      isUnread={false}
+      unreadTooltip="Mark as unread"
+      onPointerDown={vi.fn()}
+      onToggleUnread={vi.fn()}
+      {...props}
+    />
+  )
+}
+
 describe('WorktreeCardStatusSlot', () => {
   beforeEach(() => {
     mocks.status = 'active'
@@ -61,40 +80,24 @@ describe('WorktreeCardStatusSlot', () => {
         }
       ])
     )
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip=""
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-        prDisplay={{ ...review, status: 'success' }}
-        reviewChecks={summarizeWorkspaceReviewChecks(items, details)}
-      />
-    )
+    const markup = renderSlot({
+      unreadTooltip: '',
+      newCardStyle: true,
+      prDisplay: { ...review, status: 'success' },
+      reviewChecks: summarizeWorkspaceReviewChecks(items, details)
+    })
     expect(markup).toContain('Reviews: 2 · Checks: Failed')
     expect(markup).toContain('text-destructive/85')
     expect(markup).not.toContain('checks: Passing')
   })
   it('keeps incomplete collection checks neutral instead of claiming passing', () => {
     const items = [referenceAttachment(1), referenceAttachment(2)]
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip=""
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-        prDisplay={{ ...review, status: 'success' }}
-        reviewChecks={summarizeWorkspaceReviewChecks(items, {})}
-      />
-    )
+    const markup = renderSlot({
+      unreadTooltip: '',
+      newCardStyle: true,
+      prDisplay: { ...review, status: 'success' },
+      reviewChecks: summarizeWorkspaceReviewChecks(items, {})
+    })
     expect(markup).toContain('Reviews: 2 · Checks: Unknown')
     expect(markup).toContain('text-muted-foreground')
     expect(markup).not.toContain('text-agent-done')
@@ -102,20 +105,12 @@ describe('WorktreeCardStatusSlot', () => {
   it.each([{ items: [] }, { items: [referenceAttachment(1)] }])(
     'preserves discovered and singleton review lifecycle glyphs',
     ({ items }) => {
-      const markup = renderToStaticMarkup(
-        <WorktreeCardStatusSlot
-          worktreeId="wt-1"
-          showStatus
-          showUnreadAction={false}
-          isUnread={false}
-          unreadTooltip=""
-          onPointerDown={vi.fn()}
-          onToggleUnread={vi.fn()}
-          newCardStyle
-          prDisplay={{ ...review, state: 'draft' }}
-          reviewChecks={summarizeWorkspaceReviewChecks(items, {})}
-        />
-      )
+      const markup = renderSlot({
+        unreadTooltip: '',
+        newCardStyle: true,
+        prDisplay: { ...review, state: 'draft' },
+        reviewChecks: summarizeWorkspaceReviewChecks(items, {})
+      })
       expect(markup).toContain('PR: Draft')
       expect(markup).toContain('lucide-git-pull-request-draft')
       expect(markup).not.toContain('Reviews:')
@@ -123,17 +118,7 @@ describe('WorktreeCardStatusSlot', () => {
   )
 
   it('lets the unread bell replace the visual status dot by default', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-      />
-    )
+    const markup = renderSlot(UNREAD)
 
     expect(markup).toContain('aria-label="Mark as read"')
     expect(markup).toContain('Mark as read')
@@ -143,18 +128,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('overlays an unread badge on the status dot when new card style is on', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ ...UNREAD, newCardStyle: true })
 
     expect(markup).not.toContain('aria-label="Mark as read"')
     expect(markup).not.toContain('Mark as read')
@@ -169,18 +143,7 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('suppresses the new-card unread badge while unread status is working', () => {
     mocks.status = 'working'
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ ...UNREAD, newCardStyle: true })
 
     expect(markup).toContain('Working · Unread')
     expect(markup).toContain('border-agent-working')
@@ -193,18 +156,7 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('suppresses the new-card unread badge while unread status is permission', () => {
     mocks.status = 'permission'
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ ...UNREAD, newCardStyle: true })
 
     expect(markup).toContain('Needs permission · Unread')
     expect(markup).toContain('bg-agent-question')
@@ -220,17 +172,7 @@ describe('WorktreeCardStatusSlot', () => {
     ['permission', 'Needs permission']
   ])('lets a live %s status outrank the legacy unread bell', (status, label) => {
     mocks.status = status
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-      />
-    )
+    const markup = renderSlot(UNREAD)
 
     // the button keeps the read action even though the bell glyph yields to live status
     expect(markup).toContain('aria-label="Mark as read"')
@@ -240,17 +182,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('shows status in the unread toggle affordance', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-      />
-    )
+    const markup = renderSlot({ showUnreadAction: true })
 
     expect(markup).toContain('Active · Mark as unread')
     expect(markup).toContain('bg-agent-done')
@@ -258,18 +190,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('keeps the quiet active dot ahead of PR status by default', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-      />
-    )
+    const markup = renderSlot({ prDisplay: review })
 
     expect(markup).toContain('Active')
     expect(markup).toContain('bg-agent-done')
@@ -277,19 +198,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('uses PR status instead of the quiet active dot when new card style is on', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ prDisplay: review, newCardStyle: true })
 
     expect(markup).toContain('PR checks: Failed')
     expect(markup).toContain('inline-flex size-5 items-center justify-center')
@@ -300,19 +209,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('uses the unified compact review glyph for GitLab MR status', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={gitlabReview}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ prDisplay: gitlabReview, newCardStyle: true })
 
     expect(markup).toContain('MR checks: Pending')
     expect(markup).toContain('viewBox="0 0 16 16"')
@@ -323,19 +220,7 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('uses PR status instead of the quiet done dot when new card style is on', () => {
     mocks.status = 'done'
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ prDisplay: review, newCardStyle: true })
 
     expect(markup).toContain('PR checks: Failed')
     expect(markup).not.toContain('bg-agent-done')
@@ -346,19 +231,7 @@ describe('WorktreeCardStatusSlot', () => {
     // so its status still reads 'done' — the exact case from #19624.
     mocks.status = 'done'
     mocks.sleeping = true
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ prDisplay: review, newCardStyle: true })
 
     // Why: sleep must stay distinct from awake completion; sleeping never collapses into PR.
     expect(markup).toContain('Sleeping')
@@ -371,17 +244,7 @@ describe('WorktreeCardStatusSlot', () => {
   it('shows the sleeping ring in the default card style', () => {
     mocks.status = 'done'
     mocks.sleeping = true
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-      />
-    )
+    const markup = renderSlot()
 
     expect(markup).toContain('Sleeping')
     expect(markup).toContain('data-sleeping-ring')
@@ -390,18 +253,7 @@ describe('WorktreeCardStatusSlot', () => {
   it('keeps sleeping ring distinct from the awake green dot when new card style is on', () => {
     mocks.status = 'done'
     mocks.sleeping = true
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ newCardStyle: true })
 
     expect(markup).toContain('Sleeping')
     expect(markup).toContain('data-sleeping-ring')
@@ -412,36 +264,12 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('distinguishes awake branch from sleeping ring when new card style is on', () => {
     mocks.status = 'done'
-    const awakeMarkup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-        hasBranchIdentity
-      />
-    )
+    const awakeMarkup = renderSlot({ newCardStyle: true, hasBranchIdentity: true })
     expect(awakeMarkup).toContain('Branch')
     expect(awakeMarkup).toContain('lucide-git-branch')
     expect(awakeMarkup).not.toContain('data-sleeping-ring')
     mocks.sleeping = true
-    const sleepingMarkup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-        hasBranchIdentity
-      />
-    )
+    const sleepingMarkup = renderSlot({ newCardStyle: true, hasBranchIdentity: true })
     // Why: sleeping wins over the branch lane, even with an identity present.
     expect(sleepingMarkup).toContain('Sleeping')
     expect(sleepingMarkup).toContain('data-sleeping-ring')
@@ -450,18 +278,7 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('shows the green awake dot for quiet done workspaces when new card style is on', () => {
     mocks.status = 'done'
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ newCardStyle: true })
 
     expect(markup).toContain('Done')
     expect(markup).toContain('text-agent-done')
@@ -472,19 +289,7 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('keeps working activity ahead of PR status in new card style', () => {
     mocks.status = 'working'
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ prDisplay: review, newCardStyle: true })
 
     expect(markup).toContain('Working')
     expect(markup).toContain('inline-flex size-5 items-center justify-center')
@@ -496,19 +301,7 @@ describe('WorktreeCardStatusSlot', () => {
 
   it('keeps permission activity ahead of PR status in new card style', () => {
     mocks.status = 'permission'
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction={false}
-        isUnread={false}
-        unreadTooltip="Mark as unread"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ prDisplay: review, newCardStyle: true })
 
     expect(markup).toContain('Needs permission')
     expect(markup).toContain('bg-agent-question')
@@ -519,18 +312,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('keeps unread ahead of PR status by default', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-      />
-    )
+    const markup = renderSlot({ ...UNREAD, prDisplay: review })
 
     expect(markup).toContain('aria-label="Mark as read"')
     expect(markup).toContain('Mark as read')
@@ -541,19 +323,7 @@ describe('WorktreeCardStatusSlot', () => {
   })
 
   it('overlays an unread badge on PR status when new card style is on', () => {
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        prDisplay={review}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ ...UNREAD, prDisplay: review, newCardStyle: true })
 
     expect(markup).not.toContain('aria-label="Mark as read"')
     expect(markup).not.toContain('Mark as read')
@@ -573,18 +343,7 @@ describe('WorktreeCardStatusSlot', () => {
   it('overlays an unread badge on the sleeping ring in new card style', () => {
     mocks.status = 'done'
     mocks.sleeping = true
-    const markup = renderToStaticMarkup(
-      <WorktreeCardStatusSlot
-        worktreeId="wt-1"
-        showStatus
-        showUnreadAction
-        isUnread
-        unreadTooltip="Mark as read"
-        onPointerDown={vi.fn()}
-        onToggleUnread={vi.fn()}
-        newCardStyle
-      />
-    )
+    const markup = renderSlot({ ...UNREAD, newCardStyle: true })
 
     expect(markup).toContain('Sleeping · Unread')
     expect(markup).toContain('data-worktree-status-lane-unread=""')

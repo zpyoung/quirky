@@ -1,8 +1,9 @@
-import { createElement, useState } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, createElement, useState } from 'react'
+import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileSourceControlContent } from './MobileSourceControlContent'
 import * as branchFormat from './mobile-branch-entry-format'
+import { mountTree } from '../test-support/mounted-react'
 import type { SectionListProps } from 'react-native'
 import type {
   MobileBranchEntryView,
@@ -10,62 +11,38 @@ import type {
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  SectionList: (props: SectionListProps<MobileBranchEntryView | MobileGitStatusEntryView>) =>
-    createElement(
-      'SectionList',
-      props,
-      typeof props.ListFooterComponent === 'function'
-        ? createElement(props.ListFooterComponent)
-        : props.ListFooterComponent,
-      props.sections.map((section) =>
-        createElement(
-          'Section',
-          { key: section.key },
-          props.renderSectionHeader?.({ section }),
-          section.data.slice(0, 20).map((item, index) =>
-            createElement(
-              'Row',
-              { key: item.path },
-              props.renderItem?.({
-                item,
-                index,
-                section,
-                separators: { highlight: noop, unhighlight: noop, updateProps: noop }
-              })
+vi.mock('react-native', async () =>
+  (await import('../test-support/native-module-stubs')).reactNativeStub({
+    SectionList: (props: SectionListProps<MobileBranchEntryView | MobileGitStatusEntryView>) =>
+      createElement(
+        'SectionList',
+        props,
+        typeof props.ListFooterComponent === 'function'
+          ? createElement(props.ListFooterComponent)
+          : props.ListFooterComponent,
+        props.sections.map((section) =>
+          createElement(
+            'Section',
+            { key: section.key },
+            props.renderSectionHeader?.({ section }),
+            section.data.slice(0, 20).map((item, index) =>
+              createElement(
+                'Row',
+                { key: item.path },
+                props.renderItem?.({
+                  item,
+                  index,
+                  section,
+                  separators: { highlight: noop, unhighlight: noop, updateProps: noop }
+                })
+              )
             )
           )
         )
       )
-    ),
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View'
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: async () => {} }))
+  })
+)
 vi.mock('../components/ConfirmModal', () => ({ ConfirmModal: () => null }))
-vi.mock('lucide-react-native', () => ({
-  ArrowDown: 'ArrowDown',
-  ArrowDownUp: 'ArrowDownUp',
-  ArrowUp: 'ArrowUp',
-  Check: 'Check',
-  ChevronRight: 'ChevronRight',
-  CloudUpload: 'CloudUpload',
-  FileText: 'FileText',
-  GitBranch: 'GitBranch',
-  GitPullRequestArrow: 'GitPullRequestArrow',
-  History: 'History',
-  Minus: 'Minus',
-  MoreHorizontal: 'MoreHorizontal',
-  Plus: 'Plus',
-  RefreshCw: 'RefreshCw',
-  Sparkles: 'Sparkles',
-  Trash2: 'Trash2'
-}))
 
 const noop = () => {}
 const unusedAsync = async (): Promise<never> => {
@@ -206,14 +183,12 @@ function initialState(): MobileSourceControlState {
   }
 }
 
-let renderer: ReactTestRenderer | null = null
-const controls: { patch: ((patch: Partial<MobileSourceControlState>) => void) | null } = {
-  patch: null
-}
+let renderer: ReactTestRenderer
+let patchState: (patch: Partial<MobileSourceControlState>) => void
 
 function Fixture({ initial }: { initial: MobileSourceControlState }) {
   const [state, setState] = useState(initial)
-  controls.patch = (patch) => setState((previous) => ({ ...previous, ...patch }))
+  patchState = (patch) => setState((previous) => ({ ...previous, ...patch }))
   return createElement(MobileSourceControlContent, {
     state: {
       ...state,
@@ -227,38 +202,32 @@ function Fixture({ initial }: { initial: MobileSourceControlState }) {
 }
 
 function render(initial = initialState()) {
-  act(() => {
-    renderer = create(createElement(Fixture, { initial }))
-  })
+  renderer = mountTree(createElement(Fixture, { initial }))
 }
 function patch(values: Partial<MobileSourceControlState>) {
-  act(() => {
-    controls.patch?.(values)
-  })
+  act(() => patchState(values))
+}
+function nodes(type: string, where: (node: ReactTestInstance) => boolean = () => true) {
+  return renderer.root.findAll((node) => String(node.type) === type && where(node))
 }
 function rows() {
-  return (
-    renderer?.root.findAll(
-      (node) =>
-        String(node.type) === 'Pressable' &&
-        typeof node.props.accessibilityLabel === 'string' &&
-        node.props.accessibilityLabel.startsWith('Open committed change')
-    ) ?? []
+  return nodes('Pressable', (node) =>
+    String(node.props.accessibilityLabel).startsWith('Open committed change')
   )
 }
+function input() {
+  return renderer.root.find((node) => String(node.type) === 'TextInput')
+}
+function sectionList() {
+  return renderer.root.find((node) => String(node.type) === 'SectionList')
+}
 function text() {
-  return (
-    renderer?.root
-      .findAll((node) => String(node.type) === 'Text')
-      .flatMap((node) => node.children.filter((child) => typeof child === 'string'))
-      .join(' ') ?? ''
-  )
+  return nodes('Text')
+    .flatMap((node) => node.children.filter((child) => typeof child === 'string'))
+    .join(' ')
 }
 
 afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-  controls.patch = null
   vi.restoreAllMocks()
 })
 
@@ -274,16 +243,10 @@ describe('committed branch files during commit-message typing', () => {
     format.mockClear()
     for (let index = 0; index < 50; index++) {
       act(() => {
-        const input = renderer?.root.find((node) => String(node.type) === 'TextInput')
-        if (typeof input?.props.onChangeText !== 'function') {
-          throw new Error('missing input handler')
-        }
-        input.props.onChangeText(`message ${index}`)
+        input().props.onChangeText(`message ${index}`)
       })
     }
-    expect(renderer?.root.find((node) => String(node.type) === 'TextInput').props.value).toBe(
-      'message 49'
-    )
+    expect(input().props.value).toBe('message 49')
     expect(rows()).toHaveLength(20)
     expect(format).not.toHaveBeenCalled()
   })
@@ -306,8 +269,7 @@ describe('committed branch files during commit-message typing', () => {
       render(initial)
       expect(rows().length).toBeGreaterThan(0)
       expect(rows().length).toBeLessThanOrEqual(20)
-      const list = renderer?.root.find((node) => String(node.type) === 'SectionList')
-      expect(list?.props.sections.at(-1).data).toBe(initial.branchEntries)
+      expect(sectionList().props.sections.at(-1).data).toBe(initial.branchEntries)
     }
   )
 
@@ -338,11 +300,7 @@ describe('committed branch files during commit-message typing', () => {
     const open = vi.fn(async () => {})
     patch({ openBranchDiff: open })
     act(() => {
-      const onPress = rows()[0]?.props.onPress
-      if (typeof onPress !== 'function') {
-        throw new Error('missing branch opener')
-      }
-      onPress()
+      rows()[0]?.props.onPress()
     })
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ path: 'changed.ts' }))
     patch({ branchCompareState: { kind: 'error', message: 'compare failed' } })
@@ -378,22 +336,21 @@ describe('committed branch files during commit-message typing', () => {
 })
 
 describe('AI commit message button', () => {
-  function generateButton() {
-    return renderer?.root.find(
+  const generateButton = () =>
+    renderer.root.find(
       (node) =>
         String(node.type) === 'Pressable' &&
         (node.props.accessibilityLabel === 'Generate commit message with AI' ||
           node.props.accessibilityLabel === 'Cancel commit message generation')
     )
-  }
 
   it('matches desktop: a typed message blocks regenerating, and cancel stays available', () => {
     render()
-    expect(generateButton()?.props.disabled).toBe(false)
+    expect(generateButton().props.disabled).toBe(false)
     patch({ commitMessage: 'my own message' })
-    expect(generateButton()?.props.disabled).toBe(true)
-    expect(generateButton()?.props.accessibilityHint).toBe('Clear the message to regenerate.')
+    expect(generateButton().props.disabled).toBe(true)
+    expect(generateButton().props.accessibilityHint).toBe('Clear the message to regenerate.')
     patch({ generatingMessage: true })
-    expect(generateButton()?.props.disabled).toBe(false)
+    expect(generateButton().props.disabled).toBe(false)
   })
 })

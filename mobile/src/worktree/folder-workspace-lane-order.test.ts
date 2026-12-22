@@ -1,24 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 import type { Worktree } from './workspace-list-types'
 
 function row(worktreeId: string, overrides: Partial<Worktree> = {}): Worktree {
-  return {
-    workspaceKind: 'git',
-    worktreeId,
-    repoId: 'repo-1',
-    repo: 'quirky',
-    branch: '',
-    displayName: worktreeId,
-    path: `/tmp/${worktreeId}`,
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
-    agents: [],
-    ...overrides
-  }
+  return mobileWorktree({ workspaceKind: 'git', worktreeId, displayName: worktreeId, ...overrides })
 }
 
 describe('withFolderWorkspacesLast', () => {
