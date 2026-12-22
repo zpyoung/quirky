@@ -1,4 +1,3 @@
-import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import {
   installChatViewHooks,
@@ -7,7 +6,6 @@ import {
   render,
   update
 } from './MobileNativeChatView.harness.test-fixture'
-
 
 describe('MobileNativeChatView: composer lock and prompt cards', () => {
   installChatViewHooks()

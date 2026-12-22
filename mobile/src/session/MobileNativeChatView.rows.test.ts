@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '../../../src/shared/agent-session-journal-types'
 import { projectStructuredItemToNativeChat } from '../../../src/shared/structured-agent-session-projection'
 import {
@@ -9,7 +9,6 @@ import {
   renderedRow,
   update
 } from './MobileNativeChatView.harness.test-fixture'
-
 
 describe('MobileNativeChatView: rows and the streaming bubble', () => {
   installChatViewHooks()

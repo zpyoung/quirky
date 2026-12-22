@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   installChatViewHooks,
   composer,
@@ -7,7 +7,6 @@ import {
   render,
   update
 } from './MobileNativeChatView.harness.test-fixture'
-
 
 describe('MobileNativeChatView: Stop control', () => {
   installChatViewHooks()
@@ -24,9 +23,7 @@ describe('MobileNativeChatView: Stop control', () => {
         stopRequestInFlight: true
       }
     })
-    const stop = hosts('Pressable').find(
-      (node) => node.props.accessibilityLabel === 'Stopping…'
-    )!
+    const stop = hosts('Pressable').find((node) => node.props.accessibilityLabel === 'Stopping…')!
     expect(stop.props.disabled).toBe(true)
   })
 

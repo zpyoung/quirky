@@ -6,7 +6,6 @@ import { MobileNativeChatView } from './MobileNativeChatView'
 import {
   scrollToEnd,
   scrollToOffset,
-  platform,
   pageScroller
 } from './MobileNativeChatView.render-stubs.test-fixture'
 
