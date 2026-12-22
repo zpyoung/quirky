@@ -213,6 +213,13 @@ export function RichMarkdownEditorSurface({
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
             className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
+            // chrome holds back prosemirror's selection restore once its own mousedown
+            // has run, so shift-click from Find would extend from the document start
+            onMouseDownCapture={(event) => {
+              if (event.shiftKey) {
+                focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
+              }
+            }}
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {
