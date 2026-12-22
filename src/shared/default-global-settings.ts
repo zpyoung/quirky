@@ -227,6 +227,7 @@ export function buildDefaultSettings(args: {
     disabledPlugins: [],
     pluginConsents: {},
     pluginConsentSnapshots: {},
+    pluginProjectGrants: {},
     pluginApprovals: {},
     chatViewByAgent: {},
     pluginViewsOff: {},

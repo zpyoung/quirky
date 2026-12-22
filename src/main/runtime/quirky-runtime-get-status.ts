@@ -81,12 +81,10 @@ import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
 import { mercuryChangesCapabilities } from '../mercury-tools/mercury-changes-capability'
 import { mercuryLearningCapabilities } from '../mercury-learning/mercury-learning-capability'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
-import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from '../../shared/issues/workflows/workflow-capability'
 
 type RuntimeStatusHost = {
   getAvailableAuthoritativeWindow(): unknown
   getUsageRateLimits(): unknown
-  getIssueWorkflowEngine(): unknown
   getRecordedTerminalSleepHandles(
     ptyIds: Iterable<string>,
     terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
@@ -158,10 +156,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
-          statusHost.getUsageRateLimits() !== null) &&
-        // Why: the engine exists only when the issue store opened, and the methods need it.
-        (capability !== ISSUE_WORKFLOWS_RUNTIME_CAPABILITY ||
-          statusHost.getIssueWorkflowEngine() !== null)
+          statusHost.getUsageRateLimits() !== null)
     )
     if (hasOffscreen || hasHeadlessCommands) {
       capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
@@ -433,6 +428,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
    *  is open. */
   declarePluginApprovalsHeadless(): void {
     this.decidesPluginApprovalsHeadless = true
+  }
+
+  /** True on `quirkyd` and windowless `quirky serve`, where the CLI is the only owner surface. */
+  isPluginOwnerHeadless(): boolean {
+    return this.decidesPluginApprovalsHeadless && !this.notifier
   }
 
   /** False only when the caller may decide here. Otherwise the request waits until a window's

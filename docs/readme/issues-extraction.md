@@ -1,9 +1,8 @@
 # Issues extraction checks
 
-Use a disposable profile until cutover. The [owner instructions](../../plugins/issues/README.md)
-cover preview, empty setup, interruption, restoration, project grants and CLI examples.
-These checks use the native behavior at `b951a7f74c` as a baseline. Recheck the live RPC
-catalog on main before deleting its implementation.
+The Issues plugin replaced the native tracker. The [owner instructions](../../plugins/issues/README.md)
+cover import, recovery, project grants and CLI examples. The inventory below maps the old behavior,
+as of `b951a7f74c`, to what replaced it.
 
 ## Behavior inventory
 
@@ -97,17 +96,12 @@ cover these additional paths.
 | Agent and CLI          | Shared CLI and MCP catalog, scoped edits and rejection of retired CLI aliases                                         | `issue-tools.spec.ts`                                                                         |
 | Retired navigation     | Obsolete Ledger selections and the file explorer with plugins disabled                                                | `retired-ledger-navigation.spec.ts`                                                           |
 
-## Cutover conditions
+## After the cutover
 
-Before turning off the last native consumers, exercise Issues with the releases from
-#1058 and #1059 on the same host. Repeat with each provider disabled. Verify one
-external operation and one resulting link after an interrupted reply. Fixture providers
-cannot establish this property for the shipping plugins.
+The native tracker, its workflows, RPCs and screens are gone. `config/scripts/check-workflow-extraction.mjs`
+fails CI if any of them return, and the removal job in `chat-workflow-proof.yml` builds and runs
+Quirky with every bundled plugin left out. A client from before the cutover reports that the host
+does not support local issues.
 
-Check remaining Avatar, bot, tracker and notification entry points against the
-live product. Verify workflow settings, localized text and shortcuts. Then remove the
-remaining native readers, writers, permission paths, commands and UI together.
-Preserve independent third-party trackers and unrelated Ledger behavior. Compare the
-built catalogs and rendered navigation with the package present, removed from the source
-tree and distribution list, and with the plugin system disabled. In the last two cases
-no local tracker UI, tools, routes, background work or database access may remain.
+`tests/e2e/issues-cutover.spec.ts` covers an upgrade: an old tracker in the profile, a project
+chosen in Settings, the automatic import, and an agent started on an imported issue.

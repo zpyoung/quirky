@@ -136,6 +136,5 @@ export type TopLevelView =
   | 'artifacts'
   | 'plugins'
   | 'plugin-page'
-  | 'issues'
   | 'heimdall'
   | 'avatar-rules'

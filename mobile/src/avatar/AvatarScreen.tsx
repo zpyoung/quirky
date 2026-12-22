@@ -77,7 +77,6 @@ export function AvatarScreen({
   const cardShowing =
     holdQueue.holds.length > 0 ||
     view.waiting.length > 0 ||
-    view.workflowApprovals.length > 0 ||
     view.held.length > 0 ||
     view.updates.length > 0
   const bannerKey = unreachable ? 'unreachable' : down ? `down:${state.session.downReason}` : null

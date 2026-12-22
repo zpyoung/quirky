@@ -1,3 +1,7 @@
+import { agentOptions } from './agent-start-options'
+import { pendingAgentStarts, uncertainStartRequest } from './agent-start-records'
+import { releaseAgentStart, startAgent } from './agent-starts'
+import { withLiveMarker, withRowMarkers } from './live-markers'
 import { recordConsult } from './consult-decisions'
 import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
@@ -6,6 +10,7 @@ import { inbox, notices } from './panel-inbox'
 import { avatarActionResult, avatarExport } from './avatar-exports'
 import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
+import { workflowOptions } from './workflows/workflow-options'
 import { workflowProviders } from './workflows/workflow-providers'
 import { IssueTargetSchema } from './issues-params'
 import { z } from 'zod'
@@ -65,6 +70,20 @@ const actions: Record<string, Action> = {
 }
 
 let disposed = false
+
+/** Reviews checks or releases an agent start through the calls it uses for work requests. */
+function agentStartInput(store: IssueStore, id: string, input: unknown) {
+  if (id === 'agent.start') {
+    return z.record(z.string(), z.unknown()).parse(input)
+  }
+  if (id !== 'start.approve' && id !== 'start.cancel') {
+    return null
+  }
+  const { projectKey, digest } = z
+    .looseObject({ projectKey: z.string(), digest: z.string() })
+    .parse(input)
+  return uncertainStartRequest(store.connection(), projectKey, digest)
+}
 
 const starts = ['start.plan', 'start.approve', 'start.cancel', 'pipeline.list']
 const reads = ['lookup', 'search', 'changes']
@@ -156,14 +175,36 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
         if (caller.kind !== 'desktop') {
           throw new Error('scope_denied')
         }
-        return { ok: true, value: pendingStarts(store, key, caller.subject, input) }
+        const pending = pendingStarts(store, key, caller.subject, input)
+        const { after } = z.object({ after: z.number().default(0) }).parse(input)
+        const agents = after ? [] : pendingAgentStarts(store.connection(), key)
+        return { ok: true, value: { ...pending, records: [...agents, ...pending.records] } }
       }
+      if (id === 'notices') {
+        return { ok: true, value: notices(store.connection(), key, input) }
+      }
+      const page = inbox(store.connection(), key, input)
       return {
         ok: true,
-        value:
-          id === 'inbox'
-            ? inbox(store.connection(), key, input)
-            : notices(store.connection(), key, input)
+        value: { ...page, items: withRowMarkers(store.connection(), page.items) }
+      }
+    }
+    const agentStart = agentStartInput(store, id, input)
+    if (id === 'agent.options' || id === 'workflow.options' || agentStart) {
+      const key = caller.projectKeys[0]
+      if (!tool || caller.kind !== 'desktop' || caller.projectKeys.length !== 1 || !key) {
+        throw new Error('scope_denied')
+      }
+      if (!approved.has(key)) {
+        throw new Error('scope_denied')
+      }
+      if (agentStart) {
+        const { projectKey } = z.object({ projectKey: z.literal(key) }).parse(agentStart)
+        const value =
+          id === 'start.cancel'
+            ? releaseAgentStart(store, agentStart)
+            : await startAgent(store, context, catalog, { ...agentStart, projectKey })
+        return { ok: true, value }
       }
     }
     if (starts.includes(id) || (tool && id === 'start.options')) {
@@ -177,6 +218,14 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       catalog: () => catalog,
       approved: () => approved
     })
+    if (id === 'agent.options') {
+      const value = await agentOptions(context, service, catalog, caller.projectKeys[0], input)
+      return { ok: true, value }
+    }
+    if (id === 'workflow.options') {
+      const [key] = caller.projectKeys
+      return { ok: true, value: await workflowOptions(store, context, catalog, key, input) }
+    }
     const actor = toolActor(caller, catalog)
     const workflow = workflowCommands.find((command) => command.id === id)
     if (workflow) {
@@ -205,11 +254,20 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
         engine.dispose()
       }
     }
+    if (id === 'show') {
+      const detail = await service.get(params.IssueRefSchema.parse(input))
+      const issue = withLiveMarker(store.connection(), detail.issue)
+      return { ok: true, value: { ...detail, issue } }
+    }
+    if (id === 'list') {
+      const list = await service.list(params.IssueListQuerySchema.parse(input))
+      const issues = list.issues.map((issue) => withLiveMarker(store.connection(), issue))
+      return { ok: true, value: { ...list, issues } }
+    }
     const result = await actions[id](service, input, actor)
     return {
       ok: true,
-      value:
-        reviewed && id !== 'list' && id !== 'show' ? avatarActionResult(result) : (result ?? null)
+      value: reviewed ? avatarActionResult(result) : (result ?? null)
     }
   } catch (error) {
     if (error instanceof IssuesError) {

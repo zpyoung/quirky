@@ -1,4 +1,5 @@
 import { createInterface } from 'node:readline/promises'
+import { describeFailure } from './import/refusal.mjs'
 import { reviewSetup } from './import/review.mjs'
 import { setup } from './import/setup.mjs'
 const [profile, action = 'preview', approval, ...extra] = process.argv.slice(2)
@@ -42,6 +43,6 @@ try {
     : error.errcode === 5
       ? 'busy'
       : 'refused'
-  console.error(JSON.stringify({ phase, code }))
+  console.error(JSON.stringify({ phase, code, ...describeFailure(error) }))
   process.exitCode = 1
 }

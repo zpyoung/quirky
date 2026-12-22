@@ -97,8 +97,6 @@ function viewLabel(view: string): string {
       return translate('components.avatar.context.view.heimdall', 'Heimdall')
     case 'avatar-rules':
       return translate('components.avatar.context.view.avatarRules', 'Avatar rules')
-    case 'issues':
-      return translate('components.avatar.context.view.issues', 'Issues')
     default:
       return view
   }

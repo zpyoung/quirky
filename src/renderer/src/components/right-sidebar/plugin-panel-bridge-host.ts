@@ -1,3 +1,4 @@
+import { PANEL_CLOSE_TYPE } from '../../../../shared/plugins/plugin-panel-session-wire'
 import {
   PANEL_ACTION_RESULT_TYPE,
   PANEL_CONTROL_MESSAGE_MAX_BYTES,
@@ -49,6 +50,8 @@ export type PanelBridgeHostOptions = {
   /** False once the requesting panel document/session has been replaced. */
   isActive?: () => boolean
   onPong?: (pingId: number) => void
+  /** Set only by a surface the panel is allowed to dismiss, such as its own dialog. */
+  onClose?: () => void
   /** Host-lane budget. Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
   /** Own-plugin-lane budget: larger and faster, for calls into the plugin's own commands and services. */
@@ -268,6 +271,17 @@ export function createPanelBridgeMessageHandler(
             ? {}
             : { retryAfterMs: laneBudget.retryAfterMs(admittedAt) })
         })
+      }
+      return
+    }
+    if (
+      typeof event.data === 'object' &&
+      event.data !== null &&
+      'type' in event.data &&
+      event.data.type === PANEL_CLOSE_TYPE
+    ) {
+      if (options.isActive?.() !== false) {
+        options.onClose?.()
       }
       return
     }

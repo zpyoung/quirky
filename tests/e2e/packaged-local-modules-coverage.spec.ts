@@ -29,7 +29,7 @@ import {
 import { expect, test } from './helpers/quirky-app'
 
 const RENDERER_ROOT = 'src/renderer/src'
-const BASELINE_PROTECTED_TSX = 140
+const BASELINE_PROTECTED_TSX = 133
 const RELOAD_TIMEOUT = 120_000
 const executable = process.env.QUIRKY_E2E_PACKAGED_EXECUTABLE
 

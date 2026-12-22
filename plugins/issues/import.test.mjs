@@ -3,6 +3,7 @@ import { reviewSetup } from './src/import/review.mjs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
+import { readFailure } from './src/import/refusal.mjs'
 import { setup, storageDirectory } from './src/import/setup.mjs'
 import { digest, openStore, receipt, transaction } from './src/profile.mjs'
 import { upgradePrivateCopy } from './src/import/backfill.mjs'
@@ -162,8 +164,8 @@ test('rejects a damaged approval or missing workflow dependency before activatio
       /Invalid workflow plan/
     ],
     ["UPDATE workflow_runs SET preapproved_plan_json='{}'", /Invalid workflow plan/],
-    ['UPDATE workflow_offers SET workflow_rev=2', /Unresolved reference/],
-    ["UPDATE workflow_step_attempts SET step_id='unknown'", /Unresolved reference/]
+    ['UPDATE workflow_offers SET workflow_rev=2', /Offer does not match its step/],
+    ["UPDATE workflow_step_attempts SET step_id='unknown'", /Attempt has no step/]
   ]) {
     const { profile, db, directory } = fixture(t)
     seedHistory(db)
@@ -489,3 +491,164 @@ test(
     assert.equal(readFileSync(path, 'utf8'), 'replacement')
   }
 )
+
+test('first start without an old tracker is empty and stays that way', async (t) => {
+  const profile = mkdtempSync(join(tmpdir(), 'fresh-'))
+  t.after(() => rmSync(profile, { force: true, recursive: true }))
+  const result = await setup({ profile, action: 'auto' })
+  assert.equal(result.migration, 'empty')
+  assert.deepEqual(await setup({ profile, action: 'auto' }), result)
+})
+
+test('first start imports the old tracker once and keeps its identities', async (t) => {
+  const { profile, directory } = fixture(t)
+  const [first, second] = await Promise.all([
+    setup({ profile, action: 'auto' }),
+    setup({ profile, action: 'auto' })
+  ])
+  assert.deepEqual(second, first)
+  assert.deepEqual(await setup({ profile, action: 'auto' }), first)
+  assert.ok(existsSync(join(directory, `backup-${first.fingerprint}`, 'issues.db')))
+  const live = openStore(directory)
+  assert.deepEqual(
+    live
+      .prepare('SELECT uid,number FROM issues ORDER BY uid')
+      .all()
+      .map((row) => [row.uid, row.number]),
+    [
+      ['a', 8],
+      ['b', 9]
+    ]
+  )
+  live.close()
+})
+
+test('a refused old tracker publishes nothing and imports once it is repaired', async (t) => {
+  const { profile, source, path, db, directory } = fixture(t)
+  db.close()
+  const original = readFileSync(path)
+  writeFileSync(path, 'not a database')
+  await assert.rejects(setup({ profile, action: 'auto' }))
+  renameSync(path, `${path}-journal`)
+  await assert.rejects(setup({ profile, action: 'auto' }), /Source database missing/)
+  rmSync(`${path}-journal`)
+  writeFileSync(path, original)
+  if (process.getuid() !== 0) {
+    chmodSync(source, 0)
+    try {
+      await assert.rejects(setup({ profile, action: 'auto' }), { code: 'EACCES' })
+    } finally {
+      chmodSync(source, 0o700)
+    }
+  }
+  assert.equal(receipt(directory), null)
+  assert.equal((await setup({ profile, action: 'auto' })).counts.issues, 2)
+})
+
+test('first start replaces staging left by an interrupted import of older data', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  const { approval } = await setup({ profile })
+  await assert.rejects(
+    setup({
+      profile,
+      action: 'apply',
+      approval,
+      progress({ phase }) {
+        if (phase === 'sealed') {
+          throw new Error('stop')
+        }
+      }
+    }),
+    /stop/
+  )
+  db.exec("UPDATE issues SET title='newer' WHERE uid='a'")
+  await setup({ profile, action: 'auto' })
+  const live = openStore(directory)
+  assert.equal(live.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'newer')
+  live.close()
+})
+
+test('a refused first start records which record is at fault and why, without its text', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  db.exec("UPDATE issues SET created_at=-1 WHERE uid='b'")
+  await assert.rejects(setup({ profile, action: 'auto' }), /Invalid timestamp/)
+  const failure = readFailure(directory)
+  assert.deepEqual(
+    { ...failure, at: 0 },
+    {
+      reason: 'Invalid timestamp',
+      field: 'created_at',
+      table: 'issues',
+      row: 2,
+      id: 'b',
+      ref: 'QRK-9',
+      at: 0
+    }
+  )
+  db.exec("UPDATE issues SET created_at=2 WHERE uid='b'; DELETE FROM labels")
+  await assert.rejects(setup({ profile, action: 'auto' }), /Label not found/)
+  const reference = readFailure(directory)
+  assert.deepEqual([reference.table, reference.ref], ['issue_labels', 'QRK-8'])
+  assert.equal(JSON.stringify(reference).includes('private'), false)
+  db.exec("INSERT INTO labels VALUES ('project:p','test','Test','gray')")
+  await setup({ profile, action: 'auto' })
+  assert.equal(readFailure(directory), null)
+})
+
+const addIssue = (db, uid, number) =>
+  db
+    .prepare(
+      `INSERT INTO issues (uid,project_key,number,kind,title,description,status,priority,filed_by_json,
+        revision,created_at,updated_at,last_touched_at)
+      VALUES (?,'project:p',?,'task',?,'','todo','none','{"kind":"human"}',1,9,9,9)`
+    )
+    .run(uid, number, uid)
+
+test('what an older Quirky filed after the import arrives once, without replacing anything', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  await setup({ profile, action: 'auto' })
+  const before = openStore(directory)
+  addIssue(before, 'plugin', 10)
+  before.exec("UPDATE projects SET next_issue_seq=11 WHERE project_key='project:p'")
+  before.close()
+
+  addIssue(db, 'clashing', 10)
+  addIssue(db, 'free', 11)
+  db.exec(`UPDATE issues SET title='changed there' WHERE uid='a';
+    INSERT INTO activity VALUES ('late','a',9,'{"kind":"human"}','comment','after downgrade',NULL,NULL)`)
+  await setup({ profile, action: 'auto' })
+  await setup({ profile, action: 'auto' })
+
+  const live = openStore(directory)
+  t.after(() => live.close())
+  assert.deepEqual(
+    live
+      .prepare("SELECT uid,number FROM issues WHERE project_key='project:p' ORDER BY number")
+      .all()
+      .map((row) => [row.uid, row.number]),
+    [
+      ['a', 8],
+      ['b', 9],
+      ['plugin', 10],
+      ['free', 11],
+      ['clashing', 12]
+    ]
+  )
+  assert.equal(live.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'private text')
+  assert.equal(
+    live.prepare("SELECT body FROM activity WHERE id='late'").get().body,
+    'after downgrade'
+  )
+  const notes = live.prepare("SELECT body FROM activity WHERE subject_uid='clashing'").all()
+  assert.equal(notes.length, 1)
+  assert.match(notes[0].body, /QRK-10.*QRK-12/)
+})
+
+test('an owner who started empty on purpose gets no old records later', async (t) => {
+  const { profile, directory } = fixture(t)
+  await setup({ profile, action: 'empty' })
+  await setup({ profile, action: 'auto' })
+  const live = openStore(directory)
+  assert.equal(live.prepare('SELECT count(*) AS total FROM issues').get().total, 0)
+  live.close()
+})

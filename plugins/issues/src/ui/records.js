@@ -1,4 +1,3 @@
-import { issueAutomation } from './issue-automation.js'
 import { markDraft } from './drafts.js'
 import {
   t,
@@ -28,7 +27,7 @@ import {
 const comma = (list) => list?.join(', ') ?? ''
 const locationText = (location) =>
   location ? [location.path, location.line].filter(Boolean).join(':') : ''
-const actor = (who) => who?.tool ?? words(who?.kind ?? 'unknown')
+export const actor = (who) => who?.tool ?? words(who?.kind ?? 'unknown')
 function linkTitle(link) {
   if (link.kind !== 'external') {
     return link.label ?? link.title ?? link.name
@@ -46,7 +45,7 @@ function linkTitle(link) {
   return `${link.provider} · ${link.reference}`
 }
 const prose = (text) => element('p', { class: 'prose' }, text)
-function history(ctx, items, undo) {
+export function history(ctx, items, undo) {
   return group(
     'stack',
     heading(t('Activity')),
@@ -166,35 +165,9 @@ export async function editIssue(ctx) {
   return [title(id ? t('Edit {id}', { id }) : t('New issue')), editor, warnings]
 }
 
-export async function issueDetail(ctx) {
-  const { id, call, go, save, project } = ctx
-  const { issue, activity } = await call('show', { id })
-  const comment = form(
-    ({ body }) => save('comment', { id, body }),
-    field('body', t('Comment'), '', { lines: 3, required: true, maxlength: 20000 }),
-    group('actions', primary(t('Add comment')))
-  )
-  markDraft(comment, issue.uid)
-  const actions = group(
-    'actions',
-    button(t('Back to issues'), () => go('Issues')),
-    button(t('Edit'), () => go('Edit', id))
-  )
-  if (issue.status === 'triage') {
-    actions.append(
-      button(t('Accept into backlog'), () =>
-        save('update', { id, ifRevision: issue.revision, status: 'backlog' })
-      )
-    )
-  }
-  if (!['done', 'canceled'].includes(issue.status)) {
-    actions.append(
-      button(t('Mark done'), () =>
-        save('update', { id, ifRevision: issue.revision, status: 'done' })
-      )
-    )
-  }
-  const links = details(
+export function linkedWork(ctx, issue, act) {
+  const { id } = ctx
+  return details(
     t('Relationships and linked work'),
     issue.relations.map((r) =>
       group(
@@ -202,17 +175,17 @@ export async function issueDetail(ctx) {
         meta(words(r.direction), words(r.kind)),
         button(r.otherId, () => ctx.open(r.otherId)),
         button(t('Remove'), () =>
-          save('relate', {
+          act('relate', () => ({
             id: r.direction === 'in' ? r.otherId : id,
             otherId: r.direction === 'in' ? id : r.otherId,
             relation: r.kind,
             remove: true
-          })
+          }))
         )
       )
     ),
     form(
-      (values) => save('relate', { ...values, id }),
+      (values) => act('relate', () => ({ ...values, id })),
       group(
         'fields',
         field('relation', t('Relation'), 'related', {
@@ -226,11 +199,11 @@ export async function issueDetail(ctx) {
       group(
         'bar',
         linkTitle(work),
-        button(t('Unlink'), () => save('link', { id, work, remove: true }))
+        button(t('Unlink'), () => act('link', () => ({ id, work, remove: true })))
       )
     ),
     form(
-      (values) => save('link', { id, work: { kind: 'external', ...values } }),
+      (values) => act('link', () => ({ id, work: { kind: 'external', ...values } })),
       group(
         'fields',
         field('provider', t('Provider'), '', { required: true }),
@@ -239,166 +212,6 @@ export async function issueDetail(ctx) {
       )
     )
   )
-  const { region, refresh } = issueAutomation(ctx)
-  ctx.onShown = refresh
-  const content = [
-    actions,
-    title(`${id} · ${issue.title}`),
-    meta(
-      words(issue.status),
-      words(issue.kind),
-      words(issue.priority),
-      words(issue.cancelReason ?? ''),
-      locationText(issue.location),
-      comma(issue.labels.map((l) => l.name)),
-      t('Filed by {actor}', { actor: actor(issue.filedBy) }),
-      time(issue.createdAt),
-      t('Revision {rev}', { rev: issue.revision })
-    ),
-    region,
-    issue.description ? prose(issue.description) : note(t('No description.')),
-    links
-  ]
-  if (ctx.owner && ['todo', 'backlog', 'triage'].includes(issue.status)) {
-    content.push(
-      project.workspaces.length
-        ? startWork(ctx, issue)
-        : note(t('Start work requires an attached workspace.'))
-    )
-  }
-  return [...content, comment, history(ctx, activity, true)]
-}
-
-function startWork({ call, perform, project, render, id }, issue) {
-  const body = group('stack')
-  const show = () =>
-    perform(async () => {
-      const { workstreams, pipelines } = await call('start.options')
-      const reasons = {
-        not_enabled: t('Enable the provider on this host.'),
-        incompatible: t('Install a compatible provider.'),
-        unavailable: t('Check project access and connection.')
-      }
-      const available = pipelines
-        ? { available: false, reason: pipelines }
-        : await call('pipeline.list').catch(() => ({ available: false, reason: 'unavailable' }))
-      const choices = new Map()
-      const options = workstreams ? [] : [['', t('New workstream')]]
-      const label = (item) => `${item.title} · ${item.id}`
-      for (const item of available.items ?? []) {
-        choices.set(item.id, item)
-        options.push([item.id, label(item)])
-      }
-      const notices = []
-      if (workstreams) {
-        notices.push(note(t('Workstreams unavailable. {reason}', { reason: reasons[workstreams] })))
-      }
-      if (available.available === false) {
-        notices.push(
-          note(t('Pipelines unavailable. {reason}', { reason: reasons[available.reason] }))
-        )
-      } else if (!available.items.length) {
-        notices.push(note(t('No pipelines are defined for this project.')))
-      }
-      if (!options.length) {
-        body.replaceChildren(...notices)
-        return
-      }
-      const picker = field('provider', t('Start with'), options[0][0], { choices: options })
-      let cursor = available.cursor
-      const seen = new Set()
-      const more = button(t('More pipelines'), () =>
-        perform(async () => {
-          const page = await call('pipeline.list', { cursor })
-          seen.add(cursor)
-          for (const item of page.items) {
-            if (!choices.has(item.id)) {
-              choices.set(item.id, item)
-              picker
-                .querySelector('select')
-                .append(element('option', { value: item.id }, label(item)))
-            }
-          }
-          cursor = page.cursor
-          if (!cursor || seen.has(cursor)) {
-            more.remove()
-          }
-        })
-      )
-      const plan = form(
-        ({ workspace, provider }) =>
-          perform(async () => {
-            const definition = choices.get(provider)
-            if (!definition && (provider !== '' || workstreams)) {
-              throw new Error(t('Choose a work provider.'))
-            }
-            const request = {
-              uid: issue.uid,
-              revision: issue.revision,
-              operationId: crypto.randomUUID(),
-              workspace
-            }
-            if (definition) {
-              request.provider = 'quirky.pipelines'
-              request.definition = {
-                id: definition.id,
-                revision: definition.revision,
-                digest: definition.digest
-              }
-            } else {
-              request.provider = 'quirky.workstreams'
-            }
-            const intent = await call('start.plan', request)
-            body.replaceChildren(
-              heading(t('Review start')),
-              code(intent.request),
-              note(t('Expires {time}', { time: time(intent.expiresAt) })),
-              group(
-                'actions',
-                button(
-                  t('Approve start'),
-                  () =>
-                    perform(async () => {
-                      const outcome = await call('start.approve', { digest: intent.digest })
-                      if (outcome.status === 'applied') {
-                        await render('Detail', id)
-                      } else {
-                        body.replaceChildren(
-                          note(
-                            Object.hasOwn(reasons, outcome.reason)
-                              ? reasons[outcome.reason]
-                              : (outcome.reason ?? words(outcome.status))
-                          ),
-                          ...(outcome.status === 'uncertain'
-                            ? [note(t('Open Reviews to check for an uncertain outcome.'))]
-                            : [])
-                        )
-                      }
-                    }),
-                  'primary'
-                ),
-                button(t('Cancel start'), () =>
-                  perform(async () => {
-                    await call('start.cancel', { digest: intent.digest })
-                    body.replaceChildren(note(t('Start canceled.')))
-                  })
-                )
-              )
-            )
-          }),
-        group(
-          'fields',
-          field('workspace', t('Workspace'), project.workspaces[0], {
-            choices: project.workspaces.map((key) => [key, key])
-          }),
-          picker,
-          cursor && more,
-          primary(t('Review start'))
-        )
-      )
-      body.replaceChildren(plan, ...notices)
-    })
-  return group('stack', group('actions', button(t('Start work…'), show)), body)
 }
 
 export async function decisions({ call, go }, previous) {

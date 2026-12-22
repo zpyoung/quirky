@@ -4,7 +4,6 @@ import { ipcMain } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../shared/worktree/launch-types'
-import { ISSUES_CHANGED_IPC_CHANNEL } from '../../shared/rpc-contract/issues-params'
 import { MCP_SERVERS_CHANGED_IPC_CHANNEL } from '../../shared/rpc-contract/mcp-servers-params'
 import type { RuntimeMobileSessionTabMove } from '../../shared/runtime-types'
 import type { TerminalTabCreateReply } from '../../shared/terminal-reveal-identity'
@@ -50,7 +49,6 @@ export function registerRuntimeWindowLifecycle(
     browserProfilesChanged: () => send('browser:session:profilesChanged'),
     automationsChanged: (payload) => send('automations:changed', payload),
     workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
-    issuesChanged: (payload) => send(ISSUES_CHANGED_IPC_CHANNEL, payload),
     mcpServersChanged: () => send(MCP_SERVERS_CHANGED_IPC_CHANNEL),
     openPluginApproval: (request) => send('ui:openPluginApproval', request),
     activateWorktree: (

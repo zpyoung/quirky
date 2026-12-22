@@ -4,9 +4,8 @@ import {
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
-import type { BotHandoffLineage } from '../../shared/bots/bot-handoff'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, errorText } from './bot-chats'
+import { BotChats } from './bot-chats'
 import {
   BotLaunchNotStartedError,
   type BotDeliverOutcome,
@@ -21,49 +20,8 @@ const ALREADY_DELIVERED = 'workflow-delivered'
 
 /** The bot chats plus the delivery of items a workflow hands to a bot. */
 export class BotWorkflowChats extends BotChats {
-  private readonly closeListeners = new Set<(item: BotItem) => void>()
-
-  /** Told once for each item `closeItem` closes. */
-  onItemClosed(listener: (item: BotItem) => void): () => void {
-    this.closeListeners.add(listener)
-    return () => {
-      this.closeListeners.delete(listener)
-    }
-  }
-
-  protected itemClosed(closed: BotItem): void {
-    for (const listener of this.closeListeners) {
-      try {
-        listener(closed)
-      } catch (error) {
-        this.warn('an item-closed listener failed', { error: errorText(error) })
-      }
-    }
-  }
-
   findItemsByExternalKey(externalKey: string): BotItem[] {
     return this.deps.store.workflow.findByExternalKey(externalKey)
-  }
-
-  /**
-   * Hands a workflow step's work to a bot as a new item and delivers it, or returns the open item
-   * the same step key already made. The bot's pause and queue apply as to any trigger.
-   */
-  async openItemForWorkflow(input: {
-    botId: string
-    title: string
-    text: string
-    externalKey: string
-    attempt: number
-    lineage: BotHandoffLineage
-  }): Promise<{ item: BotItem; delivered: boolean }> {
-    const bot = this.deps.store.getBot(input.botId)
-    if (bot === null || bot.deletedAt !== null) {
-      throw new Error('This bot is not available.')
-    }
-    const { item } = this.deps.store.workflow.open(input)
-    const outcome = await this.deliverWorkflowItem(item.id)
-    return { item: this.deps.store.getItem(item.id) ?? item, delivered: outcome === 'delivered' }
   }
 
   /**

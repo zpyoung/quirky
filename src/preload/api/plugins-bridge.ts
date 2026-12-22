@@ -64,6 +64,8 @@ export const pluginsApi = {
   rollbackMarketplacePlugin: (args) =>
     ipcRenderer.invoke('plugins:rollbackMarketplacePlugin', args),
   remove: (args) => ipcRenderer.invoke('plugins:remove', args),
+  listProjectChoices: () => ipcRenderer.invoke('plugins:listProjectChoices'),
+  grantProjects: (args) => ipcRenderer.invoke('plugins:grantProjects', args),
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
   manage: (input) => ipcRenderer.invoke('plugins:manage', input),

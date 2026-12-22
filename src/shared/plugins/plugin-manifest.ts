@@ -204,7 +204,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (
-      commands.some((c) => c.internal || c.openPanel || c.selection) ||
+      commands.some((c) => c.internal || c.openPanel || c.presentation || c.selection) ||
       manifest.contributes.panels.some((p) => p.clientApi !== undefined || p.badge || p.dock) ||
       routes.length ||
       chatGrants.length ||

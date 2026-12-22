@@ -433,6 +433,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   pluginConsents: Record<string, string>
   /** What the user last approved per plugin, so a reconsent dialog can show only what changed. */
   pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
+  /** Projects the owner lets each plugin use: qualified key → `project:<id>` / `folder:<id>`. */
+  pluginProjectGrants: Record<string, string[]>
   /** Decisions on plugin agents and chat views. Main-owned: renderer writes are dropped. */
   pluginApprovals: PluginApprovalSettings
   /** The chat view picked for each agent id; absent means the default. */

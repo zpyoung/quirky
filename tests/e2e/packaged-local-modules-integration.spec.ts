@@ -2,7 +2,7 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import type { BaseWindow, MessageBoxOptions } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from '../../src/shared/issues/workflows/workflow-capability'
+import { PLUGIN_CATALOG_V2_CAPABILITY } from '../../src/shared/host-runtime-capabilities'
 import {
   LOCAL_MODULES_CHANNELS,
   type LocalModuleResult
@@ -419,9 +419,9 @@ test.describe('packaged local modules', () => {
           release: remote.result.appVersion
         }
       }, OLDER_SERVER)
-      expect(capabilityStatus.local).toContain(ISSUE_WORKFLOWS_RUNTIME_CAPABILITY)
+      expect(capabilityStatus.local).toContain(PLUGIN_CATALOG_V2_CAPABILITY)
       expect(capabilityStatus.remote?.length ?? 0).toBeGreaterThan(0)
-      expect(capabilityStatus.remote).not.toContain(ISSUE_WORKFLOWS_RUNTIME_CAPABILITY)
+      expect(capabilityStatus.remote).not.toContain(PLUGIN_CATALOG_V2_CAPABILITY)
       await info.attach('packaged-local-older-host-capabilities', {
         body: JSON.stringify(capabilityStatus, null, 2),
         contentType: 'application/json'
@@ -467,7 +467,7 @@ test.describe('packaged local modules', () => {
       const marker = ' · requires new runtime'
       await source.write(
         TOOLBAR,
-        `${titleEdit(source, `repoName + ${JSON.stringify(marker)}`)}\nexport const localModuleRequires = ${JSON.stringify([ISSUE_WORKFLOWS_RUNTIME_CAPABILITY])}\n`
+        `${titleEdit(source, `repoName + ${JSON.stringify(marker)}`)}\nexport const localModuleRequires = ${JSON.stringify([PLUGIN_CATALOG_V2_CAPABILITY])}\n`
       )
       const restoreApproval = await stubLocalModuleApproval(electronApp)
       let edit: LocalModuleResult
@@ -487,7 +487,7 @@ test.describe('packaged local modules', () => {
         .toMatchObject({
           activeRevision: stockRevision,
           pendingRevision: deferredRevision,
-          error: `Missing local module capabilities on runtime ${capabilityStatus.environmentId}: ${ISSUE_WORKFLOWS_RUNTIME_CAPABILITY}`
+          error: `Missing local module capabilities on runtime ${capabilityStatus.environmentId}: ${PLUGIN_CATALOG_V2_CAPABILITY}`
         })
       await expect(toolbarTitle(quirkyPage)).toHaveText(OLDER_PROJECT)
       await remoteFileRow.dblclick({ timeout: TIMEOUT })

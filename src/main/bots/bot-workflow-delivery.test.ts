@@ -10,6 +10,7 @@ import type { BotMercuryPort } from './bot-mercury-admission'
 import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
 import { BotRuntime, type BotRuntimeDeps } from './bot-runtime'
 import { BotStore } from './bot-store'
+import { openAndDeliverBotItem } from './bot-workflow-item-open.test-fixture'
 
 const bot: BotDefinition = {
   id: 'bot-scout',
@@ -137,7 +138,7 @@ const wakes = () => store.usage(bot.id).wakes
 /** Queues the item while the bot is paused, so the drain is what sends it. */
 async function queued(runtime: BotRuntime): Promise<string> {
   runtime.setPaused(bot.id, true)
-  const { item, delivered } = await runtime.openItemForWorkflow(request)
+  const { item, delivered } = await openAndDeliverBotItem(runtime, store, request)
   expect(delivered).toBe(false)
   expect(delivery(item.id)?.state).toBe('queued')
   runtime.setPaused(bot.id, false)
@@ -159,11 +160,11 @@ describe('workflow items on the durable delivery drain', () => {
       deliveryBudget: { reserve: () => ({ ok: true }), commit: () => {}, release: () => {} }
     })
 
-    const { item, delivered } = await runtime.openItemForWorkflow(request)
+    const { item, delivered } = await openAndDeliverBotItem(runtime, store, request)
     expect(delivered).toBe(false)
     expect(delivery(item.id)?.state).toBe('queued')
     await runtime.flushSome(bot.id, 5)
-    await runtime.openItemForWorkflow(request)
+    await openAndDeliverBotItem(runtime, store, request)
 
     expect(launched).toEqual([])
     expect(refusals).toContain('credential-missing')
@@ -241,7 +242,7 @@ describe('a Mercury workflow item whose first prompt is unproven', () => {
   async function launchedUnproven(): Promise<{ itemId: string; firstPrompt: string }> {
     owner = { admitted: new Set(), answer: 'silent' }
     const runtime = mercuryRuntime()
-    const { item, delivered } = await runtime.openItemForWorkflow(request)
+    const { item, delivered } = await openAndDeliverBotItem(runtime, store, request)
     expect(delivered).toBe(false)
     await runtime.flushSome(bot.id, 5)
     expect(launched).toEqual(['session-1'])

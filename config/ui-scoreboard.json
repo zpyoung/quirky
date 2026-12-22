@@ -560,9 +560,29 @@
       "artifacts": ["e2e-build-out"]
     },
     {
+      "id": "issues-plugin-cutover",
+      "sourceSha": "fcaa3a2cc13471f5fe2c4a3fe956ce99c4525dc3",
+      "runId": 50958480717,
+      "specs": [
+        "tests/e2e/consult-issue-export.spec.ts",
+        "tests/e2e/issue-project-settings.spec.ts",
+        "tests/e2e/issue-tools.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issue-workflows-automation.spec.ts",
+        "tests/e2e/issues-board.spec.ts",
+        "tests/e2e/issues-cutover.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/packaged-issues.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/plugin-follow-up-review.spec.ts",
+        "tests/e2e/retired-ledger-navigation.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots", "issue-workflows-screenshots"]
+    },
+    {
       "id": "settings-and-work-item-surfaces",
-      "sourceSha": "4d7fdf91de418779f363ab81c3aba8a2cf6f6ceb",
-      "runId": 50978883041,
+      "sourceSha": "8b940c3160cc4d0b30ddda6f6a50ae4cd124989f",
+      "runId": 51087079723,
       "specs": [
         "tests/e2e/github-work-item-surfaces.spec.ts",
         "tests/e2e/hosted-review-files.spec.ts",

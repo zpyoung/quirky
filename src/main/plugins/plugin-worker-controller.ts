@@ -16,12 +16,14 @@ import {
   type PluginWorkerManagerOptions,
   type PluginWorkerSpawnSpec
 } from './plugin-worker-manager'
+import { PluginProfileSetup } from './plugin-profile-setup'
 import { buildPluginWorkerSpawnSpec, pluginWorkerSpawnSpecsEqual } from './plugin-worker-spawn-spec'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import type { PluginRunState } from './plugin-supervisor'
 
 export type PluginWorkerControllerOptions = {
   entryPath: string
+  profileDirectory: string
   maxActive?: number
   idleReapMs?: number
   workerFactory?: PluginWorkerFactory
@@ -38,10 +40,12 @@ export type PluginWorkerControllerOptions = {
 
 export class PluginWorkerController {
   private readonly manager: PluginWorkerManager
+  private readonly profileSetup: PluginProfileSetup
   private readonly activationErrors = new Map<string, string>()
   private readonly registeredSpecs = new Map<string, PluginWorkerSpawnSpec>()
 
   constructor(private readonly options: PluginWorkerControllerOptions) {
+    this.profileSetup = new PluginProfileSetup(options.profileDirectory, options.log)
     this.manager = new PluginWorkerManager({
       entryPath: options.entryPath,
       maxActive: options.maxActive,
@@ -71,6 +75,14 @@ export class PluginWorkerController {
 
   async prepare(plugin: ValidDiscoveredPlugin, signal: AbortSignal) {
     await this.options.contentVerifier.verify(plugin)
+    // a cancelled reload stops waiting but leaves the shared setup run alive
+    await Promise.race([
+      this.profileSetup.run(plugin),
+      new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      })
+    ])
+    signal.throwIfAborted()
     const spec = buildPluginWorkerSpawnSpec(plugin, capabilityKinds(plugin.manifest.capabilities))
     const candidate = await this.manager.prepare(spec, signal)
     return {
@@ -95,6 +107,11 @@ export class PluginWorkerController {
       await this.options.contentVerifier.verify(plugin)
       await resolveContainedPluginArtifact(plugin.rootDir, plugin.manifest.main)
       this.assertCurrentApproved(plugin)
+      // every command passes through here, so only a stopped worker counts as an activation
+      if (this.manager.runState(plugin.pluginKey) === 'inactive') {
+        await this.profileSetup.run(plugin)
+        this.assertCurrentApproved(plugin)
+      }
       const capabilities = this.options.capabilities(plugin.pluginKey)
       if (!capabilities) {
         throw new Error(`plugin ${plugin.pluginKey} is no longer approved`)
@@ -173,8 +190,8 @@ export class PluginWorkerController {
     this.manager.deliverEventIfRunning(pluginKey, event, payload)
   }
 
-  dispose(): Promise<void> {
-    return this.manager.disposeAll()
+  async dispose(): Promise<void> {
+    await Promise.all([this.profileSetup.dispose(), this.manager.disposeAll()])
   }
 
   private registerCommands(

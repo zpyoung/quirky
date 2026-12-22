@@ -1,0 +1,261 @@
+import type { SessionsContext, WorkspacesContext } from '@quirky/plugin-sdk'
+import { describe, expect, it, vi } from 'vitest'
+import { pendingAgentStarts } from './agent-start-records'
+import { releaseAgentStart, startAgent } from './agent-starts'
+import { buildIssueStartPrompt } from './issue-start-prompt'
+import { IssueStore } from './issue-store'
+import { fixtureCatalog, HUMAN, memoryStore, QUIRKY_KEY } from './issues-fixtures'
+import { IssuesService } from './issues-service'
+import { refreshSessions, withLiveMarker } from './live-markers'
+
+const unused = () => Promise.reject(new Error('unused'))
+
+function fakeHost() {
+  const launch = vi.fn<SessionsContext['launch']>(async () => ({
+    status: 'started',
+    sessionId: 'session-1',
+    surface: 'terminal',
+    agent: 'claude',
+    model: null,
+    startedAt: '2026-12-21T00:00:00.000Z'
+  }))
+  const send = vi.fn<SessionsContext['send']>(async () => ({ status: 'sent' }))
+  const inspect = vi.fn<SessionsContext['inspect']>(unused)
+  const createWorktree = vi.fn<WorkspacesContext['createWorktree']>(async (input) => ({
+    status: 'created',
+    workspaceId: `${input.repoId}::/work/${input.branch}`,
+    hostId: 'local',
+    branch: input.branch,
+    path: `/work/${input.branch}`
+  }))
+  const sessions: SessionsContext = {
+    launch,
+    send,
+    inspect,
+    stop: unused,
+    setTitle: unused,
+    agents: async () => ({ agents: [{ id: 'claude', label: 'Claude', isDefault: true }] }),
+    list: async () => ({
+      sessions: [
+        {
+          sessionId: 'open-1',
+          workspaceId: 'repo-quirky::/work/quirky',
+          workspaceName: 'quirky',
+          agent: 'codex',
+          title: 'Codex',
+          state: 'idle',
+          unavailable: null
+        }
+      ]
+    })
+  }
+  const workspaces: WorkspacesContext = {
+    createWorktree,
+    removeWorktree: unused,
+    createFolder: unused,
+    deleteFolder: unused,
+    inspect: unused,
+    readFile: unused,
+    writeFile: unused,
+    copyFile: unused
+  }
+  const contracts = { sessions: 1, 'sessions.directory': 1, workspaces: 1 }
+  return { context: { sessions, workspaces, contracts }, launch, send, inspect, createWorktree }
+}
+
+async function setup(projectKey = QUIRKY_KEY) {
+  const store = new IssueStore(memoryStore(), () => {})
+  const catalog = fixtureCatalog()
+  const service = new IssuesService({
+    db: store,
+    catalog: () => catalog,
+    approved: () => new Set([projectKey])
+  })
+  const created = await service.create(
+    { target: { project: projectKey }, title: 'Lock leak', kind: 'bug', status: 'todo' },
+    HUMAN
+  )
+  if (created.kind !== 'created') {
+    throw new Error('Expected an issue')
+  }
+  const { uid, id, revision } = created.issue
+  const request = { projectKey, uid, revision, operationId: 'op-1', prompt: 'Fix it' }
+  return { store, catalog, service, id, request }
+}
+
+describe('agent starts', () => {
+  it.each([
+    { mode: 'worktree', extra: {}, key: QUIRKY_KEY, worktrees: 1, launches: 1, sends: 0 },
+    { mode: 'folder', extra: {}, key: 'folder:f-notes', worktrees: 0, launches: 1, sends: 0 },
+    {
+      mode: 'session',
+      extra: { sessionId: 'open-1' },
+      key: QUIRKY_KEY,
+      worktrees: 0,
+      launches: 0,
+      sends: 1
+    }
+  ])('applies a $mode start exactly once', async (row) => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup(row.key)
+    const input = { ...request, mode: row.mode, ...row.extra }
+
+    const first = await startAgent(store, host.context, catalog, input)
+    const again = await startAgent(store, host.context, catalog, input)
+
+    expect(first.status).toBe('applied')
+    expect(again.status).toBe('applied')
+    expect(host.createWorktree).toHaveBeenCalledTimes(row.worktrees)
+    expect(host.launch).toHaveBeenCalledTimes(row.launches)
+    expect(host.send).toHaveBeenCalledTimes(row.sends)
+    if (row.launches) {
+      // Left out so the host picks chat or terminal from the owner's default.
+      expect(host.launch.mock.calls[0]?.[0]).not.toHaveProperty('interactive')
+    }
+    const { issue } = await service.get({ id })
+    expect(issue.status).toBe('in_progress')
+    expect(issue.linkedWork.filter((work) => work.kind === 'session')).toHaveLength(1)
+  })
+
+  it('keeps a lost launch reserved, then reconciles it under the same host operation', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    host.launch.mockRejectedValueOnce(new Error('reply lost'))
+    const input = { ...request, mode: 'worktree' }
+
+    expect((await startAgent(store, host.context, catalog, input)).status).toBe('uncertain')
+    expect(pendingAgentStarts(store.connection(), QUIRKY_KEY)).toHaveLength(1)
+    await expect(service.reserveStart({ id }, HUMAN)).rejects.toMatchObject({
+      details: { reason: 'start_in_progress' }
+    })
+
+    expect((await startAgent(store, host.context, catalog, input)).status).toBe('applied')
+    expect(host.createWorktree).toHaveBeenCalledTimes(1)
+    const [lost, retried] = host.launch.mock.calls
+    expect(retried?.[0].operationId).toBe(lost?.[0].operationId)
+  })
+
+  it('frees the issue after a refused launch and reuses the worktree next time', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    host.launch.mockResolvedValueOnce({
+      status: 'refused',
+      code: 'agent_unavailable',
+      reason: 'Not installed'
+    })
+
+    const refusal = await startAgent(store, host.context, catalog, {
+      ...request,
+      mode: 'worktree'
+    })
+
+    expect(refusal).toMatchObject({ status: 'refused', code: 'agent_unavailable' })
+    expect(refusal).toHaveProperty('reason', expect.stringContaining('worktree'))
+    const { reservationId } = await service.reserveStart({ id }, HUMAN)
+    await service.releaseStart({ reservationId })
+
+    const worktreeId = host.launch.mock.calls[0]?.[0].workspaceId ?? ''
+    catalog.worktrees.push({ ...catalog.worktrees[0], id: worktreeId })
+    const next = await startAgent(store, host.context, catalog, {
+      ...request,
+      operationId: 'op-2',
+      mode: 'worktree'
+    })
+
+    expect(next.status).toBe('applied')
+    expect(host.createWorktree).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses new host ids after a refusal, and the same ones while the outcome is unknown', async () => {
+    const host = fakeHost()
+    const { store, catalog, request } = await setup()
+    host.createWorktree.mockResolvedValueOnce({
+      status: 'refused',
+      code: 'branch_exists',
+      reason: 'Branch taken'
+    })
+    host.createWorktree.mockRejectedValueOnce(new Error('reply lost'))
+    const start = (name: string) =>
+      startAgent(store, host.context, catalog, { ...request, mode: 'worktree', name })
+
+    expect((await start('taken')).status).toBe('refused')
+    expect((await start('fresh')).status).toBe('uncertain')
+    expect((await start('fresh')).status).toBe('applied')
+
+    const [refusedCall, lost, retried] = host.createWorktree.mock.calls.map((call) => call[0])
+    expect(lost?.operationId).not.toBe(refusedCall?.operationId)
+    expect(retried).toEqual(lost)
+    expect(retried?.branch).toBe('fresh')
+  })
+
+  it('applies a start whose prompt never arrived, and says so again on replay', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    host.launch.mockResolvedValueOnce({
+      status: 'started',
+      sessionId: 'session-1',
+      surface: 'chat',
+      agent: 'claude',
+      model: null,
+      startedAt: '2026-12-21T00:00:00.000Z',
+      promptDelivered: false
+    })
+    const input = { ...request, mode: 'worktree' }
+
+    const first = await startAgent(store, host.context, catalog, input)
+    const replay = await startAgent(store, host.context, catalog, input)
+
+    const notice = expect.stringContaining('did not receive the prompt')
+    expect(first).toMatchObject({ status: 'applied', notice })
+    expect(replay).toMatchObject({ status: 'applied', notice })
+    const { issue } = await service.get({ id })
+    expect(issue.linkedWork.some((work) => work.kind === 'session')).toBe(true)
+  })
+
+  it('lets the owner release an unconfirmed start, but not while it runs', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    const input = { ...request, mode: 'worktree' }
+    host.launch.mockImplementationOnce(async () => {
+      expect(() => releaseAgentStart(store, input)).toThrow('still running')
+      throw new Error('reply lost')
+    })
+    await startAgent(store, host.context, catalog, input)
+
+    expect(releaseAgentStart(store, input)).toMatchObject({ code: 'canceled' })
+
+    expect(await startAgent(store, host.context, catalog, input)).toMatchObject({
+      status: 'refused',
+      code: 'canceled'
+    })
+    expect(host.launch).toHaveBeenCalledTimes(1)
+    const { activity } = await service.get({ id })
+    expect(activity.at(-1)?.body).toContain('no agent is running')
+    const { issue } = await service.get({ id })
+    expect(buildIssueStartPrompt(issue, activity)).not.toContain('no agent is running')
+    await expect(service.reserveStart({ id }, HUMAN)).resolves.toHaveProperty('reservationId')
+  })
+
+  it('clears the marker when the session ends, and not when the host fails to answer', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    await startAgent(store, host.context, catalog, { ...request, mode: 'worktree' })
+    const marker = async () =>
+      withLiveMarker(store.connection(), (await service.get({ id })).issue).live
+
+    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude' })
+    host.inspect.mockRejectedValueOnce(new Error('offline'))
+    expect(await refreshSessions(store, host.context, QUIRKY_KEY)).toBe(1)
+    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude' })
+
+    host.inspect.mockResolvedValueOnce({
+      found: true,
+      state: 'ended',
+      workspaceId: null,
+      hostId: null,
+      waitingReason: null
+    })
+    await refreshSessions(store, host.context, QUIRKY_KEY)
+    expect(await marker()).toBeNull()
+  })
+})

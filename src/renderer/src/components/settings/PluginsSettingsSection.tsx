@@ -19,6 +19,7 @@ import { Button } from '../ui/button'
 import { ChatPluginSettingsRow } from './ChatPluginSettingsRow'
 import { PluginConsentDialog } from './PluginConsentDialog'
 import { PluginInstallDialog } from './PluginInstallDialog'
+import { PluginProjectGrantDialog } from './PluginProjectGrantDialog'
 import { PluginRemoveDialog } from './PluginRemoveDialog'
 import { PluginRollbackDialog } from './PluginRollbackDialog'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
@@ -70,6 +71,7 @@ export function PluginsSettingsSection({
   const [installOpen, setInstallOpen] = useState(false)
   const [consentPluginId, setConsentPluginId] = useState<string | null>(null)
   const [removePluginId, setRemovePluginId] = useState<string | null>(null)
+  const [grantPluginId, setGrantPluginId] = useState<string | null>(null)
   const [busyPluginKeys, setBusyPluginKeys] = useState<Set<string>>(() => new Set())
   const [featureBusy, setFeatureBusy] = useState(false)
   const [devPathsBusy, setDevPathsBusy] = useState(false)
@@ -85,6 +87,7 @@ export function PluginsSettingsSection({
     // Why: accepted discovery results own installed-plugin identity and invalidate stale UI state.
     setConsentPluginId((current) => (current && installedPluginKeys.has(current) ? current : null))
     setRemovePluginId((current) => (current && installedPluginKeys.has(current) ? current : null))
+    setGrantPluginId((current) => (current && installedPluginKeys.has(current) ? current : null))
     setBusyPluginKeys(
       (current) => new Set([...current].filter((pluginKey) => installedPluginKeys.has(pluginKey)))
     )
@@ -142,6 +145,7 @@ export function PluginsSettingsSection({
       setInstallOpen(false)
       setConsentPluginId(null)
       setRemovePluginId(null)
+      setGrantPluginId(null)
       setBusyPluginKeys(new Set())
       setFeatureBusy(false)
       setDevPathsBusy(false)
@@ -212,6 +216,24 @@ export function PluginsSettingsSection({
   const consentPlugin =
     !partsOnlyReviewKey && selectedConsentPlugin?.consentFingerprint ? selectedConsentPlugin : null
   const removePlugin = plugins.find((plugin) => plugin.pluginKey === removePluginId) ?? null
+
+  // A freshly installed plugin that needs projects asks for them before its consent review.
+  const grantPlugin =
+    plugins.find((plugin) => plugin.pluginKey === grantPluginId) ??
+    (selectedConsentPlugin?.needsProjectGrants ? selectedConsentPlugin : null)
+
+  const grantProjects = async (pluginKey: string, projectKeys: string[]): Promise<void> => {
+    const nextPlugins = await window.api.plugins.grantProjects?.({ pluginKey, projectKeys })
+    if (!nextPlugins || !mountedRef.current) {
+      return
+    }
+    applyCompletedMutation(nextPlugins)
+    const granted = nextPlugins.find((plugin) => plugin.pluginKey === pluginKey)
+    setGrantPluginId(null)
+    setConsentPluginId(
+      granted && (granted.status === 'pending' || granted.needsReconsent) ? pluginKey : null
+    )
+  }
 
   const toggleFeature = async (): Promise<void> => {
     setFeatureBusy(true)
@@ -440,6 +462,7 @@ export function PluginsSettingsSection({
       onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
       onRollbackRequest={marketplaceLifecycle.requestRollback}
       onRemoveRequest={setRemovePluginId}
+      onChooseProjects={window.api.plugins.grantProjects ? setGrantPluginId : undefined}
       railListRetry={railPage ? { busy: retryingList, retry: () => void retryList() } : undefined}
       onUpdateDevPaths={updateDevPaths}
     />
@@ -483,6 +506,15 @@ export function PluginsSettingsSection({
         key={consentPlugin?.pluginKey ?? 'closed'}
         plugin={consentPlugin}
         onDecision={decideConsent}
+      />
+      <PluginProjectGrantDialog
+        key={`projects:${grantPlugin?.pluginKey ?? 'closed'}`}
+        plugin={grantPlugin}
+        onCancel={() => {
+          setGrantPluginId(null)
+          setConsentPluginId(null)
+        }}
+        onSave={grantProjects}
       />
       <PluginRemoveDialog
         plugin={removePlugin}

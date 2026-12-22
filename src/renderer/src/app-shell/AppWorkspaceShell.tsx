@@ -8,8 +8,6 @@ import { usePluginPanelsStore } from '@/store/plugin-panels'
 import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
-import { IssueQuickCreateDialog } from '../components/issues/IssueQuickCreateDialog'
-import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
 import { AvatarFloatingButton } from '../components/avatar/AvatarFloatingButton'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
@@ -22,7 +20,7 @@ import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { DesktopRailWorkspace } from './app-rail/DesktopRailWorkspace'
 import { closeDesktopRailPage } from './app-rail/desktop-dock-navigation'
 import { RailPageModeProvider } from '@/components/rail-page/rail-page-mode'
-import { RailPageBand, RailPageHeader } from '@/components/rail-page/RailPage'
+import { RailPageHeader } from '@/components/rail-page/RailPage'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
@@ -38,7 +36,6 @@ const Settings = lazy(() => import('../components/settings/Settings'))
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
-const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
 const AvatarRulesView = lazy(() => import('../components/avatar/AvatarRulesView'))
 const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage'))
 const PluginsPage = lazy(() => import('../components/rail-page/PluginsPage'))
@@ -100,7 +97,6 @@ function ActivePage({
   rail?: boolean
 }): React.JSX.Element {
   const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
-  const issuesPageData = useAppStore((s) => s.issuesPageData)
   const activePluginPage = useAppStore((s) => s.activePluginPage)
   const pluginTitle = usePluginPanelsStore((s) => {
     if (activeView === 'plugin-page' && activePluginPage) {
@@ -139,16 +135,6 @@ function ActivePage({
       {activeView === 'heimdall' ? <HeimdallPage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
-      {activeView === 'issues' ? (
-        <>
-          {rail ? (
-            <RailPageBand>
-              <BackToDock />
-            </RailPageBand>
-          ) : null}
-          <IssuesPage {...issuesPageData} />
-        </>
-      ) : null}
       {activeView === 'avatar-rules' ? <AvatarRulesView /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
@@ -244,8 +230,6 @@ export function AppWorkspaceShell(props: {
       )}
     >
       <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-        <IssueQuickCreateDialog />
-        <IssueStartWorkDialog />
         {desktop ? (
           <DesktopRailWorkspace
             activeView={layout.activeView}

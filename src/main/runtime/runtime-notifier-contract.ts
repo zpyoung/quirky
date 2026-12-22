@@ -10,7 +10,6 @@ import type {
   AgentLaunchTabViewerRule,
   AgentLaunchTabPublishRequest
 } from '../../shared/agent-launch-tab-publication'
-import type { IssuesChangedPayload } from '../../shared/rpc-contract/issues-params'
 import type { TerminalRevealIdentity } from '../../shared/terminal-reveal-identity'
 import type { TerminalPaneRevealTarget } from '../../shared/terminal-pane-reveal'
 import type {
@@ -44,7 +43,6 @@ export type RuntimeNotifier = {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'
   }): void
-  issuesChanged?(payload: IssuesChangedPayload): void
   mcpServersChanged?(): void
   /** Tells the window a plugin approval is waiting, without showing or focusing it. */
   openPluginApproval?(request: PluginApprovalDialogRequest): void

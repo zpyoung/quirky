@@ -24,7 +24,7 @@ import {
   buildFolderDetectedWorktrees
 } from './folder-workspace-catalog'
 import { isFolderWorkspaceIdForRepo } from '../folder-workspace-model'
-import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 import {
   applyFreshDetectedWorktreeScanSideEffects,
   listDetectedGitWorktrees
@@ -170,6 +170,8 @@ export async function listDetectedWorktreesForCapturedRepo(
       }
     }
     loggedWorktreeListFailures.delete(`${repo.id}:${repo.path}`)
+    // a listing begun before a visibility change can answer after a newer one
+    const currentRepo = findExactRepoOwner(store, repo.id, getRepoExecutionHostId(repo)) ?? repo
     // Why the scan's generation, not the current one: the rows describe the catalog as of when the
     // scan began. A client orders this against the create and remove replies it has applied.
     return {
@@ -180,7 +182,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
       // Why always marked: the desktop renderer ships with this main process.
       worktrees: projectPendingWorktreeRemovals(
-        buildDetectedGitWorktrees(store, repo, localRows, listingMeta),
+        buildDetectedGitWorktrees(store, currentRepo, localRows, listingMeta),
         (worktree) => worktree.id,
         true,
         pendingAtScan

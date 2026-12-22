@@ -77,8 +77,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'speech'> & {
         environmentId ? resolveEnvironment(environmentId) : requireActiveEnvironment(),
       call: (environment, method, params) => callEnvironmentEnvelope(environment.id, method, params)
     }),
-    // Why: paired and web clients get issuesChanged through remote client events, not local IPC.
-    issues: { onChanged: () => () => {} },
     // Why: paired and web clients get mcpServersChanged through remote client events.
     mcpServers: { onChanged: () => () => {} },
     ...createWebAppApi(),

@@ -1,29 +1,21 @@
 import { groupInbox } from './group-inbox.js'
-import { issueBoard, layoutPicker } from './board.js'
 import { bindDraft } from './drafts.js'
-import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import {
-  t,
-  button,
-  group,
-  element,
-  form,
-  field,
-  primary,
-  heading,
-  note,
-  title,
-  empty,
-  issueRow,
-  pageControls,
-  statuses,
-  words,
-  priorities,
-  kinds,
-  details,
-  split
-} from './controls.js'
-import { editIssue, issueDetail, decisions, decision, settings } from './records.js'
+  closePanel,
+  invoke,
+  onPanelCommand,
+  onPanelSlot,
+  registerView
+} from '@quirky/plugin-sdk/panel'
+import { autoRefresh } from './auto-refresh.js'
+import { issueDetail } from './issue-detail.js'
+import { createListPane, loadList } from './list-pane.js'
+import { closeModal, modalStatus } from './modal.js'
+import { quickCreate } from './quick-create.js'
+import { triagePage } from './triage-page.js'
+import { createWorkbench, moveThroughIssues, sideBySide } from './split-layout.js'
+import { t, button, element, title, note } from './controls.js'
+import { editIssue, decisions, decision, settings } from './records.js'
 import { rule } from './rule.js'
 import { workflows, runs, runDetail, approvalQueue } from './automation.js'
 
@@ -41,6 +33,8 @@ for (const node of [main, scope, nav, view]) {
   node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
 }
 refresh.title = t(refresh.title)
+const lateImport = document.createElement('div')
+view.before(lateImport)
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
 const historyPages = (saved) => ({
   runs: Array.isArray(saved?.runs) ? saved.runs : [],
@@ -56,15 +50,22 @@ const state = {
   pages: [],
   decisionPages: [],
   history: historyPages(),
-  drafts: {}
+  drafts: {},
+  paneWidth: 50,
+  // Kept with the view: a rebuilt frame gets no second dialog command.
+  quick: null
 }
 let session
 let pending = false
 let restore
 let navigation
+let shownDetail
+let listScroll = 0
+let generation = 0
 function message(text, error = false) {
-  feedback.setAttribute('role', error ? 'alert' : 'status')
-  feedback.textContent = text
+  const target = modalStatus() ?? feedback
+  target.setAttribute('role', error ? 'alert' : 'status')
+  target.textContent = text
 }
 function active() {
   return session?.projects.find((p) => p.key === state.key)
@@ -86,7 +87,7 @@ async function perform(work) {
   const timer = setTimeout(() => message(t('Waiting for the project host…')), 250)
   try {
     await work()
-    if (feedback.textContent === t('Waiting for the project host…')) {
+    if ((modalStatus() ?? feedback).textContent === t('Waiting for the project host…')) {
       message('')
     }
   } catch (error) {
@@ -116,10 +117,19 @@ function followNavigation() {
     return
   }
   if (!session?.ready) {
+    // The dialog shows the setup note and must still close on Escape.
+    state.quick = navigation.dialog ?? state.quick
     navigation = undefined
     return
   }
-  const { page, projectKey, editor } = navigation
+  const { page, projectKey, editor, dialog } = navigation
+  if (dialog) {
+    navigation = undefined
+    state.quick = dialog
+    perform(load)
+    return
+  }
+  leaveQuickCreate()
   if (page === 'Edit' && editor && session.projects.some((project) => project.key === projectKey)) {
     // Seed a new draft once. Switching editors never overwrites unsent changes.
     const key = JSON.stringify([projectKey, 'Edit', ''])
@@ -150,7 +160,7 @@ async function call(name, input = {}, projectKey = state.key) {
           input: JSON.parse(JSON.stringify(input))
         })
   if (!result.ok) {
-    throw new Error(result.message)
+    throw Object.assign(new Error(result.message), { code: result.code })
   }
   return result.value
 }
@@ -178,161 +188,22 @@ function save(name, input, page, id = '') {
   })
 }
 const open = (id) => go('Detail', id)
-const all = (items, label) => [['', label], ...items]
-const choice = (filter, key) => filter[key]?.[0] ?? ''
-function listPage(filter) {
-  state.filters = filter
-  state.pages = []
-  return go('Issues')
-}
-async function list() {
-  const filter = state.filters
-  const [result, views] = await Promise.all([
-    call('inbox', { ...filter, before: state.pages.at(-1) }),
-    call('views')
-  ])
-  const toolbar = form(
-    (values) => {
-      const next = {}
-      for (const key of ['status', 'kind', 'priority', 'filedBy']) {
-        if (values[key]) {
-          next[key] = [values[key]]
-        }
-      }
-      if (values.label) {
-        next.label = split(values.label)
-      }
-      if (values.text) {
-        next.text = values.text
-      }
-      if (values.ready) {
-        next.readyOnly = true
-      }
-      listPage(next)
-    },
-    group(
-      'fields',
-      field('text', t('Search'), filter.text, {
-        type: 'search',
-        placeholder: t('Title, ID or text')
-      }),
-      field('status', t('Status'), choice(filter, 'status'), {
-        choices: all(statuses, t('Any status'))
-      }),
-      field('kind', t('Kind'), choice(filter, 'kind'), { choices: all(kinds, t('Any kind')) }),
-      field('priority', t('Priority'), choice(filter, 'priority'), {
-        choices: all(priorities, t('Any priority'))
-      }),
-      primary(t('Apply')),
-      button(t('Clear'), () => listPage({}))
-    ),
-    details(
-      t('More filters and saved views'),
-      group(
-        'fields',
-        field('label', t('Labels'), filter.label?.join(', ')),
-        field('filedBy', t('Filed by'), choice(filter, 'filedBy'), {
-          choices: all(['agent', 'human'], t('Anyone'))
-        }),
-        field('ready', t('Ready only'), 'yes', { type: 'checkbox', checked: filter.readyOnly })
-      ),
-      group(
-        'actions',
-        views.map((v) =>
-          group(
-            'actions',
-            button(v.name, () => listPage(v.filter)),
-            button(t('Remove {name}', { name: v.name }), () => save('view.delete', { id: v.id }))
-          )
-        )
-      )
-    )
-  )
-  const saveFilter = form(
-    ({ name }) => save('view.save', { name, filter }),
-    group(
-      'fields',
-      field('name', t('Save current filters as'), '', { required: true, maxlength: 80 }),
-      primary(t('Save view'))
-    )
-  )
-  const claim = button(t('Claim next ready issue'), () =>
-    perform(async () => {
-      const { issue } = await call('claim')
-      if (issue) {
-        await render('Detail', issue.id)
-      } else {
-        message(t('No ready issues to claim.'))
-      }
-    })
-  )
-  const layout = layoutPicker(state.board, (board) => {
-    state.board = board
-    go('Issues')
-  })
-  const move = (issue, status, cancelReason) =>
-    perform(async () => {
-      await call('update', { id: issue.id, ifRevision: issue.revision, status, cancelReason })
-      await render('Issues', '')
-      message(t('Moved {id} to {status}.', { id: issue.id, status: words(status) }))
-      const moved = [...view.querySelectorAll('[data-issue]')].find(
-        (title) => title.dataset.issue === issue.uid
-      )
-      const target = moved ?? view.querySelector('[aria-pressed="true"]')
-      target?.focus()
-    })
-  return [
-    toolbar,
-    group('bar', layout, details(t('Save this view'), saveFilter), claim),
-    state.board
-      ? issueBoard(result.items, open, move)
-      : result.items.length
-        ? group(
-            'list',
-            result.items.map((item) => issueRow(item, open))
-          )
-        : empty(t('No issues here. Change filters or file a new issue.')),
-    pageControls(state.pages, result.before, () => go('Issues'))
-  ]
-}
-async function triage() {
-  const data = await call('triage')
-  return [
-    group(
-      'bar',
-      title(t('Needs triage')),
-      button(t('Mark seen'), () => save('seen', {}))
-    ),
-    data.items.length
-      ? group(
-          'list',
-          data.items.map(({ issue, stale, duplicateHint }) =>
-            issueRow(
-              issue,
-              open,
-              [
-                stale ? t('Stale') : '',
-                ...duplicateHint.map((d) => t('Possible duplicate of {id}', { id: d.id }))
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            )
-          )
-        )
-      : empty(t('Triage is clear.')),
-    heading(t('Changed by agents')),
-    data.changedByAgents.length
-      ? group(
-          'list',
-          data.changedByAgents.map(({ issue, activity }) => issueRow(issue, open, t(activity.type)))
-        )
-      : note(t('No unseen changes.'))
-  ]
-}
+const listPane = createListPane({
+  state,
+  call,
+  save,
+  perform,
+  go,
+  render,
+  open,
+  message
+})
+const workbench = createWorkbench(listPane.node, state)
+const isSplit = (page) => page === 'Issues' || page === 'Detail'
 const pages = {
-  Issues: list,
-  Triage: triage,
-  Detail: issueDetail,
+  Issues: null,
+  Triage: triagePage,
+  Detail: null,
   Edit: editIssue,
   Decisions: (ctx) => decisions(ctx, state.decisionPages),
   Decision: decision,
@@ -350,7 +221,34 @@ const parent = {
   Rule: 'Workflows',
   Run: 'Runs'
 }
+function updateNav(page, summary) {
+  const counts = summary.perProject[0]
+  const badges = {
+    Issues: counts?.openCount,
+    Triage: counts?.triageCount,
+    Workflows: counts?.workflowPendingCount
+  }
+  const shown = sections.filter((item) => item !== 'Reviews' || session.owner)
+  // Buttons are reused so a refresh never takes focus off the navigation.
+  if (nav.children.length !== shown.length) {
+    nav.replaceChildren(...shown.map((item) => button('', () => go(item))))
+  }
+  shown.forEach((item, index) => {
+    const label = t(item)
+    const node = nav.children[index]
+    const text = badges[item] ? `${label} (${badges[item]})` : label
+    if (node.textContent !== text) {
+      node.textContent = text
+    }
+    if ((parent[page] ?? page) === item) {
+      node.setAttribute('aria-current', 'page')
+    } else {
+      node.removeAttribute('aria-current')
+    }
+  })
+}
 async function render(page, id = '') {
+  generation++
   const ctx = {
     go,
     render,
@@ -362,40 +260,97 @@ async function render(page, id = '') {
     owner: session.owner,
     reviewer: session.reviewer,
     project: active(),
+    drafts: state.drafts,
     message,
     clear: () => {
       delete state.drafts[draftKey()]
     }
   }
-  const [content, summary] = await Promise.all([pages[page](ctx), call('summary')])
-  const counts = summary.perProject[0]
-  const badges = {
-    Issues: counts?.openCount,
-    Triage: counts?.triageCount,
-    Workflows: counts?.workflowPendingCount
+  const from = { page: state.page, id: state.id }
+  if (from.page === 'Issues' && page === 'Detail') {
+    listScroll = window.scrollY
   }
-  nav.replaceChildren(
-    ...sections
-      .filter((item) => item !== 'Reviews' || session.owner)
-      .map((item) => {
-        const label = t(item)
-        const node = button(badges[item] ? `${label} (${badges[item]})` : label, () => go(item))
-        if ((parent[page] ?? page) === item) {
-          node.setAttribute('aria-current', 'page')
-        }
-        return node
-      })
-  )
+  const split = isSplit(page)
+  const [content, summary, list] = await Promise.all([
+    page === 'Detail' ? issueDetail(ctx) : split ? null : pages[page](ctx),
+    call('summary'),
+    split ? loadList(call, state) : null
+  ])
+  updateNav(page, summary)
   state.page = page
   state.id = id
-  view.replaceChildren(...content)
-  bindDraft(view, state.drafts, draftKey())
-  void ctx.onShown?.()
-  view.querySelector('h1')?.setAttribute('tabindex', '-1')
+  closeModal()
+  shownDetail?.dispose()
+  shownDetail = page === 'Detail' ? content : undefined
+  main.classList.toggle('issues-open', split)
   view.inert = false
-  const target = view.querySelector('[data-autofocus]') ?? view.querySelector('h1')
+  let shown = view
+  if (split) {
+    if (!workbench.node.isConnected) {
+      view.replaceChildren(workbench.node)
+    }
+    listPane.update(list)
+    workbench.show(content?.content)
+    listPane.mark(id)
+    shown = workbench.detail
+  } else {
+    view.replaceChildren(...content)
+  }
+  bindDraft(shown, state.drafts, draftKey())
+  void ctx.onShown?.()
+  if (page === 'Issues') {
+    if (from.page === 'Detail') {
+      if (!sideBySide()) {
+        window.scrollTo(0, listScroll)
+      }
+      listPane.row(from.id)?.focus({ preventScroll: true })
+    }
+    return
+  }
+  shown.querySelector('h1')?.setAttribute('tabindex', '-1')
+  const target = shown.querySelector('[data-autofocus]') ?? shown.querySelector('h1')
   target?.focus({ preventScroll: true })
-  window.scrollTo(0, 0)
+  shown.scrollTop = 0
+  if (!split || !sideBySide()) {
+    window.scrollTo(0, 0)
+  }
+}
+async function refreshShown() {
+  const page = state.page
+  if (pending || state.quick || !session?.ready || !active() || !view.firstChild) {
+    return
+  }
+  if (!isSplit(page) && page !== 'Triage') {
+    return
+  }
+  const started = generation
+  const current = () => started === generation && !pending
+  if (page === 'Triage') {
+    const [content, summary] = await Promise.all([
+      triagePage({ call, save, open }),
+      call('summary')
+    ])
+    const text = (nodes) => nodes.map((node) => node.textContent).join('\n')
+    if (current() && text(content) !== text([...view.children])) {
+      const focused = view.contains(document.activeElement)
+        ? document.activeElement.dataset.issue
+        : undefined
+      view.replaceChildren(...content)
+      if (focused) {
+        view.querySelector(`[data-issue="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
+      }
+      updateNav(page, summary)
+    }
+    return
+  }
+  const [list, summary] = await Promise.all([loadList(call, state), call('summary')])
+  if (!current()) {
+    return
+  }
+  listPane.update(list, true)
+  listPane.mark(state.id)
+  updateNav(page, summary)
+  await shownDetail?.refresh(current)
 }
 function selectProject(key) {
   Object.assign(state, {
@@ -408,16 +363,69 @@ function selectProject(key) {
     history: historyPages()
   })
 }
+function leaveQuickCreate() {
+  state.quick = null
+  main.classList.remove('quick')
+}
+function dismissQuickCreate() {
+  // Cleared first so a later restore of this view opens the tracker, not the form.
+  state.quick = null
+  void closePanel()
+}
+function showQuickCreate() {
+  main.classList.add('quick')
+  view.replaceChildren(
+    ...quickCreate({
+      selection: state.quick,
+      projects: session.projects,
+      drafts: state.drafts,
+      call,
+      close: dismissQuickCreate,
+      choose: (key) => {
+        state.key = key
+        scope.value = key
+      },
+      openIssue: (key, id) => {
+        leaveQuickCreate()
+        selectProject(key)
+        Object.assign(state, { page: 'Detail', id })
+        perform(load)
+      }
+    })
+  )
+  view.querySelector('[data-autofocus]')?.focus()
+}
+
+/** Why the old tracker is still waiting, down to the record at fault. */
+function importFailureNotes(failure) {
+  if (!failure) {
+    return []
+  }
+  const { reason, ref, table, row, field } = failure
+  const record = [ref, table && `${table} #${row}`, field].filter(Boolean).join(' · ')
+  return [
+    note(t('The old tracker was not imported: {reason}', { reason })),
+    ...(record ? [note(t('Record at fault: {record}', { record }))] : [])
+  ]
+}
+
 async function load() {
+  generation++
   session = undefined
+  closeModal()
+  listPane.reset()
+  main.classList.remove('issues-open')
   view.replaceChildren()
   nav.replaceChildren()
   scope.removeAttribute('title')
   scope.replaceChildren()
   session = await invoke('panel.projects', {})
+  // Before the first import the setup screen says it; this is a later one that failed.
+  lateImport.replaceChildren(...(session.ready ? importFailureNotes(session.importFailure) : []))
   const granted = new Set(session.projects.map((project) => project.key))
   for (const key of Object.keys(state.drafts)) {
-    if (!granted.has(JSON.parse(key)[0])) {
+    const [owner] = JSON.parse(key)
+    if (owner && !granted.has(owner)) {
       delete state.drafts[key]
     }
   }
@@ -456,6 +464,7 @@ async function load() {
   if (!session.ready) {
     view.replaceChildren(
       title(t('Owner setup required')),
+      ...importFailureNotes(session.importFailure),
       note(
         session.owner
           ? t(
@@ -466,6 +475,15 @@ async function load() {
             )
       )
     )
+    return
+  }
+  if (state.quick) {
+    const preset = session.projects.find((project) => project.key === state.quick.projectKey)
+    if (preset) {
+      state.key = preset.key
+      scope.value = preset.key
+    }
+    showQuickCreate()
     return
   }
   if (!state.key) {
@@ -510,6 +528,11 @@ scope.addEventListener('change', () => {
 fresh.addEventListener('click', () => go('Edit'))
 refresh.addEventListener('click', () => perform(load))
 document.addEventListener('keydown', (event) => {
+  if (state.quick && event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+    event.preventDefault()
+    dismissQuickCreate()
+    return
+  }
   if (
     !session?.ready ||
     !active() ||
@@ -517,14 +540,19 @@ document.addEventListener('keydown', (event) => {
     event.defaultPrevented ||
     event.metaKey ||
     event.altKey ||
-    event.ctrlKey
+    event.ctrlKey ||
+    state.quick ||
+    event.target.closest('dialog')
   ) {
     return
   }
   if (event.key === 'Escape' && parent[state.page]) {
     event.preventDefault()
     go(parent[state.page])
-  } else if (!event.target.closest('input,textarea,select,[contenteditable]')) {
+  } else if (!event.target.closest('input,textarea,select,[contenteditable],[role=separator]')) {
+    if (isSplit(state.page)) {
+      moveThroughIssues(listPane.node, event)
+    }
     if (event.key === 'n') {
       go('Edit')
     }
@@ -551,8 +579,12 @@ onPanelSlot(({ slotId, projectKey, groupId }) => {
   }
   followNavigation()
 })
-onPanelCommand((command, selection) => {
-  if (command === 'newIssue' || command === 'showIssues') {
+onPanelCommand((command, selection, presentation) => {
+  if (command === 'newIssue' && presentation === 'dialog') {
+    main.classList.add('quick')
+    navigation = { dialog: selection ?? {} }
+    followNavigation()
+  } else if (command === 'newIssue' || command === 'showIssues') {
     navigation = {
       page: command === 'newIssue' ? 'Edit' : 'Issues',
       projectKey: selection?.projectKey,
@@ -578,7 +610,9 @@ registerView(
         pages: value.pages,
         decisionPages: Array.isArray(value.decisionPages) ? value.decisionPages : [],
         history: historyPages(value.history),
-        drafts: value.drafts ?? {}
+        drafts: value.drafts ?? {},
+        paneWidth: Number(value.paneWidth) || 50,
+        quick: value.quick ?? state.quick
       })
       return perform(load)
     }
@@ -589,4 +623,5 @@ registerView(
     return resume()
   }
 )
+autoRefresh(refreshShown)
 perform(load)

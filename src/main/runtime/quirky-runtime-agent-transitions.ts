@@ -4,7 +4,7 @@ import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-session-contrac
 import { parsePaneKey } from '../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import { QuirkyRuntimeWithIssues as QuirkyRuntimeWithMigrationCatalog } from './quirky-runtime-issues'
+import { QuirkyRuntimeWithLedger } from './quirky-runtime-ledger'
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from './sidebar-inputs/workspace-activity-facts-producer'
 import { TerminalWorkerTurnStops } from './orchestration/terminal-worker-turn-stops'
@@ -34,7 +34,7 @@ function unrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
  * Owns the runtime's agent transition detector, and the phone push it drives while no window
  * runs here. Both run on every host and in every build.
  */
-export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWithMigrationCatalog {
+export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWithLedger {
   readonly agentTransitions = new AgentTransitionDetector({
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
@@ -124,7 +124,7 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
       this.getTerminalAgentStatus(handle).then((reading) => reading.status)
   })
 
-  constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithMigrationCatalog>) {
+  constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithLedger>) {
     super(...args)
     this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))

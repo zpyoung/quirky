@@ -157,7 +157,10 @@ export function createPluginWorkerRuntime(
             launch: method('sessions.launch'),
             stop: method('sessions.stop'),
             inspect: method('sessions.inspect'),
-            setTitle: method('sessions.setTitle')
+            setTitle: method('sessions.setTitle'),
+            agents: method('sessions.agents'),
+            list: method('sessions.list'),
+            send: method('sessions.send')
           },
           executionLeases: {
             acquire: method('executionLeases.acquire'),

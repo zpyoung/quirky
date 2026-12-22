@@ -6,6 +6,7 @@ import { testState, closeTestStores, createStore } from '../persistence-test-har
 import { eraseRpcMethods, type RpcContext } from '../runtime/rpc/core'
 import { PLUGIN_METHODS } from '../runtime/rpc/methods/plugins'
 import { startQuirkydPlugins } from './quirkyd-plugins'
+import { hashPluginTree } from '../plugins/plugin-content-hash'
 import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
@@ -130,4 +131,99 @@ it('lists, approves and stores a linked plugin agent without base consent', asyn
   } finally {
     await stop()
   }
+})
+
+async function writeBundledArchive(directory: string): Promise<string> {
+  const plugin = mkdtempSync(join(directory, 'bundled-'))
+  const manifest = JSON.stringify({
+    pluginApi: 1,
+    manifestVersion: 1,
+    id: 'issues',
+    publisher: 'quirky',
+    version: '1.0.0',
+    name: 'Issues',
+    engines: { quirky: '>=2.0.0' },
+    main: 'worker.js',
+    capabilities: [],
+    contributes: { commands: [{ id: 'open', title: 'Open Issues' }] }
+  })
+  const worker = 'throw new Error("installing must not run a worker")'
+  writeFileSync(join(plugin, 'quirky-plugin.json'), manifest)
+  writeFileSync(join(plugin, 'worker.js'), worker)
+  const tree = await hashPluginTree(plugin)
+  if (!tree.ok) {
+    throw new Error(tree.error)
+  }
+  const index = JSON.stringify({
+    version: 1,
+    plugins: [{ pluginKey: 'quirky.issues', path: 'quirky.issues', contentHash: tree.hash }]
+  })
+  const files = Object.entries({
+    'bundled-plugins.json': index,
+    'quirky.issues/quirky-plugin.json': manifest,
+    'quirky.issues/worker.js': worker
+  }).map(([path, content]) => ({ path, base64: Buffer.from(content).toString('base64') }))
+  const archive = join(directory, 'quirkyd-bundled-plugins.json')
+  writeFileSync(archive, JSON.stringify({ version: 1, files }))
+  return archive
+}
+
+it('turns plugins on for a host with no window and installs Issues without approving it', async ({
+  onTestFinished
+}) => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'quirkyd-plugins-'))
+  onTestFinished(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { force: true, recursive: true })
+  })
+  const store = createStore()
+  const archive = await writeBundledArchive(testState.dir)
+  const route = (name: string) => {
+    const method = eraseRpcMethods(PLUGIN_METHODS).find((m) => m.name === name)
+    if (!method || 'stream' in method) {
+      throw new Error(`Missing ${name}`)
+    }
+    return method
+  }
+  const context: RpcContext = {
+    runtime: new QuirkyRuntimeService(store),
+    caller: { kind: 'local-cli' }
+  }
+  const stop = startQuirkydPlugins(store, context.runtime, testState.dir, '2.0.0', archive)
+  try {
+    await expect(route('plugins.list').handler(null, context)).resolves.toEqual([])
+    await expect(route('plugins.system').handler({ turnOn: true }, context)).resolves.toEqual({
+      enabled: true,
+      headless: true,
+      errors: []
+    })
+    await expect(route('plugins.list').handler(null, context)).resolves.toMatchObject([
+      { pluginKey: 'quirky.issues', bundled: true, status: 'pending' }
+    ])
+    expect(store.getSettings().pluginConsents).toEqual({})
+  } finally {
+    await stop()
+  }
+})
+
+it('starts and logs why when the packaged plugin set cannot be installed', async ({
+  onTestFinished
+}) => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'quirkyd-plugins-'))
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(async () => {
+    warn.mockRestore()
+    await closeTestStores()
+    rmSync(testState.dir, { force: true, recursive: true })
+  })
+  const store = createStore()
+  store.updateSettings({ pluginSystemEnabled: true })
+  const missing = join(testState.dir, 'absent.json')
+  const runtime = new QuirkyRuntimeService(store)
+  const stop = startQuirkydPlugins(store, runtime, testState.dir, '2.0.0', missing)
+  await stop()
+  expect(warn).toHaveBeenCalledWith(
+    '[plugins] failed to bootstrap bundled plugins:',
+    expect.objectContaining({ code: 'ENOENT' })
+  )
 })

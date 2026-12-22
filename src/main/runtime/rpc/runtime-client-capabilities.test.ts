@@ -5,6 +5,9 @@ import {
   AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../../shared/native-chat-shared-skills'
+import { DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES } from '../../../shared/desktop-browser-bridge-client-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime-client-capabilities'
 import { parseRuntimeClientCapabilities } from './runtime-client-capabilities'
 
 describe('parseRuntimeClientCapabilities', () => {
@@ -24,6 +27,15 @@ describe('parseRuntimeClientCapabilities', () => {
     Array.from({ length: 65 }, () => 'future.v1')
   ])('rejects malformed or oversized capability input', (value) => {
     expect(parseRuntimeClientCapabilities(value)).toEqual([])
+  })
+
+  // a host drops the whole list when it is too long, so every feature behind it stops at once
+  it.each([
+    ['desktop', ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES],
+    ['desktop browser bridge', DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES]
+  ])('accepts everything the %s socket declares', (_socket, additional) => {
+    const declared = remoteRuntimeClientCapabilities(additional)
+    expect(parseRuntimeClientCapabilities(declared)).toEqual(declared)
   })
 })
 

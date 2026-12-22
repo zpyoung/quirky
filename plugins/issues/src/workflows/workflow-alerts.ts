@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { IssueStore, IssueWriteScope } from '../issue-store'
 import { readText } from '../issues-row-mapping'
 import { digest } from '../profile.mjs'
+import { alertRouter } from './workflow-owner-requests'
 import type { AttentionPort, AttentionSubject } from './workflow-launch-ports'
 
 function subjectKey(subject: AttentionSubject) {
@@ -64,7 +65,7 @@ function message(kind: string, json: string) {
 export async function deliverAlerts(
   store: IssueStore,
   projectKey: string,
-  context: Pick<Context, 'projectAlerts'>,
+  context: Pick<Context, 'projectAlerts' | 'contracts'>,
   lease: Lease
 ) {
   const db = store.connection()
@@ -73,7 +74,20 @@ export async function deliverAlerts(
       `SELECT id FROM workflow_alerts WHERE project_key=? AND due<=? ORDER BY due,id LIMIT 10`
     )
     .all(projectKey, Date.now())
+  const route = alertRouter(db, projectKey, context.contracts)
   let failures = 0
+  const postpone = (id: string, delay: number) =>
+    store.write(Date.now(), (scope) => {
+      scope.db
+        .prepare('UPDATE workflow_alerts SET due=? WHERE project_key=? AND id=?')
+        .run(scope.now + delay, projectKey, id)
+    })
+  const drop = (id: string) =>
+    store.write(Date.now(), (scope) => {
+      scope.db
+        .prepare('DELETE FROM workflow_alerts WHERE project_key=? AND id=?')
+        .run(projectKey, id)
+    })
   for (const row of rows) {
     const id = readText(row, 'id')
     const alert = db
@@ -83,7 +97,18 @@ export async function deliverAlerts(
     if (!alert) {
       continue
     }
-    const { title, body, to } = message(readText(alert, 'kind'), readText(alert, 'payload'))
+    const kind = readText(alert, 'kind')
+    const payload = readText(alert, 'payload')
+    const decision = route(kind, payload)
+    if (decision !== 'send') {
+      if (decision === 'covered') {
+        drop(id)
+      } else {
+        postpone(id, 10_000)
+      }
+      continue
+    }
+    const { title, body, to } = message(kind, payload)
     try {
       await context.projectAlerts.send({
         projectKey,
@@ -94,19 +119,11 @@ export async function deliverAlerts(
         to: [...new Set(to)]
       })
     } catch {
-      store.write(Date.now(), (scope) => {
-        scope.db
-          .prepare('UPDATE workflow_alerts SET due=? WHERE project_key=? AND id=?')
-          .run(scope.now + 60000, projectKey, id)
-      })
+      postpone(id, 60000)
       failures++
       continue
     }
-    store.write(Date.now(), (scope) => {
-      scope.db
-        .prepare('DELETE FROM workflow_alerts WHERE project_key=? AND id=?')
-        .run(projectKey, id)
-    })
+    drop(id)
   }
   return failures
 }

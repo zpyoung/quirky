@@ -167,6 +167,18 @@ export function collectInstalledPluginTabKeys(
   return new Set(plugins.flatMap((plugin) => plugin.panels.map((panel) => panel.tabKey)))
 }
 
+// A dialog needs no workspace, only a project the plugin is allowed to act on.
+function commandContext(
+  plugin: PluginHostListEntry,
+  command: PluginHostListEntry['commands'][number]
+): 'global' | 'worktree' {
+  const { handler } = command
+  const dialog = handler.type === 'panel' && handler.presentation === 'dialog'
+  return dialog && !plugin.needsReconsent && plugin.projectScopes?.length
+    ? 'global'
+    : command.context
+}
+
 export function collectActivePluginCommands(
   plugins: readonly PluginHostListEntry[]
 ): ActivePluginCommand[] {
@@ -178,6 +190,7 @@ export function collectActivePluginCommands(
     .flatMap((plugin) =>
       plugin.commands.map((command) => ({
         ...command,
+        context: commandContext(plugin, command),
         pluginKey: plugin.pluginKey,
         pluginName: plugin.name
       }))

@@ -33,9 +33,13 @@ export declare function onPanelSlot(
 export declare function onPanelCommand(
   handler: (
     command: string,
-    selection?: { projectKey: string; editor?: { path: string; line?: number } }
+    selection?: { projectKey: string; editor?: { path: string; line?: number } },
+    presentation?: 'dialog'
   ) => void
 ): () => void
+
+/** Closes the dialog showing this panel. Does nothing when the panel is a tab. */
+export declare function closePanel(): void
 
 export declare function registerView(
   version: number,

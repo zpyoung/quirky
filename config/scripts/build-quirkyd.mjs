@@ -35,6 +35,7 @@ import { smokeSessionScannerService } from './session-scanner-service-smoke.mjs'
 import { materializeWatcherPackage } from './quirkyd-watcher-package.mjs'
 import { stageQuirkydLinearSdk } from './quirkyd-linear-sdk-package.mjs'
 import { stageQuirkydMobileWebBundle } from './quirkyd-mobile-web-bundle.mjs'
+import { stageQuirkydBundledPlugins } from './quirkyd-bundled-plugins.mjs'
 import {
   QUIRKYD_EMOJI_SHORTCODE_DATASET,
   QUIRKYD_CLI_ENTRY_FILENAME,
@@ -207,6 +208,7 @@ cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(OUT_DIR, 'native-cha
   recursive: true
 })
 stageQuirkydMobileWebBundle(OUT_DIR)
+await stageQuirkydBundledPlugins(ROOT, OUT_DIR)
 
 /** Why one call per child and not one `outdir` build: esbuild mirrors each entry's source
  *  directory under `outdir`, and both children must land flat beside quirkyd.js — that is where

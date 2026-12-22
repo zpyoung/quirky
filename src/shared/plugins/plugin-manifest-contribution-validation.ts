@@ -189,8 +189,15 @@ export function validatePluginManifestContributions(
 export function validateApi2HostContracts(
   manifest: {
     requires?: Record<string, number>
+    profileSetup?: string
     contributes: {
-      commands: { id: string; internal?: boolean; action?: string; openPanel?: string }[]
+      commands: {
+        id: string
+        internal?: boolean
+        action?: string
+        openPanel?: string
+        presentation?: 'dialog'
+      }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
       slots?: PluginSlot[]
@@ -220,8 +227,26 @@ export function validateApi2HostContracts(
       reject(`${contract} requires ${contract}@1, projects@1, invocation@1 and grants`)
     }
   }
+  for (const [extension, contract] of [
+    ['sessions.directory', 'sessions'],
+    ['ownerApprovals.updates', 'ownerApprovals']
+  ] as const) {
+    if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
+      reject(`${extension}@1 requires ${contract}@1`)
+    }
+  }
+  if (manifest.requires?.['profile.setup'] && !manifest.profileSetup) {
+    reject('profile.setup@1 requires a setup entry')
+  }
   validatePluginAgentDeclarations(manifest, has, reject)
   const { commands, panelCommands, slots } = manifest.contributes
+  if (
+    commands.some((command) => command.presentation) !==
+      (manifest.requires?.['panels.dialog'] === 1) ||
+    commands.some((command) => command.presentation && !command.openPanel)
+  ) {
+    reject('Panel dialogs require panels.dialog@1 and a command that opens a panel')
+  }
   const sidebar = slots?.some((slot) => slot.sidebar) ?? false
   if (sidebar !== has('sidebar:contribute') || sidebar !== (manifest.requires?.sidebar === 1)) {
     reject('Sidebar slots require sidebar@1 and the sidebar:contribute capability')

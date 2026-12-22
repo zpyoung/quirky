@@ -1,5 +1,9 @@
 import { test, expect } from './helpers/quirky-app'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 
 const SEEDED_WORKSPACE_COUNT = 300
 const MARQUEE_WORKSPACE_COUNT = 102
@@ -16,6 +20,7 @@ test.describe('Workspace board lane virtualization', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
   })
 
   test('mounts a window of cards for a large lane and keeps lane indexes', async ({

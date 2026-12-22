@@ -10,11 +10,8 @@ import { isInvalidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginService } from './plugin-service'
 import { listPluginVmRecipeCommands } from '../../shared/plugins/plugin-vm-recipe-artifact'
 import type { PluginCommandRegistration } from './plugin-command-registry'
-import {
-  isOfficialMarketplaceGitSource,
-  isOfficialOrganizationGitSource,
-  isOfficialPluginIdentity
-} from '../../shared/plugins/plugin-marketplace'
+import { pluginListProvenance } from './plugin-list-provenance'
+import { invalidPluginListEntry, ungrantedPluginListEntry } from './plugin-list-inert-entry'
 import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
 import type { PluginServiceContribution } from '../../shared/plugins/plugin-service-manifest'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
@@ -94,6 +91,10 @@ export type PluginListEntry = {
   developmentFolder?: string
   slots?: PluginSlot[]
   projectScopes?: string[]
+  /** The plugin stays inert until the owner grants it projects. */
+  needsProjectGrants?: boolean
+  /** Present for plugins that use projects; `fixed` means the environment decides. */
+  projectAccess?: { fixed: boolean }
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   failedRevision?: string
@@ -183,30 +184,19 @@ export async function buildPluginList(
     service.getDiscovered(),
     PLUGIN_LIST_PROJECTION_CONCURRENCY,
     async (plugin, index): Promise<PluginListEntry> => {
+      const projectAccess = (pluginKey: string) =>
+        localSettings
+          ? { projectAccess: { fixed: !!service.options.environmentProjectGrants?.[pluginKey] } }
+          : {}
       if (isInvalidDiscoveredPlugin(plugin)) {
-        // Why: invalid dev paths can contain private absolute desktop paths;
-        // never project those as identity over desktop/serve transports.
-        const fallbackKey = plugin.pluginKey ?? `invalid-development-plugin-${index + 1}`
+        const { needsProjectGrants: pending, pluginKey, isDev } = plugin
+        if (!pending || !pluginKey) {
+          return invalidPluginListEntry(plugin, index)
+        }
         return {
-          pluginKey: fallbackKey,
-          consentFingerprint: null,
-          consentSnapshot: null,
-          name: fallbackKey,
-          version: '0.0.0',
-          publisher: '',
-          status: 'invalid' as const,
-          needsReconsent: false,
-          error: plugin.error,
-          isDev: plugin.isDev,
-          official: false,
-          bundled: false,
-          capabilities: [],
-          panels: [],
-          commands: [],
-          services: [],
-          hasWorker: false,
-          vmRecipes: [],
-          restarts: 0
+          ...ungrantedPluginListEntry(pluginKey, pending.manifest, isDev),
+          ...pluginListProvenance(lock, pluginKey, isDev, pending.contentHash),
+          ...projectAccess(pluginKey)
         }
       }
       const activation = service.activationState(plugin)
@@ -224,24 +214,6 @@ export async function buildPluginList(
       } else {
         status = worker.state === 'running' ? 'running' : 'idle'
       }
-      const candidateLockEntry = lock.plugins[plugin.pluginKey]
-      // Why: never show provenance for bytes other than the current executable
-      // identity. Dev overrides execute outside the immutable installed tree and
-      // must never inherit the shadowed install's pinned-source attribution.
-      const lockEntry =
-        candidateLockEntry &&
-        !plugin.isDev &&
-        plugin.contentHash !== null &&
-        candidateLockEntry.contentHash === plugin.contentHash
-          ? candidateLockEntry
-          : undefined
-      const bundled = lockEntry?.source.kind === 'bundled'
-      const official =
-        bundled ||
-        (lockEntry?.source.kind === 'marketplace' &&
-          isOfficialPluginIdentity(plugin.pluginKey) &&
-          isOfficialMarketplaceGitSource(lockEntry.source.marketplace.url) &&
-          isOfficialOrganizationGitSource(lockEntry.source.plugin.url))
       return {
         pluginKey: plugin.pluginKey,
         consentFingerprint: plugin.consentFingerprint,
@@ -288,8 +260,8 @@ export async function buildPluginList(
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,
         generation: activation === 'approved' ? plugin.generation : undefined,
-        official,
-        bundled,
+        ...pluginListProvenance(lock, plugin.pluginKey, plugin.isDev, plugin.contentHash),
+        ...(plugin.projectScopes ? projectAccess(plugin.pluginKey) : {}),
         capabilities: plugin.manifest.capabilities.map((capability) => ({
           kind: capability.kind,
           description:
@@ -328,32 +300,7 @@ export async function buildPluginList(
           ...(recipe.description ? { description: recipe.description } : {}),
           commands: listPluginVmRecipeCommands(recipe)
         })),
-        restarts: worker.restarts,
-        ...(lockEntry
-          ? {
-              source: {
-                kind: lockEntry.source.kind,
-                reference:
-                  lockEntry.source.kind === 'local-path'
-                    ? lockEntry.source.path
-                    : lockEntry.source.kind === 'git'
-                      ? lockEntry.source.url
-                      : lockEntry.source.kind === 'marketplace'
-                        ? lockEntry.source.plugin.url
-                        : `bundled:${lockEntry.source.bundleId}`,
-                resolvedCommit: lockEntry.resolvedCommit,
-                contentHash: lockEntry.contentHash,
-                ...(lockEntry.source.kind === 'marketplace'
-                  ? {
-                      marketplace: {
-                        reference: lockEntry.source.marketplace.url,
-                        resolvedCommit: lockEntry.source.marketplace.resolvedCommit
-                      }
-                    }
-                  : {})
-              }
-            }
-          : {})
+        restarts: worker.restarts
       }
     }
   )

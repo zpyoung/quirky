@@ -8,6 +8,9 @@ import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-r
 import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { verifyInstructionalPluginContent } from './plugin-instructional-content-integrity'
+import { serializePluginMutation } from './plugin-mutation-queue'
+import { normalizeProjectGrants } from './plugin-project-scopes'
+import { projectGrants } from '../../shared/plugins/project-catalog'
 
 /**
  * Single write path for consent + enablement. Consent is recorded as
@@ -153,6 +156,100 @@ export async function applyPluginEnablement(input: {
   store.updateSettings(
     { disabledPlugins: [...disabled] },
     { notifyListeners: true, originWebContentsId: input.originWebContentsId }
+  )
+  await pluginService.reconcileActivationState()
+}
+
+/** The local projects and folder workspaces an owner can grant to a plugin. */
+export function listPluginProjectChoices(store: Store) {
+  return [
+    ...store.getProjects().map((project) => ({
+      key: `project:${project.id}`,
+      kind: 'project' as const,
+      name: project.displayName
+    })),
+    ...store.getFolderWorkspaces().map((folder) => ({
+      key: `folder:${folder.id}`,
+      kind: 'folder' as const,
+      name: folder.name
+    }))
+  ]
+}
+
+type ProjectGrantsInput = {
+  store: Store
+  pluginService: PluginService
+  pluginKey: string
+  projectKeys: string[]
+  originWebContentsId?: number
+}
+
+/**
+ * Replaces one plugin's project grants on the owner's behalf. Consent carries over only when the
+ * owner had approved the plugin as it stood and the grants are the sole thing that changed.
+ */
+export function applyPluginProjectGrants(input: ProjectGrantsInput): Promise<void> {
+  return serializePluginMutation('plugin-project-grants', () => replaceProjectGrants(input))
+}
+
+async function replaceProjectGrants(input: ProjectGrantsInput): Promise<void> {
+  const { store, pluginService, pluginKey, originWebContentsId } = input
+  await pluginService.whenReady()
+  if (pluginService.options.environmentProjectGrants?.[pluginKey]) {
+    throw new Error(
+      `project access for ${pluginKey} is fixed by QUIRKY_PLUGIN_PROJECT_SCOPES on this host`
+    )
+  }
+  const discovered = pluginService.getDiscovered().find((entry) => entry.pluginKey === pluginKey)
+  const usesProjects =
+    discovered && ('error' in discovered ? discovered.needsProjectGrants : discovered.projectScopes)
+  if (!usesProjects) {
+    throw new Error(`plugin ${pluginKey} is unknown or does not use project access`)
+  }
+  const grants = normalizeProjectGrants(store.getSettings().pluginProjectGrants)
+  const keys = [...new Set(projectGrants.parse(input.projectKeys))].sort()
+  const known = new Set([
+    ...listPluginProjectChoices(store).map((choice) => choice.key),
+    ...(grants[pluginKey] ?? [])
+  ])
+  const unknown = keys.filter((key) => !known.has(key))
+  if (unknown.length > 0) {
+    throw new Error(`unknown project on this host: ${unknown.join(', ')}`)
+  }
+  const current = pluginService.findValidPlugin(pluginKey)
+  const consentKey = current?.grantKey ?? pluginKey
+  const reviewed =
+    current &&
+    normalizePluginConsents(store.getSettings().pluginConsents)[consentKey] ===
+      current.consentFingerprint
+      ? current
+      : null
+
+  store.updateSettings(
+    { pluginProjectGrants: { ...grants, [pluginKey]: keys } },
+    { notifyListeners: true, originWebContentsId }
+  )
+  await pluginService.refresh()
+  await pluginService.whenReady()
+
+  const next = pluginService.findValidPlugin(pluginKey)
+  if (
+    !reviewed ||
+    !next ||
+    (next.grantKey ?? pluginKey) !== consentKey ||
+    next.grantlessFingerprint !== reviewed.grantlessFingerprint ||
+    JSON.stringify(next.projectScopes) !== JSON.stringify(keys)
+  ) {
+    return
+  }
+  await verifyInstructionalPluginContent(next)
+  const consents = normalizePluginConsents(store.getSettings().pluginConsents)
+  if (consents[consentKey] !== reviewed.consentFingerprint) {
+    return
+  }
+  store.updateSettings(
+    { pluginConsents: { ...consents, [consentKey]: next.consentFingerprint } },
+    { notifyListeners: true, originWebContentsId }
   )
   await pluginService.reconcileActivationState()
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionHostId } from '../../../shared/execution-host'
-import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from '../../../shared/issues/workflows/workflow-capability'
+import { ACCOUNT_IMPORT_RUNTIME_CAPABILITY } from '../../../shared/account-runtime-capabilities'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/protocol-version'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/runtime-host-status'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
@@ -15,7 +15,7 @@ type FocusState = {
 }
 
 type Check = (required: readonly string[], chatOverride: boolean) => Promise<void>
-const REQUIRED = [ISSUE_WORKFLOWS_RUNTIME_CAPABILITY]
+const REQUIRED = [ACCOUNT_IMPORT_RUNTIME_CAPABILITY]
 
 const store = vi.hoisted(() => {
   let state: FocusState = {

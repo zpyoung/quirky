@@ -1,6 +1,7 @@
 import {
   PANEL_ACTION_REQUEST_TYPE,
   PANEL_ACTION_RESULT_TYPE,
+  PANEL_CLOSE_TYPE,
   PANEL_OPEN_LINK_TYPE,
   PANEL_PING_TYPE,
   PANEL_PONG_TYPE,
@@ -82,6 +83,17 @@ function openLink(raw) {
     }
   } catch {}
 }`
+  // Keys pressed inside the frame never reach the host, so Escape has to be forwarded.
+  const closeHandler = workflow
+    ? ''
+    : `
+function requestClose() {
+  window.parent.postMessage({ type: '${PANEL_CLOSE_TYPE}' }, '*')
+}
+window.addEventListener('keydown', function (event) {
+  if (event.key !== 'Escape' || event.isComposing) return
+  setTimeout(function () { if (!event.defaultPrevented) requestClose() }, 0)
+}, true)`
   const pluginMethods = workflow
     ? ''
     : `
@@ -89,6 +101,7 @@ function openLink(raw) {
     if (!Number.isSafeInteger(version) || version < 1 || typeof capture !== 'function' || typeof restore !== 'function') throw new Error('Invalid panel view')
     panelView = { version: version, capture: capture, restore: restore }
   },
+  close: requestClose,
   service: Object.freeze({
     fetch: function (serviceId, path, init) { return call('service.fetch', { serviceId: serviceId, path: path, init: init }) }
   }),
@@ -130,7 +143,7 @@ if (window.navigation && typeof window.navigation.addEventListener === 'function
 }
 try { Object.defineProperty(window, 'open', { value: function (url) { ${open} }, writable: false, configurable: false }) }
 catch { try { window.open = function (url) { ${open} } } catch {} }
-${linkHandler}
+${linkHandler}${closeHandler}
 window.addEventListener('click', function (event) {
   var node = event.target
   while (node && node !== document) {
