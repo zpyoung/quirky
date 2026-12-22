@@ -13,6 +13,7 @@ import { piRpcAgentDefinition, PI_RPC_AGENT } from './rpc-agent-definition'
 import { createPiModelCatalogProbe } from './rpc-model-catalog-probe'
 import { PI_SESSION_HISTORY } from './pi-session-history'
 import { PI_TRANSCRIPT_IMPORT } from './pi-transcript-import'
+import { hostPluginPiFolder } from './rpc-plugin-agent-folder'
 
 /** The account, catalog and history facts of built-in Pi, or of the plugin agent `profile` names. */
 export function piRpcRuntimeMetadata(
@@ -50,10 +51,13 @@ export function piRpcRuntimeMetadata(
             supportsVersion: supportsPiRpcVersion
           }
         }),
+    // Built-in Pi never takes the folder from the login shell.
     resolveAccountHome: async ({ launchEnv }) =>
       agentSessionAccountHome(
         definition,
-        launchEnv.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent')
+        profile
+          ? await hostPluginPiFolder(launchEnv)
+          : launchEnv.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent')
       )
   }
 }

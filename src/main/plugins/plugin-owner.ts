@@ -1,5 +1,6 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
+import { installPluginPiFolderSettings } from '../pi/rpc-plugin-agent-folder'
 import {
   executionSnapshotsOwner,
   reconcileOwnedExecutionSnapshots
@@ -76,6 +77,7 @@ export function pluginOwnerOptions(
 }
 
 export function bindPluginOwner(store: Store, pluginService: PluginService) {
+  installPluginPiFolderSettings(() => store.getSettings())
   setPluginServiceForRpc(pluginService, {
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     applyEnablement: (pluginKey, enabled) =>
