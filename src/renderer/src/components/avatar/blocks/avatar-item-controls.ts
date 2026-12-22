@@ -8,7 +8,7 @@ const ANSWERED_ON_SOURCE_KINDS: ReadonlySet<InboxItem['kind']> = new Set(['heimd
 /** How one item in a batch is answered in place. */
 export type AvatarItemControls =
   | { kind: 'open-on-source'; hostId: string }
-  | { kind: 'decision'; workstreamId: string; decisionId: string }
+  | { kind: 'decision' }
   | { kind: 'escalation' }
   | { kind: 'ask'; askId: string | null }
   | { kind: 'loop'; options: readonly ('extend' | 'resume' | 'stop')[] }
@@ -28,8 +28,8 @@ export function avatarItemControls(item: InboxItem): AvatarItemControls {
   const key = parseHoldKey(item.holdKey)
   switch (item.kind) {
     case 'workstream-decision':
-      return key?.kind === 'workstream-decision'
-        ? { kind: 'decision', workstreamId: key.workstreamId, decisionId: key.decisionId }
+      return key?.kind === 'workstream-decision' || key?.kind === 'plugin-approval'
+        ? { kind: 'decision' }
         : { kind: 'escalation' }
     case 'workstream-escalation':
       return { kind: 'escalation' }

@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { parseHoldKey } from '../../../../shared/avatar/avatar-hold-keys'
+import { inboxItemSchema } from '../../../../shared/avatar/avatar-schema'
 import {
   AvatarAnswerParams,
   AvatarCheckGetParams,
@@ -36,6 +39,7 @@ import { hasUserTransportProvenance } from '../user-transport-provenance'
 
 // log retention is 30 days, so older weeks would read as empty
 const AVATAR_STATE_PASS_THROUGH_WEEKS = 4
+const answerResultSchema = z.object({ item: inboxItemSchema })
 
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
 const avatarStores = new WeakMap<RuntimeConstructionServices, AvatarStores>()
@@ -235,6 +239,18 @@ export const AVATAR_METHODS = [
     handler: (params, context): Promise<AvatarAnswerResult> => {
       assertAvatarUser(context)
       const binding = requireUserBinding(context.runtime)
+      const item = binding.settlement.itemForSettle(params.itemId)
+      if (item && parseHoldKey(item.holdKey)?.kind === 'plugin-approval') {
+        return asPublicError(async () =>
+          answerResultSchema.parse(
+            await binding.userRunner(context)(item.hostId, 'needsYou.answer', {
+              ...params,
+              itemId: item.remoteItemId ?? item.id,
+              surface: context.clientKind === 'mobile' ? 'phone' : 'desktop'
+            })
+          )
+        )
+      }
       return asPublicError(() => binding.settlement.answer(params, binding.userRunner(context)))
     }
   }),
