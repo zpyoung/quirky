@@ -40,6 +40,7 @@ export function onWorkspaceStartsDrawing(
   let held = store.getState()
   return store.subscribe((state) => {
     if (
+      state.activeWorktreeId === held.activeWorktreeId &&
       state.groupsByWorktree === held.groupsByWorktree &&
       state.unifiedTabsByWorktree === held.unifiedTabsByWorktree
     ) {
