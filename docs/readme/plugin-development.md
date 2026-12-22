@@ -186,10 +186,10 @@ installs. This one is the [Pi-Bolt plugin](../../plugins/pi-bolt/README.md), sho
 }
 ```
 
-There is nothing to build, and `quirky plugin pack` and `quirky plugin dev` expect a worker,
-so skip both. Write a real minimum in `engines.quirky` instead of the scaffold's
-placeholder, then `quirky plugin link .` the folder. To publish it, put the folder's files at
-the root of a Git repository and install that URL with a ref.
+There is nothing to compile, so you can link the folder as it is. Write a real minimum in
+`engines.quirky` instead of the scaffold's placeholder, then `quirky plugin link .` the
+folder. To publish it, put the folder's files at the root of a Git repository and install that
+URL with a ref. `quirky plugin dev` and `quirky plugin pack` work for an agent-only plugin too.
 
 Open Settings → Plugins, choose **Review** on the agent and allow it. Then start a new chat
 and pick the agent. After you edit the command or arguments, Quirky asks you to allow it

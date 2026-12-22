@@ -174,6 +174,12 @@ describe('plugin agent manifest', () => {
       './bin/../../agent',
       './',
       'bin\\agent',
+      './bin\\agent',
+      './bin\\..\\agent',
+      './bin//agent',
+      './/agent',
+      './bin/./agent',
+      './agent/',
       'pi\n'
     ]) {
       expect(accepts({ command })).toBe(false)

@@ -4,7 +4,11 @@ import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import type { build as bundle } from 'esbuild'
-import { hashPluginTree, MAX_PLUGIN_TOTAL_BYTES } from '../main/plugins/plugin-content-hash'
+import {
+  copyPluginFileModes,
+  hashPluginTree,
+  MAX_PLUGIN_TOTAL_BYTES
+} from '../main/plugins/plugin-content-hash'
 import { buildPluginChatViews } from './plugin-chat-view-build'
 import { writePluginFileAtomically } from '../main/plugins/plugin-atomic-file-write'
 import {
@@ -311,6 +315,7 @@ export async function buildPlugin(root: string, version: string) {
       if (!existing.ok || existing.hash !== tree.hash) {
         throw error
       }
+      await copyPluginFileModes(stage, path)
     }
     const marker = { format: 1, pluginKey, hash: tree.hash }
     await writePluginFileAtomically(join(metadata, 'ready.json'), JSON.stringify(marker))
@@ -386,22 +391,39 @@ export async function watchPlugin(
     clearTimeout(timer)
     timer = setTimeout(refresh, 150)
   }
-  // A plugin that only declares agents has no sources to watch.
-  const watcher = existsSync(join(root, 'src'))
-    ? watch(join(root, 'src'), { recursive: true }, schedule)
-    : null
-  const manifest = watch(root, (_, name) => {
-    if (name === 'quirky-plugin.json') {
+  const sourceDir = join(root, 'src')
+  let closeSources = () => {}
+  // a watcher stays on the directory it opened, so each arrival or removal of src/ reopens it
+  const watchSources = () => {
+    closeSources()
+    closeSources = () => {}
+    try {
+      // A plugin that only declares agents has no sources until someone adds them.
+      if (existsSync(sourceDir)) {
+        const sources = watch(sourceDir, { recursive: true }, schedule)
+        sources.on('error', console.error)
+        closeSources = () => sources.close()
+      }
+    } catch (error) {
+      console.error(error)
+    }
+  }
+  const project = watch(root, (_, name) => {
+    if (name === 'src') {
+      watchSources()
+    }
+    if (name === 'src' || name === 'quirky-plugin.json') {
       schedule()
     }
   })
+  watchSources()
   refresh()
   try {
     await stopped
   } finally {
     clearTimeout(timer)
-    watcher?.close()
-    manifest.close()
+    project.close()
+    closeSources()
     await chain
     for (const file of watched) {
       unwatchFile(file, changed)

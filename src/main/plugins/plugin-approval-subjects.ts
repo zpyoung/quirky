@@ -17,6 +17,7 @@ import {
 import { buildPiRpcLaunch } from '../pi/rpc-launch'
 import { pluginPiFolder, pluginPiSettingsEnv } from '../pi/rpc-plugin-agent-folder'
 import {
+  assertContainedPluginFile,
   PLUGIN_PANEL_ENTRY_MAX_BYTES,
   resolveContainedPluginArtifact
 } from './plugin-artifact-validation'
@@ -120,9 +121,9 @@ async function readAgentSubject(
   let programHash: string | null = null
   if (bundled && resolvedPath) {
     try {
-      programHash = await hashFile(
-        await resolveContainedPluginArtifact(rootDir, command.slice(2), MAX_PLUGIN_TOTAL_BYTES)
-      )
+      await assertContainedPluginFile(rootDir, resolvedPath, MAX_PLUGIN_TOTAL_BYTES)
+      // hash the path the launch gets, never a second reading of `command`.
+      programHash = await hashFile(resolvedPath)
     } catch {
       resolvedPath = null
     }

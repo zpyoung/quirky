@@ -253,6 +253,42 @@ describe('plugin agent approvals', () => {
     expect(h.approvals.approvedAgents()).toMatchObject([{ problem: 'changed' }])
   })
 
+  it('hashes the very file it resolved, however else the command could be read', async () => {
+    const root = join(dir, 'v1')
+    await write(join(root, 'bin/agent'), 'other', 0o755)
+    await write(join(root, 'bin\\agent'), 'one', 0o755)
+    const found = await plugin(root, { command: './bin/agent' })
+    // set past the schema, which refuses this spelling
+    found.manifest.contributes.agentHarnesses![0]!.command = './bin\\agent'
+    const h = harness(found)
+    await expect(h.decide()).resolves.toMatchObject({
+      agent: { resolvedPath: join(root, 'bin\\agent') }
+    })
+
+    await write(join(root, 'bin\\agent'), 'two')
+    expect(await h.row()).toMatchObject({ state: 'changed' })
+  })
+
+  it('follows a bundled program that is a link only while it stays inside the plugin', async () => {
+    const root = join(dir, 'v1')
+    const link = async (target: string) => {
+      await rm(join(root, 'run'), { force: true })
+      await symlink(target, join(root, 'run'))
+    }
+    await link(await write(join(root, 'bin/one'), 'one', 0o755))
+    const h = harness(await plugin(root, { command: './run' }))
+    await expect(h.decide()).resolves.toMatchObject({
+      agent: { resolvedPath: join(root, 'run') }
+    })
+
+    await link(await write(join(root, 'bin/two'), 'two', 0o755))
+    expect(await h.row()).toMatchObject({ state: 'changed' })
+
+    await link(await write(join(dir, 'outside'), 'one', 0o755))
+    expect(await h.row()).toMatchObject({ fingerprint: null, problem: 'program-missing' })
+    expect(h.approvals.approvedAgents()).toMatchObject([{ resolvedPath: null }])
+  })
+
   it("asks once per program for a linked folder's builds, which each move", async () => {
     const linked = async (build: string, body: string) => ({
       ...(await bundledPlugin(build, body)),
@@ -272,7 +308,7 @@ describe('plugin agent approvals', () => {
     expect(await h.row()).toMatchObject({ state: 'changed' })
   })
 
-  it.for(['--version', '-v', '-V', 'version'])(
+  it.for(['--version', '-v', '-V'])(
     'adds no version check to the review for the plain flag %s',
     async (flag) => {
       await install('1.5.0')
@@ -281,7 +317,7 @@ describe('plugin agent approvals', () => {
     }
   )
 
-  it.for<string[]>([[], ['-e', 'run()'], ['--version', '--json'], ['--Version']])(
+  it.for<string[]>([[], ['version'], ['-e', 'run()'], ['--version', '--json'], ['--Version']])(
     'shows the version check that is more than a plain flag: %j',
     async (versionArgs) => {
       await install('1.5.0')
