@@ -1,6 +1,6 @@
+import { posix } from 'node:path'
 import { constants, type Stats } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
-import type { ExecutionHostId } from '../../shared/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
@@ -10,7 +10,6 @@ import {
   NodeFileReadTooLargeError,
   readNodeFileHandleWithinLimit
 } from '../../shared/node-bounded-file-reader'
-import { resolveLeasePathFlavor } from './lease-host-filesystem'
 import { filesystemErrorCode, isMissingFilesystemError } from './filesystem-error-code'
 
 const OPEN_NOFOLLOW = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0
@@ -24,18 +23,16 @@ function pathsEqual(left: string, right: string): boolean {
 }
 
 async function canonicalReportPath(
-  executionHostId: ExecutionHostId,
   reportPath: string,
   authorityRoot: string,
   resolveRealPath: (path: string) => Promise<string>
 ): Promise<string | null> {
-  const pathFlavor = resolveLeasePathFlavor(executionHostId, reportPath)
   const [canonicalAuthority, canonicalParent, canonicalLeaf] = await Promise.all([
     resolveRealPath(authorityRoot),
-    resolveRealPath(pathFlavor.dirname(reportPath)),
+    resolveRealPath(posix.dirname(reportPath)),
     resolveRealPath(reportPath)
   ])
-  const canonicalExpected = pathFlavor.join(canonicalParent, pathFlavor.basename(reportPath))
+  const canonicalExpected = posix.join(canonicalParent, posix.basename(reportPath))
   return isPathInsideOrEqual(canonicalAuthority, canonicalParent) &&
     pathsEqual(canonicalLeaf, canonicalExpected)
     ? canonicalExpected
@@ -47,18 +44,12 @@ function sameLocalFile(left: Stats, right: Stats): boolean {
 }
 
 async function readHardenedLocalReportBytes(
-  executionHostId: ExecutionHostId,
   reportPath: string,
   authorityRoot: string,
   maxBytes: number
 ): Promise<HardenedReportBytes | HardenedReportReadFailure> {
   try {
-    const canonicalPath = await canonicalReportPath(
-      executionHostId,
-      reportPath,
-      authorityRoot,
-      realpath
-    )
+    const canonicalPath = await canonicalReportPath(reportPath, authorityRoot, realpath)
     if (!canonicalPath) {
       return { ok: false, reason: 'malformed' }
     }
@@ -102,11 +93,10 @@ async function readHardenedLocalReportBytes(
  * cap enforced both before and after the read.
  */
 export async function readHardenedReportBytes(params: {
-  executionHostId: ExecutionHostId
   reportPath: string
   authorityRoot: string
   maxBytes: number
 }): Promise<HardenedReportBytes | HardenedReportReadFailure> {
-  const { executionHostId, reportPath, authorityRoot, maxBytes } = params
-  return readHardenedLocalReportBytes(executionHostId, reportPath, authorityRoot, maxBytes)
+  const { reportPath, authorityRoot, maxBytes } = params
+  return readHardenedLocalReportBytes(reportPath, authorityRoot, maxBytes)
 }

@@ -23,7 +23,6 @@ vi.mock('../git/runner', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   gitExecFileAsync: mocks.git
 }))
-vi.mock('../project-runtime-git-options', () => ({ getLocalProjectWorktreeGitOptions: () => ({}) }))
 vi.mock('./registered-worktree-roots-cache', () => ({
   getRegisteredWorktreeRootsRevision: mocks.rootsRevision,
   registerWorktreeRootsForRepo: mocks.roots

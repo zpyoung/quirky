@@ -13,7 +13,6 @@ import {
   type ExecutionHostScope
 } from '../../../shared/execution-host'
 import { worktreeIdsEqual } from '../../../shared/worktree/id'
-import { isLocalHookConnectionId } from '../../../shared/wsl-hook-relay-contract'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { AgentHookServerAuthorityFences } from './server-authority-fences'
 import { recordAgentExit } from './agent-exit-evidence'
@@ -200,7 +199,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFen
       (!parsed ||
         (parsed.kind === 'ssh'
           ? claim.connectionId === parsed.targetId
-          : isLocalHookConnectionId(claim.connectionId)))
+          : claim.connectionId === null))
     // The startup snapshot may outlive its replaced map entry; revoke only the removed owner.
     for (const commitment of this.hydratedAuthorityCommitments) {
       if (ownedByRemoved(commitment)) {

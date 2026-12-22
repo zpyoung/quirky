@@ -2,7 +2,6 @@ import type {
   RuntimeNativeChatFileContext,
   RuntimeTerminalPathResolution
 } from '../../../shared/runtime-types'
-import { parseWslPath } from '../../wsl'
 import { relativePathInsideRoot, resolveRuntimePath } from '../../../shared/cross-platform-path'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
@@ -67,9 +66,9 @@ export class RuntimeTerminalPathResolver {
       isDirectory: false
     }
 
-    // Why: SSH/WSL homes are unknown here; grants must not expand their ~/… paths against the local host home.
+    // Why: SSH homes are unknown here; grants must not expand their ~/… paths against the local host home.
     const isTilde = pathText.startsWith('~/') || pathText.startsWith('~\\')
-    if (isTilde && (connectionId || parseWslPath(worktree.path))) {
+    if (isTilde && connectionId) {
       return empty
     }
     const expanded = isTilde ? resolveRuntimePath(homedir(), pathText.slice(2)) : pathText

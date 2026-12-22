@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -13,18 +14,19 @@ import {
   setTerminalAccessoryBuiltInVisible
 } from './terminal-accessory-layout'
 
-const asyncStorageMock = vi.hoisted(() => ({
-  getItem: vi.fn(),
-  setItem: vi.fn()
-}))
-
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: asyncStorageMock
-}))
+const asyncStorageMock = vi.mocked(AsyncStorage)
 
 function oldBuiltInIdsBeforeSpace(): string[] {
   return getDefaultTerminalAccessoryBuiltInIds().filter((id) => id !== 'space')
 }
+
+const normalize = normalizeTerminalAccessoryLayoutPreference
+const CURRENT = ['escape', 'tab', 'enter']
+const preference = (orderedBuiltInIds: string[], visibleBuiltInIds: string[]) => ({
+  version: 2,
+  orderedBuiltInIds,
+  visibleBuiltInIds
+})
 
 describe('terminal accessory layout', () => {
   beforeEach(() => {
@@ -54,21 +56,13 @@ describe('terminal accessory layout', () => {
   })
 
   it('normalizes invalid storage to defaults', () => {
-    expect(normalizeTerminalAccessoryLayoutPreference(null).visibleBuiltInIds).toEqual(
-      getDefaultTerminalAccessoryBuiltInIds()
-    )
-    expect(
-      normalizeTerminalAccessoryLayoutPreference({
-        version: 1,
-        visibleBuiltInIds: ['escape']
-      }).visibleBuiltInIds
-    ).toEqual(getDefaultTerminalAccessoryBuiltInIds())
-    expect(
-      normalizeTerminalAccessoryLayoutPreference({
-        version: 2,
-        visibleBuiltInIds: ['escape']
-      }).visibleBuiltInIds
-    ).toEqual(getDefaultTerminalAccessoryBuiltInIds())
+    for (const stored of [
+      null,
+      { version: 1, visibleBuiltInIds: ['escape'] },
+      { version: 2, visibleBuiltInIds: ['escape'] }
+    ]) {
+      expect(normalize(stored).visibleBuiltInIds).toEqual(getDefaultTerminalAccessoryBuiltInIds())
+    }
   })
 
   it('returns defaults for corrupt or unreadable storage', async () => {
@@ -84,74 +78,40 @@ describe('terminal accessory layout', () => {
   })
 
   it('preserves a custom v2 order and its visible subset', () => {
-    const reversed = [...getDefaultTerminalAccessoryBuiltInIds()].toReversed()
+    const stored = preference([...getDefaultTerminalAccessoryBuiltInIds()].toReversed(), [
+      'tab',
+      'escape'
+    ])
 
-    expect(
-      normalizeTerminalAccessoryLayoutPreference({
-        version: 2,
-        orderedBuiltInIds: reversed,
-        visibleBuiltInIds: ['tab', 'escape']
-      })
-    ).toEqual({
-      version: 2,
-      orderedBuiltInIds: reversed,
-      visibleBuiltInIds: ['tab', 'escape']
-    })
+    expect(normalize(stored)).toEqual(stored)
   })
 
   it('ignores removed ids and de-dupes ids in v2 storage', () => {
-    const current = ['escape', 'tab', 'enter']
+    const stored = preference(
+      ['tab', 'removed', 'tab', 'escape', 'enter'],
+      ['escape', 'removed', 'escape', 'tab']
+    )
 
-    expect(
-      normalizeTerminalAccessoryLayoutPreference(
-        {
-          version: 2,
-          orderedBuiltInIds: ['tab', 'removed', 'tab', 'escape', 'enter'],
-          visibleBuiltInIds: ['escape', 'removed', 'escape', 'tab']
-        },
-        current
-      )
-    ).toEqual({
-      version: 2,
-      orderedBuiltInIds: ['tab', 'escape', 'enter'],
-      visibleBuiltInIds: ['tab', 'escape']
-    })
+    expect(normalize(stored, CURRENT)).toEqual(
+      preference(['tab', 'escape', 'enter'], ['tab', 'escape'])
+    )
   })
 
   it('inserts new built-ins next to their canonical neighbors in a custom order', () => {
-    const current = ['escape', 'tab', 'space', 'enter']
+    const stored = preference(['enter', 'tab', 'escape'], ['enter', 'escape'])
 
-    expect(
-      normalizeTerminalAccessoryLayoutPreference(
-        {
-          version: 2,
-          orderedBuiltInIds: ['enter', 'tab', 'escape'],
-          visibleBuiltInIds: ['enter', 'escape']
-        },
-        current
-      )
-    ).toEqual({
-      version: 2,
-      // Why asserted: 'space' follows its canonical predecessor 'tab' even
-      // though the user moved 'tab' into the middle of the bar.
-      orderedBuiltInIds: ['enter', 'tab', 'space', 'escape'],
-      visibleBuiltInIds: ['enter', 'space', 'escape']
-    })
+    // 'space' follows its canonical predecessor 'tab' even though the user moved 'tab' mid-bar.
+    expect(normalize(stored, ['escape', 'tab', 'space', 'enter'])).toEqual(
+      preference(['enter', 'tab', 'space', 'escape'], ['enter', 'space', 'escape'])
+    )
   })
 
   it('puts a new built-in with no surviving predecessor at the front', () => {
-    const current = ['escape', 'tab', 'enter']
-
-    expect(
-      normalizeTerminalAccessoryLayoutPreference(
-        {
-          version: 2,
-          orderedBuiltInIds: ['enter', 'tab'],
-          visibleBuiltInIds: ['enter']
-        },
-        current
-      ).orderedBuiltInIds
-    ).toEqual(['escape', 'enter', 'tab'])
+    expect(normalize(preference(['enter', 'tab'], ['enter']), CURRENT).orderedBuiltInIds).toEqual([
+      'escape',
+      'enter',
+      'tab'
+    ])
   })
 
   it('migrates v1 layouts to canonical order', () => {
@@ -169,29 +129,12 @@ describe('terminal accessory layout', () => {
   })
 
   it('appends new defaults only when absent from v1 known ids', () => {
-    const current = ['escape', 'tab', 'enter']
+    const migrate = (knownBuiltInIds: string[]) =>
+      normalize({ version: 1, visibleBuiltInIds: ['escape'], knownBuiltInIds }, CURRENT)
+        .visibleBuiltInIds
 
-    expect(
-      normalizeTerminalAccessoryLayoutPreference(
-        {
-          version: 1,
-          visibleBuiltInIds: ['escape'],
-          knownBuiltInIds: ['escape', 'tab']
-        },
-        current
-      ).visibleBuiltInIds
-    ).toEqual(['escape', 'enter'])
-
-    expect(
-      normalizeTerminalAccessoryLayoutPreference(
-        {
-          version: 1,
-          visibleBuiltInIds: ['escape'],
-          knownBuiltInIds: current
-        },
-        current
-      ).visibleBuiltInIds
-    ).toEqual(['escape'])
+    expect(migrate(['escape', 'tab'])).toEqual(['escape', 'enter'])
+    expect(migrate(CURRENT)).toEqual(['escape'])
   })
 
   it('migrates Space into old personalized layouts using current built-in order', () => {
@@ -232,18 +175,7 @@ describe('terminal accessory layout', () => {
   })
 
   it('keeps hidden known defaults hidden, including an all-hidden layout', () => {
-    const current = ['escape', 'tab', 'enter']
-
-    expect(
-      normalizeTerminalAccessoryLayoutPreference(
-        {
-          version: 2,
-          orderedBuiltInIds: current,
-          visibleBuiltInIds: []
-        },
-        current
-      ).visibleBuiltInIds
-    ).toEqual([])
+    expect(normalize(preference(CURRENT, []), CURRENT).visibleBuiltInIds).toEqual([])
   })
 
   it('toggles visibility while preserving the custom order', () => {
@@ -268,26 +200,18 @@ describe('terminal accessory layout', () => {
   })
 
   it('reorders built-ins and keeps the visible subset in the new order', () => {
-    const layout = {
-      orderedBuiltInIds: ['escape', 'tab', 'enter'],
-      visibleBuiltInIds: ['escape', 'enter']
-    }
+    const layout = { orderedBuiltInIds: CURRENT, visibleBuiltInIds: ['escape', 'enter'] }
 
-    expect(
-      reorderTerminalAccessoryBuiltInIds(
-        layout,
-        ['enter', 'escape', 'tab'],
-        ['escape', 'tab', 'enter']
-      )
-    ).toEqual({
-      orderedBuiltInIds: ['enter', 'escape', 'tab'],
-      visibleBuiltInIds: ['enter', 'escape']
-    })
+    expect(reorderTerminalAccessoryBuiltInIds(layout, ['enter', 'escape', 'tab'], CURRENT)).toEqual(
+      {
+        orderedBuiltInIds: ['enter', 'escape', 'tab'],
+        visibleBuiltInIds: ['enter', 'escape']
+      }
+    )
 
     // Why asserted: a stale drag result missing an id must not drop that key.
     expect(
-      reorderTerminalAccessoryBuiltInIds(layout, ['enter', 'escape'], ['escape', 'tab', 'enter'])
-        .orderedBuiltInIds
+      reorderTerminalAccessoryBuiltInIds(layout, ['enter', 'escape'], CURRENT).orderedBuiltInIds
     ).toEqual(['enter', 'escape', 'tab'])
   })
 

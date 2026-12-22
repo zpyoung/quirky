@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PtyTransport } from './pty-transport-types'
-import {
-  requestCapturedTerminalReconfirmation,
-  sendCapturedTerminalInput
-} from './terminal-captured-input-dispatch'
+import { sendCapturedTerminalInput } from './terminal-captured-input-dispatch'
 
 function createTransport(ptyId: string | null, sendResult = true): PtyTransport {
   return {
@@ -128,26 +125,5 @@ describe('sendCapturedTerminalInput', () => {
       })
     ).toBe(false)
     expect(transport.sendInput).not.toHaveBeenCalled()
-  })
-})
-
-describe('requestCapturedTerminalReconfirmation', () => {
-  it('reconfirms only through the still-current captured binding', () => {
-    const requestWindowsShiftEnterReconfirmation = vi.fn()
-    const binding = { requestWindowsShiftEnterReconfirmation }
-
-    requestCapturedTerminalReconfirmation(binding, binding)
-
-    expect(requestWindowsShiftEnterReconfirmation).toHaveBeenCalledOnce()
-  })
-
-  it('does not call a disposed binding or its replacement', () => {
-    const original = { requestWindowsShiftEnterReconfirmation: vi.fn() }
-    const replacement = { requestWindowsShiftEnterReconfirmation: vi.fn() }
-
-    requestCapturedTerminalReconfirmation(replacement, original)
-
-    expect(original.requestWindowsShiftEnterReconfirmation).not.toHaveBeenCalled()
-    expect(replacement.requestWindowsShiftEnterReconfirmation).not.toHaveBeenCalled()
   })
 })

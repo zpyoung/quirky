@@ -1,7 +1,6 @@
 /**
  * The projects a client may list: the same rows the desktop sidebar shows. A converted SSH host's
- * source rows and a WSL host's moved rows stay in the store for a downgrade, but the server that
- * now owns them lists them. Internal callers (routing, selectors, migration) keep the full store.
+ * source rows stay in the store for a downgrade, but the server that now owns them lists them. Internal callers (routing, selectors, migration) keep the full store.
  */
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -146,7 +145,7 @@ export function runtimeHiddenHostIds(store: CatalogSource | null): ReadonlySet<E
   for (const folder of folders) {
     note(folderHostId(folder), !visibleFolderIds.has(folder.id))
   }
-  // This machine always stays listed, even if a WSL move took every local project.
+  // This machine always stays listed, even with every local project hidden.
   return new Set(
     [...hidden].filter((hostId) => !shown.has(hostId) && hostId !== LOCAL_EXECUTION_HOST_ID)
   )

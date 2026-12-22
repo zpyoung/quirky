@@ -1,26 +1,10 @@
-// Live (real-socket, real-timer) repro harness for issue #5049: Android
-// remote sessions that appear connected but stop responding until the app
-// is reopened. Unlike rpc-client.test.ts (fake timers, mocked e2ee), this
-// runs the REAL rpc-client with real tweetnacl E2EE against an in-process
-// ws server, simulating the Tailscale failure modes behind the report.
-//
-// Opt-in because the quick scenario takes ~15s wall-clock and the full
-// parked-loop scenario ~8 minutes:
-//   QUIRKY_MOBILE_LIVE_REPRO=1 pnpm vitest run src/transport/rpc-client-live-recovery.test.ts
-//   QUIRKY_MOBILE_LIVE_REPRO_FULL=1 ... (adds the 8-minute parked-loop case)
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { randomBytes } from 'node:crypto'
+// Real rpc-client, real E2EE and an in-process ws server, simulating half-open Tailscale links.
+// Opt-in: QUIRKY_MOBILE_LIVE_REPRO=1 (~15s), QUIRKY_MOBILE_LIVE_REPRO_FULL=1 adds an ~8 minute case.
+import { afterEach, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import nacl from 'tweetnacl'
 import { WebSocketServer, type WebSocket as ServerSocket } from 'ws'
 import { connect, type RpcClient } from './rpc-client'
-
-// Why: expo-crypto only exists inside a React Native runtime; Node's CSPRNG
-// is equivalent for the harness. Everything else (tweetnacl, the wire
-// protocol) is the real production path.
-vi.mock('expo-crypto', () => ({
-  getRandomBytes: (n: number) => new Uint8Array(randomBytes(n))
-}))
 
 const RUN_LIVE =
   process.env.QUIRKY_MOBILE_LIVE_REPRO === '1' || !!process.env.QUIRKY_MOBILE_LIVE_REPRO_FULL

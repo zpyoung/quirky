@@ -116,49 +116,83 @@ describe('WorktreeCardDetailsHover interactions', () => {
     writeClipboardText.mockResolvedValue(undefined)
   })
 
+  function mount(element: React.ReactElement): void {
+    container = document.createElement('div')
+    root = createRoot(container)
+    act(() => {
+      root.render(element)
+    })
+  }
+
+  function openReviewMenu(): void {
+    act(() => {
+      interactionMocks.onHoverOpenChange?.(true)
+      interactionMocks.onReviewMenuOpenChange?.(true)
+    })
+  }
+
+  function menuButton(label: string): HTMLButtonElement | undefined {
+    return Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes(label)
+    )
+  }
+
+  function click(element: Element | null | undefined): void {
+    act(() => {
+      element?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+  }
+
+  async function clickAndSettle(element: Element | null | undefined): Promise<void> {
+    await act(async () => {
+      element?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await Promise.resolve()
+    })
+  }
+
+  function hoverOpen(): string | null | undefined {
+    return container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')
+  }
+
+  function reviewMenuOpen(): string | null | undefined {
+    return container.querySelector('[data-review-menu-open]')?.getAttribute('data-review-menu-open')
+  }
+
   function renderHover(
     onUnlinkReview = vi.fn(),
     onOpenReviewInBrowser?: () => void
   ): ReturnType<typeof vi.fn> {
-    container = document.createElement('div')
-    root = createRoot(container)
-    act(() => {
-      root.render(
-        <WorktreeCardDetailsHover
-          issue={null}
-          linearIssue={null}
-          review={reviewFixture}
-          comment={null}
-          onEditIssue={vi.fn()}
-          onEditComment={vi.fn()}
-          onOpenReviewInQuirky={vi.fn()}
-          onUnlinkReview={onUnlinkReview}
-          onOpenReviewInBrowser={onOpenReviewInBrowser}
-        >
-          <span>Linked PR</span>
-        </WorktreeCardDetailsHover>
-      )
-    })
+    mount(
+      <WorktreeCardDetailsHover
+        issue={null}
+        linearIssue={null}
+        review={reviewFixture}
+        comment={null}
+        onEditIssue={vi.fn()}
+        onEditComment={vi.fn()}
+        onOpenReviewInQuirky={vi.fn()}
+        onUnlinkReview={onUnlinkReview}
+        onOpenReviewInBrowser={onOpenReviewInBrowser}
+      >
+        <span>Linked PR</span>
+      </WorktreeCardDetailsHover>
+    )
     return onUnlinkReview
   }
 
   function renderEditableHover(onRenameWorkspaceTitle = vi.fn()): ReturnType<typeof vi.fn> {
-    container = document.createElement('div')
-    root = createRoot(container)
-    act(() => {
-      root.render(
-        <WorktreeCardDetailsHover
-          issue={null}
-          linearIssue={null}
-          review={null}
-          comment={null}
-          workspaceTitle="Editable hover title"
-          onRenameWorkspaceTitle={onRenameWorkspaceTitle}
-        >
-          <span>Workspace card</span>
-        </WorktreeCardDetailsHover>
-      )
-    })
+    mount(
+      <WorktreeCardDetailsHover
+        issue={null}
+        linearIssue={null}
+        review={null}
+        comment={null}
+        workspaceTitle="Editable hover title"
+        onRenameWorkspaceTitle={onRenameWorkspaceTitle}
+      >
+        <span>Workspace card</span>
+      </WorktreeCardDetailsHover>
+    )
     return onRenameWorkspaceTitle
   }
 
@@ -171,9 +205,7 @@ describe('WorktreeCardDetailsHover interactions', () => {
       interactionMocks.onHoverOpenChange?.(false)
     })
 
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'true'
-    )
+    expect(hoverOpen()).toBe('true')
   })
 
   it('closes the hover after the review menu dismisses a deferred close', () => {
@@ -186,9 +218,7 @@ describe('WorktreeCardDetailsHover interactions', () => {
       interactionMocks.onReviewMenuOpenChange?.(false)
     })
 
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'false'
-    )
+    expect(hoverOpen()).toBe('false')
   })
 
   it('omits the review trigger tooltip while the review menu is open', () => {
@@ -224,9 +254,7 @@ describe('WorktreeCardDetailsHover interactions', () => {
       interactionMocks.onHoverOpenChange?.(false)
     })
 
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'true'
-    )
+    expect(hoverOpen()).toBe('true')
 
     act(() => {
       input?.dispatchEvent(
@@ -234,86 +262,52 @@ describe('WorktreeCardDetailsHover interactions', () => {
       )
     })
 
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'false'
-    )
+    expect(hoverOpen()).toBe('false')
   })
 
   it('invokes unlink and closes the hover from the menu item', () => {
     const onUnlinkReview = renderHover()
 
-    act(() => {
-      interactionMocks.onHoverOpenChange?.(true)
-      interactionMocks.onReviewMenuOpenChange?.(true)
-    })
+    openReviewMenu()
 
-    const unlinkButton = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Unlink PR from workspace')
-    )
+    const unlinkButton = menuButton('Unlink PR from workspace')
 
-    act(() => {
-      unlinkButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
+    click(unlinkButton)
 
     expect(onUnlinkReview).toHaveBeenCalledTimes(1)
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'false'
-    )
-    expect(
-      container.querySelector('[data-review-menu-open]')?.getAttribute('data-review-menu-open')
-    ).toBe('false')
+    expect(hoverOpen()).toBe('false')
+    expect(reviewMenuOpen()).toBe('false')
   })
 
   it('copies the review URL and closes the hover from the menu item', async () => {
     const onUnlinkReview = renderHover()
 
-    act(() => {
-      interactionMocks.onHoverOpenChange?.(true)
-      interactionMocks.onReviewMenuOpenChange?.(true)
-    })
+    openReviewMenu()
 
-    const copyButton = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Copy link')
-    )
+    const copyButton = menuButton('Copy link')
 
-    await act(async () => {
-      copyButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      await Promise.resolve()
-    })
+    await clickAndSettle(copyButton)
 
     expect(writeClipboardText).toHaveBeenCalledWith('https://github.com/acme/quirky/pull/456')
     expect(onUnlinkReview).not.toHaveBeenCalled()
     expect(toastMocks.success).toHaveBeenCalledWith('PR link copied')
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'false'
-    )
-    expect(
-      container.querySelector('[data-review-menu-open]')?.getAttribute('data-review-menu-open')
-    ).toBe('false')
+    expect(hoverOpen()).toBe('false')
+    expect(reviewMenuOpen()).toBe('false')
   })
 
   it('opens the review URL in Quirky browser and leaves existing actions independent', () => {
     const onOpenReviewInBrowser = vi.fn()
     const onUnlinkReview = renderHover(vi.fn(), onOpenReviewInBrowser)
 
-    act(() => {
-      interactionMocks.onHoverOpenChange?.(true)
-      interactionMocks.onReviewMenuOpenChange?.(true)
-    })
+    openReviewMenu()
 
-    const browserButton = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Open in Quirky browser')
-    )
+    const browserButton = menuButton('Open in Quirky browser')
 
-    act(() => {
-      browserButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
+    click(browserButton)
 
     expect(onOpenReviewInBrowser).toHaveBeenCalledWith('https://github.com/acme/quirky/pull/456')
     expect(onUnlinkReview).not.toHaveBeenCalled()
-    expect(container.querySelector('[data-hover-open]')?.getAttribute('data-hover-open')).toBe(
-      'false'
-    )
+    expect(hoverOpen()).toBe('false')
   })
 
   it('preserves repeated-click behavior by forwarding each browser action', () => {
@@ -323,9 +317,7 @@ describe('WorktreeCardDetailsHover interactions', () => {
     act(() => {
       interactionMocks.onReviewMenuOpenChange?.(true)
     })
-    const browserButton = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Open in Quirky browser')
-    )
+    const browserButton = menuButton('Open in Quirky browser')
 
     act(() => {
       browserButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -339,19 +331,11 @@ describe('WorktreeCardDetailsHover interactions', () => {
     writeClipboardText.mockRejectedValueOnce(new Error('clipboard unavailable'))
     const onUnlinkReview = renderHover()
 
-    act(() => {
-      interactionMocks.onHoverOpenChange?.(true)
-      interactionMocks.onReviewMenuOpenChange?.(true)
-    })
+    openReviewMenu()
 
-    const copyButton = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Copy link')
-    )
+    const copyButton = menuButton('Copy link')
 
-    await act(async () => {
-      copyButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      await Promise.resolve()
-    })
+    await clickAndSettle(copyButton)
 
     expect(writeClipboardText).toHaveBeenCalledWith('https://github.com/acme/quirky/pull/456')
     expect(onUnlinkReview).not.toHaveBeenCalled()
@@ -360,39 +344,28 @@ describe('WorktreeCardDetailsHover interactions', () => {
 
   it('passes a linked issue URL to the embedded-browser action', () => {
     const onOpenIssueInBrowser = vi.fn()
-    container = document.createElement('div')
-    root = createRoot(container)
-    act(() => {
-      root.render(
-        <WorktreeCardDetailsHover
-          issue={{
-            number: 5518,
-            title: 'Agent monitor issue',
-            state: 'open',
-            url: 'https://github.com/acme/quirky/issues/5518',
-            labels: []
-          }}
-          linearIssue={null}
-          review={null}
-          comment={null}
-          onOpenIssueInBrowser={onOpenIssueInBrowser}
-        >
-          <span>Linked issue</span>
-        </WorktreeCardDetailsHover>
-      )
-    })
-
-    act(() => {
-      interactionMocks.onHoverOpenChange?.(true)
-      interactionMocks.onReviewMenuOpenChange?.(true)
-    })
-    const browserButton = Array.from(container.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Open in Quirky browser')
+    mount(
+      <WorktreeCardDetailsHover
+        issue={{
+          number: 5518,
+          title: 'Agent monitor issue',
+          state: 'open',
+          url: 'https://github.com/acme/quirky/issues/5518',
+          labels: []
+        }}
+        linearIssue={null}
+        review={null}
+        comment={null}
+        onOpenIssueInBrowser={onOpenIssueInBrowser}
+      >
+        <span>Linked issue</span>
+      </WorktreeCardDetailsHover>
     )
 
-    act(() => {
-      browserButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
+    openReviewMenu()
+    const browserButton = menuButton('Open in Quirky browser')
+
+    click(browserButton)
 
     expect(onOpenIssueInBrowser).toHaveBeenCalledWith('https://github.com/acme/quirky/issues/5518')
   })

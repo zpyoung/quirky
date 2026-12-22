@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { panelMessages } from './messages.js'
-import catalogs from './translations.json'
+import editor from './translations-editor.json'
+import start from './translations-start.json'
+import shell from './translations.json'
 
 it('uses the client language without interpreting names as formatting instructions', () => {
   const { t } = panelMessages('FR_ca')
@@ -11,12 +13,17 @@ it('uses the client language without interpreting names as formatting instructio
   }
 })
 
-it('keeps all values in owner prompts and display references across languages', () => {
-  const slots = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
-  for (const catalog of Object.values(catalogs)) {
-    expect(Object.keys(catalog).sort()).toEqual(Object.keys(catalogs.es).sort())
-    for (const [original, message] of Object.entries(catalog)) {
-      expect(slots(message), original).toEqual(slots(original))
+it.each(Object.entries({ shell, start, editor }))(
+  'translates every %s string in every language and keeps its values',
+  (_, catalogs) => {
+    const slots = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
+    const reference: object = catalogs.es
+    expect(Object.keys(catalogs).sort()).toEqual(['es', 'fr', 'ja', 'ko', 'zh'])
+    for (const catalog of Object.values(catalogs)) {
+      expect(Object.keys(catalog).sort()).toEqual(Object.keys(reference).sort())
+      for (const [original, message] of Object.entries(catalog)) {
+        expect(slots(String(message)), original).toEqual(slots(original))
+      }
     }
   }
-})
+)

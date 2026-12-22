@@ -172,7 +172,7 @@ async function scanRepoWorkspaces(
   let gitWorktrees: GitWorktreeInfo[] = []
 
   try {
-    const discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
+    const discovered = await listCleanupGitWorktrees(repo, repoIsFolder, signal)
     route = discovered.route
     gitWorktrees = discovered.gitWorktrees
   } catch (error) {
@@ -240,7 +240,7 @@ async function scanRepoWorkspaces(
   if (reportDiscoveredUpfront && candidateWorktrees.length > 0) {
     onWorktreesDiscovered?.(candidateWorktrees.length)
   }
-  // Why: fs stat has no cancellation, so on a hung network/WSL mount every
+  // Why: fs stat has no cancellation, so on a hung network mount every
   // timed-out row would abandon more threadpool work. After the first timeout,
   // stop statting this repo and use persisted activity only.
   let activityStatsUnavailable = false

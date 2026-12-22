@@ -5,6 +5,7 @@ import { requestNotificationCatchup } from './push-dismissal-reconciliation'
 import { RpcClientStreamRegistry } from '../transport/rpc-client-stream-registry'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 
 vi.mock('./push-socket-dismissal', () => ({
   dismissHostPushNotification: vi.fn(async () => {})
@@ -38,22 +39,8 @@ function readSentFrame(request: unknown): SentFrame {
 }
 
 function transportClient(subscribe: RpcClient['subscribe']) {
-  const requests: { method: string; params: unknown }[] = []
-  const client: RpcClient = {
-    sendRequest: async (method, params) => {
-      requests.push({ method, params })
-      return { id: 'reply-1', ok: true, result: {}, _meta: { runtimeId: 'runtime-1' } }
-    },
-    subscribe,
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
-  return { requests, client }
+  const base = rpcTestClient(() => rpcOk({}))
+  return { client: { ...base, subscribe }, sendRequest: base.sendRequest }
 }
 
 /** The real stream registry, so dispose-before-ready is answered by the transport, not by a fake. */
@@ -78,11 +65,9 @@ function registryClient() {
 }
 
 /** Every `notifications.unsubscribe` the phone put on the wire, by either route. */
-function notificationReleases(rpc: {
-  sent: SentFrame[]
-  requests: { method: string; params: unknown }[]
-}): unknown[] {
-  return [...rpc.sent, ...rpc.requests]
+function notificationReleases(rpc: ReturnType<typeof registryClient>): unknown[] {
+  const requested = rpc.sendRequest.mock.calls.map(([method, params]) => ({ method, params }))
+  return [...rpc.sent, ...requested]
     .filter((frame) => frame.method === 'notifications.unsubscribe')
     .map((frame) => frame.params)
 }

@@ -125,7 +125,6 @@ jobs:
           config/scripts/pr-aggregate-gate.test.mjs
           config/scripts/publish-complete-draft-releases.test.mjs
           config/scripts/release-cut-token-permissions.test.mjs
-          src/main/managed-server/install/quirkyd-remote-node-runtime-windows.test.ts
           src/renderer/src/components/sidebar/sidebar-list-goldens.test.tsx
           src/renderer/src/lib/worktree-runtime-owner.test.ts
           src/renderer/src/store/slices/editor-markdown-link-activation.test.ts
@@ -289,7 +288,7 @@ jobs:
         run: |
           failed=0
           for check in check:focus-read-ratchet check:layout-writer-ratchets \
-            check:legacy-relay-fence-ratchet check:process-host-imports \
+            check:process-host-imports \
             verify:localization-coverage verify:localization-catalogs; do
             echo "::group::$check"
             pnpm run "$check" 2>&1 | sed 's/^::error file=/error file=/' || failed=1

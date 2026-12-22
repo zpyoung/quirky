@@ -26,7 +26,7 @@ import {
   QUIRKYD_RUNTIMES_DIRNAME,
   QUIRKYD_VERSION_FILENAME
 } from '../../../shared/quirkyd-artifacts'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 export type RemoteInstallModelId = 'relay' | 'quirkyd'
 
@@ -48,7 +48,7 @@ export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
   nativeDepsPackageName: 'quirky-relay',
   versionFilename: RELAY_VERSION_FILENAME,
   installCompleteFilename: RELAY_INSTALL_COMPLETE_FILENAME,
-  requiredArtifacts: (host) => relayArtifactFilenames(isWindowsRemoteHost(host))
+  requiredArtifacts: () => relayArtifactFilenames()
 }
 
 export const QUIRKYD_INSTALL_MODEL: RemoteInstallModel = {
@@ -70,9 +70,8 @@ export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [
 /**
  * The version half of a directory name, shared by both models.
  *
- * Why `[0-9]` and not `\d`: this exact source string is also embedded in an awk ERE and a
- * PowerShell `-match` on the remote host. Those three dialects agree on `[0-9]`, `\.` and
- * `\+`; only JavaScript understands `\d`.
+ * Why `[0-9]` and not `\d`: this exact source string is also embedded in an awk ERE on the
+ * remote host. Both dialects agree on `[0-9]`, `\.` and `\+`; only JavaScript understands `\d`.
  */
 const VERSION_PATTERN = String.raw`v?[0-9]+\.[0-9]+\.[0-9]+(\+[0-9a-f]+)?`
 
@@ -81,7 +80,7 @@ const TOMBSTONE_PATTERN = String.raw`\.gc-tombstone\.[0-9]+\.[0-9]+`
 
 /**
  * Why validated and not merely typed: the prefix is interpolated into a remote `find -name`
- * glob, an awk regex and a single-quoted PowerShell literal. A quote or a metacharacter
+ * glob and an awk regex. A quote or a metacharacter
  * here would be a remote-shell injection on the client's own connection.
  */
 function assertSafeDirPrefix(dirPrefix: string): void {

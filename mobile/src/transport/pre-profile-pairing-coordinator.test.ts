@@ -4,13 +4,13 @@ import {
   pairingFailureMessage,
   startPreProfilePairing
 } from './pre-profile-pairing-coordinator'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import type { HostProfile, PairingOffer, RpcResponse } from './types'
 import type { connect, RpcClient } from './rpc-client'
 
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED' }))
 
 const now = Date.UTC(2026, 6, 13)
@@ -21,25 +21,10 @@ const directOffer: PairingOffer = {
   publicKeyB64: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 }
 
-function success(result: unknown): RpcResponse {
-  return { id: 'rpc-1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
-}
-
-function failure(code: string): RpcResponse {
-  return {
-    id: 'rpc-1',
-    ok: false,
-    error: { code, message: code },
-    _meta: { runtimeId: 'runtime-1' }
-  }
-}
-
-function fakeClient(responses: RpcResponse[]) {
-  return {
-    sendRequest: vi.fn().mockImplementation(async () => responses.shift()!),
-    close: vi.fn()
-  } as unknown as RpcClient
-}
+const HOST_ID = `host-${now}`
+const paired = () => rpcTestClient([rpcOk({ version: '1.0.0' })])
+const answering = (result: unknown) => rpcTestClient([rpcOk(result)])
+const refusing = () => rpcTestClient([rpcFail('unauthorized', 'unauthorized')])
 
 function dependencies(client: RpcClient, events: string[]) {
   return {
@@ -61,13 +46,30 @@ function dependencies(client: RpcClient, events: string[]) {
   }
 }
 
+function savedRow(id: string, name: string): HostProfile {
+  return {
+    id,
+    name,
+    endpoint: directOffer.endpoint,
+    deviceToken: directOffer.deviceToken,
+    publicKeyB64: directOffer.publicKeyB64,
+    lastConnected: now
+  }
+}
+
+function pair(
+  deps: ReturnType<typeof dependencies>,
+  offer: PairingOffer = directOffer
+): ReturnType<typeof startPreProfilePairing> {
+  return startPreProfilePairing({ offer, timeoutMs: 5_000, dependencies: deps })
+}
+
 describe('pre-profile pairing coordinator', () => {
   it('rejects runtime access links before dialing or saving a host', async () => {
     const events: string[] = []
-    const attempt = startPreProfilePairing({
-      offer: { ...directOffer, scope: 'runtime' },
-      timeoutMs: 5_000,
-      dependencies: dependencies(fakeClient([success(null)]), events)
+    const attempt = pair(dependencies(answering(null), events), {
+      ...directOffer,
+      scope: 'runtime'
     })
 
     await expect(attempt.result).rejects.toThrow('Settings → Mobile')
@@ -76,34 +78,22 @@ describe('pre-profile pairing coordinator', () => {
 
   it('pairs over the direct endpoint and saves the host', async () => {
     const events: string[] = []
-    const client = fakeClient([success({ version: '1.0.0' })])
+    const client = paired()
     const deps = dependencies(client, events)
 
-    const attempt = startPreProfilePairing({
-      offer: directOffer,
-      timeoutMs: 5_000,
-      dependencies: deps
-    })
+    const attempt = pair(deps)
 
-    await expect(attempt.result).resolves.toEqual({ hostId: `host-${now}` })
-    expect(deps.savePairedHost).toHaveBeenCalledWith({
-      id: `host-${now}`,
-      name: 'Blue Whale',
-      endpoint: directOffer.endpoint,
-      deviceToken: directOffer.deviceToken,
-      publicKeyB64: directOffer.publicKeyB64,
-      lastConnected: now
-    })
+    await expect(attempt.result).resolves.toEqual({ hostId: HOST_ID })
+    expect(deps.savePairedHost).toHaveBeenCalledWith(savedRow(HOST_ID, 'Blue Whale'))
     expect(events).toEqual(['connect', 'save-host', 'record-descriptor'])
   })
 
   it('saves the token the desktop accepted in exchange for the scanned code', async () => {
     const events: string[] = []
-    const deps = dependencies(fakeClient([success({ version: '1.0.0' })]), events)
+    const deps = dependencies(paired(), events)
     deps.exchangeTicket.mockResolvedValue('f'.repeat(48))
 
-    await startPreProfilePairing({ offer: directOffer, timeoutMs: 5_000, dependencies: deps })
-      .result
+    await pair(deps).result
 
     expect(deps.savePairedHost).toHaveBeenCalledWith(
       expect.objectContaining({ deviceToken: 'f'.repeat(48), endpoint: directOffer.endpoint })
@@ -111,17 +101,13 @@ describe('pre-profile pairing coordinator', () => {
   })
 
   it('reports an expired or replaced code when the desktop refuses it, and saves nothing', async () => {
-    const refusedReply = dependencies(fakeClient([failure('unauthorized')]), [])
-    const refusedRequest = fakeClient([])
-    vi.mocked(refusedRequest.sendRequest).mockRejectedValue(new Error(AUTH_REJECTED))
+    const refusedReply = dependencies(refusing(), [])
+    const refusedRequest = rpcTestClient([])
+    refusedRequest.sendRequest.mockRejectedValue(new Error(AUTH_REJECTED))
     const refusedThrow = dependencies(refusedRequest, [])
 
     for (const deps of [refusedReply, refusedThrow]) {
-      const attempt = startPreProfilePairing({
-        offer: directOffer,
-        timeoutMs: 5_000,
-        dependencies: deps
-      })
+      const attempt = pair(deps)
       const error = await attempt.result.catch((e: unknown) => e)
       expect(error).toBeInstanceOf(PairingCodeRejectedError)
       expect(pairingFailureMessage(error, false, 5_000)).toMatch(
@@ -135,82 +121,59 @@ describe('pre-profile pairing coordinator', () => {
     // STA-1840: re-pairing a desktop already stored under a different id must
     // merge into that card, not mint a new host-${now} and duplicate the row.
     const events: string[] = []
-    const client = fakeClient([success({ version: '1.0.0' })])
+    const client = paired()
     const deps = dependencies(client, events)
     deps.resolveHostIdentity = vi.fn(async (publicKeyB64: string, newHostId: string) => {
       expect(publicKeyB64).toBe(directOffer.publicKeyB64)
-      expect(newHostId).toBe(`host-${now}`)
+      expect(newHostId).toBe(HOST_ID)
       return { id: 'host-existing', name: 'Studio Mac' }
     })
 
-    const attempt = startPreProfilePairing({
-      offer: directOffer,
-      timeoutMs: 5_000,
-      dependencies: deps
-    })
+    const attempt = pair(deps)
 
     await expect(attempt.result).resolves.toEqual({ hostId: 'host-existing' })
-    expect(deps.savePairedHost).toHaveBeenCalledWith({
-      id: 'host-existing',
-      name: 'Studio Mac',
-      endpoint: directOffer.endpoint,
-      deviceToken: directOffer.deviceToken,
-      publicKeyB64: directOffer.publicKeyB64,
-      lastConnected: now
-    })
+    expect(deps.savePairedHost).toHaveBeenCalledWith(savedRow('host-existing', 'Studio Mac'))
   })
 
   it('hands the winning status to the descriptor recorder only after the host is saved', async () => {
     const events: string[] = []
-    const client = fakeClient([success({ machineName: 'm4airs-Air', hostPlatform: 'darwin' })])
+    const client = answering({ machineName: 'm4airs-Air', hostPlatform: 'darwin' })
     const deps = dependencies(client, events)
-    const attempt = startPreProfilePairing({
-      offer: directOffer,
-      timeoutMs: 5_000,
-      dependencies: deps
-    })
+    const attempt = pair(deps)
 
-    await expect(attempt.result).resolves.toEqual({ hostId: `host-${now}` })
+    await expect(attempt.result).resolves.toEqual({ hostId: HOST_ID })
     expect(events).toEqual(['connect', 'save-host', 'record-descriptor'])
     expect(deps.recordDescriptorFromStatus).toHaveBeenCalledWith(
-      `host-${now}`,
+      HOST_ID,
       expect.objectContaining({ machineName: 'm4airs-Air', hostPlatform: 'darwin' })
     )
   })
 
   it('pairs a desktop whose status reply is unreadable, recording no descriptor', async () => {
-    const deps = dependencies(fakeClient([success(null)]), [])
-    const attempt = startPreProfilePairing({
-      offer: directOffer,
-      timeoutMs: 5_000,
-      dependencies: deps
-    })
+    const deps = dependencies(answering(null), [])
+    const attempt = pair(deps)
 
-    await expect(attempt.result).resolves.toEqual({ hostId: `host-${now}` })
+    await expect(attempt.result).resolves.toEqual({ hostId: HOST_ID })
     expect(deps.savePairedHost).toHaveBeenCalledOnce()
     expect(deps.recordDescriptorFromStatus).not.toHaveBeenCalled()
   })
 
   it('still resolves a saved pairing when descriptor recording throws', async () => {
     const events: string[] = []
-    const client = fakeClient([success({ machineName: 'm4airs-Air', hostPlatform: 'darwin' })])
+    const client = answering({ machineName: 'm4airs-Air', hostPlatform: 'darwin' })
     const deps = dependencies(client, events)
     deps.recordDescriptorFromStatus.mockImplementation(() => {
       throw new Error('storage unavailable')
     })
-    const attempt = startPreProfilePairing({
-      offer: directOffer,
-      timeoutMs: 5_000,
-      dependencies: deps
-    })
+    const attempt = pair(deps)
 
-    await expect(attempt.result).resolves.toEqual({ hostId: `host-${now}` })
+    await expect(attempt.result).resolves.toEqual({ hostId: HOST_ID })
     expect(deps.savePairedHost).toHaveBeenCalledOnce()
   })
 
   it('ignores relay material in an offer from an older desktop and pairs directly', async () => {
     const events: string[] = []
-    const deps = dependencies(fakeClient([success({ version: '1.0.0' })]), events)
+    const deps = dependencies(paired(), events)
     const offer: PairingOffer = {
       ...directOffer,
       relay: {
@@ -225,9 +188,7 @@ describe('pre-profile pairing coordinator', () => {
       }
     }
 
-    await expect(
-      startPreProfilePairing({ offer, timeoutMs: 5_000, dependencies: deps }).result
-    ).resolves.toEqual({ hostId: `host-${now}` })
+    await expect(pair(deps, offer).result).resolves.toEqual({ hostId: HOST_ID })
 
     expect(deps.connectDirect).toHaveBeenCalledOnce()
     expect(deps.savePairedHost).toHaveBeenCalledWith(
@@ -236,11 +197,9 @@ describe('pre-profile pairing coordinator', () => {
   })
 
   it('saves nothing when the desktop refuses the status probe', async () => {
-    const deps = dependencies(fakeClient([failure('unauthorized')]), [])
+    const deps = dependencies(refusing(), [])
 
-    await expect(
-      startPreProfilePairing({ offer: directOffer, timeoutMs: 5_000, dependencies: deps }).result
-    ).rejects.toThrow()
+    await expect(pair(deps).result).rejects.toThrow()
 
     expect(deps.savePairedHost).not.toHaveBeenCalled()
   })
@@ -250,17 +209,12 @@ describe('pre-profile pairing coordinator', () => {
     const status = new Promise<RpcResponse>((resolve) => {
       resolveStatus = resolve
     })
-    const client = fakeClient([])
-    ;(client.sendRequest as ReturnType<typeof vi.fn>).mockReturnValue(status)
+    const client = rpcTestClient(() => status)
     const deps = dependencies(client, [])
-    const attempt = startPreProfilePairing({
-      offer: directOffer,
-      timeoutMs: 5_000,
-      dependencies: deps
-    })
+    const attempt = pair(deps)
     await vi.waitFor(() => expect(client.sendRequest).toHaveBeenCalledWith('status.get'))
     attempt.dispose()
-    resolveStatus(success({ version: '1.0.0' }))
+    resolveStatus(rpcOk({ version: '1.0.0' }))
 
     await expect(attempt.result).rejects.toThrow(/cancelled/)
     expect(client.close).toHaveBeenCalledOnce()

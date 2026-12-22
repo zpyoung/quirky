@@ -211,14 +211,14 @@ describe('terminal history tombstone scan cost', () => {
   it('does not retry a tombstone past its attempt budget when another root frees slots', async () => {
     vi.useFakeTimers()
     const nativeRoot = join(userDataDir, 'terminal-history')
-    const wslRoot = join(userDataDir, 'terminal-history-wsl', 'Ubuntu')
+    const otherRoot = join(userDataDir, 'other-terminal-history')
     seedTombstones(nativeRoot, 32)
-    seedTombstones(wslRoot, 130)
+    seedTombstones(otherRoot, 130)
     const releases: (() => void)[] = []
     const attemptsByDir = new Map<string, number>()
     removeHostTreeMock.mockImplementation((dir) => {
       attemptsByDir.set(dir, (attemptsByDir.get(dir) ?? 0) + 1)
-      if (dir.startsWith(wslRoot)) {
+      if (dir.startsWith(otherRoot)) {
         return Promise.reject(new Error('EBUSY'))
       }
       return new Promise<void>((resolve) =>
@@ -229,9 +229,9 @@ describe('terminal history tombstone scan cost', () => {
       )
     })
     await schedulePendingHistoryTreeRemovals(nativeRoot)
-    await schedulePendingHistoryTreeRemovals(wslRoot)
+    await schedulePendingHistoryTreeRemovals(otherRoot)
 
-    // Every WSL tombstone that was admitted exhausts its retries while native removals stay in flight.
+    // Every other-root tombstone that was admitted exhausts its retries while native removals stay in flight.
     for (const delay of HISTORY_TREE_REMOVAL_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay)
     }

@@ -6,14 +6,8 @@ import type * as BundledRipgrepPath from '../ripgrep/bundled-ripgrep-path'
 import { isFileListingCancellation } from '../../shared/file-listing-cancellation'
 import { RipgrepUnavailableError } from '../../shared/ripgrep-process-availability'
 
-const {
-  bundledRipgrepCommandMock,
-  getLocalGitOptionsForRegisteredWorktreeMock,
-  resolveAuthorizedPathMock,
-  spawnMock
-} = vi.hoisted(() => ({
+const { bundledRipgrepCommandMock, resolveAuthorizedPathMock, spawnMock } = vi.hoisted(() => ({
   bundledRipgrepCommandMock: vi.fn(),
-  getLocalGitOptionsForRegisteredWorktreeMock: vi.fn(),
   resolveAuthorizedPathMock: vi.fn(),
   spawnMock: vi.fn()
 }))
@@ -30,10 +24,6 @@ vi.mock('./filesystem-auth', () => ({
 vi.mock('../ripgrep/bundled-ripgrep-path', async (importOriginal) => ({
   ...(await importOriginal<typeof BundledRipgrepPath>()),
   bundledRipgrepCommand: bundledRipgrepCommandMock
-}))
-
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: getLocalGitOptionsForRegisteredWorktreeMock
 }))
 
 import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
@@ -74,10 +64,7 @@ describe('searchQuickOpenFilePaths', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resolveAuthorizedPathMock.mockImplementation(async (path) => path)
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({})
-    bundledRipgrepCommandMock.mockImplementation((options?: { wsl?: boolean }) =>
-      options?.wsl ? '/bundled/linux/rg' : '/bundled/rg'
-    )
+    bundledRipgrepCommandMock.mockReturnValue('/bundled/rg')
   })
 
   it('preserves cancellation while an incomplete UTF-8 scalar is buffered', async () => {
@@ -242,22 +229,6 @@ describe('searchQuickOpenFilePaths', () => {
 
     await expect(promise).rejects.toThrow(BUNDLED_ERROR)
     expect(spawnMock).toHaveBeenCalledTimes(1)
-  })
-
-  // Why close(97): the WSL wrapper's "cd failed" code. It is above rg's own 0/1/2, so a handler
-  // that checks it after the unavailable branch reports a broken install instead.
-  it('names the unreachable root when the WSL wrapper cannot enter it', async () => {
-    const child = createMockProcess()
-    spawnMock.mockReturnValue(child)
-    const promise = searchQuickOpenFilePaths('/repo', UNUSED_STORE, {
-      query: 'target',
-      limit: 32
-    })
-    await flushMicrotasks()
-
-    child.emit('close', 97, null)
-
-    await expect(promise).rejects.toThrow('Search root is not reachable: /repo')
   })
 
   it('names the unreachable root when the workspace is gone, not the bundled binary', async () => {

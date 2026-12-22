@@ -91,7 +91,6 @@ let job: unknown
 let jobMode = 0
 let options: DaemonChildSpawnOptions & { runtimeDir: string }
 let copyDir: string
-const nativePlatform = process.platform
 const originalGetuid = Object.getOwnPropertyDescriptor(process, 'getuid')
 const originalGetSystemVersion = Object.getOwnPropertyDescriptor(process, 'getSystemVersion')
 const roomyDeadline = (): number => Date.now() + 60_000
@@ -149,7 +148,6 @@ beforeEach(async () => {
   await mkdir(copyDir, { recursive: true })
   options = {
     entryPath: '/Applications/Quirky.app/Contents/Resources/daemon-entry.js',
-    forkEntryPath: '/Applications/Quirky.app/Contents/Resources/daemon-entry.js',
     userDataPath: state.root,
     runtimeDir: join(state.root, 'daemon'),
     socketPath: join(state.root, 'daemon.sock'),
@@ -220,9 +218,7 @@ it('launches the copied helper on plain Node and leaves no inherited credentials
   vi.stubEnv('NODE_CHANNEL_FD', '3')
   vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
   const handle = await launchMacDaemonFromStableBundle(options, roomyDeadline())
-  if (nativePlatform !== 'win32') {
-    expect(jobMode).toBe(0o600)
-  }
+  expect(jobMode).toBe(0o600)
   expect(job).toMatchObject({
     Label: macDaemonJobLabel(state.root),
     KeepAlive: false,

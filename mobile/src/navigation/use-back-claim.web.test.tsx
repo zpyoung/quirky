@@ -1,6 +1,7 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { mountTree } from '../test-support/mounted-react'
 import {
   createPageBackConsumers,
   type PageBackConsumers
@@ -14,9 +15,7 @@ type PageBackProbe = {
   consumers: PageBackConsumers | null
 }
 
-// Built in `beforeEach` rather than at `vi.hoisted`, which runs before this file's own imports:
-// the real stack is what the hook is measured against, and a fake answering its edges would be a
-// second copy of the rule.
+// built in `beforeEach` because `vi.hoisted` runs before the real stack is imported
 const page = vi.hoisted((): PageBackProbe => ({ claims: [], unclaimed: vi.fn(), consumers: null }))
 
 vi.mock('../transport/client-context.web', () => ({
@@ -38,13 +37,8 @@ function Screen({ claim }: { claim: (() => boolean) | null }): null {
   return null
 }
 
-function render(claim: (() => boolean) | null): ReactTestRenderer {
-  let tree!: ReactTestRenderer
-  act(() => {
-    tree = create(createElement(Screen, { claim }))
-  })
-  return tree
-}
+const render = (claim: (() => boolean) | null): ReactTestRenderer =>
+  mountTree(createElement(Screen, { claim }))
 
 beforeEach(() => {
   page.claims.length = 0
@@ -55,22 +49,14 @@ beforeEach(() => {
   })
 })
 
-/**
- * The page half of the seam every sheet takes. There is no hardware key inside a WebView:
- * react-native-web answers `BackHandler.addEventListener` with a console warning and an inert
- * subscription, so the page claims the shell's key over the bridge instead.
- */
+// react-native-web's BackHandler is inert, so the page claims the shell's key over the bridge.
 describe('a page screen claiming the device Back key from the shell', () => {
   it('claims nothing while the caller has nothing to do with the key', () => {
     render(null)
     expect(page.claims).toEqual([])
   })
 
-  /**
-   * `MountedBottomDrawer` is shared with the native app and renders under no page provider in a
-   * bare mount. Throwing for want of a shell would take the screen down; there is simply no key to
-   * claim, so nothing is claimed.
-   */
+  // shared screens can render under no page provider
   it('claims nothing, and does not throw, outside the page bridge', () => {
     page.consumers = null
     expect(() => render(() => true)).not.toThrow()
@@ -99,8 +85,7 @@ describe('a page screen claiming the device Back key from the shell', () => {
     act(() => {
       tree.update(createElement(Screen, { claim: second }))
     })
-    // One edge, so the shell heard one claim: a caller that rebuilds its handler every render must
-    // not post a frame per render.
+    // a caller that rebuilds its handler every render must not post a frame per render
     expect(page.claims).toEqual([true])
     stack().press()
     expect(first).not.toHaveBeenCalled()
@@ -111,11 +96,10 @@ describe('a page screen claiming the device Back key from the shell', () => {
     const under = vi.fn(() => true)
     const over = vi.fn(() => false)
     render(under)
-    const tree = render(over)
+    render(over)
     stack().press()
     expect(over).toHaveBeenCalledTimes(1)
     expect(under).toHaveBeenCalledTimes(1)
     expect(page.unclaimed).not.toHaveBeenCalled()
-    act(() => tree.unmount())
   })
 })

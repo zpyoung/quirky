@@ -309,21 +309,18 @@ describe('orchestration session callers at the dispatch entry', () => {
       await expectRefusedWithNoEffects(SESSION_X, CODES.notLive, /no live owner/)
     })
 
+    it('a request from an SSH environment', async () => {
+      await expectRefusedWithNoEffects(SESSION_X, CODES.hostBoundary, /an SSH environment/, {
+        host: { kind: 'ssh', targetId: 't', connectionIncarnation: 'c', attachmentId: 'a' }
+      })
+    })
+
     it('a session whose record says it runs on another host', async () => {
       h.records.set(
         SESSION_X,
         sessionRecord(SESSION_X, { location: { executionHostId: 'ssh:devbox' } })
       )
       await expectRefusedWithNoEffects(SESSION_X, CODES.hostBoundary, /runs on another host/)
-    })
-
-    it('a request from an SSH or WSL environment', async () => {
-      await expectRefusedWithNoEffects(SESSION_X, CODES.hostBoundary, /an SSH environment/, {
-        host: { kind: 'ssh', targetId: 't', connectionIncarnation: 'c', attachmentId: 'a' }
-      })
-      await expectRefusedWithNoEffects(SESSION_X, CODES.hostBoundary, /a WSL environment/, {
-        host: { kind: 'wsl', hostId: 'local', distro: 'Ubuntu' }
-      })
     })
 
     it('a structured worker session whose worker identity this host no longer has', async () => {

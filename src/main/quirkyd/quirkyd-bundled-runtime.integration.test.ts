@@ -65,7 +65,7 @@ beforeEach(async () => {
   await writeFile(join(directory, '.server-target'), `${TARGET}\n`)
   await writeFile(join(directory, '.runtime-node'), `${SHA}\n`)
   // A stand-in runtime at the shared-store path; handoff never hashes, it checks the marker.
-  const runtime = join(directory, ...quirkydNodeRuntimeRelativePath(TARGET, SHA))
+  const runtime = join(directory, ...quirkydNodeRuntimeRelativePath(SHA))
   await mkdir(join(runtime, '..'), { recursive: true })
   await writeFile(
     runtime,
@@ -121,7 +121,7 @@ function launch(
   return { child, output: () => output, exit }
 }
 
-describe.skipIf(process.platform === 'win32')('bundled handoff process lifecycle', () => {
+describe.skipIf(false)('bundled handoff process lifecycle', () => {
   it('refuses a partial installation before launching its adjacent runtime', async () => {
     await rm(join(directory, '.server-target'))
     const result = await runProcess({

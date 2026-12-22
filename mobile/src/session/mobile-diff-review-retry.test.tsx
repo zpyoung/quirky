@@ -7,27 +7,8 @@ vi.mock('./mobile-diff-review-loaders', () => ({
   loadMobileDiffReviewSnapshot: loadSnapshot,
   loadMobileDiffReviewDiff: vi.fn().mockResolvedValue({ kind: 'idle' })
 }))
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  FlatList: 'FlatList',
-  Platform: { OS: 'ios' },
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
 vi.mock('lucide-react-native', () => ({ RefreshCw: 'Icon' }))
 vi.mock('../components/MobileDiffReviewLine', () => ({ MobileDiffReviewLine: () => null }))
-vi.mock('expo-haptics', () => ({
-  impactAsync: vi.fn(),
-  notificationAsync: vi.fn(),
-  selectionAsync: vi.fn(),
-  performAndroidHapticsAsync: vi.fn(),
-  AndroidHaptics: {},
-  ImpactFeedbackStyle: {},
-  NotificationFeedbackType: {}
-}))
-vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 
 import { MobileDiffReviewBody } from '../components/MobileDiffReviewBody'
 import { createFakeRpcClient } from '../mobile-web-shell/bridge-host-test-fakes'

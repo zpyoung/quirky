@@ -34,7 +34,7 @@ describe('installed OpenCode plugin currency', () => {
     expect(isOverlayOpenCodePluginCurrent(pluginPath, 'plugin')).toBe(true)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'follows a symlink except in an overlay, where a link is a mirrored user entry',
     () => {
       const targetPath = join(dir, 'target.js')

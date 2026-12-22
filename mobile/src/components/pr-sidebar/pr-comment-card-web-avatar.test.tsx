@@ -1,40 +1,15 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import type { ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { mountTree } from '../../test-support/mounted-react'
 import type { PRComment } from '../../../../src/shared/github/comment-types'
 
-/**
- * The comment avatar inside the shell's page, which is the one thing C4 renders differently there.
- *
- * `img-src` is `'self' data:` on both shells and stays that way (rulings-ota-c4.md ruling 3): one
- * `<Image>` per comment pointed at a provider URL is one refused request and one console violation
- * per card, for a circle the user would see blank either way. So the card renders its existing
- * empty-avatar `View` directly on web instead of letting the policy refuse the fetch.
- *
- * Asserted on the element tree rather than on the document, because the negative — no request to
- * the avatar host — is what `config/scripts/mobile-web-app-source-control-render.test.mjs` reads in
- * a real browser, and a check that only had the negative would also pass against a card that never
- * rendered at all.
- */
-
+// The page's `img-src` policy refuses provider avatar URLs, so web renders the empty circle.
 const PLATFORM = { OS: 'ios' }
 
-vi.mock('react-native', () => ({
-  Image: 'Image',
-  Platform: PLATFORM,
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View',
-  StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 }
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Icon',
-  CornerDownRight: 'Icon',
-  ExternalLink: 'Icon',
-  Pencil: 'Icon',
-  Trash2: 'Icon',
-  Undo2: 'Icon'
-}))
+vi.mock('react-native', async () =>
+  (await import('../../test-support/native-module-stubs')).reactNativeStub({ Platform: PLATFORM })
+)
 vi.mock('../../platform/external-link', () => ({ openExternalLink: () => undefined }))
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }))
 vi.mock('./CommentMarkdown', () => ({ CommentMarkdown: () => null }))
@@ -54,23 +29,9 @@ const COMMENT: PRComment = {
   isResolved: false
 }
 
-function renderCard(): ReactTestRenderer {
-  let rendered: ReactTestRenderer | null = null
-  act(() => {
-    rendered = create(createElement(PRCommentCard, { comment: COMMENT, now: Date.now() }))
-  })
-  if (!rendered) {
-    throw new Error('the card never rendered')
-  }
-  return rendered
-}
+const renderCard = (): ReactTestRenderer =>
+  mountTree(createElement(PRCommentCard, { comment: COMMENT, now: Date.now() }))
 
-/**
- * By host tag rather than `findAllByType`, which takes a component and not a mocked string.
- *
- * Through `String`, because `node.type` is typed as `ElementType` and React Native declares no
- * intrinsic elements, so the compiler reads a comparison against a tag name as unreachable.
- */
 const imagesIn = (tree: ReactTestRenderer): unknown[] =>
   tree.root.findAll((node) => String(node.type) === 'Image')
 

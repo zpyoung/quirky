@@ -1,125 +1,124 @@
 /**
- * A converted host's source rows: hidden from this build's lists, which show the managed server
- * instead, and kept for a downgraded build that still reads them. Nothing here ever deletes them;
- * only stopping the server, removing the host or uninstalling does.
- *
- * On every start the rows are compared with what the migrations committed. If they hold a project or
- * folder workspace no move took, as an older build adds, the host is marked `sourceChangedAt`: its
- * rows show again, it stays on the relay, and it needs a new move. Removing, editing or regrouping
- * rows is never a mark: the server keeps its own copy, and no move could carry it. A second manifest
- * is never merged into the server automatically.
+ * A converted host's source rows: an earlier build moved them to the host's managed server and kept
+ * them on this desktop. They stay on disk and hidden, because the server lists its own copy. A row
+ * no move took is not on the server, so it stays listed. Nothing here deletes any of them.
  */
-import { createHash } from 'node:crypto'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import type { ProjectHostSetup } from '../../shared/project-types'
-import type { QuirkydMigrationCatalogPayload } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
-import {
-  MAX_QUIRKYD_MIGRATION_FOLDER_WORKSPACES,
-  MAX_QUIRKYD_MIGRATION_REPOSITORIES
-} from '../../shared/quirkyd-migration/quirkyd-migration-manifest-validation'
-import {
-  isRetainedQuirkydMigrationSourceCutover,
-  type QuirkydMigrationSourceCutover
-} from '../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
 import type { Repo } from '../../shared/repo-types'
 import { listEnvironments } from '../../shared/runtime-environment-store'
 import { getQuirkydSshDeployment } from '../../shared/runtime-environments'
 import type { SshTarget } from '../../shared/ssh-types'
 import type { Store } from '../persistence'
-import { collectQuirkydMigrationSourceCatalog } from '../persistence/migrating-quirkyd-catalog/quirkyd-source-catalog'
 import {
   quirkydSourceFolderWorkspaceIds,
   projectGroupBelongsToQuirkydSource,
   repoBelongsToQuirkydSource
 } from '../persistence/migrating-quirkyd-catalog/quirkyd-source-ownership'
 import {
-  findQuirkydMigrationSourceCutoverForTarget,
-  listQuirkydMigrationCutoverChainForTarget,
-  writeQuirkydMigrationSourceCutover
+  isCommittedQuirkydMigration,
+  listQuirkydMigrationCutoverChainForTarget
 } from './quirkyd-migration-cutover-journal'
-import { quirkydMigrationCatalogIds } from './quirkyd-migration-manifest-export'
-import {
-  withoutWslMovedFolderWorkspaces,
-  withoutWslMovedRepos
-} from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export const appUserDataPath = (): string => getAppEnvironment().getPath('userData')
 
 type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups' | 'getRepos'>
 type TargetStore = Pick<Store, 'getSshTargets' | 'updateSshTarget'>
 
+type HiddenSource = {
+  targetId: string
+  took: (kind: 'repository' | 'folderWorkspace', id: string) => boolean
+}
+
 /**
- * Whether this build hides the host's source rows: committed to its server and not changed by an
- * older build since. Mid-migration the rows stay shown, since the source is still authoritative,
- * and so does a fence no journal explains (an empty host's deploy): no move owns those rows.
+ * The host's hidden source, or null while its rows all show: an unfinished move leaves this desktop
+ * in charge, and a fence no journal explains (an empty host's deploy) owns no rows here.
  */
-export function isHiddenRetainedSourceTarget(
+function hiddenSource(
   userDataPath: string,
   target: Pick<SshTarget, 'id' | 'quirkydFence'>
-): boolean {
-  if (!target.quirkydFence || target.quirkydFence.sourceChangedAt) {
-    return false
+): HiddenSource | null {
+  if (!target.quirkydFence) {
+    return null
   }
-  let head: QuirkydMigrationSourceCutover | null
   try {
-    head = findQuirkydMigrationSourceCutoverForTarget(userDataPath, target.id)
+    const committed = listQuirkydMigrationCutoverChainForTarget(userDataPath, target.id).filter(
+      isCommittedQuirkydMigration
+    )
+    if (committed.length === 0) {
+      return null
+    }
+    const taken = {
+      repository: new Set(
+        committed.flatMap((cutover) => [
+          ...cutover.manifest.payload.repositories.map((row) => row.id),
+          ...(cutover.linkedRepositoryIds ?? []),
+          ...(cutover.keptRepositoryIds ?? [])
+        ])
+      ),
+      folderWorkspace: new Set(
+        committed.flatMap((cutover) => [
+          ...cutover.manifest.payload.folderWorkspaces.map((row) => row.id),
+          ...(cutover.linkedFolderWorkspaceIds ?? []),
+          ...(cutover.keptFolderWorkspaceIds ?? [])
+        ])
+      )
+    }
+    return { targetId: target.id, took: (kind, id) => taken[kind].has(id) }
   } catch {
-    return true // An unreadable journal keeps the host fenced, and so hidden.
+    // An unreadable journal can't say which rows moved, so none may show as this desktop's own.
+    return { targetId: target.id, took: () => true }
   }
-  return (
-    head !== null &&
-    (head.phase === 'destination-committed' ||
-      head.phase === 'source-retired' ||
-      head.destinationEnvironmentId !== target.quirkydFence.environmentId)
-  )
 }
 
 /** `getUserDataPath` is read only once a host is fenced, so unfenced lists never touch the journal. */
+function hiddenSources(
+  getUserDataPath: () => string,
+  targets: readonly SshTarget[]
+): HiddenSource[] {
+  return targets.flatMap((target) => {
+    const hidden = target.quirkydFence ? hiddenSource(getUserDataPath(), target) : null
+    return hidden ? [hidden] : []
+  })
+}
+
 export function hiddenRetainedSourceTargetIds(
   getUserDataPath: () => string,
   targets: readonly SshTarget[]
 ): string[] {
-  return targets
-    .filter(
-      (target) => target.quirkydFence && isHiddenRetainedSourceTarget(getUserDataPath(), target)
-    )
-    .map((target) => target.id)
+  return hiddenSources(getUserDataPath, targets).map((source) => source.targetId)
 }
 
-/**
- * A fenced host's `ssh:` session partition is migration source from the fence on: a renderer save
- * would change it mid-conversion, and strip the rows this build hides once it commits.
- */
+/** A fenced host is served by its managed server, so its `ssh:` session partition never changes. */
 export function isFrozenQuirkydSourceSessionPartition(
   store: Pick<Store, 'getSshTarget'>,
   hostId: string | null | undefined
 ): boolean {
   const parsed = parseExecutionHostId(hostId)
-  const fence =
-    parsed?.kind === 'ssh' ? store.getSshTarget(parsed.targetId)?.quirkydFence : undefined
-  return fence !== undefined && !fence.sourceChangedAt
+  return parsed?.kind === 'ssh' && store.getSshTarget(parsed.targetId)?.quirkydFence !== undefined
 }
 
 export function visibleRepos(
   store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): Repo[] {
-  return reposShownWith(
-    store.getRepos(),
-    hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  )
+  return reposShownWith(store.getRepos(), hiddenSources(getUserDataPath, store.getSshTargets()))
 }
 
-function reposShownWith(allRepos: Repo[], hiddenTargets: readonly string[]): Repo[] {
-  const repos = withoutWslMovedRepos(allRepos)
-  if (hiddenTargets.length === 0) {
+function reposShownWith(allRepos: Repo[], hidden: readonly HiddenSource[]): Repo[] {
+  const repos = allRepos
+  if (hidden.length === 0) {
     return repos
   }
   return repos.filter(
-    (repo) => !hiddenTargets.some((targetId) => repoBelongsToQuirkydSource(repo, targetId))
+    (repo) =>
+      !hidden.some(
+        (source) =>
+          source.took('repository', repo.id) && repoBelongsToQuirkydSource(repo, source.targetId)
+      )
   )
 }
 
@@ -128,13 +127,13 @@ export function visibleProjectGroups(
   store: Pick<Store, 'getProjectGroups' | 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): ProjectGroup[] {
-  const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
+  const hidden = hiddenSources(getUserDataPath, store.getSshTargets())
   const groups = store.getProjectGroups()
   if (hidden.length === 0) {
     return groups
   }
   return groups.filter(
-    (group) => !hidden.some((targetId) => projectGroupBelongsToQuirkydSource(group, targetId))
+    (group) => !hidden.some((source) => projectGroupBelongsToQuirkydSource(group, source.targetId))
   )
 }
 
@@ -142,8 +141,8 @@ export function visibleFolderWorkspaces(
   store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace[] {
-  const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  const folderWorkspaces = withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces())
+  const hidden = hiddenSources(getUserDataPath, store.getSshTargets())
+  const folderWorkspaces = store.getFolderWorkspaces()
   if (hidden.length === 0) {
     return folderWorkspaces
   }
@@ -153,7 +152,11 @@ export function visibleFolderWorkspaces(
     folderWorkspaces
   }
   const hiddenIds = new Set(
-    hidden.flatMap((targetId) => [...quirkydSourceFolderWorkspaceIds(state, targetId)])
+    hidden.flatMap((source) =>
+      [...quirkydSourceFolderWorkspaceIds(state, source.targetId)].filter((id) =>
+        source.took('folderWorkspace', id)
+      )
+    )
   )
   return folderWorkspaces.filter((workspace) => !hiddenIds.has(workspace.id))
 }
@@ -170,10 +173,10 @@ export function visibleProjectHostSetups(
   if (setups.length === 0) {
     return setups
   }
-  const hiddenTargets = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
+  const hidden = hiddenSources(getUserDataPath, store.getSshTargets())
   const allRepos = store.getRepos()
-  const shownRepos = reposShownWith(allRepos, hiddenTargets)
-  if (hiddenTargets.length === 0 && shownRepos.length === allRepos.length) {
+  const shownRepos = reposShownWith(allRepos, hidden)
+  if (hidden.length === 0 && shownRepos.length === allRepos.length) {
     return setups
   }
   const rowKey = (hostId: string, repoId: string): string => `${hostId}\0${repoId}`
@@ -184,189 +187,32 @@ export function visibleProjectHostSetups(
       .filter((key) => !shownKeys.has(key))
   )
   return setups.filter((setup) => {
-    if (setup.repoId && hiddenKeys.has(rowKey(setup.hostId, setup.repoId))) {
-      return false
+    const key = rowKey(setup.hostId, setup.repoId)
+    if (setup.repoId && (hiddenKeys.has(key) || shownKeys.has(key))) {
+      return shownKeys.has(key)
     }
     // Repo-less placeholders have no row to follow, so the hidden host decides for them.
     const host = parseExecutionHostId(setup.hostId)
-    return !(host?.kind === 'ssh' && hiddenTargets.includes(host.targetId))
+    return !(host?.kind === 'ssh' && hidden.some((source) => source.targetId === host.targetId))
   })
 }
 
 /**
- * Identity only, hashed to fit the journal: an older build adding, removing or moving a project is
- * a different fingerprint, a touched timestamp is not. Kept as is: older builds compare it too.
+ * Startup pass: restore a fence the profile lost from the registered managed server. Never throws;
+ * a failed pass changes nothing.
  */
-export function quirkydCatalogFingerprint(catalog: QuirkydMigrationCatalogPayload): string {
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        catalog.repositories.map((repo) => `${repo.id}\0${repo.path}`).sort(),
-        catalog.folderWorkspaces.map((folder) => `${folder.id}\0${folder.folderPath}`).sort(),
-        catalog.projectGroups.map((group) => group.id).sort()
-      ])
-    )
-    .digest('hex')
-}
-
-export function currentQuirkydSourceFingerprint(
-  store: CatalogStore,
-  target: Pick<SshTarget, 'id'>
-): string {
-  return quirkydCatalogFingerprint(collectQuirkydMigrationSourceCatalog(store, target))
-}
-
-type UnmovedQuirkydSourceRows = { repositoryIds: string[]; folderWorkspaceIds: string[] }
-
-/**
- * The source's projects and folder workspaces that no move in the chain took or linked, and that
- * keeping the server's version didn't leave behind: all a delta move can add. Groups never count,
- * since deleting or creating one on this desktop is organization, not work the server lacks.
- */
-export function unmovedQuirkydSourceRows(
-  current: QuirkydMigrationCatalogPayload,
-  chain: readonly QuirkydMigrationSourceCutover[]
-): UnmovedQuirkydSourceRows {
-  const moved = quirkydMigrationCatalogIds(chain.map((cutover) => cutover.manifest.payload))
-  const repositories = new Set([
-    ...moved.repositoryIds,
-    ...chain.flatMap((cutover) => [
-      ...(cutover.linkedRepositoryIds ?? []),
-      ...(cutover.keptRepositoryIds ?? [])
-    ])
-  ])
-  const folders = new Set([
-    ...moved.folderWorkspaceIds,
-    ...chain.flatMap((cutover) => [
-      ...(cutover.linkedFolderWorkspaceIds ?? []),
-      ...(cutover.keptFolderWorkspaceIds ?? [])
-    ])
-  ])
-  return {
-    repositoryIds: current.repositories.map((row) => row.id).filter((id) => !repositories.has(id)),
-    folderWorkspaceIds: current.folderWorkspaces
-      .map((row) => row.id)
-      .filter((id) => !folders.has(id))
-  }
-}
-
-/** What the retained source must still look like for this build to keep serving it from quirkyd. */
-export function retainedQuirkydSourceBaseline(head: QuirkydMigrationSourceCutover): string {
-  return head.sourceBaselineFingerprint ?? quirkydCatalogFingerprint(head.manifest.payload)
-}
-
-/** The head with `unmoved` recorded as left behind; unchanged past the journal's bounds. */
-export function withKeptQuirkydSourceRows(
-  head: QuirkydMigrationSourceCutover,
-  unmoved: UnmovedQuirkydSourceRows
-): QuirkydMigrationSourceCutover {
-  const keptRepositoryIds = [...(head.keptRepositoryIds ?? []), ...unmoved.repositoryIds]
-  const keptFolderWorkspaceIds = [
-    ...(head.keptFolderWorkspaceIds ?? []),
-    ...unmoved.folderWorkspaceIds
-  ]
-  // Why: past the bounds, the baseline fingerprint alone records what was kept.
-  return keptRepositoryIds.length <= MAX_QUIRKYD_MIGRATION_REPOSITORIES &&
-    keptFolderWorkspaceIds.length <= MAX_QUIRKYD_MIGRATION_FOLDER_WORKSPACES
-    ? { ...head, keptRepositoryIds, keptFolderWorkspaceIds }
-    : head
-}
-
-type RetainedSourceReview = {
-  verdict: 'unchanged' | 'changed'
-  /** Unmoved rows the baseline accepts but no kept list names: an older build kept them. */
-  unrecordedKeptRows: UnmovedQuirkydSourceRows | null
-}
-
-/**
- * Changed only when the source holds a row no move took. The fingerprint still has to differ, so
- * the rows an older build's "keep the server's version" left behind, which it never listed, hold.
- */
-function reviewRetainedQuirkydSource(
-  store: CatalogStore,
-  target: Pick<SshTarget, 'id'>,
-  chain: readonly QuirkydMigrationSourceCutover[],
-  head: QuirkydMigrationSourceCutover
-): RetainedSourceReview {
-  const current = collectQuirkydMigrationSourceCatalog(store, target)
-  const unmoved = unmovedQuirkydSourceRows(current, chain)
-  if (unmoved.repositoryIds.length === 0 && unmoved.folderWorkspaceIds.length === 0) {
-    return { verdict: 'unchanged', unrecordedKeptRows: null }
-  }
-  if (quirkydCatalogFingerprint(current) !== retainedQuirkydSourceBaseline(head)) {
-    return { verdict: 'changed', unrecordedKeptRows: null }
-  }
-  return { verdict: 'unchanged', unrecordedKeptRows: unmoved }
-}
-
-/**
- * Startup pass: restore a fence the profile lost from the registered managed server, and mark a
- * retained host whose rows an older build changed. Never throws; a failed pass changes nothing.
- */
-export function reconcileManagedQuirkydSshTargets(
-  userDataPath: string,
-  store: CatalogStore & TargetStore,
-  now: () => Date = () => new Date()
-): void {
+export function reconcileManagedQuirkydSshTargets(userDataPath: string, store: TargetStore): void {
   try {
-    restoreFencesFromManagedServers(userDataPath, store)
-    markChangedRetainedSources(userDataPath, store, now)
+    const targets = new Map(store.getSshTargets().map((target) => [target.id, target]))
+    for (const environment of listEnvironments(userDataPath)) {
+      const deployment = getQuirkydSshDeployment(environment)
+      const target = deployment ? targets.get(deployment.sshTargetId) : undefined
+      // Why generation-bound: a host re-created under the same id is a different registration.
+      if (target && !target.quirkydFence && target.generation === deployment?.sshTargetGeneration) {
+        store.updateSshTarget(target.id, { quirkydFence: { environmentId: environment.id } })
+      }
+    }
   } catch (error) {
     console.warn('[ssh] Could not reconcile managed Quirky server hosts:', error)
-  }
-}
-
-function restoreFencesFromManagedServers(userDataPath: string, store: TargetStore): void {
-  const targets = new Map(store.getSshTargets().map((target) => [target.id, target]))
-  for (const environment of listEnvironments(userDataPath)) {
-    const deployment = getQuirkydSshDeployment(environment)
-    const target = deployment ? targets.get(deployment.sshTargetId) : undefined
-    // Why generation-bound: a host re-created under the same id is a different registration.
-    if (target && !target.quirkydFence && target.generation === deployment?.sshTargetGeneration) {
-      store.updateSshTarget(target.id, { quirkydFence: { environmentId: environment.id } })
-    }
-  }
-}
-
-function markChangedRetainedSources(
-  userDataPath: string,
-  store: CatalogStore & TargetStore,
-  now: () => Date
-): void {
-  for (const target of store.getSshTargets()) {
-    const fence = target.quirkydFence
-    const chain = fence ? listQuirkydMigrationCutoverChainForTarget(userDataPath, target.id) : []
-    const head = chain.at(-1)
-    if (!fence || !head || fence.environmentId !== head.destinationEnvironmentId) {
-      continue
-    }
-    // A delta move a crash interrupted lost its mark with it; the mark leads back to resuming it.
-    const interruptedDelta =
-      head.supersedesMigrationId !== undefined &&
-      (head.phase === 'source-fenced' || head.phase === 'destination-staged')
-    const review =
-      !interruptedDelta && isRetainedQuirkydMigrationSourceCutover(head)
-        ? reviewRetainedQuirkydSource(store, target, chain, head)
-        : null
-    const kept = review?.unrecordedKeptRows
-      ? withKeptQuirkydSourceRows(head, review.unrecordedKeptRows)
-      : head
-    if (kept !== head) {
-      // Listed once, so a later group edit, which moves the fingerprint, can't turn them into changes.
-      writeQuirkydMigrationSourceCutover(userDataPath, kept)
-    }
-    if (fence.sourceChangedAt) {
-      // Earlier builds also marked removed rows and group edits, which no move can carry.
-      if (review?.verdict === 'unchanged') {
-        const { sourceChangedAt: _lifted, ...unmarked } = fence
-        store.updateSshTarget(target.id, { quirkydFence: unmarked })
-      }
-      continue
-    }
-    if (interruptedDelta || review?.verdict === 'changed') {
-      store.updateSshTarget(target.id, {
-        quirkydFence: { ...fence, sourceChangedAt: now().toISOString() }
-      })
-    }
   }
 }

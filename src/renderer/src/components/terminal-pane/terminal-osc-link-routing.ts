@@ -1,6 +1,5 @@
 import { resolveTerminalFileLinkText } from '@/lib/terminal-links'
 import { splitPathLineHash } from '../../../../shared/file-link-location'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import type { LinkHandlerDeps } from './terminal-link-handlers'
 import { resolveTerminalFileUrlTarget } from '../../../../shared/terminal-file-url-target'
 import { isTerminalOwnedLinkGesture } from './terminal-link-activation'
@@ -35,7 +34,7 @@ export function handleOscLink(
     Partial<
       Pick<
         LinkHandlerDeps,
-        'runtimeEnvironmentId' | 'startupCwd' | 'terminalHomePath' | 'wslDistro' | 'sourceTabId'
+        'runtimeEnvironmentId' | 'startupCwd' | 'terminalHomePath' | 'sourceTabId'
       >
     > & {
       terminalHandle?: string | null
@@ -86,16 +85,6 @@ export function handleOscLink(
     )
   }
 
-  if (
-    isWindowsAbsolutePathLike(rawText) &&
-    isWindowsAbsolutePathLike(deps.startupCwd || deps.worktreePath) &&
-    openDetectedPathLink()
-  ) {
-    // Why: `new URL("C:\\path\\file.ts")` succeeds with protocol `c:`;
-    // Windows OSC links need file-path routing before generic URL parsing.
-    return true
-  }
-
   let parsed: URL
   try {
     parsed = new URL(rawText)
@@ -122,16 +111,7 @@ export function handleOscLink(
   }
 
   if (parsed.protocol === 'file:') {
-    // Why: file:// URIs should open inside Quirky, not via the OS default editor
-    // (shell.openPath). We extract the path from the URI and route it through
-    // the same openDetectedFilePath logic used for detected file-path links.
-    // Remote file hosts stay rejected; Windows LAN shares are the
-    // exception because their standard URI form is file://server/share/path.
-    const allowUncHost =
-      navigator.userAgent.includes('Windows') &&
-      isWindowsAbsolutePathLike(deps.worktreePath) &&
-      !deps.runtimeEnvironmentId
-    const resolved = resolveTerminalFileUrlTarget(parsed, { allowUncHost })
+    const resolved = resolveTerminalFileUrlTarget(parsed, { allowUncHost: false })
     if (!resolved) {
       return false
     }

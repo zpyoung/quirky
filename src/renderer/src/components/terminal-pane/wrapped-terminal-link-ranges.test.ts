@@ -273,24 +273,4 @@ describe('buildHardWrappedPathLogicalLineCandidates', () => {
     expect(candidates).toEqual([])
     expect(observedRows).toHaveLength(21)
   })
-
-  it('preserves Windows drive paths and original continuation columns', () => {
-    const firstRow = 'result: C:\\Users\\Alice\\Project\\src\\very-'
-    const firstFragment = 'C:\\Users\\Alice\\Project\\src\\very-'
-    const secondFragment = 'long\\file.ts'
-    const secondRow = `${secondFragment} · C:\\other.ts`
-    const secondColumns = Array.from({ length: secondRow.length + 1 }, (_value, index) => index * 2)
-    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow, { columns: secondColumns })]
-    const candidates = buildHardWrappedPathLogicalLineCandidates(
-      { getLine: (y: number) => rows[y] },
-      2
-    )
-    const candidate = candidates.find((item) => item.text === `${firstFragment}${secondFragment}`)
-
-    expect(candidate).toBeDefined()
-    expect(rangeForParsedFileLink(candidate!, 0, candidate!.text.length)).toEqual({
-      start: { x: firstRow.indexOf('C:') + 1, y: 1 },
-      end: { x: secondFragment.length * 2, y: 2 }
-    })
-  })
 })

@@ -22,7 +22,7 @@ function lint(file, args = []) {
   const result = spawnSync(
     oxlint.command,
     [...oxlint.prefixArgs, ...args, '--format', 'json', file],
-    { cwd: root, encoding: 'utf8', windowsHide: true }
+    { cwd: root, encoding: 'utf8' }
   )
   expect(result.error).toBeUndefined()
   return { status: result.status, diagnostics: JSON.parse(result.stdout).diagnostics }

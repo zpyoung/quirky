@@ -83,13 +83,4 @@ describe('applyEditorFileLoadFailure', () => {
       )
     ).toBe(true)
   })
-
-  it('matches the path regardless of separator spelling', () => {
-    expect(
-      isPathSpecificMissingFileError(
-        new Error("ENOENT: no such file or directory, open 'C:\\repo\\a.ts'"),
-        'C:/repo/a.ts'
-      )
-    ).toBe(true)
-  })
 })

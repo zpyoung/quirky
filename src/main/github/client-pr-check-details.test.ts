@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GithubEnterpriseRepositoryModule from './github-enterprise-repository'
 
 const { ghExecFileAsyncMock, getOwnerRepoMock, rateLimitGuardMock } = vi.hoisted(() => ({
@@ -53,6 +53,58 @@ vi.mock('./rate-limit', () => ({
 import { getPRCheckDetails } from './client/check/get-pr-check-details'
 import { _resetOwnerRepoCache } from './gh-utils'
 
+const reply = (body: unknown) => ({ stdout: JSON.stringify(body) })
+const WIDGETS = { owner: 'acme', repo: 'widgets' }
+const ACTION_URL = 'https://github.com/acme/widgets/actions/runs/77/job/88'
+const TIMES = { started_at: '2026-05-18T19:00:00Z', completed_at: '2026-05-18T19:02:00Z' }
+const checkRun = (name: string, conclusion: string, extra: Record<string, unknown> = {}) =>
+  reply({
+    name,
+    status: 'completed',
+    conclusion,
+    html_url: ACTION_URL,
+    details_url: ACTION_URL,
+    check_suite: { workflow_run: { id: 77 } },
+    ...extra
+  })
+const workflowJob = (
+  id: number,
+  name: string,
+  conclusion: string,
+  step: string,
+  extra: Record<string, unknown> = {}
+) => ({
+  id,
+  name,
+  status: 'completed',
+  conclusion,
+  completed_at: TIMES.completed_at,
+  html_url: ACTION_URL,
+  steps: [{ name: step, status: 'completed', conclusion }],
+  ...extra
+})
+
+function expectGhRead(call: number, args: string[]): void {
+  expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
+    call,
+    args,
+    expect.objectContaining({
+      cwd: '/repo-root',
+      host: 'github.com',
+      signal: expect.any(AbortSignal)
+    }),
+    expect.objectContaining({ onTerminationPending: expect.any(Function) })
+  )
+}
+
+/** The request must fail on the host deadline once its 25 seconds elapse. */
+async function expectDeadline(): Promise<void> {
+  const request = getPRCheckDetails('/repo-root', { checkRunId: 88 })
+  const rejection = expect(request).rejects.toThrow('Timed out loading check details.')
+  await vi.advanceTimersByTimeAsync(25_000)
+  await rejection
+}
+
 describe('getPRCheckDetails', () => {
   beforeEach(() => {
     ghExecFileAsyncMock.mockReset()
@@ -61,30 +113,19 @@ describe('getPRCheckDetails', () => {
     rateLimitGuardMock.mockReturnValue({ blocked: false })
     _resetOwnerRepoCache()
   })
+  afterEach(() => vi.useRealTimers())
 
   it('fetches check-run output, annotations, and workflow jobs for inline details', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    const actionUrl = 'https://github.com/acme/widgets/actions/runs/77/job/88'
+    getOwnerRepoMock.mockResolvedValueOnce(WIDGETS)
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          name: 'track-community-pr',
-          status: 'completed',
-          conclusion: 'success',
-          html_url: actionUrl,
-          details_url: actionUrl,
-          started_at: '2026-05-18T19:00:00Z',
-          completed_at: '2026-05-18T19:02:00Z',
-          output: {
-            title: 'Successful',
-            summary: 'Tracked community PR',
-            text: 'No issues found.'
-          },
-          check_suite: { workflow_run: { id: 77 } }
+      .mockResolvedValueOnce(
+        checkRun('track-community-pr', 'success', {
+          ...TIMES,
+          output: { title: 'Successful', summary: 'Tracked community PR', text: 'No issues found.' }
         })
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify([
+      )
+      .mockResolvedValueOnce(
+        reply([
           {
             path: '.github/workflows/community.yml',
             start_line: 12,
@@ -95,23 +136,12 @@ describe('getPRCheckDetails', () => {
             raw_details: 'details'
           }
         ])
-      })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          jobs: [
-            {
-              id: 8801,
-              name: 'track-community-pr',
-              status: 'completed',
-              conclusion: 'success',
-              started_at: '2026-05-18T19:00:00Z',
-              completed_at: '2026-05-18T19:02:00Z',
-              html_url: actionUrl,
-              steps: [{ name: 'Run tracker', status: 'completed', conclusion: 'success' }]
-            }
-          ]
+      )
+      .mockResolvedValueOnce(
+        reply({
+          jobs: [workflowJob(8801, 'track-community-pr', 'success', 'Run tracker', TIMES)]
         })
-      })
+      )
 
     const details = await getPRCheckDetails('/repo-root', {
       checkRunId: 88,
@@ -146,36 +176,9 @@ describe('getPRCheckDetails', () => {
         }
       ]
     })
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      1,
-      ['api', 'repos/acme/widgets/check-runs/88'],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        host: 'github.com',
-        signal: expect.any(AbortSignal)
-      }),
-      expect.objectContaining({ onTerminationPending: expect.any(Function) })
-    )
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      2,
-      ['api', 'repos/acme/widgets/check-runs/88/annotations?per_page=20'],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        host: 'github.com',
-        signal: expect.any(AbortSignal)
-      }),
-      expect.objectContaining({ onTerminationPending: expect.any(Function) })
-    )
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      3,
-      ['api', 'repos/acme/widgets/actions/runs/77/jobs?per_page=100'],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        host: 'github.com',
-        signal: expect.any(AbortSignal)
-      }),
-      expect.objectContaining({ onTerminationPending: expect.any(Function) })
-    )
+    expectGhRead(1, ['api', 'repos/acme/widgets/check-runs/88'])
+    expectGhRead(2, ['api', 'repos/acme/widgets/check-runs/88/annotations?per_page=20'])
+    expectGhRead(3, ['api', 'repos/acme/widgets/actions/runs/77/jobs?per_page=100'])
   })
 
   it.each([
@@ -186,34 +189,25 @@ describe('getPRCheckDetails', () => {
   ])(
     'only skips authoritative empty annotations for a completed check: %j',
     async ({ status, count, calls }) => {
-      getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+      getOwnerRepoMock.mockResolvedValueOnce(WIDGETS)
       ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
         if (args[1] === 'repos/acme/widgets/check-runs/88') {
-          return {
-            stdout: JSON.stringify({
-              name: 'verify',
-              status,
-              conclusion: status === 'completed' ? 'failure' : null,
-              output: { title: 'Output retained', summary: 'Details', annotations_count: count }
-            })
-          }
+          return reply({
+            name: 'verify',
+            status,
+            conclusion: status === 'completed' ? 'failure' : null,
+            output: { title: 'Output retained', summary: 'Details', annotations_count: count }
+          })
         }
         if (args[1] === 'repos/acme/widgets/check-runs/88/annotations?per_page=20') {
-          return {
-            stdout: JSON.stringify(
-              count === 1
-                ? [
-                    {
-                      path: 'src/index.ts',
-                      start_line: 1,
-                      end_line: 1,
-                      annotation_level: 'failure',
-                      message: 'Retained'
-                    }
-                  ]
-                : []
-            )
+          const annotation = {
+            path: 'src/index.ts',
+            start_line: 1,
+            end_line: 1,
+            annotation_level: 'failure',
+            message: 'Retained'
           }
+          return reply(count === 1 ? [annotation] : [])
         }
         throw new Error(`Unexpected request: ${args.join(' ')}`)
       })
@@ -225,7 +219,7 @@ describe('getPRCheckDetails', () => {
   )
 
   it('rejects provider failures so callers can distinguish them from unavailable details', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    getOwnerRepoMock.mockResolvedValueOnce(WIDGETS)
     ghExecFileAsyncMock.mockRejectedValueOnce(new Error('authentication failed'))
 
     await expect(getPRCheckDetails('/repo-root', { checkRunId: 88 })).rejects.toThrow(
@@ -235,89 +229,41 @@ describe('getPRCheckDetails', () => {
 
   it('aborts host work at the cumulative check-details deadline', async () => {
     vi.useFakeTimers()
-    try {
-      getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-      ghExecFileAsyncMock.mockImplementation(
-        (_args: string[], options: { signal?: AbortSignal }) =>
-          new Promise((_resolve, reject) => {
-            options.signal?.addEventListener(
-              'abort',
-              () => {
-                const error = new Error('aborted')
-                error.name = 'AbortError'
-                reject(error)
-              },
-              { once: true }
-            )
-          })
-      )
-      const request = getPRCheckDetails('/repo-root', { checkRunId: 88 })
-      const rejection = expect(request).rejects.toThrow('Timed out loading check details.')
-
-      await vi.advanceTimersByTimeAsync(25_000)
-
-      await rejection
-    } finally {
-      vi.useRealTimers()
-    }
+    getOwnerRepoMock.mockResolvedValueOnce(WIDGETS)
+    ghExecFileAsyncMock.mockImplementation(
+      (_args: string[], options: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener(
+            'abort',
+            () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+            { once: true }
+          )
+        })
+    )
+    await expectDeadline()
   })
 
   it('stops waiting for shared repository resolution at the host deadline', async () => {
     vi.useFakeTimers()
-    try {
-      getOwnerRepoMock.mockImplementationOnce(() => new Promise(() => {}))
-      const request = getPRCheckDetails('/repo-root', { checkRunId: 88 })
-      const rejection = expect(request).rejects.toThrow('Timed out loading check details.')
-
-      await vi.advanceTimersByTimeAsync(25_000)
-
-      await rejection
-      expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
-    } finally {
-      vi.useRealTimers()
-    }
+    getOwnerRepoMock.mockImplementationOnce(() => new Promise(() => {}))
+    await expectDeadline()
+    expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
   it('fetches sliced log tails for failed workflow jobs only', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    const actionUrl = 'https://github.com/acme/widgets/actions/runs/77/job/88'
+    getOwnerRepoMock.mockResolvedValueOnce(WIDGETS)
     const logLines = Array.from({ length: 210 }, (_, index) => `line ${index} ${'x'.repeat(120)}`)
     ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          name: 'verify',
-          status: 'completed',
-          conclusion: 'failure',
-          html_url: actionUrl,
-          details_url: actionUrl,
-          check_suite: { workflow_run: { id: 77 } }
-        })
-      })
-      .mockResolvedValueOnce({ stdout: JSON.stringify([]) })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
+      .mockResolvedValueOnce(checkRun('verify', 'failure'))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(
+        reply({
           jobs: [
-            {
-              id: 8801,
-              name: 'verify',
-              status: 'completed',
-              conclusion: 'startup_failure',
-              completed_at: '2026-05-18T19:02:00Z',
-              html_url: actionUrl,
-              steps: [{ name: 'Run tests', status: 'completed', conclusion: 'startup_failure' }]
-            },
-            {
-              id: 8802,
-              name: 'lint',
-              status: 'completed',
-              conclusion: 'success',
-              completed_at: '2026-05-18T19:02:00Z',
-              html_url: actionUrl,
-              steps: [{ name: 'Run lint', status: 'completed', conclusion: 'success' }]
-            }
+            workflowJob(8801, 'verify', 'startup_failure', 'Run tests'),
+            workflowJob(8802, 'lint', 'success', 'Run lint')
           ]
         })
-      })
+      )
       .mockResolvedValueOnce({ stdout: logLines.join('\n') })
 
     const details = await getPRCheckDetails('/repo-root', { checkRunId: 88 })
@@ -338,16 +284,11 @@ describe('getPRCheckDetails', () => {
       conclusion: 'success',
       logTail: null
     })
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      4,
-      ['api', 'repos/acme/widgets/actions/jobs/8801/logs', '--allow-escape-sequences'],
-      expect.objectContaining({
-        cwd: '/repo-root',
-        host: 'github.com',
-        signal: expect.any(AbortSignal)
-      }),
-      expect.objectContaining({ onTerminationPending: expect.any(Function) })
-    )
+    expectGhRead(4, [
+      'api',
+      'repos/acme/widgets/actions/jobs/8801/logs',
+      '--allow-escape-sequences'
+    ])
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(4)
   })
 
@@ -356,32 +297,17 @@ describe('getPRCheckDetails', () => {
       const endpoint = args.find((arg) => arg.startsWith('repos/')) ?? ''
       const enterprise = options?.host === 'github.acme-corp.com'
       if (endpoint.endsWith('/check-runs/99')) {
-        return {
-          stdout: JSON.stringify({
-            name: 'verify',
-            status: 'completed',
-            conclusion: 'failure',
-            check_suite: { workflow_run: { id: 77 } }
-          })
-        }
+        return checkRun('verify', 'failure')
       }
       if (endpoint.endsWith('/check-runs/99/annotations?per_page=20')) {
-        return { stdout: '[]' }
+        return reply([])
       }
       if (endpoint.endsWith('/actions/runs/77/jobs?per_page=100')) {
-        return {
-          stdout: JSON.stringify({
-            jobs: [
-              {
-                id: 9901,
-                name: 'verify',
-                status: 'completed',
-                conclusion: 'failure',
-                steps: []
-              }
-            ]
-          })
-        }
+        return reply({
+          jobs: [
+            { id: 9901, name: 'verify', status: 'completed', conclusion: 'failure', steps: [] }
+          ]
+        })
       }
       if (endpoint.endsWith('/actions/jobs/9901/logs')) {
         return { stdout: enterprise ? 'enterprise log' : 'github.com log' }
@@ -391,11 +317,11 @@ describe('getPRCheckDetails', () => {
 
     const githubDotCom = await getPRCheckDetails('/repo-root', {
       checkRunId: 99,
-      prRepo: { owner: 'acme', repo: 'widgets', host: 'github.com' }
+      prRepo: { ...WIDGETS, host: 'github.com' }
     })
     const enterprise = await getPRCheckDetails('/repo-root', {
       checkRunId: 99,
-      prRepo: { owner: 'acme', repo: 'widgets', host: 'github.acme-corp.com' }
+      prRepo: { ...WIDGETS, host: 'github.acme-corp.com' }
     })
 
     expect(githubDotCom?.jobs[0]?.logTail).toBe('github.com log')
@@ -408,7 +334,7 @@ describe('getPRCheckDetails', () => {
   })
 
   it('reads a fine-grained token check from its Actions job when the check run is refused', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    getOwnerRepoMock.mockResolvedValueOnce(WIDGETS)
     const job = {
       id: 71,
       run_id: 7,
@@ -429,10 +355,10 @@ describe('getPRCheckDetails', () => {
         })
       }
       if (path.endsWith('/actions/jobs/71')) {
-        return { stdout: JSON.stringify(job), stderr: '' }
+        return reply(job)
       }
       if (path.includes('/actions/runs/7/jobs')) {
-        return { stdout: JSON.stringify({ jobs: [job] }), stderr: '' }
+        return reply({ jobs: [job] })
       }
       throw new Error(`unexpected ${path}`)
     })

@@ -96,9 +96,7 @@ describe('durable Claude rewind transcripts', () => {
     expect((await readdir(project)).sort()).toEqual(
       [`${source}.jsonl`, `${fork.sessionId}.jsonl`].sort()
     )
-    if (process.platform !== 'win32') {
-      expect((await stat(forkPath)).mode & 0o777).toBe(0o600)
-    }
+    expect((await stat(forkPath)).mode & 0o777).toBe(0o600)
   })
 
   it('starts an empty fork when no turn remains', async () => {

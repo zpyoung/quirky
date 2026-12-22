@@ -4,20 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronDown: 'ChevronDown',
-  ChevronUp: 'ChevronUp',
-  ShieldQuestion: 'ShieldQuestion',
-  X: 'X'
-}))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 
 describe('MobileNativeChatPermission', () => {
@@ -116,7 +102,7 @@ describe('MobileNativeChatPermission', () => {
     const fromJournal = {
       title: 'Claude wants to run git push',
       decisionReason: 'Pushing changes the remote',
-      blockedPath: 'C:\\qa\\demo\\.git\\config',
+      blockedPath: '/qa/demo/.git/config',
       matchedAskRule: {
         source: 'projectSettings',
         toolName: 'Bash',
@@ -128,14 +114,14 @@ describe('MobileNativeChatPermission', () => {
     const text = await renderContentText(fromJournal)
     expect(text).toContain('Pushing changes the remote')
     expect(text).toContain('Needs access to: ')
-    expect(text).toContain('C:\\qa\\demo\\.git\\config')
+    expect(text).toContain('/qa/demo/.git/config')
     for (const internal of ['Ask rule', 'Bash(git push:*)', 'projectSettings', 'Blocked path']) {
       expect(text).not.toContain(internal)
     }
   })
 
   it('does not repeat a blocked path the request already shows', async () => {
-    const blockedPath = 'C:\\qa\\demo\\notes.md'
+    const blockedPath = '/qa/demo/notes.md'
     const text = await renderContentText({
       title: 'Claude wants to write notes.md',
       blockedPath,

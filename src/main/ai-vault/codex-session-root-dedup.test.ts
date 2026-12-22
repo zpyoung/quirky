@@ -72,31 +72,15 @@ describe('dedupeCodexRolloutFileAliases', () => {
   it('prefers the managed runtime home over other non-default homes', () => {
     const managed = {
       agent: 'codex',
-      path: `\\\\wsl$\\Ubuntu\\home\\ada\\.local\\share\\quirky\\codex-runtime-home\\home\\sessions\\2026\\07\\01\\rollout-2026-07-01T10-00-00-019f0000-1111-7222-8333-444444444444.jsonl`,
-      codexHome: '\\\\wsl$\\Ubuntu\\home\\ada\\.local\\share\\quirky\\codex-runtime-home\\home',
+      path: MANAGED_HOME_ROLLOUT,
+      codexHome: MANAGED_HOME,
       hardlinkIdentity: '1:42'
-    }
-    const wslReal = {
-      agent: 'codex',
-      path: `\\\\wsl$\\Ubuntu\\home\\ada\\.codex\\sessions\\2026\\07\\01\\rollout-2026-07-01T10-00-00-019f0000-1111-7222-8333-444444444444.jsonl`,
-      codexHome: '\\\\wsl$\\Ubuntu\\home\\ada\\.codex',
-      hardlinkIdentity: '1:42'
-    }
-    expect(dedupeCodexRolloutFileAliases([wslReal, managed], accessors)).toEqual([managed])
-  })
-
-  it('recognizes the managed runtime home with backslash separators', () => {
-    const managed = {
-      agent: 'codex',
-      path: 'C:\\Users\\ada\\AppData\\Roaming\\quirky\\codex-runtime-home\\home\\sessions\\2026\\07\\01\\rollout-2026-07-01T10-00-00-019f0000-1111-7222-8333-444444444444.jsonl',
-      codexHome: 'C:\\Users\\ada\\AppData\\Roaming\\quirky\\codex-runtime-home\\home',
-      hardlinkIdentity: '7:9'
     }
     const custom = {
       agent: 'codex',
-      path: 'D:\\codex\\sessions\\2026\\07\\01\\rollout-2026-07-01T10-00-00-019f0000-1111-7222-8333-444444444444.jsonl',
-      codexHome: 'D:\\codex',
-      hardlinkIdentity: '7:9'
+      path: '/Users/ada/custom-codex/sessions/2026/07/01/rollout-2026-07-01T10-00-00-019f0000-1111-7222-8333-444444444444.jsonl',
+      codexHome: '/Users/ada/custom-codex',
+      hardlinkIdentity: '1:42'
     }
     expect(dedupeCodexRolloutFileAliases([custom, managed], accessors)).toEqual([managed])
   })
@@ -149,24 +133,6 @@ describe('dedupeCodexRolloutFileAliases', () => {
       real,
       unprovenCopy
     ])
-  })
-
-  it('never treats matching host and WSL inode tuples as one hardlink', () => {
-    const rolloutName = REAL_HOME_ROLLOUT.split('/').at(-1)
-    const host = {
-      agent: 'codex',
-      path: `C:\\Users\\ada\\.codex\\sessions\\${rolloutName}`,
-      codexHome: null,
-      hardlinkIdentity: '1:42'
-    }
-    const wsl = {
-      agent: 'codex',
-      path: `\\\\wsl$\\Ubuntu\\home\\ada\\.codex\\sessions\\${rolloutName}`,
-      codexHome: '\\\\wsl$\\Ubuntu\\home\\ada\\.codex',
-      hardlinkIdentity: '1:42'
-    }
-
-    expect(dedupeCodexRolloutFileAliases([host, wsl], accessors)).toEqual([host, wsl])
   })
 
   it('prefers a per-account self-contained home over other non-default homes', () => {
@@ -248,26 +214,6 @@ describe('dedupeCodexRolloutCopyAliases', () => {
     await expect(
       dedupeCodexRolloutCopyAliases([real, managed], accessors, async () => null)
     ).resolves.toEqual([real, managed])
-  })
-
-  it('does not compare copies across native and WSL execution namespaces', async () => {
-    const rolloutName = REAL_HOME_ROLLOUT.split('/').at(-1)
-    const native = {
-      agent: 'codex',
-      path: `C:\\Users\\ada\\.codex\\sessions\\${rolloutName}`,
-      codexHome: null
-    }
-    const wsl = {
-      agent: 'codex',
-      path: `\\\\wsl$\\Ubuntu\\home\\ada\\.codex\\sessions\\${rolloutName}`,
-      codexHome: '\\\\wsl$\\Ubuntu\\home\\ada\\.codex'
-    }
-    const readSessionMetaId = vi.fn(async () => 'shared-session-id')
-
-    await expect(
-      dedupeCodexRolloutCopyAliases([native, wsl], accessors, readSessionMetaId)
-    ).resolves.toEqual([native, wsl])
-    expect(readSessionMetaId).not.toHaveBeenCalled()
   })
 
   it('proves only contested same-name candidates', async () => {
@@ -384,37 +330,5 @@ describe('dedupeScannedSessions', () => {
       codexHome: null
     })
     expect(dedupeScannedSessions([tieB, tieA])).toEqual([tieA])
-  })
-
-  it('prefers the managed runtime home over a WSL real home when no host real-home row exists', () => {
-    const wslManaged = codexSession({
-      sessionId: 'wsl-pair',
-      filePath:
-        '\\\\wsl$\\Ubuntu\\home\\ada\\.local\\share\\quirky\\codex-runtime-home\\home\\sessions\\rollout-a.jsonl',
-      codexHome: '\\\\wsl$\\Ubuntu\\home\\ada\\.local\\share\\quirky\\codex-runtime-home\\home'
-    })
-    const wslReal = codexSession({
-      sessionId: 'wsl-pair',
-      filePath: '\\\\wsl$\\Ubuntu\\home\\ada\\.codex\\sessions\\rollout-a.jsonl',
-      codexHome: '\\\\wsl$\\Ubuntu\\home\\ada\\.codex'
-    })
-    expect(dedupeScannedSessions([wslReal, wslManaged])).toEqual([wslManaged])
-  })
-
-  it('never collapses matching host and WSL session identities', () => {
-    const rolloutName = REAL_HOME_ROLLOUT.split('/').at(-1)
-    const host = codexSession({
-      sessionId: 'shared-id',
-      filePath: `C:\\Users\\ada\\.codex\\sessions\\${rolloutName}`,
-      codexHome: null
-    })
-    const wsl = codexSession({
-      sessionId: 'shared-id',
-      filePath: `\\\\wsl.localhost\\Ubuntu\\home\\ada\\.local\\share\\quirky\\codex-runtime-home\\home\\sessions\\${rolloutName}`,
-      codexHome:
-        '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.local\\share\\quirky\\codex-runtime-home\\home'
-    })
-
-    expect(dedupeScannedSessions([host, wsl])).toEqual([host, wsl])
   })
 })

@@ -28,33 +28,6 @@ describe('orchestration task-create CLI mapping', () => {
     }
   })
 
-  it('passes PowerShell-stripped deps through to the runtime', async () => {
-    callMock
-      .mockResolvedValueOnce({ result: { identity: { handle: 'term_creator', live: true } } })
-      .mockResolvedValueOnce({ result: { task: { id: 'task_2', status: 'pending' } } })
-
-    await ORCHESTRATION_HANDLERS['orchestration task-create']({
-      flags: new Map<string, string | boolean>([
-        ['spec', 'do child work'],
-        ['deps', '[task_b2a580db74d8]']
-      ]),
-      client: { call: callMock },
-      cwd: '/tmp/repo',
-      json: true
-    } as never)
-
-    expect(callMock).toHaveBeenNthCalledWith(2, 'orchestration.taskCreate', {
-      spec: 'do child work',
-      taskTitle: undefined,
-      displayName: undefined,
-      deps: '[task_b2a580db74d8]',
-      parent: undefined,
-      run: undefined,
-      callerTerminalHandle: 'term_creator'
-    })
-    expect(getTerminalHandleMock).not.toHaveBeenCalled()
-  })
-
   it('reads a relative --spec-file without stripping multiline instructions', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'quirky-task-spec-'))
     try {

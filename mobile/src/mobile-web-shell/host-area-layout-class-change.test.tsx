@@ -6,11 +6,11 @@
  * one, so an older one is walled. The session rebuilds on the change, so the page's in-page stack
  * does not survive it.
  */
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
 import type { MobileWebBundleManifestRead } from '../transport/mobile-web-bundle-reply-schemas'
-import type { GenerationStore } from './generation-store'
+import { mountHookAsync } from '../test-support/mounted-react'
 import type { MobileWebShellSessionState } from './mobile-web-shell-session-contract'
 
 const doubles = vi.hoisted(
@@ -52,9 +52,7 @@ const doubles = vi.hoisted(
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
 vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
-vi.mock('../transport/encode-base64url', () => ({
-  encodeBase64Url: () => 'session-id'
-}))
+vi.mock('../transport/encode-base64url', () => ({ encodeBase64Url: () => 'session-id' }))
 vi.mock('../components/host-protocol-gates-context', () => ({
   useHostProtocolGates: () => doubles.gates
 }))
@@ -72,28 +70,17 @@ vi.mock('../transport/mobile-web-bundle-fetch', () => ({
   fetchMobileWebBundle: () => new Promise(() => {})
 }))
 
+import { inertGenerationStore } from './mobile-web-shell-session-test-fixtures'
 import { useMobileWebShellSession } from './use-mobile-web-shell-session'
 
-const store: GenerationStore = {
-  // The same build on disk, so a session opens it and reaches `ready` without a download.
+// The same build on disk, so a session opens it and reaches `ready` without a download.
+const store = inertGenerationStore({
   readActiveGeneration: async () => ({
     buildId: 'b'.repeat(64),
     directory: 'file:///cache/gen',
     manifest: doubles.manifest()
-  }),
-  stageGeneration: async () => {
-    throw new Error('not reached')
-  },
-  commitGeneration: async () => {
-    throw new Error('not reached')
-  },
-  abortStagedGeneration: async () => undefined,
-  sweepStagedGenerations: async () => undefined,
-  deleteHostCache: async () => undefined,
-  recordUpdateFailure: async () => undefined,
-  readUpdateFailures: async () => [],
-  forgetHostUpdateFailures: async () => undefined
-}
+  })
+})
 
 function routes(declares: boolean): MobileWebBundleManifestRead['routes'] {
   return [
@@ -114,38 +101,24 @@ async function settledKinds(
   doubles.routes = routes(declares)
   doubles.manifestReads = 0
   doubles.gates.hostCapabilities = [MOBILE_WEB_BUNDLE_CAPABILITY]
-  const seen: MobileWebShellSessionState[] = []
   let minted = 0
-  function Probe({ wide }: { wide: boolean }) {
-    const session = useMobileWebShellSession({
-      hostId: 'host-1',
-      routePathname,
-      wide,
-      runtime: {
-        createStore: () => store,
-        mintSessionId: () => `session-${String((minted += 1))}`,
-        now: () => 0,
-        setTimer: () => () => {}
-      }
-    })
-    seen.push(session.state)
-    return null
+  const runtime = {
+    createStore: () => store,
+    mintSessionId: () => `session-${String((minted += 1))}`,
+    now: () => 0,
+    setTimer: () => () => {}
   }
-  const mounted: { tree: ReactTestRenderer | null } = { tree: null }
+  const useSessionState = (wide: boolean): MobileWebShellSessionState =>
+    useMobileWebShellSession({ hostId: 'host-1', routePathname, wide, runtime }).state
+  const hook = await mountHookAsync(useSessionState, widths[0]!)
   const kinds: string[] = []
   for (const wide of widths) {
-    await act(async () => {
-      if (mounted.tree === null) {
-        mounted.tree = create(<Probe wide={wide} />)
-      } else {
-        mounted.tree.update(<Probe wide={wide} />)
-      }
-    })
+    await hook.rerenderAsync(wide)
     await act(async () => {})
-    const state = seen.at(-1)
-    kinds.push(state?.kind === 'ready' ? `ready ${state.sessionId}` : (state?.kind ?? 'none'))
+    const state = hook.current
+    kinds.push(state.kind === 'ready' ? `ready ${state.sessionId}` : state.kind)
   }
-  act(() => mounted.tree?.unmount())
+  hook.unmount()
   return { kinds, manifestReads: doubles.manifestReads }
 }
 

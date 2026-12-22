@@ -117,14 +117,12 @@ describe('user-file requests', () => {
     await expect(resolveLocalWriteRequestPath(filePath, undefined, store)).rejects.toThrow(
       'Access denied'
     )
-    if (process.platform !== 'win32') {
-      await expect(assertLocalWriteTargetIsRegularFile('/dev/null')).rejects.toThrow(
-        NOT_A_REGULAR_FILE_MESSAGE
-      )
-    }
+    await expect(assertLocalWriteTargetIsRegularFile('/dev/null')).rejects.toThrow(
+      NOT_A_REGULAR_FILE_MESSAGE
+    )
   })
 
-  it.skipIf(process.platform === 'win32')('refuse /dev/zero promptly', async () => {
+  it('refuse /dev/zero promptly', async () => {
     const filePath = await resolveLocalFileRequestPath('/dev/zero', USER_FILE, makeStore({}))
 
     await expect(readLocalFileContent(filePath)).rejects.toThrow(NOT_A_REGULAR_FILE_MESSAGE)
@@ -170,25 +168,22 @@ describe('a declared kind never refuses what the default project check allows', 
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'accepts an in-project link for every kind exactly as the default does',
-    async () => {
-      await symlink(join(project, 'src', 'notes.txt'), join(project, 'notes-link'))
-      const store = makeStore({ repoPaths: [project] })
-      for (const [label, access, operation] of declaredKinds()) {
-        const byDefault = await resolveLocalRequestPath(
-          join(project, 'notes-link'),
-          undefined,
-          store,
-          operation
-        )
-        await expect(
-          resolveLocalRequestPath(join(project, 'notes-link'), access, store, operation),
-          label
-        ).resolves.toBe(byDefault)
-      }
+  it('accepts an in-project link for every kind exactly as the default does', async () => {
+    await symlink(join(project, 'src', 'notes.txt'), join(project, 'notes-link'))
+    const store = makeStore({ repoPaths: [project] })
+    for (const [label, access, operation] of declaredKinds()) {
+      const byDefault = await resolveLocalRequestPath(
+        join(project, 'notes-link'),
+        undefined,
+        store,
+        operation
+      )
+      await expect(
+        resolveLocalRequestPath(join(project, 'notes-link'), access, store, operation),
+        label
+      ).resolves.toBe(byDefault)
     }
-  )
+  })
 
   it('renames an in-project document exactly as the default does', async () => {
     const store = makeStore({ repoPaths: [project] })
@@ -235,7 +230,7 @@ describe('requests with no declared access (roots only)', () => {
 })
 
 // Why: creating a symlink on Windows needs elevation or Developer Mode.
-describe.skipIf(process.platform === 'win32')('project symlinks under every spelling', () => {
+describe('project symlinks under every spelling', () => {
   let real: string
   let alias: string
   let alias2: string
@@ -359,41 +354,35 @@ describe('document-resource requests', () => {
     expect(await outcome('/dev/zero')).toBe('denied')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuse a symlink in the document folder that leads out of it',
-    async () => {
-      const store = makeStore({})
-      await symlink(join(outside, 'outside.png'), join(outside, 'doc-folder', 'escape.png'))
-      const access = documentResource(join(outside, 'doc-folder', 'note.md'))
+  it('refuse a symlink in the document folder that leads out of it', async () => {
+    const store = makeStore({})
+    await symlink(join(outside, 'outside.png'), join(outside, 'doc-folder', 'escape.png'))
+    const access = documentResource(join(outside, 'doc-folder', 'note.md'))
 
-      expect(
-        await settles(
-          resolveLocalFileRequestPath(join(outside, 'doc-folder', 'escape.png'), access, store)
-        )
-      ).toBe('denied')
-    }
-  )
+    expect(
+      await settles(
+        resolveLocalFileRequestPath(join(outside, 'doc-folder', 'escape.png'), access, store)
+      )
+    ).toBe('denied')
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    'read a link of any name in a project or beside the document when its target stays there',
-    async () => {
-      await writeFile(join(outside, 'doc-folder', 'diagram'), 'png')
-      await symlink(join(outside, 'doc-folder', 'diagram'), join(outside, 'doc-folder', 'a.png'))
-      await symlink(join(project, 'notes.txt'), join(project, 'notes-link'))
-      const store = makeStore({ repoPaths: [project] })
+  it('read a link of any name in a project or beside the document when its target stays there', async () => {
+    await writeFile(join(outside, 'doc-folder', 'diagram'), 'png')
+    await symlink(join(outside, 'doc-folder', 'diagram'), join(outside, 'doc-folder', 'a.png'))
+    await symlink(join(project, 'notes.txt'), join(project, 'notes-link'))
+    const store = makeStore({ repoPaths: [project] })
 
-      const inProject = documentResource(join(project, 'docs', 'README.md'))
-      const besideDoc = documentResource(join(outside, 'doc-folder', 'note.md'))
-      expect(
-        await settles(resolveLocalFileRequestPath(join(project, 'notes-link'), inProject, store))
-      ).toBe('ok')
-      expect(
-        await settles(
-          resolveLocalFileRequestPath(join(outside, 'doc-folder', 'a.png'), besideDoc, store)
-        )
-      ).toBe('ok')
-    }
-  )
+    const inProject = documentResource(join(project, 'docs', 'README.md'))
+    const besideDoc = documentResource(join(outside, 'doc-folder', 'note.md'))
+    expect(
+      await settles(resolveLocalFileRequestPath(join(project, 'notes-link'), inProject, store))
+    ).toBe('ok')
+    expect(
+      await settles(
+        resolveLocalFileRequestPath(join(outside, 'doc-folder', 'a.png'), besideDoc, store)
+      )
+    ).toBe('ok')
+  })
 })
 
 describe('chat-image requests', () => {
@@ -421,19 +410,16 @@ describe('chat-image requests', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'judge a link by its target: an extensionless link to an image loads',
-    async () => {
-      await writeFile(join(outside, 'shot.png'), 'png')
-      await symlink(join(outside, 'shot.png'), join(outside, 'latest-screenshot'))
+  it('judge a link by its target: an extensionless link to an image loads', async () => {
+    await writeFile(join(outside, 'shot.png'), 'png')
+    await symlink(join(outside, 'shot.png'), join(outside, 'latest-screenshot'))
 
-      expect(
-        await settles(
-          resolveLocalFileRequestPath(join(outside, 'latest-screenshot'), CHAT_IMAGE, makeStore({}))
-        )
-      ).toBe('ok')
-    }
-  )
+    expect(
+      await settles(
+        resolveLocalFileRequestPath(join(outside, 'latest-screenshot'), CHAT_IMAGE, makeStore({}))
+      )
+    ).toBe('ok')
+  })
 
   it.each(['notes.txt', 'missing.png'])('refuse %s', async (name) => {
     expect(
@@ -454,19 +440,16 @@ describe('chat-image requests', () => {
     ).toBe('denied')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuse an image-named link to a text file or a device',
-    async () => {
-      await symlink(join(outside, 'notes.txt'), join(outside, 'secret.png'))
-      await symlink('/dev/zero', join(outside, 'zero.png'))
-      const store = makeStore({})
+  it('refuse an image-named link to a text file or a device', async () => {
+    await symlink(join(outside, 'notes.txt'), join(outside, 'secret.png'))
+    await symlink('/dev/zero', join(outside, 'zero.png'))
+    const store = makeStore({})
 
-      expect(
-        await settles(resolveLocalFileRequestPath(join(outside, 'secret.png'), CHAT_IMAGE, store))
-      ).toBe('denied')
-      expect(
-        await settles(resolveLocalFileRequestPath(join(outside, 'zero.png'), CHAT_IMAGE, store))
-      ).toBe('denied')
-    }
-  )
+    expect(
+      await settles(resolveLocalFileRequestPath(join(outside, 'secret.png'), CHAT_IMAGE, store))
+    ).toBe('denied')
+    expect(
+      await settles(resolveLocalFileRequestPath(join(outside, 'zero.png'), CHAT_IMAGE, store))
+    ).toBe('denied')
+  })
 })

@@ -13,6 +13,7 @@ import type {
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getRequiredStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
+import { readPluginSystem } from './plugin-system'
 
 const OPENED_IN_APP = 'Finish approving this in Quirky, Settings, Plugins.'
 
@@ -44,6 +45,8 @@ type BaseReview = {
   status: string
   needsReconsent: boolean
   consentFingerprint: string | null
+  error?: string
+  needsProjectGrants?: boolean
   capabilities: { description: string }[]
   hasWorker: boolean
   services: {
@@ -192,6 +195,45 @@ function selectRows(ctx: HandlerContext, rows: PluginApprovalRow[]): PluginAppro
   return rows.filter(({ subject }) => subject.kind === kind && subject.id === (agent ?? view))
 }
 
+/** A plugin with no agents or chat views has only its base consent to give. */
+async function approveBaseOnly(
+  ctx: HandlerContext,
+  terminal: ApprovalTerminal,
+  pluginKey: string
+): Promise<void> {
+  const system = await readPluginSystem(ctx)
+  if (system && !system.enabled) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      system.headless
+        ? 'Plugins are off on this host. Run quirky plugin turn-on first.'
+        : 'Plugins are off. Turn them on in Quirky, Settings, Plugins.'
+    )
+  }
+  const { result } = await ctx.client.call<BaseReview[]>('plugins.list', null)
+  const entry = result.find((plugin) => plugin.pluginKey === pluginKey)
+  if (!system || !entry) {
+    throw new RuntimeClientError('not_found', `No enabled plugin ${pluginKey}.`)
+  }
+  if (entry.needsProjectGrants) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Choose its projects first: quirky plugin grant ${pluginKey} --project <projectKey>`
+    )
+  }
+  if (entry.status !== 'pending' && !entry.needsReconsent) {
+    console.log(entry.error ? visible(entry.error) : 'Already approved.')
+    return
+  }
+  if (!system.headless) {
+    console.log(ctx.json ? JSON.stringify({ kind: 'opened-in-app' }) : OPENED_IN_APP)
+    return
+  }
+  console.log(
+    (await reviewBaseConsent(ctx, terminal, entry)) ? 'Approved.' : 'Not approved. Nothing changed.'
+  )
+}
+
 /** `quirky plugin approve`: leaves the decision to a desktop app's dialog, else asks at the
  *  terminal. */
 export function pluginApprove(terminal: ApprovalTerminal = processTerminal): CommandHandler {
@@ -215,6 +257,10 @@ export function pluginApprove(terminal: ApprovalTerminal = processTerminal): Com
       result.filter((row) => row.pluginKey === pluginKey)
     )
     const first = rows.find((row) => row.state !== 'approved') ?? rows[0]
+    if (!first && !ctx.flags.has('agent') && !ctx.flags.has('view')) {
+      await approveBaseOnly(ctx, terminal, pluginKey)
+      return
+    }
     if (!first) {
       throw new RuntimeClientError(
         'not_found',

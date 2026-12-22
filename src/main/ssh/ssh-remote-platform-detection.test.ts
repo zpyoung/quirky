@@ -1,7 +1,6 @@
 import type * as ExecCommandModule from './remote-exec/remote-exec-command'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from './connection/ssh-connection'
-import { SSH_EXEC_TIMEOUT_CODE } from './remote-exec/remote-exec-command'
 import { resolveQuirkydRemoteContext } from '../managed-server/install/quirkyd-remote-context'
 import { createTarget } from './connection/ssh-connection-test-fixtures'
 
@@ -15,11 +14,6 @@ vi.mock('./remote-exec/remote-exec-command', async (importOriginal) => ({
 const { detectRemoteHostPlatform } = await import('./ssh-remote-platform-detection')
 
 const conn = {} as SshConnection
-
-function decodePowerShellCommand(command: string): string {
-  const match = command.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)/)
-  return match ? Buffer.from(match[1], 'base64').toString('utf16le') : ''
-}
 
 /** OpenSSH refuses session channels past MaxSessions with reason 2 + "open failed". */
 function maxSessionsError(): Error {
@@ -42,8 +36,7 @@ describe('detectRemoteHostPlatform', () => {
     await expect(detectRemoteHostPlatform(conn)).resolves.toMatchObject({
       relayPlatform: 'linux-x64',
       os: 'linux',
-      arch: 'x64',
-      pathFlavor: 'posix'
+      arch: 'x64'
     })
     expect(execCommandMock).toHaveBeenCalledWith(
       conn,
@@ -63,45 +56,6 @@ describe('detectRemoteHostPlatform', () => {
     expect(execCommandMock).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back to PowerShell detection for Windows remotes', async () => {
-    execCommandMock
-      .mockRejectedValueOnce(new Error('uname unavailable'))
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ Windows AMD64\r\n')
-
-    await expect(detectRemoteHostPlatform(conn)).resolves.toMatchObject({
-      relayPlatform: 'win32-x64',
-      os: 'win32',
-      arch: 'x64',
-      pathFlavor: 'windows'
-    })
-    expect(execCommandMock).toHaveBeenNthCalledWith(
-      2,
-      conn,
-      expect.stringContaining('powershell.exe'),
-      { wrapCommand: false }
-    )
-    const command = execCommandMock.mock.calls[1]?.[1] ?? ''
-    expect(decodePowerShellCommand(command)).toContain(
-      'Write-Output ("`n__QUIRKY_REMOTE_PLATFORM__ Windows " + $arch)'
-    )
-  })
-
-  it('ignores untagged platforms before the tagged Windows ARM64 result', async () => {
-    execCommandMock
-      .mockRejectedValueOnce(new Error('uname unavailable'))
-      .mockResolvedValueOnce(
-        'Linux x86_64\r\nWindows AMD64\r\n#< CLIXML\r\n' +
-          '__QUIRKY_REMOTE_PLATFORM__ Windows ARM64\r\n'
-      )
-
-    await expect(detectRemoteHostPlatform(conn)).resolves.toMatchObject({
-      relayPlatform: 'win32-arm64',
-      os: 'win32',
-      arch: 'arm64',
-      pathFlavor: 'windows'
-    })
-  })
-
   it('ignores a marker concatenated to unterminated startup noise', async () => {
     execCommandMock.mockResolvedValueOnce(
       'startup noise__QUIRKY_REMOTE_PLATFORM__ Linux x86_64\n' +
@@ -113,12 +67,23 @@ describe('detectRemoteHostPlatform', () => {
     })
   })
 
-  it('returns null when neither probe yields a supported platform', async () => {
+  it('refuses a Windows host by name when uname is unavailable', async () => {
     execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ Linux')
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ FreeBSD x86_64')
+      .mockRejectedValueOnce(new Error("'printf' is not recognized"))
+      .mockResolvedValueOnce('\r\nMicrosoft Windows [Version 10.0.20348.2113]\r\n')
+
+    await expect(resolveQuirkydRemoteContext(createTarget(), conn)).rejects.toMatchObject({
+      name: 'QuirkydHostUnsupportedError'
+    })
+    expect(execCommandMock).toHaveBeenCalledTimes(2)
+    expect(execCommandMock).toHaveBeenLastCalledWith(conn, 'cmd.exe /c ver', { wrapCommand: false })
+  })
+
+  it('returns null for an unsupported uname without probing further', async () => {
+    execCommandMock.mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ MINGW64_NT-10.0 x86_64\n')
 
     await expect(detectRemoteHostPlatform(conn)).resolves.toBeNull()
+    expect(execCommandMock).toHaveBeenCalledTimes(1)
   })
 
   it('does not use whitespace regex splitting for remote platform output', async () => {
@@ -159,14 +124,12 @@ describe('detectRemoteHostPlatform failure reporting', () => {
     expect(execCommandMock).toHaveBeenCalledTimes(4)
   })
 
-  it('still detects Windows when the uname probe hits the session limit', async () => {
+  it('still recognizes Windows when the uname probe hits the session limit', async () => {
     execCommandMock
       .mockRejectedValueOnce(maxSessionsError())
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ Windows AMD64\r\n')
+      .mockResolvedValueOnce('Microsoft Windows [Version 10.0.20348.2113]')
 
-    await expect(detectRemoteHostPlatform(conn)).resolves.toMatchObject({
-      relayPlatform: 'win32-x64'
-    })
+    await expect(detectRemoteHostPlatform(conn)).resolves.toBeNull()
   })
 
   it('skips the second probe when the first channel never confirmed close', async () => {
@@ -194,16 +157,6 @@ describe('detectRemoteHostPlatform failure reporting', () => {
     await expect(detectRemoteHostPlatform(conn)).rejects.not.toThrow(/exit 127/u)
   })
 
-  it('prefers unrecognized uname output over a failed PowerShell probe', async () => {
-    execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ Linux')
-      .mockRejectedValueOnce(new Error('powershell.exe: not found'))
-
-    await expect(detectRemoteHostPlatform(conn)).rejects.toThrow(
-      /__QUIRKY_REMOTE_PLATFORM__ Linux/u
-    )
-  })
-
   it('reports the raw probe output when a POSIX host yields no marker line', async () => {
     // Restricted shell / ForceCommand: the probe command is swallowed, banner only.
     execCommandMock.mockResolvedValue('Welcome to pc-server05\n')
@@ -223,61 +176,11 @@ describe('detectRemoteHostPlatform failure reporting', () => {
     expect(String(warnSpy.mock.calls[0]?.[0]).length).toBeGreaterThan(600)
   })
 
-  it('returns null when a parsed uname is genuinely unsupported', async () => {
-    execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ FreeBSD x86_64\n')
-      .mockRejectedValueOnce(new Error('powershell.exe: not found'))
-
-    await expect(detectRemoteHostPlatform(conn)).resolves.toBeNull()
-  })
-
-  it('does not call an unmappable uname unsupported when PowerShell was refused', async () => {
-    // Cygwin sh on a win32-x64 host: only PowerShell can settle it, and it never ran.
-    execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ CYGWIN_NT-10.0 x86_64\n')
-      .mockRejectedValueOnce(maxSessionsError())
-
-    const error = await detectRemoteHostPlatform(conn).catch((err: unknown) => err)
-
-    expect(error).toBeInstanceOf(Error)
-    expect((error as Error).message).toMatch(/open failed/iu)
-    expect((error as Error).message).not.toMatch(/unsupported/iu)
-    expect((error as Error).cause).toMatchObject({ reason: 2 })
-  })
-
-  it('does not call an unmappable uname unsupported when the PowerShell probe timed out', async () => {
-    // The timed-out channel is the better explanation, and it is identified by execCommand's typed
-    // code — matching "timed out after Ns" in the message let any look-alike claim the branch.
-    execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ CYGWIN_NT-10.0 x86_64\n')
-      .mockRejectedValueOnce(
-        Object.assign(new Error('Command "pwsh" timed out after 30s'), {
-          code: SSH_EXEC_TIMEOUT_CODE
-        })
-      )
-
-    const error = await detectRemoteHostPlatform(conn).catch((err: unknown) => err)
-
-    expect(error).toBeInstanceOf(Error)
-    expect((error as Error).message).not.toMatch(/unsupported/iu)
-    expect((error as Error).cause).toMatchObject({ code: SSH_EXEC_TIMEOUT_CODE })
-  })
-
   it('does not read a look-alike timeout message as a timed-out channel', async () => {
     execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ FreeBSD x86_64\n')
+      .mockRejectedValueOnce(new Error('uname unavailable'))
       .mockRejectedValueOnce(new Error('the agent it launched timed out after 30s'))
 
-    await expect(detectRemoteHostPlatform(conn)).resolves.toBeNull()
-  })
-
-  it('falls through to PowerShell for a Cygwin uname it cannot map', async () => {
-    execCommandMock
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ CYGWIN_NT-10.0 x86_64\n')
-      .mockResolvedValueOnce('__QUIRKY_REMOTE_PLATFORM__ Windows AMD64\r\n')
-
-    await expect(detectRemoteHostPlatform(conn)).resolves.toMatchObject({
-      relayPlatform: 'win32-x64'
-    })
+    await expect(detectRemoteHostPlatform(conn)).rejects.toThrow(/uname unavailable/u)
   })
 })

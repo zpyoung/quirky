@@ -28,7 +28,6 @@ import { createBrowserSlice } from './browser'
 import { createRateLimitSlice } from './rate-limits'
 import { createSshSlice } from './ssh'
 import { createRuntimeEnvironmentSshSlice } from './runtime-environment-ssh'
-import { createWslHostsSlice } from './wsl-hosts'
 import { createAgentStatusSlice } from './agent-status'
 import { createPaneForegroundAgentSlice } from './pane-foreground-agent'
 import { createDiffCommentsSlice } from './diffComments'
@@ -53,8 +52,6 @@ import { createStructuredChatSleptAtSlice } from './structured-chat-slept-at'
 import { createWorkspaceAttentionSlice } from './workspace-attention/workspace-attention-slice'
 import { createAsksSlice } from './fork-ask-question-tool/asks'
 import { createNeedsYouSlice } from './needs-you/needs-you-slice'
-import { createIssuesSlice } from './issues'
-import { createIssueWorkflowsSlice } from './issue-workflows'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
 import { createHeimdallFleetSlice } from './fork-heimdall/fleet'
 import '@/i18n/i18n'
@@ -99,7 +96,6 @@ export function createTestStore() {
         ...createRateLimitSlice(...a),
         ...createSshSlice(...a),
         ...createRuntimeEnvironmentSshSlice(...a),
-        ...createWslHostsSlice(...a),
         ...createAgentStatusSlice(...a),
         ...createPaneForegroundAgentSlice(...a),
         ...createDiffCommentsSlice(...a),
@@ -122,8 +118,6 @@ export function createTestStore() {
         ...createStructuredSessionLaunchDirectorySlice(...a),
         ...createStructuredChatSleptAtSlice(...a),
         ...createWorkspaceAttentionSlice(...a),
-        ...createIssuesSlice(...a),
-        ...createIssueWorkflowsSlice(...a),
         ...createAsksSlice(...a),
         ...createNeedsYouSlice(...a),
         ...createLoopsSlice(...a),

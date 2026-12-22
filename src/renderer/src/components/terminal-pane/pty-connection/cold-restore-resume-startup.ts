@@ -3,7 +3,7 @@ import { createBrowserUuid } from '@/lib/browser-uuid'
 import { buildAgentResumeStartupPlan } from '@/lib/tui-agent-startup'
 import {
   resolveSshHostReportedPlatform,
-  resolveAgentResumeLaunchTarget
+  resolveAgentResumeLaunchPlatform
 } from '@/lib/agent-resume-launch-target'
 import {
   agentResumeOriginNamesAnotherExecutionHost,
@@ -79,15 +79,9 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
     const launchConfig =
       (useLiveEntry && entry ? state.getAgentLaunchConfigForStatusEntry(entry) : undefined) ??
       matchingSleepingRecord?.launchConfig
-    // Why: the resume line is typed into this pane's live shell, so its quoting must
-    // follow the tab's effective Windows shell, not the win32 PowerShell default.
-    const resumeTarget = resolveAgentResumeLaunchTarget({
-      projectRuntime: session.projectRuntime,
+    const resumePlatform = resolveAgentResumeLaunchPlatform({
       connectionId: null,
       executionHostId: session.executionHostId,
-      worktreePath: session.worktree?.path,
-      terminalWindowsShell: state.settings?.terminalWindowsShell,
-      tabShellOverride: session.shellOverride,
       // Why the transport's runtime: the pane's own connection names the SSH target's owner.
       remotePlatform: resolveSshHostReportedPlatform(
         state,
@@ -100,8 +94,7 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
       ...resolveResumeLaunchRecipe(launchConfig),
-      platform: resumeTarget.platform,
-      shell: resumeTarget.shell,
+      platform: resumePlatform,
       launchCwd: session.worktree?.path
     })
     if (!startupPlan) {

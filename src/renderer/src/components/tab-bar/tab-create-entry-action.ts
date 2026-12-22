@@ -1,6 +1,5 @@
 import { detectLanguage } from '@/lib/language-detect'
 import { joinPath } from '@/lib/path'
-import { getRendererAppPlatform } from '@/lib/renderer-app-platform'
 import { createRuntimePath } from '@/runtime/runtime-file-mutation-client'
 import { statRuntimePath } from '@/runtime/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
@@ -28,7 +27,6 @@ import {
   getTabEntryAllowAbsolutePaths,
   getTabEntryFileOperationContext
 } from './tab-create-entry-local-path'
-import type { TabEntryLocalPlatform } from './tab-create-entry-path-validation'
 export {
   classifyTabEntryQuery,
   getTabEntryOptions,
@@ -77,7 +75,6 @@ type OpenTabEntryWithOperationsArgs = {
   groupId: string
   getFileContext: () => { worktreePath: string; runtimeContext: RuntimeFileOperationArgs }
   allowAbsolutePaths: boolean
-  localPlatform: TabEntryLocalPlatform
   searchEngine: SearchEngine
   searchUrlOptions?: SearchUrlOptions
   classification?: TabEntryActionClassification
@@ -182,7 +179,6 @@ export async function openTabEntryWithOperations({
   classification: selectedClassification,
   fileList,
   groupId,
-  localPlatform,
   operations,
   query,
   getFileContext,
@@ -190,7 +186,7 @@ export async function openTabEntryWithOperations({
   searchUrlOptions,
   worktreeId
 }: OpenTabEntryWithOperationsArgs): Promise<void> {
-  const entryContext: TabEntryOptionsContext = { allowAbsolutePaths, localPlatform, searchEngine }
+  const entryContext: TabEntryOptionsContext = { allowAbsolutePaths, searchEngine }
   const classification =
     selectedClassification ?? classifyTabEntryQuery(query, fileList, entryContext)
   if (classification.kind === 'empty' || classification.kind === 'blocked') {
@@ -224,7 +220,6 @@ export async function openTabEntryWithOperations({
       groupId,
       operations,
       filePath: classification.filePath,
-      localPlatform,
       worktreeId,
       worktreePath
     })
@@ -271,7 +266,6 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
   const state = useAppStore.getState()
   const searchUrlOptions = { kagiSessionLink: state.browserKagiSessionLink }
   const allowAbsolutePaths = getTabEntryAllowAbsolutePaths(state, args.worktreeId)
-  const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
   await openTabEntryWithOperations({
     query: args.query,
     fileList: args.fileList,
@@ -288,7 +282,6 @@ export async function openTabBarEntry(args: TabCreateEntryArgs): Promise<void> {
       }
     },
     allowAbsolutePaths,
-    localPlatform,
     searchEngine: state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE,
     searchUrlOptions,
     classification: args.classification,

@@ -12,7 +12,7 @@ import {
   type ClaudeChildTreeReaper
 } from './claude-agent-sdk-exit-proof'
 import { managedChild } from './claude-child-exit-proof-fixture'
-import { GRACEFUL_EXIT_MS } from './claude-child-exit-proof-ladder'
+import { SUPERVISED_GRACEFUL_EXIT_MS } from './claude-child-exit-proof-ladder'
 
 // The descendant models an MCP server: it either cooperates or, when it traps
 // SIGTERM, only a forced, verified sweep can reach it. The root either traps
@@ -159,7 +159,7 @@ function snapshotOf(descendantPid: number): DescendantSnapshot {
 }
 
 describe('claude child exit proof', () => {
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'reports a proven exit only once a SIGTERM-resistant descendant is gone at the close boundary',
     async () => {
       const child = spawnScript(
@@ -194,7 +194,7 @@ describe('claude child exit proof', () => {
     20_000
   )
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'proves a promptly exiting root only once its stubborn descendant is gone too',
     async () => {
       // The ordinary healthy close: the root leaves on stdin end within the graceful
@@ -225,7 +225,7 @@ describe('claude child exit proof', () => {
     20_000
   )
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'still proves a stubborn child whose descendant honours SIGTERM',
     async () => {
       const child = spawnScript(
@@ -261,7 +261,6 @@ describe('claude child exit proof', () => {
       exitedWhenArmed = managed.rootVerdict === 'exited'
     })
 
-    // The fixture closes under POSIX rules; on Windows a self-exit after stdin end is the close.
     await expect(proveClaudeChildExit({ managed, tree })).resolves.toBe(true)
     // The snapshot is the only proof that survives the root: taken while it lived,
     // verified once it left. A reap before the exit would have been the forced ladder.
@@ -286,7 +285,7 @@ describe('claude child exit proof', () => {
         tree
       })
       await new Promise((resolve) => setImmediate(resolve))
-      await vi.advanceTimersByTimeAsync(GRACEFUL_EXIT_MS)
+      await vi.advanceTimersByTimeAsync(SUPERVISED_GRACEFUL_EXIT_MS)
       await vi.advanceTimersByTimeAsync(1_000)
 
       await expect(proof).resolves.toBe(false)
@@ -309,7 +308,7 @@ describe('claude child exit proof', () => {
       })
       const proof = proveClaudeChildExit({ managed, tree })
       await new Promise((resolve) => setImmediate(resolve))
-      await vi.advanceTimersByTimeAsync(GRACEFUL_EXIT_MS)
+      await vi.advanceTimersByTimeAsync(SUPERVISED_GRACEFUL_EXIT_MS)
 
       await expect(proof).resolves.toBe(false)
       expect(managed.rootVerdict).toBe('exited')
@@ -331,17 +330,6 @@ describe('claude child exit proof', () => {
     expect(tree.reap).toHaveBeenCalledTimes(1)
   })
 
-  it('on Windows re-asks the tree on a retried close once a forced reap has run', async () => {
-    const child = mockChild()
-    const managed = managedChild(child, 'win32')
-    child.emit('exit', 0, null)
-    // The earlier close forced a reap whose taskkill failed; the root has since exited.
-    const tree = mockTree(['unverifiable'], true)
-
-    await expect(proveClaudeChildExit({ managed, tree })).resolves.toBe(false)
-    expect(tree.reap).toHaveBeenCalledTimes(1)
-  })
-
   it('stays unproven for a root that left before any snapshot could be armed', async () => {
     const child = mockChild()
     const managed = managedChild(child)
@@ -349,7 +337,6 @@ describe('claude child exit proof', () => {
     const captureDescendants = vi.fn(async () => snapshotOf(4243))
     const terminateDescendants = vi.fn()
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'darwin',
       exited: () => true,
       captureDescendants,
       terminateDescendants
@@ -371,7 +358,6 @@ describe('claude child tree reaper', () => {
     const terminateDescendants = vi.fn(() => release.promise)
     const captureDescendants = vi.fn(async () => snapshotOf(4243))
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'darwin',
       captureDescendants,
       terminateDescendants
     })
@@ -397,7 +383,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce('live')
       .mockResolvedValueOnce('exited')
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -417,7 +402,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce('exited')
       .mockResolvedValueOnce('unverifiable')
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants: vi.fn(async () => snapshotOf(4243)),
       terminateDescendants
     })
@@ -438,7 +422,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce('live')
       .mockResolvedValueOnce('unverifiable')
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants: vi.fn(async () => snapshotOf(4243)),
       terminateDescendants
     })
@@ -458,7 +441,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce(snapshotOf(4243))
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -477,7 +459,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce(snapshotOf(4243))
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -498,7 +479,6 @@ describe('claude child tree reaper', () => {
     const captureDescendants = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second)
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -534,7 +514,6 @@ describe('claude child tree reaper', () => {
     const captureDescendants = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(refreshed)
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -573,7 +552,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce(replacement)
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -604,7 +582,6 @@ describe('claude child tree reaper', () => {
       .mockResolvedValueOnce(second)
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -636,7 +613,6 @@ describe('claude child tree reaper', () => {
       snapshot.descendants.some((row) => row.pid === 4244) ? ('live' as const) : ('exited' as const)
     )
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -669,7 +645,6 @@ describe('claude child tree reaper', () => {
       })
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants
     })
@@ -686,7 +661,6 @@ describe('claude child tree reaper', () => {
     let exited = false
     const captureDescendants = vi.fn(async () => null)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       exited: () => exited,
       captureDescendants,
       terminateDescendants: vi.fn()
@@ -711,7 +685,6 @@ describe('claude child tree reaper', () => {
       capturedAtMs: 1
     }))
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants,
       terminateDescendants: vi.fn()
     })
@@ -731,7 +704,6 @@ describe('claude child tree reaper', () => {
       return { rootPgid: 1, descendants: [], capturedAtMs: 1 }
     })
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       exited: () => exited,
       captureDescendants,
       terminateDescendants: vi.fn()
@@ -745,7 +717,6 @@ describe('claude child tree reaper', () => {
     const child = mockChild()
     const terminateDescendants = vi.fn()
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants: vi.fn(async () => ({
         root: { pid: 424242, startedAt: 'Mon Jan 1 00:00:00 2026' },
         rootPgid: 1,
@@ -760,75 +731,10 @@ describe('claude child tree reaper', () => {
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
   })
 
-  it('kills a held Windows root with one taskkill and never snapshots it', async () => {
-    const child = mockChild()
-    const release = Promise.withResolvers<boolean>()
-    const terminateWindowsTree = vi.fn(() => release.promise)
-    const captureDescendants = vi.fn()
-    const tree = createClaudeChildTreeReaper(child, {
-      platform: 'win32',
-      captureDescendants,
-      terminateWindowsTree
-    })
-
-    await tree.capture()
-    await tree.refresh?.()
-    const reap = tree.reap()
-    await vi.waitFor(() => expect(terminateWindowsTree).toHaveBeenCalledWith(424242))
-    expect(child.kill).not.toHaveBeenCalled()
-    release.resolve(true)
-    // taskkill's clean exit is the one outcome that reports every process in the tree terminated.
-    await expect(reap).resolves.toBe('exited')
-    expect(child.kill).toHaveBeenCalledWith('SIGKILL')
-    // No creation-time snapshot: a host whose table has no creation times reaps the same way.
-    expect(captureDescendants).not.toHaveBeenCalled()
-  })
-
-  it('reports a Windows tree unverifiable when taskkill does not exit cleanly', async () => {
-    const child = mockChild()
-    const tree = createClaudeChildTreeReaper(child, {
-      platform: 'win32',
-      terminateWindowsTree: vi.fn(async () => false)
-    })
-
-    await expect(tree.reap()).resolves.toBe('unverifiable')
-    expect(tree.treeVerdict).toBe('unverifiable')
-    // The held handle still takes the root down.
-    expect(child.kill).toHaveBeenCalledWith('SIGKILL')
-  })
-
-  it('reports a Windows tree unverifiable when taskkill could not run', async () => {
-    const child = mockChild()
-    const tree = createClaudeChildTreeReaper(child, {
-      platform: 'win32',
-      terminateWindowsTree: vi.fn(async () => {
-        throw new Error('taskkill: spawn failed')
-      })
-    })
-
-    await expect(tree.reap()).resolves.toBe('unverifiable')
-    expect(child.kill).toHaveBeenCalledWith('SIGKILL')
-  })
-
-  it('never taskkills a Windows root that already exited', async () => {
-    const child = mockChild()
-    const terminateWindowsTree = vi.fn(async () => true)
-    const tree = createClaudeChildTreeReaper(child, {
-      platform: 'win32',
-      exited: () => true,
-      terminateWindowsTree
-    })
-
-    // Its pid left with it, so its tree can no longer be addressed.
-    await expect(tree.reap()).resolves.toBe('unverifiable')
-    expect(terminateWindowsTree).not.toHaveBeenCalled()
-    expect(child.kill).not.toHaveBeenCalled()
-  })
-
   it('has nothing to reap for a child that never spawned', async () => {
     const child = mockChild(null)
     const captureDescendants = vi.fn()
-    const tree = createClaudeChildTreeReaper(child, { platform: 'linux', captureDescendants })
+    const tree = createClaudeChildTreeReaper(child, { captureDescendants })
 
     await expect(tree.reap()).resolves.toBe('exited')
     expect(captureDescendants).not.toHaveBeenCalled()

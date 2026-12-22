@@ -30,8 +30,6 @@ import {
   registerPaneKeyAliasMock,
   piBuildPtyEnvMock,
   piClearPtyMock,
-  isPwshAvailableMock,
-  wslUncDirectoryExistsAsyncMock,
   classifyErrorMock,
   registerPtyMock,
   unregisterPtyMock,
@@ -159,9 +157,6 @@ export function createPtyIpcSuiteEnvironment(): PtyIpcSuiteEnvironment {
     registerPaneKeyAliasMock.mockReset()
     piBuildPtyEnvMock.mockReset()
     piClearPtyMock.mockReset()
-    isPwshAvailableMock.mockReset()
-    wslUncDirectoryExistsAsyncMock.mockReset()
-    wslUncDirectoryExistsAsyncMock.mockResolvedValue(null)
     classifyErrorMock.mockReset()
     registerPtyMock.mockReset()
     unregisterPtyMock.mockReset()
@@ -274,7 +269,6 @@ export function createPtyIpcSuiteEnvironment(): PtyIpcSuiteEnvironment {
         }
       }
     )
-    isPwshAvailableMock.mockReturnValue(false)
     spawnMock.mockReturnValue({
       onData: vi.fn(() => makeDisposable()),
       onExit: vi.fn(() => makeDisposable()),

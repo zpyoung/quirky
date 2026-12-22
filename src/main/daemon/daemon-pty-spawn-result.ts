@@ -23,7 +23,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       attachOnly,
       restoreSkippedForLiveSession
     } = context
-    let { sessionId, wslDistro, restoreInfo, effectiveCwd, effectiveCols, effectiveRows } = context
+    let { sessionId, restoreInfo, effectiveCwd, effectiveCols, effectiveRows } = context
     const createOrAttach = (historySeedSegments: readonly string[] | null) => {
       Object.assign(context, {
         sessionId,
@@ -87,16 +87,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       this.sessionIncarnations.set(sessionId, result.incarnationId)
     }
     this.inputClosedIncarnations.sync(sessionId, result)
-    let providerWslDistro = result.wslDistro === undefined ? wslDistro : result.wslDistro
-    // Why: explicit null from a current daemon overrides the caller's WSL preference; undefined keeps compatibility with older daemons.
-    wslDistro = providerWslDistro ?? undefined
-    context.wslDistro = wslDistro
-    if (wslDistro) {
-      this.wslDistrosBySessionId.set(sessionId, wslDistro)
-    } else if (providerWslDistro === null || result.isNew) {
-      this.wslDistrosBySessionId.delete(sessionId)
-    }
-
     if (effectiveCwd) {
       this.initialCwds.set(sessionId, effectiveCwd)
     }
@@ -112,7 +102,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         ...daemonSpawnResultIdentity(result),
         pid,
         coldRestore: cachedRestore.payload,
-        ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
         ...(!result.isNew ? { isReattach: true } : {})
       })
     }
@@ -146,14 +135,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           this.sessionIncarnations.set(sessionId, result.incarnationId)
         }
         this.inputClosedIncarnations.sync(sessionId, result)
-        providerWslDistro = result.wslDistro === undefined ? wslDistro : result.wslDistro
-        wslDistro = providerWslDistro ?? undefined
-        context.wslDistro = wslDistro
-        if (wslDistro) {
-          this.wslDistrosBySessionId.set(sessionId, wslDistro)
-        } else if (providerWslDistro === null || result.isNew) {
-          this.wslDistrosBySessionId.delete(sessionId)
-        }
         pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
         this.initialCwds.set(sessionId, effectiveCwd)
       }
@@ -211,7 +192,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
           ...daemonSpawnResultIdentity(result),
           pid,
           coldRestore,
-          ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
           ...(providerSequence ? { providerSequence } : {}),
           ...(!result.isNew ? { isReattach: true } : {})
         })
@@ -220,7 +200,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
-        ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
         ...(providerSequence ? { providerSequence } : {})
       })
     }
@@ -266,7 +245,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
-        ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
         ...(providerSequence ? { providerSequence } : {}),
         ...(isReattach ? { isReattach: true } : {})
       })
@@ -291,7 +269,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       id: sessionId,
       ...daemonSpawnResultIdentity(result),
       pid,
-      ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {}),
       snapshot: snapshotPayload,
       snapshotCols: reattachSnapshot.cols,
       snapshotRows: reattachSnapshot.rows,

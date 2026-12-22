@@ -46,19 +46,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     }
     if (take.overflowed) {
       // Why: overflow dropped records (log has a hole); only a full snapshot can re-anchor it.
-      if (this.isFullCheckpointCoolingDown(sessionId)) {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
-        return 'deferred'
-      }
-      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
-        teardown: false,
-        forceLiveSnapshot: true
-      })
-      if (checkpoint.checkpoint === 'retryable') {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
-        return 'deferred'
-      }
-      return 'done'
+      return await this.replaceLogWithFullCheckpoint(sessionId)
     }
     if (take.records.length === 0) {
       return 'done'
@@ -73,18 +61,23 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     )
     if (appendResult === 'needs-checkpoint') {
       // Why dropping take.records is lossless: applied to the emulator before the take, so the snapshot below contains them.
-      if (this.isFullCheckpointCoolingDown(sessionId)) {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
-        return 'deferred'
-      }
-      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
-        teardown: false,
-        forceLiveSnapshot: true
-      })
-      if (checkpoint.checkpoint === 'retryable') {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
-        return 'deferred'
-      }
+      return await this.replaceLogWithFullCheckpoint(sessionId)
+    }
+    return 'done'
+  }
+
+  private async replaceLogWithFullCheckpoint(sessionId: string): Promise<'done' | 'deferred'> {
+    if (this.isFullCheckpointCoolingDown(sessionId)) {
+      this.sessionsNeedingFullCheckpoint.add(sessionId)
+      return 'deferred'
+    }
+    const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
+      teardown: false,
+      forceLiveSnapshot: true
+    })
+    if (checkpoint.checkpoint === 'retryable') {
+      this.sessionsNeedingFullCheckpoint.add(sessionId)
+      return 'deferred'
     }
     return 'done'
   }
@@ -160,8 +153,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     }
     try {
       const restoreInfo = await this.historyReader.detectColdRestore(sessionId, {
-        ignoreCleanEnd: true,
-        wslDistro: this.wslDistrosBySessionId.get(sessionId)
+        ignoreCleanEnd: true
       })
       if (
         (!restoreInfo && !opts.isFirstTake) ||

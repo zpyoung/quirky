@@ -6,14 +6,12 @@ import type {
   ProjectHostSetupDeleteArgs,
   ProjectHostSetupDeleteResult,
   ProjectHostSetupUpdateArgs,
-  ProjectHostSetupUpdateResult,
-  ProjectUpdateArgs
+  ProjectHostSetupUpdateResult
 } from '../../../shared/project-types'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { Repo } from '../../../shared/repo-types'
 import type { RepoHostTarget } from '../../../shared/repo-host-identity'
 import { getRepoExecutionHostId, normalizeExecutionHostId } from '../../../shared/execution-host'
-import { normalizeProjectRuntimePreference } from '../../../shared/project-execution-runtime'
 import { findProjectHostSetup } from '../../../shared/project-host-setup-target'
 import { makeProjectHostSetupId } from './project-host-compatibility'
 import { repoGitUsernameCacheKey } from './repo-hydration'
@@ -84,22 +82,10 @@ export class ProjectHostPersistenceOperations {
     return [...this.state.projects]
   }
 
-  updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
+  updateProject(id: string): Project | null {
     const project = this.state.projects.find((entry) => entry.id === id)
     if (!project) {
       return null
-    }
-    if ('localWindowsRuntimePreference' in updates) {
-      for (const repoId of project.sourceRepoIds) {
-        this.operations.bumpLocalWorktreeScanGeneration(repoId)
-      }
-      if (updates.localWindowsRuntimePreference === undefined) {
-        delete project.localWindowsRuntimePreference
-      } else {
-        project.localWindowsRuntimePreference = normalizeProjectRuntimePreference(
-          updates.localWindowsRuntimePreference
-        )
-      }
     }
     project.updatedAt = Date.now()
     this.scheduleSave()

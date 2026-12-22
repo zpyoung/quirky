@@ -1,10 +1,6 @@
 import { isAbsolute, resolve } from 'node:path'
 import type { RuntimeStore } from '../runtime/runtime-store-contract'
 import { computeWorkspaceRoot, getWorktreePathSettings } from './worktree-logic'
-import {
-  getWorktreeMirrorDistroForRuntime,
-  resolveLocalProjectRuntimesForRepos
-} from '../project-runtime-git-options'
 import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
 import {
   buildProjectGroupChildIndex,
@@ -107,26 +103,12 @@ function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): 
   return roots
 }
 
-/** The single path implementation that both judges and resolves a local root. */
-type HostPathResolver = {
-  isAbsolute: (value: string) => boolean
-  resolve: (value: string) => string
-}
-
 /**
  * The allowed root a `workspaceDir` with no local repo to anchor it may contribute, or `null`.
- *
- * The predicate has to be the host's own, not `isRuntimePathAbsolute`: that helper accepts either
- * flavour, so on POSIX it calls `C:\ws` absolute while this `resolve` reads the same string as a
- * relative name and anchors the root under the main-process cwd — authorizing an unrelated local
- * tree. Pairing both here keeps them from diverging again; `hostPath` is injectable so the
- * flavour matrix can run POSIX and Windows without the test choosing on `process.platform`.
+ * Only an absolute one: resolving a relative name would authorize a tree under the main-process cwd.
  */
-export function resolveUnanchoredWorkspaceRoot(
-  workspaceDir: string,
-  hostPath: HostPathResolver = { isAbsolute, resolve }
-): string | null {
-  return hostPath.isAbsolute(workspaceDir) ? hostPath.resolve(workspaceDir) : null
+export function resolveUnanchoredWorkspaceRoot(workspaceDir: string): string | null {
+  return isAbsolute(workspaceDir) ? resolve(workspaceDir) : null
 }
 
 export function getAllowedRoots(store: RuntimeStore): string[] {
@@ -145,22 +127,9 @@ export function getAllowedRoots(store: RuntimeStore): string[] {
         roots.push(unanchoredRoot)
       }
     } else {
-      const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, localRepos)
       for (const repo of localRepos) {
         roots.push(
-          resolve(
-            computeWorkspaceRoot(
-              repo.path,
-              // Why enriched here too: placement has to agree with the create
-              // flow, or renderer file access is denied for a worktree Quirky
-              // just put on the WSL side.
-              getWorktreePathSettings(
-                repo,
-                settings,
-                getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id))
-              )
-            )
-          )
+          resolve(computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings)))
         )
       }
     }

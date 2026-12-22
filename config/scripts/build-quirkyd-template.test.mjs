@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { QUIRKYD_TEMPLATE_TARGETS } from '../../src/shared/node-runtime-pin.ts'
+import { SERVER_TARGETS } from '../../src/shared/node-runtime-pin.ts'
 import { assertTemplateBuildAllowed, requestedTemplateTargets } from './build-quirkyd-template.mjs'
 
 describe('requestedTemplateTargets', () => {
   it('builds every target unless a subset is named', () => {
-    expect(requestedTemplateTargets(['node', 'build-quirkyd-template.mjs'])).toEqual(
-      QUIRKYD_TEMPLATE_TARGETS
-    )
+    expect(requestedTemplateTargets(['node', 'build-quirkyd-template.mjs'])).toEqual(SERVER_TARGETS)
   })
 
   it('accepts a named subset once each', () => {

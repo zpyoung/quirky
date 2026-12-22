@@ -19,14 +19,13 @@ it.each([
   'client_disconnected',
   'Terminal creation timed out',
   'quoted-agent-command',
-  'wsl-inventory',
   'changed-replay',
   'inventory-outage',
   'surviving-recipe'
 ])('reconciles a paired Qoder resume after ambiguous creation: %s', async (scenario) => {
   const failure = scenario === 'Terminal creation timed out' ? scenario : 'client_disconnected'
   const { withPlatform } = await import('./quirky-runtime-test-fixtures.spec')
-  await withPlatform(scenario === 'wsl-inventory' ? 'win32' : 'darwin', async () => {
+  await withPlatform('darwin', async () => {
     vi.useFakeTimers()
     try {
       const { electronMocks } = await import('./quirky-runtime-test-mocks.spec')
@@ -62,7 +61,6 @@ it.each([
         title: string
         worktreeId: string
         terminalHandle: string
-        wslDistro?: string
       }[] = []
       let connection = new AbortController()
       let inventoryUnavailable = false
@@ -82,8 +80,7 @@ it.each([
           cwd: TEST_WORKTREE_PATH,
           title: 'Qoder',
           worktreeId: TEST_WORKTREE_ID,
-          terminalHandle: args.preAllocatedHandle ?? '',
-          ...(scenario === 'wsl-inventory' ? { wslDistro: 'Ubuntu-Quirky' } : {})
+          terminalHandle: args.preAllocatedHandle ?? ''
         })
         if (scenario === 'surviving-recipe') {
           const retained = runtime.retainedRecipe('qoder-live-resume', TEST_WORKTREE_ID)
@@ -266,11 +263,6 @@ it.each([
         })
       )
       expect(kill).not.toHaveBeenCalled()
-      if (scenario === 'wsl-inventory' && retry) {
-        expect(
-          runtime.resolveTerminalPane(`${retry.tab.parentTabId}:${retry.tab.leafId}`).hostPlatform
-        ).toBe('linux')
-      }
     } finally {
       vi.useRealTimers()
     }

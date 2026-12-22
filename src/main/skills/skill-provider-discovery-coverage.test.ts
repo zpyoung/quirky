@@ -67,12 +67,4 @@ describe('skill install provider table drives discovery', () => {
       ).toBe(overrides[provider.id])
     }
   })
-
-  it('names each provider home with a plain env var the WSL probe can expand', () => {
-    for (const provider of SKILL_INSTALL_PROVIDERS) {
-      if (provider.homeEnv) {
-        expect(provider.homeEnv).toMatch(/^[A-Z_][A-Z0-9_]*$/u)
-      }
-    }
-  })
 })

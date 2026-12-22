@@ -53,6 +53,26 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
+// A real dispatcher over a stub host, sharing this test's durable record store.
+function launchHost() {
+  const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
+  const dispatcher = new RpcDispatcher({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the launch handler dependencies.
+    runtime: runtime as unknown as QuirkyRuntimeService,
+    methods: AGENT_LAUNCH_METHODS
+  })
+  return { runtime, dispatcher }
+}
+
+const newWorktree = { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'otter' } }
+
+async function reopenStore(): Promise<void> {
+  store = await openTestAgentSessionRecordStore(directory)
+  setAgentLaunchRecordStore(store)
+}
+
+const collision = () => new WorktreeCreateCollisionError('Branch "otter" already exists locally.')
+
 function scenario(
   options: {
     replacement?: 'legacy' | 'current'
@@ -63,9 +83,7 @@ function scenario(
   const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
   const replacement = { ...runtimeStub(), getRuntimeId: () => 'runtime-2' }
   if (options.collision) {
-    runtime.createManagedWorktree.mockRejectedValueOnce(
-      new WorktreeCreateCollisionError('Branch "otter" already exists locally.')
-    )
+    runtime.createManagedWorktree.mockRejectedValueOnce(collision())
   }
   const dispatchers = [runtime, replacement].map(
     (host, index) =>
@@ -188,7 +206,7 @@ describe('mobile launch retry authority', () => {
         params: {
           operationId: `${Date.now()}-${'a'.repeat(32)}`,
           agent: 'claude',
-          target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'otter' } }
+          target: newWorktree
         }
       }),
       (reply) => replies.push(JSON.parse(reply)),
@@ -209,20 +227,12 @@ describe('mobile launch retry authority', () => {
   })
 
   it('rejects an unnamed replay request before workspace creation', async () => {
-    const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
-    const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the launch handler dependencies.
-      runtime: runtime as unknown as QuirkyRuntimeService,
-      methods: AGENT_LAUNCH_METHODS
-    })
+    const { runtime, dispatcher } = launchHost()
     const response = await dispatcher.dispatch({
       id: 'missing-operation',
       authToken: 'token',
       method: 'agent.launchReplay',
-      params: {
-        agent: 'claude',
-        target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'otter' } }
-      }
+      params: { agent: 'claude', target: newWorktree }
     })
     expect(response.ok).toBe(false)
     expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
@@ -230,12 +240,7 @@ describe('mobile launch retry authority', () => {
   })
 
   it('shares one durable receipt across entry points and a reopened store', async () => {
-    const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
-    const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the launch handler dependencies.
-      runtime: runtime as unknown as QuirkyRuntimeService,
-      methods: AGENT_LAUNCH_METHODS
-    })
+    const { runtime, dispatcher } = launchHost()
     const request = {
       id: 'same-operation',
       authToken: 'token',
@@ -244,13 +249,12 @@ describe('mobile launch retry authority', () => {
         operationId: `${Date.now()}-${'e'.repeat(32)}`,
         agent: 'claude',
         surface: 'chat',
-        target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'otter' } }
+        target: newWorktree
       }
     }
     const first = await dispatcher.dispatch(request)
     expect(first.ok).toBe(true)
-    store = await openTestAgentSessionRecordStore(directory)
-    setAgentLaunchRecordStore(store)
+    await reopenStore()
     await expect(
       dispatcher.dispatch({ ...request, method: 'agent.launchReplay' })
     ).resolves.toEqual(first)
@@ -272,15 +276,8 @@ describe('mobile launch retry authority', () => {
   })
 
   it('replays an exhausted collision after restart without searching names again', async () => {
-    const runtime = { ...runtimeStub(), getRuntimeId: () => 'runtime-1' }
-    runtime.createManagedWorktree.mockRejectedValueOnce(
-      new WorktreeCreateCollisionError('Branch "otter" already exists locally.')
-    )
-    const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the launch handler dependencies.
-      runtime: runtime as unknown as QuirkyRuntimeService,
-      methods: AGENT_LAUNCH_METHODS
-    })
+    const { runtime, dispatcher } = launchHost()
+    runtime.createManagedWorktree.mockRejectedValueOnce(collision())
     const request = {
       id: 'exhausted-operation',
       authToken: 'token',
@@ -288,7 +285,7 @@ describe('mobile launch retry authority', () => {
       params: {
         operationId: `${Date.now()}-${'f'.repeat(32)}`,
         agent: 'claude',
-        target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'otter' } }
+        target: newWorktree
       }
     }
     await expect(dispatcher.dispatch(request)).resolves.toMatchObject({
@@ -298,8 +295,7 @@ describe('mobile launch retry authority', () => {
         message: 'Branch "otter" already exists locally.'
       }
     })
-    store = await openTestAgentSessionRecordStore(directory)
-    setAgentLaunchRecordStore(store)
+    await reopenStore()
     await expect(dispatcher.dispatch(request)).resolves.toMatchObject({
       ok: false,
       error: { code: 'worktree_create_collision' }

@@ -2,63 +2,37 @@ import { appendFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-error'
 
-// Why: a refused WSL read is the one build failure that must not be cached.
-let failNextChatsReaddir = false
-let failNextChatsRootReaddir = false
-let failMetaJsonReads = false
-let failMetaJsonStats: false | true | 'eacces' = false
-// Stands in for the WSL gate rejecting a read the scan cancelled.
+let failMetaJsonStats = false
+// Stands in for a read the scan cancelled.
 let cancelMetaJsonReads: AbortController | null = null
 let chatsRootReads = 0
-vi.mock('../native-chat/wsl-transcript-fs-access', async (importOriginal) => {
-  const actual = await importOriginal<typeof WslTranscriptFsAccess>()
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
-    wslGatedReaddir: (
-      ...args: Parameters<typeof actual.wslGatedReaddir>
-    ): ReturnType<typeof actual.wslGatedReaddir> => {
-      if (args[0].endsWith('chats')) {
+    readdir: vi.fn((...args: Parameters<typeof actual.readdir>) => {
+      if (String(args[0]).endsWith('chats')) {
         chatsRootReads += 1
-        if (failNextChatsRootReaddir) {
-          failNextChatsRootReaddir = false
-          return Promise.reject(new WslTranscriptFsError('timeout', 'wsl fs timed out'))
-        }
       }
-      if (failNextChatsReaddir && args[0].includes('workspace-hash')) {
-        failNextChatsReaddir = false
-        return Promise.reject(new WslTranscriptFsError('timeout', 'wsl fs timed out'))
-      }
-      return actual.wslGatedReaddir(...args)
-    },
-    wslGatedReadFile: (
-      ...args: Parameters<typeof actual.wslGatedReadFile>
-    ): ReturnType<typeof actual.wslGatedReadFile> => {
-      if (failMetaJsonReads && String(args[0]).endsWith('meta.json')) {
-        return Promise.reject(new WslTranscriptFsError('timeout', 'wsl fs timed out'))
-      }
+      return actual.readdir(...args)
+    }),
+    readFile: vi.fn((...args: Parameters<typeof actual.readFile>) => {
       if (cancelMetaJsonReads && String(args[0]).endsWith('meta.json')) {
         cancelMetaJsonReads.abort()
         return Promise.reject(new DOMException('This operation was aborted', 'AbortError'))
       }
-      return actual.wslGatedReadFile(...args)
-    },
-    wslGatedStat: (
-      ...args: Parameters<typeof actual.wslGatedStat>
-    ): ReturnType<typeof actual.wslGatedStat> => {
+      return actual.readFile(...args)
+    }),
+    stat: vi.fn((...args: Parameters<typeof actual.stat>) => {
       if (failMetaJsonStats && String(args[0]).endsWith('meta.json')) {
-        return Promise.reject(
-          failMetaJsonStats === 'eacces'
-            ? Object.assign(new Error('permission denied'), { code: 'EACCES' })
-            : new WslTranscriptFsError('timeout', 'wsl fs timed out')
-        )
+        return Promise.reject(Object.assign(new Error('permission denied'), { code: 'EACCES' }))
       }
-      return actual.wslGatedStat(...args)
-    }
+      return actual.stat(...args)
+    })
   }
 })
-import type * as WslTranscriptFsAccess from '../native-chat/wsl-transcript-fs-access'
+import type * as NodeFsPromises from 'node:fs/promises'
 import {
   cursorChatMetaPath,
   readCursorChatMeta,
@@ -111,8 +85,6 @@ let tempRoots: string[] = []
 afterEach(async () => {
   resetCursorChatMetaIndexCacheForTests()
   resetSessionParseCacheForTests()
-  failNextChatsRootReaddir = false
-  failMetaJsonReads = false
   failMetaJsonStats = false
   cancelMetaJsonReads = null
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
@@ -199,18 +171,6 @@ describe('cursor chat meta', () => {
 
     expect((await stat(workspacePath)).mtimeMs).not.toBe(1_000)
     expect(await cursorChatMetaPath(laterTranscript)).toBe(laterMetaPath)
-  })
-
-  it('does not cache a metadata index whose build was refused by the WSL gate', async () => {
-    const cursorHome = await createCursorHome()
-    const metaPath = await writeChatMeta(cursorHome, 'workspace-hash', 'chat-refused')
-    const transcriptPath = await writeTranscript(cursorHome, 'slug', 'chat-refused', [])
-
-    failNextChatsReaddir = true
-    // A refusal degrades to "no metadata" rather than taking the session down.
-    await expect(cursorChatMetaPath(transcriptPath)).resolves.toBeUndefined()
-    // The next scan rebuilds instead of replaying the rejected promise.
-    await expect(cursorChatMetaPath(transcriptPath)).resolves.toBe(metaPath)
   })
 
   it('validates the index once per scan, not once per transcript', async () => {
@@ -483,85 +443,17 @@ describe('cursor sidecar enrichment', () => {
 })
 
 describe('cursor chat meta scan failures', () => {
-  it('lists cursor sessions without metadata when the chats tree is refused, then heals', async () => {
-    const { cursorHome, scanOptions } = await writeCursorScanFixture(['chat-a', 'chat-b'])
-    resetSessionParseCacheForTests()
-
-    failNextChatsRootReaddir = true
-    const refused = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
-    const refusedCursor = refused.sessions.filter((session) => session.agent === 'cursor')
-    expect(refusedCursor).toHaveLength(2)
-    expect(refusedCursor.map((session) => session.cwd)).toEqual([null, null])
-    // One issue for the chats root, not one per transcript.
-    expect(refused.issues).toHaveLength(1)
-    expect(refused.issues[0].path).toBe(join(cursorHome, 'chats'))
-    expect(refused.issues[0].agent).toBe('cursor')
-
-    const healed = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
-    expect(healed.issues).toEqual([])
-    expect(
-      healed.sessions
-        .filter((session) => session.agent === 'cursor')
-        .map((session) => session.cwd)
-        .sort()
-    ).toEqual(['/tmp/ws-chat-a', '/tmp/ws-chat-b'])
-  })
-
-  it('re-enriches after a refused meta.json read without losing the resume cursor', async () => {
-    const { scanOptions } = await writeCursorScanFixture(['chat-a'])
-    resetSessionParseCacheForTests()
-
-    failMetaJsonReads = true
-    const refused = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
-    const listed = refused.sessions.find((session) => session.agent === 'cursor')
-    expect(listed?.cwd).toBeNull()
-    expect(refused.issues).toHaveLength(1)
-
-    // The sibling alone is unknown; the transcript's work and its resume point
-    // are kept, so the next healthy scan merges without re-reading bytes.
-    const entry = getSessionParseCacheEntry(listed?.filePath ?? '')
-    expect(entry?.sidecar).toBe('unknown')
-    expect(entry?.resume).not.toBeNull()
-
-    failMetaJsonReads = false
-    const healed = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
-    expect(healed.issues).toEqual([])
-    expect(healed.sessions.find((session) => session.agent === 'cursor')?.cwd).toBe(
-      '/tmp/ws-chat-a'
-    )
-  })
-
   it('treats a local EACCES on the sidecar stat as unknown, not as absent', async () => {
     const { scanOptions } = await writeCursorScanFixture(['chat-a'])
     resetSessionParseCacheForTests()
 
-    // On mac/Linux/Windows the gated stat is a bare fs stat, so a permissions
-    // failure is not a WslTranscriptFsError and must not read as "no sidecar".
-    failMetaJsonStats = 'eacces'
+    failMetaJsonStats = true
     const refused = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
     const listed = refused.sessions.find((session) => session.agent === 'cursor')
     expect(listed?.sessionId).toBeTruthy()
     expect(refused.issues).toHaveLength(1)
     expect(refused.issues[0].agent).toBe('cursor')
     expect(getSessionParseCacheEntry(listed?.filePath ?? '')?.sidecar).toBe('unknown')
-
-    failMetaJsonStats = false
-    const healed = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
-    expect(healed.issues).toEqual([])
-    expect(healed.sessions.find((session) => session.agent === 'cursor')?.cwd).toBe(
-      '/tmp/ws-chat-a'
-    )
-  })
-
-  it('lists a cursor session whose meta.json stat is refused instead of dropping it', async () => {
-    const { scanOptions } = await writeCursorScanFixture(['chat-a'])
-    resetSessionParseCacheForTests()
-
-    failMetaJsonStats = true
-    const refused = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
-    expect(refused.sessions.filter((session) => session.agent === 'cursor')).toHaveLength(1)
-    expect(refused.issues).toHaveLength(1)
-    expect(refused.issues[0].agent).toBe('cursor')
 
     failMetaJsonStats = false
     const healed = await scanAiVaultSessions({ ...scanOptions, platform: 'darwin', limit: 20 })
@@ -582,7 +474,7 @@ describe('cursor chat meta scan failures', () => {
     expect(chatsRootReads).toBe(1)
   })
 
-  it('resumes an appended transcript after a refused sidecar scan', async () => {
+  it('resumes an appended transcript after a failed sidecar stat', async () => {
     const cursorHome = await createCursorHome()
     await writeChatMeta(cursorHome, 'workspace-hash', 'chat-r', { cwd: '/repo/resume' })
     const transcriptPath = await writeTranscript(cursorHome, 'slug', 'chat-r', [
@@ -595,11 +487,11 @@ describe('cursor chat meta scan failures', () => {
       transcriptPath,
       `${JSON.stringify({ role: 'user', message: { content: 'two' } })}\n`
     )
-    failMetaJsonReads = true
-    const { stats: refusedStats } = await parseCursorCached(await cursorCandidate(cursorHome))
-    expect(refusedStats.incremental).toBe(1)
+    failMetaJsonStats = true
+    const { stats: failedStats } = await parseCursorCached(await cursorCandidate(cursorHome))
+    expect(failedStats.incremental).toBe(1)
 
-    failMetaJsonReads = false
+    failMetaJsonStats = false
     const { session, stats } = await parseCursorCached(await cursorCandidate(cursorHome))
     expect(stats.reused).toBe(1)
     expect(stats.fullParses).toBe(0)

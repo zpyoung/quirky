@@ -1,9 +1,6 @@
-import { createElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
-// The desktop's server-list feed loads react-native; its timer never runs without a subscriber.
-vi.mock('react-native', () => ({ AppState: {} }))
 vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('../cache/worktree-cache', () => ({ setCachedWorktrees: () => {} }))
 vi.mock('../storage/preferences', () => ({ savePinnedIds: async () => {} }))
@@ -12,18 +9,14 @@ vi.mock('../transport/use-worktree-resync', () => ({
   useWorktreeResync: () => ({ refreshing: false, onRefresh: async () => {} })
 }))
 
+import { mountHookAsync } from '../test-support/mounted-react'
 import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
 
 type Worktree = { worktreeId: string; repo: string; isPinned: boolean }
 
 const CONFIRMED: Worktree[] = [{ worktreeId: 'wt-1', repo: 'quirky', isPinned: false }]
 
-/**
- * The clear the list depends on to stop showing a failure the host has since disproved.
- *
- * A confirmed catalog is the host answering, which is the evidence that a transient action failure
- * was about a moment that has passed. Nothing else clears it but the user's own dismiss.
- */
+// A confirmed catalog disproves a transient action failure; only the user's dismiss also clears it.
 function catalogHook(fetched: unknown, actionErrors: string[], catalogErrors: (string | null)[]) {
   const state = {
     clientRef: { current: {} },
@@ -64,18 +57,10 @@ async function fetchWith(fetched: unknown): Promise<{
   const args = catalogHook(fetched, actionErrors, catalogErrors) as unknown as Parameters<
     typeof useHostWorktreeCatalog
   >[0]
-  const held: { fetchWorktrees: (() => Promise<void>) | null } = { fetchWorktrees: null }
-  function Probe(): null {
-    held.fetchWorktrees = useHostWorktreeCatalog(args).fetchWorktrees
-    return null
-  }
+  const catalog = await mountHookAsync(() => useHostWorktreeCatalog(args), undefined)
   await act(async () => {
-    create(createElement(Probe))
+    await catalog.current.fetchWorktrees()
   })
-  if (held.fetchWorktrees === null) {
-    throw new Error('the catalog hook did not mount')
-  }
-  await act(held.fetchWorktrees)
   return { actionErrors, catalogErrors }
 }
 

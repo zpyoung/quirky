@@ -132,6 +132,20 @@ metadata. A missing or oversized description is `null`. It must not be treated a
 an empty description. Refreshes can repeat or coalesce. Handlers should be
 idempotent and avoid logging private content.
 
+### Panel dialogs
+
+Require `panels.dialog@1` and add `"presentation": "dialog"` to a command with `openPanel` to show
+that main panel in a modal over the current view instead of in a tab.
+
+- `onPanelCommand` receives `(command, selection, "dialog")`, so the panel can show a compact view.
+- `closePanel()` closes the dialog hosting that frame and does nothing in a tab. Escape and the close
+  button close it too. Call `preventDefault()` on an Escape keydown the panel handles itself.
+- A view registered with `registerView` is captured on close and restored on the next open, until
+  Quirky quits or the plugin is disabled. Clear finished input before calling `closePanel()`.
+- A plugin with at least one granted project can open its dialog from any view. `selection` is
+  missing when the active workspace is not a granted project, so offer a project chooser.
+- One plugin dialog is open at a time. Running a dialog command again focuses it.
+
 ## Data and side effects
 
 The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
@@ -188,6 +202,42 @@ disabled plugin or revoked grant invalidates the selection.
 5. Use a plugin-specific offline converter on a copy for destructive schema changes.
    Quirky refuses incompatible hot rollback. Restore the full backup with its original
    binary to recover. Start with `QUIRKY_PLUGIN_RECOVERY=1` if activation is unsafe.
+
+#### Agent sessions
+
+`ctx.sessions.launch` starts an agent the same way the app does, in a background tab.
+`workspaceId` is a worktree or folder workspace id (with or without its `worktree:` /
+`folder:` prefix), or a folder your plugin created. A plugin folder is not a registered
+workspace, so its agent runs as a terminal in the floating workspace, started in that folder.
+
+- `systemPrompt` has no launch field of its own: it is submitted ahead of `prompt` in the
+  first turn.
+- `continueSessionId` is refused with `launch_failed`.
+- The agent starts in a terminal, as an agent launch does in the app when no surface is
+  asked for. `interactive: true` asks for one explicitly.
+- A `started` result with `promptDelivered: false` means the agent runs without its prompt.
+- SSH hosts are not connected to: `launch` and `workspaces.createWorktree` refuse with
+  `peer_offline`, and `agents` rejects with the reason.
+- `model` and `effort` are launch preferences. An agent with no matching option runs with its
+  own default.
+- A paired-host `hostId` is refused with `peer_offline`.
+
+Retrying with the same `operationId` never starts a second agent, also after a restart. A
+call that rejects instead of returning `refused` has an unknown outcome: show it to the user
+and do not retry under a new id.
+
+With `sessions.directory@1`:
+
+- `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and
+  marks the user's default.
+- `ctx.sessions.list({ projectKey })` lists open agent chats and terminals in that project.
+  `unavailable` says why one cannot take a prompt, such as a terminal agent Quirky did not
+  start. Prompts, transcripts and paths are not included.
+- `ctx.sessions.send({ operationId, projectKey, sessionId, prompt })` sends one prompt. The
+  same `operationId` sends once.
+
+`workspaces.createWorktree` uses `branch` as the exact branch name, and the same
+`operationId` returns the same worktree.
 
 ## Agent harnesses
 
@@ -550,9 +600,20 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   read/write/copy relative files confined within approved workspaces.
 - `sessions@1` (`sessions:manage`): idempotently launch, inspect, title, and stop agent
   sessions in approved workspaces, optionally bound to an active execution lease.
+- `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
+  project can start and its open agent sessions, and send a prompt to one.
 - `executionLeases@1` (`executionLeases:own`): acquire, update, inspect, and release
   host-enforced workspace boundary and worker-limit leases. The host enforces
   exclusivity, non-expansion, worker caps, TTL expiry, and generation fencing even if
   the plugin worker crashes or reloads.
 - `ownerApprovals@1` (`ownerApprovals:request`): idempotently submit, withdraw, and
   consume resumable cursor resolutions for owner decisions across desktop and mobile.
+  Each submission waits in Needs you until the owner answers with one of its options, or
+  with free text if it has none. Older phone apps can answer only
+  two-option questions. With a `floor`, only the owner at the desktop or on their
+  phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
+  notice that nobody answers. The host keeps pending approvals and resolutions in memory,
+  so resubmit every open `correlationId` when your worker activates: an item still shown
+  is re-attached without a second alert, and it can't be answered until you do. A cursor
+  from before a restart reads from the start, and only the newest 500 resolutions per
+  plugin are kept.

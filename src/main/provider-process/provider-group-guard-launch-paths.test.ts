@@ -48,7 +48,7 @@ beforeEach(() => {
   registrations.length = 0
 })
 
-describe.runIf(process.platform !== 'win32')('provider group guard on every launch path', () => {
+describe.runIf(true)('provider group guard on every launch path', () => {
   it('managed provider processes (Codex, Claude, ACP, JSON-lines, model catalog)', async () => {
     const managed = spawnManagedProviderProcess(
       { command: process.execPath, args: QUICK_EXIT },
@@ -89,8 +89,7 @@ describe.runIf(process.platform !== 'win32')('provider group guard on every laun
       binary: process.execPath,
       args: QUICK_EXIT,
       env: process.env,
-      stdinMode: 'pipe',
-      useCwdForNative: false
+      stdinMode: 'pipe'
     })
     expect(registrations).toEqual([{ site: 'source-control-text-generation', armed: true }])
     child.stdin?.end()

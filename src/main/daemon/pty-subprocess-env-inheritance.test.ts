@@ -5,13 +5,11 @@ import type * as LocalPtyUtils from '../providers/local-pty-utils'
 
 const {
   spawnMock,
-  isPwshAvailableMock,
   validateWorkingDirectoryMock,
   resolveUnixShellPathMock,
   resolveAgentForegroundProcessMock
 } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
-  isPwshAvailableMock: vi.fn(),
   resolveUnixShellPathMock: vi.fn((shellPath: string) => shellPath),
   resolveAgentForegroundProcessMock: vi.fn(),
   validateWorkingDirectoryMock: vi.fn((cwd: string) => {
@@ -56,45 +54,9 @@ import { mockPtyProcess, useDaemonPtySubprocessEnv } from './pty-subprocess-test
 describe('createPtySubprocess', () => {
   useDaemonPtySubprocessEnv({
     spawnMock,
-    isPwshAvailableMock,
     resolveUnixShellPathMock,
     resolveAgentForegroundProcessMock,
     validateWorkingDirectoryMock
-  })
-
-  it('expands variables in PATH before spawning a Windows shell', async () => {
-    spawnMock.mockReturnValue(mockPtyProcess())
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-
-    try {
-      await createPtySubprocess({
-        sessionId: 'test',
-        cols: 80,
-        rows: 24,
-        cwd: 'C:\\repo',
-        env: {
-          QUIRKY_AGENT_TEAMS_TEAM_ID: 'team-test',
-          BUN_BE_BUN: '1',
-          QUIRKY_TERMINAL_HOST_BIN: '/stale/quirky-terminal-host',
-          quirky_agent_hook_node: 'C:\\Stale\\node.exe',
-          QUIRKY_PATH_ROOT: 'C:\\Users\\quirky\\AppData\\Local',
-          PATH: '%quirky_path_root%\\agy\\bin;C:\\Windows'
-        }
-      })
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-
-    expect(spawnMock.mock.calls.at(-1)?.[2].env.QUIRKY_AGENT_HOOK_NODE).toBe(process.execPath)
-    expect(spawnMock.mock.calls.at(-1)?.[2].env.quirky_agent_hook_node).toBeUndefined()
-    expect(spawnMock.mock.calls.at(-1)?.[2].env).not.toHaveProperty('BUN_BE_BUN')
-    expect(spawnMock.mock.calls.at(-1)?.[2].env).not.toHaveProperty('QUIRKY_TERMINAL_HOST_BIN')
-    expect(spawnMock.mock.calls.at(-1)?.[2].env.PATH).toBe(
-      'C:\\Users\\quirky\\AppData\\Local\\agy\\bin;C:\\Windows'
-    )
   })
 
   it('does not inherit parent Quirky pane identity when caller omits pane env', async () => {
@@ -104,7 +66,6 @@ describe('createPtySubprocess', () => {
       QUIRKY_PANE_KEY: process.env.QUIRKY_PANE_KEY,
       QUIRKY_TAB_ID: process.env.QUIRKY_TAB_ID,
       QUIRKY_WORKTREE_ID: process.env.QUIRKY_WORKTREE_ID,
-      QUIRKY_WSL_CLI_DIR: process.env.QUIRKY_WSL_CLI_DIR,
       QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT: process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT,
       QUIRKY_REMOTE_VIEWER_CLIPBOARD: process.env.QUIRKY_REMOTE_VIEWER_CLIPBOARD
     }
@@ -113,7 +74,6 @@ describe('createPtySubprocess', () => {
     process.env.QUIRKY_PANE_KEY = 'parent-tab:parent-leaf'
     process.env.QUIRKY_TAB_ID = 'parent-tab'
     process.env.QUIRKY_WORKTREE_ID = 'parent-worktree'
-    process.env.QUIRKY_WSL_CLI_DIR = 'C:/parent/wsl-managed-cli'
 
     try {
       await createPtySubprocess({ sessionId: 'test', cols: 80, rows: 24 })
@@ -131,7 +91,6 @@ describe('createPtySubprocess', () => {
     expect(env.QUIRKY_PANE_KEY).toBeUndefined()
     expect(env.QUIRKY_TAB_ID).toBeUndefined()
     expect(env.QUIRKY_WORKTREE_ID).toBeUndefined()
-    expect(env.QUIRKY_WSL_CLI_DIR).toBeUndefined()
     // A user's `quirkyd --port` in this shell must stay operator-run, not client-managed.
     expect(env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT).toBeUndefined()
     expect(env.QUIRKY_REMOTE_VIEWER_CLIPBOARD).toBeUndefined()
@@ -386,7 +345,7 @@ describe('createPtySubprocess', () => {
     const env = spawnMock.mock.calls.at(-1)?.[2].env
     expect(env.NODE_ENV).toBeUndefined()
     const expectedEnv = { PATH: process.env.PATH ?? '' }
-    stripLegacyTerminalShimEnv(expectedEnv, process.platform)
+    stripLegacyTerminalShimEnv(expectedEnv)
     expect(env.PATH).toBe(expectedEnv.PATH)
   })
 
@@ -574,43 +533,14 @@ describe('createPtySubprocess', () => {
     expect(lastCall[2].env.TERM_PROGRAM).toBeUndefined()
   })
 
-  it('collapses its own env merge onto the requested Windows `Path` spelling', async () => {
-    const proc = mockPtyProcess()
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    try {
-      await createPtySubprocess({
-        sessionId: 'test',
-        cols: 80,
-        rows: 24,
-        // Why: buildPtyHostEnv collapses Windows PATH onto one spelling before the daemon wire;
-        // the daemon then spreads its own block underneath and can re-mint the other one.
-        env: {
-          Path: '/tmp/quirky-agent-teams-bin:/usr/bin',
-          QUIRKY_AGENT_TEAMS_TEAM_ID: 'team-test'
-        }
-      })
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-
-    const env = spawnMock.mock.calls.at(-1)![2].env
-    expect(Object.keys(env).filter((key) => /^path$/i.test(key))).toEqual(['Path'])
-    expect(env.Path.split(':')[0]).toBe('/tmp/quirky-agent-teams-bin')
-  })
-
   it('keeps the daemon `PATH` block when the requested env has no path key', async () => {
     const proc = mockPtyProcess()
     spawnMock.mockReturnValue(proc)
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')
     const expectedEnv = { PATH: process.env.PATH ?? '' }
-    stripLegacyTerminalShimEnv(expectedEnv, 'win32')
+    stripLegacyTerminalShimEnv(expectedEnv)
 
-    Object.defineProperty(process, 'platform', { value: 'win32' })
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
     try {
       await createPtySubprocess({ sessionId: 'test', cols: 80, rows: 24, env: { FOO: 'bar' } })
     } finally {
@@ -621,29 +551,5 @@ describe('createPtySubprocess', () => {
 
     const env = spawnMock.mock.calls.at(-1)![2].env
     expect(env.PATH).toBe(expectedEnv.PATH)
-  })
-
-  it('preserves a duplicated path block supplied by main', async () => {
-    const proc = mockPtyProcess()
-    spawnMock.mockReturnValue(proc)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    try {
-      await createPtySubprocess({
-        sessionId: 'test',
-        cols: 80,
-        rows: 24,
-        env: { PATH: 'C:\\Live', Path: 'C:\\Shadowed' }
-      })
-    } finally {
-      if (platform) {
-        Object.defineProperty(process, 'platform', platform)
-      }
-    }
-
-    const env = spawnMock.mock.calls.at(-1)![2].env
-    expect(env.PATH).toBe('C:\\Live')
-    expect(env.Path).toBe('C:\\Shadowed')
   })
 })

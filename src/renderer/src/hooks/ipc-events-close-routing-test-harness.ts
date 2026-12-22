@@ -1,6 +1,6 @@
-/* oxlint-disable anti-slop/no-module-mocking -- Vitest support module for the 4 close-routing ipc-events specs, not shipped code, and it falls
+/* oxlint-disable anti-slop/no-module-mocking -- Vitest support module for the close-routing ipc-events specs, not shipped code, and it falls
    outside the *.test / *.spec / tests glob set. The stubs and the hook invocation are one unit; splitting the 11 doMock
-   calls back out would duplicate them into all 4 specs. */
+   calls back out would duplicate them into each spec. */
 import type * as ReactModule from 'react'
 import { vi } from 'vitest'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/terminal-surface-close-target'
@@ -28,7 +28,7 @@ export type TerminalTabCloseRequestListener = (data: {
   force?: boolean
 }) => void
 
-export async function useIpcEventsForCloseRouting({
+export async function mountForCloseRouting({
   closeActiveTabListenerRef,
   closeFloatingItemListenerRef,
   selectFloatingIndexListenerRef,
@@ -113,6 +113,7 @@ export async function useIpcEventsForCloseRouting({
         closeBrowserTab: vi.fn(),
         closeBrowserPage: vi.fn(),
         requestPinnedTabCloseConfirm: vi.fn(),
+        recordClientHostedBrowserCloseIntents: vi.fn(),
         ...getState()
       })
     }
@@ -305,4 +306,30 @@ export async function useIpcEventsForCloseRouting({
 
   const { useIpcEvents: registerIpcEvents } = await import('./useIpcEvents')
   registerIpcEvents()
+}
+
+/** Mounts the hook for close routing and hands back the listener it registered on one channel. */
+export async function mountCloseListener<T>(
+  channel: (ref: { current: T | null }) => Parameters<typeof mountForCloseRouting>[0]
+): Promise<T> {
+  const ref: { current: T | null } = { current: null }
+  await mountForCloseRouting(channel(ref))
+  if (!ref.current) {
+    throw new Error('Expected the close listener to be registered')
+  }
+  return ref.current
+}
+
+export function pinnedDocsBrowserTabs(): Record<string, unknown[]> {
+  return {
+    'wt-1': [
+      {
+        id: 'browser-unified-1',
+        entityId: 'workspace-1',
+        contentType: 'browser',
+        label: 'Docs',
+        isPinned: true
+      }
+    ]
+  }
 }

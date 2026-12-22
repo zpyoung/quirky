@@ -3,7 +3,7 @@ import { resolveSourceControlTerminalArgs } from './source-control-terminal-args
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 
 function argv(value: string | null | undefined): string[] {
-  const parsed = tokenizeStartupCommand(value ?? '', 'posix')
+  const parsed = tokenizeStartupCommand(value ?? '')
   if (!parsed.ok) {
     throw new Error(parsed.error)
   }

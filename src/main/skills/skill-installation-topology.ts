@@ -23,7 +23,7 @@ export function skillPlacementId(unresolvedPath: string, name: string): string {
 
 export function normalizedSkillIdentityPath(value: string): string {
   const normalized = normalize(value)
-  return process.platform === 'win32' ? normalized.toLocaleLowerCase('en-US') : normalized
+  return normalized
 }
 
 export function skillPhysicalIdentity(resolvedPath: string, fileStat: Stats): string {

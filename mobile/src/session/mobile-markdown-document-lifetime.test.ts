@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import { hookMount, performHookAction } from '../test-support/rpc-recording/hook-mount'
 import { mountFixture } from '../test-support/rpc-recording/recorder-fixture-shape'
 import type { RpcResponse } from '../transport/types'
@@ -10,14 +12,15 @@ import { useMobileSessionCloseActions } from './use-mobile-session-close-actions
 type ReaderScope = Parameters<typeof useMobileSessionDocumentReaders>[0]
 type CloseScope = Parameters<typeof useMobileSessionCloseActions>[0]
 
-function success(content: string): RpcResponse {
-  return {
-    id: 'read',
-    ok: true,
-    result: { content, version: 'version', isDirty: false, editable: false },
-    _meta: { runtimeId: 'host' }
+const success = (content: string): RpcResponse =>
+  rpcOk({ content, version: 'version', isDirty: false, editable: false })
+
+const unmounts: (() => void)[] = []
+afterEach(() => {
+  for (const unmount of unmounts.splice(0)) {
+    unmount()
   }
-}
+})
 
 function mountDocuments(readReply: () => Promise<RpcResponse>) {
   let docs = new Map<string, MarkdownDocState>()
@@ -68,6 +71,7 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
     )
   })
   hook.mount()
+  unmounts.push(hook.unmount)
   const tab = (id: string) =>
     mountFixture<Extract<MobileSessionTab, { type: 'markdown' }>>({
       type: 'markdown',
@@ -80,7 +84,6 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
       return docs
     },
     closeReply,
-    unmount: hook.unmount,
     read(id: string) {
       const target = tab(id)
       tabs.current = [target]
@@ -99,111 +102,67 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
   }
 }
 
-function delayedReply() {
-  let resolve: (reply: RpcResponse) => void = () => {}
-  const promise = new Promise<RpcResponse>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
-
 describe('mobile Markdown document lifetime', () => {
   it('releases 40 MiB of clean content after twenty reads and successful closes', async () => {
     const h = mountDocuments(async () => success(randomBytes(1536 * 1024).toString('base64')))
-    try {
-      for (let index = 0; index < 20; index += 1) {
-        await h.read('tab-' + index)
-        const doc = h.docs.get('tab-' + index)
-        expect(doc?.status === 'ready' && Buffer.byteLength(doc.content)).toBe(2 * 1024 * 1024)
-        await h.close('tab-' + index)
-      }
-      expect(h.docs.size).toBe(0)
-    } finally {
-      h.unmount()
+    for (let index = 0; index < 20; index += 1) {
+      await h.read('tab-' + index)
+      const doc = h.docs.get('tab-' + index)
+      expect(doc?.status === 'ready' && Buffer.byteLength(doc.content)).toBe(2 * 1024 * 1024)
+      await h.close('tab-' + index)
     }
+    expect(h.docs.size).toBe(0)
   })
 
   it.each(['success', 'failure', 'disk fallback'])(
     'keeps a closed read released after a late %s',
     async (kind) => {
-      const delayed = delayedReply()
+      const delayed = deferredPromise<RpcResponse>()
       const readReply = vi
         .fn()
         .mockReturnValueOnce(delayed.promise)
         .mockResolvedValue(success('disk'))
       const h = mountDocuments(readReply)
-      try {
-        const reading = h.read('closed')
-        await h.close('closed')
-        delayed.resolve(
-          kind === 'success'
-            ? success('late')
-            : {
-                id: 'read',
-                ok: false,
-                error: {
-                  code: kind === 'disk fallback' ? 'renderer_unavailable' : 'tab_not_found',
-                  message: 'Unavailable'
-                },
-                _meta: { runtimeId: 'host' }
-              }
-        )
-        await reading
-        expect(h.docs.size).toBe(0)
-        if (kind === 'disk fallback') {
-          expect(readReply).toHaveBeenCalledTimes(2)
-        }
-      } finally {
-        h.unmount()
+      const reading = h.read('closed')
+      await h.close('closed')
+      const code = kind === 'disk fallback' ? 'renderer_unavailable' : 'tab_not_found'
+      delayed.resolve(kind === 'success' ? success('late') : rpcFail('Unavailable', code))
+      await reading
+      expect(h.docs.size).toBe(0)
+      if (kind === 'disk fallback') {
+        expect(readReply).toHaveBeenCalledTimes(2)
       }
     }
   )
 
   it('retains the document when the host refuses close', async () => {
     const h = mountDocuments(async () => success('kept'))
-    try {
-      await h.read('kept')
-      const doc = h.docs.get('kept')
-      h.closeReply.mockResolvedValue({
-        id: 'close',
-        ok: false,
-        error: { code: 'refused', message: 'Refused' },
-        _meta: { runtimeId: 'host' }
-      })
-      await h.close('kept')
-      expect(h.docs.get('kept')).toBe(doc)
-    } finally {
-      h.unmount()
-    }
+    await h.read('kept')
+    const doc = h.docs.get('kept')
+    h.closeReply.mockResolvedValue(rpcFail('Refused', 'refused'))
+    await h.close('kept')
+    expect(h.docs.get('kept')).toBe(doc)
   })
 
   it('preserves unsaved phone drafts after close', async () => {
     const h = mountDocuments(async () => success('original'))
-    try {
-      await h.read('draft')
-      h.dirty('draft')
-      const draft = h.docs.get('draft')
-      await h.close('draft')
-      expect(h.docs.get('draft')).toBe(draft)
-    } finally {
-      h.unmount()
-    }
+    await h.read('draft')
+    h.dirty('draft')
+    const draft = h.docs.get('draft')
+    await h.close('draft')
+    expect(h.docs.get('draft')).toBe(draft)
   })
 
   it('keeps a newer read when an older request finishes later', async () => {
-    const old = delayedReply()
+    const old = deferredPromise<RpcResponse>()
     const h = mountDocuments(
       vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue(success('new'))
     )
-    try {
-      const first = h.read('same')
-      await h.read('same')
-      const current = h.docs.get('same')
-      old.resolve(success('old'))
-      await first
-      expect(h.docs.get('same')).toBe(current)
-    } finally {
-      h.unmount()
-    }
+    const first = h.read('same')
+    await h.read('same')
+    const current = h.docs.get('same')
+    old.resolve(success('old'))
+    await first
+    expect(h.docs.get('same')).toBe(current)
   })
 })

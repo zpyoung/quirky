@@ -82,15 +82,9 @@ export function admitSshManagedServerStatus(value: unknown): {
       ...('terminalsElsewhere' in value && value.terminalsElsewhere === true
         ? { terminalsElsewhere: true }
         : {}),
-      ...('canLeaveBehind' in value && value.canLeaveBehind === true
-        ? { canLeaveBehind: true }
-        : {}),
       ...('held' in value && value.held === true ? { held: true } : {}),
       ...('contactLost' in value && value.contactLost === true ? { contactLost: true } : {}),
-      ...admitNodeDownloadBlocked(
-        'nodeDownloadBlocked' in value ? value.nodeDownloadBlocked : null
-      ),
-      ...('bridged' in value && value.bridged === true ? { bridged: true } : {})
+      ...admitNodeDownloadBlocked('nodeDownloadBlocked' in value ? value.nodeDownloadBlocked : null)
     }
   }
 }

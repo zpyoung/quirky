@@ -1,16 +1,10 @@
-/**
- * The pop the page asks for, driven through expo-router's own routing module.
- *
- * `canGoBack()` and `back()` disagree about time: the first reads the committed navigation state,
- * the second only adds `GO_BACK` to a queue that a later effect drains. A mock of `canGoBack` hides
- * exactly that, so this evaluates `expo-router/build/global-state/routing.js` verbatim with only
- * its externals stubbed, and the stack below is the one React Navigation would have dispatched to.
- */
+// `canGoBack()` reads committed state while `back()` only queues, which a mock would hide, so this
+// runs expo-router's shipped routing module with its externals stubbed.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import type { ReactElement } from 'react'
-import { act, create } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BridgeNavigateBackOutcome } from './bridge-host-contract'
 
@@ -42,9 +36,7 @@ function loadRoutingModule(ref: NavigationRef): RoutingModule {
     loaded
   )
   const { canGoBack, goBack, routingQueue } = loaded.exports
-  // Read rather than asserted, and what it catches is an expo-router upgrade that renames or drops
-  // one of these three. A missing stub does not reach here: the module assigns its exports whatever
-  // its imports resolved to, so that failure is a `TypeError` about `navigationRef` at call time.
+  // Catches an expo-router upgrade that renames or drops one of these.
   if (canGoBack === undefined || goBack === undefined || routingQueue === undefined) {
     throw new Error('the routing module did not define canGoBack, goBack and routingQueue')
   }
@@ -79,6 +71,7 @@ vi.mock('expo-router', () => ({
   usePathname: () => router.pathname
 }))
 
+import { mountTree } from '../test-support/mounted-react'
 import { useShellStackPop } from './use-shell-stack-pop'
 
 type Harness = {
@@ -113,10 +106,7 @@ function mount(screens: string[]): Harness {
     held.second = useShellStackPop()
     return null
   }
-  // One root component for the life of the tree, with a slot per shell. Swapping the root element
-  // instead — a fragment for two shells, the shell itself for one — remounts everything under it,
-  // which hands the test a callback belonging to an unmounted hook: it can still take the latch,
-  // and the instance that took it is already gone, so nothing is left to release it.
+  // One root with a slot per shell: swapping the root element would remount every hook under it.
   function Shells(props: { holder: boolean; second: boolean }): ReactElement {
     return (
       <>
@@ -125,14 +115,7 @@ function mount(screens: string[]): Harness {
       </>
     )
   }
-  const rendered: { tree: ReturnType<typeof create> | null } = { tree: null }
-  act(() => {
-    rendered.tree = create(<Shells holder second={false} />)
-  })
-  const tree = rendered.tree
-  if (tree === null) {
-    throw new Error('nothing rendered')
-  }
+  const tree = mountTree(<Shells holder second={false} />)
   mounted.push(tree)
   /** Re-read on every call, so a pop always goes through the instance that is mounted now. */
   function callHeld(which: 'pop' | 'second'): BridgeNavigateBackOutcome {
@@ -174,9 +157,8 @@ function mount(screens: string[]): Harness {
   }
 }
 
-/** Unmounted between cases, because the latch outlives a tree that is only dropped: one stack, one
- *  pending pop, and a screen that never went away is a screen still holding it. */
-const mounted: ReturnType<typeof create>[] = []
+// The latch outlives a tree that is only dropped, so each case unmounts its own.
+const mounted: ReturnType<typeof mountTree>[] = []
 
 beforeEach(() => {
   router.pathname = '/h/host-a/tasks'
@@ -192,9 +174,7 @@ function unmountAll(): void {
 
 afterEach(() => {
   unmountAll()
-  // The latch is one per stack, so a case that left it set shows up in the next case — and in the
-  // last case of a file, never. Read it here, through the only thing that can observe it: a screen
-  // mounted after every other one is gone must still be able to pop.
+  // A screen mounted after every other one is gone must still be able to pop.
   const probe = mount(['home', 'host'])
   expect(probe.pop(), 'a case left the stack latch set').toBe('popped')
   unmountAll()
@@ -230,13 +210,7 @@ describe('a page that asks to go back twice in one batch', () => {
   })
 })
 
-/**
- * One native stack, so one pending pop.
- *
- * Every host route file mounts `MobileWebShellScreen`, and a pushed route (`/h/a/files/w` over
- * `/h/a`) leaves both mounted, so two shells can be mounted over one stack. A latch
- * per screen leaves each of them holding its own and two frames still unwind two screens.
- */
+// A pushed route leaves both shells mounted over one stack, so the latch cannot be per screen.
 describe('two shells over one stack', () => {
   it('share the latch, so the second one cannot pop what the first already queued', () => {
     const harness = mount(['home', 'host', 'tasks'])

@@ -8,10 +8,7 @@ import type { ZcodePlanCredentialsStatus } from '../../shared/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../shared/minimax-credentials-status'
 
 export type CodexAccountsApi = {
-  add: (args?: {
-    runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
-  }) => Promise<CodexRateLimitAccountsState>
+  add: (args?: { runtime?: 'host' | 'wsl' }) => Promise<CodexRateLimitAccountsState>
   cancelPendingLogin: () => Promise<boolean>
   /** Sign-in link of the login waiting on a browser, or null when none is. */
   getPendingLoginUrl: () => Promise<string | null>
@@ -38,7 +35,6 @@ export type CodexAccountsApi = {
 export type ClaudeAccountsApi = {
   add: (args?: {
     runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
     /** Copy the sign-in link instead of opening the default browser. */
     copyLink?: boolean
   }) => Promise<ClaudeRateLimitAccountsState>

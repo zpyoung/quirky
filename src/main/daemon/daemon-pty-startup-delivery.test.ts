@@ -10,7 +10,7 @@ import {
   type SpawnSubprocess
 } from './daemon-pty-adapter-test-harness'
 
-const itOnPosix = process.platform === 'win32' ? it.skip : it
+const itOnPosix = it
 
 describe('DaemonPtyAdapter startup delivery', () => {
   let harness: DaemonAdapterHarness

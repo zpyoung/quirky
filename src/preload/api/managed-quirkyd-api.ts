@@ -1,14 +1,10 @@
 /** Managed quirkyd servers over SSH; desktop-only, so web clients leave it undefined. */
 import { ipcRenderer } from 'electron'
 import type {
-  QuirkydDeltaMovePreview,
-  QuirkydDeltaMoveResult,
   QuirkydManagedCancelStopResult,
-  QuirkydManagedConversionResult,
   QuirkydManagedDeployResult,
   QuirkydManagedForgetResult,
   QuirkydManagedPastLiveTerminals,
-  QuirkydManagedPendingMigrationRow,
   QuirkydManagedRecoveryResult,
   QuirkydManagedRestartResult,
   QuirkydManagedStaleLockReclaimRequest,
@@ -52,16 +48,6 @@ export type ManagedQuirkydPreloadApi = {
   forget: (args: { selector: string }) => Promise<QuirkydManagedForgetResult>
   linkSshAccess: (args: RuntimeSshAccessLinkRequest) => Promise<PublicKnownRuntimeEnvironment>
   unlinkSshAccess: (args: RuntimeSshAccessUnlinkRequest) => Promise<PublicKnownRuntimeEnvironment>
-  convertSshHost: (args: {
-    sshTargetId: string
-    name: string
-  }) => Promise<QuirkydManagedConversionResult>
-  listPendingMigrations: () => Promise<QuirkydManagedPendingMigrationRow[]>
-  previewDeltaMove: (args: { sshTargetId: string }) => Promise<QuirkydDeltaMovePreview>
-  moveDelta: (args: { sshTargetId: string }) => Promise<QuirkydDeltaMoveResult>
-  keepServerVersion: (args: { sshTargetId: string }) => Promise<void>
-  /** "Move anyway": the next connect leaves what can't move on this desktop. */
-  allowMoveLeavingBehind: (args: { sshTargetId: string }) => Promise<void>
 }
 
 export const managedQuirkydApi: ManagedQuirkydPreloadApi = {
@@ -77,16 +63,5 @@ export const managedQuirkydApi: ManagedQuirkydPreloadApi = {
   cancelStop: (args) => ipcRenderer.invoke('runtimeEnvironments:cancelQuirkydStop', args),
   forget: (args) => ipcRenderer.invoke('runtimeEnvironments:forgetQuirkyd', args),
   linkSshAccess: (args) => ipcRenderer.invoke('runtimeEnvironments:linkSshAccess', args),
-  unlinkSshAccess: (args) => ipcRenderer.invoke('runtimeEnvironments:unlinkSshAccess', args),
-  convertSshHost: (args) =>
-    ipcRenderer.invoke('runtimeEnvironments:convertSshHostToManagedQuirkyd', args),
-  listPendingMigrations: () =>
-    ipcRenderer.invoke('runtimeEnvironments:listPendingQuirkydMigrations'),
-  previewDeltaMove: (args) =>
-    ipcRenderer.invoke('runtimeEnvironments:previewQuirkydDeltaMove', args),
-  moveDelta: (args) => ipcRenderer.invoke('runtimeEnvironments:moveQuirkydDelta', args),
-  keepServerVersion: (args) =>
-    ipcRenderer.invoke('runtimeEnvironments:keepQuirkydServerVersion', args),
-  allowMoveLeavingBehind: (args) =>
-    ipcRenderer.invoke('runtimeEnvironments:allowQuirkydMoveLeavingBehind', args)
+  unlinkSshAccess: (args) => ipcRenderer.invoke('runtimeEnvironments:unlinkSshAccess', args)
 }

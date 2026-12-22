@@ -4,18 +4,12 @@ import type { Store } from '../persistence'
 const mocks = vi.hoisted(() => ({
   gitExec: vi.fn(),
   resolveRegisteredPath: vi.fn(),
-  getLocalRepo: vi.fn(),
-  getLocalOptions: vi.fn(),
   setWatch: vi.fn()
 }))
 
 vi.mock('../git/runner', () => ({ gitExecFileAsync: mocks.gitExec }))
 vi.mock('./registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: mocks.resolveRegisteredPath
-}))
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalRepoForRegisteredWorktree: mocks.getLocalRepo,
-  getLocalGitOptionsForRepo: mocks.getLocalOptions
 }))
 vi.mock('./worktree-base-directory-watcher', () => ({
   setWorktreeGitStatusRefWatch: mocks.setWatch
@@ -28,15 +22,13 @@ describe('applyGitStatusUpstreamRefWatchRequest', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.resolveRegisteredPath.mockResolvedValue('/resolved/repo')
-    mocks.getLocalOptions.mockReturnValue({})
     mocks.setWatch.mockImplementation(
       async (_args: unknown, resolve: (signal: AbortSignal) => Promise<string | undefined>) =>
         resolve(new AbortController().signal)
     )
   })
 
-  it('routes local exact resolution through the registered worktree runtime', async () => {
-    mocks.getLocalOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
+  it('resolves the exact local upstream ref in the registered worktree', async () => {
     mocks.gitExec.mockResolvedValue({
       stdout: 'refs/heads/feature/main\0refs/remotes/origin/feature/main\0origin/feature/main\n'
     })
@@ -44,7 +36,7 @@ describe('applyGitStatusUpstreamRefWatchRequest', () => {
     await applyGitStatusUpstreamRefWatchRequest({} as Store, {
       worktreeId: 'repo-1::/repo',
       worktreePath: '/repo',
-      executionHostId: 'wsl:Ubuntu',
+      executionHostId: 'local',
       branch: 'refs/heads/feature/main',
       upstreamName: 'origin/feature/main'
     })
@@ -56,7 +48,7 @@ describe('applyGitStatusUpstreamRefWatchRequest', () => {
         '--count=1',
         'refs/heads/feature/main'
       ],
-      expect.objectContaining({ cwd: '/resolved/repo', wslDistro: 'Ubuntu', timeout: 15_000 })
+      expect.objectContaining({ cwd: '/resolved/repo', timeout: 15_000 })
     )
   })
 

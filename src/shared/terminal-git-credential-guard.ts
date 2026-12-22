@@ -29,7 +29,7 @@ export function applyTerminalGitCredentialPromptGuard(
     return false
   }
 
-  const guarded = gitCredentialPromptGuardEnv(env, opts.platform ?? process.platform)
+  const guarded = gitCredentialPromptGuardEnv(env)
   if (!opts.deferGitConfigGuardToHost) {
     Object.assign(env, guarded)
     return true
@@ -40,9 +40,6 @@ export function applyTerminalGitCredentialPromptGuard(
   env[TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV] = 'guard'
   for (const [key, value] of Object.entries(guarded)) {
     if (typeof value !== 'string') {
-      continue
-    }
-    if (key === 'WSLENV') {
       continue
     }
     if ((key === 'GIT_ASKPASS' || key === 'SSH_ASKPASS') && !Object.hasOwn(env, key)) {

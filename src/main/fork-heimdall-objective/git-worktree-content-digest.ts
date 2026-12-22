@@ -1,5 +1,3 @@
-import { win32 } from 'node:path'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import {
   objectiveGitCommandForTarget,
   observeGitWorkspaceState,
@@ -28,8 +26,6 @@ export async function computeGitWorktreeContentDigest(
   target: ObjectiveWorkspaceTarget
 ): Promise<string> {
   const runGit = objectiveGitCommandForTarget(target)
-  const caseInsensitivePaths =
-    resolveLeasePathFlavor(target.executionHostId, target.workspacePath) === win32
   const observed = await observeGitWorkspaceState(target)
   const merged =
     observed.treeOid === 'unborn'
@@ -39,8 +35,7 @@ export async function computeGitWorktreeContentDigest(
           runGit,
           treeOid: observed.treeOid,
           repositoryPrefix: '',
-          caseInsensitivePaths,
-          gitlink: workingGitlinkFingerprint(target, runGit, '', caseInsensitivePaths)
+          gitlink: workingGitlinkFingerprint(target, runGit, '')
         })
 
   for (const entry of observed.dirty) {

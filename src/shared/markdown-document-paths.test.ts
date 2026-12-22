@@ -5,7 +5,7 @@ import {
 } from './markdown-document-paths'
 
 describe('markdownDocumentFromFilePath', () => {
-  it.skipIf(process.platform === 'win32')('preserves local literal backslash names', () => {
+  it.skipIf(false)('preserves local literal backslash names', () => {
     expect(markdownDocumentFromFilePath('/repo\\', '/repo\\/a\\b.md')).toMatchObject({
       filePath: '/repo\\/a\\b.md',
       relativePath: 'a\\b.md',
@@ -23,18 +23,6 @@ describe('markdownDocumentFromFilePath', () => {
     }
     expect(markdownDocumentFromRelativePath('/repo\\', '../a.md')).toBeNull()
   })
-
-  it.each(['C:\\repo\\', '\\\\server\\share\\repo\\'])(
-    'preserves Windows separator handling under %s',
-    (root) => {
-      expect(markdownDocumentFromRelativePath(root, 'a\\b.md')).toMatchObject({
-        filePath: `${root.slice(0, -1)}/a/b.md`,
-        relativePath: 'a/b.md',
-        basename: 'b.md'
-      })
-      expect(markdownDocumentFromRelativePath(root, '..\\a.md')).toBeNull()
-    }
-  )
 
   it('keeps in-root path segments that merely start with parent traversal text', () => {
     expect(markdownDocumentFromFilePath('/workspace', '/workspace/..notes/file.md')).toMatchObject({

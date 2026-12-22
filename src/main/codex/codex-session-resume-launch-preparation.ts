@@ -60,7 +60,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     useSelectedAccount?: boolean
   }): Promise<CodexSessionResumePreparation | null> {
     const runtimeHome = deps.getRuntimeHome()
-    if (args.target.runtime === 'wsl' || !runtimeHome || !deps.getSettings()) {
+    if (!runtimeHome || !deps.getSettings()) {
       return null
     }
     const systemHomePath = getSystemCodexHomePath()

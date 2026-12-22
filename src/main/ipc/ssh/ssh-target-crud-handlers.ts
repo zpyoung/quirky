@@ -17,7 +17,6 @@ import {
 } from '../../../shared/managed-quirkyd-ssh-owner'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/runtime-environment-saved-ids'
-import { listPendingManagedQuirkydMigrations } from '../../managed-server/lifecycle/quirkyd-managed-migration-status'
 import { closeQuirkydManagedTunnel } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { rotateSshProviderAuthority } from '../../ssh/ssh-provider-authority'
 import {
@@ -25,7 +24,6 @@ import {
   setSshTargetMutations
 } from '../../ssh/targets/ssh-target-registry'
 import {
-  allowsDirectSshRelay,
   isManagedQuirkydSshTarget,
   isRuntimeOwnedSshTarget
 } from '../../ssh/connection/ssh-connection-store'
@@ -124,22 +122,14 @@ function managedServerHostRemovalError(): Error {
   )
 }
 
-/** A claim naming no saved server or pending move has no Stop or Forget left to free it. */
+/** A claim naming no saved server has no Stop or Forget left to free it. */
 function isAbandonedQuirkydClaim(target: SshTarget): boolean {
   const userDataPath = getAppEnvironment().getPath('userData')
   // an interrupted first setup has never written the registry
   const savedIds = readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false })
-  if (!savedIds || getManagedQuirkydClaimEnvironmentIds(target).some((id) => savedIds.has(id))) {
-    return false
-  }
-  try {
-    return !listPendingManagedQuirkydMigrations(userDataPath).some(
-      (migration) => migration.sshTargetId === target.id
-    )
-  } catch {
-    // an unreadable migration journal keeps the host fenced
-    return false
-  }
+  return Boolean(
+    savedIds && !getManagedQuirkydClaimEnvironmentIds(target).some((id) => savedIds.has(id))
+  )
 }
 
 function addSshTarget(input: SshTargetCreateInput): SshTargetAddResult {
@@ -162,11 +152,9 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   const environmentId = getManagedQuirkydFenceEnvironmentId(updated ?? undefined)
   if (environmentId && updated) {
     // Why: the tunnel and the SSH transport under it were built from the old fields, so both go
-    // and the next use dials the edited target. Only a host reached through its managed server:
-    // one an older build changed runs on the relay directly, whose session owns the transport.
+    // and the next use dials the edited target.
     const redial =
-      !allowsDirectSshRelay(updated) &&
-      (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+      !before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated)
     void runTargetLifecycle(id, async () => {
       await closeQuirkydManagedTunnel(environmentId)
       if (redial) {

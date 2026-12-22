@@ -9,7 +9,7 @@ import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-item-types'
-import type { GitHubItemDialogProjectOrigin } from '@/components/GitHubItemDialog'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { LabelsEditor } from './LabelsEditor'
 import { AssigneesEditor } from './AssigneesEditor'
 import { CommentsList, NewCommentForm } from './Comments'
@@ -21,7 +21,7 @@ export function SlugDialogBody({
   sourceTarget,
   onClose
 }: {
-  projectOrigin: GitHubItemDialogProjectOrigin
+  projectOrigin: GitHubWorkItemProjectOrigin
   sourceTarget: RuntimeClientTarget
   onClose: () => void
 }): React.JSX.Element {

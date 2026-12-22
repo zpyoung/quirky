@@ -1,4 +1,3 @@
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
 import { isQuickOpenQueryTooLarge } from './quick-open-path-search'
 
 export type QuickOpenQueryTarget = { pathQuery: string; line?: number; column?: number }
@@ -25,9 +24,5 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
 }
 
 export function isQuickOpenAbsolutePath(query: string): boolean {
-  return (
-    !isQuickOpenQueryTooLarge(query) &&
-    !query.includes('\0') &&
-    (query.startsWith('/') || isWindowsAbsolutePathLike(query))
-  )
+  return !isQuickOpenQueryTooLarge(query) && !query.includes('\0') && query.startsWith('/')
 }

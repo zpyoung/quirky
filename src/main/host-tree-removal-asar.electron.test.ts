@@ -1,3 +1,4 @@
+import { removeTreeSync } from '../shared/tree-removal'
 import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -11,7 +12,6 @@ import { createRequire, isBuiltin } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { removeTreeSync } from '../shared/windows-transient-lock-removal'
 
 /**
  * Why the real binary: Electron patches `fs` so a `*.asar` file reports `isDirectory() === true`, so

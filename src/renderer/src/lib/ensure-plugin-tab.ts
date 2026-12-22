@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { usePluginPanelDialogStore } from '@/store/plugin-panel-dialog'
 import { pluginCommandSelection } from './plugin-command-selection'
 import { createBrowserUuid } from './browser-uuid'
 import { hasPluginGroupMember, localProjectKey } from './plugin-project-menu'
@@ -85,8 +86,9 @@ export function openPluginPanelCommand(
   const worktreeId = useAppStore.getState().activeWorktreeId
   const handler = plugin?.commands.find((command) => command.id === commandId)?.handler
   const panel = plugin?.panels.find((p) => p.id === panelId && p.location === 'main')
+  const dialog = handler?.type === 'panel' && handler.presentation === 'dialog'
   if (
-    !worktreeId ||
+    (dialog ? !plugin?.projectScopes?.length : !worktreeId) ||
     !plugin?.generation ||
     plugin.needsReconsent ||
     !['idle', 'running', 'restarting'].includes(plugin.status) ||
@@ -97,6 +99,23 @@ export function openPluginPanelCommand(
     throw new Error('Plugin panel command unavailable')
   }
   const selection = pluginCommandSelection(useAppStore.getState(), plugin, handler.selection)
+  if (dialog) {
+    const dialogId = usePluginPanelDialogStore.getState().open({
+      pluginKey,
+      tabKey: panel.tabKey,
+      title: plugin.commands.find((command) => command.id === commandId)?.title ?? panel.title
+    })
+    if (dialogId) {
+      navigatePluginPanel(
+        { tabId: dialogId, generation: plugin.generation },
+        { command: commandId, selection, presentation: 'dialog' }
+      )
+    }
+    return
+  }
+  if (!worktreeId) {
+    return
+  }
   const tabId = ensurePluginTab(worktreeId, panel.tabKey)
   navigatePluginPanel(
     { tabId, generation: plugin.generation },

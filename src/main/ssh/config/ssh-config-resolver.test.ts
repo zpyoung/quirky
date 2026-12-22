@@ -7,7 +7,7 @@ vi.mock('os', () => ({
 }))
 
 // Why mock the chokepoint and not child_process: the point of routing this
-// probe through runProcess is that the spawn shape (windowsHide, timeout,
+// probe through runProcess is that the spawn shape (timeout,
 // argv quoting) is no longer this module's decision, so the test must not
 // re-assert it here. @quirky/process-host owns that contract.
 vi.mock('@quirky/process-host', () => ({

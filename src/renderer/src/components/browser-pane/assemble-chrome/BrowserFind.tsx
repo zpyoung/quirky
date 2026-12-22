@@ -1,8 +1,4 @@
-import { ImeInput } from '@/lib/ime-text-field'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronUp, ChevronDown, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { translate } from '@/i18n/i18n'
 import { getFindRequestQuery } from '@/lib/find-query-bounds'
 import { useGuestEscape } from '../host-guest/use-guest-escape'
 import type {
@@ -10,6 +6,7 @@ import type {
   BrowserFindResultEvent,
   BrowserFindTarget
 } from './browser-find-target'
+import { FindInPageBar } from '@/components/find-in-page-bar'
 
 type BrowserFindProps = {
   browserPageId: string
@@ -178,92 +175,24 @@ export default function BrowserFind({
   // Like Chrome, Escape typed in the page closes the bar.
   useGuestEscape(browserPageId, isOpen, onClose)
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      e.stopPropagation()
-
-      if (e.key === 'Escape') {
-        onClose()
-      } else if (e.key === 'Enter' && e.shiftKey) {
-        findPrevious()
-      } else if (e.key === 'Enter') {
-        findNext()
-      }
-    },
-    [onClose, findNext, findPrevious]
-  )
-
   if (!isOpen) {
     return null
   }
 
   return (
-    <div
-      className="absolute top-2 right-2 z-50 flex items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-sm"
-      style={{ width: 300 }}
-      onKeyDown={handleKeyDown}
-    >
-      <ImeInput
-        ref={inputRef}
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={translate(
-          'auto.components.browser.pane.BrowserFind.636a69cd66',
-          'Find in page...'
-        )}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-      />
-
-      {/* A pending request has no count yet; blank avoids flashing "No matches". */}
-      {query && (currentResult !== null || !requestQuery) ? (
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {totalMatches > 0
-            ? translate(
-                'auto.components.browser.pane.BrowserFind.fc63f336aa',
-                '{{value0}} of {{value1}}',
-                { value0: activeMatch, value1: totalMatches }
-              )
-            : translate('auto.components.browser.pane.BrowserFind.7baca7b1b8', 'No matches')}
-        </span>
-      ) : null}
-
-      <div className="mx-0.5 h-4 w-px bg-border" />
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={findPrevious}
-        className="shrink-0"
-        title={translate('auto.components.browser.pane.BrowserFind.ca7aebbd7f', 'Previous match')}
-      >
-        <ChevronUp size={14} />
-      </Button>
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={findNext}
-        className="shrink-0"
-        title={translate('auto.components.browser.pane.BrowserFind.5c0c02ae76', 'Next match')}
-      >
-        <ChevronDown size={14} />
-      </Button>
-
-      <div className="mx-0.5 h-4 w-px bg-border" />
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        onClick={onClose}
-        className="shrink-0"
-        title={translate('auto.components.browser.pane.BrowserFind.c9d5f63fdc', 'Close')}
-      >
-        <X size={14} />
-      </Button>
-    </div>
+    <FindInPageBar
+      inputRef={inputRef}
+      query={query}
+      onQueryChange={setQuery}
+      // A pending request has no count yet; blank avoids flashing "No matches".
+      matches={
+        currentResult !== null || !requestQuery
+          ? { active: activeMatch, total: totalMatches }
+          : null
+      }
+      onFindPrevious={findPrevious}
+      onFindNext={findNext}
+      onClose={onClose}
+    />
   )
 }

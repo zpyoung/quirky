@@ -19,8 +19,7 @@ describe('SSH issue command', () => {
     connectionId: 'conn-1'
   }
   const commands = new RuntimeRepositoryIssueCommand({
-    resolveRepo: async () => repo,
-    getLocalGitArgs: () => []
+    resolveRepo: async () => repo
   })
 
   beforeEach(() => {
@@ -52,66 +51,30 @@ describe('SSH issue command', () => {
   })
 })
 
-describe('local issue command runtime routing', () => {
-  it.each(['command', ' '])(
-    'preserves local file writes with an unavailable runtime: %j',
-    async (content) => {
-      const root = mkdtempSync(join(tmpdir(), 'quirky-runtime-ignore-'))
-      const repo = {
-        id: 'repo-1',
-        path: root,
-        displayName: 'local',
-        badgeColor: '#000',
-        addedAt: 0
-      }
-      mkdirSync(join(root, '.quirky'))
-      writeFileSync(join(root, '.quirky', 'issue-command'), 'old command\n')
-      const getLocalGitArgs = vi.fn((): [] => {
-        throw new Error('Project runtime requires repair')
-      })
-      const commands = new RuntimeRepositoryIssueCommand({
-        resolveRepo: async () => repo,
-        getLocalGitArgs
-      })
-      try {
-        await commands.write(repo.id, content)
-        if (content.trim()) {
-          expect(readFileSync(join(root, '.quirky', 'issue-command'), 'utf8')).toBe('command\n')
-          expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('.quirky\n')
-        } else {
-          expect(existsSync(join(root, '.quirky', 'issue-command'))).toBe(false)
-          expect(existsSync(join(root, '.gitignore'))).toBe(false)
-          expect(getLocalGitArgs).not.toHaveBeenCalled()
-        }
-      } finally {
-        rmSync(root, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it('forwards the resolved WSL options to the local writer', async () => {
+describe('local issue command', () => {
+  it.each(['command', ' '])('writes and clears the local override: %j', async (content) => {
+    const root = mkdtempSync(join(tmpdir(), 'quirky-runtime-ignore-'))
     const repo = {
-      id: 'local',
-      path: '/repo',
+      id: 'repo-1',
+      path: root,
       displayName: 'local',
       badgeColor: '#000',
       addedAt: 0
     }
-    const write = vi.spyOn(issueCommandFile, 'writeIssueCommand').mockResolvedValue(undefined)
-    const getLocalGitArgs = vi.fn((): [{ wslDistro: string }] => [{ wslDistro: 'Ubuntu' }])
+    mkdirSync(join(root, '.quirky'))
+    writeFileSync(join(root, '.quirky', 'issue-command'), 'old command\n')
+    const commands = new RuntimeRepositoryIssueCommand({ resolveRepo: async () => repo })
     try {
-      const commands = new RuntimeRepositoryIssueCommand({
-        resolveRepo: async () => repo,
-        getLocalGitArgs
-      })
-      await commands.write(repo.id, 'command')
-      const options = write.mock.calls[0]?.[2]
-      expect(typeof options).toBe('function')
-      expect(typeof options === 'function' ? options() : options).toEqual({ wslDistro: 'Ubuntu' })
-      expect(getLocalGitArgs).toHaveBeenCalledWith(repo)
-      expect(write).toHaveBeenCalledExactlyOnceWith(repo.path, 'command', expect.any(Function))
+      await commands.write(repo.id, content)
+      if (content.trim()) {
+        expect(readFileSync(join(root, '.quirky', 'issue-command'), 'utf8')).toBe('command\n')
+        expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('.quirky\n')
+      } else {
+        expect(existsSync(join(root, '.quirky', 'issue-command'))).toBe(false)
+        expect(existsSync(join(root, '.gitignore'))).toBe(false)
+      }
     } finally {
-      write.mockRestore()
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

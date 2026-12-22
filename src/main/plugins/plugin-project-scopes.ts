@@ -29,6 +29,28 @@ export function readProjectGrants(value: string | undefined): Record<string, str
   }
 }
 
+/** A function is read on every discovery, so an owner's change applies without a restart. */
+export type ProjectGrantsSource = Record<string, string[]> | (() => Record<string, string[]>)
+
+export function currentProjectGrants(
+  source: ProjectGrantsSource | undefined
+): Record<string, string[]> {
+  return (typeof source === 'function' ? source() : source) ?? {}
+}
+
+/** Stored grants with every malformed entry dropped, so one bad row cannot void the rest. */
+export function normalizeProjectGrants(value: unknown): Record<string, string[]> {
+  const record = z.record(z.string(), z.unknown()).safeParse(value)
+  const grants: Record<string, string[]> = {}
+  for (const [key, ids] of Object.entries(record.data ?? {})) {
+    const parsed = projectGrants.safeParse(ids)
+    if (isQualifiedPluginKey(key) && parsed.success) {
+      grants[key] = [...new Set(parsed.data)].sort()
+    }
+  }
+  return grants
+}
+
 export function approvedCatalog(
   input: ProjectIdentities,
   approved: string[]

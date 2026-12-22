@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronDown, Folder, FolderOpen, PanelLeftClose } from 'lucide-react'
+import { PanelLeftClose } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,8 @@ import { VirtualizedList } from '@/components/virtualized-list'
 import type { ConflictReviewEntry } from '@/store/slices/editor'
 import type { GitStatusEntry } from '../../../../shared/git-status-types'
 import { translate } from '@/i18n/i18n'
+import { TreeDirectoryLabel } from '@/components/right-sidebar/tree-directory-label'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 type ConflictReviewTreeEntry = ConflictReviewEntry & {
   liveEntry?: GitStatusEntry
@@ -57,15 +59,7 @@ export function ConflictReviewFileTree({
   // Why: state, not a ref — a ref is not attached when the virtualizer first observes.
   const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
   const toggleDirectory = React.useCallback((key: string) => {
-    setCollapsedDirectoryKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
+    setCollapsedDirectoryKeys((prev) => toggleSetMember(prev, key))
   }, [])
 
   if (collapsed) {
@@ -149,15 +143,7 @@ function ConflictReviewFileTreeRow({
         onClick={() => onToggleDirectory(node.key)}
         aria-expanded={!isCollapsed}
       >
-        <ChevronDown
-          className={cn('size-3 shrink-0 transition-transform', isCollapsed && '-rotate-90')}
-        />
-        {isCollapsed ? (
-          <Folder className="size-3 shrink-0" />
-        ) : (
-          <FolderOpen className="size-3 shrink-0" />
-        )}
-        <span className="min-w-0 flex-1 truncate">{node.name}</span>
+        <TreeDirectoryLabel name={node.name} isCollapsed={isCollapsed} />
         <span className="w-4 shrink-0 text-center text-[10px] font-bold tabular-nums text-muted-foreground/80">
           {node.fileCount}
         </span>

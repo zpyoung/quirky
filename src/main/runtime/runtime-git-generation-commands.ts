@@ -20,11 +20,7 @@ import {
   type GeneratePullRequestFieldsResult
 } from '../text-generation/commit-message-text-generation'
 import { getPullRequestDraftContext } from '../text-generation/pull-request-context'
-import {
-  localGitOptionsForTarget,
-  runtimeGitRouteForTarget,
-  type RuntimeGitCommandHost
-} from './runtime-git-command-target'
+import { runtimeGitRouteForTarget, type RuntimeGitCommandHost } from './runtime-git-command-target'
 import {
   getRuntimeGitGenerationSettings,
   linkedIssueForTarget,
@@ -70,7 +66,6 @@ export class RuntimeGitGenerationCommands {
     let context: CommitMessageDraftContext | null
     try {
       context = await getStagedCommitContext(target.worktree.path, {
-        ...localGitOptionsForTarget(target),
         admissionTier: 'interactive'
       })
     } catch (error) {
@@ -84,7 +79,7 @@ export class RuntimeGitGenerationCommands {
     const localEnv = await prepareLocalCommitMessageAgentEnv(
       resolvedSettings.params.agentId,
       this.host.getCommitMessageAgentEnvironment?.(),
-      localAgentRuntimeTargetForTarget(target)
+      localAgentRuntimeTargetForTarget()
     )
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
@@ -150,7 +145,6 @@ export class RuntimeGitGenerationCommands {
       provider: input.provider,
       repoPath: target.worktree.path,
       localGitOptions: {
-        ...localGitOptionsForTarget(target),
         admissionTier: 'interactive'
       }
     })
@@ -188,7 +182,7 @@ export class RuntimeGitGenerationCommands {
     const localEnv = await prepareLocalCommitMessageAgentEnv(
       resolvedSettings.params.agentId,
       this.host.getCommitMessageAgentEnvironment?.(),
-      localAgentRuntimeTargetForTarget(target)
+      localAgentRuntimeTargetForTarget()
     )
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
@@ -227,16 +221,14 @@ export class RuntimeGitGenerationCommands {
     const localEnv = await prepareLocalCommitMessageAgentEnv(
       typedAgentId,
       this.host.getCommitMessageAgentEnvironment?.(),
-      localAgentRuntimeTargetForTarget(target)
+      localAgentRuntimeTargetForTarget()
     )
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
     }
-    const { wslDistro } = localGitOptionsForTarget(target)
     return discoverCommitMessageModelsLocal(typedAgentId, localEnv.env, agentCommandOverride, {
       // project-level agent config decides which models the CLI lists
-      cwd: target.worktree.path,
-      ...(wslDistro ? { wslDistro } : {})
+      cwd: target.worktree.path
     })
   }
 }

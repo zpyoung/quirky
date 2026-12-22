@@ -4,7 +4,6 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
-  rmdirSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -69,9 +68,6 @@ export function getQuirkyUserDataPath(): string {
   if (process.platform === 'darwin') {
     return join(resolveRuntimeHome(), 'Library', 'Application Support', 'quirky')
   }
-  if (process.platform === 'win32') {
-    return join(process.env.APPDATA ?? join(resolveRuntimeHome(), 'AppData', 'Roaming'), 'quirky')
-  }
   return join(process.env.XDG_CONFIG_HOME || join(resolveRuntimeHome(), '.config'), 'quirky')
 }
 
@@ -87,28 +83,10 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   }
 }
 
-export function syncCodexGlobalInstructionsIntoManagedHome({
-  systemHomePath,
-  managedHomePath
-}: {
-  systemHomePath: string
-  managedHomePath: string
-}): void {
-  mkdirSync(managedHomePath, { recursive: true })
-  // Why: this only runs for WSL runtime homes, whose system + managed homes are
-  // both \\wsl.localhost UNC paths. A host-side symlink there stores a Windows
-  // UNC target the distro cannot resolve, so copy the file like the config
-  // mirror does across the same boundary.
-  linkSystemCodexResource(systemHomePath, managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
-    preferCopy: true
-  })
-}
-
 function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
-  entryName: string,
-  { preferCopy = false }: { preferCopy?: boolean } = {}
+  entryName: string
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
@@ -133,9 +111,7 @@ function linkSystemCodexResource(
 
   if (targetAlreadyPointsToSource(targetPath, sourcePath)) {
     clearCopiedResourceMarker(managedHomePath, entryName)
-    if (!preferCopy || !removeSymlinkEntry(targetPath)) {
-      return
-    }
+    return
   }
   // Why: an unreadable target is not a missing target; do not let the fallback
   // copier remove it merely because existsSync/lstatSync collapsed the error.
@@ -150,8 +126,7 @@ function linkSystemCodexResource(
     return
   }
   if (shouldRefreshFallbackCopy) {
-    // Why: WSL launch preparation runs before every Codex start. Avoid
-    // rewriting an unchanged file across the UNC boundary on every launch.
+    // Why: launch preparation runs before every Codex start; skip rewriting an unchanged file.
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
       const contentsMatch = copiedFileContentsMatch(sourcePath, targetPath)
       if (contentsMatch === 'match' || contentsMatch === 'indeterminate') {
@@ -163,23 +138,13 @@ function linkSystemCodexResource(
     rmSync(targetPath, { recursive: true, force: true })
   }
 
-  if (preferCopy) {
-    copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
-    return
-  }
-
   try {
-    const sourceStat = lstatSync(sourcePath)
-    symlinkSync(
-      sourcePath,
-      targetPath,
-      sourceStat.isDirectory() && process.platform === 'win32' ? 'junction' : undefined
-    )
+    symlinkSync(sourcePath, targetPath)
     clearCopiedResourceMarker(managedHomePath, entryName)
   } catch (error) {
-    // Why: Windows can reject file symlinks outside developer mode. Copy is
-    // a fallback for launch-time resources; mark ownership so later syncs can
-    // refresh the copy without touching user-created runtime resources.
+    // Why: some filesystems reject symlinks. Copy is a fallback for launch-time
+    // resources; mark ownership so later syncs can refresh the copy without
+    // touching user-created runtime resources.
     copySystemCodexResourceAsOwnedFallback(
       sourcePath,
       targetPath,
@@ -203,8 +168,7 @@ function copySystemCodexResourceAsOwnedFallback(
       recursive: true,
       force: false,
       errorOnExist: true,
-      // Why: dotfile managers commonly symlink AGENTS.md. WSL needs the file
-      // contents because a copied host-side link is not usable in the distro.
+      // Why: dotfile managers commonly symlink AGENTS.md; copy its contents, not the link.
       dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
     })
     markCopiedResource(managedHomePath, entryName, sourcePath)
@@ -246,24 +210,10 @@ function copiedFileContentsMatch(
 
 function targetAlreadyPointsToSource(targetPath: string, sourcePath: string): boolean {
   try {
-    return (
-      lstatSync(targetPath).isSymbolicLink() &&
-      linkTargetsMatch(readlinkSync(targetPath), sourcePath)
-    )
+    return lstatSync(targetPath).isSymbolicLink() && readlinkSync(targetPath) === sourcePath
   } catch {
     return false
   }
-}
-
-function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
-  if (process.platform !== 'win32') {
-    return actualTarget === expectedTarget
-  }
-  return normalizeWindowsLinkTarget(actualTarget) === normalizeWindowsLinkTarget(expectedTarget)
-}
-
-function normalizeWindowsLinkTarget(linkTarget: string): string {
-  return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
 }
 
 function removeCopiedResourceIfOwned(
@@ -288,7 +238,7 @@ function removeSymlinkedResourceIfOwned(targetPath: string, sourcePath: string):
     if (!lstatSync(targetPath).isSymbolicLink()) {
       return false
     }
-    if (!linkTargetsMatch(readlinkSync(targetPath), sourcePath)) {
+    if (readlinkSync(targetPath) !== sourcePath) {
       return false
     }
     return removeSymlinkEntry(targetPath)
@@ -302,15 +252,6 @@ function removeSymlinkEntry(targetPath: string): boolean {
     // Why: recursive rm can leave a broken directory symlink behind; unlink the
     // link entry itself so deleted system resources do not linger in runtime home.
     unlinkSync(targetPath)
-    return true
-  } catch {
-    if (process.platform !== 'win32') {
-      return false
-    }
-  }
-
-  try {
-    rmdirSync(targetPath)
     return true
   } catch {
     return false

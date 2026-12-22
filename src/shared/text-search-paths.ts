@@ -1,28 +1,17 @@
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from './cross-platform-path'
+import { posix } from 'node:path'
 
-function pathFlavor(rootPath: string): typeof posix | typeof win32 {
-  if (isWindowsAbsolutePathLike(rootPath)) {
-    return win32
-  }
-  return posix
-}
-
-export function normalizeRelativePath(path: string, rootPath?: string): string {
-  const separators =
-    rootPath !== undefined && !isWindowsAbsolutePathLike(rootPath) ? /\/+/g : /[\\/]+/g
-  return path.replace(separators, '/').replace(/^\/+/, '')
+export function normalizeRelativePath(path: string): string {
+  return path.replace(/\/+/g, '/').replace(/^\/+/, '')
 }
 
 export function relativeToSearchRoot(rootPath: string, absolutePath: string): string {
-  return pathFlavor(rootPath).relative(rootPath, absolutePath)
+  return posix.relative(rootPath, absolutePath)
 }
 
 export function resolveSearchResultPath(rootPath: string, reportedPath: string): string {
-  const paths = pathFlavor(rootPath)
-  return paths.isAbsolute(reportedPath) ? reportedPath : paths.resolve(rootPath, reportedPath)
+  return posix.isAbsolute(reportedPath) ? reportedPath : posix.resolve(rootPath, reportedPath)
 }
 
 export function joinSearchRoot(rootPath: string, relativePath: string): string {
-  return pathFlavor(rootPath).join(rootPath, relativePath)
+  return posix.join(rootPath, relativePath)
 }

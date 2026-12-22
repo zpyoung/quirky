@@ -15,7 +15,6 @@ import {
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError
 } from './agent-session-wire/structured-agent-session-adapter'
-import { guestNativePathEnv } from '../ipc/wsl-guest-windows-drive-path'
 import {
   isManagedAgentCli,
   orUseManagedAgentCopy
@@ -37,15 +36,9 @@ function resolveOverride(
   return token
     ? resolveExecutableCommand(token, {
         ...options,
-        pathEnv: guestNativePathEnv(options.pathEnv ?? overlay?.PATH ?? overlay?.Path)
+        pathEnv: options.pathEnv ?? overlay?.PATH
       })
     : null
-}
-
-// Windows starts .exe/.com directly and .cmd/.bat through Quirky's shim handling; an extensionless
-// file would fail to spawn with no word about the setting.
-function spawnableOn(platform: NodeJS.Platform, command: string): boolean {
-  return platform !== 'win32' || /\.(exe|com|cmd|bat)$/i.test(command)
 }
 
 /** Re-read the existing setting for every session acquisition and catalog probe. A set Command
@@ -62,19 +55,14 @@ export function resolveStructuredAgentCommand(
     return stock.command
   }
   if (!isTuiAgent(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
-    // Why: inside a WSL guest the inherited PATH ends in /mnt/<drive> dirs holding Windows shims.
-    const pathEnv = guestNativePathEnv(options.pathEnv)
-    const resolved = (stock.resolve ?? resolveCliCommand)(
-      stock.command ?? agent,
-      pathEnv === options.pathEnv ? options : { ...options, pathEnv }
-    )
+    const resolved = (stock.resolve ?? resolveCliCommand)(stock.command ?? agent, options)
     // The user's own install wins; Quirky's copy serves hosts that have none.
     return isTuiAgent(agent) && isManagedAgentCli(agent) && !stock.command
       ? orUseManagedAgentCopy(agent, resolved)
       : resolved
   }
   const command = resolveOverride(agent, settings, options)
-  if (!command || !spawnableOn(options.platform ?? process.platform, command)) {
+  if (!command) {
     // The value stays out of the message: a saved command line can carry a secret.
     throw new AgentSessionPreSpawnError(`the ${agent} Command setting is not a runnable program`, {
       reason: 'agentCommandNotRunnable'
@@ -96,11 +84,11 @@ async function foundNothing<T extends { command: string }>(
   resolved: T,
   search: ProgramSearch<T>
 ): Promise<boolean> {
-  if (isAbsolute(resolved.command) || /[\\/]/.test(resolved.command)) {
+  if (isAbsolute(resolved.command) || resolved.command.includes('/')) {
     return false
   }
   const env = search.env(resolved)
-  const relative = (env?.PATH ?? env?.Path ?? '')
+  const relative = (env?.PATH ?? '')
     .split(delimiter)
     .map((entry) => entry.trim())
     .filter((entry) => entry && !isAbsolute(entry))
@@ -110,7 +98,7 @@ async function foundNothing<T extends { command: string }>(
   const from = (await search.cwd?.()) ?? process.cwd()
   const found = resolveCliCommand(resolved.command, {
     pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
-    homePath: env?.HOME ?? env?.USERPROFILE
+    homePath: env?.HOME
   })
   return !isAbsolute(found)
 }

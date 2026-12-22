@@ -16,7 +16,7 @@ import {
   getTerminalPaneInteractionSearchEntries,
   getTerminalRenderingSearchEntries
 } from './terminal-search'
-import { getTerminalRightClickToPasteSearchEntry } from './terminal-windows-search'
+import { getTerminalRightClickToPasteSearchEntry } from './terminal-right-click-paste-search'
 import { ManageSessionsSection } from './ManageSessionsSection'
 import { TerminalAdvancedSection } from './TerminalAdvancedSection'
 import { TerminalInteractionSection } from './TerminalInteractionSection'
@@ -24,22 +24,13 @@ import { TerminalRenderingSection } from './TerminalRenderingSection'
 import { TerminalCustomShellInput } from './TerminalCustomShellInput'
 import { SettingsSegmentedControl, SettingsSubsectionHeader } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 
 type TerminalPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  pwshAvailable?: boolean
-  gitBashAvailable?: boolean
-  isWindowsTerminalHost?: boolean
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslAvailable?: boolean
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslDistros?: string[]
-  /** Deprecated: WSL selection now belongs to Project Runtime settings. */
-  wslCapabilitiesLoading?: boolean
 }
 
 function parseShellArgLines(text: string): string[] {
@@ -89,27 +80,27 @@ export function TerminalPane({
     )
   }
 
-  const defaultShellSection = matchesSettingsSearch(searchQuery, {
-    title: translate('auto.components.settings.TerminalPane.9589abc009', 'Default shell'),
-    description: translate(
-      'auto.components.settings.TerminalPane.1c29734248',
-      'Shell used for new terminal panes'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.a909136b3f', 'shell'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.81694f1584', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.0cbe5ad727', 'fish'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.c9bc93d343', 'zsh'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.17ad899ba4', 'bash'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.d469840b75', 'nushell'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.ddc72a4860', 'default'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.af893aa433', 'arguments'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.44f8a56f66', 'args'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.4faf688f78', 'login'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.73c211e979', 'wrapper'),
-      ...translateSearchKeyword('auto.components.settings.TerminalPane.c2ddb189e7', 'rcfile')
-    ]
-  }) ? (
+  const defaultShellSection = matchesSettingsSearch(
+    searchQuery,
+    catalogEntry('auto.components.settings.TerminalPane.', {
+      title: ['9589abc009', 'Default shell'],
+      description: ['1c29734248', 'Shell used for new terminal panes'],
+      keywords: {
+        a909136b3f: 'shell',
+        '81694f1584': 'terminal',
+        '0cbe5ad727': 'fish',
+        c9bc93d343: 'zsh',
+        '17ad899ba4': 'bash',
+        d469840b75: 'nushell',
+        ddc72a4860: 'default',
+        af893aa433: 'arguments',
+        '44f8a56f66': 'args',
+        '4faf688f78': 'login',
+        '73c211e979': 'wrapper',
+        c2ddb189e7: 'rcfile'
+      }
+    })
+  ) ? (
     <section key="default-shell" className="space-y-3">
       <SettingsSubsectionHeader
         title={translate('auto.components.settings.TerminalPane.fd05fb109c', 'Terminal shell')}

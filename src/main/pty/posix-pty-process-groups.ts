@@ -107,10 +107,6 @@ export async function signalPosixPtyProcessGroups(
   deps: PosixPtyProcessGroupSignalDeps = {}
 ): Promise<void> {
   const platform = deps.platform ?? process.platform
-  if (platform === 'win32') {
-    fallback()
-    return
-  }
   let groups: number[] | null
   try {
     const table = await (deps.readProcessTable ?? (() => readPosixPtyProcessTable(rootPid)))()
@@ -139,10 +135,6 @@ function signalPosixPtyProcessGroupsSync(
   deps: PosixPtyProcessGroupTerminationDeps = {}
 ): void {
   const platform = deps.platform ?? process.platform
-  if (platform === 'win32') {
-    fallback()
-    return
-  }
   let groups: number[] | null
   try {
     groups = getPosixPtyProcessGroups(

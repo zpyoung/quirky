@@ -77,17 +77,6 @@ describe('mayCheckFileLinkTargetUnprompted', () => {
       mayCheck(String.raw`\\FILESERVER\Share\repo\src\a.ts`, String.raw`\\fileserver\share\repo`)
     ).toBe(true)
   })
-
-  it("allows only the workspace's own WSL distro", () => {
-    const wslWorkspace = String.raw`\\wsl.localhost\Ubuntu\home\me\repo`
-    expect(mayCheck('/home/me/repo/a.ts', wslWorkspace)).toBe(true)
-    expect(mayCheck(String.raw`\\wsl.localhost\ubuntu\etc\hosts.txt`, wslWorkspace)).toBe(true)
-    expect(mayCheck(String.raw`\\wsl.localhost\Debian\etc\hosts.txt`, wslWorkspace)).toBe(false)
-    expect(mayCheck('//wsl.localhost/../evil/share/a.ts', wslWorkspace)).toBe(false)
-    expect(
-      mayCheck(String.raw`\\wsl.localhost\Debian\etc\hosts.txt`, String.raw`C:\Users\me\repo`)
-    ).toBe(false)
-  })
 })
 
 describe('a paired terminal ~ link', () => {

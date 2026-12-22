@@ -1,7 +1,7 @@
 // A terminal close matches what the window shows: the tab or
 // pane is gone once closed. A failed profile write (unwritable profile, full disk) is logged and
 // written again later, never refused, so main's frame does not bring the tab back. A freeze
-// (`writesFrozen`, a WSL move) refuses before the close changes anything.
+// (`writesFrozen`, profile maintenance) refuses before the close changes anything.
 
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { DurableProfileStateMutation } from '../loading-store/store-runtime-state'

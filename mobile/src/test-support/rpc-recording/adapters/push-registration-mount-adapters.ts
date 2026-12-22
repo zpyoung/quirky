@@ -1,11 +1,7 @@
 import type { OperationExposure, operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
 
-/**
- * The two push senders are module-private, and the exported entry points that reach them read the
- * keychain host catalog and the device token first. Exposing the senders records the wire the
- * migration moves without teaching the substitute table to fake a device store.
- */
+/** The push senders are module-private; the exported entry points read the keychain first. */
 export const pushRegistrationMountExposures: readonly OperationExposure[] = [
   [
     'notifications/push-registration.ts',

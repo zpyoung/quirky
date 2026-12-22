@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import type { z } from 'zod'
 import type { ObjectiveGate } from '../../shared/fork-heimdall-objective/contract-types'
@@ -19,7 +20,6 @@ import type {
   ObjectivePlanAssumption
 } from '../../shared/fork-heimdall-objective/plan-schema'
 import { applyRevisionAmendmentPatch } from '../../shared/fork-heimdall-objective/revision-amendment'
-import { resolveLeasePathFlavor } from '../fork-heimdall/lease-host-filesystem'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
@@ -142,10 +142,9 @@ export async function writePlanReviewInputFile(
   reportPath: string,
   input: PlanReviewInput
 ): Promise<string> {
-  const pathFlavor = resolveLeasePathFlavor(target.executionHostId, reportPath)
-  const directory = pathFlavor.dirname(reportPath)
-  const fingerprintName = pathFlavor.basename(reportPath, '.json')
-  const inputPath = pathFlavor.join(directory, `${fingerprintName}.plan-review-input.json`)
+  const directory = posix.dirname(reportPath)
+  const fingerprintName = posix.basename(reportPath, '.json')
+  const inputPath = posix.join(directory, `${fingerprintName}.plan-review-input.json`)
   const serialized = JSON.stringify(input)
   const serializedBytes = Buffer.byteLength(serialized, 'utf8')
   if (serializedBytes > PLAN_REVIEW_INPUT_MAX_BYTES) {

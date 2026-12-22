@@ -345,15 +345,6 @@ async function dispatchPlainEnter(session: CDPSession): Promise<void> {
   })
 }
 
-async function readPromptLine(page: Page): Promise<string> {
-  const content = stripTerminalControls(await getTerminalContent(page, 20_000))
-  const promptIndex = content.lastIndexOf(PROMPT)
-  if (promptIndex === -1) {
-    return ''
-  }
-  return (content.slice(promptIndex + PROMPT.length).split(/\r?\n/)[0] ?? '').trimEnd()
-}
-
 type CommittingEnterChordCase = {
   name: string
   slug: string
@@ -389,33 +380,13 @@ async function assertShiftOutcome(page: Page): Promise<void> {
 }
 
 async function assertCtrlOutcome(page: Page): Promise<void> {
-  if (process.platform !== 'win32') {
-    await expect
-      .poll(() => readReceived(page), {
-        timeout: 10_000,
-        message: 'PTY bytes must contain committed Hangul before exactly one Ctrl+Enter chord'
-      })
-      .toBe('하 하 하\u001b[13;5u')
-    expect(await readSubmitted(page), 'CSI-u must not submit the line').toEqual([])
-    return
-  }
-
   await expect
     .poll(() => readReceived(page), {
       timeout: 10_000,
       message: 'PTY bytes must contain committed Hangul before exactly one Ctrl+Enter chord'
     })
-    .toBe('하 하 하\r')
-  await expect
-    .poll(() => readPromptLine(page), {
-      timeout: 10_000,
-      message: 'prompt must be empty — no literal escape bytes may survive the chord'
-    })
-    .toBe('')
-  await page.waitForTimeout(500)
-  expect(await readSubmitted(page), 'Ctrl+Enter must produce exactly one newline').toEqual([
-    '하 하 하'
-  ])
+    .toBe('하 하 하\u001b[13;5u')
+  expect(await readSubmitted(page), 'CSI-u must not submit the line').toEqual([])
 }
 
 const COMMITTING_ENTER_CHORDS: CommittingEnterChordCase[] = [
@@ -435,8 +406,8 @@ const COMMITTING_ENTER_CHORDS: CommittingEnterChordCase[] = [
     modifiers: 2,
     assertOutcome: assertCtrlOutcome,
     expectedAfterPlainEnter: {
-      received: process.platform === 'win32' ? '하 하 하\r\r' : '하 하 하\u001b[13;5u\r',
-      submitted: process.platform === 'win32' ? ['하 하 하', ''] : ['하 하 하\u001b[13;5u']
+      received: '하 하 하\u001b[13;5u\r',
+      submitted: ['하 하 하\u001b[13;5u']
     }
   },
   {
@@ -489,7 +460,7 @@ test.describe('Korean IME terminal committing Enter chords', () => {
         quirkyPage,
         testRepoPath
       }, testInfo) => {
-        test.skip(chord.windowsOnly && process.platform !== 'win32', 'Windows IME ownership')
+        test.skip(chord.windowsOnly && true, 'Windows IME ownership')
         await waitForSessionReady(quirkyPage)
         await waitForActiveWorktree(quirkyPage)
         await ensureTerminalVisible(quirkyPage)

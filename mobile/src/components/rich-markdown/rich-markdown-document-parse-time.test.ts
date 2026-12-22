@@ -9,18 +9,7 @@ import {
   topLevelDeclarationsReachAnElement
 } from '../../test-support/webview-document-census'
 
-/**
- * Rulings 20 and 21 over the editor's document, checked by the readers the terminal's census uses.
- *
- * The hand-written script could read `#editor` and install its listeners as it was parsed, because
- * the WebView re-parses the whole document on every load. These modules are imported, and an ES
- * module body runs once per page: a read or a listener left at a module's top level would hand the
- * page's second mount the first mount's element and install nothing, which is a dead editor that
- * reports itself ready.
- *
- * So every effect lives in a start function both hosts call, and every mutable binding lives on
- * the scope rather than in a module, which is what makes two editors on one page two editors.
- */
+// An ES module body runs once per page, so a top-level effect would leave a second mount dead.
 const DIRECTORY = import.meta.dirname
 
 /** The sequence that calls the starts, which is not a module with a start of its own. */
@@ -52,9 +41,7 @@ describe('the rich Markdown editor document at parse time', () => {
   })
 
   it('would report work in every declaration that runs as the module is evaluated', () => {
-    // Three shapes, because a reader that knew only the first would accept the other two and the
-    // empty list above would be about nothing. A statement-kind filter waves all three through:
-    // each is a declaration by shape and parse-time work by effect.
+    // The other two shapes would slip past a statement-kind filter.
     const planted: [string, string, string][] = [
       [
         'a const read from the document',
@@ -74,9 +61,7 @@ describe('the rich Markdown editor document at parse time', () => {
   })
 
   it('leaves declarations that only declare alone, so the empty list is a measurement', () => {
-    // The other direction, and the two that look like the shapes above but are not: an instance
-    // field runs per `new`, and nothing in a document is ever constructed at parse; a default
-    // export of a function declares a body that runs when something calls it.
+    // Controls: neither of these runs at parse time.
     const inert = [
       'const options = { capture: true, passive: false }\n',
       'class Reporter {\n  pending = install()\n}\n',
@@ -86,9 +71,7 @@ describe('the rich Markdown editor document at parse time', () => {
   })
 
   it('holds no mutable binding of its own: every one is a field of the scope', () => {
-    // Ruling 21. The factory gives each call its own scope, so a `let` in a module would be the one
-    // thing two editors on one page still shared — the second mount would inherit the first's
-    // generation, its remembered caret and its last reported inset.
+    // A module-level `let` would be the one thing two editors on one page shared.
     expect(MODULES.flatMap((name) => moduleLevelMutableBindings(name, moduleSource(name)))).toEqual(
       []
     )
@@ -145,10 +128,7 @@ describe('the rich Markdown editor document at parse time', () => {
   })
 
   it('finds a lifecycle export however it is written, and only when it is one', () => {
-    // The precondition for the comparison above, and the reason it is read from the tree: a
-    // pattern over the source needed one exact spelling, so `async`, a return type or a parameter
-    // list the formatter wrapped made a real start disappear — and a start missing from both
-    // lists makes them agree, which is the silent version of the failure they exist to catch.
+    // Read from the tree so formatting and `async` cannot hide a start.
     const spellings: [string, string][] = [
       ['plain', 'export function startKeyboardInset(scope: RichMarkdownEditorScope) {\n}\n'],
       ['async', 'export async function startKeyboardInset(scope: RichMarkdownEditorScope) {\n}\n'],
@@ -168,9 +148,7 @@ describe('the rich Markdown editor document at parse time', () => {
       ])
     ).toEqual(spellings.map(([spelling]) => [spelling, ['startKeyboardInset']]))
 
-    // And only when it is one. A start that takes more than the scope is an act the document
-    // performs, not a module's lifecycle (ruling 20), and a start over another document's scope
-    // belongs to that document.
+    // A start taking more than the scope, or another document's, is not this module's lifecycle.
     const refused = [
       'export function startEdgeScroll(scope: RichMarkdownEditorScope, dir: number) {\n}\n',
       'export function startTapDispatch(scope: TerminalDocumentScope) {\n}\n',

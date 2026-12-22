@@ -1,6 +1,7 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard-text'
 
 export type SettingsSearchEntry = {
+  id?: string
   title: string
   description?: string
   keywords?: string[]

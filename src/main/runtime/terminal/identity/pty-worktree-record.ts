@@ -1,8 +1,6 @@
 import { RuntimeWorkspaceRepoScanRefresh } from '../../workspaces/workspace-repo-scan-refresh'
 import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
 import { cloneAgentSessionOwnerBinding } from '../../../../shared/claimed-agent-pty-owner-snapshot'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { maxTimestamp } from '../../runtime-worktree-status-projection'
@@ -44,8 +42,6 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         | 'title'
         | 'connectionId'
         | 'runtimeSessionOwned'
-        | 'isWsl'
-        | 'wslDistro'
         | 'incarnationId'
         | 'agentSessionOwners'
         | 'worktreeInferredFromCwd'
@@ -58,15 +54,6 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
     if (!pty) {
       const titleObservedAt = state.title ? this.nextTitleObservationSequence() : null
       const connectionId = state.connectionId ?? parseAppSshPtyId(ptyId)?.connectionId ?? null
-      const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-      const fallbackWslDistro =
-        process.platform === 'win32' && connectionId === null && worktreePath
-          ? parseWslUncPath(worktreePath)?.distro
-          : undefined
-      const wslDistro =
-        connectionId === null
-          ? (state.wslDistro ?? this.wslDistroByPtyId.get(ptyId) ?? fallbackWslDistro ?? null)
-          : null
       pty = {
         ptyId,
         incarnationId: state.incarnationId ?? null,
@@ -74,8 +61,6 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         ...(state.worktreeInferredFromCwd ? { worktreeInferredFromCwd: true as const } : {}),
         connectionId,
         runtimeSessionOwned: state.runtimeSessionOwned ?? false,
-        isWsl: state.isWsl ?? null,
-        wslDistro,
         tabId: state.tabId ?? null,
         paneKey: state.paneKey ?? null,
         // A PTY the runtime is meeting for the first time has no prior observation for a graph
@@ -127,12 +112,6 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         this.setPtyManagementTitleFromObservedTitle(pty, state.title, titleObservedAt ?? 0)
       }
       this.ptysById.set(ptyId, pty)
-      if (wslDistro) {
-        this.wslDistroByPtyId.set(ptyId, wslDistro)
-      } else if (connectionId !== null) {
-        // Why: restored SSH IDs can collide with stale local parser state; connection ownership must win before their first output is parsed.
-        this.wslDistroByPtyId.delete(ptyId)
-      }
       // Why: restored/controller-discovered PTYs learn their worktree here without registerPty(), so URL enrichment must bind at this source.
       advertisedUrlWatcher.bindPty(ptyId, worktreeId)
       return pty
@@ -163,24 +142,9 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
     }
     if (state.connectionId !== undefined) {
       pty.connectionId = state.connectionId
-      if (state.connectionId !== null) {
-        pty.wslDistro = null
-        this.wslDistroByPtyId.delete(ptyId)
-      }
     }
     if (state.runtimeSessionOwned !== undefined) {
       pty.runtimeSessionOwned = state.runtimeSessionOwned
-    }
-    if (state.isWsl !== undefined) {
-      pty.isWsl = state.isWsl
-    }
-    if (state.wslDistro !== undefined) {
-      pty.wslDistro = state.wslDistro
-      if (state.wslDistro) {
-        this.wslDistroByPtyId.set(ptyId, state.wslDistro)
-      } else {
-        this.wslDistroByPtyId.delete(ptyId)
-      }
     }
     if (state.tabId !== undefined) {
       pty.tabId = state.tabId

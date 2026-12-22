@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React from 'react'
 import { Check, Copy, Files } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type {
@@ -6,6 +6,7 @@ import type {
   PRMergeableState
 } from '../../../../../shared/github/pull-request-types'
 import { translate } from '@/i18n/i18n'
+import { useClipboardTextCopyFeedback } from '@/hooks/use-clipboard-text-copy-feedback'
 
 export type ConflictReview = {
   mergeable: PRMergeableState
@@ -113,45 +114,8 @@ function MergeabilityRecalculationCommandBox({
 }: {
   commands: string
 }): React.JSX.Element {
-  const [copied, setCopied] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  const isMountedRef = useRef(false)
-
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-
-  const setCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
-
-  const copyCommands = useCallback((): void => {
-    void window.api.ui
-      .writeClipboardText(commands)
-      .then(() => {
-        if (!isMountedRef.current) {
-          return
-        }
-        clearCopiedResetTimer()
-        setCopied(true)
-        copiedResetTimerRef.current = window.setTimeout(() => {
-          copiedResetTimerRef.current = null
-          setCopied(false)
-        }, 1500)
-      })
-      .catch(() => {
-        /* best-effort */
-      })
-  }, [clearCopiedResetTimer, commands])
+  const { copyText, status } = useClipboardTextCopyFeedback(commands)
+  const copied = status === 'copied'
 
   return (
     <div className="mt-3 rounded-md border border-border bg-accent/20 p-2.5">
@@ -163,11 +127,10 @@ function MergeabilityRecalculationCommandBox({
           )}
         </div>
         <Button
-          ref={setCopyButtonRef}
           type="button"
           variant="outline"
           size="xs"
-          onClick={copyCommands}
+          onClick={() => void copyText()}
           aria-label={translate(
             'auto.components.right.sidebar.checks.panel.content.e87fb3d929',
             'Copy mergeability refresh commands'

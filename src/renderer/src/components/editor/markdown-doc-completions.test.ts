@@ -52,7 +52,7 @@ describe('getMarkdownDocCompletionDocuments', () => {
     expect(getMarkdownDocCompletionDocuments(documents, 'notes/pl')).toEqual([documents[1]])
   })
 
-  it('normalizes Windows-style partial paths', () => {
+  it('normalizes backslash-separated partial paths', () => {
     expect(getMarkdownDocCompletionDocuments(documents, 'docs\\se')).toEqual([documents[0]])
   })
 

@@ -519,9 +519,6 @@ function prepareDevCliWrapper(userDataPath) {
 }
 
 function getElectronExecutable() {
-  if (process.platform === 'win32') {
-    return path.join(repoRoot, 'node_modules', 'electron', 'dist', 'electron.exe')
-  }
   return path.join(repoRoot, 'node_modules', '.bin', 'electron')
 }
 
@@ -660,7 +657,7 @@ const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
   // Why: electron-vite launches Electron as a descendant process. Giving the
   // dev runner its own process group lets Ctrl+C kill the whole tree on macOS
   // instead of leaving the Electron app alive after the terminal exits.
-  detached: process.platform !== 'win32'
+  detached: true
 })
 
 let webClientBuild = null
@@ -687,15 +684,6 @@ function signalExitCode(signal) {
 
 function terminateChild(signal) {
   if (!child.pid) {
-    return
-  }
-
-  if (process.platform === 'win32') {
-    const taskkill = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    taskkill.unref()
     return
   }
 

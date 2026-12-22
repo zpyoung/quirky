@@ -11,9 +11,6 @@ import {
 } from '@/lib/agent-feature-install-commands'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser-use-setup-state'
 import { e2eConfig } from '@/lib/e2e-config'
-import type { ProjectAgentSkillRuntime } from '@/lib/project-skill-runtime'
-import type { OnboardingFeatureSetupRuntimeContext } from './onboarding-feature-setup-runtime'
-import { buildSkillCommandForRuntime } from '../settings/CliSkillRuntimeSetup'
 import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
@@ -84,12 +81,9 @@ export function selectedOnboardingFeatureSetupIds(
 }
 
 export function buildOnboardingFeatureSetupClipboardText(
-  selection: OnboardingFeatureSetupSelection,
-  agentRuntime?: ProjectAgentSkillRuntime
+  selection: OnboardingFeatureSetupSelection
 ): string | null {
-  const command = buildOnboardingFeatureSetupSkillCommand(selection)
-  // Keep clipboard and terminal commands on the same runtime (#12103).
-  return command === null ? null : buildSkillCommandForRuntime(command, agentRuntime)
+  return buildOnboardingFeatureSetupSkillCommand(selection)
 }
 
 export function buildOnboardingFeatureSetupSkillCommand(
@@ -132,12 +126,8 @@ function getE2EOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps | null {
 
 export async function runOnboardingFeatureSetup(
   selection: OnboardingFeatureSetupSelection,
-  explicitDeps?: OnboardingFeatureSetupDeps,
-  runtimeContext?: OnboardingFeatureSetupRuntimeContext
+  explicitDeps?: OnboardingFeatureSetupDeps
 ): Promise<OnboardingFeatureSetupResult> {
-  const agentRuntime = runtimeContext?.installDisabledReason
-    ? undefined
-    : runtimeContext?.agentRuntime
   const deps = explicitDeps ?? createOnboardingFeatureSetupDeps()
   const selectedIds = selectedOnboardingFeatureSetupIds(selection)
   const warnings: OnboardingFeatureSetupWarning[] = []
@@ -192,7 +182,7 @@ export async function runOnboardingFeatureSetup(
     }
   }
 
-  skillCommandsCopied = await copySkillCommands(selection, deps, warnings, agentRuntime)
+  skillCommandsCopied = await copySkillCommands(selection, deps, warnings)
 
   return {
     selectedIds,
@@ -210,10 +200,9 @@ function formatFeatureSetupError(error: unknown): string {
 async function copySkillCommands(
   selection: OnboardingFeatureSetupSelection,
   deps: OnboardingFeatureSetupDeps,
-  warnings: OnboardingFeatureSetupWarning[],
-  agentRuntime?: ProjectAgentSkillRuntime
+  warnings: OnboardingFeatureSetupWarning[]
 ): Promise<boolean> {
-  const clipboardText = buildOnboardingFeatureSetupClipboardText(selection, agentRuntime)
+  const clipboardText = buildOnboardingFeatureSetupClipboardText(selection)
   if (!clipboardText) {
     return false
   }

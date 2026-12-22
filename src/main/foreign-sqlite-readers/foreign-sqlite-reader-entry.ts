@@ -7,7 +7,7 @@ import type {
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
 
-// Why two dispatches: the OpenCode one is also bundled into the SSH/WSL relay
+// Why two dispatches: the OpenCode one is also bundled into the SSH relay
 // reader, so the other readers stay out of it and ship only in this entry.
 
 if (!parentPort) {

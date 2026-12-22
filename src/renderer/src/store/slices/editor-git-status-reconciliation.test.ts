@@ -1,32 +1,109 @@
 import { describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { createEditorStore } from './editor-slice-test-harness'
+import { openRepoFile } from './editor-tab-fixture'
 import { makeFolderWorkspace } from './worktrees-slice-test-fixtures'
+import type {
+  GitConflictOperation,
+  GitStatusEntry,
+  GitStatusResult
+} from '../../../../shared/git-status-types'
+import type { GitBranchChangeEntry } from '../../../../shared/git-diff-compare-types'
 
-const { toastErrorMock } = vi.hoisted(() => ({
-  toastErrorMock: vi.fn()
-}))
+type EditorStore = ReturnType<typeof createEditorStore>
 
-vi.mock('sonner', () => ({
-  toast: { error: toastErrorMock }
-}))
+const conflictEntry = {
+  path: 'src/conflict.ts',
+  status: 'modified',
+  area: 'unstaged',
+  conflictKind: 'both_modified',
+  conflictStatus: 'unresolved',
+  conflictStatusSource: 'git'
+} as const
+const stagedConflictFile: GitStatusEntry = {
+  path: 'src/conflict.ts',
+  status: 'modified',
+  area: 'staged'
+}
+const resolvedLocally = {
+  path: 'src/conflict.ts',
+  status: 'modified',
+  area: 'staged',
+  conflictKind: 'both_modified',
+  conflictStatus: 'resolved_locally',
+  conflictStatusSource: 'session'
+}
+const cappedListing: Partial<GitStatusResult> & { entries: GitStatusEntry[] } = {
+  entries: [{ path: 'generated/a.ts', status: 'untracked', area: 'untracked' }],
+  didHitLimit: true,
+  statusLength: 2
+}
 
-const { notifyHostOfMirroredEditorCloseMock } = vi.hoisted(() => ({
-  notifyHostOfMirroredEditorCloseMock: vi.fn()
-}))
-vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
-  notifyHostOfMirroredEditorClose: (...args: unknown[]) =>
-    notifyHostOfMirroredEditorCloseMock(...args)
-}))
+function setStatus(
+  store: EditorStore,
+  conflictOperation: GitConflictOperation,
+  entries: GitStatusEntry[],
+  patch: Partial<GitStatusResult> = {},
+  worktreeId = 'wt-1'
+): void {
+  store.getState().setGitStatus(worktreeId, { conflictOperation, entries, ...patch })
+}
+
+const setHead = (store: EditorStore, head: string) =>
+  setStatus(store, 'unknown', [], { head, branch: 'refs/heads/feature' })
+
+function compareSummary(headOid: string | null, patch: Record<string, unknown> = {}) {
+  return {
+    baseRef: 'refs/remotes/origin/main',
+    baseOid: 'base-old',
+    compareRef: 'feature',
+    headOid,
+    mergeBase: 'base-old',
+    changedFiles: 0,
+    commitsAhead: 0,
+    status: 'ready' as const,
+    ...patch
+  }
+}
+
+const loadingSummary = {
+  baseRef: 'refs/remotes/origin/main',
+  baseOid: null,
+  compareRef: 'HEAD',
+  headOid: null,
+  mergeBase: null,
+  changedFiles: 0,
+  status: 'loading'
+}
+
+function beginCompare(store: EditorStore, key: string, preserveExistingSummary?: boolean): void {
+  store
+    .getState()
+    .beginGitBranchCompareRequest(
+      'wt-1',
+      key,
+      'refs/remotes/origin/main',
+      preserveExistingSummary ? { preserveExistingSummary } : undefined
+    )
+}
+
+function finishCompare(
+  store: EditorStore,
+  key: string,
+  summary: ReturnType<typeof compareSummary>,
+  entries: GitBranchChangeEntry[] = []
+): void {
+  store.getState().setGitBranchCompareResult('wt-1', key, { summary, entries })
+}
+
+const summaryOf = (store: EditorStore) => store.getState().gitBranchCompareSummaryByWorktree['wt-1']
+const changesOf = (store: EditorStore) => store.getState().gitBranchChangesByWorktree['wt-1']
 
 describe('createEditorSlice conflict status reconciliation', () => {
   it('records clean git status checks with an explicit empty entry list', () => {
     const store = createEditorStore()
 
-    store.getState().setGitStatus('wt-clean', {
-      conflictOperation: 'unknown',
-      entries: []
-    })
+    setStatus(store, 'unknown', [], {}, 'wt-clean')
 
     expect(store.getState().gitStatusByWorktree).toHaveProperty('wt-clean')
     expect(store.getState().gitStatusByWorktree['wt-clean']).toEqual([])
@@ -34,68 +111,45 @@ describe('createEditorSlice conflict status reconciliation', () => {
 
   it('keeps the capped state sticky until a complete result recovers', () => {
     const store = createEditorStore()
-    store.getState().setGitStatus('wt-huge', {
-      conflictOperation: 'unknown',
-      entries: [{ path: 'generated/a.ts', status: 'untracked', area: 'untracked' }],
-      didHitLimit: true,
-      statusLength: 2
-    })
+    setStatus(store, 'unknown', cappedListing.entries, cappedListing, 'wt-huge')
 
     expect(store.getState().gitStatusHugeByWorktree['wt-huge']).toEqual({ limit: 1 })
 
-    store.getState().setGitStatus('wt-huge', {
-      conflictOperation: 'unknown',
-      entries: [{ path: 'src/index.ts', status: 'modified', area: 'unstaged' }]
-    })
+    setStatus(
+      store,
+      'unknown',
+      [{ path: 'src/index.ts', status: 'modified', area: 'unstaged' }],
+      {},
+      'wt-huge'
+    )
 
     expect(store.getState().gitStatusHugeByWorktree['wt-huge']).toBeUndefined()
   })
 
   it('keeps the last known changes while git status cannot be read', () => {
     const store = createEditorStore()
-    const entries = [{ path: 'README.md', status: 'modified' as const, area: 'unstaged' as const }]
-    store.getState().setGitStatus('wt-1', { conflictOperation: 'unknown', entries })
+    const entries: GitStatusEntry[] = [{ path: 'README.md', status: 'modified', area: 'unstaged' }]
+    const readError = 'fatal: .git/index: index file smaller than expected'
+    setStatus(store, 'unknown', entries)
 
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'merge',
-      entries: [],
-      readError: 'fatal: .git/index: index file smaller than expected'
-    })
+    setStatus(store, 'merge', [], { readError })
 
     expect(store.getState().gitStatusByWorktree['wt-1']).toEqual(entries)
     expect(store.getState().gitConflictOperationByWorktree['wt-1']).toBe('merge')
-    expect(store.getState().gitStatusReadErrorByWorktree['wt-1']).toBe(
-      'fatal: .git/index: index file smaller than expected'
-    )
+    expect(store.getState().gitStatusReadErrorByWorktree['wt-1']).toBe(readError)
 
-    store.getState().setGitStatus('wt-1', { conflictOperation: 'unknown', entries })
+    setStatus(store, 'unknown', entries)
 
     expect(store.getState().gitStatusReadErrorByWorktree['wt-1']).toBeUndefined()
   })
 
   it('preserves omitted conflict state when a capped result is incomplete', () => {
     const store = createEditorStore()
-    const conflict = {
-      path: 'src/conflict.ts',
-      status: 'modified' as const,
-      area: 'unstaged' as const,
-      conflictKind: 'both_modified' as const,
-      conflictStatus: 'unresolved' as const,
-      conflictStatusSource: 'git' as const
-    }
-    store.getState().trackConflictPath('wt-huge', conflict.path, conflict.conflictKind)
-    store.getState().openConflictFile('wt-huge', '/repo', conflict, 'typescript')
-    store.getState().setGitStatus('wt-huge', {
-      conflictOperation: 'merge',
-      entries: [conflict]
-    })
+    store.getState().trackConflictPath('wt-huge', conflictEntry.path, conflictEntry.conflictKind)
+    store.getState().openConflictFile('wt-huge', '/repo', conflictEntry, 'typescript')
+    setStatus(store, 'merge', [conflictEntry], {}, 'wt-huge')
 
-    store.getState().setGitStatus('wt-huge', {
-      conflictOperation: 'unknown',
-      entries: [{ path: 'generated/a.ts', status: 'untracked', area: 'untracked' }],
-      didHitLimit: true,
-      statusLength: 2
-    })
+    setStatus(store, 'unknown', cappedListing.entries, cappedListing, 'wt-huge')
 
     expect(store.getState().trackedConflictPathsByWorktree['wt-huge']).toEqual({
       'src/conflict.ts': 'both_modified'
@@ -103,15 +157,9 @@ describe('createEditorSlice conflict status reconciliation', () => {
     expect(store.getState().gitConflictOperationByWorktree['wt-huge']).toBe('merge')
     expect(
       store.getState().openFiles.find((file) => file.relativePath === 'src/conflict.ts')?.conflict
-    ).toMatchObject({
-      conflictKind: 'both_modified',
-      conflictStatus: 'unresolved'
-    })
+    ).toMatchObject({ conflictKind: 'both_modified', conflictStatus: 'unresolved' })
 
-    store.getState().setGitStatus('wt-huge', {
-      conflictOperation: 'unknown',
-      entries: []
-    })
+    setStatus(store, 'unknown', [], {}, 'wt-huge')
 
     expect(store.getState().trackedConflictPathsByWorktree['wt-huge']).toEqual({})
     expect(store.getState().gitConflictOperationByWorktree['wt-huge']).toBe('unknown')
@@ -119,332 +167,109 @@ describe('createEditorSlice conflict status reconciliation', () => {
 
   it('treats a blank git status HEAD as unknown without invalidating branch compare', () => {
     const store = createEditorStore()
-    const summary = {
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: 'base-old',
-      compareRef: 'feature',
-      headOid: 'head-old',
-      mergeBase: 'base-old',
-      changedFiles: 0,
-      commitsAhead: 0,
-      status: 'ready' as const
-    }
+    const summary = compareSummary('head-old')
+    setHead(store, 'head-old')
+    beginCompare(store, 'req-clean')
+    finishCompare(store, 'req-clean', summary)
 
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: summary.headOid,
-      branch: 'refs/heads/feature'
-    })
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-clean', summary.baseRef)
-    store.getState().setGitBranchCompareResult('wt-1', 'req-clean', {
-      summary,
-      entries: []
-    })
-
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: '',
-      branch: 'refs/heads/feature'
-    })
+    setHead(store, '')
 
     expect(store.getState().gitStatusHeadByWorktree['wt-1']).toBeUndefined()
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual(summary)
+    expect(summaryOf(store)).toEqual(summary)
   })
 
-  it('rejects a stale clean branch compare after git status reports a newer HEAD', () => {
-    const store = createEditorStore()
-    const cleanSummary = {
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: 'base-old',
-      compareRef: 'feature',
-      headOid: 'head-old',
-      mergeBase: 'base-old',
-      changedFiles: 0,
-      commitsAhead: 0,
-      status: 'ready' as const
+  it.each([
+    {
+      stale: 'clean',
+      statusHead: 'head-old',
+      staleSummary: compareSummary('head-old'),
+      fresh: compareSummary('head-new', {
+        mergeBase: 'merge-new',
+        changedFiles: 1,
+        commitsAhead: 1
+      }),
+      file: { path: 'src/new.ts', status: 'modified' } as const
+    },
+    {
+      stale: 'unborn',
+      statusHead: '(initial)',
+      staleSummary: compareSummary(null, { mergeBase: null }),
+      fresh: compareSummary('head-new', { changedFiles: 1, commitsAhead: 1 }),
+      file: { path: 'src/first.ts', status: 'added' } as const
     }
-    const updatedSummary = {
-      ...cleanSummary,
-      headOid: 'head-new',
-      mergeBase: 'merge-new',
-      changedFiles: 1,
-      commitsAhead: 1
+  ])(
+    'rejects a stale $stale branch compare after git status reports a newer HEAD',
+    ({ statusHead, staleSummary, fresh, file }) => {
+      const store = createEditorStore()
+      setHead(store, statusHead)
+      beginCompare(store, 'req-first')
+      finishCompare(store, 'req-first', staleSummary)
+      beginCompare(store, 'req-refresh', true)
+
+      setHead(store, 'head-new')
+      finishCompare(store, 'req-refresh', staleSummary)
+
+      expect(summaryOf(store)).toEqual(loadingSummary)
+      expect(changesOf(store)).toEqual([])
+      expect(store.getState().gitBranchCompareRequestKeyByWorktree['wt-1']).toBe('req-refresh')
+
+      finishCompare(store, 'req-refresh', fresh, [{ ...file }])
+
+      expect(summaryOf(store)).toEqual(fresh)
+      expect(changesOf(store)).toEqual([file])
     }
-
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: cleanSummary.headOid,
-      branch: 'refs/heads/feature'
-    })
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-clean', cleanSummary.baseRef)
-    store.getState().setGitBranchCompareResult('wt-1', 'req-clean', {
-      summary: cleanSummary,
-      entries: []
-    })
-    store
-      .getState()
-      .beginGitBranchCompareRequest(
-        'wt-1',
-        'req-refresh-before-head-change',
-        cleanSummary.baseRef,
-        { preserveExistingSummary: true }
-      )
-
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: updatedSummary.headOid,
-      branch: 'refs/heads/feature'
-    })
-    store.getState().setGitBranchCompareResult('wt-1', 'req-refresh-before-head-change', {
-      summary: cleanSummary,
-      entries: []
-    })
-
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual({
-      baseRef: cleanSummary.baseRef,
-      baseOid: null,
-      compareRef: 'HEAD',
-      headOid: null,
-      mergeBase: null,
-      changedFiles: 0,
-      status: 'loading'
-    })
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toEqual([])
-    expect(store.getState().gitBranchCompareRequestKeyByWorktree['wt-1']).toBe(
-      'req-refresh-before-head-change'
-    )
-
-    store.getState().setGitBranchCompareResult('wt-1', 'req-refresh-before-head-change', {
-      summary: updatedSummary,
-      entries: [{ path: 'src/new.ts', status: 'modified' }]
-    })
-
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual(updatedSummary)
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toEqual([
-      { path: 'src/new.ts', status: 'modified' }
-    ])
-  })
-
-  it('rejects a stale unborn branch compare after git status reports a committed HEAD', () => {
-    const store = createEditorStore()
-    const unbornSummary = {
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: 'base-old',
-      compareRef: 'feature',
-      headOid: null,
-      mergeBase: null,
-      changedFiles: 0,
-      commitsAhead: 0,
-      status: 'ready' as const
-    }
-    const committedSummary = {
-      ...unbornSummary,
-      headOid: 'head-new',
-      mergeBase: 'base-old',
-      changedFiles: 1,
-      commitsAhead: 1
-    }
-
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: '(initial)',
-      branch: 'refs/heads/feature'
-    })
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-unborn', unbornSummary.baseRef)
-    store.getState().setGitBranchCompareResult('wt-1', 'req-unborn', {
-      summary: unbornSummary,
-      entries: []
-    })
-    store
-      .getState()
-      .beginGitBranchCompareRequest('wt-1', 'req-before-first-commit', unbornSummary.baseRef, {
-        preserveExistingSummary: true
-      })
-
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: committedSummary.headOid,
-      branch: 'refs/heads/feature'
-    })
-    store.getState().setGitBranchCompareResult('wt-1', 'req-before-first-commit', {
-      summary: unbornSummary,
-      entries: []
-    })
-
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual({
-      baseRef: unbornSummary.baseRef,
-      baseOid: null,
-      compareRef: 'HEAD',
-      headOid: null,
-      mergeBase: null,
-      changedFiles: 0,
-      status: 'loading'
-    })
-
-    store.getState().setGitBranchCompareResult('wt-1', 'req-before-first-commit', {
-      summary: committedSummary,
-      entries: [{ path: 'src/first.ts', status: 'added' }]
-    })
-
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual(committedSummary)
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toEqual([
-      { path: 'src/first.ts', status: 'added' }
-    ])
-  })
+  )
 
   it('accepts an unborn branch compare when git status reports the initial branch marker', () => {
     const store = createEditorStore()
-    const unbornSummary = {
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: 'base-old',
-      compareRef: 'feature',
-      headOid: null,
-      mergeBase: null,
-      changedFiles: 0,
-      commitsAhead: 0,
-      status: 'ready' as const
-    }
+    const unbornSummary = compareSummary(null, { mergeBase: null })
 
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-unborn', unbornSummary.baseRef)
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: '(initial)',
-      branch: 'refs/heads/feature'
-    })
-    store.getState().setGitBranchCompareResult('wt-1', 'req-unborn', {
-      summary: unbornSummary,
-      entries: []
-    })
+    beginCompare(store, 'req-unborn')
+    setHead(store, '(initial)')
+    finishCompare(store, 'req-unborn', unbornSummary)
 
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual(unbornSummary)
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toEqual([])
+    expect(summaryOf(store)).toEqual(unbornSummary)
+    expect(changesOf(store)).toEqual([])
   })
 
   it('keeps loading branch compare state when an older HEAD result arrives', () => {
     const store = createEditorStore()
 
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-stale', 'refs/remotes/origin/main')
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: 'head-new',
-      branch: 'refs/heads/feature'
-    })
-    store.getState().setGitBranchCompareResult('wt-1', 'req-stale', {
-      summary: {
-        baseRef: 'refs/remotes/origin/main',
-        baseOid: 'base-old',
-        compareRef: 'feature',
-        headOid: 'head-old',
-        mergeBase: 'base-old',
-        changedFiles: 0,
-        commitsAhead: 0,
-        status: 'ready'
-      },
-      entries: []
-    })
+    beginCompare(store, 'req-stale')
+    setHead(store, 'head-new')
+    finishCompare(store, 'req-stale', compareSummary('head-old'))
 
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual({
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: null,
-      compareRef: 'HEAD',
-      headOid: null,
-      mergeBase: null,
-      changedFiles: 0,
-      status: 'loading'
-    })
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toBeUndefined()
+    expect(summaryOf(store)).toEqual(loadingSummary)
+    expect(changesOf(store)).toBeUndefined()
   })
 
-  it('accepts a newer branch compare before git status catches up', () => {
+  it.each([
+    { name: 'accepts a newer branch compare before git status catches up', refresh: false },
+    {
+      name: 'preserves a newer branch compare when an unchanged older status refresh returns',
+      refresh: true
+    }
+  ])('$name', ({ refresh }) => {
     const store = createEditorStore()
-    const summary = {
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: 'base-old',
-      compareRef: 'feature',
-      headOid: 'head-new',
-      mergeBase: 'base-old',
-      changedFiles: 1,
-      commitsAhead: 1,
-      status: 'ready' as const
+    const summary = compareSummary('head-new', { changedFiles: 1, commitsAhead: 1 })
+    setHead(store, 'head-old')
+    beginCompare(store, 'req-newer')
+    finishCompare(store, 'req-newer', summary, [{ path: 'src/new.ts', status: 'modified' }])
+    if (refresh) {
+      setHead(store, 'head-old')
     }
 
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: 'head-old',
-      branch: 'refs/heads/feature'
-    })
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-newer', summary.baseRef)
-    store.getState().setGitBranchCompareResult('wt-1', 'req-newer', {
-      summary,
-      entries: [{ path: 'src/new.ts', status: 'modified' }]
-    })
-
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual(summary)
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toEqual([
-      { path: 'src/new.ts', status: 'modified' }
-    ])
-  })
-
-  it('preserves a newer branch compare when an unchanged older status refresh returns', () => {
-    const store = createEditorStore()
-    const summary = {
-      baseRef: 'refs/remotes/origin/main',
-      baseOid: 'base-old',
-      compareRef: 'feature',
-      headOid: 'head-new',
-      mergeBase: 'base-old',
-      changedFiles: 1,
-      commitsAhead: 1,
-      status: 'ready' as const
-    }
-
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: 'head-old',
-      branch: 'refs/heads/feature'
-    })
-    store.getState().beginGitBranchCompareRequest('wt-1', 'req-newer', summary.baseRef)
-    store.getState().setGitBranchCompareResult('wt-1', 'req-newer', {
-      summary,
-      entries: [{ path: 'src/new.ts', status: 'modified' }]
-    })
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      head: 'head-old',
-      branch: 'refs/heads/feature'
-    })
-
-    expect(store.getState().gitBranchCompareSummaryByWorktree['wt-1']).toEqual(summary)
-    expect(store.getState().gitBranchChangesByWorktree['wt-1']).toEqual([
-      { path: 'src/new.ts', status: 'modified' }
-    ])
+    expect(summaryOf(store)).toEqual(summary)
+    expect(changesOf(store)).toEqual([{ path: 'src/new.ts', status: 'modified' }])
   })
 
   it('clears ignored path cache when status refresh omits ignored paths', () => {
     const store = createEditorStore()
 
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [],
-      ignoredPaths: ['dist/', '.env']
-    })
+    setStatus(store, 'unknown', [], { ignoredPaths: ['dist/', '.env'] })
     expect(store.getState().gitIgnoredPathsByWorktree['wt-1']).toEqual(['dist/', '.env'])
 
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: []
-    })
+    setStatus(store, 'unknown', [])
 
     expect(store.getState().gitIgnoredPathsByWorktree['wt-1']).toEqual([])
   })
@@ -452,71 +277,45 @@ describe('createEditorSlice conflict status reconciliation', () => {
   it('tracks unresolved conflicts when opened through the conflict-safe entry point', () => {
     const store = createEditorStore()
 
-    store.getState().openConflictFile(
-      'wt-1',
-      '/repo',
-      {
-        path: 'src/conflict.ts',
-        status: 'modified',
-        area: 'unstaged',
-        conflictKind: 'both_modified',
-        conflictStatus: 'unresolved',
-        conflictStatusSource: 'git'
-      },
-      'typescript'
-    )
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'merge',
-      entries: [{ path: 'src/conflict.ts', status: 'modified', area: 'staged' }]
-    })
+    store.getState().openConflictFile('wt-1', '/repo', conflictEntry, 'typescript')
+    setStatus(store, 'merge', [stagedConflictFile])
 
     expect(store.getState().trackedConflictPathsByWorktree['wt-1']).toEqual({
       'src/conflict.ts': 'both_modified'
     })
-    expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([
-      {
-        path: 'src/conflict.ts',
-        status: 'modified',
-        area: 'staged',
-        conflictKind: 'both_modified',
-        conflictStatus: 'resolved_locally',
-        conflictStatusSource: 'session'
-      }
-    ])
+    expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([resolvedLocally])
   })
 
-  it('keeps the conflict review active when selecting a conflict from its tree', () => {
-    const store = createEditorStore()
-
+  function selectConflict(store: EditorStore, worktreeId: string): void {
     store
       .getState()
       .openConflictReview(
-        'wt-1',
+        worktreeId,
         '/repo',
         [{ path: 'src/conflict.ts', conflictKind: 'both_modified' }],
         'live-summary'
       )
-    store.getState().openConflictReviewFile(
-      'wt-1::conflict-review',
-      'wt-1',
-      '/repo',
-      {
-        path: 'src/conflict.ts',
-        status: 'modified',
-        area: 'unstaged',
-        conflictKind: 'both_modified',
-        conflictStatus: 'unresolved',
-        conflictStatusSource: 'git'
-      },
-      'typescript'
-    )
-
-    const reviewFile = store
+    store
       .getState()
-      .openFiles.find((file) => file.id === 'wt-1::conflict-review')
+      .openConflictReviewFile(
+        `${worktreeId}::conflict-review`,
+        worktreeId,
+        '/repo',
+        conflictEntry,
+        'typescript'
+      )
+  }
+
+  const reviewOf = (store: EditorStore, worktreeId = 'wt-1') =>
+    store.getState().openFiles.find((file) => file.id === `${worktreeId}::conflict-review`)
+
+  it('keeps the conflict review active when selecting a conflict from its tree', () => {
+    const store = createEditorStore()
+
+    selectConflict(store, 'wt-1')
 
     expect(store.getState().activeFileId).toBe('wt-1::conflict-review')
-    expect(reviewFile?.conflictReview?.selectedFileId).toBe('/repo/src/conflict.ts')
+    expect(reviewOf(store)?.conflictReview?.selectedFileId).toBe('/repo/src/conflict.ts')
     expect(store.getState().openFiles).toContainEqual(
       expect.objectContaining({
         id: '/repo/src/conflict.ts',
@@ -527,14 +326,6 @@ describe('createEditorSlice conflict status reconciliation', () => {
   })
 
   describe('selecting a conflict whose file is already open', () => {
-    const conflictEntry = {
-      path: 'src/conflict.ts',
-      status: 'modified',
-      area: 'unstaged',
-      conflictKind: 'both_modified',
-      conflictStatus: 'unresolved',
-      conflictStatusSource: 'git'
-    } as const
     const SERVER_WORKSPACE = folderWorkspaceKey('server-folder')
     const FILE = '/repo/src/conflict.ts'
 
@@ -572,37 +363,10 @@ describe('createEditorSlice conflict status reconciliation', () => {
       return { store, worktreeId: onServer ? SERVER_WORKSPACE : 'wt-1' }
     }
 
-    function selectConflict(store: ReturnType<typeof createEditorStore>, worktreeId: string) {
-      store
-        .getState()
-        .openConflictReview(
-          worktreeId,
-          '/repo',
-          [{ path: 'src/conflict.ts', conflictKind: 'both_modified' }],
-          'live-summary'
-        )
-      store
-        .getState()
-        .openConflictReviewFile(
-          `${worktreeId}::conflict-review`,
-          worktreeId,
-          '/repo',
-          conflictEntry,
-          'typescript'
-        )
-    }
+    const openConflictedFile = (store: EditorStore, worktreeId: string) =>
+      openRepoFile(store, 'src/conflict.ts', { worktreeId })
 
-    function openConflictFile(store: ReturnType<typeof createEditorStore>, worktreeId: string) {
-      return store.getState().openFile({
-        filePath: FILE,
-        relativePath: 'src/conflict.ts',
-        worktreeId,
-        language: 'typescript',
-        mode: 'edit'
-      })
-    }
-
-    const copiesOf = (store: ReturnType<typeof createEditorStore>) =>
+    const copiesOf = (store: EditorStore) =>
       store
         .getState()
         .openFiles.filter((file) => file.filePath === FILE)
@@ -610,102 +374,252 @@ describe('createEditorSlice conflict status reconciliation', () => {
 
     it('reuses an open server file instead of opening a second copy', () => {
       const { store, worktreeId } = storeFor(true)
-      const fileId = openConflictFile(store, worktreeId)
+      const fileId = openConflictedFile(store, worktreeId)
       expect(fileId).not.toBe(FILE)
 
       selectConflict(store, worktreeId)
 
       expect(copiesOf(store)).toEqual([[fileId, 'env-1']])
-      const state = store.getState()
-      expect(state.openFiles.find((file) => file.id === fileId)?.conflict).toMatchObject({
-        conflictStatus: 'unresolved'
-      })
-      expect(
-        state.openFiles.find((file) => file.id === `${worktreeId}::conflict-review`)?.conflictReview
-          ?.selectedFileId
-      ).toBe(fileId)
+      expect(store.getState().openFiles.find((file) => file.id === fileId)?.conflict).toMatchObject(
+        { conflictStatus: 'unresolved' }
+      )
+      expect(reviewOf(store, worktreeId)?.conflictReview?.selectedFileId).toBe(fileId)
     })
 
     it('names a server file it opens itself so a later open reuses it', () => {
       const { store, worktreeId } = storeFor(true)
       selectConflict(store, worktreeId)
-      const fileId = openConflictFile(store, worktreeId)
+      const fileId = openConflictedFile(store, worktreeId)
 
       expect(copiesOf(store)).toEqual([[fileId, 'env-1']])
     })
 
     it('still reuses an open local file under its path', () => {
       const { store, worktreeId } = storeFor(false)
-      const fileId = openConflictFile(store, worktreeId)
+      const fileId = openConflictedFile(store, worktreeId)
       expect(fileId).toBe(FILE)
 
       selectConflict(store, worktreeId)
 
       expect(copiesOf(store)).toEqual([[FILE, null]])
-      expect(
-        store.getState().openFiles.find((file) => file.id === 'wt-1::conflict-review')
-          ?.conflictReview?.selectedFileId
-      ).toBe(FILE)
+      expect(reviewOf(store)?.conflictReview?.selectedFileId).toBe(FILE)
     })
   })
 
-  it('marks tracked conflicts as resolved locally after live conflict state disappears', () => {
+  const unresolved: GitStatusEntry = {
+    path: 'src/conflict.ts',
+    status: 'modified',
+    area: 'unstaged',
+    conflictKind: 'both_modified',
+    conflictStatus: 'unresolved'
+  }
+
+  function trackedMergeConflict() {
     const store = createEditorStore()
-
     store.getState().trackConflictPath('wt-1', 'src/conflict.ts', 'both_modified')
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'merge',
-      entries: [
-        {
-          path: 'src/conflict.ts',
-          status: 'modified',
-          area: 'unstaged',
-          conflictKind: 'both_modified',
-          conflictStatus: 'unresolved'
-        }
-      ]
-    })
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'merge',
-      entries: [{ path: 'src/conflict.ts', status: 'modified', area: 'staged' }]
-    })
+    setStatus(store, 'merge', [unresolved])
+    return store
+  }
 
-    expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([
-      {
-        path: 'src/conflict.ts',
-        status: 'modified',
-        area: 'staged',
-        conflictKind: 'both_modified',
-        conflictStatus: 'resolved_locally',
-        conflictStatusSource: 'session'
-      }
-    ])
+  it('marks tracked conflicts as resolved locally after live conflict state disappears', () => {
+    const store = trackedMergeConflict()
+
+    setStatus(store, 'merge', [stagedConflictFile])
+
+    expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([resolvedLocally])
   })
 
   it('clears tracked conflict continuity on abort-like transitions', () => {
+    const store = trackedMergeConflict()
+    const aborted: GitStatusEntry = {
+      path: 'src/conflict.ts',
+      status: 'modified',
+      area: 'unstaged'
+    }
+
+    setStatus(store, 'unknown', [{ ...aborted }])
+
+    expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([aborted])
+    expect(store.getState().trackedConflictPathsByWorktree['wt-1']).toEqual({})
+  })
+})
+
+const MERGE_BASE = '1f3c0d9a5b6e7f8091a2b3c4d5e6f708192a3b4c'
+
+function status(overrides: Partial<GitStatusResult> = {}): GitStatusResult {
+  return {
+    conflictOperation: 'unknown',
+    entries: [{ path: 'src/index.ts', status: 'modified', area: 'unstaged' }],
+    head: 'head-1',
+    ignoredPaths: [],
+    ...overrides
+  }
+}
+
+type LineTotal = NonNullable<GitStatusResult['branchLineTotal']>
+
+function lineTotal(added: number, removed: number, mergeBase = MERGE_BASE): LineTotal {
+  return { added, removed, mergeBase }
+}
+
+/** Applies a status carrying `total` and returns it, so a later tick can repeat it. */
+function publish(store: EditorStore, total: LineTotal, worktreeId = 'wt-1'): GitStatusResult {
+  const tick = status({ branchLineTotal: total })
+  store.getState().setGitStatus(worktreeId, tick)
+  return tick
+}
+
+const totalOf = (store: EditorStore, worktreeId = 'wt-1') =>
+  store.getState().gitBranchLineTotalByWorktree[worktreeId]
+
+describe('createEditorSlice branch line total', () => {
+  it.each([
+    { name: 'stores a total published with the status result', total: lineTotal(8259, 670) },
+    { name: 'stores an exact zero total rather than treating it as absent', total: lineTotal(0, 0) }
+  ])('$name', ({ total }) => {
+    const store = createEditorStore()
+    publish(store, { ...total })
+    expect(totalOf(store)).toEqual(total)
+  })
+
+  it('keeps the published total when a later status omits the field', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(24, 3))
+    const published = totalOf(store)
+
+    // Why: an omitted field is "not computed on this pass" — a soft-deadline
+    // miss or a cooldown — and the host keeps backfilling its cache. Clearing
+    // it blanked the chip mid-poll and then flashed it back.
+    store.getState().setGitStatus('wt-1', status())
+
+    expect(totalOf(store)).toBe(published)
+  })
+
+  it('does not produce a new state object when a status merely omits the total', () => {
+    const store = createEditorStore()
+    const tick = publish(store, lineTotal(24, 3))
+    const before = store.getState()
+
+    store.getState().setGitStatus('wt-1', { ...tick, branchLineTotal: undefined })
+
+    expect(store.getState()).toBe(before)
+  })
+
+  it('clears an unavailable total and restores it only after a new exact result', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(0, 3))
+
+    store.getState().setGitStatus('wt-1', status({ branchLineTotalUnavailable: MERGE_BASE }))
+
+    expect(totalOf(store)).toBeUndefined()
+    store.getState().setGitStatus('wt-1', status())
+    expect(totalOf(store)).toBeUndefined()
+
+    publish(store, lineTotal(1, 3))
+    expect(totalOf(store)).toEqual(lineTotal(1, 3))
+  })
+
+  it('does not clear a newer total when an older fork point becomes unavailable', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(2, 1, 'rebased'))
+
+    store.getState().setGitStatus('wt-1', status({ branchLineTotalUnavailable: MERGE_BASE }))
+
+    expect(totalOf(store)).toEqual(lineTotal(2, 1, 'rebased'))
+  })
+
+  it('clears a stored total when the listing hits the entry cap', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(24, 3))
+
+    store.getState().setGitStatus('wt-1', status(cappedListing))
+
+    expect(store.getState().gitStatusHugeByWorktree['wt-1']).toEqual({ limit: 1 })
+    expect(totalOf(store)).toBeUndefined()
+  })
+
+  it('never substitutes zero or NaN for a total an old server never sent', () => {
     const store = createEditorStore()
 
-    store.getState().trackConflictPath('wt-1', 'src/conflict.ts', 'both_modified')
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'merge',
-      entries: [
-        {
-          path: 'src/conflict.ts',
-          status: 'modified',
-          area: 'unstaged',
-          conflictKind: 'both_modified',
-          conflictStatus: 'unresolved'
-        }
-      ]
-    })
-    store.getState().setGitStatus('wt-1', {
-      conflictOperation: 'unknown',
-      entries: [{ path: 'src/conflict.ts', status: 'modified', area: 'unstaged' }]
-    })
+    store.getState().setGitStatus('wt-1', status())
 
-    expect(store.getState().gitStatusByWorktree['wt-1']).toEqual([
-      { path: 'src/conflict.ts', status: 'modified', area: 'unstaged' }
-    ])
-    expect(store.getState().trackedConflictPathsByWorktree['wt-1']).toEqual({})
+    expect(totalOf(store)).toBeUndefined()
+    expect(totalOf(store) ?? null).toBeNull()
+  })
+
+  it('keeps totals independent per worktree', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(24, 3))
+    publish(store, lineTotal(1, 1, 'other'), 'wt-2')
+
+    store.getState().setGitStatus('wt-1', status({ didHitLimit: true, statusLength: 2 }))
+
+    expect(totalOf(store)).toBeUndefined()
+    expect(totalOf(store, 'wt-2')).toEqual(lineTotal(1, 1, 'other'))
+  })
+
+  it('replaces the total when the fork point moves', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(24, 3))
+
+    publish(store, lineTotal(24, 3, 'rebased'))
+
+    expect(totalOf(store)).toEqual(lineTotal(24, 3, 'rebased'))
+  })
+
+  it('does not produce a new state object for an unchanged status tick', () => {
+    const store = createEditorStore()
+    const tick = publish(store, lineTotal(24, 3))
+    const before = store.getState()
+    const listener = vi.fn()
+    const unsubscribe = store.subscribe(listener)
+
+    store.getState().setGitStatus('wt-1', {
+      ...tick,
+      entries: [...tick.entries],
+      branchLineTotal: lineTotal(24, 3)
+    })
+    unsubscribe()
+
+    expect(store.getState()).toBe(before)
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('produces a new state object when only the total changed', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(24, 3))
+    const before = store.getState()
+
+    publish(store, lineTotal(25, 3))
+
+    expect(store.getState()).not.toBe(before)
+    expect(totalOf(store)).toEqual(lineTotal(25, 3))
+  })
+
+  // Moving a line from a source file into a test file leaves the totals
+  // identical; without the split in the equality check the hover would keep
+  // showing the old share.
+  it.each([
+    { split: 'test' as const, was: { added: 4, removed: 0 }, now: { added: 5, removed: 1 } },
+    { split: 'generated' as const, was: { added: 8, removed: 0 }, now: { added: 12, removed: 1 } }
+  ])('produces a new state object when only the $split split changed', ({ split, was, now }) => {
+    const store = createEditorStore()
+    publish(store, { ...lineTotal(24, 3), [split]: was })
+    const before = store.getState()
+
+    publish(store, { ...lineTotal(24, 3), [split]: { ...now } })
+
+    expect(store.getState()).not.toBe(before)
+    expect(totalOf(store)?.[split]).toEqual(now)
+  })
+
+  it('leaves other worktree entries referentially stable when one total changes', () => {
+    const store = createEditorStore()
+    publish(store, lineTotal(1, 1, 'other'), 'wt-2')
+    const otherTotal = totalOf(store, 'wt-2')
+
+    publish(store, lineTotal(24, 3))
+
+    expect(totalOf(store, 'wt-2')).toBe(otherTotal)
   })
 })

@@ -10,7 +10,6 @@ vi.mock('../git/runner', () => ({
 
 import {
   clearGhCapabilityStateForTests,
-  getGhExecutionHostKey,
   getGhMultiAccountCapability,
   invalidateGhMultiAccountCapability
 } from './gh-capability-state'
@@ -23,11 +22,6 @@ describe('gh-capability-state', () => {
 
   afterEach(() => {
     clearGhCapabilityStateForTests()
-  })
-
-  it('keys local vs wsl execution hosts', () => {
-    expect(getGhExecutionHostKey({})).toBe('local')
-    expect(getGhExecutionHostKey({ wslDistro: 'Ubuntu' })).toBe('wsl:Ubuntu')
   })
 
   it('reports supported when help lists --user', async () => {
@@ -48,7 +42,7 @@ describe('gh-capability-state', () => {
       stdout: 'Usage: gh auth token',
       stderr: ''
     })
-    await expect(getGhMultiAccountCapability({ wslDistro: 'Ubuntu' })).resolves.toBe('unsupported')
+    await expect(getGhMultiAccountCapability({})).resolves.toBe('unsupported')
   })
 
   it('caches per runtime and invalidates on request', async () => {
@@ -56,12 +50,12 @@ describe('gh-capability-state', () => {
       stdout: 'Usage: gh auth token [--user login]',
       stderr: ''
     })
-    await getGhMultiAccountCapability({ wslDistro: 'Ubuntu' })
-    await getGhMultiAccountCapability({ wslDistro: 'Ubuntu' })
+    await getGhMultiAccountCapability({})
+    await getGhMultiAccountCapability({})
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
 
-    invalidateGhMultiAccountCapability({ wslDistro: 'Ubuntu' })
-    await getGhMultiAccountCapability({ wslDistro: 'Ubuntu' })
+    invalidateGhMultiAccountCapability({})
+    await getGhMultiAccountCapability({})
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(2)
   })
 })

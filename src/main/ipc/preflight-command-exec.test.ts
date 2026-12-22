@@ -11,8 +11,6 @@ const { execFileAsyncMock, listLocalCommandPathsMock, runProcessMock } = vi.hois
 
 vi.mock('@quirky/process-host', () => ({ runProcess: runProcessMock }))
 
-vi.mock('./preflight-local-env', () => ({ buildLocalPreflightEnv: () => undefined }))
-
 vi.mock('./command-path-resolver', async (importOriginal) => ({
   ...(await importOriginal<typeof LocalCommandResolver>()),
   isCommandOnLocalPath: vi.fn(async () => false),
@@ -47,7 +45,6 @@ describe('findRunnableLocalCommand', () => {
       ...(await execFileAsyncMock(spec.program, spec.args, {
         encoding: 'utf-8',
         timeout: spec.timeoutMs,
-        windowsHide: true,
         ...(spec.env ? { env: spec.env } : {})
       })),
       code: 0,
@@ -186,54 +183,8 @@ describe('findRunnableLocalCommand', () => {
     expect(spawnedCommands()).not.toContain('gh')
   })
 
-  it('runs an explicitly selected Windows cmd shim through the shared runner', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const command = path.win32.join('C:\\tools', 'gh.cmd')
-    runProcessMock.mockResolvedValue({
-      code: 0,
-      stdout: 'gh version fixture',
-      stderr: '',
-      timedOut: false
-    })
-
-    await expect(findRunnableLocalCommand(command)).resolves.toEqual({
-      status: 'available',
-      binary: command
-    })
-    expect(runProcessMock).toHaveBeenCalledWith({
-      program: command,
-      args: ['--version'],
-      env: undefined,
-      timeoutMs: expect.any(Number)
-    })
-    expect(execFileAsyncMock).not.toHaveBeenCalled()
-    expect(listLocalCommandPathsMock).not.toHaveBeenCalled()
-  })
-
-  it('keeps searching Windows PATH after a broken cmd shim', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const command = path.win32.join('C:\\tools', 'gh.cmd')
-    const working = path.win32.join('C:\\working', 'gh.exe')
-    listLocalCommandPathsMock.mockResolvedValue([command, working])
-    runProcessMock.mockResolvedValueOnce({
-      code: 126,
-      stdout: '',
-      stderr: 'broken shim',
-      timedOut: false
-    })
-    execFileAsyncMock.mockResolvedValue({ stdout: 'gh version fixture', stderr: '' })
-
-    await expect(findRunnableLocalCommand('gh')).resolves.toEqual({
-      status: 'available',
-      binary: working
-    })
-    expect(runProcessMock).toHaveBeenCalledTimes(2)
-    expect(spawnedCommands()).toEqual([working])
-  })
-
   it('recovers after a shared runner timeout', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const command = path.win32.join('C:\\tools', 'gh.cmd')
+    const command = '/opt/tools/gh'
     listLocalCommandPathsMock.mockResolvedValue([command, third])
     runProcessMock
       .mockResolvedValueOnce({ code: null, stdout: '', stderr: '', timedOut: true })

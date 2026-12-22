@@ -1,4 +1,3 @@
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
 import { resolveStructuredWorkerAuthority } from '../../structured-worker-authority'
 import { QuirkyRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import type {
@@ -13,7 +12,6 @@ import type {
   TerminalWaitStatusEvidence
 } from './terminal-wait-permission'
 
-import type { AgentLaunchScope } from '../../session-tabs/structured-session-tab-restoration'
 import { withTimeout } from '../../runtime-async-boundaries'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../../quirky-runtime-core'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
@@ -22,15 +20,9 @@ import { selectExactWorkerProviderSession } from '../../orchestration/worker-pro
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
-import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/windows-terminal-shell'
-import {
-  resolveStartupShell,
-  type AgentStartupShell
-} from '../../../../shared/tui-agent-startup-shell'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { resolveConfiguredWorkerAgent } from '../../orchestration/configured-worker-agent-selector'
 import { resolveAgentLaunchRuntime } from '../../agent-launch-scope-runtime'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
 
 import { prepareOpenCodeModelStartupInputs } from '../../../opencode/opencode-model-startup-plan'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-startup-plan-inputs'
@@ -72,8 +64,6 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
   protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
 
   protected abstract getOrchestrationDbIfAvailable(): OrchestrationDb | null
-
-  protected abstract getAgentLaunchPlatformForWorkspace(scope: AgentLaunchScope): NodeJS.Platform
 
   async getTerminalInteractiveWait(
     handle: string
@@ -190,7 +180,7 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
       return `${pty.ptyId}:${pty.incarnationId}`
     }
     if (!record?.ptyId) {
-      return this.getOrchestrationCompatibilitySshTerminal(handle)?.processIncarnation ?? null
+      return null
     }
     // Why: legacy providers may omit process incarnation; retain the prior restart-degraded fence.
     return `${this.runtimeId}:${record.ptyId}:${record.ptyGeneration}`
@@ -207,44 +197,28 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
     }
     let connectionId: string | null | undefined
     let launchToken: string | null | undefined
-    let wslDistro: string | undefined
     try {
       const ptyId = this.getTerminalAgentStatusPtyId(handle)
       const pty = this.ptysById.get(ptyId)
       connectionId = pty?.connectionId ?? null
       launchToken = pty?.launchToken ?? null
-      // A WSL pane's PTY is local, so its hook events only match once the distro is supplied.
-      wslDistro = pty?.connectionId
-        ? undefined
-        : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined)
     } catch {
       // Exact worker validation rejects this in production; test/legacy providers may not expose PTY metadata.
       connectionId = undefined
       launchToken = undefined
-      wslDistro = undefined
     }
     return selectExactWorkerProviderSession({
       paneKey,
       processIncarnation,
       connectionId,
       launchToken,
-      wslDistro,
       observedAfter,
       statuses: this.getAgentStatusSnapshotFn?.() ?? []
     })
   }
 
-  resolveOrchestrationAgentLauncher(
-    selector: string,
-    platform: NodeJS.Platform = process.platform,
-    shell?: AgentStartupShell
-  ): TuiAgent | undefined {
-    return resolveConfiguredWorkerAgent(
-      selector,
-      this.store?.getSettings().agentCmdOverrides ?? {},
-      platform,
-      shell
-    )
+  resolveOrchestrationAgentLauncher(selector: string): TuiAgent | undefined {
+    return resolveConfiguredWorkerAgent(selector, this.store?.getSettings().agentCmdOverrides ?? {})
   }
 
   async resolveOrchestrationAgentLauncherForTarget(
@@ -254,21 +228,12 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
     if (isTuiAgent(selector)) {
       return selector
     }
-    const repo = target.repo ? await this.resolveRepoSelector(target.repo) : null
+    // An alias is only interpreted for a target that resolves.
     // SAFETY: Forward an absent target unchanged; the existing resolver owns validation.
-    const workspace = repo
-      ? { repo, path: repo.path, connectionId: getRepoRoutingConnectionId(repo) }
-      : await this.resolveTerminalWorkspaceLaunchScope(target.worktree!)
-    const platform = this.getAgentLaunchPlatformForWorkspace(workspace)
-    const shell = resolveStartupShell(
-      platform,
-      resolveLocalWindowsAgentStartupShell({
-        platform,
-        isRemote: Boolean(workspace.connectionId),
-        terminalWindowsShell: this.store?.getSettings().terminalWindowsShell
-      })
-    )
-    return this.resolveOrchestrationAgentLauncher(selector, platform, shell)
+    await (target.repo
+      ? this.resolveRepoSelector(target.repo)
+      : this.resolveTerminalWorkspaceLaunchScope(target.worktree!))
+    return this.resolveOrchestrationAgentLauncher(selector)
   }
 
   async probeOrchestrationOpenCodeModelLaunchSupport(target: {
@@ -291,13 +256,7 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
     if (!path) {
       return false
     }
-    // The launch's own platform, and `isWsl` from the path alone, as main read it.
-    let launchRuntime
-    try {
-      launchRuntime = resolveAgentLaunchRuntime(store, workspace, undefined, 'opencode')
-    } catch {
-      return false
-    }
+    const launchRuntime = resolveAgentLaunchRuntime(store, workspace, undefined)
     try {
       await prepareOpenCodeModelStartupInputs({
         inputs: resolveAgentStartupPlanInputs({
@@ -310,7 +269,6 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
           sessionOptions: { model: target.model }
         }),
         cwd: path,
-        isWsl: Boolean(parseWslUncPath(path)),
         hostIdentity: this.getRuntimeId()
       })
       return true

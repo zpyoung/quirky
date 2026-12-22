@@ -66,47 +66,6 @@ describe('runHook', () => {
     scripts?: { setup: string; archive: string }
   }) => makeHookTestRepo(hookSettings)
 
-  it('uses the Windows command shell when running hooks', async () => {
-    spawnMock.mockImplementation(() => fakeChild())
-
-    const fs = await import('node:fs')
-    vi.mocked(fs.existsSync).mockReturnValue(true)
-    vi.mocked(fs.readFileSync).mockReturnValue('scripts:\n  setup: |\n    echo hello\n')
-
-    const originalPlatform = process.platform
-    const originalComSpec = process.env.ComSpec
-
-    Object.defineProperty(process, 'platform', {
-      configurable: true,
-      value: 'win32'
-    })
-    process.env.ComSpec = 'C:\\Windows\\System32\\cmd.exe'
-
-    try {
-      const { runHook } = await import('./hooks')
-      const result = await runHook('setup', 'C:\\repo\\worktree', makeRepo())
-
-      expect(result).toEqual({ success: true, output: '' })
-      expect(spawnMock).toHaveBeenCalledWith(
-        'echo hello',
-        expect.objectContaining({
-          cwd: 'C:\\repo\\worktree',
-          shell: 'C:\\Windows\\System32\\cmd.exe'
-        })
-      )
-    } finally {
-      Object.defineProperty(process, 'platform', {
-        configurable: true,
-        value: originalPlatform
-      })
-      if (originalComSpec === undefined) {
-        delete process.env.ComSpec
-      } else {
-        process.env.ComSpec = originalComSpec
-      }
-    }
-  })
-
   it('does not run setup scripts with a half-activated conda env', async () => {
     // Why: setup scripts source conda exactly like a shell rc does, so the
     // orphaned CONDA_SHLVL sentinel surfaces as an opaque hook failure (#14195).
@@ -149,7 +108,7 @@ describe('runHook', () => {
     expect(capturedEnv?.CONDA_EXE).toBe('/opt/miniconda3/bin/conda')
   })
 
-  it('keeps bash as the hook shell on non-Windows platforms', async () => {
+  it('keeps bash as the hook shell', async () => {
     spawnMock.mockImplementation(() => fakeChild())
 
     const fs = await import('node:fs')

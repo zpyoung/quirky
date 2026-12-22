@@ -123,8 +123,6 @@ async function paneBannerText(
 }
 
 test.describe("paired desktop reopens a server's held pane", () => {
-  test.skip(process.platform === 'win32', 'The fake terminal service is a Unix socket')
-
   test('the server pane shows the banner, Reopen goes to the server, and the pane binds', async ({
     testRepoPath
   }, testInfo) => {

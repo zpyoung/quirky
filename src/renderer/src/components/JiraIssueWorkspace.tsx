@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
-import * as VisuallyHidden from 'radix-ui/visually-hidden'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { WorkItemSheet } from '@/components/work-item-sheet'
 import { hasBoundedCommentBodyText } from '@/lib/comment-body-submit-state'
 import { useAppStore } from '@/store'
 import { jiraGetIssueForTarget, jiraUpdateIssueForTarget } from '@/runtime/runtime-jira-client'
@@ -181,80 +180,69 @@ export default function JiraIssueWorkspace({
   })
 
   return (
-    <Sheet open={issue !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="w-[min(92vw,780px)] p-0 sm:max-w-[780px]"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <VisuallyHidden.Root asChild>
-          <SheetTitle>
-            {displayed?.title ??
-              translate('auto.components.JiraIssueWorkspace.ef21405c6d', 'Jira issue')}
-          </SheetTitle>
-        </VisuallyHidden.Root>
-        <VisuallyHidden.Root asChild>
-          <SheetDescription>
-            {translate(
-              'auto.components.JiraIssueWorkspace.857bd2f88f',
-              'Preview, edit, and start work from the selected issue.'
-            )}
-          </SheetDescription>
-        </VisuallyHidden.Root>
+    <WorkItemSheet
+      open={issue !== null}
+      title={
+        displayed?.title ?? translate('auto.components.JiraIssueWorkspace.ef21405c6d', 'Jira issue')
+      }
+      description={translate(
+        'auto.components.JiraIssueWorkspace.857bd2f88f',
+        'Preview, edit, and start work from the selected issue.'
+      )}
+      onClose={onClose}
+      className="w-[min(92vw,780px)] p-0 sm:max-w-[780px]"
+    >
+      {displayed ? (
+        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+          <JiraIssueWorkspaceHeader
+            displayed={displayed}
+            issueLoading={issueLoading}
+            onUse={onUse}
+            onClose={onClose}
+          />
 
-        {displayed ? (
-          <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-            <JiraIssueWorkspaceHeader
-              displayed={displayed}
-              issueLoading={issueLoading}
-              onUse={onUse}
-              onClose={onClose}
-            />
+          <JiraIssueMetadataBar
+            key={metadataKey}
+            displayed={displayed}
+            pendingField={pendingField}
+            transitions={transitions}
+            transitionsLoading={transitionsLoading}
+            transitionsError={transitionsError}
+            reloadTransitions={() => void loadTransitions(displayed, requestIdRef.current)}
+            priorities={priorities}
+            sourceContext={sourceContext}
+            owner={owner}
+            runtimeContextKey={runtimeContextKey}
+            mutateIssue={mutateIssue}
+          />
 
-            <JiraIssueMetadataBar
-              key={metadataKey}
-              displayed={displayed}
-              pendingField={pendingField}
-              transitions={transitions}
-              transitionsLoading={transitionsLoading}
-              transitionsError={transitionsError}
-              reloadTransitions={() => void loadTransitions(displayed, requestIdRef.current)}
-              priorities={priorities}
-              sourceContext={sourceContext}
-              owner={owner}
-              runtimeContextKey={runtimeContextKey}
-              mutateIssue={mutateIssue}
-            />
+          <JiraIssueWorkspaceContent
+            displayed={displayed}
+            imageTarget={owner}
+            titleDraft={titleDraft}
+            setTitleDraft={setTitleDraft}
+            labelsDraft={labelsDraft}
+            setLabelsDraft={setLabelsDraft}
+            handleSaveTitle={handleSaveTitle}
+            handleSaveLabels={handleSaveLabels}
+            pendingField={pendingField}
+            comments={comments}
+            commentsError={commentsError}
+            commentsLoading={commentsLoading}
+            retryComments={() => void loadComments(displayed, requestIdRef.current)}
+            onUse={onUse}
+            actionItems={actionItems}
+          />
 
-            <JiraIssueWorkspaceContent
-              displayed={displayed}
-              imageTarget={owner}
-              titleDraft={titleDraft}
-              setTitleDraft={setTitleDraft}
-              labelsDraft={labelsDraft}
-              setLabelsDraft={setLabelsDraft}
-              handleSaveTitle={handleSaveTitle}
-              handleSaveLabels={handleSaveLabels}
-              pendingField={pendingField}
-              comments={comments}
-              commentsError={commentsError}
-              commentsLoading={commentsLoading}
-              retryComments={() => void loadComments(displayed, requestIdRef.current)}
-              onUse={onUse}
-              actionItems={actionItems}
-            />
-
-            <JiraIssueCommentComposer
-              commentDraft={commentDraft}
-              setCommentDraft={setCommentDraft}
-              commentSubmitting={commentSubmitting}
-              canSubmitComment={hasBoundedCommentBodyText(commentDraft)}
-              handleSubmitComment={() => void handleSubmitComment()}
-            />
-          </div>
-        ) : null}
-      </SheetContent>
-    </Sheet>
+          <JiraIssueCommentComposer
+            commentDraft={commentDraft}
+            setCommentDraft={setCommentDraft}
+            commentSubmitting={commentSubmitting}
+            canSubmitComment={hasBoundedCommentBodyText(commentDraft)}
+            handleSubmitComment={() => void handleSubmitComment()}
+          />
+        </div>
+      ) : null}
+    </WorkItemSheet>
   )
 }

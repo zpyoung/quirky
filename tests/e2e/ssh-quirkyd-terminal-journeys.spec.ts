@@ -29,7 +29,6 @@ import {
 } from './helpers/quirkyd-managed-workspace'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'The Docker SSH host uses POSIX tooling')
 
 function sshStatus(page: Page, targetId: string): Promise<string | null> {
   return page.evaluate(

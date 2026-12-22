@@ -22,7 +22,6 @@ export class ClaudeAccountService {
   private mutationQueue: Promise<unknown> = Promise.resolve()
   private cancelPendingClaudeLogin: (() => boolean) | null = null
   private pendingSignInLink: Promise<string | null> | null = null
-  private openWslSignInLink: ((signInLink: string) => void) | null = null
   private readonly selection: ClaudeAccountSelection
   private readonly registration: ClaudeAccountRegistration
 
@@ -51,11 +50,8 @@ export class ClaudeAccountService {
   }
 
   /** A hidden `claude auth login` opens the browser and writes into the new account's folder. */
-  addAccount(
-    target: ClaudeAccountSelectionTarget = {},
-    copyLink = false
-  ): Promise<ClaudeRateLimitAccountsState> {
-    return this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
+  addAccount(copyLink = false): Promise<ClaudeRateLimitAccountsState> {
+    return this.signInHidden({}, copyLink)
   }
 
   addAccountWithPastedCode(
@@ -73,7 +69,7 @@ export class ClaudeAccountService {
         return true
       }
       try {
-        return await this.registration.signIn({ runtime: 'host' }, (folder) =>
+        return await this.registration.signIn({}, (folder) =>
           runClaudePastedCodeLogin(folder, this.runLoginCommand, {
             ...channel,
             signal: AbortSignal.any([channel.signal, controller.signal])
@@ -101,11 +97,6 @@ export class ClaudeAccountService {
     return this.cancelPendingClaudeLogin?.() ?? false
   }
 
-  /** Lets the desktop open a WSL sign-in's link; quirkyd never sets one. */
-  setWslSignInLinkOpener(opener: ((signInLink: string) => void) | null): void {
-    this.openWslSignInLink = opener
-  }
-
   beginSignIn(request: ClaudeSignInRequest = {}): Promise<ClaudeAccountSignIn> {
     return this.serializeMutation(() => this.registration.begin(request))
   }
@@ -131,14 +122,6 @@ export class ClaudeAccountService {
     return this.serializeMutation(() => this.selection.select(accountId))
   }
 
-  selectAccountForTarget(
-    accountId: string | null,
-    target?: ClaudeAccountSelectionTarget
-  ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.select(accountId, target))
-  }
-
   getRuntimeConfigDir(target?: ClaudeAccountSelectionTarget): string {
     return this.runtimeAuth.getRuntimeConfigDir(target)
   }
@@ -160,8 +143,7 @@ export class ClaudeAccountService {
               runCommand: this.runLoginCommand,
               setCancel: (cancel) => {
                 this.cancelPendingClaudeLogin = cancel
-              },
-              openWslSignInLink: this.openWslSignInLink
+              }
             },
             signInLink?.resolve
           )

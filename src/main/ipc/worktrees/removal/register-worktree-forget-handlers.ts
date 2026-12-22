@@ -19,9 +19,7 @@ import {
   cleanupUnusedWorktreePushTargetRemote
 } from '../../worktree-remote'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
 import { forceDeleteLocalBranch } from '../../../git/worktree'
-import { gitExecFileAsync } from '../../../git/runner'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import { getWorktreeRemovalInFlightKey } from './worktree-removal-coordinator'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
@@ -35,11 +33,6 @@ import {
   preservedBranchCleanupByScope
 } from './preserved-branch-cleanup'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import {
-  assertWslMoveProjectWritable,
-  assertWslMoveRepoWritable,
-  isWslMoveSourceHost
-} from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { teardownStops } from '../../../runtime/owned-session-teardown-policy'
 
 export function registerWorktreeForgetHandlers(context: WorktreeIpcContext): void {
@@ -59,11 +52,6 @@ export function registerWorktreeForgetHandlers(context: WorktreeIpcContext): voi
         )
       }
       const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
-      if (repo) {
-        assertWslMoveRepoWritable(store, repo)
-      } else if (isWslMoveSourceHost(args.hostId)) {
-        assertWslMoveProjectWritable(store, { repoId })
-      }
       // Repo-first (unlike owner resolution below) so this key matches worktrees:remove's; meta only covers ownerless forgets.
       const inFlightKey = getWorktreeRemovalInFlightKey(
         args.worktreeId,
@@ -177,7 +165,6 @@ export function registerWorktreeForgetHandlers(context: WorktreeIpcContext): voi
       if (!repo) {
         throw new Error(`Repo not found: ${repoId}`)
       }
-      assertWslMoveRepoWritable(store, repo)
       if (isFolderRepo(repo)) {
         throw new Error('Folder workspaces do not have local Git branches.')
       }
@@ -185,23 +172,12 @@ export function registerWorktreeForgetHandlers(context: WorktreeIpcContext): voi
       if (repo.connectionId) {
         throw new SshHostNotServedError(repo.connectionId)
       }
-      const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-      const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-      await (hasLocalWorktreeGitOptions
-        ? forceDeleteLocalBranch(
-            repo.path,
-            cleanupTarget.branchName,
-            cleanupTarget.head,
-            (argv, cwd) => gitExecFileAsync(argv, { cwd, ...localWorktreeGitOptions }),
-            localWorktreeGitOptions
-          )
-        : forceDeleteLocalBranch(repo.path, cleanupTarget.branchName, cleanupTarget.head))
+      await forceDeleteLocalBranch(repo.path, cleanupTarget.branchName, cleanupTarget.head)
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
         cleanupTarget.pushTarget,
-        store,
-        localWorktreeGitOptions
+        store
       )
 
       preservedBranchCleanupByScope.delete(

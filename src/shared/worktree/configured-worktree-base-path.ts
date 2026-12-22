@@ -1,23 +1,17 @@
 import {
   isRuntimePathAbsolute,
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathSeparators,
+  collapseRuntimePathSlashes,
   resolveRuntimePath
 } from '../cross-platform-path'
 import type { Repo } from '../repo-types'
-import { resolveWslRepoWorktreeBasePath } from '../wsl-paths'
 
-export function isRuntimePathAbsoluteForRepo(repoPath: string, layoutPath: string): boolean {
-  const pathFlavor =
-    isWindowsAbsolutePathLike(repoPath) || isWindowsAbsolutePathLike(layoutPath)
-      ? 'windows'
-      : 'posix'
-  return isRuntimePathAbsolute(layoutPath, pathFlavor)
+export function isRuntimePathAbsoluteForRepo(layoutPath: string): boolean {
+  return isRuntimePathAbsolute(layoutPath)
 }
 
 export function resolveWorkspaceLayoutPath(repoPath: string, layoutPath: string): string {
-  return isRuntimePathAbsoluteForRepo(repoPath, layoutPath)
-    ? normalizeRuntimePathSeparators(layoutPath)
+  return isRuntimePathAbsoluteForRepo(layoutPath)
+    ? collapseRuntimePathSlashes(layoutPath)
     : resolveRuntimePath(repoPath, layoutPath)
 }
 
@@ -33,6 +27,6 @@ export function resolveConfiguredWorktreeBasePaths(
   if (!repo || !configured) {
     return []
   }
-  const runtimeBase = resolveWslRepoWorktreeBasePath(repo.path, configured)
+  const runtimeBase = configured
   return [resolveWorkspaceLayoutPath(repo.path, runtimeBase)]
 }

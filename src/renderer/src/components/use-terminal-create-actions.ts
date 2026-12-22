@@ -37,37 +37,33 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     openNewTerminalTabInActiveWorkspace,
     setActiveTabType
   } = controller
-  const handleNewTab = useCallback(
-    (shellOverride?: string) => {
-      if (!activeWorktreeId) {
-        return
-      }
-      const targetGroupId =
-        useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
-        useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
-      const runtimeEnvironmentId = getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
-      if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
-        void createWebRuntimeSessionTerminal({
-          worktreeId: activeWorktreeId,
-          environmentId: runtimeEnvironmentId,
-          targetGroupId,
-          shell: shellOverride,
-          activate: true
-        })
-        return
-      }
-      if (!shellOverride && targetGroupId) {
-        void openNewTerminalTabInActiveWorkspace(targetGroupId)
-        return
-      }
-      const tabId = createBrowserUuid()
-      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
-      setActiveTabType('terminal', activeWorktreeId)
-      persistAgentLaunchTabOrder(activeWorktreeId, tabId)
-      focusTerminalTabSurface(tabId)
-    },
-    [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
-  )
+  const handleNewTab = useCallback(() => {
+    if (!activeWorktreeId) {
+      return
+    }
+    const targetGroupId =
+      useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
+      useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
+    const runtimeEnvironmentId = getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId)
+    if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+      void createWebRuntimeSessionTerminal({
+        worktreeId: activeWorktreeId,
+        environmentId: runtimeEnvironmentId,
+        targetGroupId,
+        activate: true
+      })
+      return
+    }
+    if (targetGroupId) {
+      void openNewTerminalTabInActiveWorkspace(targetGroupId)
+      return
+    }
+    const tabId = createBrowserUuid()
+    createTab(activeWorktreeId, undefined, undefined, { id: tabId })
+    setActiveTabType('terminal', activeWorktreeId)
+    persistAgentLaunchTabOrder(activeWorktreeId, tabId)
+    focusTerminalTabSurface(tabId)
+  }, [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType])
 
   const handleNewAgentTab = useCallback(
     (agent: TuiAgent | ChatProviderId, context?: AgentTabLaunchContext) => {

@@ -1,7 +1,5 @@
 // Why: the interpreter a setup/issue-command script is written for is a property of the script,
 // not of the user's terminal preference, so a `#!` line is how a project declares it.
-
-const POSIX_SHELL_BASENAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash'])
 // Why: only the letters `set` itself accepts (`set [--abefhkmnptuvxBCHP] [-o option]`). An
 // invocation-only flag such as `-l` or `-r` makes `set` exit 2, which under the runner's `set -e`
 // aborts setup before its first line runs.
@@ -19,7 +17,7 @@ export type SetupScriptShebang = {
 }
 
 /** True when `line` is a `#!` interpreter line (leading whitespace tolerated). */
-export function isShebangLine(line: string): boolean {
+function isShebangLine(line: string): boolean {
   return line.trimStart().startsWith('#!')
 }
 
@@ -40,12 +38,6 @@ export function parseSetupScriptShebang(script: string): SetupScriptShebang | nu
     interpreter: executableBasename(tokens[interpreterIndex]),
     shellOptions: parseShellOptions(tokens.slice(interpreterIndex + 1))
   }
-}
-
-/** True when the script's first line is a `#!` line naming a POSIX shell. */
-export function scriptDeclaresPosixShell(script: string): boolean {
-  const shebang = parseSetupScriptShebang(script)
-  return shebang !== null && POSIX_SHELL_BASENAMES.has(shebang.interpreter)
 }
 
 /** Drops a leading `#!` line; the generated runner carries its own interpreter line. */

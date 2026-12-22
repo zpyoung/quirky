@@ -6,7 +6,6 @@ import type { GhAccountBinding } from '../../shared/github/account-binding'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
 import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
 import type { RuntimeStore } from './runtime-store-contract'
-import { assertWslMoveRepoWritable } from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import {
   markDetachedLedgers,
   type DetachedLedgerRemoval,
@@ -120,7 +119,6 @@ export class RuntimeRepositorySettingsController {
   async setBaseRef(repoSelector: string, baseRef: string): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
-    assertWslMoveRepoWritable(store, repo)
     if (isFolderRepo(repo)) {
       throw new Error('Folder mode does not support base refs.')
     }
@@ -140,7 +138,6 @@ export class RuntimeRepositorySettingsController {
   ): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
-    assertWslMoveRepoWritable(store, repo)
     const sanitizedUpdates = options?.clearsOnUndefined
       ? windowRepoUpdates(updates)
       : omitUndefined(updates)
@@ -157,7 +154,6 @@ export class RuntimeRepositorySettingsController {
       sanitizedUpdates.sourceControlAi = null
     }
     const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
-      assertWslMoveRepoWritable(store, repo)
       return store.updateRepo(repo, { ...sanitizedUpdates, ...proven })
     }
     const updated =
@@ -192,7 +188,6 @@ export class RuntimeRepositorySettingsController {
       throw new Error('runtime_unavailable')
     }
     const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
-    assertWslMoveRepoWritable(store, repo)
     // Why here: the host owns these shells; a client only stops the workspaces it has loaded,
     // and older clients stop none. Bounded so repo.rm still answers inside the client's timeout.
     const deadline = Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS
@@ -204,8 +199,7 @@ export class RuntimeRepositorySettingsController {
         })
     }
     await stopProjectTerminals(false)
-    // Why again: a WSL move may have fenced the project while the stop was awaited.
-    assertWslMoveRepoWritable(store, repo)
+
     const removeFromCatalog = (): true => {
       if (!store.removeProjectForHost) {
         throw new Error('runtime_unavailable')
@@ -222,7 +216,7 @@ export class RuntimeRepositorySettingsController {
       : { result: removeFromCatalog(), ledgers: [] }
     // Why again: a terminal spawned while the first stop ran is past that sweep's snapshot, and
     // nothing can spawn into the project once it is gone. Chats only now: retiring their tabs is
-    // irreversible, and the WSL fence above can still refuse the removal.
+    // irreversible, and the catalog removal above could still have been refused.
     await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
     this.deps.forgetTerminalTopology(repo.id)
     this.deps.invalidateResolvedWorktrees()

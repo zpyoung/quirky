@@ -146,6 +146,31 @@ function fakeWorkspacesPort(): WorkspacesPort {
   }
 }
 
+function fakeSessions(profileDirectory: string) {
+  // SAFETY: the owner reads only these store members on the paths under test.
+  const store = {
+    getSettings: () => ({ disabledTuiAgents: [] }),
+    getFolderWorkspaces: () => []
+  } as never
+  // SAFETY: the injected host replaces every runtime use.
+  const runtime = {} as never
+  return sessionsOwner(store, runtime, profileDirectory, {
+    call: async () => ({
+      ok: true,
+      result: {
+        outcome: { kind: 'structured', sessionId: 'chat-1', handle: 'tab-1' },
+        worktreeId: 'wt-1',
+        receipt: { mode: 'structured', preferred: 'structured', reason: 'requested', detail: '.' }
+      }
+    }),
+    chats: async () => [],
+    unservedReason: async () => null,
+    paneHandle: () => null,
+    renameChat: async () => {},
+    stopChat: async () => {}
+  })
+}
+
 describe('Generic workspaces@1, sessions@1, executionLeases@1 and ownerApprovals@1 host contracts', () => {
   it('enforces project scoping, path traversal rejection, lease exclusivity, non-expansion, worker caps, and generation revocation', async () => {
     const profileDir = mkdtempSync(join(tmpdir(), 'quirky-ws-contracts-'))
@@ -178,7 +203,7 @@ describe('Generic workspaces@1, sessions@1, executionLeases@1 and ownerApprovals
       undefined,
       {
         workspaces: fakeWorkspacesPort(),
-        sessions: sessionsOwner(),
+        sessions: fakeSessions(profileDir),
         executionLeases: leases,
         ownerApprovals: approvals
       }

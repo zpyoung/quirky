@@ -7,7 +7,7 @@ import { dismissTransientAnnouncement } from './helpers/ssh-config-host-picker'
 import { openFileExplorer } from './helpers/file-explorer'
 import { startBrowserSplitPageServer } from './helpers/browser-split-page-server'
 import {
-  launchConvertedProfile,
+  launchManagedProfile,
   skipUnlessManagedDockerHost,
   withManagedHost
 } from './helpers/quirkyd-managed-workspace'
@@ -21,7 +21,6 @@ import { getWorktreeHostIdentity } from '../../src/shared/worktree/host-qualifie
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
 
 async function dropExplorerFile(page: Page, name: string, tabId: string) {
   const row = page.locator('[data-file-explorer-row]').filter({ hasText: name })
@@ -91,7 +90,7 @@ test('managed Files drag cannot load a desktop same-path HTML file', async ({
       `printf '%s' REMOTE_DROP_READY > ${quotePosixShell(path.join(testRepoPath, 'REMOTE_DROP_READY.txt'))}`
     )
     let nativeId = ''
-    const { page, seeded, environmentId } = await launchConvertedProfile(fixture, {
+    const { page, seeded, environmentId } = await launchManagedProfile(fixture, {
       repoPath: testRepoPath,
       beforeSeed: async (page) => {
         nativeId = await page.evaluate(async (repoPath) => {

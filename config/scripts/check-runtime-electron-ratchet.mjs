@@ -91,8 +91,7 @@ export function defaultEntryPoints(root = ROOT) {
   return [...ENTRY_POINTS, ...collectStructuredChatEntryPoints(root)]
 }
 
-// Native addons and electron cannot be bundled; externalising them is what the
-// relay build already does (config/scripts/build-wsl-guest.mjs).
+// Native addons and electron cannot be bundled, so they are externalised.
 const EXTERNAL = [
   'electron',
   'node-pty',

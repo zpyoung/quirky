@@ -1,7 +1,9 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../transport/rpc-client'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountTreeAsync } from '../test-support/mounted-react'
+import { rpcTestClient } from '../test-support/rpc-test-client'
 import type { MobileWebBundleFetchResult } from '../transport/mobile-web-bundle-fetch'
 
 const push = vi.hoisted(() => ({ attach: vi.fn(), detach: vi.fn() }))
@@ -31,10 +33,7 @@ vi.mock('../transport/mobile-web-bundle-fetch', () => ({
 }))
 
 import { RpcClientProvider } from '../transport/client-context'
-import {
-  useMobileWebBundleProbe,
-  type MobileWebBundleProbeState
-} from './use-mobile-web-bundle-probe'
+import { useMobileWebBundleProbe } from './use-mobile-web-bundle-probe'
 
 const HOST = {
   id: 'host-1',
@@ -45,40 +44,15 @@ const HOST = {
   lastConnected: 0
 }
 
-function fakeClient(): RpcClient {
-  return {
-    sendRequest: vi.fn(),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
-}
-
-type ProbeHarness = {
-  readonly state: MobileWebBundleProbeState
-  readonly awaitingHost: boolean
-  run: () => Promise<void>
-  unmount: () => Promise<void>
-}
-
-async function renderProbe(hostId: string | null): Promise<ProbeHarness> {
+async function renderProbe(hostId: string | null) {
   let latest: ReturnType<typeof useMobileWebBundleProbe> | null = null
-  // A box, not a `let`: assigning inside the callback leaves a `let` narrowed to `null`.
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
 
   function Probe(): null {
     latest = useMobileWebBundleProbe(hostId)
     return null
   }
 
-  await act(async () => {
-    rendered.tree = create(createElement(RpcClientProvider, null, createElement(Probe)))
-  })
+  const tree = await mountTreeAsync(createElement(RpcClientProvider, null, createElement(Probe)))
   const read = () => {
     if (!latest) {
       throw new Error('probe did not render')
@@ -99,7 +73,7 @@ async function renderProbe(hostId: string | null): Promise<ProbeHarness> {
     },
     unmount: async () => {
       await act(async () => {
-        rendered.tree?.unmount()
+        tree.unmount()
       })
     }
   }
@@ -124,34 +98,21 @@ function fetchedBundle(): MobileWebBundleFetchResult {
   }
 }
 
-type Deferred<T> = {
-  readonly promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (error: unknown) => void
-}
-
-function deferred<T>(): Deferred<T> {
-  const box: { resolve: (value: T) => void; reject: (error: unknown) => void } = {
-    resolve: () => {},
-    reject: () => {}
-  }
-  const promise = new Promise<T>((resolve, reject) => {
-    box.resolve = resolve
-    box.reject = reject
-  })
-  return { promise, resolve: box.resolve, reject: box.reject }
-}
-
 async function settle(): Promise<void> {
   await act(async () => {
     await Promise.resolve()
   })
 }
 
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
 beforeEach(() => {
   push.attach.mockReset().mockReturnValue(push.detach)
   push.detach.mockReset()
-  connectMock.mockReset().mockReturnValue(fakeClient())
+  connectMock.mockReset().mockReturnValue(rpcTestClient([]))
   loadHostsMock.mockReset().mockResolvedValue([HOST])
   fetchMock.mockReset()
 })
@@ -183,27 +144,24 @@ describe('useMobileWebBundleProbe', () => {
     expect(probe.awaitingHost).toBe(false)
   })
 
-  it('reports the host code when the desktop refused', async () => {
-    fetchMock.mockRejectedValue(new Error('invalid_argument: mobile_web_bundle_unavailable'))
+  it.each([
+    [
+      'the host code when the desktop refused',
+      'invalid_argument: mobile_web_bundle_unavailable',
+      'mobile_web_bundle_unavailable'
+    ],
+    [
+      'a schema refusal, which carries no code, as its message',
+      'invalid_argument: Invalid input: expected string, received number',
+      'invalid_argument: Invalid input: expected string, received number'
+    ]
+  ])('reports %s', async (_name, message, detail) => {
+    fetchMock.mockRejectedValue(new Error(message))
     const probe = await renderProbe(HOST.id)
 
     await probe.run()
 
-    expect(probe.state).toEqual({ status: 'failed', detail: 'mobile_web_bundle_unavailable' })
-  })
-
-  it('reports a schema refusal, which carries no code, as its message', async () => {
-    fetchMock.mockRejectedValue(
-      new Error('invalid_argument: Invalid input: expected string, received number')
-    )
-    const probe = await renderProbe(HOST.id)
-
-    await probe.run()
-
-    expect(probe.state).toEqual({
-      status: 'failed',
-      detail: 'invalid_argument: Invalid input: expected string, received number'
-    })
+    expect(probe.state).toEqual({ status: 'failed', detail })
   })
 
   it('fails without dialling when no host is paired', async () => {
@@ -218,8 +176,7 @@ describe('useMobileWebBundleProbe', () => {
 
   it('gives up on a host whose client never arrives instead of waiting forever', async () => {
     vi.useFakeTimers()
-    // The host is not in the store, so no client is ever acquired for it and `awaitingHost` would
-    // otherwise stay true with the row's button disabled for the life of the screen.
+    // A host missing from the store never gets a client, which would leave the row disabled.
     loadHostsMock.mockResolvedValue([])
     const probe = await renderProbe(HOST.id)
 
@@ -227,16 +184,11 @@ describe('useMobileWebBundleProbe', () => {
     expect(probe.state).toEqual({ status: 'running' })
     expect(probe.awaitingHost).toBe(true)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_999)
-    })
+    await advance(9_999)
     expect(probe.state).toEqual({ status: 'running' })
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1)
-    })
+    await advance(1)
     expect(probe.state).toEqual({ status: 'failed', detail: 'no client for the host within 10s' })
-    // The row re-enables its button off `running`, and nothing is left dialling the host.
     expect(probe.awaitingHost).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -249,49 +201,34 @@ describe('useMobileWebBundleProbe', () => {
     await probe.run()
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000)
-    })
+    await advance(60_000)
 
     // A slow fetch is not a host that never opened: the deadline covers acquiring the client only.
     expect(probe.state).toEqual({ status: 'running' })
   })
 
-  it('ignores a result from a run the screen already moved on from', async () => {
-    const first = deferred<MobileWebBundleFetchResult>()
-    const second = deferred<MobileWebBundleFetchResult>()
+  type Held = ReturnType<typeof deferredPromise<MobileWebBundleFetchResult>>
+
+  it.each([
+    ['a result', (run: Held) => run.resolve({ ...fetchedBundle(), elapsedMs: 999 })],
+    [
+      'a failure',
+      (run: Held) => run.reject(new Error('invalid_argument: mobile_web_bundle_unavailable'))
+    ]
+  ])('ignores %s from a run the screen already moved on from', async (_name, settleStale) => {
+    const first = deferredPromise<MobileWebBundleFetchResult>()
+    const second = deferredPromise<MobileWebBundleFetchResult>()
     fetchMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     const probe = await renderProbe(HOST.id)
 
     await probe.run()
     await probe.run()
-    first.resolve({ ...fetchedBundle(), elapsedMs: 999 })
+    settleStale(first)
     await settle()
-
     expect(probe.state).toEqual({ status: 'running' })
 
     second.resolve(fetchedBundle())
     await settle()
-
-    expect(probe.state).toMatchObject({ status: 'done', elapsedMs: 12 })
-  })
-
-  it('ignores a failure from a run the screen already moved on from', async () => {
-    const first = deferred<MobileWebBundleFetchResult>()
-    const second = deferred<MobileWebBundleFetchResult>()
-    fetchMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    const probe = await renderProbe(HOST.id)
-
-    await probe.run()
-    await probe.run()
-    first.reject(new Error('invalid_argument: mobile_web_bundle_unavailable'))
-    await settle()
-
-    expect(probe.state).toEqual({ status: 'running' })
-
-    second.resolve(fetchedBundle())
-    await settle()
-
     expect(probe.state).toMatchObject({ status: 'done', elapsedMs: 12 })
   })
 

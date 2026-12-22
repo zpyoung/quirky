@@ -3,11 +3,11 @@ import {
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
 } from '../session/mobile-file-syntax'
-import { buildGitHubPrFileDiffLines, buildGitHubPrFileDiffPreview } from './github-pr-file-diff'
+import { buildGitHubPrFileDiffPreview } from './github-pr-file-diff'
 
-describe('buildGitHubPrFileDiffLines', () => {
+describe('buildGitHubPrFileDiffPreview', () => {
   it('preserves context and marks added and removed lines', () => {
-    expect(buildGitHubPrFileDiffLines('one\ntwo\nthree\n', 'one\ntoo\nthree\n')).toEqual([
+    expect(buildGitHubPrFileDiffPreview('one\ntwo\nthree\n', 'one\ntoo\nthree\n').lines).toEqual([
       {
         key: '0:context:1:1',
         kind: 'context',
@@ -38,7 +38,7 @@ describe('buildGitHubPrFileDiffLines', () => {
   })
 
   it('shows added files without a fake empty original line', () => {
-    expect(buildGitHubPrFileDiffLines('', 'first\nsecond')).toEqual([
+    expect(buildGitHubPrFileDiffPreview('', 'first\nsecond').lines).toEqual([
       { key: '0:added:1', kind: 'added', newLineNumber: 1, text: 'first' },
       { key: '1:added:2', kind: 'added', newLineNumber: 2, text: 'second' }
     ])
@@ -48,7 +48,7 @@ describe('buildGitHubPrFileDiffLines', () => {
     const original = Array.from({ length: 500 }, (_, index) => `old-${index}`).join('\n')
     const modified = Array.from({ length: 500 }, (_, index) => `new-${index}`).join('\n')
 
-    const lines = buildGitHubPrFileDiffLines(original, modified)
+    const lines = buildGitHubPrFileDiffPreview(original, modified).lines
 
     expect(lines).toHaveLength(1000)
     expect(lines[0]).toMatchObject({ kind: 'removed', oldLineNumber: 1, text: 'old-0' })

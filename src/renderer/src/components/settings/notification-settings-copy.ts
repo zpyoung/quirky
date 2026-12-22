@@ -18,13 +18,6 @@ export function getSystemNotificationSettingsCopy(
     }
   }
 
-  if (platform === 'win32') {
-    return {
-      failureTitle: 'Windows did not show the notification',
-      failureDescription: 'Enable notifications for Quirky in Windows Settings.'
-    }
-  }
-
   return null
 }
 

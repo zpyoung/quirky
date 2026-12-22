@@ -63,20 +63,9 @@ describe('terminal WebView external mouse click', () => {
     mouse.boot()
     mouse.activeTerminal().modes.mouseTrackingMode = 'vt200'
 
-    mouse.dispatchPointer('pointerdown', {
-      pointerType: 'touch',
-      x: 40,
-      y: 60,
-      button: 0,
-      buttons: 1
-    })
-    mouse.dispatchPointer('pointerup', {
-      pointerType: 'touch',
-      x: 40,
-      y: 60,
-      button: 0,
-      buttons: 0
-    })
+    const touch = { pointerType: 'touch', x: 40, y: 60, button: 0 }
+    mouse.dispatchPointer('pointerdown', { ...touch, buttons: 1 })
+    mouse.dispatchPointer('pointerup', { ...touch, buttons: 0 })
     mouse.dispatchPointer('pointerdown', { x: 40, y: 60, button: 2, buttons: 2 })
     mouse.dispatchPointer('pointerup', { x: 40, y: 60, button: 2, buttons: 0 })
 

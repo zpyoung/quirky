@@ -48,7 +48,6 @@ export async function startProjectGroupFolderSetup(
       setup,
       hasStartupTerminal: false,
       setupOnly: true,
-      setupCommandPlatform: 'posix',
       surfaceOwner: false
     })
     if (!started.setupSpawned) {

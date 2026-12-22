@@ -81,7 +81,6 @@ test("park and reveal keep a live app's kitty flags in xterm and the mirror", as
   quirkyPage,
   electronApp
 }) => {
-  test.skip(process.platform === 'win32', 'ConPTY panes withhold the kitty protocol')
   await installTerminalPtyWriteSpy(electronApp)
   await waitForSessionReady(quirkyPage)
   const worktreeId = await waitForActiveWorktree(quirkyPage)

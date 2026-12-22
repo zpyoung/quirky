@@ -1,9 +1,5 @@
 import { ipcMain } from 'electron'
-import {
-  createIssueCommandRunnerScript,
-  resolveSetupRunnerShell
-} from '../../worktree-runner-script'
-import { getLocalProjectWorktreeGitOptions } from '../../project-runtime-git-options'
+import { createIssueCommandRunnerScript } from '../../worktree-runner-script'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 
 export function registerWorktreeHookRunnerHandler(context: WorktreeIpcContext): void {
@@ -17,13 +13,7 @@ export function registerWorktreeHookRunnerHandler(context: WorktreeIpcContext): 
         throw new Error(`Repo not found: ${args.repoId}`)
       }
 
-      return createIssueCommandRunnerScript(
-        repo,
-        args.worktreePath,
-        args.command,
-        getLocalProjectWorktreeGitOptions(store, repo),
-        resolveSetupRunnerShell(store.getSettings())
-      )
+      return createIssueCommandRunnerScript(repo, args.worktreePath, args.command)
     }
   )
 }

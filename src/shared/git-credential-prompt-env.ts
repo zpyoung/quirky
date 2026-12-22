@@ -1,6 +1,4 @@
-import { addWslEnvKeys } from './wsl-env'
-
-const GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
+const GIT_CONFIG_PROTOCOL_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
 const GIT_CONFIG_INDEXED_KEY_RE = /^GIT_CONFIG_(?:KEY|VALUE)_(\d+)$/
 
 /** Merge an indexed-config protocol as one atomic environment value. */
@@ -9,19 +7,22 @@ export function mergeGitConfigEnvProtocol(
   overrideEnv: NodeJS.ProcessEnv | undefined
 ): NodeJS.ProcessEnv {
   const next = { ...baseEnv, ...overrideEnv }
-  if (!overrideEnv || !Object.keys(overrideEnv).some((key) => GIT_CONFIG_WSLENV_KEY_RE.test(key))) {
+  if (
+    !overrideEnv ||
+    !Object.keys(overrideEnv).some((key) => GIT_CONFIG_PROTOCOL_KEY_RE.test(key))
+  ) {
     return next
   }
 
   // Why: COUNT and its indexed pairs form one protocol; retaining lower-priority
   // indices behind a smaller override count makes an otherwise valid env ambiguous.
   for (const key of Object.keys(next)) {
-    if (GIT_CONFIG_WSLENV_KEY_RE.test(key)) {
+    if (GIT_CONFIG_PROTOCOL_KEY_RE.test(key)) {
       delete next[key]
     }
   }
   for (const [key, value] of Object.entries(overrideEnv)) {
-    if (GIT_CONFIG_WSLENV_KEY_RE.test(key)) {
+    if (GIT_CONFIG_PROTOCOL_KEY_RE.test(key)) {
       next[key] = value
     }
   }
@@ -62,10 +63,7 @@ export function readValidGitConfigEnvCount(env: NodeJS.ProcessEnv): number | nul
  * Disable interactive Git credential UI while preserving cached credentials
  * and caller-provided askpass programs.
  */
-export function gitCredentialPromptGuardEnv(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
-): NodeJS.ProcessEnv {
+export function gitCredentialPromptGuardEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // Why: scalar guards only. Agents scrub env names matching KEY/TOKEN/..., which drops
   // GIT_CONFIG_KEY_n but keeps GIT_CONFIG_COUNT, and Git then refuses every command.
   // GCM_INTERACTIVE is GCM's env form of credential.interactive and also suppresses its GUI.
@@ -75,15 +73,6 @@ export function gitCredentialPromptGuardEnv(
     GIT_ASKPASS: env.GIT_ASKPASS ?? '',
     SSH_ASKPASS: env.SSH_ASKPASS ?? '',
     GCM_INTERACTIVE: 'never'
-  }
-  if (platform === 'win32') {
-    // Why: wsl.exe imports only variables registered in WSLENV. Indexed Git
-    // config must cross as a complete set or Git rejects the count.
-    const configKeys =
-      readValidGitConfigEnvCount(next) === null
-        ? []
-        : Object.keys(next).filter((key) => GIT_CONFIG_WSLENV_KEY_RE.test(key))
-    addWslEnvKeys(next, ['GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', ...configKeys])
   }
   return next
 }

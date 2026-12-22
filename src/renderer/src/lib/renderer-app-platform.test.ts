@@ -30,7 +30,7 @@ describe('getRendererAppPlatform', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['darwin', 'win32', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'reports the preload platform verbatim on %s',
     (platform) => {
       stubPlatformApi(() => ({ platform }))

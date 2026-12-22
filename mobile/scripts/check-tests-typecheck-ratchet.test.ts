@@ -32,14 +32,6 @@ describe('the failing-file parser', () => {
     expect(parseFailingFiles(output)).toEqual(['src/a.test.ts'])
   })
 
-  it("normalises Windows separators to the baseline's POSIX ones", () => {
-    const output = [
-      'src\\session\\a.test.ts(12,5): error TS2345: Argument of type x.',
-      'scripts\\b.test.tsx(3,3): error TS18047: z is possibly null.'
-    ].join('\n')
-    expect(parseFailingFiles(output)).toEqual(['scripts/b.test.tsx', 'src/session/a.test.ts'])
-  })
-
   it('answers nothing for a clean run', () => {
     expect(parseFailingFiles('')).toEqual([])
   })
@@ -140,12 +132,6 @@ describe('the single-pass output split', () => {
 
   it('takes only the diagnostics as the failures, from that same stream', () => {
     expect(parseFailingFiles(output)).toEqual(['scripts/b.test.tsx', 'src/session/a.test.ts'])
-  })
-
-  it('strips a Windows root the same way it strips the separators', () => {
-    expect(parseProgramTestFiles('C:\\repo\\mobile\\src\\a.test.ts', 'C:\\repo\\mobile')).toEqual([
-      'src/a.test.ts'
-    ])
   })
 })
 

@@ -27,7 +27,7 @@ import { getWorkItemDetails } from '../gitlab/work-item-details'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
 import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
-type LocalGitArgs = [] | [{ wslDistro?: string }]
+type LocalGitArgs = [] | [{}]
 
 export type RuntimeGitLabQueryCommandsDeps = {
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>

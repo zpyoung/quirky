@@ -175,7 +175,7 @@ export function registerCoreHandlers(
   registerGrokAccountHandlers()
   registerCursorAccountHandlers()
   registerRateLimitHandlers(rateLimits, codexAccounts)
-  registerGitHubHandlers(store, stats, runtime)
+  registerGitHubHandlers(store, stats)
   if (crashReports) {
     registerCrashReportingHandlers(crashReports)
   }

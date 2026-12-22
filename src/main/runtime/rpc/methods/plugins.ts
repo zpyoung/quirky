@@ -31,6 +31,8 @@ import {
   PluginSetSecretParams,
   PluginToolsParams,
   PluginSetEnabledParams,
+  PluginGrantProjectsParams,
+  PluginSystemParams,
   PluginConsentParams,
   PluginsPanelActionParams
 } from '../../../../shared/rpc-contract/plugins-params'
@@ -50,19 +52,32 @@ let pluginServiceForRpc: PluginService | null = null
 // closures instead of the store itself.
 let pluginConsentForRpc: ((request: PluginConsentRequest) => Promise<void>) | null = null
 let pluginEnablementForRpc: ((pluginKey: string, enabled: boolean) => Promise<void>) | null = null
+let pluginGrantsForRpc: ((pluginKey: string, projectKeys: string[]) => Promise<void>) | null = null
+let pluginSystemForRpc: PluginSystemForRpc | null = null
+
+type PluginSystemForRpc = {
+  isSystemEnabled: () => boolean
+  turnOnSystem: () => Promise<string[]>
+}
 
 export function setPluginServiceForRpc(
   service: PluginService | null,
   writes?: {
     applyConsent: (request: PluginConsentRequest) => Promise<void>
     applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
-  }
+    applyProjectGrants?: (pluginKey: string, projectKeys: string[]) => Promise<void>
+  } & Partial<PluginSystemForRpc>
 ): void {
   installChatRegistry(service?.chat)
   installBotActionHost(service)
   pluginServiceForRpc = service
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null
+  pluginGrantsForRpc = writes?.applyProjectGrants ?? null
+  pluginSystemForRpc =
+    writes?.isSystemEnabled && writes.turnOnSystem
+      ? { isSystemEnabled: writes.isSystemEnabled, turnOnSystem: writes.turnOnSystem }
+      : null
 }
 
 function requirePluginService(): PluginService {
@@ -70,6 +85,21 @@ function requirePluginService(): PluginService {
     throw new Error('Plugin service is not available on this runtime')
   }
   return pluginServiceForRpc
+}
+
+// Why: narrower than host-admin, which paired desktops hold; widening a plugin's reach is owner-only.
+function requireLocalOwner(context: RpcContext): void {
+  const evidence = context.orchestrationCompatibilityEvidence
+  if (
+    (context.caller?.kind !== 'desktop' && context.caller?.kind !== 'local-cli') ||
+    context.clientKind !== undefined ||
+    context.pairedDeviceId !== undefined ||
+    context.orchestrationCaller !== undefined ||
+    evidence?.host?.kind === 'ssh' ||
+    (evidence && context.runtime.verifiedTerminalAgent(evidence))
+  ) {
+    throw new Error('scope_denied')
+  }
 }
 
 async function listForRpc(): Promise<PluginListEntry[]> {
@@ -306,6 +336,39 @@ export const PLUGIN_METHODS = [
         refuseWhilePluginAgentRuns({ pluginKey: consent.pluginKey }, stopRunning)
       }
       await pluginConsentForRpc(consent)
+      return listForRpc()
+    }
+  }),
+  defineMethod({
+    // Why: a host with no window has no Settings toggle; with one, only that toggle turns it on.
+    name: 'plugins.system',
+    permission: 'host-admin',
+    params: PluginSystemParams,
+    handler: async ({ turnOn }, context) => {
+      requireLocalOwner(context)
+      if (!pluginSystemForRpc) {
+        throw new Error('The plugin system setting is not available on this runtime')
+      }
+      const headless = context.runtime.isPluginOwnerHeadless()
+      if (turnOn && !headless) {
+        throw new Error('scope_denied: turn plugins on in Quirky, Settings, Plugins')
+      }
+      const errors = turnOn ? await pluginSystemForRpc.turnOnSystem() : []
+      return { enabled: pluginSystemForRpc.isSystemEnabled(), headless, errors }
+    }
+  }),
+  defineMethod({
+    name: 'plugins.grantProjects',
+    permission: 'host-admin',
+    params: PluginGrantProjectsParams,
+    handler: async (params, context) => {
+      requireLocalOwner(context)
+      const service = requirePluginService()
+      await service.whenReady()
+      if (!pluginGrantsForRpc) {
+        throw new Error('Plugin project grants are not available on this runtime')
+      }
+      await pluginGrantsForRpc(params.pluginKey, params.projectKeys)
       return listForRpc()
     }
   }),

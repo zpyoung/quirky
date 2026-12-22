@@ -43,7 +43,6 @@ import {
   type AiVaultSearchSettings
 } from '../../shared/ai-vault-search-settings'
 import { stampRuntimeSourceEnv } from '../../shared/runtime-source-env'
-import { adoptWslHostLoginEnvironmentLogged } from './quirkyd-wsl-host-login-environment'
 import { installQuirkydProcessErrorGuards } from './quirkyd-process-error-guards'
 import { quirkydWsPortOptions } from './quirkyd-ws-port-policy'
 import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoption/unshown-live-terminal-placement'
@@ -106,12 +105,10 @@ async function startQuirkydRuntime(
     supervised: process.env[QUIRKY_SERVE_SUPERVISED_ENV] === '1'
   })
   registerCleanup(() => eventLoopWatchdog?.stop())
-  // Started first so the login-shell probe overlaps the imports and store startup below.
-  const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
   const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
-  // The daemon and its PTYs inherit the adopted login env and nothing later startup writes, so it
-  // spawns as soon as that lands, in parallel with the imports, stores and hook server. Rejects only when supervised.
-  const daemonStartup = loginEnvironment.then(() => startQuirkydDaemon())
+  // The daemon and its PTYs inherit nothing later startup writes, so it spawns now, in parallel
+  // with the imports, stores and hook server. Rejects only when supervised.
+  const daemonStartup = startQuirkydDaemon()
   // Observed now: an early abort may never reach the await below.
   void daemonStartup.catch(() => {})
   // Registered first so it runs last: it must also cover an import that throws mid-spawn. Why
@@ -197,8 +194,6 @@ async function startQuirkydRuntime(
     statusHooksEnabled: isAgentStatusHooksEnabled(profileStore.getSettings())
   })
 
-  // Before hook reconcile, the daemon and the runtime: each reads or inherits this env.
-  await loginEnvironment
   startQuirkydManagedAgentHooks(
     profileStore,
     (enabled) => agentHookServer.setStatusHooksEnabled(enabled),
@@ -240,10 +235,9 @@ async function startQuirkydRuntime(
     agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
     getAdditionalAiVaultCodexHomePaths: () => [
       ...codexAccountHomes.listSessionHomes(),
-      ...(accountLaunch?.listCodexSessionHomes() ?? [])
+      ...accountLaunch.listCodexSessionHomes()
     ],
-    // Why absent on a WSL host: a resolver overrides the desktop-pushed CODEX_HOME.
-    ...accountLaunch?.runtimeDeps,
+    ...accountLaunch.runtimeDeps,
     // Why here too: quirkyd serves `worktree.ps` and `agentSession.*`; unwired it lists no agents.
     ...agentHookRuntimeDeps(agentHookServer, observedPaneIdentities, () =>
       profileStore.getSettings()
@@ -273,7 +267,7 @@ async function startQuirkydRuntime(
   })
   paneGridsForShutdown = runtime
 
-  accountLaunch?.attachToRuntime(runtime)
+  accountLaunch.attachToRuntime(runtime)
 
   // Why before any launch: a desktop that owns this host's accounts pushed them on an earlier run.
   const { restoreQuirkydHostAccountLaunchEnv } =
@@ -316,8 +310,7 @@ async function startQuirkydRuntime(
   // same call `--serve` makes, and it threads the store through. Without the store the
   // handlers install fine and every terminal.create then fails at persistence time.
   //
-  // A client-sent Codex account home wins; otherwise this host's own selection applies. A WSL host
-  // has none: its desktop sends the prepared account env.
+  // A client-sent Codex account home wins; otherwise this host's own selection applies.
   await registerHeadlessPtyRuntime(
     runtime,
     async (target, launchEnv, context) =>
@@ -354,11 +347,6 @@ async function startQuirkydRuntime(
   // Why before the RPC server binds: like `--serve`, the first client must find a ready graph.
   const { publishHeadlessRuntimeGraph } = await import('../runtime/headless-runtime-graph')
   publishHeadlessRuntimeGraph(runtime)
-  // Store load skipped moved shell history: only the runtime can tell which worktrees run a shell.
-  void runtime.installPendingQuirkydMigrationShellHistory().catch((error: unknown) => {
-    console.error('[quirkyd-migration] installing pending shell history failed:', error)
-  })
-
   const bindHost = resolveQuirkydBindHost(options.bind)
   const { startQuirkydPlugins } = await import('./quirkyd-plugins')
   registerCleanup(
@@ -366,7 +354,8 @@ async function startQuirkydRuntime(
       profileStore,
       runtime,
       runtimeUserDataPath,
-      getAppEnvironment().getVersion()
+      // Plugins declare a minimum Quirky release; the server's own version is not one.
+      process.env.QUIRKY_APP_VERSION ?? getAppEnvironment().getVersion()
     )
   )
   const rpc = new QuirkyRuntimeRpcServer({
@@ -415,7 +404,6 @@ async function startQuirkydRuntime(
   await idleExitStartup.start({
     rpc,
     agentStates: () => agentHookServer.getStatusSnapshot(),
-    hasStagedMigration: () => profileStore.hasStagedQuirkydMigrationCatalog(),
     automationsBusy: () => quirkydAutomationsKeepHostBusy(profileStore),
     registerCleanup
   })

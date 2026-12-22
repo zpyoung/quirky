@@ -85,7 +85,7 @@ function resolveUserRuntimeDir(env: NodeJS.ProcessEnv, canonicalDir: string | nu
  *
  * Stays synchronous: `launchDaemonChild` attaches the readiness listener in the same tick it is
  * called, and an await here would move the spawn past that tick. The child-process chokepoint
- * covers this shape with `runProcessSync` (as `isPwshAvailable` does) so the probe still gets
+ * covers this shape with `runProcessSync`, so the probe still gets
  * the shared spawn decisions instead of re-deciding them with `execFileSync`.
  *
  * `systemdBootPath` and `runVersionProbe` are test seams: they default to the real boot marker
@@ -319,7 +319,7 @@ export function migrateLegacyDaemonScope(
 
 /**
  * Wraps the daemon's real command line in `systemd-run --user --scope`, so the process that
- * ultimately execs into `execPath forkEntryPath ...scriptArgs` lands in its own transient scope
+ * ultimately execs into `execPath entryPath ...scriptArgs` lands in its own transient scope
  * cgroup instead of inheriting the caller's.
  */
 export function buildDurableDaemonScopeCommand(

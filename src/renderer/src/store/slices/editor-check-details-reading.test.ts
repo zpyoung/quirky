@@ -28,6 +28,34 @@ function requestGate() {
   return { promise, resolve, reject }
 }
 
+type Store = ReturnType<typeof createEditorTabsStore>
+type Details = ReturnType<typeof readingDetails> | null
+type Request = { requestId?: number; loading?: boolean; error?: string | null }
+
+const settledWith = (details: Details, request: Request = {}) => ({
+  details,
+  loading: false,
+  error: null,
+  ...request
+})
+
+function open(store: Store, details: Details, request?: Request, contextKey = context): void {
+  store
+    .getState()
+    .openCheckRunDetails('wt-1', contextKey, readingCheck, settledWith(details, request))
+}
+
+function patch(store: Store, details: Details, request?: Request, contextKey = context): void {
+  store
+    .getState()
+    .patchOpenCheckRunDetails('wt-1', contextKey, readingCheck, settledWith(details, request))
+}
+
+const tabDetails = (store: Store) => store.getState().openFiles[0].checkRunDetails
+const intentKeys = () => [...scrollTopCache.keys()].filter((key) => key.includes('::intent:'))
+const intentKey = (identity: string) =>
+  checkReadingIntentKey(checkDetailsReadingKey(id, null, context), identity)
+
 describe('accepted details requests and reading cache', () => {
   it('limits deliberate error-only intents to five jobs and skips unrequested jobs', () => {
     const store = createEditorTabsStore()
@@ -38,30 +66,19 @@ describe('accepted details requests and reading cache', () => {
       name: `synthetic-job-${index}`,
       logState: index === 0 ? 'not_requested' : 'error'
     }))
-    store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-      details: first,
-      loading: false,
-      error: null
-    })
-    const intents = [...scrollTopCache.keys()].filter((key) => key.includes('::intent:'))
-    expect(intents).toHaveLength(5)
-    const unclaimed = checkDetailsReadingKey(id, null, context)
+    open(store, first)
+    expect(intentKeys()).toHaveLength(5)
     const identities = checkJobIdentities(first.jobs)
-    expect(scrollTopCache.has(checkReadingIntentKey(unclaimed, identities[0].identity))).toBe(false)
-    expect(scrollTopCache.has(checkReadingIntentKey(unclaimed, identities[6].identity))).toBe(false)
+    expect(scrollTopCache.has(intentKey(identities[0].identity))).toBe(false)
+    expect(scrollTopCache.has(intentKey(identities[6].identity))).toBe(false)
   })
   it.each(['available', 'empty', 'error', 'not_requested', undefined] as const)(
     'seeds first-text intent only for explicit null error, outcome=%s',
     (outcome) => {
       const store = createEditorTabsStore()
       const first = readingDetails(null, outcome)
-      store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-        details: first,
-        loading: false,
-        error: null
-      })
-      const identity = checkJobIdentities(first.jobs)[0].identity
-      const key = checkReadingIntentKey(checkDetailsReadingKey(id, null, context), identity)
+      open(store, first)
+      const key = intentKey(checkJobIdentities(first.jobs)[0].identity)
       expect(scrollTopCache.has(key)).toBe(outcome === 'error')
     }
   )
@@ -71,29 +88,13 @@ describe('accepted details requests and reading cache', () => {
     (outcome) => {
       const store = createEditorTabsStore()
       const first = readingDetails(null, 'error')
-      store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-        requestId: 0,
-        details: first,
-        loading: false,
-        error: null
-      })
-      const identity = checkJobIdentities(first.jobs)[0].identity
-      const key = checkReadingIntentKey(checkDetailsReadingKey(id, null, context), identity)
+      open(store, first, { requestId: 0 })
+      const key = intentKey(checkJobIdentities(first.jobs)[0].identity)
       expect(scrollTopCache.get(key)).toBe(-1)
-      store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-        requestId: 1,
-        details: readingDetails(null, outcome),
-        loading: false,
-        error: null
-      })
+      patch(store, readingDetails(null, outcome), { requestId: 1 })
       expect(scrollTopCache.has(key)).toBe(false)
-      store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-        requestId: 2,
-        details: readingDetails(undefined, 'available'),
-        loading: false,
-        error: null
-      })
-      expect([...scrollTopCache.keys()].some((entry) => entry.includes('::intent:'))).toBe(false)
+      patch(store, readingDetails(undefined, 'available'), { requestId: 2 })
+      expect(intentKeys()).toEqual([])
     }
   )
   it.each(['null', 'throw'])(
@@ -102,20 +103,11 @@ describe('accepted details requests and reading cache', () => {
       const store = createEditorTabsStore()
       const gate = requestGate()
       store.setState({ fetchPRCheckDetails: vi.fn(() => gate.promise) })
-      store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-        details: readingDetails(),
-        loading: false,
-        error: null
-      })
+      open(store, readingDetails())
       const refresh = store.getState().reloadOpenCheckRunDetailsTab(id)
-      const requestId = (store.getState().openFiles[0].checkRunDetails?.requestId ?? 0) + 1
-      store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-        requestId,
-        details: readingDetails('Error: newest accepted result'),
-        loading: false,
-        error: null
-      })
-      const accepted = store.getState().openFiles[0].checkRunDetails
+      const requestId = (tabDetails(store)?.requestId ?? 0) + 1
+      patch(store, readingDetails('Error: newest accepted result'), { requestId })
+      const accepted = tabDetails(store)
       const positions = [...scrollTopCache]
       if (result === 'null') {
         gate.resolve(null)
@@ -123,7 +115,7 @@ describe('accepted details requests and reading cache', () => {
         gate.reject(new Error('older failure'))
       }
       await refresh
-      expect(store.getState().openFiles[0].checkRunDetails).toBe(accepted)
+      expect(tabDetails(store)).toBe(accepted)
       expect([...scrollTopCache]).toEqual(positions)
     }
   )
@@ -143,40 +135,25 @@ describe('accepted details requests and reading cache', () => {
           loading: false,
           error: null
         })
-      store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-        requestId: 0,
-        details: first,
-        loading: false,
-        error: null
-      })
+      open(store, first, { requestId: 0 })
       setWithLRU(scrollTopCache, `${checkDetailsReadingKey(id, 'pane', context)}::outer`, 320)
       const refresh = store.getState().reloadOpenCheckRunDetailsTab(id)
-      const during = store.getState().openFiles[0].checkRunDetails
+      const during = tabDetails(store)
       expect(during?.details).toBe(first)
       expect(during?.loading).toBe(true)
       const saved = [...scrollTopCache]
       openA()
-      store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-        requestId: 0,
-        details: first,
-        loading: false,
-        error: 'old'
-      })
-      expect(store.getState().openFiles[0].checkRunDetails).toBe(during)
+      patch(store, first, { requestId: 0, error: 'old' })
+      expect(tabDetails(store)).toBe(during)
       expect([...scrollTopCache]).toEqual(saved)
       await store.getState().reloadOpenCheckRunDetailsTab(id)
       expect(fetch).toHaveBeenCalledTimes(1)
       gate.resolve(next)
       await refresh
-      const accepted = store.getState().openFiles[0].checkRunDetails
+      const accepted = tabDetails(store)
       openA()
-      store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-        requestId: 0,
-        details: first,
-        loading: false,
-        error: null
-      })
-      expect(store.getState().openFiles[0].checkRunDetails).toBe(accepted)
+      patch(store, first, { requestId: 0 })
+      expect(tabDetails(store)).toBe(accepted)
       expect(accepted?.details).toBe(next)
       expect(store.getState().activeFileId).toBe(id)
       expect([...scrollTopCache]).toEqual(saved)
@@ -192,26 +169,17 @@ describe('accepted details requests and reading cache', () => {
       const latest = readingDetails('Error: more recent accepted content')
       const gate = requestGate()
       store.setState({ fetchPRCheckDetails: vi.fn(() => gate.promise) })
-      store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-        details: first,
-        loading: false,
-        error: null
-      })
+      open(store, first)
       const refresh = store.getState().reloadOpenCheckRunDetailsTab(id)
-      const requestId = store.getState().openFiles[0].checkRunDetails?.requestId
-      store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-        requestId,
-        details: latest,
-        loading: true,
-        error: null
-      })
+      const requestId = tabDetails(store)?.requestId
+      patch(store, latest, { requestId, loading: true })
       if (result === 'null') {
         gate.resolve(null)
       } else {
         gate.reject(new Error('SENTINEL_SECRET'))
       }
       await refresh
-      const final = store.getState().openFiles[0].checkRunDetails
+      const final = tabDetails(store)
       expect(final?.details).toBe(latest)
       expect(final?.loading).toBe(false)
       expect(final?.error).toBe(
@@ -226,40 +194,20 @@ describe('accepted details requests and reading cache', () => {
   it('transfers an unmounted pane offset only after accepted text and never re-arms on equal payloads', () => {
     const store = createEditorTabsStore()
     const first = readingDetails()
-    store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-      requestId: 2,
-      details: first,
-      loading: false,
-      error: null
-    })
+    open(store, first, { requestId: 2 })
     const job = checkJobIdentities(first.jobs)[0].identity
     const owner = checkDetailsReadingKey(id, 'unmounted', context)
     const oldKey = checkReadingLogKey(owner, job, checkLogDigest(first.jobs[0].logTail ?? ''))
     setWithLRU(scrollTopCache, oldKey, 180)
     const changed = readingDetails('Error: next excerpt')
-    store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-      requestId: 1,
-      details: changed,
-      loading: false,
-      error: null
-    })
+    patch(store, changed, { requestId: 1 })
     expect(scrollTopCache.get(oldKey)).toBe(180)
-    store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-      requestId: 3,
-      details: changed,
-      loading: false,
-      error: null
-    })
+    patch(store, changed, { requestId: 3 })
     const newKey = checkReadingLogKey(owner, job, checkLogDigest(changed.jobs[0].logTail ?? ''))
     expect(scrollTopCache.has(oldKey)).toBe(false)
     expect(scrollTopCache.get(newKey)).toBe(180)
     const keys = [...scrollTopCache]
-    store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-      requestId: 3,
-      details: { ...changed },
-      loading: false,
-      error: null
-    })
+    open(store, { ...changed }, { requestId: 3 })
     expect([...scrollTopCache]).toEqual(keys)
   })
 
@@ -271,18 +219,10 @@ describe('accepted details requests and reading cache', () => {
         return
       }
       nested = true
-      store.getState().openCheckRunDetails('wt-1', 'new-context', readingCheck, {
-        details: readingDetails(),
-        loading: false,
-        error: null
-      })
+      open(store, readingDetails(), {}, 'new-context')
     })
-    store.getState().openCheckRunDetails('wt-1', 'old-context', readingCheck, {
-      details: null,
-      loading: true,
-      error: null
-    })
-    expect(store.getState().openFiles[0].checkRunDetails?.contextKey).toBe('new-context')
+    open(store, null, { loading: true }, 'old-context')
+    expect(tabDetails(store)?.contextKey).toBe('new-context')
     expect([...scrollTopCache.keys()].some((key) => key.includes('old-context'))).toBe(false)
     expect([...scrollTopCache.keys()].some((key) => key.includes('new-context'))).toBe(true)
     stop()
@@ -290,24 +230,12 @@ describe('accepted details requests and reading cache', () => {
 
   it('does not write cache state for closed or wrong-context responses', () => {
     const store = createEditorTabsStore()
-    store.getState().openCheckRunDetails('wt-1', context, readingCheck, {
-      details: null,
-      loading: true,
-      error: null
-    })
+    open(store, null, { loading: true })
     const before = [...scrollTopCache]
-    store.getState().patchOpenCheckRunDetails('wt-1', 'wrong', readingCheck, {
-      details: readingDetails(),
-      loading: false,
-      error: null
-    })
+    patch(store, readingDetails(), {}, 'wrong')
     expect([...scrollTopCache]).toEqual(before)
     store.setState({ openFiles: [] })
-    store.getState().patchOpenCheckRunDetails('wt-1', context, readingCheck, {
-      details: readingDetails(),
-      loading: false,
-      error: null
-    })
+    patch(store, readingDetails())
     expect([...scrollTopCache]).toEqual(before)
   })
 })

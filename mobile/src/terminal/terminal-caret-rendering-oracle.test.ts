@@ -115,6 +115,16 @@ function trackEventListenerCleanup(): () => {
   })
 }
 
+function expectEveryListenerReleased(cleanup: {
+  added: number
+  removed: number
+  unreleased: string[]
+}): void {
+  expect(cleanup.added).toBeGreaterThan(0)
+  expect(cleanup.removed).toBe(cleanup.added)
+  expect(cleanup.unreleased).toEqual([])
+}
+
 function write(terminal: Terminal, data: string): Promise<void> {
   return new Promise((resolve) => terminal.write(data, resolve))
 }
@@ -168,10 +178,7 @@ describe('xterm caret rendering oracle', () => {
     }
 
     expect(container.querySelector('.xterm')).toBeNull()
-    const cleanup = listenerCleanup()
-    expect(cleanup.added).toBeGreaterThan(0)
-    expect(cleanup.removed).toBe(cleanup.added)
-    expect(cleanup.unreleased).toEqual([])
+    expectEveryListenerReleased(listenerCleanup())
   })
 
   it('releases listeners across 25 terminal lifecycles', () => {
@@ -186,9 +193,6 @@ describe('xterm caret rendering oracle', () => {
       container.remove()
     }
 
-    const cleanup = listenerCleanup()
-    expect(cleanup.added).toBeGreaterThan(0)
-    expect(cleanup.removed).toBe(cleanup.added)
-    expect(cleanup.unreleased).toEqual([])
+    expectEveryListenerReleased(listenerCleanup())
   })
 })

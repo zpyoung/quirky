@@ -22,7 +22,6 @@ import {
   type OnboardingFeatureSetupDeps,
   type OnboardingFeatureSetupSelection
 } from './onboarding-feature-setup'
-import { getOnboardingFeatureSetupAgentRuntime } from './onboarding-feature-setup-runtime'
 import { SKILLS_CLI_VERSION } from '../../../../shared/agent-feature-install-commands'
 import { QUIRKY_SKILLS_REPOSITORY_URL } from '../../../../shared/fork-skills-repository/skills-repository-url'
 
@@ -80,11 +79,6 @@ function createDeps(
   }
 }
 
-const WSL_RUNTIME_CONTEXT = {
-  agentRuntime: { runtime: 'wsl' as const, wslDistro: 'Ubuntu', label: 'WSL Ubuntu' },
-  installDisabledReason: null
-}
-
 describe('onboarding feature setup runner', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -113,46 +107,15 @@ describe('onboarding feature setup runner', () => {
     )
   })
 
-  it('keeps the copied command valid for the WSL target shell', () => {
-    const text = buildOnboardingFeatureSetupClipboardText(
-      { browserUse: false, computerUse: false, orchestration: true, linearTickets: false },
-      { runtime: 'wsl', wslDistro: 'Ubuntu', label: 'WSL Ubuntu' }
-    )
+  it('copies the bare skill command', () => {
+    const text = buildOnboardingFeatureSetupClipboardText({
+      browserUse: false,
+      computerUse: false,
+      orchestration: true,
+      linearTickets: false
+    })
 
     expect(text).toBe(ORCHESTRATION_ONLY_SKILL_INSTALL_COMMAND)
-  })
-
-  it('leaves the copied command bare for a host runtime', () => {
-    const text = buildOnboardingFeatureSetupClipboardText(
-      { browserUse: false, computerUse: false, orchestration: true, linearTickets: false },
-      { runtime: 'host', label: 'Windows' }
-    )
-
-    expect(text).toBe(ORCHESTRATION_ONLY_SKILL_INSTALL_COMMAND)
-  })
-
-  it('falls back to the host when the selected runtime needs repair', () => {
-    expect(
-      getOnboardingFeatureSetupAgentRuntime({
-        agentRuntime: { runtime: 'wsl', wslDistro: 'Missing', label: 'WSL Missing' },
-        installDisabledReason: 'The selected WSL distro is unavailable.'
-      })
-    ).toBeUndefined()
-  })
-
-  it('keeps the runner on the host when the selected WSL runtime needs repair', async () => {
-    const deps = createDeps()
-
-    await runOnboardingFeatureSetup(
-      { browserUse: false, computerUse: false, orchestration: true, linearTickets: false },
-      deps,
-      {
-        agentRuntime: { runtime: 'wsl', wslDistro: 'Missing', label: 'WSL Missing' },
-        installDisabledReason: 'The selected WSL distro is unavailable.'
-      }
-    )
-
-    expect(deps.clipboardWrites).toEqual([ORCHESTRATION_ONLY_SKILL_INSTALL_COMMAND])
   })
 
   it('runs selected feature setup through injected deps only', async () => {
@@ -189,16 +152,6 @@ describe('onboarding feature setup runner', () => {
     expect(deps.removeStorageItem).toHaveBeenCalledWith(ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY)
     expect(deps.notifyOrchestrationStateChanged).toHaveBeenCalledTimes(1)
     expect(deps.clipboardWrites).toEqual([ALL_SKILL_INSTALL_COMMAND])
-  })
-
-  it('installs WSL skills without checking or changing CLI registration', async () => {
-    const deps = createDeps()
-    const result = await runOnboardingFeatureSetup(
-      { browserUse: false, computerUse: false, orchestration: true, linearTickets: false },
-      deps,
-      WSL_RUNTIME_CONTEXT
-    )
-    expect(result.skillInstallCommand).toBe(ORCHESTRATION_ONLY_SKILL_INSTALL_COMMAND)
   })
 
   it('keeps invasive Browser Use and Computer Use setup untouched when only Orchestration is selected', async () => {

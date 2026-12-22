@@ -11,7 +11,7 @@ function expectGuarded(env: Record<string, string>): void {
 }
 
 describe('applyTerminalGitCredentialPromptGuard', () => {
-  it.each(['win32', 'darwin', 'linux'] as const)('guards a delayed agent on %s', (platform) => {
+  it.each(['darwin', 'linux'] as const)('guards a delayed agent on %s', (platform) => {
     const env: Record<string, string> = {}
     expect(
       applyTerminalGitCredentialPromptGuard(env, { launchCommand: 'sleep 30 && claude', platform })
@@ -20,7 +20,7 @@ describe('applyTerminalGitCredentialPromptGuard', () => {
   })
 
   it('guards an agent terminal on every platform', () => {
-    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       const env: Record<string, string> = { PATH: '/usr/bin' }
 
       expect(
@@ -59,7 +59,7 @@ describe('applyTerminalGitCredentialPromptGuard', () => {
   })
 
   it('leaves ordinary user terminals unchanged on every platform', () => {
-    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       const original = {
         PATH: '/usr/bin',
         GIT_TERMINAL_PROMPT: '1',
@@ -126,29 +126,6 @@ describe('applyTerminalGitCredentialPromptGuard', () => {
     expect(env.GIT_CONFIG_KEY_1).toBeUndefined()
   })
 
-  it('registers a guarded Windows agent environment for WSL forwarding', () => {
-    const env: Record<string, string> = {
-      PATH: 'C:\\Windows\\System32',
-      GIT_CONFIG_COUNT: '1',
-      GIT_CONFIG_KEY_0: 'http.proxy',
-      GIT_CONFIG_VALUE_0: 'http://proxy.invalid'
-    }
-
-    applyTerminalGitCredentialPromptGuard(env, {
-      launchCommand: 'claude',
-      platform: 'win32'
-    })
-
-    const wslenvKeys = (env.WSLENV ?? '').split(':')
-    expect(wslenvKeys).toContain('GIT_TERMINAL_PROMPT')
-    expect(wslenvKeys).toContain('GCM_INTERACTIVE')
-    expect(wslenvKeys).toContain('GIT_CONFIG_COUNT')
-    expect(wslenvKeys).toContain('GIT_CONFIG_KEY_0')
-    expect(wslenvKeys).toContain('GIT_CONFIG_VALUE_0')
-    expect(wslenvKeys).not.toContain('GIT_ASKPASS')
-    expect(wslenvKeys).not.toContain('SSH_ASKPASS')
-  })
-
   it('forwards only the guard decision and scalars to a detached host', () => {
     const env: Record<string, string> = {
       PATH: '/usr/bin',
@@ -161,7 +138,7 @@ describe('applyTerminalGitCredentialPromptGuard', () => {
     expect(
       applyTerminalGitCredentialPromptGuard(env, {
         launchCommand: 'claude',
-        platform: 'win32',
+        platform: 'linux',
         deferGitConfigGuardToHost: true
       })
     ).toBe(true)
@@ -173,21 +150,6 @@ describe('applyTerminalGitCredentialPromptGuard', () => {
     expect(env.GIT_CONFIG_COUNT).toBe('1')
     expect(env.GIT_CONFIG_KEY_0).toBe('core.quotePath')
     expect(env.GIT_CONFIG_KEY_1).toBeUndefined()
-    expect(env.WSLENV).toBeUndefined()
     expect(env[TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV]).toBe('guard')
-  })
-
-  it('does not add premature WSL forwarding entries to a detached-host wire env', () => {
-    const env: Record<string, string> = {
-      WSLENV: 'CALLER_VALUE/p',
-      [TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV]: 'guard'
-    }
-
-    applyTerminalGitCredentialPromptGuard(env, {
-      platform: 'win32',
-      deferGitConfigGuardToHost: true
-    })
-
-    expect(env.WSLENV).toBe('CALLER_VALUE/p')
   })
 })

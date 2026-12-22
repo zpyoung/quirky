@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcResponse } from '../transport/types'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { PrActionsEngine, type PrActionMutations } from './pr-actions-engine'
 import {
   fetchMergePR,
@@ -12,31 +13,24 @@ import {
 const WORKTREE_ID = 'repo-42::/path/to/wt'
 const ENTERPRISE_PR_REPO = { owner: 'fork', repo: 'proj', host: 'github.acme.test' }
 
-function okStatus(): RpcResponse {
-  return { id: 'x', ok: true, result: { ok: true }, _meta: { runtimeId: 'r' } }
+const okStatus = () => rpcOk({ ok: true })
+
+function statusClient(response = okStatus()) {
+  return rpcTestClient(() => response)
 }
 
-function failStatus(error: string): RpcResponse {
-  return { id: 'x', ok: true, result: { ok: false, error }, _meta: { runtimeId: 'r' } }
+type Outcome = { ok: true } | { ok: false; error: string }
+
+function failing(error: string) {
+  return vi.fn(async () => ({ ok: false as const, error }))
 }
 
-function mockClient(response: RpcResponse) {
-  const sendRequest = vi.fn(async (_method: string, _params?: unknown) => response)
-  return { client: { sendRequest }, sendRequest }
-}
-
-// A controllable deferred so a test can resolve responses out of order.
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
-
-function fakeMutations(overrides: Partial<PrActionMutations> = {}): PrActionMutations {
+function makeEngine(
+  overrides: Partial<PrActionMutations> = {},
+  prRepo: typeof ENTERPRISE_PR_REPO | null = null
+) {
   const ok = async () => ({ ok: true as const })
-  return {
+  const mutations: PrActionMutations = {
     mergePR: vi.fn(ok),
     setPRAutoMerge: vi.fn(ok),
     updatePRState: vi.fn(ok),
@@ -45,36 +39,27 @@ function fakeMutations(overrides: Partial<PrActionMutations> = {}): PrActionMuta
     rerunChecks: vi.fn(ok),
     ...overrides
   }
-}
-
-function makeEngine(
-  mutations: PrActionMutations,
-  refetch = vi.fn(async () => {}),
-  prRepo: typeof ENTERPRISE_PR_REPO | null = null
-) {
-  const onChange = vi.fn()
+  const refetch = vi.fn(async () => {})
   const engine = new PrActionsEngine({
     mutations,
     prNumber: 7,
     headSha: 'abc123',
     prRepo,
     refetch,
-    onChange
+    onChange: vi.fn()
   })
-  return { engine, onChange, refetch }
+  return { engine, mutations, refetch }
 }
-
-// ─── mutation wrappers: prRepo / param shapes ───────────────────────────────
 
 describe('mutation wrappers — prRepo + param shapes', () => {
   it('mergePR carries method + prRepo (fork) and uses the id: repo selector', async () => {
-    const { client, sendRequest } = mockClient(okStatus())
+    const client = statusClient()
     await fetchMergePR(client, WORKTREE_ID, {
       prNumber: 7,
       method: 'squash',
       prRepo: ENTERPRISE_PR_REPO
     })
-    expect(sendRequest).toHaveBeenCalledWith(
+    expect(client.sendRequest).toHaveBeenCalledWith(
       'github.mergePR',
       expect.objectContaining({
         repo: 'id:repo-42',
@@ -86,14 +71,13 @@ describe('mutation wrappers — prRepo + param shapes', () => {
   })
 
   it('updatePRState carries the host-qualified PR repo and state update', async () => {
-    const { client, sendRequest } = mockClient(okStatus())
+    const client = statusClient()
     await fetchUpdatePRState(client, WORKTREE_ID, {
       prNumber: 7,
       state: 'closed',
       prRepo: ENTERPRISE_PR_REPO
     })
-    const [, params] = sendRequest.mock.calls[0]
-    expect(params).toEqual({
+    expect(client.sendRequest.mock.calls[0][1]).toEqual({
       repo: 'id:repo-42',
       prNumber: 7,
       updates: { state: 'closed' },
@@ -102,64 +86,39 @@ describe('mutation wrappers — prRepo + param shapes', () => {
   })
 
   it('updatePRState reopen passes state:open', async () => {
-    const { client, sendRequest } = mockClient(okStatus())
+    const client = statusClient()
     await fetchUpdatePRState(client, WORKTREE_ID, { prNumber: 7, state: 'open' })
-    const [, params] = sendRequest.mock.calls[0] as [string, Record<string, unknown>]
-    expect((params.updates as { state: string }).state).toBe('open')
+    expect(client.sendRequest.mock.calls[0][1]).toMatchObject({ updates: { state: 'open' } })
   })
 
   it('request/remove reviewers carry the host-qualified PR repo', async () => {
-    const { client, sendRequest } = mockClient(okStatus())
-    await fetchRequestPRReviewers(client, WORKTREE_ID, {
-      prNumber: 7,
-      reviewers: ['alice'],
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    await fetchRemovePRReviewers(client, WORKTREE_ID, {
-      prNumber: 7,
-      reviewers: ['bob'],
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    expect(sendRequest.mock.calls[0][1]).toMatchObject({
-      reviewers: ['alice'],
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    expect(sendRequest.mock.calls[1][1]).toMatchObject({
-      reviewers: ['bob'],
-      prRepo: ENTERPRISE_PR_REPO
-    })
+    const client = statusClient()
+    const target = { prNumber: 7, prRepo: ENTERPRISE_PR_REPO }
+    await fetchRequestPRReviewers(client, WORKTREE_ID, { ...target, reviewers: ['alice'] })
+    await fetchRemovePRReviewers(client, WORKTREE_ID, { ...target, reviewers: ['bob'] })
+    expect(client.sendRequest.mock.calls.map(([, params]) => params)).toMatchObject([
+      { reviewers: ['alice'], prRepo: ENTERPRISE_PR_REPO },
+      { reviewers: ['bob'], prRepo: ENTERPRISE_PR_REPO }
+    ])
   })
 
   it('rerunPRChecks carries failedOnly, headSha, and the host-qualified PR repo', async () => {
-    const { client, sendRequest } = mockClient(okStatus())
-    await fetchRerunPRChecks(client, WORKTREE_ID, {
-      prNumber: 7,
-      headSha: 'abc',
-      failedOnly: true,
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    const [, params] = sendRequest.mock.calls[0]
-    expect(params).toMatchObject({
-      prNumber: 7,
-      failedOnly: true,
-      headSha: 'abc',
-      prRepo: ENTERPRISE_PR_REPO
-    })
+    const client = statusClient()
+    const args = { prNumber: 7, headSha: 'abc', failedOnly: true, prRepo: ENTERPRISE_PR_REPO }
+    await fetchRerunPRChecks(client, WORKTREE_ID, args)
+    expect(client.sendRequest.mock.calls[0][1]).toMatchObject(args)
   })
 
   it('a host { ok:false, error } result surfaces as a failure outcome', async () => {
-    const { client } = mockClient(failStatus('merge blocked'))
+    const client = statusClient(rpcOk({ ok: false, error: 'merge blocked' }))
     const outcome = await fetchMergePR(client, WORKTREE_ID, { prNumber: 7 })
     expect(outcome).toEqual({ ok: false, error: 'merge blocked' })
   })
 })
 
-// ─── engine: merge / state / reviewers / rerun ──────────────────────────────
-
 describe('PrActionsEngine — merge', () => {
   it('merge fires with the chosen method and refetches on success', async () => {
-    const mutations = fakeMutations()
-    const { engine, refetch } = makeEngine(mutations)
+    const { engine, mutations, refetch } = makeEngine()
     await engine.merge('rebase')
     expect(mutations.mergePR).toHaveBeenCalledWith({ prNumber: 7, method: 'rebase', prRepo: null })
     expect(refetch).toHaveBeenCalledOnce()
@@ -168,10 +127,7 @@ describe('PrActionsEngine — merge', () => {
   })
 
   it('transient merge failure sets a non-blocking error and no refetch', async () => {
-    const mutations = fakeMutations({
-      mergePR: vi.fn(async () => ({ ok: false as const, error: 'network timeout' }))
-    })
-    const { engine, refetch } = makeEngine(mutations)
+    const { engine, refetch } = makeEngine({ mergePR: failing('network timeout') })
     await engine.merge('squash')
     expect(engine.error).toBe('network timeout')
     expect(engine.blocked).toBeNull()
@@ -181,11 +137,10 @@ describe('PrActionsEngine — merge', () => {
 
 describe('PrActionsEngine — auto-merge optimistic revert', () => {
   it('reverts the optimistic toggle on transient failure', async () => {
-    const mutations = fakeMutations({
-      setPRAutoMerge: vi.fn(async () => ({ ok: false as const, error: 'connection lost' }))
-    })
-    const { engine } = makeEngine(mutations, undefined, ENTERPRISE_PR_REPO)
-    // authoritative = false; user enables.
+    const { engine, mutations } = makeEngine(
+      { setPRAutoMerge: failing('connection lost') },
+      ENTERPRISE_PR_REPO
+    )
     await engine.setAutoMerge(true, 'squash')
     expect(mutations.setPRAutoMerge).toHaveBeenCalledWith({
       prNumber: 7,
@@ -193,14 +148,12 @@ describe('PrActionsEngine — auto-merge optimistic revert', () => {
       method: 'squash',
       prRepo: ENTERPRISE_PR_REPO
     })
-    // Reverted to authoritative after transient failure.
     expect(engine.resolveAutoMerge(false)).toBe(false)
     expect(engine.error).toBe('connection lost')
   })
 
   it('keeps the optimistic value through success until refetch', async () => {
-    const mutations = fakeMutations()
-    const { engine, refetch } = makeEngine(mutations)
+    const { engine, refetch } = makeEngine()
     await engine.setAutoMerge(true)
     // After success the optimism clears to authoritative (refetch supplies truth).
     expect(engine.resolveAutoMerge(true)).toBe(true)
@@ -210,27 +163,18 @@ describe('PrActionsEngine — auto-merge optimistic revert', () => {
 
 describe('PrActionsEngine — updateState close/reopen', () => {
   it('close fires state:closed and reopen fires state:open', async () => {
-    const mutations = fakeMutations()
-    const { engine } = makeEngine(mutations, undefined, ENTERPRISE_PR_REPO)
+    const { engine, mutations } = makeEngine({}, ENTERPRISE_PR_REPO)
     await engine.updateState('closed')
     await engine.updateState('open')
-    expect(mutations.updatePRState).toHaveBeenNthCalledWith(1, {
-      prNumber: 7,
-      state: 'closed',
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    expect(mutations.updatePRState).toHaveBeenNthCalledWith(2, {
-      prNumber: 7,
-      state: 'open',
-      prRepo: ENTERPRISE_PR_REPO
-    })
+    const target = { prNumber: 7, prRepo: ENTERPRISE_PR_REPO }
+    expect(mutations.updatePRState).toHaveBeenNthCalledWith(1, { ...target, state: 'closed' })
+    expect(mutations.updatePRState).toHaveBeenNthCalledWith(2, { ...target, state: 'open' })
   })
 })
 
 describe('PrActionsEngine — reviewers', () => {
   it('requestReviewer adds via requestReviewers with a host-qualified PR repo', async () => {
-    const mutations = fakeMutations()
-    const { engine } = makeEngine(mutations, undefined, ENTERPRISE_PR_REPO)
+    const { engine, mutations } = makeEngine({}, ENTERPRISE_PR_REPO)
     await engine.requestReviewer('alice')
     expect(mutations.requestReviewers).toHaveBeenCalledWith({
       prNumber: 7,
@@ -240,21 +184,16 @@ describe('PrActionsEngine — reviewers', () => {
   })
 
   it('removeReviewer optimistic revert on transient failure', async () => {
-    const mutations = fakeMutations({
-      removeReviewers: vi.fn(async () => ({ ok: false as const, error: 'temporary error' }))
-    })
-    const { engine } = makeEngine(mutations)
-    // authoritative requested = true; user removes.
+    const { engine } = makeEngine({ removeReviewers: failing('temporary error') })
     await engine.removeReviewer('bob')
-    expect(engine.resolveReviewerRequested('bob', true)).toBe(true) // reverted
+    expect(engine.resolveReviewerRequested('bob', true)).toBe(true)
     expect(engine.error).toBe('temporary error')
   })
 })
 
 describe('PrActionsEngine — rerun checks', () => {
   it('fires failedOnly:true with headSha and refetches on success', async () => {
-    const mutations = fakeMutations()
-    const { engine, refetch } = makeEngine(mutations, undefined, ENTERPRISE_PR_REPO)
+    const { engine, mutations, refetch } = makeEngine({}, ENTERPRISE_PR_REPO)
     await engine.rerunFailingChecks()
     expect(mutations.rerunChecks).toHaveBeenCalledWith({
       prNumber: 7,
@@ -266,47 +205,35 @@ describe('PrActionsEngine — rerun checks', () => {
   })
 })
 
-// ─── permanent vs transient + last-intent-wins ──────────────────────────────
-
 describe('PrActionsEngine — permanent failure (403)', () => {
   it('routes a permission denial to blocked, clears optimism, no auto-retry/refetch', async () => {
-    const mutations = fakeMutations({
-      setPRAutoMerge: vi.fn(async () => ({ ok: false as const, error: 'HTTP 403: forbidden' }))
+    const { engine, mutations, refetch } = makeEngine({
+      setPRAutoMerge: failing('HTTP 403: forbidden')
     })
-    const { engine, refetch } = makeEngine(mutations)
     await engine.setAutoMerge(true)
     expect(engine.blocked).toBe('HTTP 403: forbidden')
     expect(engine.error).toBeNull()
-    expect(engine.resolveAutoMerge(false)).toBe(false) // optimism cleared to authoritative
+    expect(engine.resolveAutoMerge(false)).toBe(false)
     expect(refetch).not.toHaveBeenCalled()
-    // mutation fired exactly once — never auto-retried.
     expect(mutations.setPRAutoMerge).toHaveBeenCalledOnce()
   })
 })
 
 describe('PrActionsEngine — last-intent-wins under out-of-order responses', () => {
   it('A resolving after B does not overwrite B (B is latest)', async () => {
-    const dA = deferred<{ ok: true } | { ok: false; error: string }>()
-    const dB = deferred<{ ok: true } | { ok: false; error: string }>()
-    let call = 0
-    const mutations = fakeMutations({
-      setPRAutoMerge: vi.fn(async () => {
-        call += 1
-        return call === 1 ? dA.promise : dB.promise
-      })
-    })
-    const { engine } = makeEngine(mutations)
-    // authoritative = false
-    const pA = engine.setAutoMerge(true) // intent A: enable
-    const pB = engine.setAutoMerge(false) // intent B: disable (latest)
-    expect(engine.resolveAutoMerge(false)).toBe(false) // shows B's optimistic value
+    const dA = deferredPromise<Outcome>()
+    const dB = deferredPromise<Outcome>()
+    const replies = [dA.promise, dB.promise]
+    const { engine } = makeEngine({ setPRAutoMerge: vi.fn(async () => replies.shift()!) })
+    const pA = engine.setAutoMerge(true)
+    const pB = engine.setAutoMerge(false)
+    expect(engine.resolveAutoMerge(false)).toBe(false)
 
-    // A resolves LATE (success) — must not flip back to A's intent.
+    // A resolves late and must not flip back to its intent.
     dA.resolve({ ok: true })
     await pA
     expect(engine.resolveAutoMerge(false)).toBe(false)
 
-    // B resolves and is latest → clears optimism to authoritative.
     dB.resolve({ ok: true })
     await pB
     expect(engine.resolveAutoMerge(false)).toBe(false)
@@ -315,16 +242,13 @@ describe('PrActionsEngine — last-intent-wins under out-of-order responses', ()
 
 describe('PrActionsEngine — busy targeting', () => {
   it('busy targets only the firing row and clears afterward', async () => {
-    const d = deferred<{ ok: true }>()
-    const mutations = fakeMutations({
-      requestReviewers: vi.fn(async () => d.promise)
-    })
-    const { engine } = makeEngine(mutations)
+    const reply = deferredPromise<{ ok: true }>()
+    const { engine } = makeEngine({ requestReviewers: vi.fn(() => reply.promise) })
     const p = engine.requestReviewer('alice')
     expect(engine.isBusy({ kind: 'reviewer', login: 'alice' })).toBe(true)
     expect(engine.isBusy({ kind: 'reviewer', login: 'bob' })).toBe(false)
     expect(engine.isBusy({ kind: 'merge' })).toBe(false)
-    d.resolve({ ok: true })
+    reply.resolve({ ok: true })
     await p
     expect(engine.busy).toBeNull()
   })

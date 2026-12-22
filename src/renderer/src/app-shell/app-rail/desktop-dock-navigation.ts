@@ -27,9 +27,6 @@ export function closeDesktopRailPage(): void {
     case 'automations':
       state.closeAutomationsPage()
       break
-    case 'issues':
-      state.closeIssuesPage()
-      break
     case 'heimdall':
       state.closeHeimdallPage()
       break

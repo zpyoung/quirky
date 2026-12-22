@@ -40,13 +40,13 @@ export function buildAutomationRunLaunchSettings(args: {
     ...args.overrides,
     agentArgs: args.effectiveAgentArgs
   }
-  const resolved = resolveAgentLaunchOverrides(args.agentId, effectiveOverrides, args.shell)
+  const resolved = resolveAgentLaunchOverrides(args.agentId, effectiveOverrides)
   const picked = pickedValues(args.overrides)
   const options: Record<string, AutomationRunLaunchSetting> = Object.create(null)
   for (const [id, value] of Object.entries(resolved.applied)) {
     options[id] = { value, source: 'explicit' }
   }
-  for (const id of describeOverriddenOptionIds(args.agentId, effectiveOverrides, args.shell)) {
+  for (const id of describeOverriddenOptionIds(args.agentId, effectiveOverrides)) {
     if (picked[id] !== undefined) {
       options[id] = { source: 'raw_args' }
     }

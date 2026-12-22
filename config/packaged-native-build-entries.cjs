@@ -11,8 +11,7 @@ const {
  *
  * A package dir shared across worktrees (pnpm's global virtual store) holds Quirky's source build
  * in build/<entry> rather than build/Release; see scripts/native-build-entry.cjs. Packaged
- * consumers (daemon relocation, the macOS terminal host, the job-ownership gate) all read
- * build/Release, so the packaged copy gets exactly the layout a CI install produces.
+ * consumers (the macOS terminal host among them) all read build/Release, so the packaged copy gets exactly the layout a CI install produces.
  */
 function adoptPackagedNativeBuildEntries(resourcesDir, electronPlatformName, architecture) {
   for (const moduleName of Object.keys(NATIVE_BUILD_PACKAGES)) {

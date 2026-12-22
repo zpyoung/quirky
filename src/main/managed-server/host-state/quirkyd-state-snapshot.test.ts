@@ -8,19 +8,15 @@ import {
   parseQuirkydSnapshotCapture,
   parseQuirkydSnapshotPresence,
   parseQuirkydSnapshotRestore,
-  probeQuirkydStateSnapshotCommand,
   restoreQuirkydStateSnapshotCommand,
   QUIRKYD_STATE_MUTATION_DEADLINE_SECONDS
 } from './quirkyd-state-snapshot'
 import { newestStateMtimeCommand, parseNewestStateMtimeSeconds } from './quirkyd-state-newest-mtime'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import {
   QUIRKYD_SNAPSHOT_EXCLUDED,
   QUIRKYD_SNAPSHOT_MEMBERS
 } from './quirkyd-state-snapshot-members'
 
-const posix = getRemoteHostPlatform('linux-x64')
-const windows = getRemoteHostPlatform('win32-x64')
 const ROOT = '/home/u/.quirky'
 const SNAP = '/home/u/.quirky-remote/quirkyd-state-snapshots/pre-0.2.0+bb01-1000'
 const BASE = '/home/u/.quirky-remote'
@@ -37,7 +33,7 @@ function innerScript(command: string): string {
 
 describe('capturing the pre-activation snapshot', () => {
   it('captures the profile state a rollback needs', () => {
-    expect(memberLists(captureQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE))).toEqual([
+    expect(memberLists(captureQuirkydStateSnapshotCommand(ROOT, SNAP, BASE))).toEqual([
       QUIRKYD_SNAPSHOT_MEMBERS.join(' ')
     ])
   })
@@ -46,10 +42,10 @@ describe('capturing the pre-activation snapshot', () => {
   // its socket, PID record and token would break the fence that keeps its terminals adoptable.
   it.each(QUIRKYD_SNAPSHOT_EXCLUDED)('never captures, removes or restores over %s', (excluded) => {
     const commands = [
-      captureQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE),
-      restoreQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE),
-      clearQuirkydStateSnapshotMembersCommand(posix, ROOT, BASE),
-      compareQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE)
+      captureQuirkydStateSnapshotCommand(ROOT, SNAP, BASE),
+      restoreQuirkydStateSnapshotCommand(ROOT, SNAP, BASE),
+      clearQuirkydStateSnapshotMembersCommand(ROOT, BASE),
+      compareQuirkydStateSnapshotCommand(ROOT, SNAP)
     ]
     for (const list of commands.flatMap(memberLists)) {
       expect(list.split(' ')).not.toContain(excluded)
@@ -57,7 +53,7 @@ describe('capturing the pre-activation snapshot', () => {
   })
 
   it('writes the archive under a temp name and renames, so a killed deploy leaves no torn tar', () => {
-    const command = captureQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE)
+    const command = captureQuirkydStateSnapshotCommand(ROOT, SNAP, BASE)
     expect(command).toContain('.partial')
     expect(command.indexOf('tar -C')).toBeLessThan(command.indexOf('mv '))
   })
@@ -83,9 +79,9 @@ describe('capturing the pre-activation snapshot', () => {
 
 describe('the host-side guard around every state mutation', () => {
   it.each([
-    ['capture', () => captureQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE)],
-    ['restore', () => restoreQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE)],
-    ['clear', () => clearQuirkydStateSnapshotMembersCommand(posix, ROOT, BASE)]
+    ['capture', () => captureQuirkydStateSnapshotCommand(ROOT, SNAP, BASE)],
+    ['restore', () => restoreQuirkydStateSnapshotCommand(ROOT, SNAP, BASE)],
+    ['clear', () => clearQuirkydStateSnapshotMembersCommand(ROOT, BASE)]
   ])('%s runs under the host lock and a host-enforced deadline', (_label, build) => {
     const command = build()
     expect(command).toContain(
@@ -99,14 +95,14 @@ describe('the host-side guard around every state mutation', () => {
 
 describe('restoring the snapshot', () => {
   it('proves the archive extracts before clearing the live members', () => {
-    const command = innerScript(restoreQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE))
+    const command = innerScript(restoreQuirkydStateSnapshotCommand(ROOT, SNAP, BASE))
     const extract = command.indexOf('tar -C "$stage" -xf "$archive"')
     expect(extract).toBeGreaterThan(-1)
     expect(extract).toBeLessThan(command.indexOf('rm -rf "$root/$m"'))
   })
 
   it('reports a missing archive instead of extracting nothing and claiming success', () => {
-    expect(restoreQuirkydStateSnapshotCommand(posix, ROOT, SNAP, BASE)).toContain('echo MISSING')
+    expect(restoreQuirkydStateSnapshotCommand(ROOT, SNAP, BASE)).toContain('echo MISSING')
     expect(parseQuirkydSnapshotRestore('MISSING')).toBe('missing')
     expect(parseQuirkydSnapshotRestore('RESTORED')).toBe('restored')
     expect(parseQuirkydSnapshotRestore('FAILED')).toBe('failed')
@@ -133,46 +129,9 @@ describe('detecting writes since activation', () => {
   })
 
   it('looks at the same members the snapshot covers', () => {
-    const command = newestStateMtimeCommand(posix, ROOT, BASE)
+    const command = newestStateMtimeCommand(ROOT)
     for (const member of QUIRKYD_SNAPSHOT_MEMBERS) {
       expect(command).toContain(`'${member}'`)
     }
-  })
-})
-
-describe('Windows hosts', () => {
-  const BASE = 'C:/Users/u/.quirky-remote'
-  it.each([
-    [
-      'capture',
-      'snapshot-capture',
-      (base: string) => captureQuirkydStateSnapshotCommand(windows, ROOT, SNAP, base)
-    ],
-    [
-      'restore',
-      'snapshot-restore',
-      (base: string) => restoreQuirkydStateSnapshotCommand(windows, ROOT, SNAP, base)
-    ],
-    [
-      'clear',
-      'snapshot-clear',
-      (base: string) => clearQuirkydStateSnapshotMembersCommand(windows, ROOT, base)
-    ],
-    [
-      'presence',
-      'snapshot-probe',
-      (base: string) => probeQuirkydStateSnapshotCommand(windows, SNAP, base)
-    ],
-    [
-      'compare',
-      'snapshot-compare',
-      (base: string) => compareQuirkydStateSnapshotCommand(windows, ROOT, SNAP, base)
-    ],
-    ['mtime', 'state-newest-mtime', (base: string) => newestStateMtimeCommand(windows, ROOT, base)]
-  ])('%s runs the host script op %s with node.exe, never a POSIX command', (_label, op, build) => {
-    const command = build(BASE)
-    expect(command).toContain(` ${op} `)
-    expect(command).toMatch(/^C:\\Users\\u\\\.quirky-remote\\runtimes\\node-[0-9a-f]+\\node\.exe /u)
-    expect(command).not.toMatch(/tar |find |diff |EncodedCommand|powershell/u)
   })
 })

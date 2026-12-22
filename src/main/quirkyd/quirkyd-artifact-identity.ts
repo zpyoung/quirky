@@ -32,11 +32,7 @@ export async function listQuirkydArtifactFilenames(directory: string): Promise<s
   const target = z
     .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
     .parse((await readFile(join(directory, QUIRKYD_SERVER_TARGET_FILENAME), 'utf8')).trim())
-  const platform = target.startsWith('win32-')
-    ? 'win32'
-    : target.startsWith('darwin-')
-      ? 'darwin'
-      : 'linux'
+  const platform = target.startsWith('darwin-') ? 'darwin' : 'linux'
   const browser = quirkydAgentBrowserNativeName(
     platform,
     target.split('-')[1] ?? '',

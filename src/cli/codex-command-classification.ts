@@ -128,11 +128,11 @@ function commandBasename(command: string): string {
 }
 
 function isCodexExecutable(command: string): boolean {
-  return command === 'codex' || command === 'codex.exe' || command === 'codex.cmd'
+  return command === 'codex'
 }
 
 function isClaudeExecutable(command: string): boolean {
-  return command === 'claude' || command === 'claude.exe' || command === 'claude.cmd'
+  return command === 'claude'
 }
 
 function isShellAssignment(token: string): boolean {

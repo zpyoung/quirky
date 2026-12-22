@@ -48,7 +48,7 @@ describe('status shared symlink probe budget', () => {
       options.onStdout('? link\n? 日本 語\n? unrelated.txt\n')
       return { stoppedEarly: false }
     })
-    const result = await status(['absent', ' /link ', '\\日本 語', 'link', '../link', 'C:link'])
+    const result = await status(['absent', ' /link ', '/日本 語', 'link', '../link', 'C:link'])
     expect(lstat.mock.calls.map(([path]) => path)).toEqual([
       resolve('/repo', 'link'),
       resolve('/repo', '日本 語'),

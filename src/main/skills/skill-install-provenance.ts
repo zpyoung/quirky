@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rm } from 'node:fs/promises'
+import { mkdir, open, readFile, rm, rename } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { SkillPlacementResult } from '../../shared/skill-install-contract'
-import { renameSkillPathWithWindowsRetry } from './skill-filesystem-retry'
 import type { SkillInstalledFileMode } from './skill-install-filesystem'
 
 export type SkillInstallReceiptV1 = {
@@ -21,12 +20,11 @@ export type SkillInstallReceiptV1 = {
   installedAt: string
   hostIdentity: string
   fileModes?: SkillInstalledFileMode[]
-  wslDistro?: string
 }
 
 function normalizedSkillInstallPath(canonicalPath: string): string {
   const normalized = resolve(canonicalPath)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
 export function skillInstallStateKey(canonicalPath: string): string {
@@ -48,7 +46,7 @@ export async function writeSkillStateFile(path: string, value: unknown): Promise
     await handle.close()
   }
   try {
-    await renameSkillPathWithWindowsRetry(temporary, path)
+    await rename(temporary, path)
   } finally {
     await rm(temporary, { force: true }).catch(() => undefined)
   }
@@ -79,8 +77,7 @@ function isReceipt(value: unknown): value is SkillInstallReceiptV1 {
       (Array.isArray(receipt.fileModes) &&
         receipt.fileModes.every(
           (file) => typeof file.path === 'string' && typeof file.executable === 'boolean'
-        ))) &&
-    (receipt.wslDistro === undefined || typeof receipt.wslDistro === 'string')
+        )))
   )
 }
 

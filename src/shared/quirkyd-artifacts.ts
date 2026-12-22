@@ -9,22 +9,10 @@
  */
 // Bun-era slots only: kept so a client can still launch one for rollback (design D7.1 R5).
 export const QUIRKYD_BUN_RUNTIME_FILENAME = 'bun-runtime'
-export const QUIRKYD_WINDOWS_BUN_RUNTIME_FILENAME = 'bun-runtime.exe'
 export const QUIRKYD_BUILD_TARGET_FILENAME = '.build-target'
-export const QUIRKYD_WINDOWS_PROCESS_TREE_FILENAME = 'windows-process-tree.node'
-/** native/windows-security: secure-file ACLs without spawning icacls. */
-export const QUIRKYD_WINDOWS_SECURITY_FILENAME = 'windows-security.node'
-/** native/windows-cli-launcher: cmd.exe and .ps1 shims cannot carry every argv intact. */
-export const QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/quirky.exe'
 
-export function quirkydBunRuntimeFilename(target: string): string {
-  return isWindowsTarget(target)
-    ? QUIRKYD_WINDOWS_BUN_RUNTIME_FILENAME
-    : QUIRKYD_BUN_RUNTIME_FILENAME
-}
-
-function isWindowsTarget(target: string): boolean {
-  return target === 'win32' || target.startsWith('win32-')
+export function quirkydBunRuntimeFilename(): string {
+  return QUIRKYD_BUN_RUNTIME_FILENAME
 }
 
 /** A Node slot's server target (e.g. linux-x64-musl); `.build-target` would mark it as Bun. */
@@ -41,22 +29,18 @@ export const QUIRKYD_NODE_RUNTIME_MARKER_FILENAME = '.runtime-node'
 export const QUIRKYD_RUNTIMES_DIRNAME = 'runtimes'
 export const QUIRKYD_NODE_RUNTIME_DIR_PREFIX = 'node-'
 export const QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE = 'bin/node'
-// Upstream's own name and layout: renaming node.exe is the masquerading pattern EDR scores.
-export const QUIRKYD_NODE_RUNTIME_WINDOWS_EXECUTABLE = 'node.exe'
 
-export function quirkydNodeRuntimeExecutable(target: string): string {
-  return isWindowsTarget(target)
-    ? QUIRKYD_NODE_RUNTIME_WINDOWS_EXECUTABLE
-    : QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE
+export function quirkydNodeRuntimeExecutable(): string {
+  return QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE
 }
 
 /** Slot-relative path segments of the runtime a slot's marker names. */
-export function quirkydNodeRuntimeRelativePath(target: string, executableSha256: string): string[] {
+export function quirkydNodeRuntimeRelativePath(executableSha256: string): string[] {
   return [
     '..',
     QUIRKYD_RUNTIMES_DIRNAME,
     `${QUIRKYD_NODE_RUNTIME_DIR_PREFIX}${executableSha256}`,
-    ...quirkydNodeRuntimeExecutable(target).split('/')
+    ...quirkydNodeRuntimeExecutable().split('/')
   ]
 }
 
@@ -86,18 +70,6 @@ export const QUIRKYD_NODE_PTY_JS_ARTIFACTS = [
 
 /** The prebuild slot's files (config/scripts/quirkyd-prebuild-slot-contents.mjs), relative to build/Release. */
 export function quirkydNodePtySlotFiles(target: string): string[] {
-  if (isWindowsTarget(target)) {
-    return [
-      'conpty.node',
-      'conpty_console_list.node',
-      'conpty/conpty.dll',
-      'conpty/OpenConsole.exe',
-      // node-pty's winpty backend, which it selects below Windows build 18309.
-      'pty.node',
-      'winpty.dll',
-      'winpty-agent.exe'
-    ]
-  }
   if (target === 'darwin-arm64') {
     return ['pty.node', 'spawn-helper']
   }
@@ -124,6 +96,9 @@ export const QUIRKYD_EMOJI_SHORTCODE_DATASET =
   'node_modules/emojibase-data/en/shortcodes/emojibase.json'
 // linear-sdk.ts loads it through createRequire, which the server bundle cannot follow.
 export const QUIRKYD_LINEAR_SDK_ENTRY = 'node_modules/@linear/sdk/index.js'
+
+// One file for the whole bundled plugin set, so the artifact list stays static across plugin builds.
+export const QUIRKYD_BUNDLED_PLUGINS_FILENAME = 'quirkyd-bundled-plugins.json'
 
 export const QUIRKYD_VERSION = '0.1.0'
 export const QUIRKYD_LAUNCHER_FILENAME = 'quirkyd.js'
@@ -155,9 +130,7 @@ export const QUIRKYD_SESSION_SCANNER_SERVICE_ENTRY = 'session-scanner-service-en
 export const QUIRKYD_RIPGREP_ARTIFACTS = [
   'ripgrep/linux-x64/rg',
   'ripgrep/linux-arm64/rg',
-  'ripgrep/darwin-arm64/rg',
-  'ripgrep/win32-x64/rg.exe',
-  'ripgrep/win32-arm64/rg.exe'
+  'ripgrep/darwin-arm64/rg'
 ] as const
 
 /** Only the target's own ripgrep ships (design D2); both libcs share one static build. */
@@ -291,6 +264,7 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: QUIRKYD_PARCEL_WATCHER_NATIVE },
   { filename: QUIRKYD_EMOJI_SHORTCODE_DATASET },
   { filename: QUIRKYD_LINEAR_SDK_ENTRY },
+  { filename: QUIRKYD_BUNDLED_PLUGINS_FILENAME },
   ...QUIRKYD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...QUIRKYD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...QUIRKYD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
@@ -318,13 +292,6 @@ export function quirkydArtifactFilenames(
     (artifact) => artifact.filename
   )
   filenames.push(...quirkydNodePtyNativeArtifacts(target), quirkydRipgrepArtifact(target))
-  if (isWindowsTarget(target)) {
-    filenames.push(
-      QUIRKYD_WINDOWS_PROCESS_TREE_FILENAME,
-      QUIRKYD_WINDOWS_SECURITY_FILENAME,
-      QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME
-    )
-  }
   filenames.push(...mobileWebAssets)
   return filenames
 }

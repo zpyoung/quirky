@@ -284,7 +284,8 @@ export async function exerciseIssuePanel(
       await capture('issues-imported-history')
     }
     await manage('unlink')
-    await expect.poll(status).toBeUndefined()
+    // The bundled release takes over, unapproved, once the development link is gone.
+    await expect.poll(async () => (await status())?.isDev).toBe(false)
     await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
     const outcome = { rejected: broken.hash, rolledBack: first.hash, unlinked: true }
     console.log(JSON.stringify(outcome))

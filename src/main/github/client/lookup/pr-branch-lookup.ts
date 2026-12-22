@@ -52,7 +52,7 @@ export async function getFallbackPRListForBranch(
   branchName: string,
   ghOptions: ReturnType<typeof ghRepoExecOptions>
 ): Promise<PullRequestLookupData | null> {
-  noteRepositoryRateLimitSpend(prRepo, 'graphql', 1, ghOptions)
+  noteRepositoryRateLimitSpend(prRepo, 'graphql', 1)
   const { stdout } = await ghExecFileAsync(
     [
       'pr',
@@ -190,7 +190,7 @@ export async function lookupPRByBranchName(args: {
   }
 
   try {
-    noteRepositoryRateLimitSpend(null, 'graphql', 1, args.ghOptions)
+    noteRepositoryRateLimitSpend(null, 'graphql', 1)
     const { stdout } = await ghExecFileAsync(
       ['pr', 'view', args.branchName, '--json', PR_LOOKUP_JSON_FIELDS],
       args.ghOptions

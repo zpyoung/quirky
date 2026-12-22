@@ -1,17 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * The one write path every mirrored key goes through, driven against the page's own store.
- *
- * The adapter is what can refuse — `not-allowed` for a key this route was never given,
- * `too-large` for a value past the frame cap — and ruling 35 puts the mirror note behind that
- * decision. Before it, every writer noted the mirror first and two of them rolled it back by
- * hand: twelve did not, so a refused page write left the app's mirror holding a value the store
- * had never taken, and the next `init` handed the page exactly that.
- *
- * Driven through the real page adapter rather than a stub, because the refusals under test are
- * its own and a stub would be a second opinion about them.
- */
+// The real page adapter, because the refusals under test are its own.
 vi.mock('@react-native-async-storage/async-storage', async () => ({
   default: (await import('../mobile-web-shell/bridge/page-async-storage')).default
 }))

@@ -129,6 +129,8 @@ export type SessionsContext = {
         agent: string
         model: string | null
         startedAt: string
+        /** Set when the agent runs but never received its prompt. */
+        promptDelivered?: false
       }
     | { status: 'refused'; code: string; reason: string }
   >
@@ -145,6 +147,29 @@ export type SessionsContext = {
     waitingReason: string | null
   }>
   setTitle(input: { projectKey: string; sessionId: string; title: string }): Promise<{ ok: true }>
+  /** Agents this host can start in the project. Requires sessions.directory@1. */
+  agents(input: { projectKey: string; workspaceId?: string }): Promise<{
+    agents: { id: string; label: string; isDefault: boolean }[]
+  }>
+  /** Every open agent session in the project, whoever started it. Requires sessions.directory@1. */
+  list(input: { projectKey: string }): Promise<{
+    sessions: {
+      sessionId: string
+      workspaceId: string
+      workspaceName: string
+      agent: string | null
+      title: string
+      state: 'active' | 'idle' | 'waiting'
+      unavailable: string | null
+    }[]
+  }>
+  /** Sends one prompt to an open session. Requires sessions.directory@1. */
+  send(input: {
+    operationId: string
+    projectKey: string
+    sessionId: string
+    prompt: string
+  }): Promise<{ status: 'sent' } | { status: 'refused'; code: string; reason: string }>
 }
 
 export type ExecutionLeasesContext = {
@@ -186,6 +211,8 @@ export type OwnerApprovalsContext = {
     options?: { id: string; label: string; description?: string }[]
     floor?: 'scope-change' | 'irreversible'
     batchWindowMs?: number
+    /** Records a notice that waits on nobody. Requires ownerApprovals.updates@1. */
+    informational?: true
   }): Promise<{
     status: 'pending' | 'already_submitted'
     approvalId: string

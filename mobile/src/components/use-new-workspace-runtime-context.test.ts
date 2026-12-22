@@ -1,6 +1,7 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act } from 'react-test-renderer'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
+import { rpcOk } from '../test-support/rpc-test-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
@@ -12,99 +13,64 @@ type PublishedState = Pick<
   'runtimeSettings' | 'trustedQuirkyHooks' | 'availableProviders'
 >
 
-// A real PersistedTrustedQuirkyHooks record, keyed by repo id with a per-hook approval. The earlier
-// fixture kept a content hash directly under the key, which is not a shape `ui.get` ever answers
-// and which the checked reader drops as an unreadable repo entry.
+// Keyed by repo id with a per-hook approval, the shape `ui.get` really answers.
 const TRUSTED_HOOKS = { 'repo-1': { setup: { contentHash: 'sha-1', approvedAt: 1700000000000 } } }
 const UI_WITH_TRUST = { ui: { trustedQuirkyHooks: TRUSTED_HOOKS } }
 const SETTINGS = { defaultTuiAgent: 'codex', visibleTaskProviders: ['github', 'linear'] }
 
-function reply(result: unknown): RpcResponse {
-  return { id: 'r', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+function clientWith(answer: (method: string) => RpcResponse | Promise<RpcResponse>): RpcClient {
+  const client = new FakeSession('connected')
+  client.sendRequest.mockImplementation(async (method: string) => answer(method))
+  return client
 }
 
 /** Every prerequisite answers normally; only the two reads under test vary. */
 function clientAnswering(settingsResult: unknown, uiResult: unknown): RpcClient {
-  const client = new FakeSession('connected')
-  client.sendRequest.mockImplementation(async (method: string) => {
-    switch (method) {
-      case 'settings.get':
-        return reply(settingsResult)
-      case 'ui.get':
-        return reply(uiResult)
-      case 'preflight.check':
-        return reply({ glab: { installed: false } })
-      default:
-        return reply({ connected: false })
-    }
-  })
-  return client
+  const results: Record<string, unknown> = {
+    'settings.get': settingsResult,
+    'ui.get': uiResult,
+    'preflight.check': { glab: { installed: false } }
+  }
+  return clientWith((method) => rpcOk(method in results ? results[method] : { connected: false }))
 }
 
-describe('useNewWorkspaceRuntimeContext', () => {
-  let renderer: ReactTestRenderer | null = null
-  let context: RuntimeContext | null = null
+const mountContext = (client: RpcClient) =>
+  mountHookAsync((next: RpcClient) => useNewWorkspaceRuntimeContext(next, true), client)
 
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    context = null
+describe('useNewWorkspaceRuntimeContext', () => {
+  let hook: MountedHook<RpcClient, RuntimeContext> | null = null
+
+  beforeEach(() => {
+    hook = null
   })
 
-  function currentContext(): RuntimeContext {
-    if (!context) {
-      throw new Error('Runtime context did not render')
-    }
-    return context
-  }
-
-  function Harness({ client }: { client: RpcClient }): null {
-    context = useNewWorkspaceRuntimeContext(client, true)
-    return null
-  }
-
-  /** Answering twice re-renders the live harness, so the second call is a host swap, not a remount. */
+  /** A second answer re-renders the live hook, so it is a host swap, not a remount. */
   async function answer(settingsResult: unknown, uiResult: unknown): Promise<PublishedState> {
-    const element = createElement(Harness, { client: clientAnswering(settingsResult, uiResult) })
-    await act(async () => {
-      if (renderer) {
-        renderer.update(element)
-      } else {
-        renderer = create(element)
-      }
-    })
+    const client = clientAnswering(settingsResult, uiResult)
+    if (hook) {
+      await hook.rerenderAsync(client)
+    } else {
+      hook = await mountContext(client)
+    }
     await act(async () => {})
-    const { runtimeSettings, trustedQuirkyHooks, availableProviders } = context!
+    const { runtimeSettings, trustedQuirkyHooks, availableProviders } = hook.current
     return { runtimeSettings, trustedQuirkyHooks, availableProviders }
   }
 
   it('publishes other source providers while the optional Jira probe is pending', async () => {
-    const client = new FakeSession('connected')
-    let answerJira: (response: RpcResponse) => void = () => {}
-    const pending = new Promise<RpcResponse>((resolve) => {
-      answerJira = resolve
-    })
-    client.sendRequest.mockImplementation((method: string) => {
-      if (method === 'jira.status') {
-        return pending
-      }
-      if (method === 'settings.get') {
-        return Promise.resolve(reply({ settings: SETTINGS }))
-      }
-      if (method === 'ui.get') {
-        return Promise.resolve(reply(UI_WITH_TRUST))
-      }
-      if (method === 'preflight.check') {
-        return Promise.resolve(reply({ glab: { installed: true } }))
-      }
-      return Promise.resolve(reply({ connected: true }))
-    })
-    await act(async () => {
-      renderer = create(createElement(Harness, { client }))
-    })
-    expect(currentContext().availableProviders).toEqual(['github', 'linear'])
-    await act(async () => answerJira(reply({ connected: true })))
-    expect(currentContext().jiraConnection.connected).toBe(true)
+    const jira = Promise.withResolvers<RpcResponse>()
+    const results: Record<string, unknown> = {
+      'settings.get': { settings: SETTINGS },
+      'ui.get': UI_WITH_TRUST,
+      'preflight.check': { glab: { installed: true } }
+    }
+    const client = clientWith((method) =>
+      method === 'jira.status' ? jira.promise : rpcOk(results[method] ?? { connected: true })
+    )
+    const context = await mountContext(client)
+    expect(context.current.availableProviders).toEqual(['github', 'linear'])
+    await act(async () => jira.resolve(rpcOk({ connected: true })))
+    expect(context.current.jiraConnection.connected).toBe(true)
   })
 
   // A null result used to throw the `settings` property read out of the effect, skipping the

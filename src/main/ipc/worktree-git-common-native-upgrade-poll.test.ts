@@ -48,7 +48,6 @@ describe('git-common narrow watch crash-fuse upgrade poll', () => {
       { key: '/repo/.git', kind: 'git-common', path: '/repo/.git', repos: new Map() },
       onEvents,
       2_000,
-      'darwin',
       visibility
     )
     const fallback = pollers[0]

@@ -12,11 +12,9 @@ import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-p
  * Why the shared normalizer verbatim: the sidebar already groups sessions by
  * `folderGroupKey`, which is this function under a prefix. A second spelling
  * here means any later join between an indexed hit and a sidebar group returns
- * nothing. An earlier version qualified a WSL cwd with its distro so two
- * distros could not collide at `/home/me/repo`; that is a real collision, but it
- * is one every SSH host has too, neither key qualifies for SSH, and the fix for
- * it is a column that names the execution host, not a path key that only some
- * hosts spell differently.
+ * nothing. Two SSH hosts can collide at `/home/me/repo`; the fix for that is a
+ * column that names the execution host, not a path key only some hosts spell
+ * differently.
  */
 export function cwdKey(cwd: string | null): string | null {
   return cwd ? normalizeRuntimePathForComparison(cwd) : null

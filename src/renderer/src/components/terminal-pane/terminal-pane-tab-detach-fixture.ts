@@ -68,7 +68,7 @@ export function createTerminalTab(
 export function createStore(
   layout: TerminalLayoutSnapshot = splitLayout(),
   targetTabOrder: string[] = [EXISTING_TAB_1, EXISTING_TAB_2],
-  sourceShellOverride = 'powershell.exe'
+  sourceShellOverride = '/bin/zsh'
 ): TerminalPaneTabDetachStore {
   const store = {
     closeTab: vi.fn(),

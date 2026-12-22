@@ -4,10 +4,7 @@
  */
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type { TerminalRunFactsRegister } from './terminal-run-facts'
-import {
-  confirmRootShellAloneFromProcessTable,
-  inspectionShowsShellAlone
-} from './run-terminal-shell-alone'
+import { confirmRootShellAloneFromProcessTable } from './run-terminal-shell-alone'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 
 /**
@@ -32,8 +29,8 @@ export function readRunTerminalClientUse(
 }
 
 /**
- * Fresh execution-host proof that only the spawned shell runs in a PTY, at its prompt, on POSIX
- * and Windows alike; false whenever that cannot be proven.
+ * Fresh execution-host proof that only the spawned shell runs in a PTY, at its prompt;
+ * false whenever that cannot be proven.
  */
 export async function confirmRunTerminalShellAlone(
   controller: RuntimePtyController | null | undefined,
@@ -42,11 +39,6 @@ export async function confirmRunTerminalShellAlone(
   try {
     if (await controller?.confirmShellForeground?.(ptyId)) {
       return true
-    }
-    if (process.platform === 'win32') {
-      return inspectionShowsShellAlone(
-        (await controller?.inspectProcess?.(ptyId, { scanChildProcesses: true })) ?? null
-      )
     }
     const processes = (await controller?.listProcesses?.(LOCAL_EXECUTION_HOST_ID)) ?? []
     const rootPid = processes.find((entry) => entry.id === ptyId)?.rootProcessId

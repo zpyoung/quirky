@@ -836,12 +836,7 @@
       },
       "menuBarIcon": {
         "title": "Show Menu Bar Icon",
-        "description": "Keep an Quirky shortcut and activity indicator in the macOS menu bar.",
-        "keyword": {
-          "menuBar": "menu bar",
-          "statusItem": "status item",
-          "activity": "activity"
-        }
+        "description": "Keep an Quirky shortcut and activity indicator in the macOS menu bar."
       },
       "chat": {
         "title": "Chat",
@@ -1314,9 +1309,6 @@
   "tray": {
     "openQuirky": "Open Quirky",
     "quit": "Quit",
-    "minimizeNotice": {
-      "body": "Quirky is still running in the system tray"
-    },
     "activityWaiting": "Quirky - activity waiting",
     "activityWaitingSuffix": "activity waiting"
   },
@@ -1635,8 +1627,6 @@
           "2dcd706774": "Project also exists in another profile",
           "presenceProfileOverflow": "{{names}} +{{count}} more",
           "removeProjectFailed": "Failed to remove project",
-          "wslFilesystemBoundaryTitle": "This project is stored on a Windows drive",
-          "wslFilesystemBoundaryDescription": "Git for this project runs in {{distro}}, which reaches Windows drives over the WSL filesystem bridge. Expect git to be roughly 20x slower than it would be on a copy stored inside {{distro}}.",
           "moveToGroupOtherHost": "Could not move project to group",
           "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
@@ -2027,12 +2017,6 @@
             "unavailable": "Quirky cannot verify this folder right now. Check the runtime or SSH connection and try again."
           }
         }
-      },
-      "projectSkillRuntime": {
-        "wslUnavailable": "Project runtime needs WSL before this skill can be installed.",
-        "distroRequired": "Select a WSL distro for this project before installing this skill.",
-        "distroMissing": "The selected WSL distro is unavailable. Choose an available distro or switch this project to Windows.",
-        "wslDefault": "WSL default"
       },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "Failed to wake ephemeral VM workspace"
@@ -2430,18 +2414,9 @@
       },
       "GitHubItemDialog": {
         "3ab6ac0fc8": "Preview and edit the selected GitHub issue or pull request.",
-        "3cd5ae5b7b": "No files changed.",
-        "filesUnavailable": "Couldn't load changed files.",
-        "filesRetry": "Retry",
-        "999b5ad7d9": "Files",
-        "4bd1f5b055": "Checks",
-        "e30a5470c9": "Conversation",
         "474c59b4b3": "Close · Esc",
         "45af57999b": "Close preview",
         "3fdf777817": "Open on GitHub",
-        "c43fe79ee0": "Copy GitHub link",
-        "0caac1a18f": "Start workspace from PR",
-        "8223320f8d": "updated",
         "10ef1afb8e": "· updated",
         "55962099bc": "opened this issue",
         "0ab4664a8b": "Start workspace from issue",
@@ -2449,17 +2424,6 @@
         "fe6ff12dc2": "More issue workspace actions",
         "726db41722": "Open workspace",
         "84855fedd0": "Open workspace attached to issue",
-        "b7bf31b8de": "Failed to sync viewed state with GitHub.",
-        "c0253318d6": "Unable to sync viewed state for this pull request.",
-        "5fea151559": "Failed to copy GitHub link",
-        "2e77dc2053": "GitHub link copied",
-        "2ef631437e": "Unable to open the workspace attached to this issue.",
-        "bf43425540": "Comment",
-        "0a73f59e85": "Send comment",
-        "c5c117270e": "Add a comment…",
-        "082515176a": "Failed to add comment",
-        "c6f37a563d": "+ Assignee",
-        "f41ec96c13": "+ Label",
         "ab050dffec": "Closed",
         "dc1ca081a8": "Open",
         "2e4d806c92": "Workspace",
@@ -2471,63 +2435,8 @@
         "83ac703dda": "Assignees",
         "00ccdf9b5a": "Status",
         "2aa9acdf34": "Edit labels on GitHub",
-        "e52bed9264": "No checks reported yet",
-        "90020cc1f3": "This pull request has no reported checks yet.",
-        "ecffebc251": "No checks found",
-        "checkOpenInBrowser": "Open in browser",
-        "744197c84d": "No inline output is available for this check.",
-        "08d072664d": "Jobs",
-        "96d8f36798": "Annotations",
-        "485609c4f2": "check #",
-        "0f478f5efa": "Completed",
-        "4812814bc8": "Started",
-        "9c3ba11a05": "Status:",
-        "934d87ab96": "Loading check details…",
-        "71c11aff84": "Rerun all checks",
-        "e31651a224": "Rerun failed checks",
-        "1b56e28faa": "Rerun",
-        "f4b1292569": "Start the default AI agent on these checks",
-        "9a1004fc76": "Refresh checks",
-        "03e542fcfe": "Failed to start an AI agent for the broken checks: {{value0}}",
-        "28986b3747": "Started an AI agent for the broken checks.",
-        "1690fd7f4a": "No broken checks to fix.",
-        "9e7c221b8d": "Failed to rerun checks",
-        "e463ec935f": "Check reruns requested",
-        "ddafe851e1": "Check rerun requested",
-        "0bbdc673c1": "Failed to refresh checks",
-        "e7007aa1d8": "Unable to refresh checks without a repository path.",
-        "675bc0d638": "Cancel",
         "a18f669c7a": "{{value0}} {{value1}} reaction{{value2}}",
-        "53fe19aefc": "Open GitHub merge box",
-        "a2495e4784": "Pull request",
-        "ce360fc318": "Failed to disable auto-merge",
-        "825a8fb8cd": "Failed to enable auto-merge",
-        "4b390bd50d": "Auto-merge disabled",
-        "a35ea5a0f6": "Auto-merge enabled",
-        "aba792c8b3": "Failed to merge pull request",
-        "dbe5e2448e": "Pull request merged",
-        "a27ee5ca1a": "This will update the pull request on GitHub.",
-        "03d7216d62": "{{value0}} PR #{{value1}}?",
         "e9b7cb7d17": "Failed to {{value0}} PR",
-        "bd3b4492a0": "Pull request reopened",
-        "9f88657c4e": "Pull request closed",
-        "b6f1b7adbd": "This will reopen the pull request on GitHub.",
-        "de45fedf7b": "This will close the pull request on GitHub.",
-        "5a94f3d0e9": "No comments yet.",
-        "1506916c09": "Comments",
-        "9b9cb55994": "No description provided.",
-        "52b20b56f7": "Description",
-        "4d555d3796": "Edit description",
-        "9df4e74bdf": "Save",
-        "0ae387d8ca": "by",
-        "228e2f59d3": "Resolved",
-        "a154ec5224": "Open comment on GitHub",
-        "bca8eb39ac": "Reply to comment",
-        "68cb993d61": "resolved",
-        "10f4ff5be8": "Reply posted.",
-        "745c9089ec": "Unable to reply without a repository path.",
-        "58c73cb0d8": "Failed to update description.",
-        "5221548274": "Description updated.",
         "06c06e58ba": "Show more lines below",
         "307c98e8e3": "Show {{value0}} more lines above",
         "5664681624": "Show more lines above",
@@ -2535,74 +2444,22 @@
         "d43736d09c": "Code context controls",
         "bd7be7b1fd": "comment L",
         "db61d76cd5": "Loading code context…",
-        "f2d02cdf8c": "files viewed",
-        "1257d1435d": "Show file tree",
-        "a341343303": "Review comment added.",
-        "d1fa2cf888": "Unable to comment without the PR head SHA.",
-        "829674460a": "Diff unavailable because the PR commit SHAs are missing.",
         "af924014f8": "Viewed",
         "2d89a38d9d": "{{value0}} {{value1}} as viewed",
-        "70e84e3d0b": "No matching reviewers.",
-        "1ffce94a8b": "Everyone else",
-        "c2b21818e1": "Suggestions",
-        "a98433e73d": "Loading...",
         "b0b7344684": "Request up to 15 reviewers",
-        "934add88b6": "Reviewer",
-        "bb42774171": "Type or choose a user",
-        "36f9ac4a47": "No reviewers requested.",
-        "8b15a5e91c": "Remove reviewer {{value0}}",
-        "6a45771d47": "Loading reviewers",
-        "dc8a092c57": "Reviewers",
-        "e3243d9376": "Recently edited these files",
-        "8c45901789": "Request reviewer {{value0}}",
-        "fedc09eeb9": "Unrequest reviewer {{value0}}",
-        "73487fb975": "Failed to remove reviewer",
-        "2e69540652": "Reviewers removed",
-        "69515bff81": "Reviewer removed",
-        "b4af16bf43": "No repo context available for this pull request.",
-        "c42d942b75": "Failed to request reviewer",
-        "c016e4bac3": "Reviewers requested",
-        "ea985e657f": "Reviewer requested",
-        "12e761610e": "You can request up to 15 reviewers",
-        "94ab23a9f9": "Enter a reviewer",
         "3853476a97": "GitHub item",
         "68796dafa0": "pr",
         "b1157c78ff": "sheet",
-        "038b3d39b1": "Copied",
         "04539beb48": "issue",
         "773ff70035": "unknown",
-        "3e544d966d": "Issue",
         "88fd82474d": "page",
         "e517b4d641": "closed",
         "d0a05e73f5": "compact",
-        "7d42606f66": "Annotation",
-        "2511f44bb7": "Fix broken checks",
-        "9157d48ddb": "Fix checks",
-        "06482d6190": "Unable to create a fix workspace automatically.",
-        "f64dd90102": "Reply",
-        "5752c25aff": "Posting…",
-        "ec5c4b3ab2": "Reopen PR",
-        "21860b58d0": "Close pull request",
-        "5932578f51": "Merge requires a registered local repo",
         "ce8a85d209": "default",
         "924c2fe05e": "destructive",
-        "e2bf3e41a9": "comment",
-        "28d0d3374f": "thread",
-        "080d071d48": "Reply to @{{value0}}",
-        "86f809e2ce": "Reply in this review thread",
-        "136542c9ba": ":L{{value0}}",
-        "283699bc82": "Failed to post reply.",
         "d1c0dad471": "-L{{value0}}",
-        "31770bef03": "Side by Side",
-        "6e43a16435": "Inline",
-        "d00a0a7f8f": "Collapse All",
-        "3c19ec3069": "Expand All",
-        "b0b09778c8": "Failed to add review comment.",
         "16c1abe76c": "Mark viewed",
         "ba8e329d92": "Unmark viewed",
-        "3f79ffc8b7": "Open the PR details to view current reviewers.",
-        "5c1c973855": "Remove reviewer",
-        "commentTooLarge": "Comment is too large to submit safely.",
         "timeline": {
           "completed": "as completed",
           "notPlanned": "as not planned",
@@ -2619,17 +2476,6 @@
           "activity": "Activity",
           "noActivity": "No activity yet."
         },
-        "checkActionRequiredHint": "This check needs a manual action on GitHub (for example, approving the workflow run) before merging is unblocked.",
-        "e15a8b77ef": "No inline details are available for this check.",
-        "e45324fbed": "Failed to load check details.",
-        "dcb3c546fe": "Retry",
-        "85a2b66f54": "Open files on GitHub",
-        "86d84a17ca": "Add a review comment",
-        "d9fa90b625": "Failed to load diff.",
-        "4aecf121e7": "Close",
-        "8812225174": "Reopen",
-        "09d67a0f9b": "Failed to close pull request",
-        "88809e79db": "Failed to reopen pull request",
         "00f55cc17b": "Repository access is unavailable for this pull request."
       },
       "GitLabItemDialog": {
@@ -2829,14 +2675,7 @@
         "noWorkspaceYet": "None yet"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Start workspace from issue",
-        "a4fcc57522": "No comments yet.",
-        "fde849b2b6": "Comments",
-        "9dc54172db": "Close · Esc",
-        "0190b760c1": "Open on Linear",
-        "04a442f796": "Preview and edit the selected Linear issue.",
         "d369841269": "Send comment",
-        "2fcff829a8": "Add a comment…",
         "2820f0f0f0": "Leave a comment...",
         "6ab35eafd5": "Failed to add comment",
         "367f828482": "No labels found",
@@ -2853,16 +2692,8 @@
         "64bfffc4dd": "Labels",
         "dd304de85a": "Properties",
         "0be31fef8e": "Estimate must be a non-negative integer",
-        "48e17e8cbd": "Unknown",
-        "858d0630da": "Close preview",
-        "39883467f4": "Linear issue",
         "fda549766e": "{{value0}} to comment",
-        "d71cd3003e": "+ Assignee",
-        "commentTooLarge": "Comment is too large to submit safely.",
-        "openAttachedWorkspace": "Open workspace attached to issue",
-        "openWorkspace": "Open workspace",
-        "moreWorkspaceActions": "More issue workspace actions",
-        "startNewWorkspace": "Start new workspace"
+        "commentTooLarge": "Comment is too large to submit safely."
       },
       "NewWorkspaceComposerCard": {
         "reuseExistingBranch": "Reuse branch",
@@ -2976,15 +2807,9 @@
         "996a1897d2": "Unable to sync viewed state for this pull request.",
         "e0b15c793f": "Failed to copy GitHub link",
         "992e799227": "GitHub link copied",
-        "61bfc81ada": "Unable to open the workspace attached to this pull request.",
         "161d91ef02": "Send comment",
         "d2030fc8cd": "Add a comment…",
         "1208347ac0": "Failed to add comment",
-        "61452f2143": "Start workspace from issue",
-        "14c9fc70ed": "+ Assignee",
-        "bc215fea4d": "+ Label",
-        "b936cc51a4": "Closed",
-        "7b8f6bf6d8": "Open",
         "a18d01cda3": "No checks reported yet",
         "3912daf310": "This pull request has no reported checks yet.",
         "45877f5089": "No checks found",
@@ -3616,11 +3441,6 @@
         "d5253b54af": "error",
         "7ffc08506e": "check",
         "522df222b9": "spinner",
-        "e944c2de43": "Update Verification Blocked",
-        "5b309b19f3": "Update Wasn't Installed",
-        "092f09fc14": "The installer's publisher doesn't match Quirky, so we stopped the update. Don't install this download; check official releases for a corrected version.",
-        "c9ff9b9ec2": "Check official releases",
-        "a05992a26b": "The signature check couldn't run — usually because antivirus software blocked it. Retry the download, or get the installer from our official releases.",
         "5194358929": "Hide details",
         "8bc9e17d8f": "Show details",
         "8cf17b10af": "Local Build Error",
@@ -3728,9 +3548,7 @@
             "8a7f6bf5dc": "Failed to copy",
             "224c9d0ae8": "Copied to clipboard",
             "891a7d4616": "Unset for this shell",
-            "fd17b3019f": "Unset (PowerShell, persistent)",
-            "ae43542893": "Find where it’s set",
-            "df636f5886": "Check if it’s set (PowerShell)"
+            "ae43542893": "Find where it’s set"
           },
           "ProjectCell": {
             "4b5b871da8": "No labels in this repo.",
@@ -4469,8 +4287,6 @@
             "hostTerminalCap": "The host is already running as many terminals as Quirky allows. Close a terminal you no longer need, then try again."
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "Git Bash console limit reached",
-            "capacityDetail": "Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.",
             "failedTitle": "Terminal exited",
             "failedDetail": "The shell process ended with exit code {{code}}. Its output is preserved.",
             "close": "Close",
@@ -4683,9 +4499,6 @@
             "title": "Sleeping — click to resume",
             "resume": "Resume",
             "resumeAutomaticRestores": "Resume automatic restores"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "Turn on"
           }
         }
       },
@@ -4759,7 +4572,6 @@
             "8dea9b5cdf": "No enabled agents",
             "needsServerUpdate": "Update Quirky on this server to list this workspace’s agents",
             "hostUnreachable": "Can’t reach this workspace’s host to list its agents",
-            "chatNotInWsl": "No chat in WSL",
             "chatNotOnHost": "No chat on this host",
             "chatCheckFailed": "Couldn’t check chat availability",
             "chatLoading": "Checking chat support…",
@@ -4815,10 +4627,7 @@
             "b426bb2615": "Go to Mobile Emulator",
             "4833fb2cbe": "New Browser Tab",
             "d364f3c8d4": "New Terminal",
-            "7c1313d237": "New Terminal:",
-            "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMD Prompt",
             "2148f65e04": "PowerShell",
             "ab589350e5": "Could not build launch command for {{value0}}.",
             "7a9b4af2af": "Scroll tabs left",
@@ -4866,8 +4675,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "Git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "Git"
             }
           },
           "tab": {
@@ -5081,7 +4889,6 @@
             "codexAccountDetailsUnavailable": "Account details unavailable",
             "pollClaudeUsage": "Poll Claude usage on this device",
             "saveClaudePollingFailed": "Could not save the Claude polling setting.",
-            "38b5647724": "Codex usage runtime",
             "ba55303942": "Open Codex details and account switcher",
             "4dff061aab": "·",
             "2483c60695": "···",
@@ -5091,10 +4898,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5h",
             "a79c64f87e": "Fable",
-            "c98ea88392": "No other accounts",
             "9332ba8684": "Switch to",
             "d450654fa2": "Claude Account",
-            "11e2354daf": "Claude usage runtime",
             "3dd7ddfae1": "Open Claude details and account switcher",
             "59c6e7b4e0": "Visible sessions restart now. Others restart when their worktree becomes active.",
             "c676918adc": "System default",
@@ -6309,11 +6114,7 @@
           "addRemoteHostTooltip": "Choose SSH for a machine you can log into, or remote server for an Quirky server.",
           "addSshHostDetail": "Use an existing machine over SSH.",
           "addRemoteServerDetail": "Pair with Quirky running on another computer.",
-          "addRemoteHostDetail": "SSH host or Quirky server",
-          "addWslHost": "Add WSL distro",
-          "addWslHostDetail": "Run an Quirky server inside a WSL 2 distro. Experimental.",
-          "addRemoteHostDetailWithWsl": "SSH host, Quirky server, or WSL distro",
-          "turnOnWslHosts": "Turn on"
+          "addRemoteHostDetail": "SSH host or Quirky server"
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Scanning repositories. Click to stop.",
@@ -7045,8 +6846,7 @@
           "0bed8727db": "It may have been moved or deleted. Refresh workspaces or remove it from Quirky.",
           "3921d3d9a5": "Workspace folder was not found.",
           "f387af445b": "Workspace path is not a valid local path.",
-          "3ec372b664": "file-manager",
-          "wsl": "WSL"
+          "3ec372b664": "file-manager"
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "Unread:",
@@ -7171,9 +6971,7 @@
               "740e8d0d46": "Use Add Project for host paths",
               "e344666fb8": "Server runtime active",
               "d0f8943f8b": "Preparing the project add flow",
-              "18d3cf40e9": "Checking folder",
-              "wslFolder": "Drop a WSL folder to add project",
-              "wslFolderDescription": "Folders under \\\\wsl.localhost"
+              "18d3cf40e9": "Checking folder"
             }
           }
         },
@@ -7217,9 +7015,7 @@
           "451a4638db": "Drop a folder to add it as a project.",
           "5ccb56c7be": "Use Add Project to enter a host path.",
           "849ef13dc0": "Local folder drops are unavailable for server runtimes.",
-          "c0315153d1": "Drop one folder at a time.",
-          "windowsDriveOnWslHost": "Folders on a Windows drive stay on this computer, not in {{value0}}.",
-          "windowsDriveOnWslHostDescription": "Git in WSL is slow on Windows drives. Switch the host to this computer to add it, or drop a folder from \\\\wsl.localhost\\{{value0}}."
+          "c0315153d1": "Drop one folder at a time."
         },
         "workspace": {
           "status": {
@@ -7343,16 +7139,12 @@
           "terminalAria": "Linear agent skill installer terminal",
           "successTitle": "Linear ticket access is ready",
           "successDescription": "Agents can now read and update linked Linear tickets from this workspace.",
-          "successDescriptionWsl": "WSL agents can now use linked Linear tickets from this workspace.",
           "successDescriptionRemote": "Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.",
           "successStatus": "Linear ticket access ready",
           "done": "Done",
-          "wslCopy": "Install it for WSL agent handoffs from linked Linear work.",
-          "wslLabel": "WSL default",
           "toastMissingSkill": "Linear skill is missing",
           "toastInstallSkillDescription": "Install the Linear skill to enable your agents to read and edit Linear tasks through the Quirky CLI.",
-          "toastRemoteDescription": "{{value0}} Remote agent environments may need their own setup.",
-          "toastWslDescription": "{{value0}} This setup runs in the selected WSL agent runtime."
+          "toastRemoteDescription": "{{value0}} Remote agent environments may need their own setup."
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "Failed to connect to project.",
@@ -7424,8 +7216,7 @@
           "3b7e4a1c96": "Hide external worktrees"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH connection failed.",
-          "wslConnectionFailed": "Couldn’t start the WSL host."
+          "connectionFailed": "SSH connection failed."
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "Host or SSH config alias is required.",
@@ -7676,19 +7467,6 @@
           "add": "Add host",
           "refresh": "Refresh"
         },
-        "wslHostRowStatus": {
-          "connecting": "Starting",
-          "reconnecting": "Reconnecting",
-          "distroStopped": "Distro stopped",
-          "unverifiable": "Can’t verify",
-          "idle": "Idle",
-          "failed": "Failed to start",
-          "kind": "WSL distro",
-          "turnedOff": "WSL hosts are turned off in Settings → Experimental",
-          "turnedOffShort": "Turned off in Settings → Experimental",
-          "serverFilesMissing": "This build of Quirky can’t run WSL hosts (server files missing).",
-          "serverFilesMissingShort": "This build can’t run WSL hosts"
-        },
         "wslHostRemoval": {
           "partial": "The host was removed, but something in the distro is still running: {{value0}}"
         },
@@ -7805,13 +7583,13 @@
           "dbdb0b0bd8": "Workspace ID override",
           "d70a5287a4": "Optional workspace ID override if the automatic lookup fails.",
           "02cb127710": "OpenCode Go Workspace ID",
-          "7ce0e1907c": "). Find it in your browser's DevTools → Network → any opencode.ai request → Cookie header. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
+          "7ce0e1907c": "). Find it in your browser's DevTools → Network → any opencode.ai request → Cookie header. OpenCode Go auth is web-based and shared across terminals.",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": ") or the full cookie header (e.g.",
           "922b51e02d": "Fe26.2**…",
           "0023cc336e": "Paste either the raw token value (e.g.",
           "a7e38affcd": "Fe26.2**… token or auth=Fe26.2**… header",
-          "d5267cce63": "). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
+          "d5267cce63": "). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across terminals.",
           "62ab430f94": "Paste the full Cookie header from your browser's DevTools → Network → any opencode.ai request, including __Host-console_session (e.g.",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "67e3c33670": "OpenCode Go session cookie",
@@ -7852,14 +7630,6 @@
           "f921d32606": "Claude account updated.",
           "5bf8764953": "Codex account update failed.",
           "9baf45d071": "This device",
-          "2358ac71d2": "WSL default",
-          "ad47a33f72": "Loading WSL",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "Account location",
-          "0b4591ff93": "Choose which local environment to inspect and where new managed Claude and Codex accounts are added.",
-          "0c67a2a1aa": "WSL is not available on this machine.",
-          "2cd197025c": "Choose whether provider accounts are inspected and added in {{value0}} or WSL.",
-          "f54b4fbd71": "Account Location",
           "9107406589": "Could not load Claude accounts.",
           "b8c2905c2b": "Could not load Codex accounts.",
           "fd62f37c24": "Codex reported this {{value0}} login is out of date.",
@@ -8054,8 +7824,6 @@
         "AppearancePane": {
           "3057983501": "Unassigned",
           "872af9556e": "System Tray",
-          "2edf606c46": "Minimize to Tray on Close",
-          "b707773a0d": "When enabled, closing the window keeps Quirky running in the system tray instead of quitting.",
           "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "ca1590d42f": "App Icon",
           "61d842eca0": "Show the Quirky Mobile shortcut in the sidebar. It remains available from Toolbox.",
@@ -8106,11 +7874,7 @@
           "windowSidebarSummary": "Sidebar, status bar, and file explorer",
           "statusBarCount": "{{value0}} indicators visible.",
           "gitIgnoredGlossary": "Files matched by .gitignore.",
-          "statusBarDescription": "Choose which indicators appear in the status bar.",
-          "showPinnedWorktreesInGroups": {
-            "title": "Also show pinned worktrees in their original lists",
-            "description": "Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR."
-          }
+          "statusBarDescription": "Choose which indicators appear in the status bar."
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -8289,7 +8053,6 @@
           "installFailureUnknownReason": "Quirky could not finish CLI registration and reported no reason.",
           "installFailureConflictRemedy": "Remove {{value0}} and register again if it is no longer needed.",
           "6f894ef9c2": "Show in Finder",
-          "cbe55e4d48": "Show in Explorer",
           "9fd4023db0": "Show in File Manager"
         },
         "CliSkillRuntimeSetup": {
@@ -8298,7 +8061,6 @@
           "0ed08febc5": "Failed to register the WSL shell command.",
           "3728a94fb6": "WSL shell command needs attention",
           "775a4cfbb8": "WSL shell command registration is unavailable",
-          "c47127f222": "WSL default",
           "0c9f3cf9da": "Choose where Quirky checks and installs global agent skills.",
           "f00d6aa9b5": "WSL is not available on this machine.",
           "7c776ff9d8": "wsl",
@@ -8699,7 +8461,7 @@
           "c46cdbbd4e": "Network",
           "nodeDistMirrorLabel": "Node.js Download Mirror",
           "nodeDistMirrorPlaceholder": "https://mirror.example.com/nodejs/dist",
-          "nodeDistMirrorDescription": "Optional. A copy of nodejs.org/dist that Quirky uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Quirky expects.",
+          "nodeDistMirrorDescription": "Optional. A copy of nodejs.org/dist that Quirky uses first when it installs Node on SSH servers. Each file is still checked against the release Quirky expects.",
           "configureProxy": "Configure proxy"
         },
         "GeneralPane": {
@@ -10436,14 +10198,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "Optional account switching for Claude while preserving shared chat context.",
             "75682e1b62": "Claude Accounts",
-            "e02c136ad0": "auth",
-            "9f70aa706c": "provider",
-            "488a7e9206": "linux",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "windows",
-            "593720c17f": "location",
-            "b84a5b0c8a": "Choose whether provider accounts are inspected and added on this device or in WSL.",
-            "d09fb5ca92": "Account Location",
             "733f9e2a93": "MiniMax Usage",
             "f8374c3151": "Configure MiniMax usage tracking. Pick the overseas or China endpoint, then paste a session cookie or save an API key that works on either host.",
             "f4a8c2e1b7": "Grok (xAI) Usage",
@@ -10507,13 +10261,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "installed",
-            "719f53350c": "path",
-            "839e82c81f": "detect",
             "f622b8eb2a": "linux",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "windows",
-            "d2952dfd74": "location",
             "96ba2373b6": "agent",
             "cbdd7f3b9e": "Choose whether installed agents are detected on this device or in WSL.",
             "ef804b7337": "Agent Location",
@@ -10566,11 +10314,6 @@
             "a79d266f71": "session",
             "afbf35be68": "stable session",
             "agentPermissions": "Agent Permissions",
-            "agentRuntime": "Agent Runtime",
-            "agentRuntimeDescription": "Choose whether agents are detected and launched on Windows or in WSL by default.",
-            "runtime": "runtime",
-            "agentLocation": "agent location",
-            "installedAgentsWsl": "installed agents in wsl",
             "permission": "permission",
             "permissions": "permissions",
             "yolo": "yolo",
@@ -10585,8 +10328,6 @@
         },
         "appearance": {
           "search": {
-            "9a115966d3": "Minimize to Tray on Close",
-            "4d5b9427b5": "When enabled, closing the window keeps Quirky running in the system tray instead of quitting.",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
             "e5bc35d59e": "window",
@@ -10743,14 +10484,6 @@
             "zcode": "zcode",
             "zai": "zai",
             "glm": "glm",
-            "tray": {
-              "tray": "tray",
-              "system": "system tray",
-              "minimize": "minimize",
-              "close": "close",
-              "notification": "notification area",
-              "background": "background"
-            },
             "cursor": {
               "title": "Cursor Usage",
               "description": "Show monthly Cursor plan usage from the Cursor sign-in on this computer.",
@@ -11270,8 +11003,6 @@
             "4c95d08fa2": "Workspace Directory",
             "161a86a9da": "Confirm before closing pinned tabs",
             "8e593f04fc": "Show a confirmation dialog before a pinned tab is closed.",
-            "defaultProjectRuntime": "Default Project Runtime",
-            "defaultProjectRuntimeDescription": "Choose the runtime inherited by local Windows projects.",
             "d2d2d929c0": "Rich Markdown Spellcheck",
             "4497e2e2bb": "Show browser spelling underlines and suggestions while editing rich Markdown.",
             "e61157e926": "Editor Word Wrap",
@@ -11290,12 +11021,6 @@
             "a51d23f4a1": "spell check",
             "641358460a": "spelling",
             "d755962089": "red underline",
-            "projectRuntime": "project runtime",
-            "runtime": "runtime",
-            "windowsHost": "windows host",
-            "wsl": "wsl",
-            "distro": "distro",
-            "execution": "execution",
             "externalKeyword": "external",
             "visibility": "visibility",
             "sidebar": "sidebar",
@@ -11786,7 +11511,6 @@
             "keepForkUpToDate": "Keep Fork Up to Date",
             "keepForkUpToDateDescription": "Safely fast-forward this fork from upstream.",
             "projectRuntime": "Project Runtime",
-            "projectRuntimeDescription": "Choose whether this project runs on Windows or WSL.",
             "githubAccount": "GitHub Account",
             "githubAccountDescription": "Bind a keyring gh login for this project’s GitHub API calls.",
             "githubAccountKeyword": "github account",
@@ -11805,14 +11529,7 @@
             "fastForward": "fast-forward",
             "behindUpstream": "behind upstream",
             "origin": "origin",
-            "defaultBranch": "default branch",
-            "runtime": "runtime",
-            "execution": "execution",
-            "windowsHost": "windows host",
-            "wsl": "wsl",
-            "distro": "distro",
-            "agentRuntime": "agent runtime",
-            "skillRuntime": "skill runtime"
+            "defaultBranch": "default branch"
           }
         },
         "runtime": {
@@ -11927,9 +11644,7 @@
               "664789b73a": "auto",
               "c38c18be15": "selection",
               "797fdfe4ca": "select",
-              "3bdc84f059": "Copy on Select",
-              "zellij": "zellij",
-              "grok": "grok"
+              "3bdc84f059": "Copy on Select"
             }
           },
           "search": {
@@ -12301,10 +12016,8 @@
           "95d3031db2": "Keeps this computer and display awake while agents are working. Lid-close behavior follows this device's power settings.",
           "a42f6fbdd8": "Keeps this computer and display awake while agents are working. Quirky also asks this device to stay awake when the lid is closed, subject to its power policy.",
           "modeTitle": "Keep computer awake",
-          "modeDescriptionWindows": "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings.",
           "modeDescriptionMac": "Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.",
           "modeDescriptionDefault": "Choose On, Agent, or Off. Agent mode stays awake while agents are working. Quirky also asks this device to stay awake when the lid is closed, subject to its power policy.",
-          "lidNoteWindows": "Lid-close behavior follows this device's power settings.",
           "lidNoteMac": "Prevents idle sleep with the lid open; closing the lid still puts this Mac to sleep.",
           "lidNoteDefault": "Quirky also asks this device to stay awake when the lid is closed, subject to its power policy."
         },
@@ -12497,9 +12210,6 @@
           "wsl": "WSL",
           "selectDistro": "Select distro",
           "runtimeChangeHelp": "Runtime changes apply to new terminals, agent checks, and skill discovery for this project. Existing terminals keep their current runtime.",
-          "wslUnavailable": "WSL is not available. Switch this project to Windows or repair WSL.",
-          "distroMissing": "{{value0}} is not installed in WSL. Choose an installed distro or switch this project to Windows.",
-          "distroRequired": "Choose a WSL distro or switch this project to Windows.",
           "inheritedWsl": "No project override. General settings select {{value0}} via WSL.",
           "projectWsl": "This project runs in {{value0}} via WSL.",
           "inheritedWindows": "No project override. General settings select Windows.",
@@ -12547,16 +12257,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "Localhost Worktree Labels",
           "1db3c8b983": "Open workspace ports as worktree-specific Quirky localhost URLs so browser tabs are easier to tell apart."
-        },
-        "AgentRuntimeSetting": {
-          "label": "Agent runtime",
-          "wsl": "WSL",
-          "loadingWsl": "Loading WSL",
-          "selectDistro": "Select distro",
-          "windowsDescription": "Detect and launch agents on Windows for projects that do not override their runtime.",
-          "wslUnavailable": "WSL is not available on this machine.",
-          "distroRequired": "Choose a WSL distro before projects can inherit WSL.",
-          "wslDescription": "Detect and launch agents in {{value0}} via WSL for projects that do not override their runtime."
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "Emulator SDKs",
@@ -13140,7 +12840,11 @@
           "doneOverriding": "Done",
           "overrideWithSecret": "Override with a secret",
           "restartNamedService": "Restart {{value0}}",
-          "restartService": "Restart service"
+          "restartService": "Restart service",
+          "needsProjects": "Needs projects",
+          "chooseProjects": "Choose projects",
+          "changeProjects": "Change projects",
+          "projectsFixed": "Project access is fixed by this host’s environment."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Create",
@@ -13459,7 +13163,6 @@
           "row": {
             "notRunning": "Not running",
             "refresh": "Refresh status",
-            "migration": "Migration: {{phase}}",
             "update": "Update",
             "updateAnyway": "Update anyway",
             "notNow": "Not now",
@@ -13492,9 +13195,6 @@
             "submit": "Deploy server",
             "running": "Deploying…"
           },
-          "pending": {
-            "resume": "Resume"
-          },
           "access": {
             "title": "SSH access for paired servers",
             "linked": "{{name}} via SSH",
@@ -13516,12 +13216,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "managed servers"
           },
-          "phase": {
-            "fenced": "Host locked",
-            "staged": "Copy staged",
-            "committed": "Copy committed",
-            "retired": "Finished"
-          },
           "recovery": {
             "activate": "An update was interrupted",
             "rollback": "A rollback was interrupted",
@@ -13531,36 +13225,12 @@
             "unknown": "Running terminals: unknown",
             "count": "Running terminals: {{count}}"
           },
-          "blocker": {
-            "notFound": "The SSH host is gone.",
-            "owned": "Quirky already runs on this SSH host.",
-            "catalog": "Projects on this host cannot move yet.",
-            "terminals": "Terminals on this host are still running ({{count}}). Close them first.",
-            "portForwards": "Saved port forwards stay with the SSH host.",
-            "dependents": "State that cannot move yet: {{kinds}}.",
-            "unverifiable": "Quirky could not read its saved {{sources}}, so it cannot tell what would move."
-          },
-          "kind": {
-            "portForward": "port forwards",
-            "terminalLease": "terminals",
-            "terminalRecovery": "terminal recovery records",
-            "workspaceSession": "open tabs and layout",
-            "worktreeMetadata": "worktree details",
-            "worktreeLineage": "worktree history",
-            "workspaceLineage": "workspace history",
-            "sparsePreset": "sparse checkout presets",
-            "retiredWorktreeName": "retired worktree names",
-            "automation": "automations",
-            "automationRun": "automation runs",
-            "mobileTabSelection": "mobile tab selections",
-            "uiRouting": "sidebar and filter settings"
-          },
           "loadFailed": "Quirky couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
             "activeServer": "Not done: this server is the default host for new projects. Choose another one in Advanced before stopping it.",
             "live": "Not done: terminals on this server are still running. Close them and try again.",
             "unverifiable": "Not done: Quirky couldn’t confirm what is running on this server. Try again when the host is reachable.",
-            "migration": "Not done: a move onto this server is unfinished. Resume it first.",
+            "movedProjects": "Not done: an older version of Quirky moved projects onto this server, and rolling back could lose them.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
             "stopIncomplete": "Not done: Quirky couldn’t confirm the current server exited, so it did not start the update. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.",
             "rollbackStopIncomplete": "Not done: Quirky couldn’t confirm the current server exited, so it did not roll back. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.",
@@ -13595,8 +13265,6 @@
           "updateFailedPrevious": "Runs Quirky’s server on its previous version; updating it failed.",
           "refusedBlocked": "Quirky isn’t set up on this host yet: something on the host stops the move.",
           "refusedBlockedReason": "Quirky isn’t set up on this host yet. {{reason}}",
-          "refusedLeaveBehind": "Some saved items for this host can’t move to its Quirky server: {{items}}. Move anyway connects the host and keeps them on this computer.",
-          "refusedLeaveBehindUnnamed": "Some saved items for this host can’t move to its Quirky server. Move anyway connects the host and keeps them on this computer.",
           "unsupported": "This host isn’t supported by this version of Quirky ({{reason}}). To keep using it, install an older version of Quirky.",
           "unsupportedUnknown": "This host isn’t supported by this version of Quirky. To keep using it, install an older version of Quirky.",
           "tunnelUnsupported": "This host isn’t supported by this version of Quirky: its SSH server doesn’t allow port forwarding, and Quirky couldn’t reach its server through the SSH session either. To keep using it, install an older version of Quirky.",
@@ -13605,7 +13273,6 @@
           "setupStopUnmanagedRuntime": "A Quirky server this app didn’t start still appears to be using this host’s Quirky data. Stop it on the host, then connect again. This host’s Details, in Settings > SSH Hosts, names its process.",
           "setupSeeDetails": "Quirky couldn’t start its server on this host. The cause is in this host’s Details, in Settings > SSH Hosts.",
           "moveHeld": "Quirky paused moving this host’s projects to its Quirky server because it couldn’t confirm the server’s copy. Nothing is lost: the host keeps its projects and stays locked until the move finishes. Connect again to resume. If the server can’t come back, stop or forget it in Settings > Quirky on your SSH hosts.",
-          "olderTerminalsBridged": "Quirky isn’t set up on this host yet: terminals started by an older version of Quirky are still running in this host’s projects. They keep working here. Close them or end them on the host, then reconnect.",
           "olderTerminalsUncounted": "Terminals started by an older version of Quirky are still running on this host, and they don’t stop on their own. Close them in that version of Quirky or end them on the host, then reconnect.",
           "olderTerminalsUnverifiable": "Quirky couldn’t confirm that terminals started by an older version of Quirky have exited. Reconnect to try again.",
           "olderTerminals_one": "{{count}} terminal started by an older version of Quirky is still running on this host, and it doesn’t stop on its own. Close it in that version of Quirky or end it on the host, then reconnect.",
@@ -13686,35 +13353,6 @@
           "usingCliOnHostHelp": "Quirky reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.",
           "notConfiguredOnHostHelp": "Save the plan API key below, or sign in with the ZCode CLI on {{host}}.",
           "keyOnHostDescription": "Paste the API key from the selected console’s API Keys page. Stored on {{host}} and sent from there only to that site for usage refreshes."
-        },
-        "deltaMove": {
-          "action": "Move the new projects…",
-          "title": "Move the new projects",
-          "description": "An older version of Quirky changed this host after its projects moved to Quirky on the host. This adds what it created to the server; it never merges over what the server already has.",
-          "added": "Added to the server",
-          "nothingNew": "Nothing new to add.",
-          "notReflected": "Changed or removed on the older version; the server keeps its own copy",
-          "cancel": "Cancel",
-          "confirm": "Move the new projects",
-          "kind": {
-            "repository": "Repository {{name}}",
-            "folder": "Folder {{name}}",
-            "group": "Project group {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "Keep the server’s version…",
-          "title": "Keep the server’s version",
-          "description": "This host keeps using its Quirky server as it is. What the older version of Quirky added or changed here is not moved; it stays only in this computer’s saved settings until they are cleaned up.",
-          "cancel": "Cancel",
-          "confirm": "Keep the server’s version"
-        },
-        "moveAnyway": {
-          "action": "Move anyway…",
-          "title": "Move this host anyway",
-          "description": "Quirky sets itself up on {{host}} without the saved items below. They stay on this computer and don’t appear on {{host}}. Unsaved edits are kept, never deleted.",
-          "cancel": "Cancel",
-          "confirm": "Move anyway"
         },
         "NotificationHostToggles": {
           "offCount": "{{count}} off",
@@ -13901,7 +13539,6 @@
           "pasteAccessLink": "Paste access link",
           "checkForUpdates": "Check for updates",
           "emptyDescription": "Pair a dev box, a cloud machine, or a desktop at home. Its sessions keep running there when this computer sleeps.",
-          "movePaused": "Move paused",
           "shareTitle": "Share this computer",
           "done": "Done",
           "unreachableLead": "Quirky couldn’t reach this server.",
@@ -14024,6 +13661,17 @@
             }
           }
         },
+        "PluginProjectGrantDialog": {
+          "title": "Choose projects",
+          "description": "{{value0}} can use only the projects and folder workspaces you select.",
+          "selectAll": "Select all",
+          "folder": "Folder workspace",
+          "empty": "Add a project or folder workspace first.",
+          "loadFailed": "Could not load projects.",
+          "saveFailed": "Could not save project access.",
+          "cancel": "Cancel",
+          "save": "Save"
+          },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}} wants to run a different command",
           "agentRow": "Agent: {{value0}}",
@@ -15785,9 +15433,7 @@
           "a5e5da02f7": "integrations",
           "35bbaf5ae0": "notifications",
           "984338477a": "theme",
-          "c47e1bd149": "agent",
-          "windowsTerminalTitle": "Set Windows terminal defaults",
-          "windowsTerminalSubtitle": "Choose the DEFAULT Shell for new panes and how right-click behaves in the terminal."
+          "c47e1bd149": "agent"
         },
         "OnboardingFooter": {
           "ba58547306": "Back",
@@ -16009,7 +15655,6 @@
           "qrGeneratePrompt": "Generate a pairing code to continue",
           "pairingCodeReady": "Pairing code ready",
           "pairThisMac": "Pair this Mac.",
-          "pairThisPc": "Pair this PC.",
           "pairThisComputer": "Pair this computer.",
           "androidHelp": {
             "guide": "Install guide"
@@ -17826,14 +17471,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "Close",
-            "5c0c02ae76": "Next match",
-            "ca7aebbd7f": "Previous match",
-            "636a69cd66": "Find in page...",
-            "7baca7b1b8": "No matches",
-            "fc63f336aa": "{{value0}} of {{value1}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "Hide Hint",
             "77351d22f5": "Browser Settings",
@@ -19385,8 +19022,7 @@
             "hostOnly": "Cursor sign-in details are only readable on the computer running Quirky."
           },
           "accounts": {
-            "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Quirky.",
-            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the system default is only available in the desktop app."
+            "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Quirky."
           }
         }
       },
@@ -19706,7 +19342,6 @@
         "stepTooltip": {
           "agent": "Default Agent",
           "theme": "Appearance",
-          "windowsTerminal": "Windows Terminal",
           "notifications": "Notifications",
           "integrations": "Integrations"
         },
@@ -20549,7 +20184,6 @@
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
-      "explicitChatWsl": "Chat is not available in WSL. Open the agent in a terminal instead.",
       "explicitChatSsh": "Chat is not available over SSH. Open the agent in a terminal instead.",
       "explicitChatUnavailable": "This workspace cannot run the chat. Check the agent installation or open it in a terminal.",
       "structuredSessionHostDeclined": "Opened {{value0}} in a terminal",
@@ -21234,7 +20868,6 @@
           "days": "days",
           "delete": "delete",
           "diskSpace": "disk space",
-          "envFile": ".env",
           "history": "history",
           "inactiveDescription": "No activity for a number of days.",
           "manual": "manual",
@@ -23380,9 +23013,6 @@
     "title": "Quirky keeps failing to load",
     "stalledMessage": "The app window stopped responding while reloading after a crash.",
     "crashLoopMessage": "The app window crashed repeatedly and stopped reloading automatically.",
-    "lowCommitMessage": "Windows is out of memory.",
-    "lowCommitDetail": "Windows has only {{availableMB}} MB of memory left for apps, so the window ran out of memory again after reloading.",
-    "lowCommitAdvice": "Free memory by closing unused apps or Quirky workspaces, or increase the Windows page file size, then click Reload.",
     "tryAgain": "Try Again",
     "launchFailedMessage": "Quirky couldn't start the process that draws its window.",
     "launchFailedDetail": "Quirky retried {{recoveryCount}} times without success.",
@@ -23508,10 +23138,6 @@
       "title": "Quirky now runs Codex without its shared server",
       "description": "This makes agent status more reliable. You can turn it back on in Settings.",
       "openSettings": "Open Settings"
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Codex in Quirky now uses ~/.codex",
-      "description": "Codex may ask again to trust folders or approve commands. Re-add any MCP servers you added only in Quirky."
     },
     "codexSharedServerBanner": {
       "title": "This Codex is sharing a server with your other Codex tabs",
@@ -23851,7 +23477,7 @@
       }
     },
     "managedData": {
-      "description": "Add accounts by running this command in a terminal on the Quirky host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.",
+      "description": "Add accounts by running this command in a terminal on the Quirky host. Selection applies to new explicit agent launches on that host; direct SSH relay launches use their own credentials.",
       "copied": "Copied",
       "add": "Copy add account command",
       "refresh": "Refresh accounts",
@@ -24236,735 +23862,6 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
-  },
-  "issues": {
-    "activity": {
-      "created": "{{who}} filed this · {{age}}",
-      "converted": "Converted from the old ledger · {{age}}",
-      "status": "Moved to {{status}} by {{who}}{{reason}} · {{age}}",
-      "edit": "{{who}} edited {{fields}} · {{age}}",
-      "relation": "{{who}} changed relations · {{age}}",
-      "link": "{{who}} changed linked work · {{age}}",
-      "claim": "{{who}} started work · {{age}}",
-      "undo": "Restored by {{who}} · {{age}}",
-      "title": "Activity",
-      "commentPlaceholder": "Leave a comment…",
-      "commentLabel": "Comment",
-      "comment": "Comment"
-    },
-    "board": {
-      "triageWaiting": "{{count}} waiting",
-      "openInbox": "Open the inbox",
-      "moreClosed": "+{{count}} more",
-      "cancelReason": "Why cancel this issue?"
-    },
-    "conflict": {
-      "fieldTitle": "title",
-      "fieldDescription": "description",
-      "heading": "{{who}} changed the {{field}} while you were editing.",
-      "yours": "Yours",
-      "keepYours": "Keep yours",
-      "takeTheirs": "Take theirs",
-      "someone": "Someone"
-    },
-    "rail": {
-      "editLabels": "Edit labels",
-      "labelSearch": "Find or create a label",
-      "noLabels": "No labels yet",
-      "createLabel": "Create",
-      "duplicateOf": "Duplicate of",
-      "duplicatedBy": "Duplicated by",
-      "blocks": "Blocks",
-      "blockedBy": "Blocked by",
-      "related": "Related",
-      "status": "Status",
-      "priority": "Priority",
-      "kind": "Kind",
-      "labels": "Labels",
-      "location": "Location",
-      "relations": "Relations",
-      "work": "Work",
-      "pullRequest": "PR #{{number}}",
-      "filedBy": "Filed by",
-      "inWorktree": "in {{name}}",
-      "sessionEnded": "Session ended",
-      "openSession": "Open session",
-      "startWork": "Start work…",
-      "cancelWithReason": "Canceled…",
-      "noWorkspace": "No workspace of this project is open here"
-    },
-    "marker": {
-      "checksPassing": "checks passing",
-      "checksFailing": "checks failing",
-      "checksRunning": "checks running",
-      "pullRequestChecks": "PR #{{number}} · {{checks}}",
-      "pullRequest": "PR #{{number}}",
-      "working": "{{agent}} working"
-    },
-    "pane": {
-      "label": "Issue details",
-      "collapse": "Back to side pane",
-      "expand": "Expand to full page",
-      "close": "Close",
-      "title": "Title",
-      "description": "Description",
-      "descriptionPlaceholder": "Add a description…",
-      "resize": "Resize issue pane",
-      "dragToResize": "Drag to resize",
-      "retrySave": "Retry"
-    },
-    "chooser": {
-      "title": "Pick a project",
-      "body": "Open a workspace, or choose a project to see its issues."
-    },
-    "page": {
-      "title": "Issues"
-    },
-    "state": {
-      "loading": "Loading issues"
-    },
-    "empty": {
-      "title": "No issues yet",
-      "body": "Agents file what they notice but don't fix, and it lands in Triage. You can file one yourself too."
-    },
-    "toolbar": {
-      "newIssue": "New issue",
-      "viewMode": "Layout",
-      "list": "List",
-      "board": "Board"
-    },
-    "error": {
-      "remoteTitle": "Can't reach this host",
-      "localTitle": "Can't load issues",
-      "remoteBody": "Issues for this project live on the remote host, which isn't responding. Nothing you saw is lost.",
-      "localBody": "Issues could not be read. Nothing you saw is lost.",
-      "retry": "Retry"
-    },
-    "banner": {
-      "readOnly": "This host needs an update to edit issues"
-    },
-    "views": {
-      "saveCurrent": "Save current view",
-      "namePlaceholder": "View name",
-      "nameLabel": "View name",
-      "save": "Save view",
-      "delete": "Delete view",
-      "active": "Active",
-      "backlog": "Backlog",
-      "agents": "Agents working",
-      "all": "All issues",
-      "triage": "Triage",
-      "decisions": "Decisions",
-      "saved": "Saved views",
-      "automation": "Automation"
-    },
-    "filters": {
-      "kind": "Kind",
-      "priority": "Priority",
-      "label": "Label",
-      "filedBy": "Filed by",
-      "filedByYou": "You",
-      "filedByAgents": "Agents",
-      "worktree": "Worktree"
-    },
-    "list": {
-      "nothingHere": "No issues in this view."
-    },
-    "status": {
-      "triage": "Triage",
-      "backlog": "Backlog",
-      "todo": "Todo",
-      "inProgress": "In Progress",
-      "done": "Done",
-      "canceled": "Canceled"
-    },
-    "kind": {
-      "bug": "Bug",
-      "task": "Task",
-      "testGap": "Test gap",
-      "idea": "Idea"
-    },
-    "priority": {
-      "urgent": "Urgent",
-      "high": "High",
-      "medium": "Medium",
-      "low": "Low",
-      "none": "No priority"
-    },
-    "cancelReason": {
-      "wontDo": "Won't do",
-      "duplicate": "Duplicate",
-      "alreadyFixed": "Already fixed",
-      "cannotReproduce": "Cannot reproduce"
-    },
-    "actor": {
-      "you": "you",
-      "agent": "Agent"
-    },
-    "errors": {
-      "unavailable": "Issues unavailable",
-      "viewClosed": "Issues view closed",
-      "nothingToResolve": "Nothing to resolve"
-    },
-    "decisions": {
-      "detail": "Decision details",
-      "supersededBy": "Superseded by…",
-      "title": "Decision title",
-      "context": "Context",
-      "contextPlaceholder": "What led to this decision?",
-      "decision": "Decision",
-      "decisionPlaceholder": "What was decided?",
-      "consequences": "Consequences",
-      "consequencesPlaceholder": "What follows from it?",
-      "supersededByLabel": "Superseded by",
-      "supersedes": "Supersedes",
-      "relatedIssues": "From",
-      "new": "New decision",
-      "newTitlePlaceholder": "Decision title",
-      "create": "Create",
-      "noneSelected": "No decision selected",
-      "conflict": "This decision changed elsewhere, so your edit was not saved. Showing the latest version.",
-      "loading": "Loading decisions…",
-      "heading": "Decisions",
-      "emptyTitle": "No decisions recorded",
-      "emptyBody": "Agents and you can record a decision with its context and consequences. They stay out of issue lists and triage.",
-      "list": "Decisions",
-      "status": {
-        "proposed": "Proposed",
-        "accepted": "Accepted",
-        "rejected": "Rejected",
-        "superseded": "Superseded"
-      }
-    },
-    "triage": {
-      "changeCanceled": "{{id}} canceled, {{reason}}, by {{who}}",
-      "changeDone": "{{id}} closed as Done by {{who}}",
-      "changeAccepted": "{{id}} accepted to {{status}} by {{who}}",
-      "changedByAgents": "Changed by agents",
-      "changedByAgentsCount": "Changed by agents since you looked · {{count}}",
-      "undo": "Undo",
-      "duplicateIdPlaceholder": "Issue ID, e.g. QRK-7",
-      "duplicateIdLabel": "Duplicate of issue ID",
-      "markDuplicate": "Mark duplicate",
-      "staleTag": "Stale · untouched {{count}} days in Backlog",
-      "filedByIn": "Filed by {{who}} in {{name}} · {{age}}",
-      "filedBy": "Filed by {{who}} · {{age}}",
-      "looksLike": "Looks like {{id}} “{{title}}” ({{status}}).",
-      "possibleRegression": "Possible regression.",
-      "keep": "Keep",
-      "accept": "Accept",
-      "priority": "Priority",
-      "duplicate": "Duplicate",
-      "cancel": "Cancel…",
-      "loading": "Loading triage…",
-      "clearTitle": "Triage is clear",
-      "clearBodyChanges": "Nothing waiting. Agents changed {{count}} issues since you last looked.",
-      "clearBody": "Nothing waiting.",
-      "reviewChanges": "Review agent changes",
-      "queueHeading": "Needs a call · {{count}}",
-      "staleBadge": "stale"
-    },
-    "quickCreate": {
-      "duplicates": "This looks like an existing issue; open it instead.",
-      "title": "New issue",
-      "description": "File an issue in one line. It starts in Backlog.",
-      "titlePlaceholder": "Issue title",
-      "titleLabel": "Issue title",
-      "removeLocation": "Remove location",
-      "descriptionPlaceholder": "Description (optional)",
-      "descriptionLabel": "Description",
-      "similar": "Similar: {{id}} “{{title}}” ({{status}}).",
-      "openSimilar": "Open it",
-      "startsInBacklog": "Starts in Backlog",
-      "cancel": "Cancel",
-      "create": "Create",
-      "noTarget": "Open a workspace, or a project in Issues, to file an issue."
-    },
-    "startWork": {
-      "agent": "Agent",
-      "noAgent": "No agent detected",
-      "prompt": "Prompt",
-      "title": "Start work on {{id}}",
-      "description": "Start an agent on this issue in a new worktree, or send it to a session that is already open.",
-      "newWorktree": "New worktree",
-      "existingSession": "Send to open session",
-      "worktree": "Worktree",
-      "sessions": "Open sessions",
-      "noSessions": "No agent is open in this project.",
-      "folderAgent": "Start an agent in this folder",
-      "movesToInProgress": "Moves {{id}} to In Progress",
-      "cancel": "Cancel",
-      "start": "Start",
-      "startInFolder": "Start agent",
-      "send": "Send",
-      "loading": "Start work",
-      "loadingBody": "Loading the issue…"
-    },
-    "workflows": {
-      "editor": {
-        "name": "Workflow name",
-        "rev": "rev {{rev}}",
-        "testMode": "Test mode · nothing is started",
-        "view": "Editor view",
-        "visual": "Visual",
-        "yaml": "YAML",
-        "alsoRuns": "Also runs",
-        "exitTest": "Exit test",
-        "test": "Test workflow…",
-        "discard": "Discard changes",
-        "cancel": "Cancel",
-        "saving": "Saving…",
-        "save": "Save",
-        "newName": "New workflow",
-        "addStep": "Step",
-        "yamlHint": "Same file as the Visual view. Edits here or by hand in the file stay in sync.",
-        "unreadable": "The file has problems that prevent drawing the canvas.",
-        "editInYaml": "Edit in YAML view",
-        "closed": "This Issues view was closed.",
-        "loading": "Loading the workflow…",
-        "review": "Review",
-        "oneProblem": "1 problem.",
-        "manyProblems": "{{total}} problems.",
-        "problemLine": "Line {{line}}: {{message}}",
-        "problemsNote": "Save stays disabled until these are fixed.",
-        "showDiff": "Show diff",
-        "restoreRev": "Restore rev {{rev}}",
-        "fileInvalidNoRev": "{{file}} was edited outside Quirky and has problems.",
-        "fileInvalid": "{{file}} was edited outside Quirky and has problems. Rev {{rev}} keeps running until it is fixed.",
-        "proposalWaiting": "Rev {{rev}} is waiting for your review.",
-        "savedAsProposal": "Saved as rev {{rev}}, a proposal. It goes live once you accept it.",
-        "alsoRunsNote": "Remove the start-work step, or turn off Also runs."
-      },
-      "step": {
-        "optionalOutputHint": "Leave unset to end the run when this happens.",
-        "endsRun": "Ends the run",
-        "condition": "When the issue matches",
-        "ariaLabel": "Step settings",
-        "id": "Step id",
-        "delete": "Delete step",
-        "tabSettings": "Settings",
-        "tabOutputs": "Outputs",
-        "tabs": "Step sections",
-        "approvalDefault": "Use workflow default",
-        "actionType": "Action",
-        "pipeline": "Pipeline",
-        "pipelinePlaceholder": "Default for the issue's kind",
-        "repo": "Repo",
-        "repoPlaceholder": "The project's only repo",
-        "repoChoose": "Choose a repo",
-        "base": "Base",
-        "basePlaceholder": "The repo's default branch",
-        "baseDefaultNamed": "The repo's default branch ({{ref}})",
-        "baseOther": "Another branch…",
-        "orchestrator": "Orchestrator",
-        "orchestratorPlaceholder": "Project default",
-        "workstream": "Workstream",
-        "bot": "Bot",
-        "feedAlwaysAsks": "Feeding a workstream always asks first, whatever the workflow default says.",
-        "approval": "Approval",
-        "waitDaysOption": "Days pass",
-        "waitFor": "Wait for",
-        "waitDays": "Days to wait",
-        "timeout": "Give up after",
-        "timeoutHint": "A whole number of days or hours, like 7d or 12h. A timeout takes the Not met output.",
-        "noChange": "No change",
-        "relationDuplicateOf": "Duplicate of",
-        "relationRelated": "Related to",
-        "relationBlocks": "Blocks",
-        "tokensHint": "Placeholders you can use: {{tokens}}",
-        "comment": "Comment",
-        "setFields": "Change the issue",
-        "setStatus": "Status",
-        "setPriority": "Priority",
-        "setKind": "Kind",
-        "addLabels": "Add labels",
-        "removeLabels": "Remove labels",
-        "fileIssue": "File a new issue",
-        "fileKind": "Kind",
-        "fileTitle": "Title",
-        "filePriority": "Priority",
-        "relate": "Relate it to this issue",
-        "relation": "Relation",
-        "notifyDesktop": "Desktop",
-        "notifyMobile": "Mobile",
-        "notifyTo": "Tell me on",
-        "notifyText": "Message"
-      },
-      "inspector": {
-        "close": "Close",
-        "tabHasError": "has an error"
-      },
-      "output": {
-        "failed": "Failed",
-        "met": "Met",
-        "notMet": "Not met",
-        "done": "Done",
-        "yes": "Yes",
-        "no": "No",
-        "start": "Start",
-        "next": "Next"
-      },
-      "test": {
-        "winner": "This workflow wins: number {{position}} in the list, with {{matching}} matching in all.",
-        "noWinner": "No workflow would take this issue.",
-        "alsoRuns": "Also runs alongside: {{names}}.",
-        "asksFirst": "It asks first. The card would read: {{summary}}",
-        "startsAuto": "It starts automatically: {{summary}}",
-        "issue": "Test against",
-        "pickIssue": "Pick an issue",
-        "searchIssues": "Find an issue",
-        "noIssues": "No open issues",
-        "failed": "Couldn't run the test.",
-        "ariaLabel": "Test workflow",
-        "title": "Test workflow",
-        "tab": "What would happen",
-        "tabs": "Test sections",
-        "exit": "Exit test",
-        "assume": "Assume outcomes",
-        "whatWouldHappen": "What would happen",
-        "running": "Working it out…",
-        "empty": "Pick an issue to see what the workflow would do.",
-        "rerun": "Test the draft again"
-      },
-      "review": {
-        "loadingDiff": "Loading the comparison…",
-        "back": "Back to workflows",
-        "header": "Rev {{rev}} of {{name}} proposed by {{author}} · {{age}}",
-        "turnsOn": "Also turns this workflow on",
-        "title": "Review a proposed change",
-        "reject": "Reject",
-        "accepting": "Accepting…",
-        "accept": "Accept",
-        "changed": "This proposal changed while you were reviewing. Review the new one.",
-        "loading": "Loading the proposal…",
-        "nothing": "There is nothing waiting for review."
-      },
-      "archivedView": {
-        "back": "Back to workflows",
-        "readOnly": "Archived, read only",
-        "sections": "Archived sections",
-        "tabRuns": "Runs",
-        "tabRevisions": "Revisions",
-        "revisions": "Revisions",
-        "rev": "Rev {{rev}}",
-        "revRejected": "Rev {{rev}} (rejected)",
-        "loading": "Loading the workflow…",
-        "noRevisions": "This workflow has no saved revisions."
-      },
-      "criteria": {
-        "kind": "Kind",
-        "priority": "Priority",
-        "status": "Status",
-        "labelsAny": "Has any label",
-        "labelsAll": "Has all labels",
-        "labelsNone": "Has none of the labels",
-        "filedBy": "Filed by",
-        "location": "Location",
-        "filedByHuman": "A person",
-        "filedByAgent": "An agent",
-        "labelsPlaceholder": "needs-design, flaky",
-        "locationPlaceholder": "src/main/**",
-        "remove": "Remove criterion",
-        "add": "Add criterion"
-      },
-      "palette": {
-        "groupConditions": "Conditions",
-        "groupStartWork": "Start work",
-        "groupWaits": "Waits",
-        "groupIssueActions": "Issue actions",
-        "groupNotify": "Notify",
-        "alsoRunsBlocked": "Also runs workflows can't start work"
-      },
-      "kind": {
-        "trigger": "Trigger",
-        "condition": "Condition",
-        "worktreeRun": "Worktree run",
-        "newWorkstream": "New workstream",
-        "feedWorkstream": "Feed workstream",
-        "handToBot": "Hand to bot",
-        "wait": "Wait",
-        "issueAction": "Issue action",
-        "notify": "Notify",
-        "end": "End",
-        "missing": "Unknown step"
-      },
-      "summary": {
-        "anyIssue": "Any issue",
-        "waitPrMerged": "PR merges",
-        "waitBranchMerged": "Branch merges",
-        "waitApproval": "Approval",
-        "waitDays": "{{days}} days",
-        "fileIssue": "File {{kind}}",
-        "comment": "Comment",
-        "setFields": "Set fields",
-        "defaultPipeline": "Default pipeline",
-        "waitKindLine": "Wait · {{timeout}}"
-      },
-      "trigger": {
-        "approvalAuto": "Start automatically",
-        "approvalAsk": "Ask first",
-        "days": "days",
-        "untouchedFor": "Untouched for",
-        "inStatusFor": "In status for",
-        "addUntouched": "Untouched for N days",
-        "addInStatus": "In status for N days",
-        "ariaLabel": "Trigger settings",
-        "tabMatch": "Match",
-        "tabStart": "Start work",
-        "tabs": "Trigger sections",
-        "criteria": "Criteria",
-        "guard": "Built-in guard",
-        "guardHint": "Issues an agent filed from an unmerged branch wait until that branch merges. Always on.",
-        "acceptAutomation": "Issues filed by automation",
-        "acceptAutomationHint": "Match issues that workflows filed, up to 3 hops from the original issue.",
-        "approval": "Start work",
-        "approvalHint": "The workflow default. A start-work step can override it.",
-        "maxActive": "Max active work",
-        "maxActiveHint": "Waits don't count.",
-        "maxActiveHostHint": "Waits don't count. Global max {{max}}."
-      },
-      "canvas": {
-        "unknownStep": "No step \"{{step}}\"",
-        "branchGuard": "Waits for unmerged branches",
-        "triggerSummary": "Issue starts matching",
-        "insertStep": "Insert a step here",
-        "ariaLabel": "Workflow steps from left to right; each output leads to the next step or to the end.",
-        "hint": "Drag to pan · click a node to edit it · + inserts a step on a line"
-      },
-      "match": {
-        "unsaved": "Save the workflow to see which issues match.",
-        "loading": "Checking matches…",
-        "failed": "Couldn't check matches.",
-        "one": "1 issue matches today.",
-        "many": "{{total}} issues match today.",
-        "wontStart": "They won't start unless you ask.",
-        "runOnThese": "Run on these…"
-      },
-      "errors": {
-        "unavailable": "Workflows unavailable",
-        "actionFailed": "That did not work.",
-        "alreadyApproved": "Already approved",
-        "alreadyEnded": "This run has already ended.",
-        "issueClaimed": "Another workflow or a manual start now holds this issue.",
-        "notFailed": "This run has not failed.",
-        "offerEnded": "This approval is no longer open.",
-        "offerSuperseded": "This changed since you opened it. Review the new one."
-      },
-      "archive": {
-        "body": "It stops matching issues and leaves the list. Runs already in flight will finish. You can restore it later; it comes back turned off.",
-        "confirm": "Archive",
-        "keep": "Keep it",
-        "title": "Archive {{name}}?"
-      },
-      "automation": {
-        "activeOnHost": "{{count}} active",
-        "approvalWait": "Waiting for your approval to continue",
-        "archived": "Archived",
-        "branchAbandoned": "Branch abandoned",
-        "held": "Held",
-        "hostMax": "Max active runs, all projects",
-        "loading": "Loading automation…",
-        "needsAttention": "Needs attention",
-        "newWorkflow": "New workflow",
-        "noActive": "No workflow runs are in progress.",
-        "noHeld": "No matches are being held.",
-        "noPending": "Nothing is waiting for approval.",
-        "noQueued": "Nothing is waiting in line.",
-        "noRecent": "Nothing has finished recently.",
-        "orderHint": "Workflows run top to bottom. The first matching workflow claims the issue; ones marked \"Also runs\" run alongside.",
-        "outcomeCanceled": "Canceled",
-        "outcomeDismissed": "Dismissed",
-        "outcomeDone": "Done",
-        "outcomeDropped": "Dropped",
-        "outcomeFailed": "Failed",
-        "outcomeSkipped": "Skipped",
-        "pause": "Pause issue automation",
-        "pausedNotice": "Issue automation is paused. {{active}} runs already active keep going. {{held}} new matches are held until you resume.",
-        "planChanged": "plan changed",
-        "queuePosition": "number {{position}} in line",
-        "queued": "Queued",
-        "restore": "Restore",
-        "resumeDismiss": "Resume and dismiss them",
-        "resumeStart": "Resume and start held matches",
-        "runsAndRevisions": "Runs and revisions",
-        "step": "{{name}} · step {{index}} of {{count}}",
-        "tabActive": "Active",
-        "tabHeld": "Held",
-        "tabPending": "Pending",
-        "tabQueued": "Queued",
-        "tabRecent": "Recent",
-        "tabWorkflows": "Workflows",
-        "tabs": "Automation sections",
-        "title": "Automation",
-        "waiting": "waiting",
-        "workflowAge": "{{name}} · matched {{age}}",
-        "workflowCap": "{{active}} of {{max}} slots in use"
-      },
-      "banner": {
-        "abandoned": "The branch this was filed from was closed without merging.",
-        "abandonedDetail": "{{branch}} was closed. The issue may not apply to the base branch.",
-        "active": "Workflow {{name}}, step {{index}} of {{count}}: running.",
-        "alsoRunning": "Also running on this issue: {{count}}",
-        "approve": "Approve",
-        "attentionDetail": "Workflow {{name}}.",
-        "dismiss": "Dismiss",
-        "dropped": "Not started: {{reason}}",
-        "droppedDetail": "Workflow {{name}} checked again before launching. Workflows fire once per issue; start it by hand if you still want it.",
-        "editWorkflow": "Edit workflow",
-        "failed": "Couldn't start: {{reason}}",
-        "failedDetail": "Workflow {{name}}, {{age}}.",
-        "heldBranch": "Waiting for branch {{branch}} to merge.",
-        "heldBranchDetail": "An agent filed this from that branch, so the code it describes may not be in the base branch yet. Workflow {{name}} starts it once the branch merges.",
-        "heldDetail": "Workflow {{name}} holds this match.",
-        "launchUncertain": "Quirky can't tell whether this started.",
-        "matched": "Matched {{age}}.",
-        "openRun": "Open workflow run",
-        "pending": "Workflow {{name}} wants to start: {{plan}}",
-        "pendingWait": "Workflow {{name}} is waiting for your approval to continue.",
-        "planChanged": "The plan changed since the one you last saw. Matched {{age}}.",
-        "queued": "Queued: number {{position}} in line for {{name}}.",
-        "queuedDetail": "It starts when a slot frees up, if the issue still matches.",
-        "release": "Release now",
-        "releaseAgainstBase": "Run against base",
-        "releaseAgainstMain": "Run against main",
-        "remove": "Remove from queue",
-        "retry": "Retry",
-        "starting": "Workflow {{name}}, step {{index}} of {{count}}: starting.",
-        "stuckPipeline": "{{label}} needs attention: a stage is waiting on you.",
-        "waiting": "Workflow {{name}}, step {{index}} of {{count}}: waiting."
-      },
-      "cancel": {
-        "close": "Close",
-        "confirm": "Cancel run",
-        "continuing": "This keeps running and keeps its slot until it ends:",
-        "doneTitle": "Run canceled",
-        "keep": "Keep run",
-        "nothingRunning": "Nothing launched by this run is still running.",
-        "open": "Open it",
-        "stop": "Stop it",
-        "title": "Cancel this run?"
-      },
-      "capSummary": {
-        "held": "{{count}} held until their branch merges",
-        "selected": "{{selected}} selected.",
-        "slots": "The workflow's slots: {{workflowActive}} of {{workflowMax}} in use. This host: {{hostActive}} of {{hostMax}} in use.",
-        "split": "{{startNow}} start now, {{waiting}} wait in line"
-      },
-      "hold": {
-        "branch": "Waiting for branch {{branch}} to merge",
-        "branchAbandoned": "The branch {{branch}} was closed without merging",
-        "chainDepth": "Filed by an automated run, so it waits for you",
-        "paused": "Automation is paused",
-        "workflowPaused": "This workflow paused itself after repeated failures"
-      },
-      "row": {
-        "alsoRuns": "Also runs",
-        "archive": "Archive",
-        "ask": "Asks first",
-        "auto": "Starts automatically",
-        "cap": "{{active}} of {{max}} active",
-        "fileInvalid": "File has problems",
-        "menu": "More actions for {{name}}",
-        "pausedFailures": "Paused after 3 failures",
-        "reorder": "Reorder {{name}}",
-        "review": "Change waiting for your review",
-        "toggle": "Turn {{name}} on or off"
-      },
-      "run": {
-        "back": "Back to automation",
-        "cancel": "Cancel run",
-        "canvas": "Canvas",
-        "failure": "Failed at {{step}}: {{reason}}",
-        "loading": "Loading the run…",
-        "openIssue": "Open issue",
-        "openWorkflow": "Open workflow",
-        "pinned": "rev {{rev}}, pinned at start",
-        "retry": "Retry",
-        "timeline": "Timeline",
-        "view": "Run view"
-      },
-      "runStep": {
-        "ariaLabel": "Step details",
-        "attempt": "Attempt {{number}}",
-        "attemptStarted": "Started {{age}}",
-        "attention": "Needs attention",
-        "continue": "Continue without waiting…",
-        "continueBody": "The run moves on as if the wait was met. It is recorded as your manual override, not as the event.",
-        "continueConfirm": "Continue",
-        "continueTitle": "Continue without waiting?",
-        "error": "Error",
-        "filed": "Filed issue",
-        "keepWaiting": "Keep waiting",
-        "launchUncertain": "Quirky can't tell whether this started. The slot stays held until it is sorted out.",
-        "noAttempts": "This step has not started.",
-        "output": "Output",
-        "overrideNote": "Recorded as a manual override by you, not as the event.",
-        "plan": "Plan",
-        "pr": "Pull request",
-        "resource": "Started",
-        "retry": "Retry from this step",
-        "state": "State",
-        "stateActive": "Running",
-        "stateApproval": "Waiting for approval",
-        "stateDone": "Done",
-        "stateFailed": "Failed",
-        "stateLaunching": "Starting",
-        "stateQueued": "Queued",
-        "stateReconciling": "Checking whether it started",
-        "stateWaiting": "Waiting",
-        "stuckPipeline": "A stage is waiting on you. The slot stays held until it ends.",
-        "tabAttempts": "Attempts",
-        "tabDetails": "Details",
-        "tabs": "Step sections",
-        "timesOut": "Times out"
-      },
-      "runWorkflow": {
-        "button": "Run workflow…",
-        "none": "No workflows to run.",
-        "off": "Off",
-        "running": "Already running for this issue",
-        "search": "Find a workflow…"
-      },
-      "scope": {
-        "each": "For each selected issue you approve:",
-        "later": "Later start-work steps follow their own approval setting.",
-        "one": "You approve:"
-      },
-      "startRuns": {
-        "back": "Back",
-        "description": "Starting a run approves the plan shown below, exactly as previewed.",
-        "empty": "No issues match right now.",
-        "heldBranch": "Filed from unmerged branch {{branch}}, so it will be held.",
-        "loading": "Checking what would start…",
-        "stale": "This changed since you opened it. Review the new plan before starting.",
-        "startMany": "Start {{count}} runs",
-        "startOne": "Start run",
-        "tick": "Start {{issue}}",
-        "titleMany": "Run {{name}} on existing matches",
-        "titleOne": "Run {{name}} on {{issue}}"
-      },
-      "startWork": {
-        "startInProgress": "Someone is already starting work on this issue",
-        "workflowRunning": "Workflow {{name}} is already working this issue",
-        "workflowRunningUnnamed": "A workflow is already working this issue"
-      },
-      "starters": {
-        "body": "A workflow runs when an issue starts matching its trigger. It can start work, wait, comment, file follow-ups and notify you. Start from one of these, or from scratch.",
-        "scratch": "Start from scratch",
-        "title": "No workflows yet"
-      },
-      "time": {
-        "daysHours": "{{days}} d {{hours}} h",
-        "hoursMinutes": "{{hours}} h {{minutes}} min",
-        "left": "{{span}} left",
-        "minutes": "{{minutes}} min",
-        "underMinute": "under a minute"
-      },
-      "timeline": {
-        "empty": "Nothing has happened in this run yet.",
-        "label": "Run history"
-      }
-    }
   },
   "browserTab": {
     "agentDriving": "An agent is using this page",

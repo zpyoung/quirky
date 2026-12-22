@@ -185,7 +185,7 @@ describe('divider drag pointer-type isolation', () => {
     expect(harness.windowListeners.has('pointermove')).toBe(true)
   })
 
-  it('still continues a mouse drag from a primary pen pointer (WSLg relay)', () => {
+  it('still continues a mouse drag from a primary pen pointer', () => {
     const harness = createDividerDragHarness()
     harness.dividerListeners.get('pointerdown')?.(
       createPointerEvent({ pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 100 })

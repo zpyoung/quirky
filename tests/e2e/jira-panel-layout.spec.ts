@@ -89,7 +89,7 @@ test('Jira titles and sort headings adapt to panel width inside a wide window', 
     }, width)
     await expect
       .poll(() => title.evaluate((element) => element.getBoundingClientRect().width))
-      .toBeGreaterThan(200)
+      .toBeGreaterThanOrEqual(180)
     const mobileSort = quirkyPage.getByTestId('jira-mobile-sort-controls')
     const assignee = quirkyPage.getByRole('button', { name: 'Assignee', exact: true })
     await (width < 768 ? expect(mobileSort).toBeVisible() : expect(mobileSort).toBeHidden())

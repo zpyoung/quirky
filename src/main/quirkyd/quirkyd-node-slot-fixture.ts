@@ -31,7 +31,7 @@ export function locatePinnedNodeForTests(): string | null {
     process.env.QUIRKY_PINNED_NODE,
     resolve(
       'out/quirkyd',
-      ...quirkydNodeRuntimeRelativePath(target, NODE_RUNTIME_ASSETS[target].executableSha256)
+      ...quirkydNodeRuntimeRelativePath(NODE_RUNTIME_ASSETS[target].executableSha256)
     )
   ]
   return (
@@ -51,7 +51,7 @@ export async function writeNodeSlotFixture(
   await mkdir(slotDir, { recursive: true })
   await writeFile(join(slotDir, QUIRKYD_SERVER_TARGET_FILENAME), `${target}\n`)
   await writeFile(join(slotDir, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME), `${executableSha256}\n`)
-  const runtime = join(slotDir, ...quirkydNodeRuntimeRelativePath(target, executableSha256))
+  const runtime = join(slotDir, ...quirkydNodeRuntimeRelativePath(executableSha256))
   await mkdir(join(runtime, '..'), { recursive: true })
   // Why a hard link: the runtime is ~120 MB, and a copy per test would dominate the suite.
   await link(pinnedNode, runtime).catch(() => copyFile(pinnedNode, runtime))
@@ -86,7 +86,7 @@ export function installPackagedQuirkydSlotForTests(
   const target = hostServerTarget()
   const runtime = resolve(
     slotDir,
-    ...quirkydNodeRuntimeRelativePath(target, NODE_RUNTIME_ASSETS[target].executableSha256)
+    ...quirkydNodeRuntimeRelativePath(NODE_RUNTIME_ASSETS[target].executableSha256)
   )
   mkdirSync(join(runtime, '..'), { recursive: true })
   linkOrCopy(pinnedNode, runtime)

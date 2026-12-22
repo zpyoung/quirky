@@ -16,7 +16,6 @@ import type {
   AgentPromptDelivery
 } from '../../../../shared/agent-session-host-authority'
 import type { StartupCommandDelivery } from '../../../../shared/codex-startup-delivery'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
 import type { TerminalInputKind } from '../../../../shared/terminal-input-kind'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal-osc-color-reply'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -233,7 +232,7 @@ export type PtyTransport = {
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
   /** Capability-negotiated delivery gate; bridged SSH can also request replay for a renderer-side gap. */
-  setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
+  setOutputPaused?: (paused: boolean) => boolean
   /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
   setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (
@@ -325,7 +324,6 @@ export type IpcPtyTransportOptions = {
   placement?: TerminalPanePlacement
   activate?: boolean
   shellOverride?: string
-  projectRuntime?: ProjectExecutionRuntimeResolution
   terminalKittyKeyboardProtocol?: boolean
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   telemetry?: AgentLaunchMetadata

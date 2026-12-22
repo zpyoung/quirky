@@ -56,18 +56,13 @@ function isPermanentSttyFailure(error: ExecFileException): boolean {
 
 function runStty(ptsName: string, platform: NodeJS.Platform): Promise<SttyProbeResult> {
   return new Promise((resolve) => {
-    execFile(
-      'stty',
-      sttyArgs(ptsName, platform),
-      { timeout: STTY_TIMEOUT_MS, windowsHide: true },
-      (error, stdout) => {
-        resolve(
-          error
-            ? { stdout: null, permanent: isPermanentSttyFailure(error) }
-            : { stdout, permanent: false }
-        )
-      }
-    )
+    execFile('stty', sttyArgs(ptsName, platform), { timeout: STTY_TIMEOUT_MS }, (error, stdout) => {
+      resolve(
+        error
+          ? { stdout: null, permanent: isPermanentSttyFailure(error) }
+          : { stdout, permanent: false }
+      )
+    })
   })
 }
 
@@ -92,7 +87,7 @@ function createSttyProbe<T extends string>(
   platform: NodeJS.Platform,
   parse: (output: string) => T | 'unknown'
 ): (() => Promise<T | 'unknown' | 'unavailable'>) | undefined {
-  if (platform === 'win32' || !ptsName) {
+  if (!ptsName) {
     return undefined
   }
   // Why latch: `stty` missing or the slave already reaped is a permanent condition for

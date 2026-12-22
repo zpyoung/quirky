@@ -110,7 +110,7 @@ export function createPluginWorkerRuntime(
       return
     }
     initialized = true
-    // Why: file URL import keeps ESM plugin entries working on Windows paths.
+    // Why: file URL import keeps ESM plugin entries working whatever characters the path holds.
     // Why: manifest paths accept either portable separator; split explicitly
     // so a Windows-authored plugin also imports on macOS/Linux and vice versa.
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
@@ -157,7 +157,10 @@ export function createPluginWorkerRuntime(
             launch: method('sessions.launch'),
             stop: method('sessions.stop'),
             inspect: method('sessions.inspect'),
-            setTitle: method('sessions.setTitle')
+            setTitle: method('sessions.setTitle'),
+            agents: method('sessions.agents'),
+            list: method('sessions.list'),
+            send: method('sessions.send')
           },
           executionLeases: {
             acquire: method('executionLeases.acquire'),

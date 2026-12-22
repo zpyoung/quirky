@@ -587,44 +587,6 @@ describe('STA-4343 wrong-host cleanup removal (git worktree identity)', () => {
       }
     ])
   })
-
-  it('routes a Windows-path colliding identity to the confirmed host', async () => {
-    const worktreeId = 'repo1::C:\\Users\\me\\workspaces\\shared'
-    const worktreePath = 'C:\\Users\\me\\workspaces\\shared'
-    const hosts = createHostDirectories(worktreeId)
-    const routedHostIds: string[] = []
-    installRemovalTransports(
-      { [HOST_A_HOST_ID]: hosts.hostARoot, [HOST_B_HOST_ID]: hosts.hostBRoot },
-      routedHostIds
-    )
-    const hostBCandidate = makeHostCandidate(worktreeId, HOST_B_HOST_ID, worktreePath)
-    seedCollidingScan([makeHostCandidate(worktreeId, HOST_A_HOST_ID, worktreePath), hostBCandidate])
-
-    const store = createTestStore()
-    seedStore(store, {
-      activeWorktreeId: worktreeId,
-      activeWorkspaceExecutionHostId: HOST_A_HOST_ID,
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({
-            id: worktreeId,
-            repoId: 'repo1',
-            path: worktreePath,
-            hostId: HOST_A_HOST_ID
-          })
-        ]
-      }
-    } as Partial<AppState>)
-
-    const removal = await store
-      .getState()
-      .removeWorkspaceCleanupCandidates([worktreeId], { approvedCandidates: [hostBCandidate] })
-
-    expect(removal.failures).toEqual([])
-    expect(fs.existsSync(hosts.hostAMarkerPath), 'host A (active) must survive').toBe(true)
-    expect(fs.existsSync(hosts.hostBMarkerPath)).toBe(false)
-    expect(routedHostIds).toEqual([HOST_B_HOST_ID])
-  })
 })
 
 describe('STA-4343 wrong-host cleanup removal (folder workspace identity)', () => {

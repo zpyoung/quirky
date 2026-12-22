@@ -52,7 +52,7 @@ test('the same ACP prompt streams across a restart, accepts approval, and finish
     mkdirSync(dir)
     const command = join(dir, 'grok')
     const stub = join(process.cwd(), 'tests/e2e/fixtures/structured-acp-relay-stub.cjs')
-    const wrapper = buildShellCommandFromArgv([process.execPath, stub, dir], 'posix')
+    const wrapper = buildShellCommandFromArgv([process.execPath, stub, dir])
     writeFileSync(command, `#!/bin/sh\nexec ${wrapper} "$@"\n`, { mode: 0o700 })
 
     const first = await restart.launch({ onStderr })

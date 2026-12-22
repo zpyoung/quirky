@@ -52,7 +52,6 @@ describe('recoverPartialLocalWorktreeRemoval', () => {
       force: false,
       canonicalWorktreePath: '/work/feature',
       repoPath: '/repo',
-      localWorktreeGitOptions: {},
       registeredWorktree,
       deleteBranch: true,
       closeWatcher: vi.fn().mockResolvedValue(undefined),
@@ -66,7 +65,7 @@ describe('recoverPartialLocalWorktreeRemoval', () => {
     await recover({ closeWatcher })
 
     expect(closeWatcher).toHaveBeenCalledWith('/work/feature')
-    expect(removeLocalWorktreePathMock).toHaveBeenCalledWith('/work/feature', {})
+    expect(removeLocalWorktreePathMock).toHaveBeenCalledWith('/work/feature')
     expect(deleteBranchOfUnregisteredWorktreeMock).toHaveBeenCalledWith(
       '/repo',
       '/work/feature',
@@ -130,8 +129,7 @@ describe('removeStaleLocalWorktreeRegistration', () => {
 
     expect(removeMissingWorktreeRegistrationMock).toHaveBeenCalledExactlyOnceWith(
       '/repo',
-      '/work/feature',
-      {}
+      '/work/feature'
     )
     expect(result.preservedBranch).toEqual({ branchName: 'feature', head: 'abc123' })
   })

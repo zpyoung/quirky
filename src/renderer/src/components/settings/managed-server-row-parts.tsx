@@ -7,7 +7,6 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel,
-  migrationPhaseLabel,
   recoveryLabel,
   terminalCensusLabel
 } from './managed-server-copy'
@@ -35,15 +34,6 @@ export function getManagedServerSummary(lifecycle: ManagedServerLifecycle): stri
   const { status, recovery } = lifecycle
   if (recovery) {
     return recoveryLabel(recovery)
-  }
-  if (status?.migration) {
-    return translate(
-      'auto.components.settings.managedServers.row.migration',
-      'Migration: {{phase}}',
-      {
-        phase: migrationPhaseLabel(status.migration.phase)
-      }
-    )
   }
   if (status?.deferredUpdate) {
     return translate(
@@ -77,15 +67,6 @@ export function ManagedServerDetailLines({
         <>
           <p>{terminalCensusLabel(status.terminals)}</p>
           {recovery ? <p>{recoveryLabel(recovery)}</p> : null}
-          {status.migration ? (
-            <p>
-              {translate(
-                'auto.components.settings.managedServers.row.migration',
-                'Migration: {{phase}}',
-                { phase: migrationPhaseLabel(status.migration.phase) }
-              )}
-            </p>
-          ) : null}
           {status.deferredUpdate ? (
             <p>
               {translate(
@@ -102,12 +83,11 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Why not during a migration: an update restarting the server would race its cutover.
 function managedServerUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
   return (
     lifecycle.recovery === null &&
-    !lifecycle.status?.migration &&
     Boolean(lifecycle.status?.availableUpdate) &&
+    !lifecycle.status?.unfinishedMove &&
     lifecycle.confirmingForceUpdate === null
   )
 }
@@ -195,14 +175,17 @@ function ConfirmStrip({
 }
 
 /**
- * Forget unlinks without contacting the host, so it is offered only when the host can't be asked:
- * it failed to answer, or it now runs a different server that refuses this computer's pairing.
+ * Forget unlinks without contacting the host, so it is offered only when the host can't be asked
+ * (it failed to answer, or it now runs a different server that refuses this computer's pairing),
+ * or when an unfinished project move leaves it as the way out.
  */
 export function managedServerForgettable(
-  lifecycle: Pick<ManagedServerLifecycle, 'statusError'>,
+  lifecycle: Pick<ManagedServerLifecycle, 'status' | 'statusError'>,
   serverReplaced: boolean
 ): boolean {
-  return lifecycle.statusError !== null || serverReplaced
+  return (
+    lifecycle.statusError !== null || serverReplaced || lifecycle.status?.unfinishedMove === true
+  )
 }
 
 export function managedServerHasConfirmation(
@@ -325,13 +308,15 @@ export function ManagedServerMenuItems({
         <RefreshCw />
         {translate('auto.components.settings.managedServers.row.refresh', 'Refresh status')}
       </DropdownMenuItem>
-      <DropdownMenuItem disabled={disabled} onSelect={() => void run('update')}>
-        <ArrowUpCircle />
-        {translate(
-          'auto.components.settings.managedServers.row.updateQuirkyOnHost',
-          'Update Quirky on this host'
-        )}
-      </DropdownMenuItem>
+      {status?.unfinishedMove ? null : (
+        <DropdownMenuItem disabled={disabled} onSelect={() => void run('update')}>
+          <ArrowUpCircle />
+          {translate(
+            'auto.components.settings.managedServers.row.updateQuirkyOnHost',
+            'Update Quirky on this host'
+          )}
+        </DropdownMenuItem>
+      )}
       {status?.rollbackAvailable ? (
         <DropdownMenuItem disabled={disabled} onSelect={() => void run('rollback')}>
           <RotateCcw />

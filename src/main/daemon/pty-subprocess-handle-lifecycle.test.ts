@@ -5,7 +5,6 @@ import type * as PosixPtyProcessTable from '../pty/posix-pty-process-table'
 
 const {
   spawnMock,
-  isPwshAvailableMock,
   validateWorkingDirectoryMock,
   resolveUnixShellPathMock,
   resolveAgentForegroundProcessMock,
@@ -13,7 +12,6 @@ const {
 } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
   readProcessTableMock: vi.fn<(rootPid: number) => Promise<string>>(),
-  isPwshAvailableMock: vi.fn(),
   resolveUnixShellPathMock: vi.fn((shellPath: string) => shellPath),
   resolveAgentForegroundProcessMock: vi.fn(),
   validateWorkingDirectoryMock: vi.fn((cwd: string) => {
@@ -66,7 +64,6 @@ describe('createPtySubprocess', () => {
 
   useDaemonPtySubprocessEnv({
     spawnMock,
-    isPwshAvailableMock,
     resolveUnixShellPathMock,
     resolveAgentForegroundProcessMock,
     validateWorkingDirectoryMock
@@ -275,7 +272,7 @@ describe('createPtySubprocess', () => {
   // with onExit. If kill is not neutralized by the time close fires, SIGHUP
   // targets a reaped pid that may have been recycled. These tests pin down the
   // neutralization contract on both onExit (natural-exit path) and dispose()
-  // (forced-teardown path) for POSIX, and verify Windows is exempt.
+  // (forced-teardown path).
   describe('proc.kill neutralization for SIGHUP-to-recycled-pid hazard', () => {
     const restorePlatform = (desc?: PropertyDescriptor) => {
       if (desc) {

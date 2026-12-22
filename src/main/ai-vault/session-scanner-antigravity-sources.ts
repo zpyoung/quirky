@@ -13,7 +13,6 @@ import { scopeWalksAgentFiles } from './session-scope-cwd'
 
 export function antigravityDiscoveries(
   options: AiVaultScanOptions,
-  wslHomeDirs: readonly string[],
   limit: number,
   issues: AiVaultScanIssue[]
 ): Promise<SessionFileDiscovery>[] {
@@ -29,10 +28,7 @@ export function antigravityDiscoveries(
       ? origins
           .filter((origin) => origin !== 'antigravity-cli')
           .map((origin) => join(home, '.gemini', origin, 'brain'))
-      : []),
-    ...wslHomeDirs.flatMap((homeDir) =>
-      origins.map((origin) => join(homeDir, '.gemini', origin, 'brain'))
-    )
+      : [])
   ]
   return rootDirs.map((rootDir) =>
     discoverFiles({
@@ -45,6 +41,6 @@ export function antigravityDiscoveries(
       directoryPredicate: shouldDescendAntigravityBrainDirectory,
       keepScopeFiles: scopeWalksAgentFiles('antigravity', options.scopePaths),
       signal: options.signal
-    }).then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
+    }).then((discovery) => completeAntigravityTranscriptPairs(discovery))
   )
 }

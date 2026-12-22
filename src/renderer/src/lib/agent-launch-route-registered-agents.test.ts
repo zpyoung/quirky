@@ -15,10 +15,6 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/worktree-runtime-owner', () => ({ getExecutionHostIdForWorktree: vi.fn() }))
-vi.mock('@/lib/local-preflight-context', () => ({
-  getLocalProjectExecutionRuntimeContext: vi.fn(),
-  getLocalRepoProjectExecutionRuntimeContext: vi.fn()
-}))
 vi.mock('@/lib/web-client-location', () => ({ isWebClientLocation: () => false }))
 vi.mock('@/runtime/local-runtime-capabilities', () => ({
   readLocalRuntimeCapabilitiesOrUnknown: mocks.readLocalRuntimeCapabilitiesOrUnknown

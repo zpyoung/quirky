@@ -6,22 +6,18 @@ import {
 } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
 import type { PluginPanelPush } from '../../../src/shared/plugins/plugin-panel-push'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrow } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 
 const OPTIONS = { failWhenDisconnected: true }
 
 function operation<Method extends RpcMethodName, Value>(method: Method, result: z.ZodType<Value>) {
-  return bindDeferredRpcOperation(
-    defineRpcOperation({
-      name: `mobile-plugin-panel:${method}`,
-      method,
-      acceptance: 'require-result-or-throw',
-      barrier: 'after-caller-barrier',
-      read: rpcResultVariant('mobile-plugin-panel', result)
-    })
-  )
+  return rpcResultOrThrow({
+    name: `mobile-plugin-panel:${method}`,
+    method: method,
+    read: rpcResultVariant('mobile-plugin-panel', result)
+  })
 }
 
 const catalog = operation('plugins.mobile.catalog', mobilePanelCatalogSchema)

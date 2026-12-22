@@ -58,9 +58,7 @@ describe('Objective database initialization', () => {
     expect(connection.pragma('busy_timeout', { simple: true })).toBe(5_000)
     expect(connection.pragma('foreign_keys', { simple: true })).toBe(1)
     expect(connection.pragma('synchronous', { simple: true })).toBe(2)
-    if (process.platform !== 'win32') {
-      expect(statSync(disk.databasePath()).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(disk.databasePath()).mode & 0o777).toBe(0o600)
   })
 
   it('opens a future schema read-only without downgrading it', () => {

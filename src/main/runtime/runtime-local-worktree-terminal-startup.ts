@@ -7,7 +7,6 @@ import type { Worktree } from '../../shared/worktree/types'
 import type { WorktreeStartupLaunch } from '../../shared/worktree/launch-types'
 import type { AgentLaunchRuntime } from '../../shared/agent-launch-runtime'
 import { createSequencedSetupAgentCommands } from '../../shared/setup-agent-sequencing'
-import { getSetupRunnerCommandPlatformForPath } from '../../shared/setup-runner-command'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-types'
 import type { TerminalCreateOptions } from './runtime-terminal-contracts'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -56,7 +55,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   startup?: WorktreeStartupLaunch
   startupFollowup?: WorktreeStartupFollowup
   /** What a host-built startup was quoted for, or the repair error it fails with. */
-  startupLaunchRuntime?: AgentLaunchRuntime | Error
+  startupLaunchRuntime?: AgentLaunchRuntime
   createdWithAgent?: TuiAgent
   promisedAgentChat?: boolean
   draftPaste?: WorktreeStartupDraftPaste
@@ -77,12 +76,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   let sequencedStartup = startup
   let wrappedSetupCommand: string | undefined
   if (startup && setup?.waitForAgentStartup === true) {
-    const platform = setupPlatform(setup, process.platform === 'win32' ? 'windows' : 'posix')
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
-      startupCommand: startup.command,
-      platform,
-      shell: setup.shell
+      startupCommand: startup.command
     })
     sequencedStartup = {
       ...startup,
@@ -105,11 +101,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         env: sequencedStartup.env,
         ...(sequencedStartup.launchConfig ? { launchConfig: sequencedStartup.launchConfig } : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
-        ...(launchRuntime instanceof Error
-          ? { startFailure: launchRuntime }
-          : launchRuntime
-            ? { launchRuntime }
-            : {}),
+        ...(launchRuntime ? { launchRuntime } : {}),
         ...(sequencedStartup.viewMode ? { viewMode: sequencedStartup.viewMode } : {}),
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
         telemetry: sequencedStartup.telemetry,
@@ -227,7 +219,6 @@ function provisionArgs(
     ...(args.request.setupOnly !== undefined ? { setupOnly: args.request.setupOnly } : {}),
     callerProvidesSurface: callerProvidesInitialSurface(args),
     startupNeedsTerminal: args.startup !== undefined,
-    setupCommandPlatform: setupPlatform(args.setup, 'posix'),
     observeSetupCompletion: args.request.observeSetupCompletion,
     ...(wrappedSetupCommand ? { wrappedSetupCommand } : {})
   }
@@ -243,13 +234,6 @@ function callerProvidesInitialSurface(
       args.request.activate !== true &&
       args.request.runHooks !== true)
   )
-}
-
-function setupPlatform(
-  setup: CreateWorktreeResult['setup'],
-  fallback: 'windows' | 'posix'
-): 'windows' | 'posix' {
-  return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallback)
 }
 
 function ownerSurfacing(

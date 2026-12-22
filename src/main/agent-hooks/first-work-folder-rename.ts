@@ -3,7 +3,7 @@
 // branch reads `worktree-creation-spinner`. This module aligns the folder with
 // the new branch leaf via `git worktree move`, then migrates Quirky's path-derived
 // worktree identity so meta, tabs, and the live PTY session carry over. It is
-// best-effort and local-only — remote/Windows/locked/dest-taken all degrade to
+// best-effort and local-only — remote/locked/dest-taken all degrade to
 // "folder kept" without disturbing the rename that already succeeded.
 import type { Repo } from '../../shared/repo-types'
 import {

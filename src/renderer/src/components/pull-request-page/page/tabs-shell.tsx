@@ -4,13 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   resolvePullRequestRepo,
+  type GitHubWorkItemProjectOrigin,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
 import { translate } from '@/i18n/i18n'
-import type {
-  GitHubAssignableUser,
-  GitHubPRFile
-} from '../../../../../shared/github/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
@@ -18,16 +15,18 @@ import type {
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
 import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import type { PullRequestPageProjectOrigin } from '../page-types'
+import type { GitHubWorkItemDetailProps } from '@/components/github/work-item-detail/detail-props'
+import { canUseGitHubRepoContext } from '@/lib/github-source-runtime-context'
+import { PRAssigneesPanel } from '@/components/github/PRAssigneesPanel'
+import { ConversationTab } from '@/components/github/work-item-detail/conversation/tab'
 import {
   patchCachedPRChecks,
-  patchCachedPRReviewRequests,
-  patchCachedWorkItemBody
-} from '../cache/work-item-details'
-import { ConversationTab } from '../conversation/tab'
+  patchCachedPRReviewRequests
+} from '@/components/github/work-item-detail/details-cache'
+import { PRReviewersPanel } from '../reviewers/panel'
 import { ChecksTab } from '../checks/tab'
 import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
-import { ReviewLoading } from '../presentation/review-loading'
+import { ReviewLoading } from '@/components/review-loading'
 
 export function PullRequestPageTabs({
   tab,
@@ -38,11 +37,6 @@ export function PullRequestPageTabs({
   effectiveRepoId,
   sourceContext,
   projectOrigin,
-  body,
-  comments,
-  files,
-  filesUnavailable,
-  checks,
   loading,
   detailsLoaded,
   details,
@@ -58,16 +52,11 @@ export function PullRequestPageTabs({
   tab: ItemDialogTab
   onTabChange: (value: ItemDialogTab) => void
   workItem: GitHubWorkItem
-  displayWorkItem: GitHubWorkItem | null
+  displayWorkItem: GitHubWorkItem
   repoPath: string | null
   effectiveRepoId: string | null
   sourceContext?: TaskSourceContext | null
-  projectOrigin: PullRequestPageProjectOrigin | undefined
-  body: string
-  comments: PRComment[]
-  files: GitHubPRFile[]
-  filesUnavailable: boolean
-  checks: PRCheckDetail[]
+  projectOrigin: GitHubWorkItemProjectOrigin | undefined
   loading: boolean
   detailsLoaded: boolean
   details: GitHubWorkItemDetails | null
@@ -78,11 +67,17 @@ export function PullRequestPageTabs({
   invalidateCurrentDetailsCache: () => void
   appendOptimisticComment: (comment: PRComment) => void
   handlePRFileViewedChange: (path: string, viewed: boolean) => Promise<boolean>
-  onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
-    reviewRequests: GitHubAssignableUser[]
-  ) => void
+  onReviewRequestsChange?: GitHubWorkItemDetailProps['onReviewRequestsChange']
 }): React.JSX.Element {
+  const files = details?.files ?? []
+  const checks = details?.checks ?? []
+  const checksLoading = loading || !detailsLoaded
+  const handleChecksUpdated = (nextChecks: PRCheckDetail[]): void => {
+    if (detailsCacheKey) {
+      patchCachedPRChecks(detailsCacheKey, nextChecks)
+    }
+  }
+
   return (
     <Tabs
       value={tab}
@@ -121,69 +116,86 @@ export function PullRequestPageTabs({
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <TabsContent value="conversation" className="mt-0">
           <ConversationTab
-            item={displayWorkItem ?? workItem}
+            item={displayWorkItem}
             repoPath={repoPath}
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
-            body={body}
-            attachmentImageUrls={details?.attachmentImageUrls}
-            comments={comments}
-            files={files}
-            headSha={details?.headSha}
-            baseSha={details?.baseSha}
+            projectOrigin={projectOrigin}
+            details={details}
+            detailsCacheKey={detailsCacheKey}
             loading={loading}
             detailsLoaded={detailsLoaded}
-            checks={checks}
-            participants={details?.participants ?? []}
-            projectOrigin={projectOrigin}
-            onMutated={invalidateCurrentDetailsCache}
-            onChecksUpdated={(nextChecks) => {
-              if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
-              }
-            }}
-            onBodyUpdated={(nextBody) => {
-              if (detailsCacheKey) {
-                patchCachedWorkItemBody(detailsCacheKey, nextBody)
-              }
-            }}
             onCommentAdded={appendOptimisticComment}
-            onReviewersRequested={(nextReviewRequests) => {
-              if (detailsCacheKey) {
-                patchCachedPRReviewRequests(detailsCacheKey, nextReviewRequests)
-              }
-              onReviewRequestsChange?.(
-                { id: workItem.id, repoId: workItem.repoId },
-                nextReviewRequests
-              )
-            }}
+            sidebar={
+              <div className="flex h-fit flex-col gap-5 xl:sticky xl:top-4">
+                <PRAssigneesPanel
+                  item={displayWorkItem}
+                  repoPath={repoPath}
+                  projectOrigin={projectOrigin}
+                  sourceContext={sourceContext}
+                  onMutated={invalidateCurrentDetailsCache}
+                />
+                <PRReviewersPanel
+                  item={displayWorkItem}
+                  loading={loading}
+                  repoPath={repoPath}
+                  sourceContext={sourceContext}
+                  projectOrigin={projectOrigin}
+                  onReviewersRequested={(nextReviewRequests) => {
+                    if (detailsCacheKey) {
+                      patchCachedPRReviewRequests(detailsCacheKey, nextReviewRequests)
+                    }
+                    onReviewRequestsChange?.(
+                      { id: workItem.id, repoId: workItem.repoId },
+                      nextReviewRequests
+                    )
+                  }}
+                />
+                <aside className="overflow-hidden rounded-lg border border-border/50 bg-card shadow-xs">
+                  <ChecksTab
+                    item={displayWorkItem}
+                    repoPath={repoPath}
+                    repoId={workItem.repoId}
+                    sourceContext={sourceContext}
+                    headSha={details?.headSha}
+                    checks={checks}
+                    loading={checksLoading}
+                    onChecksUpdated={handleChecksUpdated}
+                  />
+                </aside>
+              </div>
+            }
           />
         </TabsContent>
 
         <TabsContent value="checks" className="mt-0">
           <ChecksTab
-            item={workItem}
+            item={displayWorkItem}
             repoPath={repoPath}
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             headSha={details?.headSha}
             checks={checks}
-            loading={loading || !detailsLoaded}
+            loading={checksLoading}
             variant="page"
             refreshingDetails={refreshingDetails}
             onRefreshDetails={refreshDetails}
-            onChecksUpdated={(nextChecks) => {
-              if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
-              }
-            }}
+            onChecksUpdated={handleChecksUpdated}
           />
         </TabsContent>
 
         <TabsContent value="files" className="mt-0 h-full min-h-0 overflow-hidden">
           {loading && files.length === 0 ? (
             <ReviewLoading section="files" />
-          ) : filesUnavailable && files.length === 0 ? (
+          ) : !canUseGitHubRepoContext(repoPath, sourceContext) ? (
+            // Why: without a repo path or runtime host, diff loads and review comments would both fail silently.
+            <div className="px-4 py-10 text-center text-xs text-muted-foreground">
+              {translate(
+                'auto.components.GitHubItemDialog.00f55cc17b',
+                'Repository access is unavailable for this pull request.'
+              )}
+            </div>
+          ) : details?.filesUnavailable && files.length === 0 ? (
             // Why: fetch failed (rate limit/auth/unresolved remote); offer retry instead of implying the PR is empty.
             <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
               <div className="text-xs text-muted-foreground">
@@ -209,7 +221,7 @@ export function PullRequestPageTabs({
           ) : (
             <PRFilesCombinedDiffViewer
               files={files}
-              comments={comments}
+              comments={details?.comments ?? []}
               repoPath={repoPath ?? ''}
               repoId={effectiveRepoId ?? ''}
               sourceContext={sourceContext}

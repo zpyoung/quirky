@@ -1,27 +1,8 @@
-/**
- * The web form of the media seam: the page asks the shell to pick, then reads the bytes back.
- *
- * Driven through the real port pair against a shell that stages files, so what this reads is the
- * three verbs leaving the page in order and the bytes being reassembled from what came back — the
- * same path the composer's attach button takes. The pasteboard reaches the same verbs through the
- * clipboard seam, and is `clipboard.web.test.tsx`'s.
- */
-import type { ReactElement } from 'react'
-import { act, create } from 'react-test-renderer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-// The provider module re-exports the screen hooks, and reaching the real ones imports the Expo
-// runtime this test does not have. Nothing below calls one.
-vi.mock('../transport/host-client-hooks', () => ({
-  useDisconnectHostClient: () => () => {},
-  useForceReconnect: () => null,
-  useForgetHostClient: () => () => {},
-  useHostClient: () => ({ client: null, clientId: null, state: 'disconnected' }),
-  usePrimeHosts: () => () => {},
-  useRefreshHostClient: () => () => {}
-}))
-
-import { RpcClientProvider } from '../transport/client-context.web'
+import { describe, expect, it, vi } from 'vitest'
+import { mountInShell, settle } from './shell-page.web.test-fixture'
+vi.mock('../transport/host-client-hooks', async () =>
+  (await import('./shell-page.web.test-fixture')).disconnectedHostClientHooks()
+)
 import { BRIDGE_MEDIA_READ_MAX_BYTES } from '../mobile-web-shell/bridge/bridge-media-verbs'
 import { BridgeNativeVerbRefusedError } from '../mobile-web-shell/bridge-host-errors'
 import {
@@ -36,61 +17,16 @@ import {
 } from './media-picker-test-shell'
 import { NativeVerbError } from '../mobile-web-shell/bridge/use-native-verbs'
 import { useMediaPicker } from './media-picker.web'
-import {
-  MobileFileTooLargeError,
-  type MediaPicker,
-  type PickedMobileFile,
-  type PickedMobileImage
-} from './media-picker-contract'
+import { MobileFileTooLargeError } from './media-picker-contract'
 
 /** Three chunks: two full ones and a short tail, so the `eof` boundary is not the cap boundary. */
 const THREE_CHUNKS = BRIDGE_MEDIA_READ_MAX_BYTES * 2 + 17
 
-const held: { picker: MediaPicker | null } = { picker: null }
+const mount = (pair: BridgePortPair) => mountInShell(pair, useMediaPicker)
 
-function Screen(): null {
-  held.picker = useMediaPicker()
-  return null
-}
-
-function render(pair: BridgePortPair): ReactElement {
-  return (
-    <RpcClientProvider client={pair.client}>
-      <Screen />
-    </RpcClientProvider>
-  )
-}
-
-async function mount(pair: BridgePortPair): Promise<MediaPicker> {
-  await pair.flush()
-  act(() => {
-    create(render(pair))
-  })
-  const picker = held.picker
-  if (picker === null) {
-    throw new Error('nothing mounted')
-  }
-  return picker
-}
-
-/** The pair delivers on microtasks, so a call the page makes needs the lanes drained under it. */
-async function settle<Value>(pair: BridgePortPair, work: Promise<Value>): Promise<Value> {
-  const settled = work.then(
-    (value) => () => value,
-    (error: unknown) => () => {
-      throw error
-    }
-  )
-  await pair.flush()
-  return (await settled)()
-}
-
-async function collect(
-  pair: BridgePortPair,
-  images: AsyncIterable<PickedMobileImage>
-): Promise<PickedMobileImage[]> {
-  const taken: PickedMobileImage[] = []
-  const iterator = images[Symbol.asyncIterator]()
+async function collect<Picked>(pair: BridgePortPair, items: AsyncIterable<Picked>) {
+  const taken: Picked[] = []
+  const iterator = items[Symbol.asyncIterator]()
   for (;;) {
     const next = await settle(pair, iterator.next())
     if (next.done === true) {
@@ -100,12 +36,12 @@ async function collect(
   }
 }
 
-function libraryShell(items: number, byteLength = THREE_CHUNKS): MediaTestShell {
-  return createMediaTestShell({
+function libraryOf(items: number, byteLength = THREE_CHUNKS) {
+  return {
     staged: {
       library: Array.from({ length: items }, () => ({ bytes: stagedTestBytes(byteLength) }))
     }
-  })
+  }
 }
 
 function pairFor(shell: MediaTestShell, grants?: readonly string[]): BridgePortPair {
@@ -115,27 +51,30 @@ function pairFor(shell: MediaTestShell, grants?: readonly string[]): BridgePortP
   })
 }
 
-/** The shell's code, off the rejection the bridge rebuilt: the message is the host's, not the
- *  handler's, so the code is the only part of a refusal a page may read. */
-function refusalCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+const NAMELESS_GRANTS = ['native.media.pick', 'native.media.read', 'native.media.release']
+
+/** A page wired to a shell that stages what the options say, and the seam mounted in it. */
+async function page(
+  options: Parameters<typeof createMediaTestShell>[0],
+  grants?: readonly string[]
+) {
+  const shell = createMediaTestShell(options)
+  const pair = pairFor(shell, grants)
+  return { shell, pair, picker: await mount(pair) }
 }
 
-beforeEach(() => {
-  held.picker = null
-})
+const base64Of = (byteLength: number) => encodeTestBase64(stagedTestBytes(byteLength))
+const caught = (error: unknown) => error
 
 describe('picking media from inside the shell', () => {
   it('reads every chunk of every item in order and releases each as it finishes', async () => {
-    const shell = libraryShell(2)
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page(libraryOf(2))
 
     const images = await collect(pair, picker.pickImages('library'))
 
     expect(images.map((image) => image.base64)).toEqual([
-      encodeTestBase64(stagedTestBytes(THREE_CHUNKS)),
-      encodeTestBase64(stagedTestBytes(THREE_CHUNKS))
+      base64Of(THREE_CHUNKS),
+      base64Of(THREE_CHUNKS)
     ])
     expect(shell.calls).toEqual([
       'pick library multiple',
@@ -153,46 +92,35 @@ describe('picking media from inside the shell', () => {
   })
 
   it('refuses a chunk of a handle it already released, which is what ends a read', async () => {
-    const shell = libraryShell(1)
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page(libraryOf(1))
     await collect(pair, picker.pickImages('library'))
     expect(shell.released).toEqual(['media-1'])
 
     // The same handle the seam finished with, asked for again through the page's own client: the
     // release is a fact about the shell, not bookkeeping this side chose to believe. The code is
     // what is asserted, because the host replaces a handler's own words on the way out.
-    const refused = settle(
-      pair,
-      pair.client.callNativeVerb('native.media.read', {
-        handle: 'media-1',
-        offset: 0,
-        length: 16
-      })
-    ).catch((error: unknown) => error)
-    expect(refusalCode(await refused)).toBe('native_media_handle_unknown')
+    const read = pair.client.callNativeVerb('native.media.read', {
+      handle: 'media-1',
+      offset: 0,
+      length: 16
+    })
+    await expect(settle(pair, read)).rejects.toHaveProperty('code', 'native_media_handle_unknown')
   })
 
   it('takes the first of a single pick and releases the one it never read', async () => {
     // `multiple: false` still lets a picker answer more than one item on some providers, and the
     // seam's one-image caller would otherwise strand every extra handle until the TTL.
-    const shell = createMediaTestShell({
-      staged: { library: [{ bytes: stagedTestBytes(9) }, { bytes: stagedTestBytes(9) }] }
-    })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page(libraryOf(2, 9))
 
     const image = await settle(pair, picker.pickImage('library'))
 
-    expect(image?.base64).toBe(encodeTestBase64(stagedTestBytes(9)))
+    expect(image?.base64).toBe(base64Of(9))
     expect(shell.released).toEqual(['media-1', 'media-2'])
     expect(shell.calls.filter((call) => call.startsWith('read media-2'))).toEqual([])
   })
 
   it('answers null for a picker the user cancelled, and nothing for an empty selection', async () => {
-    const shell = createMediaTestShell({ staged: {} })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page({ staged: {} })
 
     expect(await settle(pair, picker.pickImage('files'))).toBeNull()
     expect(await collect(pair, picker.pickImages('files'))).toEqual([])
@@ -202,9 +130,7 @@ describe('picking media from inside the shell', () => {
   it('reads an empty staged item once rather than looping on a zero-length read', async () => {
     // The shell's schema refuses `length: 0`, so an empty file has to be asked for as one byte and
     // answered `eof` — the one case where the read is not derived from what is left.
-    const shell = libraryShell(1, 0)
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page(libraryOf(1, 0))
 
     const images = await collect(pair, picker.pickImages('library'))
 
@@ -216,16 +142,11 @@ describe('picking media from inside the shell', () => {
     // Ten bytes at a time, which is not a whole base64 group: each chunk's own padding would land
     // in the middle of the file if a reader joined the strings instead of the bytes. The wire
     // promises `eof` and nothing about the length, so this is a shell within its contract.
-    const shell = createMediaTestShell({
-      staged: { library: [{ bytes: stagedTestBytes(25) }] },
-      chunkBytes: 10
-    })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page({ ...libraryOf(1, 25), chunkBytes: 10 })
 
     const images = await collect(pair, picker.pickImages('library'))
 
-    expect(images.map((image) => image.base64)).toEqual([encodeTestBase64(stagedTestBytes(25))])
+    expect(images.map((image) => image.base64)).toEqual([base64Of(25)])
     expect(shell.calls).toEqual([
       'pick library multiple',
       'read media-1 0:25',
@@ -235,172 +156,117 @@ describe('picking media from inside the shell', () => {
     ])
   })
 
-  it('names a shell that answers nothing and does not report the end', async () => {
-    const shell = createMediaTestShell({
-      staged: { library: [{ bytes: stagedTestBytes(25) }] },
-      chunkBytes: 0
-    })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+  it.each([
+    [
+      'answers nothing and does not report the end',
+      { chunkBytes: 0 },
+      /answered no bytes for media-1 and did not report the end/
+    ],
+    [
+      'ends a read short of the length it declared',
+      { endAt: 12 },
+      /answered 12 bytes for an item it declared as 25/
+    ]
+  ])('names a shell that %s', async (_name, fault, message) => {
+    const { shell, pair, picker } = await page({ ...libraryOf(1, 25), ...fault })
 
-    const refused = await settle(pair, picker.pickImage('library')).catch((error: unknown) => error)
-
-    expect(String(refused)).toMatch(/answered no bytes for media-1 and did not report the end/)
-    // Named rather than spun on: the loop has no other exit, and the handle still goes back.
+    await expect(settle(pair, picker.pickImage('library'))).rejects.toThrow(message)
     expect(shell.released).toEqual(['media-1'])
   })
 
-  it('names a shell that ends a read short of the length it declared', async () => {
-    const shell = createMediaTestShell({
-      staged: { library: [{ bytes: stagedTestBytes(25) }] },
-      endAt: 12
-    })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
-
-    const refused = await settle(pair, picker.pickImage('library')).catch((error: unknown) => error)
-
-    expect(String(refused)).toMatch(/answered 12 bytes for an item it declared as 25/)
-    expect(shell.released).toEqual(['media-1'])
-  })
-
-  /**
-   * Every refusal a pick can answer with, through one path.
-   *
-   * The cap is the registry's, raised before a picker runs; the ceiling is ruling 6c's, raised
-   * once a picked item has been weighed. Both cross as an `error` frame and both have to reach the
-   * caller as a reason it can switch on, because an empty list would have told it the user changed
-   * their mind — and a code outside the seam's vocabulary floors instead of crossing verbatim.
-   */
+  // A refusal must reach the caller as a reason, not as the empty list a cancel answers.
   it.each([
     ['native_media_handle_cap', 'this page is holding every staged item it may'],
     ['native_media_too_large', 'a picked item is 20000000 bytes, over what this shell stages']
   ] as const)('rejects a pick the shell refused as %s', async (code, message) => {
-    const shell = createMediaTestShell({
+    const { pair, picker } = await page({
       staged: {},
       refusePick: new BridgeNativeVerbRefusedError(code, message)
     })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
 
-    const refused = await settle(pair, picker.pickImage('library')).catch((error: unknown) => error)
+    const refused = await settle(pair, picker.pickImage('library')).catch(caught)
     expect(refused).toBeInstanceOf(NativeVerbError)
     expect(refused instanceof NativeVerbError ? refused.reason : null).toBe(code)
   })
 
   it('rejects on a route that was not granted the verb, without sending a frame', async () => {
-    const shell = libraryShell(1)
-    const pair = pairFor(shell, ['navigate', 'storage'])
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page(libraryOf(1), ['navigate', 'storage'])
     const before = pair.toShell.length
 
-    const refused = settle(pair, picker.pickImage('library')).catch((error: unknown) => error)
-
-    expect(String(await refused)).toMatch(/did not grant native\.media\.pick/)
+    await expect(settle(pair, picker.pickImage('library'))).rejects.toThrow(
+      /did not grant native\.media\.pick/
+    )
     expect(pair.toShell).toHaveLength(before)
     expect(shell.calls).toEqual([])
   })
 })
 
 describe('picking files from inside the shell', () => {
-  async function collectFiles(pair: BridgePortPair, picker: MediaPicker) {
-    const taken: PickedMobileFile[] = []
-    const iterator = picker.pickFiles()[Symbol.asyncIterator]()
-    for (;;) {
-      const next = await settle(pair, iterator.next())
-      if (next.done === true) {
-        return taken
-      }
-      taken.push(next.value)
-    }
-  }
+  const stagedFiles = (...files: { mime: string; name?: string; bytes?: Uint8Array }[]) => ({
+    staged: { files: files.map((file) => ({ bytes: stagedTestBytes(3), ...file })) }
+  })
 
-  it("names each file with the shell's own name when the shell serves it", async () => {
-    const shell = createMediaTestShell({
-      staged: {
-        files: [{ bytes: stagedTestBytes(12), mime: 'application/pdf', name: 'auth-spec.pdf' }]
-      }
-    })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+  it.each([
+    [
+      "names each file with the shell's own name when the shell serves it",
+      { mime: 'application/pdf', name: 'auth-spec.pdf' },
+      12,
+      undefined
+    ],
+    [
+      'preserves session attachment names with the media pick, read, and release grants alone',
+      { mime: 'text/markdown', name: 'meeting notes.md' },
+      3,
+      NAMELESS_GRANTS
+    ]
+  ])('%s', async (_name, file, byteLength, grants) => {
+    const { shell, pair, picker } = await page(
+      stagedFiles({ ...file, bytes: stagedTestBytes(byteLength) }),
+      grants
+    )
 
-    expect(await collectFiles(pair, picker)).toEqual([
-      {
-        name: 'auth-spec.pdf',
-        mime: 'application/pdf',
-        byteLength: 12,
-        base64: encodeTestBase64(stagedTestBytes(12))
-      }
+    expect(await collect(pair, picker.pickFiles())).toEqual([
+      { ...file, byteLength, base64: base64Of(byteLength) }
     ])
     expect(shell.released).toEqual(['media-1'])
   })
 
   it("names a non-image files pick for the terminal upload and leaves an image's to the host", async () => {
-    const shell = createMediaTestShell({
-      staged: {
-        files: [
-          { bytes: stagedTestBytes(3), mime: 'image/png', name: 'diagram.png' },
-          { bytes: stagedTestBytes(3), mime: 'text/plain', name: 'notes.txt' }
-        ]
-      }
-    })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
+    const { pair, picker } = await page(
+      stagedFiles(
+        { mime: 'image/png', name: 'diagram.png' },
+        { mime: 'text/plain', name: 'notes.txt' }
+      )
+    )
 
     expect(await collect(pair, picker.pickImages('files'))).toEqual([
-      { base64: encodeTestBase64(stagedTestBytes(3)) },
-      { base64: encodeTestBase64(stagedTestBytes(3)), fileName: 'notes.txt' }
+      { base64: base64Of(3) },
+      { base64: base64Of(3), fileName: 'notes.txt' }
     ])
-  })
-
-  it('preserves session attachment names with the media pick, read, and release grants alone', async () => {
-    const shell = createMediaTestShell({
-      staged: {
-        files: [{ bytes: stagedTestBytes(3), mime: 'text/markdown', name: 'meeting notes.md' }]
-      }
-    })
-    const pair = pairFor(shell, ['native.media.pick', 'native.media.read', 'native.media.release'])
-    const picker = await mount(pair)
-
-    expect(await collectFiles(pair, picker)).toEqual([
-      {
-        name: 'meeting notes.md',
-        mime: 'text/markdown',
-        byteLength: 3,
-        base64: encodeTestBase64(stagedTestBytes(3))
-      }
-    ])
-    expect(shell.released).toEqual(['media-1'])
   })
 
   it('names the file from its type on a shell too old to name it', async () => {
-    const shell = createMediaTestShell({
-      legacyPick: true,
-      staged: {
-        files: [
-          { bytes: stagedTestBytes(3), mime: 'application/pdf', name: 'ignored.pdf' },
-          { bytes: stagedTestBytes(3), mime: 'text/markdown' }
-        ]
-      }
-    })
-    const pair = pairFor(shell, ['native.media.pick', 'native.media.read', 'native.media.release'])
-    const picker = await mount(pair)
+    const { shell, pair, picker } = await page(
+      {
+        legacyPick: true,
+        ...stagedFiles({ mime: 'application/pdf', name: 'ignored.pdf' }, { mime: 'text/markdown' })
+      },
+      NAMELESS_GRANTS
+    )
 
-    const files = await collectFiles(pair, picker)
+    const files = await collect(pair, picker.pickFiles())
 
     expect(files.map((file) => file.name)).toEqual(['attachment-1.pdf', 'attachment-2.md'])
     expect(shell.calls.filter((call) => call.startsWith('name'))).toEqual([])
   })
 
   it('reads the shell refusing a file over what it stages as the size error', async () => {
-    const shell = createMediaTestShell({
+    const { pair, picker } = await page({
       staged: {},
       refusePick: new BridgeNativeVerbRefusedError('native_media_too_large', 'too large')
     })
-    const pair = pairFor(shell)
-    const picker = await mount(pair)
 
-    const refused = await collectFiles(pair, picker).catch((error: unknown) => error)
+    const refused = await collect(pair, picker.pickFiles()).catch(caught)
 
     expect(refused).toBeInstanceOf(MobileFileTooLargeError)
   })

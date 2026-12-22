@@ -4,7 +4,7 @@ import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { createChatOnHost, SUPPORTED, test as chatTest } from './helpers/structured-claude-stub'
+import { createChatOnHost, test as chatTest } from './helpers/structured-claude-stub'
 import {
   countVisibleTerminalPanes,
   splitActiveTerminalPane,
@@ -81,7 +81,6 @@ test('finds app themes from Settings, paints them live and restores Graphite', a
 chatTest(
   'imports a profile backdrop and paints it in split terminals and native chat',
   async ({ quirkyPage: page, electronApp, claudeStub }, testInfo) => {
-    chatTest.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
     await page.setViewportSize({ width: 1280, height: 900 })
     await waitForSessionReady(page)
     const worktreeId = await waitForActiveWorktree(page)

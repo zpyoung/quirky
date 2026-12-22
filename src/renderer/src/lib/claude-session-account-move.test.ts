@@ -5,7 +5,6 @@ import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import type { ClaudeManagedAccount } from '../../../shared/managed-account-types'
 import { getDefaultSettings } from '../../../shared/constants'
-import type * as localPreflightContext from '@/lib/local-preflight-context'
 import type * as paneSelectionLane from './codex-pane-selection-lane'
 import {
   confirmRuntimeTerminalForegroundProcess,
@@ -24,10 +23,6 @@ const laneByPtyId: Record<string, string> = {}
 vi.mock('@/runtime/runtime-terminal-inspection', () => ({
   inspectRuntimeTerminalProcess: vi.fn(),
   confirmRuntimeTerminalForegroundProcess: vi.fn()
-}))
-vi.mock('@/lib/local-preflight-context', async (importOriginal) => ({
-  ...(await importOriginal<typeof localPreflightContext>()),
-  getLocalProjectExecutionRuntimeContext: () => undefined
 }))
 vi.mock('./codex-pane-selection-lane', async (importOriginal) => ({
   ...(await importOriginal<typeof paneSelectionLane>()),
@@ -137,7 +132,7 @@ function seedPanes(panes: SeededPane[]): void {
 
 const movable = async (
   fromAccountId: string | null = 'acct-a',
-  target: { runtime: 'host' | 'wsl'; wslDistro?: string } = HOST
+  target: { runtime: 'host' | 'wsl' } = HOST
 ) =>
   (await findMovableClaudeSessions({ owner: LOCAL, target, fromAccountId })).map(
     (pane) => pane.ptyId
@@ -182,19 +177,6 @@ describe('findMovableClaudeSessions', () => {
     expect(await movable(null)).toEqual([ptyId(3)])
   })
 
-  it('keeps a host switch off WSL panes and a WSL switch on its own distro', async () => {
-    seedPanes([
-      { n: 1, agentType: 'claude' },
-      { n: 2, agentType: 'claude' },
-      { n: 3, agentType: 'claude' }
-    ])
-    laneByPtyId[ptyId(2)] = 'wsl:Ubuntu'
-    laneByPtyId[ptyId(3)] = 'wsl:Debian'
-
-    expect(await movable()).toEqual([ptyId(1)])
-    expect(await movable('acct-a', { runtime: 'wsl', wslDistro: 'Ubuntu' })).toEqual([ptyId(2)])
-  })
-
   it('never offers a move for a remote-server switch or SSH panes', async () => {
     seedPanes([{ n: 1, agentType: 'claude' }])
     expect(
@@ -232,16 +214,6 @@ describe('resolveClaudeSessionAccountId', () => {
       resolveClaudeSessionAccountId(`${SYSTEM_FOLDER}/projects/-repo/s.jsonl`, accounts)
     ).toBeNull()
     expect(resolveClaudeSessionAccountId(undefined, accounts)).toBeUndefined()
-  })
-
-  it('matches Windows paths whatever their separators', () => {
-    const windowsAccounts = [account('acct-w', 'C:\\Users\\dev\\claude\\acct-w')]
-    expect(
-      resolveClaudeSessionAccountId(
-        'C:\\Users\\dev\\claude\\acct-w\\projects\\-repo\\s.jsonl',
-        windowsAccounts
-      )
-    ).toBe('acct-w')
   })
 })
 

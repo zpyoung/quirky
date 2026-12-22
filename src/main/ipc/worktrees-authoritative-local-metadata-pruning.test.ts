@@ -9,7 +9,6 @@ import {
   pruneSpaceAnalysisSnapshotsMock
 } from './worktrees-test-module-mocks'
 import { handlers, mainWindow, setupWorktreeHandlers, store } from './worktrees-test-harness'
-import { mockSelectedWslProjectRuntime } from './worktrees-test-fixtures'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from './worktrees/listing/authoritative-local-worktree-metadata-pruning'
 import { listDetectedWorktreesForCapturedRepo } from './worktrees/listing/detected-provider-listing'
 import { getLocalWorktreeScanGeneration } from '../local-worktree-scan-generation'
@@ -162,15 +161,6 @@ function listDetected(): Promise<unknown> {
   return handlers['worktrees:listDetected'](null, { repoId: REPO_ID }) as Promise<unknown>
 }
 
-const localListingCalls = [
-  ['worktrees:listDetected', listDetected],
-  [
-    'worktrees:list',
-    () => handlers['worktrees:list'](null, { repoId: REPO_ID }) as Promise<unknown>
-  ],
-  ['worktrees:listAll', () => handlers['worktrees:listAll'](null, undefined) as Promise<unknown>]
-] as const
-
 describe('authoritative local worktree metadata pruning integration', () => {
   beforeEach(() => {
     setupWorktreeHandlers()
@@ -307,90 +297,6 @@ describe('authoritative local worktree metadata pruning integration', () => {
     expect(store.pruneSessionlessMissingLocalWorktreeMetadataForRepo).not.toHaveBeenCalled()
   })
 
-  it.each(localListingCalls)(
-    'skips stale WSL root and lineage side effects after %s caller resumption',
-    async (channel, listWorktrees) => {
-      const orphanId = `${REPO_ID}::/workspace/orphan`
-      let resolveScan: (rows: GitWorktreeInfo[]) => void = () => {}
-      mockSelectedWslProjectRuntime()
-      store.getAllWorktreeLineage.mockReturnValue({
-        [orphanId]: {
-          worktreeId: orphanId,
-          worktreeInstanceId: 'orphan-instance',
-          parentWorktreeId: `${REPO_ID}::${REPO_PATH}`,
-          parentWorktreeInstanceId: 'main-instance',
-          origin: 'manual',
-          capture: { source: 'manual-action', confidence: 'explicit' },
-          createdAt: 0
-        }
-      })
-      // Why: the detected listing re-runs an overtaken scan, and that re-run finds the orphan alive,
-      // so a lineage removal can only come from the overtaken scan's side effects.
-      listWorktreesMock
-        .mockImplementationOnce(
-          () =>
-            new Promise((resolve) => {
-              resolveScan = resolve as (rows: GitWorktreeInfo[]) => void
-            })
-        )
-        .mockImplementation(async () => [worktree(REPO_PATH), worktree('/workspace/orphan')])
-
-      const pending = listWorktrees()
-      await Promise.resolve()
-      resolveScan([worktree(REPO_PATH)])
-      queueMicrotask(() => notifyWorktreesChanged(mainWindow as never, REPO_ID))
-      await pending
-
-      expect(store.removeWorktreeLineage).not.toHaveBeenCalled()
-      // Only the detected listing re-derives; its fresh re-scan is what registers the roots.
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies the local repository rows read by this registry check.
-      expect(isRegisteredWorktreePath(REPO_PATH, store as never)).toBe(
-        channel === 'worktrees:listDetected'
-      )
-    }
-  )
-
-  it('preserves WSL roots and lineage created while an older Git scan is pending', async () => {
-    const newPath = '/workspace/new-wsl-worktree'
-    const newId = `${REPO_ID}::${newPath}`
-    let resolveScan: (rows: GitWorktreeInfo[]) => void = () => {}
-    mockSelectedWslProjectRuntime()
-    listWorktreesMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveScan = resolve as (rows: GitWorktreeInfo[]) => void
-        })
-    )
-
-    const pending = listDetected()
-    await Promise.resolve()
-
-    resolveScan([worktree(REPO_PATH)])
-    queueMicrotask(() => {
-      registerWorktreeRootsForRepo(store as never, REPO_ID, [REPO_PATH, newPath])
-      store.setWorktreeMeta(hostWorktreeTarget({ id: newId, hostId: LOCAL_HOST_ID }), {
-        hostId: LOCAL_HOST_ID,
-        instanceId: 'new-instance'
-      })
-      store.getAllWorktreeLineage.mockReturnValue({
-        [newId]: {
-          worktreeId: newId,
-          worktreeInstanceId: 'new-instance',
-          parentWorktreeId: `${REPO_ID}::${REPO_PATH}`,
-          parentWorktreeInstanceId: 'main-instance',
-          origin: 'manual',
-          capture: { source: 'manual-action', confidence: 'explicit' },
-          createdAt: 0
-        }
-      })
-    })
-    await pending
-
-    expect(store.removeWorktreeLineage).not.toHaveBeenCalled()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies the local repository rows read by this registry check.
-    expect(isRegisteredWorktreePath(newPath, store as never)).toBe(true)
-  })
-
   it.each(['scan generation', 'caller request'] as const)(
     'skips metadata, root, and lineage mutations when the %s is invalidated during path probes',
     async (invalidation) => {
@@ -488,48 +394,6 @@ describe('authoritative local worktree metadata pruning integration', () => {
     expect(store.removeWorktreeLineage).not.toHaveBeenCalled()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies the local repository rows read by this registry check.
     expect(isRegisteredWorktreePath(newPath, store as never)).toBe(true)
-  })
-
-  it('does not capture or prune on an initial WSL scan', async () => {
-    mockSelectedWslProjectRuntime()
-    listWorktreesMock.mockResolvedValue([worktree(REPO_PATH)])
-
-    await listDetected()
-
-    expect(listWorktreesMock).toHaveBeenCalledWith(REPO_PATH, { wslDistro: 'Ubuntu' })
-    expect(store.captureNativeLocalWorktreeMetadataScanExpectation).not.toHaveBeenCalled()
-    expect(store.pruneSessionlessMissingLocalWorktreeMetadataForRepo).not.toHaveBeenCalled()
-  })
-
-  it('does not let a native scan that changes to WSL routing become destructive', async () => {
-    const staleId = `${REPO_ID}::/workspace/stale`
-    const resolvers: ((rows: GitWorktreeInfo[]) => void)[] = []
-    store.captureNativeLocalWorktreeMetadataScanExpectation.mockReturnValue(
-      scanExpectation([staleId])
-    )
-    store.pruneSessionlessMissingLocalWorktreeMetadataForRepo.mockReturnValue([staleId])
-    listWorktreesMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvers.push(resolve as (rows: GitWorktreeInfo[]) => void)
-        })
-    )
-
-    const nativePending = listDetected()
-    await Promise.resolve()
-    mockSelectedWslProjectRuntime()
-    const wslPending = listDetected()
-    await Promise.resolve()
-
-    resolvers[1]?.([worktree(REPO_PATH)])
-    await wslPending
-    resolvers[0]?.([worktree(REPO_PATH), worktree('/workspace/live')])
-    await nativePending
-
-    expect(store.captureNativeLocalWorktreeMetadataScanExpectation).toHaveBeenCalledTimes(1)
-    expect(store.pruneSessionlessMissingLocalWorktreeMetadataForRepo).not.toHaveBeenCalled()
-    expect(pruneCleanupScanSnapshotsMock).not.toHaveBeenCalled()
-    expect(pruneSpaceAnalysisSnapshotsMock).not.toHaveBeenCalled()
   })
 
   it.each([

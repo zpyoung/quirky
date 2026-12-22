@@ -35,12 +35,11 @@ function definedEnv(env: Record<string, string | undefined>): Record<string, str
 /**
  * Quirky supplies the Claude Code child rather than letting the SDK spawn it.
  *
- * Two independent reasons: the SDK's `SpawnedProcess` has no pid, and Quirky's
- * spawner is the only path that encodes `.cmd` arguments safely on Windows.
+ * The SDK's `SpawnedProcess` has no pid.
  *
- * On POSIX Claude runs under the provider supervisor, so an Quirky that dies stops
+ * Claude runs under the provider supervisor, so an Quirky that dies stops
  * it instead of leaving it to finish its turn, tools and edits included, with
- * nobody watching. Windows has no supervisor and spawns Claude directly.
+ * nobody watching.
  */
 export function createClaudeCodeProcessSpawn(
   spawnImpl: PipedProcessSpawner = spawnProcess,
@@ -61,7 +60,7 @@ export function createClaudeCodeProcessSpawn(
           platform,
           inheritedEnv: definedEnv(options.env),
           site: 'claude-stream-json-teardown',
-          policy: (supervised) => claudeChildClosePolicy(supervised, platform),
+          policy: (supervised) => claudeChildClosePolicy(supervised),
           acceptClose: claudeChildCloseProven
         }
       )

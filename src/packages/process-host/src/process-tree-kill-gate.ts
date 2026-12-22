@@ -1,4 +1,4 @@
-export type ProcessTreeKillScope = 'win-taskkill-tree' | 'posix-process-group'
+export type ProcessTreeKillScope = 'posix-process-group'
 export type ProcessTreeKill = { pid: number; site: string; scope: ProcessTreeKillScope }
 
 type Gate = (kill: ProcessTreeKill) => boolean

@@ -71,7 +71,7 @@ export async function writePackagedProcessHostConsumer(resourcesDir) {
       'assert.equal(verified, false)',
       'assert.equal(gateCalls.length, 1)',
       'assert.equal(gateCalls[0].pid, child.pid)',
-      'assert.equal(gateCalls[0].scope, process.platform === "win32" ? "win-taskkill-tree" : "posix-process-group")',
+      'assert.equal(gateCalls[0].scope, "posix-process-group")',
       'assert.deepEqual(rootSignals, ["SIGTERM"])',
       'assert.deepEqual(observedCommands, [process.execPath, process.execPath])',
       '} finally {',

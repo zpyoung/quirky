@@ -117,8 +117,8 @@ export async function fetchOpenCodeGoRateLimits(
     }
   }
 
-  // Why: Chromium can reject a manually supplied Cookie header on Windows.
-  // An isolated session jar lets its network stack attach auth normally.
+  // Why an isolated session jar: Chromium can reject a manually supplied Cookie header, and this
+  // lets its network stack attach auth normally.
   let openCodeSession: Session
   try {
     openCodeSession = await createOpenCodeRequestSession(authCookies, networkProxySettings)

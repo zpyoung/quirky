@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type * as SettingsSearchKeywords from './settings-search-keywords'
 
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
@@ -11,7 +12,8 @@ vi.mock('@/i18n/localized-catalog', () => ({
       loader()
 }))
 
-vi.mock('./settings-search-keywords', () => ({
+vi.mock('./settings-search-keywords', async (importOriginal) => ({
+  ...(await importOriginal<typeof SettingsSearchKeywords>()),
   translateSearchKeyword: (_key: string, fallback: string) => [fallback]
 }))
 

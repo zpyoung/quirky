@@ -6,15 +6,6 @@ import { QuirkyRuntimeService } from '../../quirky-runtime'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../core'
 import { LAYOUT_APPLY_METHODS } from './workspace-layout'
 
-const frozen = vi.hoisted(() => ({ workspaces: new Set<string>() }))
-vi.mock(
-  '../../../persistence/moving-wsl-projects/wsl-move-scope-guard',
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    isWslMoveWorkspaceSessionFrozen: (workspace: string) => frozen.workspaces.has(workspace)
-  })
-)
-
 const WORKTREE = 'repo-1::/work/one'
 const SPLIT = {
   type: 'splitPane',
@@ -69,7 +60,6 @@ function runtimeHolding(hostId: string) {
 }
 
 afterEach(() => {
-  frozen.workspaces.clear()
   vi.resetModules()
 })
 
@@ -694,40 +684,6 @@ describe('layout.apply', () => {
         ]
       },
       frameSeq: 0
-    })
-  })
-
-  it('names a title of a workspace a WSL move paused, and gives the others', async () => {
-    const { runtime, applyTabRenames } = runtimeHolding('local')
-    const paused = 'repo-1::/work/paused'
-    frozen.workspaces.add(paused)
-
-    const reply = await runtime.applyLayoutCommand({
-      type: 'renameTabs',
-      kind: 'generated',
-      renames: [
-        { workspace: WORKTREE, tabId: 'tab-1', title: 'Fix it' },
-        { workspace: paused, tabId: 'tab-9', title: 'Paused' }
-      ]
-    })
-
-    expect(applyTabRenames).toHaveBeenCalledWith([
-      {
-        hostId: 'local',
-        renames: [
-          {
-            type: 'renameTab',
-            kind: 'generated',
-            workspace: WORKTREE,
-            tabId: 'tab-1',
-            title: 'Fix it'
-          }
-        ]
-      }
-    ])
-    expect(reply).toMatchObject({
-      ok: true,
-      result: { untitled: [{ workspace: paused, tabId: 'tab-9', code: 'wsl_move_in_progress' }] }
     })
   })
 

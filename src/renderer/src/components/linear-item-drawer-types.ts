@@ -1,13 +1,6 @@
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../shared/task-source-context'
 
-export type LinearItemDrawerProps = {
-  issue: LinearIssue | null
-  onUse: (issue: LinearIssue) => void
-  onClose: () => void
-  sourceContext?: TaskSourceContext | null
-}
-
 export type LinearEditState = {
   state: LinearIssue['state']
   priority: number
@@ -21,7 +14,6 @@ export type LinearIssueEditSectionProps = {
   issue: LinearIssue
   editState: LinearEditState
   onEditStateChange: (patch: Partial<LinearEditState>) => void
-  layout?: 'chips' | 'properties'
   sourceContext?: TaskSourceContext | null
 }
 

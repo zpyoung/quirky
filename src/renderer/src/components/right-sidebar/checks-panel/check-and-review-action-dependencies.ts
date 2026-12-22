@@ -22,7 +22,6 @@ export type ChecksPanelCheckAndReviewActionsInput = Pick<
     | 'gitLabPipelineCheck'
     | 'gitLabProjectRefRef'
     | 'isFixingChecksWithAI'
-    | 'localExecutionScope'
     | 'openModal'
     | 'panelContextKey'
     | 'panelContextKeyRef'

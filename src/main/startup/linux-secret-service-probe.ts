@@ -22,8 +22,7 @@ const PROBE_TIMEOUT_MS = 1_500
 const DBUS_CALL_TIMEOUT_SECONDS = '1'
 
 export function probeSecretServiceCollection(): SecretServiceCollectionState {
-  // Bare program name is safe here: this path is Linux-only, where spawn does not
-  // resolve relative to the cwd the way Windows does.
+  // Bare program name is safe here: spawn on Linux does not resolve it relative to the cwd.
   let result: { code: number | null; stdout: string; timedOut: boolean }
   try {
     result = runProcessSync({

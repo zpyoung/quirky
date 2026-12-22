@@ -5,12 +5,12 @@ import { isBinaryBuffer } from '../../../shared/binary-buffer'
 import { isMissingGitBlobPath } from '../../../shared/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../shared/git-command-failure-text'
 import type { GitRuntimeOptions } from '../git-runtime-options'
-import { gitReadOptionsForWorktree } from '../git-runtime-options'
+import { gitOptionsForWorktree } from '../git-runtime-options'
 import { offlineGitEnv } from '../command-runner/git-process-env'
 import { gitExecFileAsyncBuffer } from '../runner'
 import { isMaxBufferOverflowError } from '../max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from './git-show-max-bytes'
-import { gitReportedPath, literalPathspec } from './git-pathspec'
+import { literalPathspec } from './git-pathspec'
 import { subprojectCommitText } from './submodule-gitlink-oid'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 
@@ -129,7 +129,7 @@ async function readTreeEntry(
   const stdout = await listPathEntry(
     worktreePath,
     oid,
-    gitReportedPath(filePath, options),
+    filePath,
     options,
     // The failed read already tried any partial-clone fetch; don't wait on the network again.
     offlineGitEnv()
@@ -147,12 +147,12 @@ async function readGitBlob(
   conversion: BlobConversion | 'raw' | undefined
 ): Promise<GitBlobReadResult> {
   // A backslash is an ordinary file-name character on POSIX hosts.
-  const gitPath = gitReportedPath(filePath, options)
+  const gitPath = filePath
   // Peeling reads the tree, so "path does not exist in <rev>" cannot come from a missing commit.
   const rev = oid === undefined ? undefined : `${oid}^{tree}`
   const spec = `${rev ?? ''}:${gitPath}`
   const readOptions = {
-    ...gitReadOptionsForWorktree(worktreePath, options),
+    ...gitOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
   const driver =
@@ -233,14 +233,14 @@ async function listPathEntry(
   if (rev?.startsWith('-')) {
     return undefined
   }
-  const pathspec = literalPathspec(gitPath, options)
+  const pathspec = literalPathspec(gitPath)
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
       rev === undefined
         ? ['ls-files', '--stage', '-z', '--', pathspec]
         : ['ls-tree', '-z', rev, '--', pathspec],
       {
-        ...gitReadOptionsForWorktree(worktreePath, options),
+        ...gitOptionsForWorktree(worktreePath, options),
         ...(env ? { env } : {}),
         maxBuffer: MAX_GIT_SHOW_BYTES
       }

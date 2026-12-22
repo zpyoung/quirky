@@ -38,8 +38,7 @@ export function spawnSystemSshPortForward(
   // Why: port-forward ssh processes are not wired to Quirky credential prompts;
   // system SSH forwards must authenticate via OpenSSH config, agent, or control socket.
   return spawn(sshPath, args, {
-    stdio: ['ignore', 'ignore', 'pipe'],
-    windowsHide: true
+    stdio: ['ignore', 'ignore', 'pipe']
   })
 }
 

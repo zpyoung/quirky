@@ -15,27 +15,11 @@ import {
   resolveSkillDiscoveryTarget
 } from '../../../skills/skill-discovery-target'
 
-const WSL_RUNTIME = {
-  status: 'resolved',
-  runtime: {
-    kind: 'wsl',
-    hostPlatform: 'wsl',
-    projectId: 'project-1',
-    distro: 'Ubuntu',
-    reason: 'project-override',
-    cacheKey: 'wsl:Ubuntu'
-  }
-} as const
-
-function makeContext(overrides: {
-  resolveProjectRuntimeForWorktree?: (worktreeId: string | null | undefined) => unknown
-}): RpcContext {
+function makeContext(): RpcContext {
   return {
     runtime: {
       listRepos: () => [],
-      resolveSkillDiscoveryProviderRoots: async () => ({}),
-      resolveProjectRuntimeForWorktree:
-        overrides.resolveProjectRuntimeForWorktree ?? (() => undefined)
+      resolveSkillDiscoveryProviderRoots: async () => ({})
     }
   } as unknown as RpcContext
 }
@@ -49,38 +33,14 @@ function discoverMethod() {
 }
 
 describe('skills.discover RPC', () => {
-  it('resolves the project runtime from the owning runtime store when the caller omits it', async () => {
-    const resolveProjectRuntimeForWorktree = vi.fn(() => WSL_RUNTIME)
-    await discoverMethod().handler(
-      { cwd: 'C:\\repo', worktreeId: 'worktree-1' },
-      makeContext({ resolveProjectRuntimeForWorktree })
-    )
-    expect(resolveProjectRuntimeForWorktree).toHaveBeenCalledWith('worktree-1')
-    expect(vi.mocked(resolveSkillDiscoveryTarget)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ projectRuntime: WSL_RUNTIME })
-    )
-  })
-
-  it('prefers a caller-supplied project runtime over store resolution', async () => {
-    const resolveProjectRuntimeForWorktree = vi.fn()
-    await discoverMethod().handler(
-      { cwd: '/repo', worktreeId: 'worktree-1', projectRuntime: WSL_RUNTIME },
-      makeContext({ resolveProjectRuntimeForWorktree })
-    )
-    expect(resolveProjectRuntimeForWorktree).not.toHaveBeenCalled()
-    expect(vi.mocked(resolveSkillDiscoveryTarget)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ projectRuntime: WSL_RUNTIME })
-    )
-  })
-
   it('only bypasses the host scan cache when the caller asks for a refresh', async () => {
-    await discoverMethod().handler({ cwd: '/repo' }, makeContext({}))
+    await discoverMethod().handler({ cwd: '/repo' }, makeContext())
     expect(vi.mocked(discoverSkillsOnTarget)).toHaveBeenLastCalledWith(expect.anything(), [], {
       providerRootOverrides: {},
       refresh: false
     })
 
-    await discoverMethod().handler({ cwd: '/repo', refresh: true }, makeContext({}))
+    await discoverMethod().handler({ cwd: '/repo', refresh: true }, makeContext())
     expect(vi.mocked(discoverSkillsOnTarget)).toHaveBeenLastCalledWith(expect.anything(), [], {
       providerRootOverrides: {},
       refresh: true
@@ -94,7 +54,7 @@ describe('skills.discover RPC', () => {
   it('preserves portable filters through the server RPC boundary', async () => {
     await discoverMethod().handler(
       { names: ['orchestration'], sourceKinds: ['home'] },
-      makeContext({})
+      makeContext()
     )
 
     expect(vi.mocked(resolveSkillDiscoveryTarget)).toHaveBeenLastCalledWith(
@@ -103,7 +63,7 @@ describe('skills.discover RPC', () => {
   })
 
   it('accepts empty portable filters as an unbounded request', async () => {
-    await discoverMethod().handler({ names: [], sourceKinds: [] }, makeContext({}))
+    await discoverMethod().handler({ names: [], sourceKinds: [] }, makeContext())
 
     expect(vi.mocked(resolveSkillDiscoveryTarget)).toHaveBeenLastCalledWith(
       expect.objectContaining({ names: [], sourceKinds: [] })

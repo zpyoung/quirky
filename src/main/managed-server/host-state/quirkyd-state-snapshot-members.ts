@@ -1,4 +1,4 @@
-/** What the pre-activation snapshot holds; shared by the POSIX commands and the Windows host script. */
+/** What the pre-activation snapshot holds; read by the POSIX snapshot commands. */
 
 /**
  * Root-relative paths a rollback needs restored. Everything else under the data root is
@@ -35,9 +35,6 @@ export const QUIRKYD_EXITED_OWN_LOCK_QUIET_SECONDS =
 export const QUIRKYD_STATE_MUTATION_BUSY = 'STATE_MUTATION_BUSY'
 /** The host-side deadline killed a state mutation part way through. */
 export const QUIRKYD_STATE_MUTATION_DEADLINE = 'STATE_MUTATION_DEADLINE'
-
-/** Windows keeps the snapshot as a directory copy, where POSIX keeps `state.tar`. */
-export const QUIRKYD_WINDOWS_SNAPSHOT_STATE_DIRNAME = 'state'
 
 /** Prefixes the line a failed POSIX capture prints, ahead of `FAILED`, saying why. */
 export const QUIRKYD_SNAPSHOT_FAILURE = 'SNAPSHOT_FAILURE'

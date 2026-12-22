@@ -7,12 +7,11 @@ const MAX_KNOWN_MISSING_CWDS = 256
 // Why: in memory only; a deleted project folder otherwise spawns a failing Git on every sweep.
 const knownMissingCwds = new Set<string>()
 
-type GitCwdOptions = { cwd?: string; wslDistro?: string; signal?: AbortSignal }
+type GitCwdOptions = { cwd?: string; signal?: AbortSignal }
 
-// Why: only native routes; WSL and UNC absence is not a cheap local answer, and loss of contact is not proof.
-function recordableCwd({ cwd, wslDistro }: GitCwdOptions): string | null {
-  const routesThroughWsl = process.platform === 'win32' && Boolean(wslDistro)
-  return cwd && !routesThroughWsl && !/^[\\/]{2}/.test(cwd) ? cwd : null
+// Why: UNC absence is not a cheap local answer, and loss of contact is not proof.
+function recordableCwd({ cwd }: GitCwdOptions): string | null {
+  return cwd && !/^[\\/]{2}/.test(cwd) ? cwd : null
 }
 
 // Why stat: spawn's chdir follows symlinks, so a symlinked root whose target is gone is absent too.

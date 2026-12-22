@@ -5,10 +5,10 @@ it('drops the IPC wrapper a runtime-host read error arrives with', () => {
   expect(
     describeFileExplorerReadError(
       new Error(
-        "Error invoking remote method 'runtimeEnvironments:call': Error: WSL hosts are turned off in Settings → Experimental."
+        "Error invoking remote method 'runtimeEnvironments:call': Error: SSH hosts are turned off in Settings → Experimental."
       )
     )
-  ).toBe('WSL hosts are turned off in Settings → Experimental.')
+  ).toBe('SSH hosts are turned off in Settings → Experimental.')
 })
 
 it('keeps an empty message empty so the read still reads as failed', () => {

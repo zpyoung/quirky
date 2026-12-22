@@ -24,7 +24,7 @@ import {
   JIRA_INTEGRATION_SECTION_ID,
   LINEAR_INTEGRATION_SECTION_ID
 } from './task-provider-integration-section-ids'
-import { getTasksPaneSearchKeywords } from './tasks-search'
+import { getTasksPaneSearchEntries } from './tasks-search'
 import { useIntegrationProviderStatusRefresh } from './use-integration-provider-status-refresh'
 import { useTaskSourceProviderReadiness } from './use-task-source-provider-readiness'
 import { translate } from '@/i18n/i18n'
@@ -187,7 +187,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
             'auto.components.settings.TasksPane.providersDescription',
             'Each card walks through connection (and skill, for Linear) plus whether it appears in Tasks.'
           )}
-          keywords={getTasksPaneSearchKeywords()}
+          keywords={getTasksPaneSearchEntries()[0].keywords}
           className="space-y-3 py-2"
         >
           {TASK_PROVIDERS.map((provider) => {

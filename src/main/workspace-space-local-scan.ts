@@ -1,5 +1,4 @@
 import { lstat, opendir } from 'node:fs/promises'
-import { platform } from 'node:process'
 import type { Dirent } from 'node:fs'
 import type { Repo } from '../shared/repo-types'
 import type { Worktree } from '../shared/worktree/types'
@@ -32,7 +31,7 @@ import {
 const LOCAL_FS_CONCURRENCY = 48
 
 function normalizeDuPath(pathValue: string): string {
-  const separator = platform === 'win32' ? '\\' : '/'
+  const separator = '/'
   const trimmed = pathValue.replace(new RegExp(`${escapeRegex(separator)}+$`), '')
   return trimmed.length > 0 ? trimmed : pathValue
 }
@@ -200,7 +199,7 @@ export async function scanLocalWorkspaceSpaceWorktree(
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceWorktree> {
   throwIfWorkspaceSpaceScanAborted(signal)
-  if (platform !== 'win32' && duOutput !== null) {
+  if (duOutput !== null) {
     try {
       return await scanLocalWorktreeWithDu(
         repo,

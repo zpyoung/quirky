@@ -41,7 +41,7 @@ vi.mock('./gl-utils', async () => {
   }
 })
 
-import { listMergeRequests, listWorkItems } from './client'
+import { listMergeRequests } from './client'
 import { resetGitLabMrMocks } from './client-mr-test-harness'
 
 describe('gitlab client — MR operations', () => {
@@ -104,51 +104,6 @@ describe('gitlab client — MR operations', () => {
           'projects/g%2Fp/merge_requests?page=1&per_page=20&order_by=updated_at&sort=desc&with_merge_status_recheck=false&state=opened'
         ],
         { cwd: '/repo' }
-      )
-    })
-
-    it('routes local WSL MR listing through project resolution and glab API options', async () => {
-      const localGitOptions = { wslDistro: 'Ubuntu' }
-      glabApiWithHeadersMock.mockResolvedValueOnce({ body: '[]', headers: {} })
-
-      await listMergeRequests('/repo', 'opened', 1, 20, undefined, undefined, null, localGitOptions)
-
-      expect(resolveIssueSourceMock).toHaveBeenCalledWith(
-        '/repo',
-        undefined,
-        ['gitlab.com'],
-        null,
-        localGitOptions
-      )
-      expect(glabApiWithHeadersMock).toHaveBeenCalledWith(
-        [
-          'projects/g%2Fp/merge_requests?page=1&per_page=20&order_by=updated_at&sort=desc&with_merge_status_recheck=false&state=opened'
-        ],
-        { cwd: '/repo', wslDistro: 'Ubuntu' }
-      )
-    })
-
-    it('routes local WSL combined work-item listing through MR and issue glab options', async () => {
-      const localGitOptions = { wslDistro: 'Ubuntu' }
-      glabApiWithHeadersMock.mockResolvedValueOnce({ body: '[]', headers: {} })
-      glabExecFileAsyncMock.mockResolvedValueOnce({ stdout: '[]' })
-
-      await listWorkItems('/repo', 'opened', 1, 20, undefined, undefined, null, localGitOptions)
-
-      expect(resolveIssueSourceMock).toHaveBeenCalledWith(
-        '/repo',
-        undefined,
-        ['gitlab.com'],
-        null,
-        localGitOptions
-      )
-      expect(glabApiWithHeadersMock).toHaveBeenCalledWith(
-        expect.any(Array),
-        expect.objectContaining({ cwd: '/repo', wslDistro: 'Ubuntu' })
-      )
-      expect(glabExecFileAsyncMock).toHaveBeenCalledWith(
-        expect.any(Array),
-        expect.objectContaining({ cwd: '/repo', wslDistro: 'Ubuntu' })
       )
     })
 

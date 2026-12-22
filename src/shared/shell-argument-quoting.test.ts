@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  quoteCmdDoubleQuoted,
   quotePosixShell,
   quotePosixShellDoubleQuotedApostrophe,
   quotePosixShellUnlessPlain,
@@ -17,11 +16,9 @@ const dq = (value: string): string => `'${value.replaceAll("'", `'"'"'`)}'`
 
 const FORMER_COPIES: [string, (value: string) => string, (value: string) => string][] = [
   ['main/ssh/ssh-connection-utils shellEscape', sq, quotePosixShell],
-  ['shared/wsl-login-shell-command quotePosixShell', sq, quotePosixShell],
   ['main/agent-hooks/posix-hook-command quotePosixShellString', sqAll, quotePosixShell],
   ['main/codex/codex-hook-definition inline', sqAll, quotePosixShell],
   ['main/ipc/preflight-command-exec shellQuote', sq, quotePosixShell],
-  ['main/ipc/preflight-wsl-agent-detection shellQuote', sq, quotePosixShell],
   ['main/rate-limits/hidden-rate-limit-shell', sq, quotePosixShell],
   ['main/runtime/orchestration/setup-completion-signal quotePosixArg', sq, quotePosixShell],
   ['main/ssh/ssh-remote-directory-browse shellEscapeRaw', sq, quotePosixShell],
@@ -34,7 +31,6 @@ const FORMER_COPIES: [string, (value: string) => string, (value: string) => stri
   ['shared/setup-agent-sequencing quotePosixArg', plainNoAt, quotePosixShellUnlessPlainNoAt],
   ['shared/setup-runner-command quotePosixArg', plainNoAt, quotePosixShellUnlessPlainNoAt],
   ['main/cli/cli-install-path-format quoteShell', dq, quotePosixShellDoubleQuotedApostrophe],
-  ['main/cli/wsl-cli-scripts quoteShell', dq, quotePosixShellDoubleQuotedApostrophe],
   ['main/antigravity/antigravity-browser-helper quote', dq, quotePosixShellDoubleQuotedApostrophe],
   [
     'cli/orchestration-mutation-recovery shellQuote tail',
@@ -45,21 +41,6 @@ const FORMER_COPIES: [string, (value: string) => string, (value: string) => stri
     'main/linux-package-install-command quoteForPosixShell',
     (value) => `'${value.split("'").join(`'"'"'`)}'`,
     quotePosixShellDoubleQuotedApostrophe
-  ],
-  [
-    'shared/ephemeral-vm-recipe-process win32 branch',
-    (value) => `"${value.replace(/"/g, '""')}"`,
-    quoteCmdDoubleQuoted
-  ],
-  [
-    'shared/setup-runner-command quoteWindowsArg',
-    (value) => `"${value.replace(/"/g, '""')}"`,
-    quoteCmdDoubleQuoted
-  ],
-  [
-    'shared/ai-vault-resume-command quoteWindowsCmdArg',
-    (value) => `"${value.replace(/"/g, '""')}"`,
-    quoteCmdDoubleQuoted
   ]
 ]
 
@@ -133,9 +114,5 @@ describe('the spellings stay distinct', () => {
   it('leaves @ bare only in the plain-with-@ variant', () => {
     expect(quotePosixShellUnlessPlain('a@b')).toBe('a@b')
     expect(quotePosixShellUnlessPlainNoAt('a@b')).toBe("'a@b'")
-  })
-
-  it('doubles embedded quotes for cmd.exe', () => {
-    expect(quoteCmdDoubleQuoted('say "hi"')).toBe('"say ""hi"""')
   })
 })

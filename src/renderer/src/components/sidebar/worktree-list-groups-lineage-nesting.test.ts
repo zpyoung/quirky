@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { buildRows } from './worktree-list/grouping/build-rows.test-fixture'
 import {
   getLineageGroupKey,
   getWorktreeLineageGroupKey
@@ -8,7 +7,12 @@ import {
   getLineageRenderInfo,
   getWorktreeLineageAncestors
 } from '../../../../shared/sidebar-list/worktree-lineage-projection'
-import { worktree, repoMap } from './worktree-list-groups-test-fixtures'
+import {
+  buildSidebarRows,
+  itemRows,
+  worktree,
+  type SidebarRowsOptions
+} from './worktree-list-groups-test-fixtures'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 
@@ -37,118 +41,88 @@ describe('buildRows workspace lineage nesting', () => {
     instanceId: 'grandchild-instance',
     displayName: 'nested-worker'
   }
-  const lineage: WorktreeLineage = {
-    worktreeId: child.id,
-    worktreeInstanceId: 'child-instance',
-    parentWorktreeId: parent.id,
-    parentWorktreeInstanceId: 'parent-instance',
-    origin: 'cli',
-    capture: { source: 'terminal-context', confidence: 'inferred' },
-    createdAt: 1
+  function linkOf(owner: Worktree, above: Worktree): WorktreeLineage {
+    return {
+      worktreeId: owner.id,
+      worktreeInstanceId: owner.instanceId!,
+      parentWorktreeId: above.id,
+      parentWorktreeInstanceId: above.instanceId!,
+      origin: 'cli',
+      capture: { source: 'terminal-context', confidence: 'inferred' },
+      createdAt: 1
+    }
   }
-  const grandchildLineage: WorktreeLineage = {
-    worktreeId: grandchild.id,
-    worktreeInstanceId: 'grandchild-instance',
-    parentWorktreeId: child.id,
-    parentWorktreeInstanceId: 'child-instance',
-    origin: 'cli',
-    capture: { source: 'terminal-context', confidence: 'inferred' },
-    createdAt: 1
+  const lineage = linkOf(child, parent)
+  const grandchildLineage = linkOf(grandchild, child)
+  const pinnedParent: Worktree = { ...parent, isPinned: true }
+  const sideMap = { [child.id]: lineage }
+  const chainSideMap = { ...sideMap, [grandchild.id]: grandchildLineage }
+
+  const byId = (...entries: Worktree[]): Map<string, Worktree> =>
+    new Map(entries.map((entry) => [entry.id, entry]))
+
+  function nested(worktrees: Worktree[], options: SidebarRowsOptions = {}) {
+    return buildSidebarRows('none', worktrees, { nestLineage: true, ...options })
+  }
+
+  function depths(rows: ReturnType<typeof nested>): [string, number | undefined][] {
+    return itemRows(rows).map((row) => [row.worktree.id, row.depth])
   }
 
   it('keeps lineage flat when nesting is off', () => {
-    const rows = buildRows(
-      'none',
-      [child, parent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child]
-      ])
+    const items = itemRows(
+      nested([child, parent], {
+        lineage: sideMap,
+        nestLineage: false,
+        worktreeMap: byId(parent, child)
+      })
     )
 
-    const items = rows.filter((row) => row.type === 'item')
     expect(items[0]).toMatchObject({ type: 'item', worktree: { id: child.id } })
     expect(items[0]).not.toHaveProperty('parentLabel')
-    expect(items[1]).toMatchObject({
-      type: 'item',
-      worktree: { id: parent.id }
-    })
+    expect(items[1]).toMatchObject({ type: 'item', worktree: { id: parent.id } })
   })
 
   it('places children directly under their parent when nesting is on', () => {
-    const rows = buildRows(
-      'none',
-      [child, parent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child]
-      ]),
-      true
+    const items = itemRows(
+      nested([child, parent], { lineage: sideMap, worktreeMap: byId(parent, child) })
     )
 
-    const items = rows.filter((row) => row.type === 'item')
     expect(items[0]).toMatchObject({ type: 'item', worktree: { id: parent.id } })
-    expect(items[1]).toMatchObject({
-      type: 'item',
-      worktree: { id: child.id },
-      depth: 1
-    })
+    expect(items[1]).toMatchObject({ type: 'item', worktree: { id: child.id }, depth: 1 })
   })
 
   it('keeps same-id parent and child lineages partitioned by host', () => {
-    const parentA = { ...parent, hostId: 'local' as const }
-    const childA = { ...child, hostId: 'local' as const, lineage }
-    const parentB = {
+    const parentA: Worktree = { ...parent, hostId: 'local' }
+    const childA: ResolvedLineageWorktree = { ...child, hostId: 'local', lineage }
+    const parentB: Worktree = {
       ...parent,
-      hostId: 'ssh:host-b' as const,
+      hostId: 'ssh:host-b',
       instanceId: 'parent-instance-b'
     }
-    const lineageB = {
-      ...lineage,
-      worktreeInstanceId: 'child-instance-b',
-      parentWorktreeInstanceId: 'parent-instance-b'
-    }
-    const childB = {
+    const childB: ResolvedLineageWorktree = {
       ...child,
-      hostId: 'ssh:host-b' as const,
+      hostId: 'ssh:host-b',
       instanceId: 'child-instance-b',
-      lineage: lineageB
+      lineage: {
+        ...lineage,
+        worktreeInstanceId: 'child-instance-b',
+        parentWorktreeInstanceId: 'parent-instance-b'
+      }
     }
-    const rows = buildRows(
-      'none',
-      [childA, parentA, childB, parentB],
-      repoMap,
-      null,
-      new Set([getWorktreeLineageGroupKey(parentA)]),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [parent.id, parentA],
-        [child.id, childA]
-      ]),
-      true
-    )
+
+    const rows = nested([childA, parentA, childB, parentB], {
+      collapsed: [getWorktreeLineageGroupKey(parentA)],
+      worktreeMap: byId(parentA, childA)
+    })
 
     expect(
-      rows
-        .filter((row) => row.type === 'item')
-        .map((row) => [row.worktree.hostId, row.worktree.id, row.depth, row.lineageCollapsed])
+      itemRows(rows).map((row) => [
+        row.worktree.hostId,
+        row.worktree.id,
+        row.depth,
+        row.lineageCollapsed
+      ])
     ).toEqual([
       ['local', parent.id, 0, true],
       ['ssh:host-b', parent.id, 0, false],
@@ -157,12 +131,11 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('nests stable-update resolved legacy lineage when generalized lineage is absent', () => {
-    const parentId =
-      '32a0226d-9f33-42e8-8b7b-24867dea06d4::/Users/jinwoo/quirky/workspaces/quirky/assigned-issues'
-    const childId =
-      '32a0226d-9f33-42e8-8b7b-24867dea06d4::/Users/jinwoo/quirky/workspaces/quirky/issue-9276-nested-ssh-runtime-routing'
-    const secondChildId =
-      '32a0226d-9f33-42e8-8b7b-24867dea06d4::/Users/jinwoo/quirky/workspaces/quirky/issue-9744-terminal-close-lifecycle'
+    const workspaces =
+      '32a0226d-9f33-42e8-8b7b-24867dea06d4::/Users/jinwoo/quirky/workspaces/quirky'
+    const parentId = `${workspaces}/assigned-issues`
+    const childId = `${workspaces}/issue-9276-nested-ssh-runtime-routing`
+    const secondChildId = `${workspaces}/issue-9744-terminal-close-lifecycle`
     const resolvedParent: ResolvedLineageWorktree = {
       ...parent,
       id: parentId,
@@ -170,59 +143,30 @@ describe('buildRows workspace lineage nesting', () => {
       lineage: null,
       workspaceLineage: null
     }
-    const resolvedLineage: WorktreeLineage = {
-      ...lineage,
-      worktreeId: childId,
-      worktreeInstanceId: '1ceb9823-aa98-4f79-8eaa-af0b3a3d551b',
-      parentWorktreeId: parentId,
-      parentWorktreeInstanceId: 'b0ffd635-91cd-424f-b804-80d4bb277a4c',
-      capture: { source: 'explicit-cli-flag', confidence: 'explicit' }
+    const resolved = (id: string, instanceId: string): ResolvedLineageWorktree => {
+      const entry: Worktree = { ...child, id, instanceId }
+      return {
+        ...entry,
+        lineage: {
+          ...linkOf(entry, resolvedParent),
+          capture: { source: 'explicit-cli-flag', confidence: 'explicit' }
+        },
+        workspaceLineage: null
+      }
     }
-    const resolvedChild: ResolvedLineageWorktree = {
-      ...child,
-      id: childId,
-      instanceId: '1ceb9823-aa98-4f79-8eaa-af0b3a3d551b',
-      lineage: resolvedLineage,
-      workspaceLineage: null
-    }
-    const secondResolvedLineage: WorktreeLineage = {
-      ...resolvedLineage,
-      worktreeId: secondChildId,
-      worktreeInstanceId: '87e2ef9a-99d3-48e3-9a53-3d1a979b5417'
-    }
-    const secondResolvedChild: ResolvedLineageWorktree = {
-      ...child,
-      id: secondChildId,
-      instanceId: '87e2ef9a-99d3-48e3-9a53-3d1a979b5417',
-      lineage: secondResolvedLineage,
-      workspaceLineage: null
-    }
+    const resolvedChild = resolved(childId, '1ceb9823-aa98-4f79-8eaa-af0b3a3d551b')
+    const secondResolvedChild = resolved(secondChildId, '87e2ef9a-99d3-48e3-9a53-3d1a979b5417')
 
-    const rows = buildRows(
-      'none',
-      [secondResolvedChild, resolvedChild, resolvedParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [resolvedParent.id, resolvedParent],
-        [resolvedChild.id, resolvedChild],
-        [secondResolvedChild.id, secondResolvedChild]
-      ]),
-      true
-    )
+    const rows = nested([secondResolvedChild, resolvedChild, resolvedParent], {
+      worktreeMap: byId(resolvedParent, resolvedChild, secondResolvedChild)
+    })
 
-    const items = rows.filter((row) => row.type === 'item')
-    expect(items.map((row) => [row.worktree.id, row.depth])).toEqual([
+    expect(depths(rows)).toEqual([
       [parentId, 0],
       [secondChildId, 1],
       [childId, 1]
     ])
-    expect(items[0]).toMatchObject({
+    expect(itemRows(rows)[0]).toMatchObject({
       lineageChildCount: 2,
       lineageChildWorktreeIds: [secondChildId, childId],
       lineageCollapsed: false
@@ -234,55 +178,19 @@ describe('buildRows workspace lineage nesting', () => {
       ...child,
       lineage: { ...lineage, parentWorktreeInstanceId: 'replaced-parent-instance' }
     }
-    const rows = buildRows(
-      'none',
-      [resolvedChild, parent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([
-        [parent.id, parent],
-        [resolvedChild.id, resolvedChild]
-      ]),
-      true
-    )
 
-    expect(rows.filter((row) => row.type === 'item').map((row) => row.depth)).toEqual([0, 0])
+    const rows = nested([resolvedChild, parent], { worktreeMap: byId(parent, resolvedChild) })
+
+    expect(itemRows(rows).map((row) => row.depth)).toEqual([0, 0])
   })
 
   it('keeps mixed cyclic lineage participants visible as roots', () => {
-    const parentLineage: WorktreeLineage = {
-      ...lineage,
-      worktreeId: parent.id,
-      worktreeInstanceId: parent.instanceId!,
-      parentWorktreeId: child.id,
-      parentWorktreeInstanceId: child.instanceId!
-    }
-    const rows = buildRows(
-      'none',
-      [grandchild, child, parent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage, [parent.id]: parentLineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child],
-        [grandchild.id, grandchild]
-      ]),
-      true
-    )
+    const rows = nested([grandchild, child, parent], {
+      lineage: { ...sideMap, [parent.id]: linkOf(parent, child) },
+      worktreeMap: byId(parent, child, grandchild)
+    })
 
-    expect(
-      rows.filter((row) => row.type === 'item').map((row) => [row.worktree.id, row.depth])
-    ).toEqual([
+    expect(depths(rows)).toEqual([
       [grandchild.id, 0],
       [child.id, 0],
       [parent.id, 0]
@@ -295,114 +203,61 @@ describe('buildRows workspace lineage nesting', () => {
       ...grandchild,
       lineage: grandchildLineage
     }
-    const worktreeMap = new Map<string, Worktree>([
-      [parent.id, parent],
-      [resolvedChild.id, resolvedChild],
-      [resolvedGrandchild.id, resolvedGrandchild]
-    ])
 
     expect(
-      getWorktreeLineageAncestors(resolvedGrandchild, {}, worktreeMap).map(
-        (worktree) => worktree.id
-      )
+      getWorktreeLineageAncestors(
+        resolvedGrandchild,
+        {},
+        byId(parent, resolvedChild, resolvedGrandchild)
+      ).map((entry) => entry.id)
     ).toEqual([child.id, parent.id])
   })
 
   it('keeps a resolved child at the root when its parent is missing', () => {
     const resolvedChild: ResolvedLineageWorktree = { ...child, lineage }
-    const rows = buildRows(
-      'none',
-      [resolvedChild],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map([[child.id, resolvedChild]]),
-      true
-    )
 
-    expect(rows.find((row) => row.type === 'item')).toMatchObject({ depth: 0 })
+    expect(itemRows(nested([resolvedChild]))[0]).toMatchObject({ depth: 0 })
   })
 
   it.each([
     ['repo', { repoId: 'other-repo' }, [0, 1]],
     ['host', { hostId: 'ssh:other-host' as const }, [0, 0]],
     ['project', { projectId: 'github:other/project' }, [0, 1]]
-  ] as const)('applies the known %s lineage boundary', (_label, boundary, depths) => {
-    const boundedParent = {
-      ...parent,
+  ] as const)('applies the known %s lineage boundary', (_label, boundary, expected) => {
+    const known = {
       repoId: 'repo-1',
       hostId: 'local' as const,
-      projectId: 'github:stablyai/orca',
-      ...boundary
+      projectId: 'github:stablyai/orca'
     }
-    const boundedChild: ResolvedLineageWorktree = {
-      ...child,
-      repoId: 'repo-1',
-      hostId: 'local' as const,
-      projectId: 'github:stablyai/orca',
-      lineage
-    }
-    const rows = buildRows(
-      'none',
-      [boundedChild, boundedParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      {},
-      new Map<string, Worktree>([
-        [boundedParent.id, boundedParent],
-        [boundedChild.id, boundedChild]
-      ]),
-      true
-    )
+    const boundedChild: ResolvedLineageWorktree = { ...child, ...known, lineage }
 
-    expect(rows.filter((row) => row.type === 'item').map((row) => row.depth)).toEqual(depths)
+    const boundedParent: Worktree = { ...parent, ...known, ...boundary }
+
+    const rows = nested([boundedChild, boundedParent], {
+      worktreeMap: byId(boundedParent, boundedChild)
+    })
+
+    expect(itemRows(rows).map((row) => row.depth)).toEqual(expected)
   })
 
   it('keeps the hydrated lineage side-map authoritative when inline metadata disagrees', () => {
-    const otherParent = {
+    const otherParent: Worktree = {
       ...parent,
       id: 'wt-other-parent',
       instanceId: 'other-parent-instance'
-    }
-    const hydratedLineage = {
-      ...lineage,
-      parentWorktreeId: otherParent.id,
-      parentWorktreeInstanceId: otherParent.instanceId!
     }
     const resolvedChild: ResolvedLineageWorktree = {
       ...child,
       parentWorktreeId: parent.id,
       lineage
     }
-    const rows = buildRows(
-      'none',
-      [resolvedChild, parent, otherParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: hydratedLineage },
-      new Map([
-        [parent.id, parent],
-        [otherParent.id, otherParent],
-        [child.id, resolvedChild]
-      ]),
-      true
-    )
 
-    expect(
-      rows.filter((row) => row.type === 'item').map((row) => [row.worktree.id, row.depth])
-    ).toEqual([
+    const rows = nested([resolvedChild, parent, otherParent], {
+      lineage: { [child.id]: linkOf(child, otherParent) },
+      worktreeMap: byId(parent, otherParent, resolvedChild)
+    })
+
+    expect(depths(rows)).toEqual([
       [parent.id, 0],
       [otherParent.id, 0],
       [child.id, 1]
@@ -410,25 +265,13 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('supports nested lineage chains beyond one level', () => {
-    const rows = buildRows(
-      'none',
-      [grandchild, child, parent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage, [grandchild.id]: grandchildLineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child],
-        [grandchild.id, grandchild]
-      ]),
-      true
+    const items = itemRows(
+      nested([grandchild, child, parent], {
+        lineage: chainSideMap,
+        worktreeMap: byId(parent, child, grandchild)
+      })
     )
 
-    const items = rows.filter((row) => row.type === 'item')
     expect(items.map((row) => row.worktree.id)).toEqual([parent.id, child.id, grandchild.id])
     expect(items[0]).toMatchObject({
       type: 'item',
@@ -451,25 +294,14 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('collapses descendants under lineage parents', () => {
-    const rows = buildRows(
-      'none',
-      [grandchild, child, parent],
-      repoMap,
-      null,
-      new Set([getLineageGroupKey(parent.id)]),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage, [grandchild.id]: grandchildLineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child],
-        [grandchild.id, grandchild]
-      ]),
-      true
+    const items = itemRows(
+      nested([grandchild, child, parent], {
+        collapsed: [getLineageGroupKey(parent.id)],
+        lineage: chainSideMap,
+        worktreeMap: byId(parent, child, grandchild)
+      })
     )
 
-    const items = rows.filter((row) => row.type === 'item')
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({
       type: 'item',
@@ -480,27 +312,15 @@ describe('buildRows workspace lineage nesting', () => {
     })
   })
 
-  it('does not create a parent group for stale instance links', () => {
-    const staleLineage = { ...lineage, parentWorktreeInstanceId: 'old-parent-instance' }
-    const rows = buildRows(
-      'none',
-      [child],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: staleLineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child]
-      ]),
-      true
-    )
+  const staleLineage = { ...lineage, parentWorktreeInstanceId: 'old-parent-instance' }
 
-    const item = rows.find((row) => row.type === 'item')
-    expect(item).toMatchObject({
+  it('does not create a parent group for stale instance links', () => {
+    const rows = nested([child], {
+      lineage: { [child.id]: staleLineage },
+      worktreeMap: byId(parent, child)
+    })
+
+    expect(itemRows(rows)[0]).toMatchObject({
       type: 'item',
       worktree: { id: child.id },
       depth: 0
@@ -508,14 +328,10 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('marks stale instance links as missing for shared context-menu validation', () => {
-    const staleLineage = { ...lineage, parentWorktreeInstanceId: 'old-parent-instance' }
     const info = getLineageRenderInfo(
       child,
       { [child.id]: staleLineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, child]
-      ]),
+      byId(parent, child),
       new Set()
     )
 
@@ -523,27 +339,13 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('nests unpinned children under a pinned parent in Pinned', () => {
-    const pinnedParent = { ...parent, isPinned: true }
-    const rows = buildRows(
-      'none',
-      [child, pinnedParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage },
-      new Map([
-        [pinnedParent.id, pinnedParent],
-        [child.id, child]
-      ]),
-      true
-    )
+    const rows = nested([child, pinnedParent], {
+      lineage: sideMap,
+      worktreeMap: byId(pinnedParent, child)
+    })
 
-    const items = rows.filter((row) => row.type === 'item')
     expect(rows[0]).toMatchObject({ type: 'header', key: 'pinned', count: 2 })
-    expect(items.map((row) => [row.worktree.id, row.depth, row.sectionKey])).toEqual([
+    expect(itemRows(rows).map((row) => [row.worktree.id, row.depth, row.sectionKey])).toEqual([
       [pinnedParent.id, 0, 'pinned'],
       [child.id, 1, 'pinned']
     ])
@@ -551,28 +353,12 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('nests grandchildren under a pinned ancestor in Pinned', () => {
-    const pinnedParent = { ...parent, isPinned: true }
-    const rows = buildRows(
-      'none',
-      [grandchild, child, pinnedParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage, [grandchild.id]: grandchildLineage },
-      new Map([
-        [pinnedParent.id, pinnedParent],
-        [child.id, child],
-        [grandchild.id, grandchild]
-      ]),
-      true
-    )
+    const rows = nested([grandchild, child, pinnedParent], {
+      lineage: chainSideMap,
+      worktreeMap: byId(pinnedParent, child, grandchild)
+    })
 
-    expect(
-      rows.filter((row) => row.type === 'item').map((row) => [row.worktree.id, row.depth])
-    ).toEqual([
+    expect(depths(rows)).toEqual([
       [pinnedParent.id, 0],
       [child.id, 1],
       [grandchild.id, 2]
@@ -580,30 +366,13 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('duplicates a pinned parent tree into All when the policy allows it', () => {
-    const pinnedParent = { ...parent, isPinned: true }
-    const rows = buildRows(
-      'none',
-      [child, pinnedParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage },
-      new Map([
-        [pinnedParent.id, pinnedParent],
-        [child.id, child]
-      ]),
-      true,
-      { showPinnedWorktreesInGroups: true } as never
-    )
+    const rows = nested([child, pinnedParent], {
+      lineage: sideMap,
+      worktreeMap: byId(pinnedParent, child),
+      showPinnedInGroups: true
+    })
 
-    expect(
-      rows
-        .filter((row) => row.type === 'item')
-        .map((row) => [row.sectionKey, row.worktree.id, row.depth])
-    ).toEqual([
+    expect(itemRows(rows).map((row) => [row.sectionKey, row.worktree.id, row.depth])).toEqual([
       ['pinned', pinnedParent.id, 0],
       ['pinned', child.id, 1],
       ['all', pinnedParent.id, 0],
@@ -612,57 +381,29 @@ describe('buildRows workspace lineage nesting', () => {
   })
 
   it('nests a pinned child under its pinned parent in Pinned', () => {
-    const pinnedParent = { ...parent, isPinned: true }
-    const pinnedChild = { ...child, isPinned: true }
-    const rows = buildRows(
-      'none',
-      [pinnedChild, pinnedParent],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage },
-      new Map([
-        [pinnedParent.id, pinnedParent],
-        [pinnedChild.id, pinnedChild]
-      ]),
-      true
-    )
+    const pinnedChild: Worktree = { ...child, isPinned: true }
 
-    expect(
-      rows.filter((row) => row.type === 'item').map((row) => [row.worktree.id, row.depth])
-    ).toEqual([
+    const rows = nested([pinnedChild, pinnedParent], {
+      lineage: sideMap,
+      worktreeMap: byId(pinnedParent, pinnedChild)
+    })
+
+    expect(depths(rows)).toEqual([
       [pinnedParent.id, 0],
       [pinnedChild.id, 1]
     ])
   })
 
   it('keeps pinned children in Pinned without a parent badge', () => {
-    const pinnedChild = { ...child, isPinned: true }
-    const rows = buildRows(
-      'none',
-      [parent, pinnedChild],
-      repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      { [child.id]: lineage },
-      new Map([
-        [parent.id, parent],
-        [child.id, pinnedChild]
-      ]),
-      true
-    )
+    const pinnedChild: Worktree = { ...child, isPinned: true }
+
+    const rows = nested([parent, pinnedChild], {
+      lineage: sideMap,
+      worktreeMap: byId(parent, pinnedChild)
+    })
 
     expect(rows[0]).toMatchObject({ type: 'header', key: 'pinned' })
-    expect(rows[1]).toMatchObject({
-      type: 'item',
-      worktree: { id: child.id }
-    })
+    expect(rows[1]).toMatchObject({ type: 'item', worktree: { id: child.id } })
     expect(rows[1]).not.toHaveProperty('parentLabel')
   })
 })

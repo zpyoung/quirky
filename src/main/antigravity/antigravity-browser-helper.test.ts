@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { expect, it, vi } from 'vitest'
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(false)(
   'runs the real Python BROWSER parser with a colon, space and apostrophe in the executable path',
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-agy-browser-parser-'))

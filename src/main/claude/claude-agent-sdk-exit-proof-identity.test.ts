@@ -28,7 +28,6 @@ describe('Claude child root identity', () => {
     const child = { pid: 100, kill: vi.fn(() => true) }
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants: vi.fn(async () => posixSnapshot(1)),
       terminateDescendants
     })
@@ -44,7 +43,6 @@ describe('Claude child root identity', () => {
     const child = { pid: 100, kill: vi.fn(() => true) }
     const terminateDescendants = vi.fn(async () => 'exited' as const)
     const tree = createClaudeChildTreeReaper(child, {
-      platform: 'linux',
       captureDescendants: vi.fn(async () =>
         collectDescendantRows(
           100,

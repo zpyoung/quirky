@@ -60,15 +60,4 @@ describe('prunable Git-file registration proof', () => {
     statPath.mockRejectedValue(new Error('host unavailable'))
     await expect(isPrunableGitFileWorktree(worktree)).rejects.toThrow('host unavailable')
   })
-  it('uses the selected WSL distro and translated execution path', async () => {
-    const options = { wslDistro: 'Ubuntu' }
-    runtimePath.mockReturnValue('/home/dev/feature/.git')
-    statPath.mockResolvedValue({ type: 'file' })
-    await expect(
-      isPrunableGitFileWorktree({ ...worktree, path: 'C:\\workspaces\\feature\\.git' }, options)
-    ).resolves.toBe(true)
-    expect(pathAccess).toHaveBeenCalledExactlyOnceWith(options)
-    expect(runtimePath).toHaveBeenCalledWith('C:\\workspaces\\feature\\.git', options)
-    expect(statPath).toHaveBeenCalledExactlyOnceWith('/home/dev/feature/.git')
-  })
 })

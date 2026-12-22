@@ -60,19 +60,6 @@ export type RuntimeStore = {
   runDurableMutation?: Store['runDurableMutation']
   flushOrThrow?: Store['flushOrThrow']
   flushPendingOrThrowAsync?: Store['flushPendingOrThrowAsync']
-  stageQuirkydMigrationCatalog?: Store['stageQuirkydMigrationCatalog']
-  commitStagedQuirkydMigrationCatalog?: Store['commitStagedQuirkydMigrationCatalog']
-  stageQuirkydMigrationSnapshotChunk?: Store['stageQuirkydMigrationSnapshotChunk']
-  stageQuirkydMigrationBlobChunk?: Store['stageQuirkydMigrationBlobChunk']
-  abortStagedQuirkydMigrationCatalog?: Store['abortStagedQuirkydMigrationCatalog']
-  abortStagedQuirkydMigrationCatalogByReference?: Store['abortStagedQuirkydMigrationCatalogByReference']
-  getQuirkydMigrationCatalogState?: Store['getQuirkydMigrationCatalogState']
-  installQuirkydMigrationReceivedBlobs?: Store['installQuirkydMigrationReceivedBlobs']
-  installPendingQuirkydMigrationReceivedBlobs?: Store['installPendingQuirkydMigrationReceivedBlobs']
-  installDeferredQuirkydMigrationShellHistory?: Store['installDeferredQuirkydMigrationShellHistory']
-  hasPendingQuirkydMigrationShellHistory?: Store['hasPendingQuirkydMigrationShellHistory']
-  peekQuirkydMigrationTerminalRestoreHint?: Store['peekQuirkydMigrationTerminalRestoreHint']
-  consumeQuirkydMigrationTerminalRestoreHint?: Store['consumeQuirkydMigrationTerminalRestoreHint']
   persistPtyBinding?: Store['persistPtyBinding']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
   admitTerminalPane?: Store['admitTerminalPane']
@@ -134,9 +121,7 @@ export type RuntimeStore = {
     workspaceDir: string
     nestWorkspaces: boolean
     workspaceDirHistory?: GlobalSettings['workspaceDirHistory']
-    // Read by worktree placement: decides whether this project's worktrees
-    // mirror into a WSL distro instead of the Windows drive.
-    localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
+
     refreshLocalBaseRefOnWorktreeCreate: boolean
     localBaseRefSuggestionDismissed?: boolean
     branchPrefix: string
@@ -150,7 +135,6 @@ export type RuntimeStore = {
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
     httpProxyUrl?: GlobalSettings['httpProxyUrl']
     httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']
-    terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
     // Read by the launch-line carry rule to name the shell a local line is typed into.
     terminalDefaultShell?: GlobalSettings['terminalDefaultShell']
     floatingTerminalEnabled?: GlobalSettings['floatingTerminalEnabled']

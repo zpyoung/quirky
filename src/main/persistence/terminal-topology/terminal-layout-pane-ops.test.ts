@@ -6,10 +6,7 @@ import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import { diffStoredSession } from '../../../shared/workspace-layout/workspace-layout-load-report'
 import { LEGACY_WORKSPACE_LAYOUT_PROFILES } from '../../../shared/workspace-layout/workspace-layout-legacy-profile.test-fixture'
 import { WORKSPACE_LAYOUT_PROFILES } from '../../../shared/workspace-layout/workspace-layout-profile.test-fixture'
-import {
-  closeTerminalSurfaceInWorkspaceSession,
-  collectTerminalLayoutLeafIds
-} from '../../runtime/terminal-surface-close'
+import { closeTerminalSurfaceInWorkspaceSession } from '../../runtime/terminal-surface-close'
 import { applyCommandToSession } from './terminal-pane-admission'
 import { leafIds, WindowSession } from './terminal-topology-window-session-fixture'
 import {
@@ -17,6 +14,7 @@ import {
   FIXTURE_GIT_WORKTREE_ID,
   openTopologyStore
 } from './terminal-topology-profile-fixture'
+import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-pane-tree'
 
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
@@ -72,7 +70,7 @@ describe('layout.apply closePane against the legacy pane close', () => {
       const stored = profile.build()
       for (const [worktreeId, tabs] of Object.entries(stored.tabsByWorktree)) {
         for (const tab of tabs) {
-          const panes = collectTerminalLayoutLeafIds(stored.terminalLayoutsByTabId[tab.id]?.root)
+          const panes = collectLayoutLeafIdsInOrder(stored.terminalLayoutsByTabId[tab.id]?.root)
           for (const leafId of panes) {
             const target = { kind: 'pane', tabId: tab.id, leafId } as const
             const legacy = closeTerminalSurfaceInWorkspaceSession(stored, worktreeId, target, {

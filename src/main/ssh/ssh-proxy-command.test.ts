@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { spawnMock } = vi.hoisted(() => ({
   spawnMock: vi.fn()
@@ -140,50 +140,5 @@ describe('spawnProxyCommand', () => {
     }
 
     expect(proc.stdout.resume).toHaveBeenCalled()
-  })
-
-  describe('on Windows', () => {
-    const realPlatform = process.platform
-
-    const setPlatform = (platform: string): void => {
-      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
-    }
-
-    afterEach(() => {
-      setPlatform(realPlatform)
-    })
-
-    it('passes the cmd.exe command line verbatim so inner quotes survive', () => {
-      setPlatform('win32')
-      spawnMock.mockReturnValue(createMockProxyProcess())
-
-      spawnProxyCommand(
-        { kind: 'proxy-command', command: 'cloudflared access ssh --hostname %h --port %p' },
-        'target.example.com',
-        22,
-        'deploy'
-      )
-
-      expect(spawnMock).toHaveBeenCalledWith(
-        process.env.ComSpec || 'cmd.exe',
-        ['/d', '/s', '/c', '"cloudflared access ssh --hostname "target.example.com" --port "22""'],
-        expect.objectContaining({ windowsVerbatimArguments: true })
-      )
-    })
-
-    it('refuses values that cmd.exe cannot quote safely', () => {
-      setPlatform('win32')
-      spawnMock.mockReturnValue(createMockProxyProcess())
-
-      expect(() =>
-        spawnProxyCommand(
-          { kind: 'proxy-command', command: 'cloudflared access ssh --hostname %h' },
-          'host&echo injected',
-          22,
-          'deploy'
-        )
-      ).toThrow(/cannot be safely expanded on Windows/)
-      expect(spawnMock).not.toHaveBeenCalled()
-    })
   })
 })

@@ -122,10 +122,7 @@ describe('registerWorktreeHandlers', () => {
     expect(createIssueCommandRunnerScriptMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'repo-1' }),
       '/workspace/improve-dashboard',
-      'codex exec "long command"',
-      {},
-      // Why: issue runners take the resolved setup shell; it is undefined off Windows.
-      undefined
+      'codex exec "long command"'
     )
     expect(result).toMatchObject({
       runnerScriptPath: '/workspace/repo/.git/quirky/issue-command-runner.sh',

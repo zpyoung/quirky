@@ -1,43 +1,18 @@
-import {
-  buildWindowsAgentHookPostCommand,
-  getSharedManagedScriptPath
-} from '../agent-hooks/installer-utils'
+import { getSharedManagedScriptPath } from '../agent-hooks/installer-utils'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 
 export function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'copilot-hook.cmd' : 'copilot-hook.sh'
+  return 'copilot-hook.sh'
 }
 
 export function getManagedScriptPath(): string {
   return getSharedManagedScriptPath(getManagedScriptFileName())
 }
 
-export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: Copilot consumes stdout for some hooks, so answer before any guard can exit.
-      'echo {}',
-      // Why: the direct registration passes the event as %1; the encoded fallback sets the env var.
-      'if not "%~1"=="" set "QUIRKY_COPILOT_HOOK_EVENT=%~1"',
-      // Why: refresh endpoint coordinates for PTYs surviving an Quirky restart.
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('copilot', [
-        '  --data-urlencode "hookEventName=%QUIRKY_COPILOT_HOOK_EVENT%" ^'
-      ]),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+export function getManagedScript(): string {
   return [
     '#!/bin/sh',
     "printf '{}\\n'",

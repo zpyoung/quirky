@@ -2,8 +2,7 @@ import { chmodSync, existsSync } from 'node:fs'
 
 /** Restrict a SQLite database and its sidecars to the owning user. */
 export function hardenSqliteDatabaseFiles(dbPath: (string & {}) | ':memory:'): void {
-  if (dbPath === ':memory:' || process.platform === 'win32') {
-    // Why: Windows protects these files through Quirky's current-user-only userData DACL; POSIX mode bits are inert there.
+  if (dbPath === ':memory:') {
     return
   }
   for (const path of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {

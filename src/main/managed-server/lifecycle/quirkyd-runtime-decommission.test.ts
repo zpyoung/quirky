@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
 import { getRuntimeEnvironmentSidecarPath } from '../../../shared/runtime-environment-sidecar'
 import { listEnvironments } from '../../../shared/runtime-environment-store'
+import { listQuirkydMigrationSourceCutovers } from '../../ssh/quirkyd-migration-cutover-journal'
 import {
-  listQuirkydMigrationSourceCutovers,
-  writeQuirkydMigrationSourceCutover
-} from '../../ssh/quirkyd-migration-cutover-journal'
-import { quirkydMigrationCutoverFixture } from '../../ssh/quirkyd-migration-cutover-fixture'
+  quirkydMigrationCutoverFixture,
+  seedQuirkydMigrationJournal
+} from '../../ssh/quirkyd-migration-cutover-fixture'
 import {
   createManagedLifecycleHarness,
   MANAGED_VERSION
@@ -101,10 +101,9 @@ afterEach(() => rmSync(harness.userDataPath, { recursive: true, force: true }))
 
 describe('stopManagedQuirkydEnvironment', () => {
   it('unlinks the server only after the host proves quirkyd exited', async () => {
-    writeQuirkydMigrationSourceCutover(harness.userDataPath, {
+    seedQuirkydMigrationJournal(harness.userDataPath, {
       ...quirkydMigrationCutoverFixture('migration-1', 'ssh-1', { environmentId: 'environment-1' }),
-      phase: 'destination-committed',
-      sourceRetainedAt: '2026-10-01T00:00:00.000Z'
+      phase: 'destination-committed'
     })
     mocks.decommission.mockResolvedValueOnce({
       outcome: 'decommissioned',

@@ -164,7 +164,7 @@ printf 'stub:%s\\n' "$*"
   }
 }
 
-describe.skipIf(process.platform === 'win32')('git admission storm measurement', () => {
+describe('git admission storm measurement', () => {
   it(
     'bounds real children and drains interactive work before the background backlog',
     verifySpawnContention
@@ -179,5 +179,5 @@ describe.skipIf(process.platform === 'win32')('git admission storm measurement',
       assertAdmissionLedger(enabled)
     }
   )
-  // Real-git output parity remains in git-admission-output-parity.test.ts, including Windows.
+  // Real-git output parity remains in git-admission-output-parity.test.ts.
 })

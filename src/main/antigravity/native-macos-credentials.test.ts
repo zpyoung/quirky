@@ -98,15 +98,12 @@ describe('Antigravity macOS credential access', () => {
     expect(runProcess).not.toHaveBeenCalled()
   })
 
-  it.each(['win32', 'linux'] as const)(
-    'does not answer for a different host (%s)',
-    async (platform) => {
-      vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
-      await expect(readAntigravityMacOSCredential()).rejects.toThrow('unavailable on this host')
-      await expect(writeAntigravityMacOSCredential(contents)).rejects.toThrow(
-        'unavailable on this host'
-      )
-      expect(runProcess).not.toHaveBeenCalled()
-    }
-  )
+  it.each(['linux'] as const)('does not answer for a different host (%s)', async (platform) => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+    await expect(readAntigravityMacOSCredential()).rejects.toThrow('unavailable on this host')
+    await expect(writeAntigravityMacOSCredential(contents)).rejects.toThrow(
+      'unavailable on this host'
+    )
+    expect(runProcess).not.toHaveBeenCalled()
+  })
 })

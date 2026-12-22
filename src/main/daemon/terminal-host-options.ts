@@ -17,8 +17,6 @@ export type TerminalHostOptions = {
     launchAgent?: TuiAgent
     shellOverride?: string
     terminalShellArgs?: string[]
-    terminalWindowsWslDistro?: string | null
-    terminalWindowsPowerShellImplementation?: 'auto' | 'powershell.exe' | 'pwsh.exe'
     isCanceled?: () => boolean
     cancelSignal?: AbortSignal
     // Async production spawns and sync test stubs share this boundary.

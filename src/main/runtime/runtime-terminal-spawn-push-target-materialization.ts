@@ -1,5 +1,4 @@
 import { materializeWorktreePushTargetRemote } from '../ipc/worktree-remote'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import type { Repo } from '../../shared/repo-types'
 import {
@@ -9,9 +8,6 @@ import {
 } from '../../shared/execution-host'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import type { WorktreePushTargetStore } from '../ipc/worktree-push-target-cleanup'
-import type { ProjectRuntimeResolutionStore } from '../local-project-runtime-resolution'
-
-type TerminalPushTargetStore = WorktreePushTargetStore & ProjectRuntimeResolutionStore
 
 // Why (#17828): a fork-PR remote deferred at worktree-create time must exist before an
 // autonomous agent's raw git commands run in a freshly opened terminal -- "sync through
@@ -22,7 +18,7 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   worktreePath: string,
   pushTarget: GitPushTarget | undefined,
   repo: Repo | null | undefined,
-  store: TerminalPushTargetStore | null | undefined,
+  store: WorktreePushTargetStore | null | undefined,
   repoId?: string,
   worktreeId?: string
 ): void {
@@ -40,7 +36,6 @@ export function triggerTerminalSpawnPushTargetMaterialization(
     pushTarget,
     store,
     repoId,
-    localGitOptionsForTerminalSpawn(store, repo),
     worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
   ).catch((error: unknown) => {
     console.warn(
@@ -48,22 +43,4 @@ export function triggerTerminalSpawnPushTargetMaterialization(
       error
     )
   })
-}
-
-function localGitOptionsForTerminalSpawn(
-  store: ProjectRuntimeResolutionStore | null | undefined,
-  repo: Repo | null | undefined
-): { wslDistro?: string } {
-  if (!store || !repo) {
-    return {}
-  }
-  try {
-    // Why: a WSL-hosted repo's remote add/fetch must run under the same distro as
-    // the terminal, or it can target the wrong git binary entirely (repair-required
-    // project runtimes throw here -- fall back to host git rather than crash spawn).
-    return getLocalProjectWorktreeGitOptions(store, repo)
-  } catch (error) {
-    console.warn(`[terminal-spawn] failed to resolve local git options for ${repo.path}:`, error)
-    return {}
-  }
 }

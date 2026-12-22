@@ -220,21 +220,18 @@ describe('profile state database backup recovery', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects a reserved-name symlink to a valid snapshot',
-    async () => {
-      const options = await fixture()
-      const alias = profileStateDatabaseBackupPath(
-        options.databasePath,
-        createProfileStateDatabaseBackupId()
-      )
-      symlinkSync(options.backupPath, alias)
-      expect(() => restoreProfileStateDatabaseBackup({ ...options, backupPath: alias })).toThrow(
-        'regular file'
-      )
-      expectOriginals(options)
-    }
-  )
+  it.skipIf(false)('rejects a reserved-name symlink to a valid snapshot', async () => {
+    const options = await fixture()
+    const alias = profileStateDatabaseBackupPath(
+      options.databasePath,
+      createProfileStateDatabaseBackupId()
+    )
+    symlinkSync(options.backupPath, alias)
+    expect(() => restoreProfileStateDatabaseBackup({ ...options, backupPath: alias })).toThrow(
+      'regular file'
+    )
+    expectOriginals(options)
+  })
 
   it('refuses a backup path outside the retained profile inventory', async () => {
     const options = await fixture()

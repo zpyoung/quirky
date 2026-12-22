@@ -160,7 +160,7 @@ async function placeSlotRuntime(
 ): Promise<void> {
   const destination = join(
     slotDir,
-    ...quirkydNodeRuntimeRelativePath(target, NODE_RUNTIME_ASSETS[target].executableSha256)
+    ...quirkydNodeRuntimeRelativePath(NODE_RUNTIME_ASSETS[target].executableSha256)
   )
   if (existsSync(destination)) {
     return

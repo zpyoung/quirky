@@ -10,7 +10,6 @@ import {
   getWorktreePathSettings,
   parseWorktreeId,
   formatWorktreeRemovalError,
-  isWindowsLongPathWorktreeRemovalError,
   isOrphanCompatiblePreflightError,
   isOrphanedWorktreeError
 } from './worktree-logic'
@@ -401,15 +400,6 @@ describe('computeWorktreePath', () => {
     })
   })
 
-  it('resolves Windows-style relative workspace directories with Windows separators', () => {
-    expect(
-      computeWorktreePath('feature', 'C:\\Projects\\app\\repo', {
-        nestWorkspaces: false,
-        workspaceDir: '..\\worktrees'
-      })
-    ).toBe('C:\\Projects\\app\\worktrees\\feature')
-  })
-
   it('qualifies SSH sibling paths with the repo name for global absolute workspace directories', () => {
     expect(
       computeRemoteWorktreePath('main', '/remote/bioinformatist.github.io', {
@@ -424,15 +414,6 @@ describe('computeWorktreePath', () => {
         workspaceDir: '/local/workspaces'
       })
     ).toBe('/remote/dotfiles-main-2')
-  })
-
-  it('qualifies SSH sibling paths with the repo name on Windows remote paths', () => {
-    expect(
-      computeRemoteWorktreePath('main', 'C:\\Remote\\dotfiles', {
-        nestWorkspaces: false,
-        workspaceDir: 'C:\\Local\\workspaces'
-      })
-    ).toBe('C:\\Remote\\dotfiles-main')
   })
 
   it('strips .git suffix from qualified SSH sibling paths', () => {
@@ -456,17 +437,6 @@ describe('computeWorktreePath', () => {
         { useConfiguredAbsolutePath: true }
       )
     ).toBe('/remote/project/worktrees/feature')
-    expect(
-      computeRemoteWorktreePath(
-        'feature',
-        'C:\\Remote\\repo',
-        {
-          nestWorkspaces: false,
-          workspaceDir: '..\\worktrees'
-        },
-        { useConfiguredAbsolutePath: true }
-      )
-    ).toBe('C:\\Remote\\worktrees\\feature')
   })
 
   it('keeps repo-specific absolute SSH workspace directories unqualified', () => {
@@ -485,26 +455,8 @@ describe('computeWorktreePath', () => {
 })
 
 describe('areWorktreePathsEqual', () => {
-  it('treats Windows slash and casing differences as the same path', () => {
-    expect(
-      areWorktreePathsEqual(
-        'C:\\Workspaces\\Improve-Dashboard',
-        'c:/workspaces/improve-dashboard',
-        'win32'
-      )
-    ).toBe(true)
-  })
-
   it('keeps POSIX path comparison case-sensitive', () => {
     expect(areWorktreePathsEqual('/tmp/Worktree', '/tmp/worktree', 'linux')).toBe(false)
-  })
-
-  it('keeps WSL-owned POSIX paths case-sensitive on Windows', () => {
-    expect(areWorktreePathsEqual('/home/dev/Repo', '/home/dev/repo', 'win32')).toBe(false)
-  })
-
-  it('does not collapse WSL POSIX paths with Windows drive paths', () => {
-    expect(areWorktreePathsEqual('/home/dev/repo', 'C:\\home\\dev\\repo', 'win32')).toBe(false)
   })
 
   it('treats macOS /private/tmp git paths as matching /tmp workspace paths', () => {
@@ -743,32 +695,6 @@ describe('isOrphanedWorktreeError', () => {
   it('returns false for non-Error input', () => {
     expect(isOrphanedWorktreeError('string error')).toBe(false)
     expect(isOrphanedWorktreeError(null)).toBe(false)
-  })
-})
-
-describe('isWindowsLongPathWorktreeRemovalError', () => {
-  it('matches Git for Windows long-path deletion failures on Windows', () => {
-    const error = Object.assign(new Error('git worktree remove failed'), {
-      stderr: 'error: failed to delete some/deep/file: Filename too long'
-    })
-
-    expect(isWindowsLongPathWorktreeRemovalError(error, 'win32')).toBe(true)
-  })
-
-  it('does not match long-path text off Windows', () => {
-    const error = Object.assign(new Error('file name too long'), {
-      stderr: 'Filename too long'
-    })
-
-    expect(isWindowsLongPathWorktreeRemovalError(error, 'linux')).toBe(false)
-  })
-
-  it('does not match unrelated Git removal failures on Windows', () => {
-    const error = Object.assign(new Error('git worktree remove failed'), {
-      stderr: 'fatal: contains modified or untracked files'
-    })
-
-    expect(isWindowsLongPathWorktreeRemovalError(error, 'win32')).toBe(false)
   })
 })
 

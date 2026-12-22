@@ -139,7 +139,7 @@ describe('runRecipeCommand', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'cancels shell child processes without waiting for long-running descendants',
     async () => {
       const repoPath = makeRepo()

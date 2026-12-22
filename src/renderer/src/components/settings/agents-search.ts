@@ -27,7 +27,8 @@ import {
   getCodexTerminalServerIsolationTitle
 } from './codex-terminal-server-isolation-copy'
 import { translate } from '@/i18n/i18n'
-import { searchKeywords, translateSearchKeyword, uniqueKeywords } from './settings-search-keywords'
+import { searchKeywords, uniqueKeywords } from './settings-search-keywords'
+import { catalogEntry } from './settings-search-catalog'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 function buildAgentSettingsKeywords(): string[] {
@@ -74,14 +75,12 @@ function expandAgentSearchText(value: string): string[] {
 
 type AgentsPaneSearchOptions = {
   includeAgentAwake?: boolean
-  includeAgentRuntime?: boolean
   includeAgentWorkspaceTrust?: boolean
   includeCodexTerminalServerIsolation?: boolean
 }
 
 const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
 const AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID = 'agent-workspace-trust'
-const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
 const CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID = 'codex-terminal-server-isolation'
 
 const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
@@ -92,33 +91,6 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       'Configure AI coding agents, default agent, and command overrides.'
     ),
     keywords: buildAgentSettingsKeywords()
-  },
-  {
-    title: translate('auto.components.settings.agents.search.agentRuntime', 'Agent Runtime'),
-    id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
-    description: translate(
-      'auto.components.settings.agents.search.agentRuntimeDescription',
-      'Choose whether agents are detected and launched on Windows or in WSL by default.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.agents.search.96ba2373b6', 'agent'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.runtime', 'runtime'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.d2952dfd74', 'location'),
-      ...translateSearchKeyword(
-        'auto.components.settings.agents.search.agentLocation',
-        'agent location'
-      ),
-      ...translateSearchKeyword('auto.components.settings.agents.search.77c02fa3c3', 'windows'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.d608654c03', 'wsl'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.f622b8eb2a', 'linux'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.839e82c81f', 'detect'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.2814401339', 'installed'),
-      ...translateSearchKeyword(
-        'auto.components.settings.agents.search.installedAgentsWsl',
-        'installed agents in wsl'
-      ),
-      ...translateSearchKeyword('auto.components.settings.agents.search.719f53350c', 'path')
-    ]
   },
   {
     title: getAgentStatusHooksTitle(),
@@ -137,23 +109,20 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getCodexTerminalServerIsolationDescription(),
     keywords: getCodexTerminalServerIsolationSearchKeywords()
   },
-  {
-    title: translate(
-      'settings.agents.codexHistorySharing.title',
-      'Share Codex history across accounts'
-    ),
+  catalogEntry('auto.components.settings.agents.search.', {
+    title: ['settings.agents.codexHistorySharing.title', 'Share Codex history across accounts'],
     id: 'codex-history-sharing',
-    description: translate(
+    description: [
       'settings.agents.codexHistorySharing.description',
       'Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.'
-    ),
-    keywords: [
-      translate('auto.components.settings.agents.search.34e611f758', 'Codex'),
-      translate('auto.components.settings.agents.search.b083fbe17d', 'history'),
-      translate('auto.components.settings.agents.search.d680ba89f0', 'share'),
-      translate('auto.components.settings.agents.search.b161a022a5', 'accounts')
-    ]
-  },
+    ],
+    keywords: {
+      '34e611f758': 'Codex',
+      b083fbe17d: 'history',
+      d680ba89f0: 'share',
+      b161a022a5: 'accounts'
+    }
+  }),
   {
     title: getAgentGeneratedTabTitlesTitle(),
     description: getAgentGeneratedTabTitlesDescription(),
@@ -165,28 +134,22 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentAwakeDescription(),
     keywords: getAgentAwakeSearchKeywords()
   },
-  {
-    title: translate(
-      'auto.components.settings.agents.search.agentPermissions',
-      'Agent Permissions'
-    ),
-    description: translate(
+  catalogEntry('auto.components.settings.agents.search.', {
+    title: ['agentPermissions', 'Agent Permissions'],
+    description: [
       'settings.agents.permissionsSearchDescription',
       'Launch agents with Manual, Auto, or Yolo permissions.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.agents.search.permission', 'permission'),
-      ...translateSearchKeyword(
-        'auto.components.settings.agents.search.permissions',
-        'permissions'
-      ),
-      ...translateSearchKeyword('auto.components.settings.agents.search.yolo', 'yolo'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.manual', 'manual'),
-      ...translateSearchKeyword('settings.agents.autoPermissions', 'Auto'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.skip', 'skip'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.checks', 'checks')
-    ]
-  },
+    ],
+    keywords: {
+      permission: 'permission',
+      permissions: 'permissions',
+      yolo: 'yolo',
+      manual: 'manual',
+      'settings.agents.autoPermissions': 'Auto',
+      skip: 'skip',
+      checks: 'checks'
+    }
+  }),
   getAgentApprovalsCopy().section,
   ...getAgentApprovalsCopy().rows,
   ...getAgentCacheTimerSearchEntries()
@@ -194,7 +157,6 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
 
 export function getAgentsPaneSearchEntries({
   includeAgentAwake = true,
-  includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
   includeCodexTerminalServerIsolation = true
 }: AgentsPaneSearchOptions = {}) {
@@ -202,16 +164,11 @@ export function getAgentsPaneSearchEntries({
   if (!includeAgentAwake) {
     hiddenIds.add(AGENT_AWAKE_SEARCH_ENTRY_ID)
   }
-  if (!includeAgentRuntime) {
-    hiddenIds.add(AGENT_RUNTIME_SEARCH_ENTRY_ID)
-  }
   if (!includeAgentWorkspaceTrust) {
     hiddenIds.add(AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID)
   }
   if (!includeCodexTerminalServerIsolation) {
     hiddenIds.add(CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID)
   }
-  return getAllAgentsPaneSearchEntries().filter(
-    (entry) => !('id' in entry) || !hiddenIds.has(entry.id)
-  )
+  return getAllAgentsPaneSearchEntries().filter((entry) => !entry.id || !hiddenIds.has(entry.id))
 }

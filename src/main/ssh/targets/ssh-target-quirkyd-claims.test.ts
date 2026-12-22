@@ -104,26 +104,12 @@ describe('managed quirkyd SSH target claims', () => {
     [
       'direct SSH repositories',
       { repos: [{ id: 'repo-1', path: '/srv/app', displayName: 'app' }] },
-      'repositories or folder workspaces'
+      'projects for this host itself: app. '
     ],
     [
       'folder workspaces',
       { folders: [{ id: 'folder-1', name: 'scratch', folderPath: '/srv/scratch' }] },
-      'repositories or folder workspaces'
-    ],
-    [
-      'a saved terminal lease',
-      { leases: [{ ptyId: 'pty-1', state: 'detached' }] },
-      'terminal-lease ×1 (pty-1 (detached))'
-    ],
-    [
-      'saved port forwards',
-      {
-        target: {
-          portForwards: [{ localPort: 1, remoteHost: 'localhost', remotePort: 2 }]
-        }
-      },
-      'port forwards'
+      'projects for this host itself: scratch. '
     ]
   ])('refuses a target with %s and leaves it unclaimed', (_label, options, message) => {
     const { claims, current } = setup(options)
@@ -132,6 +118,30 @@ describe('managed quirkyd SSH target claims', () => {
       claims.claim('ssh-1', 'environment-1', { deployName: 'Managed', ownerRecorded: false })
     ).toThrow(message)
     expect(current().quirkydProvisioning).toBeUndefined()
+  })
+
+  const leftovers: SetupOptions = {
+    leases: [{ ptyId: 'pty-1', state: 'detached' }],
+    target: { portForwards: [{ localPort: 1, remoteHost: 'localhost', remotePort: 2 }] }
+  }
+
+  it('sets a server up over saved forwards and leases, which stay on this computer', () => {
+    const { claims } = setup(leftovers)
+    expect(claims.deployRefusal('ssh-1')).toBeNull()
+    const claimed = claims.claim('ssh-1', 'environment-1', {
+      deployName: 'Managed',
+      ownerRecorded: false
+    })
+    expect(claimed.quirkydFence).toEqual({ environmentId: 'environment-1' })
+    expect(claimed.portForwards).toHaveLength(1)
+  })
+
+  it('still refuses SSH access to a host with any saved state', () => {
+    const { claims, current } = setup(leftovers)
+    expect(() => claims.claim('ssh-1', 'environment-1', { ownerRecorded: false })).toThrow(
+      'port forwards'
+    )
+    expect(current().quirkydFence).toBeUndefined()
   })
 
   it('counts terminated and expired leases too, since they still name this host', () => {
@@ -144,7 +154,6 @@ describe('managed quirkyd SSH target claims', () => {
     expect(claims.preflight('ssh-1').blockers).toEqual([
       {
         code: 'quirkyd_migration_dependent_state',
-        category: 'client-owned-state',
         dependencies: [
           { kind: 'terminal-lease', count: 2, names: ['a (terminated)', 'b (expired)'] }
         ]
@@ -155,7 +164,7 @@ describe('managed quirkyd SSH target claims', () => {
   it('reports an unknown target as a registration blocker', () => {
     const { claims } = setup()
     expect(claims.preflight('missing').blockers).toEqual([
-      { code: 'quirkyd_migration_target_not_found', category: 'registration' }
+      { code: 'quirkyd_migration_target_not_found' }
     ])
   })
 

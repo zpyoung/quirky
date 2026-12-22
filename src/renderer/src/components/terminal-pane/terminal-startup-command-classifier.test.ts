@@ -35,12 +35,6 @@ describe('terminal startup command classifier', () => {
     expect(getRegexWhitespaceSplitCalls(split)).toHaveLength(0)
   })
 
-  it('recognizes quoted Windows Codex executables', () => {
-    const command = '"C:\\Program Files\\Quirky\\codex.cmd" --resume'
-
-    expect(isKnownTuiAgentTerminalStartupCommand(command)).toBe(true)
-  })
-
   it('recognizes POSIX Codex wrapper names', () => {
     expect(isKnownTuiAgentTerminalStartupCommand('/usr/local/bin/codex-agent --continue')).toBe(
       true

@@ -4,8 +4,7 @@ import {
   SYNCHRONIZED_OUTPUT_END_SEQUENCE,
   SYNCHRONIZED_OUTPUT_START_SEQUENCE,
   advanceDroppedSynchronizedOutputLatch,
-  resolveSynchronizedOutputSafeSplit,
-  scanSynchronizedOutput
+  resolveSynchronizedOutputSafeSplit
 } from './terminal-synchronized-output-scan'
 
 const OPEN = SYNCHRONIZED_OUTPUT_START_SEQUENCE
@@ -69,7 +68,11 @@ describe('resolveSynchronizedOutputSafeSplit', () => {
     const limit = data.indexOf('bbb')
     const splitAt = resolveSynchronizedOutputSafeSplit(data, limit)
     // Everything delivered must leave the latch closed.
-    expect(scanSynchronizedOutput(data.slice(0, splitAt), '', false).active).toBe(false)
+    const delivered = advanceDroppedSynchronizedOutputLatch(data.slice(0, splitAt), {
+      markerTail: '',
+      active: false
+    })
+    expect(delivered.state.active).toBe(false)
     expect(splitAt).toBe(`${OPEN}aaaa${CLOSE}`.length)
   })
 

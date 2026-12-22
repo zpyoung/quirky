@@ -19,7 +19,6 @@ export type PtyShellLaunchPlan = {
   shellArgs: string[]
   spawnCwd: string
   validationCwd: string
-  startupCommandDeliveredInShellArgs: boolean
   startupAgentRecognition: RecognizedAgentProcess | null
 }
 
@@ -28,7 +27,6 @@ export function createPtyShellLaunchPlan(
   env: Record<string, string>
 ): PtyShellLaunchPlan {
   let shellPath = opts.shellOverride || resolvePtyShellPath(env)
-  const startupCommandDeliveredInShellArgs = false
   const startupAgentRecognition = recognizeAgentProcessFromCommandLine(opts.command)
   const requestedCwd = opts.cwd || resolveSafePtyDefaultCwd()
   if (opts.command && startupAgentRecognition) {
@@ -85,7 +83,6 @@ export function createPtyShellLaunchPlan(
     shellArgs,
     spawnCwd,
     validationCwd,
-    startupCommandDeliveredInShellArgs,
     startupAgentRecognition
   }
 }

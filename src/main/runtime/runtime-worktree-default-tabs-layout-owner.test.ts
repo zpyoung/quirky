@@ -41,8 +41,7 @@ function provision(host: WorktreeTerminalProvisioningHost, startup: boolean) {
     worktreePath: '/worktrees/wt-1',
     defaultTabs: DEFAULT_TABS,
     primaryTerminalHandle: startup ? 'term_agent' : null,
-    hasStartupTerminal: startup,
-    setupCommandPlatform: 'posix'
+    hasStartupTerminal: startup
   })
 }
 

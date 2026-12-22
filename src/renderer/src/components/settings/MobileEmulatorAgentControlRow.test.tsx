@@ -16,8 +16,7 @@ const mocks = vi.hoisted(
 
 vi.mock('@/hooks/useActiveProjectSkillRuntime', () => ({
   useActiveProjectSkillRuntime: () => ({
-    canUseLocalSkillFreshness: mocks.canUseLocalSkillFreshness,
-    terminalShellOverride: undefined
+    canUseLocalSkillFreshness: mocks.canUseLocalSkillFreshness
   })
 }))
 
@@ -50,7 +49,7 @@ describe('MobileEmulatorAgentControlRow freshness authority', () => {
     mocks.freshnessSkillName = undefined
   })
 
-  it('exposes local freshness only for a resolved local non-WSL runtime', () => {
+  it('exposes local freshness only for a resolved local runtime', () => {
     renderToStaticMarkup(<MobileEmulatorAgentControlRow />)
     expect(mocks.freshnessSkillName).toBe('quirky-cli')
 

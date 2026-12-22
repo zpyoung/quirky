@@ -5,7 +5,7 @@ import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-over
 import { chatComposer, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 import type { NeedsYouItem } from '../../src/shared/needs-you/needs-you-types'
 import type { NeedsYouSnapshotResult } from '../../src/shared/rpc-contract/needs-you-params'
 
@@ -15,7 +15,6 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
   quirkyPage: page,
   claudeStub
 }) => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
   await page.evaluate(

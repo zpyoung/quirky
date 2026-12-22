@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import type * as NodePath from 'node:path'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { safeRemoveOverlay } from './overlay-mirror'
@@ -37,7 +36,7 @@ describe('safeRemoveOverlay', () => {
     const sentinel = join(outside, 'keep.txt')
     writeFileSync(sentinel, 'private sentinel')
     const linked = join(overlay, 'linked')
-    symlinkSync(outside, linked, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(outside, linked, 'dir')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     safeRemoveOverlay(join(linked, 'keep.txt'), overlay)
     expect(existsSync(sentinel)).toBe(true)
@@ -88,39 +87,5 @@ describe('safeRemoveOverlay', () => {
 
     expect(existsSync(marker)).toBe(true)
     expect(warnSpy).toHaveBeenCalledOnce()
-  })
-
-  it('refuses Windows overlay targets on a different drive than the root', async () => {
-    const lstatSyncMock = vi.fn(() => ({
-      isSymbolicLink: () => false,
-      isDirectory: () => false
-    }))
-    const unlinkSyncMock = vi.fn()
-    vi.doMock('fs', () => ({
-      cpSync: vi.fn(),
-      linkSync: vi.fn(),
-      lstatSync: lstatSyncMock,
-      readdirSync: vi.fn(),
-      rmdirSync: vi.fn(),
-      symlinkSync: vi.fn(),
-      unlinkSync: unlinkSyncMock
-    }))
-    vi.doMock('path', async () => {
-      const path = await vi.importActual<typeof NodePath>('node:path')
-      return {
-        ...path.win32,
-        default: path.win32
-      }
-    })
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const { safeRemoveOverlay: safeRemoveOverlayWithWinPath } = await import('./overlay-mirror')
-    safeRemoveOverlayWithWinPath(String.raw`D:\users\me\config`, String.raw`C:\quirky\overlays`)
-
-    expect(warnSpy).toHaveBeenCalledWith(
-      '[overlay-mirror] refusing to remove overlay outside root: target=D:\\users\\me\\config root=C:\\quirky\\overlays'
-    )
-    expect(lstatSyncMock).not.toHaveBeenCalled()
-    expect(unlinkSyncMock).not.toHaveBeenCalled()
   })
 })

@@ -17,9 +17,6 @@ import {
 import { isBrowserIdentityModeStoreInitialized } from '../browser/browser-identity-mode-store'
 import { browserSidecarIdentityRecordOverride } from '../browser/browser-identity-mode-record'
 import { BROWSER_SIDECAR_IDENTITY_CAPABILITY } from '../../shared/browser-sidecar-lifetime'
-import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-destination'
-import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
-import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { RuntimeCapability } from '../../shared/protocol-version'
 import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../shared/remote-server-update'
@@ -84,12 +81,10 @@ import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
 import { mercuryChangesCapabilities } from '../mercury-tools/mercury-changes-capability'
 import { mercuryLearningCapabilities } from '../mercury-learning/mercury-learning-capability'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
-import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from '../../shared/issues/workflows/workflow-capability'
 
 type RuntimeStatusHost = {
   getAvailableAuthoritativeWindow(): unknown
   getUsageRateLimits(): unknown
-  getIssueWorkflowEngine(): unknown
   getRecordedTerminalSleepHandles(
     ptyIds: Iterable<string>,
     terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
@@ -161,10 +156,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
-          statusHost.getUsageRateLimits() !== null) &&
-        // Why: the engine exists only when the issue store opened, and the methods need it.
-        (capability !== ISSUE_WORKFLOWS_RUNTIME_CAPABILITY ||
-          statusHost.getIssueWorkflowEngine() !== null)
+          statusHost.getUsageRateLimits() !== null)
     )
     if (hasOffscreen || hasHeadlessCommands) {
       capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
@@ -176,13 +168,6 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (hasLocalIdentity && browserSidecarIdentityRecordOverride()) {
       capabilities.push(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
     }
-    // Why not static: only the quirkyd inside a distro can receive that distro's projects.
-    if (servesLocalWslMigrationSource()) {
-      capabilities.push(QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY)
-    }
-    // Why not static: a blob kind is advertised only once this build installs it, since an
-    // unadvertised kind is refused by the sender rather than staged and silently never applied.
-    capabilities.push(...advertisedQuirkydMigrationBlobCapabilities())
     // Both features act on a guest that this runtime itself renders.
     if (canBrowse) {
       capabilities.push(
@@ -249,7 +234,6 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_RESULT_TTL_MS },
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
-      terminalWindowsShell: this.store?.getSettings?.().terminalWindowsShell ?? null,
       floatingWorkspaceEnabled: this.store?.getSettings?.().floatingTerminalEnabled !== false,
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
@@ -445,6 +429,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
    *  is open. */
   declarePluginApprovalsHeadless(): void {
     this.decidesPluginApprovalsHeadless = true
+  }
+
+  /** True on `quirkyd` and windowless `quirky serve`, where the CLI is the only owner surface. */
+  isPluginOwnerHeadless(): boolean {
+    return this.decidesPluginApprovalsHeadless && !this.notifier
   }
 
   /** False only when the caller may decide here. Otherwise the request waits until a window's

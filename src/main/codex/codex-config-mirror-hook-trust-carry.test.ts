@@ -259,26 +259,6 @@ describe('carrying plain-Codex hook trust into the managed Codex home', () => {
     expectNoDuplicateTables(runtimeConfig)
   })
 
-  it('treats basic and literal spellings of a Windows key as one table', () => {
-    const windowsKey = 'C:\\r\\.codex\\hooks.json:stop:0:0'
-    const runtimeBlock = trustBlock(`[hooks.state.'${windowsKey}']`, 'sha256:runtime')
-    writeRuntimeConfig(['[hooks.state]', runtimeBlock])
-    writeSystemConfig([
-      '["hooks"."state"]',
-      trustBlock(fullyQuoted(windowsKey), 'sha256:system-same-key'),
-      trustBlock(bareParent('C:/r/.codex/hooks.json:stop:0:0'), 'sha256:system-slash-variant')
-    ])
-
-    const runtimeConfig = mirror()
-
-    expect(runtimeConfig).toContain(runtimeBlock)
-    expect(runtimeConfig).not.toContain('sha256:system-same-key')
-    // Why: Codex 0.140 reads the other slash variant, which is a distinct table.
-    expect(runtimeConfig).toContain('sha256:system-slash-variant')
-    expect(countHookTrustTables(runtimeConfig, windowsKey)).toBe(1)
-    expectNoDuplicateTables(runtimeConfig)
-  })
-
   it.each([
     ['[hooks.state]', '["hooks"."state"]'],
     ['["hooks"."state"]', '[hooks.state]']
@@ -297,7 +277,7 @@ describe('carrying plain-Codex hook trust into the managed Codex home', () => {
     expectNoDuplicateTables(runtimeConfig)
   })
 
-  it('carries shared trust when seeding a WSL home from its Linux-side path', () => {
+  it('carries shared trust when seeding a fresh runtime home', () => {
     const prepared = prepareSystemConfigForFreshRuntimeMirror(
       [
         trustBlock(fullyQuoted('/home/alice/.codex/hooks.json:stop:0:0'), 'sha256:user'),

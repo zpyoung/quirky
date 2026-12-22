@@ -1,29 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GithubApiRepositoryModule from './github-api-repository'
-import type * as GitHubEnterpriseRepositoryModule from './github-enterprise-repository'
-
-const { clientMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./client-test-mocks')
-  return { clientMocks: moduleMocks.createGitHubClientMocks(), moduleMocks }
-})
-
-vi.mock('./gh-utils', () => moduleMocks.ghUtilsModuleMock(clientMocks))
-vi.mock('../git/runner', () => moduleMocks.gitRunnerModuleMock(clientMocks))
-vi.mock('./local-git-config-signature', () =>
-  moduleMocks.localGitConfigSignatureModuleMock(clientMocks)
-)
-vi.mock('./github-enterprise-repository', async (importOriginal) =>
-  moduleMocks.githubEnterpriseRepositoryModuleMock(
-    await importOriginal<typeof GitHubEnterpriseRepositoryModule>()
-  )
-)
-vi.mock('./rate-limit', () => moduleMocks.rateLimitModuleMock(clientMocks))
-vi.mock('./github-api-repository', async (importOriginal) =>
-  moduleMocks.githubApiRepositoryModuleMock(
-    clientMocks,
-    await importOriginal<typeof GithubApiRepositoryModule>()
-  )
-)
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  githubMocks,
+  reply,
+  viewPR,
+  restPull,
+  ACME,
+  QUIRKY,
+  IN_REPO
+} from './github-client-fixture'
 
 import { getRepoSlug, getRepoUpstream } from './client/fetch/repo-slug-upstream'
 import { getWorkItem } from './client/fetch/get-work-item'
@@ -37,37 +21,42 @@ const {
   resolvePRRepositoryCandidatesMock,
   getRemoteUrlForRepoMock,
   gitExecFileAsyncMock
-} = clientMocks
+} = githubMocks
+
+/** The REST PR read the push target is derived from: its head branch and head repository. */
+function prHead(fullName: string, ref: string, host = 'github.com', extra = {}) {
+  const [owner, name] = fullName.split('/')
+  const repo = {
+    full_name: fullName,
+    name,
+    clone_url: `https://${host}/${fullName}.git`,
+    ssh_url: `git@${host}:${fullName}.git`,
+    owner: { login: owner }
+  }
+  return reply({ ...extra, head: { ref, repo } })
+}
+
+const FORK = { owner: 'fork', repo: 'quirky' }
 
 describe('getPRForBranch', () => {
   beforeEach(() => {
-    resetPRForBranchMocks(clientMocks)
+    resetPRForBranchMocks(githubMocks)
   })
 
   it('resolves fork PR push target using the origin URL protocol', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-    getOwnerRepoForRemoteMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        head: {
-          ref: 'prateek/fix-sidebar-agents-toggle',
-          repo: {
-            full_name: 'prateek/quirky',
-            name: 'quirky',
-            clone_url: 'https://github.com/prateek/quirky.git',
-            ssh_url: 'git@github.com:prateek/quirky.git',
-            owner: { login: 'prateek' }
-          }
-        }
-      })
-    })
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
+    getOwnerRepoForRemoteMock.mockResolvedValueOnce(QUIRKY)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      prHead('prateek/quirky', 'prateek/fix-sidebar-agents-toggle')
+    )
     getRemoteUrlForRepoMock.mockResolvedValueOnce('git@github.com:stablyai/quirky.git')
 
     const target = await getPullRequestPushTarget('/repo-root', 1738)
 
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(['api', 'repos/stablyai/quirky/pulls/1738'], {
-      cwd: '/repo-root'
-    })
+    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
+      ['api', 'repos/stablyai/quirky/pulls/1738'],
+      IN_REPO
+    )
     expect(target).toEqual({
       pushTarget: {
         remoteName: 'pr-prateek-quirky',
@@ -78,28 +67,12 @@ describe('getPRForBranch', () => {
   })
 
   it('pins explicit origin push-target lookup when upstream has the same PR number', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'fork', repo: 'quirky' })
+    getOwnerRepoMock.mockResolvedValue(FORK)
     resolvePRRepositoryCandidatesMock.mockResolvedValue({
-      candidates: [
-        { owner: 'upstream', repo: 'quirky' },
-        { owner: 'fork', repo: 'quirky' }
-      ],
-      headRepo: { owner: 'fork', repo: 'quirky' }
+      candidates: [{ owner: 'upstream', repo: 'quirky' }, FORK],
+      headRepo: FORK
     })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        head: {
-          ref: 'contributor/fix',
-          repo: {
-            full_name: 'contributor/quirky',
-            name: 'quirky',
-            clone_url: 'https://github.com/contributor/quirky.git',
-            ssh_url: 'git@github.com:contributor/quirky.git',
-            owner: { login: 'contributor' }
-          }
-        }
-      })
-    })
+    ghExecFileAsyncMock.mockResolvedValueOnce(prHead('contributor/quirky', 'contributor/fix'))
     getRemoteUrlForRepoMock.mockResolvedValueOnce('git@github.com:fork/quirky.git')
 
     await getPullRequestPushTarget('/repo-root', 1738, null, {}, 'origin')
@@ -116,23 +89,13 @@ describe('getPRForBranch', () => {
   })
 
   it('surfaces maintainer_can_modify=false alongside a fork PR push target', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-    getOwnerRepoForRemoteMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        maintainer_can_modify: false,
-        head: {
-          ref: 'prateek/fix-sidebar-agents-toggle',
-          repo: {
-            full_name: 'prateek/quirky',
-            name: 'quirky',
-            clone_url: 'https://github.com/prateek/quirky.git',
-            ssh_url: 'git@github.com:prateek/quirky.git',
-            owner: { login: 'prateek' }
-          }
-        }
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
+    getOwnerRepoForRemoteMock.mockResolvedValueOnce(QUIRKY)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      prHead('prateek/quirky', 'prateek/fix-sidebar-agents-toggle', 'github.com', {
+        maintainer_can_modify: false
       })
-    })
+    )
     getRemoteUrlForRepoMock.mockResolvedValueOnce('git@github.com:stablyai/quirky.git')
 
     await expect(getPullRequestPushTarget('/repo-root', 1738)).resolves.toEqual({
@@ -146,22 +109,9 @@ describe('getPRForBranch', () => {
   })
 
   it('uses origin for same-repository PR push targets', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-    getOwnerRepoForRemoteMock.mockResolvedValueOnce({ owner: 'stablyai', repo: 'quirky' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        head: {
-          ref: 'fix-sidebar',
-          repo: {
-            full_name: 'stablyai/quirky',
-            name: 'quirky',
-            clone_url: 'https://github.com/stablyai/quirky.git',
-            ssh_url: 'git@github.com:stablyai/quirky.git',
-            owner: { login: 'stablyai' }
-          }
-        }
-      })
-    })
+    getOwnerRepoMock.mockResolvedValueOnce(QUIRKY)
+    getOwnerRepoForRemoteMock.mockResolvedValueOnce(QUIRKY)
+    ghExecFileAsyncMock.mockResolvedValueOnce(prHead('stablyai/quirky', 'fix-sidebar'))
 
     await expect(getPullRequestPushTarget('/repo-root', 1738)).resolves.toEqual({
       pushTarget: {
@@ -176,9 +126,7 @@ describe('getPRForBranch', () => {
     // The slug is the checkout's own identity (renderer display, icon
     // autodetect); it must not flip to the upstream parent.
     getOwnerRepoForRemoteMock.mockImplementation(async (_repoPath: string, remoteName: string) =>
-      remoteName === 'origin'
-        ? { owner: 'fsdwen', repo: 'quirky' }
-        : { owner: 'stablyai', repo: 'quirky' }
+      remoteName === 'origin' ? { owner: 'fsdwen', repo: 'quirky' } : QUIRKY
     )
     // Why: getRepoSlug imports getOriginGitHubApiRepository; the suite bridge
     // prefers getOwnerRepoForRemote for origin, so set both seams.
@@ -195,9 +143,7 @@ describe('getPRForBranch', () => {
     // getRepoUpstream probes origin then upstream via getOwnerRepoForRemote (#7331).
     getOwnerRepoMock.mockResolvedValue({ owner: 'tmchow', repo: 'quirky' })
     getOwnerRepoForRemoteMock.mockImplementation(async (_repoPath: string, remoteName: string) =>
-      remoteName === 'origin'
-        ? { owner: 'tmchow', repo: 'quirky' }
-        : { owner: 'stablyai', repo: 'quirky' }
+      remoteName === 'origin' ? { owner: 'tmchow', repo: 'quirky' } : QUIRKY
     )
 
     // Why: the suite bridge returns getOwnerRepoForRemote fixtures as-is (no host pin).
@@ -212,13 +158,9 @@ describe('getPRForBranch', () => {
   it('does not treat a same-repository upstream remote as a fork', async () => {
     getOwnerRepoMock.mockResolvedValue({ owner: 'StablyAI', repo: 'Quirky' })
     getOwnerRepoForRemoteMock.mockImplementation(async (_repoPath: string, remoteName: string) =>
-      remoteName === 'origin'
-        ? { owner: 'StablyAI', repo: 'Quirky' }
-        : { owner: 'stablyai', repo: 'quirky' }
+      remoteName === 'origin' ? { owner: 'StablyAI', repo: 'Quirky' } : QUIRKY
     )
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({ isFork: false, parent: null })
-    })
+    ghExecFileAsyncMock.mockResolvedValueOnce(reply({ isFork: false, parent: null }))
 
     await expect(getRepoUpstream('/repo-root')).resolves.toBeNull()
 
@@ -245,12 +187,9 @@ describe('getPRForBranch', () => {
     getOwnerRepoForRemoteMock
       .mockResolvedValueOnce({ owner: 'tmchow', repo: 'quirky' })
       .mockResolvedValueOnce(null)
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        isFork: true,
-        parent: { name: 'quirky', owner: { login: 'stablyai' } }
-      })
-    })
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply({ isFork: true, parent: { name: 'quirky', owner: { login: 'stablyai' } } })
+    )
 
     await expect(getRepoUpstream('/repo-root')).resolves.toEqual({
       owner: 'stablyai',
@@ -267,20 +206,9 @@ describe('getPRForBranch', () => {
       headRepo: ghes
     })
     getOwnerRepoForRemoteMock.mockResolvedValueOnce(ghes)
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        head: {
-          ref: 'feature',
-          repo: {
-            full_name: 'team/quirky',
-            name: 'quirky',
-            clone_url: 'https://github.acme-corp.com/team/quirky.git',
-            ssh_url: 'git@github.acme-corp.com:team/quirky.git',
-            owner: { login: 'team' }
-          }
-        }
-      })
-    })
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      prHead('team/quirky', 'feature', 'github.acme-corp.com')
+    )
 
     await expect(getPullRequestPushTarget('/repo-root', 7)).resolves.toEqual({
       pushTarget: { remoteName: 'origin', branchName: 'feature' }
@@ -302,20 +230,9 @@ describe('getPRForBranch', () => {
     })
     getOwnerRepoForRemoteMock.mockResolvedValueOnce(dotCom)
     getRemoteUrlForRepoMock.mockResolvedValueOnce('git@github.com:team/quirky.git')
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        head: {
-          ref: 'feature',
-          repo: {
-            full_name: 'team/quirky',
-            name: 'quirky',
-            clone_url: 'https://github.acme-corp.com/team/quirky.git',
-            ssh_url: 'git@github.acme-corp.com:team/quirky.git',
-            owner: { login: 'team' }
-          }
-        }
-      })
-    })
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      prHead('team/quirky', 'feature', 'github.acme-corp.com')
+    )
 
     await expect(getPullRequestPushTarget('/repo-root', 7)).resolves.toEqual({
       pushTarget: {
@@ -328,29 +245,13 @@ describe('getPRForBranch', () => {
 
   it('probes additional PR repo candidates when the first lookup is not found', async () => {
     resolvePRRepositoryCandidatesMock.mockResolvedValueOnce({
-      candidates: [
-        { owner: 'fork', repo: 'quirky' },
-        { owner: 'stablyai', repo: 'quirky' }
-      ],
-      headRepo: { owner: 'fork', repo: 'quirky' }
+      candidates: [FORK, QUIRKY],
+      headRepo: FORK
     })
-    getOwnerRepoForRemoteMock.mockResolvedValueOnce({ owner: 'fork', repo: 'quirky' })
+    getOwnerRepoForRemoteMock.mockResolvedValueOnce(FORK)
     ghExecFileAsyncMock
       .mockRejectedValueOnce(new Error('HTTP 404: Not Found'))
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          head: {
-            ref: 'feature/test',
-            repo: {
-              full_name: 'fork/quirky',
-              name: 'quirky',
-              clone_url: 'https://github.com/fork/quirky.git',
-              ssh_url: 'git@github.com:fork/quirky.git',
-              owner: { login: 'fork' }
-            }
-          }
-        })
-      })
+      .mockResolvedValueOnce(prHead('fork/quirky', 'feature/test'))
 
     await expect(getPullRequestPushTarget('/repo-root', 1849)).resolves.toEqual({
       pushTarget: {
@@ -361,14 +262,12 @@ describe('getPRForBranch', () => {
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       1,
       ['api', 'repos/fork/quirky/pulls/1849'],
-      {
-        cwd: '/repo-root'
-      }
+      IN_REPO
     )
     expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
       2,
       ['api', 'repos/stablyai/quirky/pulls/1849'],
-      { cwd: '/repo-root' }
+      IN_REPO
     )
   })
 
@@ -382,18 +281,16 @@ describe('getPRForBranch', () => {
     ghExecFileAsyncMock
       .mockRejectedValueOnce(new Error('GraphQL: Resource not accessible by integration'))
       .mockRejectedValueOnce(new Error('GraphQL: Resource not accessible by integration'))
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          number: 42,
-          title: 'Origin PR',
-          state: 'OPEN',
-          url: 'https://github.com/fork/quirky/pull/42',
-          labels: [],
-          updatedAt: '2026-07-16T00:00:00Z',
-          author: { login: 'octo' },
-          isDraft: false
-        })
-      })
+      .mockResolvedValueOnce(
+        reply(
+          viewPR(42, {
+            title: 'Origin PR',
+            url: 'https://github.com/fork/quirky/pull/42',
+            labels: [],
+            author: { login: 'octo' }
+          })
+        )
+      )
       .mockRejectedValueOnce(new Error('metadata unavailable'))
 
     await expect(getWorkItem('/repo-root', 42, 'pr')).resolves.toMatchObject({
@@ -412,25 +309,18 @@ describe('getPRForBranch', () => {
   })
 
   it('normalizes reviewer avatars from REST pull request payloads', async () => {
-    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
-    ghExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        number: 42,
-        title: 'Review me',
-        state: 'open',
-        html_url: 'https://github.com/acme/widgets/pull/42',
-        labels: [],
-        updated_at: '2026-03-28T00:00:00Z',
-        user: { login: 'author' },
-        draft: false,
-        requested_reviewers: [
-          {
-            login: 'AmethystLiang',
-            avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4'
-          }
-        ]
-      })
-    })
+    getOwnerRepoMock.mockResolvedValueOnce(ACME)
+    ghExecFileAsyncMock.mockResolvedValueOnce(
+      reply(
+        restPull(42, {
+          labels: [],
+          user: { login: 'author' },
+          requested_reviewers: [
+            { login: 'AmethystLiang', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' }
+          ]
+        })
+      )
+    )
 
     await expect(getWorkItem('/repo-root', 42, 'pr')).resolves.toMatchObject({
       reviewRequests: [

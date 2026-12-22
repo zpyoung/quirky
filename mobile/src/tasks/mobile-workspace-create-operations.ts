@@ -3,7 +3,7 @@ import {
   isAgentLaunchResult,
   type AgentLaunchResult
 } from '../../../src/shared/agent-launch-intent'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   agentLaunchCreateReceiptSchema,
@@ -24,65 +24,45 @@ import { taskRuntimeStatusSchema } from './task-runtime-reply-schema'
  * hands back the transport promise itself and the delivery-unknown mark reaches the retry loop on
  * the original rejection object.
  */
-export const worktreeCreateRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.create',
-    method: 'worktree.create',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('created-worktree', worktreeCreateReceiptSchema)
-  })
-)
+export const worktreeCreateRun = rpcResultOrThrowMessage({
+  name: 'worktree.create',
+  method: 'worktree.create',
+  read: rpcResultVariant('created-worktree', worktreeCreateReceiptSchema)
+})
 
 /**
  * agent.launch carrying a create payload: the host settles whether the agent lands in a structured
  * session or a terminal. Same reply discipline as worktreeCreateRun, and for the same reason — the
  * two share one clientMutationId, so the retry loop must see an unlost reply either way.
  */
-export const agentLaunchRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent.launch',
-    method: 'agent.launch',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-launch-receipt', agentLaunchCreateReceiptSchema)
-  })
-)
+export const agentLaunchRun = rpcResultOrThrowMessage({
+  name: 'agent.launch',
+  method: 'agent.launch',
+  read: rpcResultVariant('agent-launch-receipt', agentLaunchCreateReceiptSchema)
+})
 
-export const agentLaunchReplayRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent.launch-replay',
-    method: 'agent.launchReplay',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-launch-receipt', z.custom<AgentLaunchResult>(isAgentLaunchResult))
-  })
-)
+export const agentLaunchReplayRun = rpcResultOrThrowMessage({
+  name: 'agent.launch-replay',
+  method: 'agent.launchReplay',
+  read: rpcResultVariant('agent-launch-receipt', z.custom<AgentLaunchResult>(isAgentLaunchResult))
+})
 
 /**
  * The start point for a workspace created from a linked pull request. Refusal throws the host's
  * message; an accepted reply can still carry a soft `{ error }` the caller raises itself.
  */
-export const worktreePrBaseResolve = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.resolve-pr-base',
-    method: 'worktree.resolvePrBase',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('pr-start-point', worktreeHostedBaseSchema)
-  })
-)
+export const worktreePrBaseResolve = rpcResultOrThrowMessage({
+  name: 'worktree.resolve-pr-base',
+  method: 'worktree.resolvePrBase',
+  read: rpcResultVariant('pr-start-point', worktreeHostedBaseSchema)
+})
 
 /** The GitLab merge-request equivalent; same acceptance, same soft-error convention. */
-export const worktreeMrBaseResolve = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.resolve-mr-base',
-    method: 'worktree.resolveMrBase',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('mr-start-point', worktreeHostedBaseSchema)
-  })
-)
+export const worktreeMrBaseResolve = rpcResultOrThrowMessage({
+  name: 'worktree.resolve-mr-base',
+  method: 'worktree.resolveMrBase',
+  read: rpcResultVariant('mr-start-point', worktreeHostedBaseSchema)
+})
 
 /**
  * status.get read for create-time capabilities, with its own policy on that method.
@@ -92,26 +72,18 @@ export const worktreeMrBaseResolve = bindDeferredRpcOperation(
  * while create-time capability probing degrades to "no capabilities" and creates anyway, so here a
  * refusal is a skip. One reader serves both, and it is now the same checked schema in each.
  */
-export const worktreeCreateCapabilityRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'status.create-capabilities-or-skip',
-    method: 'status.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('runtime-status', taskRuntimeStatusSchema)
-  })
-)
+export const worktreeCreateCapabilityRead = rpcResultOrSkip({
+  name: 'status.create-capabilities-or-skip',
+  method: 'status.get',
+  read: rpcResultVariant('runtime-status', taskRuntimeStatusSchema)
+})
 
 /**
  * Warms the host for an imminent create: fetches the base and prepares a checkout the create can
  * claim. Best effort — a refusal (or an older host without the method) only costs the speed-up.
  */
-export const worktreeCreateBasePrefetch = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.prefetch-create-base-or-skip',
-    method: 'worktree.prefetchCreateBase',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('create-base-prefetched', z.unknown())
-  })
-)
+export const worktreeCreateBasePrefetch = rpcResultOrSkip({
+  name: 'worktree.prefetch-create-base-or-skip',
+  method: 'worktree.prefetchCreateBase',
+  read: rpcResultVariant('create-base-prefetched', z.unknown())
+})

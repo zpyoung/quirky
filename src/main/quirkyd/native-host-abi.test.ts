@@ -30,10 +30,9 @@ describe('detectLibcFromReportHeader', () => {
     })
   })
 
-  it('does not invent a libc dimension for macOS or Windows', () => {
+  it('does not invent a libc dimension for macOS', () => {
     // A darwin-arm64-glibc slot would never match anything CI builds.
     expect(detectLibcFromReportHeader('darwin', { glibcVersionRuntime: '2.31' }).libc).toBe('none')
-    expect(detectLibcFromReportHeader('win32', undefined).libc).toBe('none')
   })
 
   it('treats an unreadable report as glibc with an unknown version, not as musl', () => {

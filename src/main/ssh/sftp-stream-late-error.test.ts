@@ -111,15 +111,16 @@ describe('sandboxed SFTP subsystem diagnosis', () => {
 
   it('replaces the bare SFTP status with an actionable relay-install message', async () => {
     const conn = {
-      writeFile: () => Promise.reject(sftpNoSuchFileError())
+      writeFile: () => Promise.reject(sftpNoSuchFileError()),
+      usesSystemSshTransport: () => true
     } as unknown as SshConnection
 
-    // Windows hosts have no exec-stdin fallback; POSIX hosts stream instead (exec-fallback tests).
+    // A transport with no exec-stdin fallback; the others stream instead (exec-fallback tests).
     await expect(
       writeRelayFile(
         conn,
-        getRemoteHostPlatform('win32-x64'),
-        'C:/Users/user/.quirky-remote/relay-1/.version',
+        getRemoteHostPlatform('linux-x64'),
+        '/home/user/.quirky-remote/relay-1/.version',
         'v1'
       )
     ).rejects.toThrow(/SFTP subsystem sees a different filesystem/)

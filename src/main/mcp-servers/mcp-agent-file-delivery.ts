@@ -299,7 +299,7 @@ async function prepare(
     if (grant.path !== userMcpAgentConfigPath(agent, env)) {
       return unchanged
     }
-    const parsed = tokenizeStartupCommand(command, 'posix')
+    const parsed = tokenizeStartupCommand(command)
     const span = parsed.ok ? parsed.spans[0] : undefined
     const executable = parsed.ok ? parsed.tokens[0] : undefined
     if (!span || span.divergesFromShell || !executable) {
@@ -322,7 +322,7 @@ async function prepare(
     }
     const workspace = input.worktreeId ?? null
     return {
-      command: `${quoteStartupArg(program, 'posix')}${command.slice(span.end)}`,
+      command: `${quoteStartupArg(program)}${command.slice(span.end)}`,
       env: {
         ...unchanged.env,
         [MCP_AGENT_CONFIG_WORKSPACE_ENV]: JSON.stringify([

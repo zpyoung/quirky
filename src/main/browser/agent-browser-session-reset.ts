@@ -9,7 +9,7 @@ const SAFE_SESSION_NAME = /^[A-Za-z0-9_-]+$/
  *
  * Only an Quirky-derived socket directory proves that (`ownsSocketDirectory`): it is a
  * private per-profile `/tmp` directory, never an inherited one shared with a second
- * profile, and never Windows, which uses named pipes and leaves no socket to inspect.
+ * profile.
  */
 export function canSkipAgentBrowserSessionReset(options: {
   ownsSocketDirectory: boolean

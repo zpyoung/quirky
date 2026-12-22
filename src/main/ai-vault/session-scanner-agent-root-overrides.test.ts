@@ -12,7 +12,6 @@ import type { AiVaultScanOptions } from './session-scanner-types'
  */
 
 const NO_OPTIONS: AiVaultScanOptions = {}
-const NO_WSL: readonly string[] = []
 
 async function rootDirsFor(
   agent: 'codex' | 'copilot' | 'devin' | 'openclaw' | 'kimi' | 'grok',
@@ -27,11 +26,11 @@ async function rootDirsFor(
   if (!source) {
     throw new Error(`no source table entry for ${agent}`)
   }
-  return source.rootDirs(NO_OPTIONS, NO_WSL)
+  return source.rootDirs(NO_OPTIONS)
 }
 
-// Every shape a relative value can take, including the two Windows drive-relative ones.
-const RELATIVE_VALUES = ['.', '..', 'rel/path', '~/sessions', 'C:foo', 'C:'] as const
+// Every shape a relative value can take.
+const RELATIVE_VALUES = ['.', '..', 'rel/path', '~/sessions'] as const
 
 const CASES = [
   {
@@ -53,21 +52,14 @@ const CASES = [
     envVar: 'DEVIN_HOME',
     absolute: '/srv/devin',
     absoluteRoot: join('/srv/devin', 'transcripts'),
-    // Mirrors the platform-aware default in session-scanner-agent-sources.ts:
-    // %APPDATA%\devin\cli on Windows, $XDG_DATA_HOME/devin/cli elsewhere.
+    // Mirrors the default in session-scanner-agent-sources.ts: $XDG_DATA_HOME/devin/cli.
     defaultRoot: () =>
       join(
-        process.platform === 'win32'
-          ? join(
-              process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming'),
-              'devin',
-              'cli'
-            )
-          : join(
-              process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
-              'devin',
-              'cli'
-            ),
+        join(
+          process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share'),
+          'devin',
+          'cli'
+        ),
         'transcripts'
       )
   },
@@ -104,7 +96,7 @@ describe('agent scan roots from environment overrides', () => {
     const dataDir = join(homedir(), 'relocated-agent-data')
     const roots = await rootDirsFor('devin', {
       DEVIN_HOME: '',
-      [process.platform === 'win32' ? 'APPDATA' : 'XDG_DATA_HOME']: dataDir
+      ['XDG_DATA_HOME']: dataDir
     })
     expect(roots).toEqual(
       ['transcripts', 'agent_logs'].map((dir) => join(dataDir, 'devin', 'cli', dir))
@@ -114,29 +106,12 @@ describe('agent scan roots from environment overrides', () => {
   it('finds Devin transcripts when the platform data variable is empty', async () => {
     const roots = await rootDirsFor('devin', {
       DEVIN_HOME: '',
-      APPDATA: '',
       XDG_DATA_HOME: ''
     })
-    const dataDir =
-      process.platform === 'win32'
-        ? join(homedir(), 'AppData', 'Roaming')
-        : join(homedir(), '.local', 'share')
+    const dataDir = join(homedir(), '.local', 'share')
     expect(roots).toEqual(
       ['transcripts', 'agent_logs'].map((dir) => join(dataDir, 'devin', 'cli', dir))
     )
-  })
-
-  it('keeps an explicit transcript root isolated and discovers both WSL layouts', async () => {
-    const { AI_VAULT_AGENT_SOURCES } = await import('./session-scanner-agent-sources')
-    const custom = join(homedir(), 'custom-devin')
-    const wslHome = join(homedir(), 'wsl-home')
-    expect(
-      AI_VAULT_AGENT_SOURCES.devin?.rootDirs({ devinTranscriptsDir: custom }, [wslHome])
-    ).toEqual([
-      custom,
-      join(wslHome, '.local', 'share', 'devin', 'cli', 'transcripts'),
-      join(wslHome, '.local', 'share', 'devin', 'cli', 'agent_logs')
-    ])
   })
 
   for (const testCase of CASES) {

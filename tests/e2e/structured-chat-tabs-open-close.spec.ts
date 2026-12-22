@@ -4,7 +4,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 import { resolveCliCommand } from '../../src/shared/node-cli-command-resolution'
 import { claudeSessionIdForQuirkySession } from '../../src/main/claude/claude-structured-session-id'
 import { CLAUDE_MODEL_LIST_ARGS } from '../../src/shared/claude-model-list-probe'
@@ -57,8 +57,6 @@ function readStubLaunches(launchLog: string): string[][] {
 }
 
 test.describe('structured chat tabs', () => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
-
   test('open from the host and the New tab menu, show in the tab bar, and close', async ({
     quirkyPage: page,
     electronApp,

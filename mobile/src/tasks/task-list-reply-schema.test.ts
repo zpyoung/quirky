@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { z } from 'zod'
 import {
   githubWorkItemCountSchema,
   gitlabTodoListSchema,
@@ -7,18 +6,7 @@ import {
   linearAccountStatusSchema,
   taskRepoPreferenceWrittenSchema
 } from './task-list-reply-schema'
-
-function reads<T>(schema: z.ZodType<T, unknown>, value: unknown): T {
-  const parsed = schema.safeParse(value)
-  if (!parsed.success) {
-    throw new Error(`expected a readable reply: ${parsed.error.message}`)
-  }
-  return parsed.data
-}
-
-function refuses(schema: z.ZodType<unknown, unknown>, value: unknown): boolean {
-  return !schema.safeParse(value).success
-}
+import { reads, refuses } from './reply-schema-parse.test-fixture'
 
 describe('Linear account status', () => {
   it('reads the recorded reply, workspace row included', () => {

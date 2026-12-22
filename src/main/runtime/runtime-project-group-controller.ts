@@ -25,12 +25,6 @@ import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { ensureFolderWorkspacePortBlock } from '../ports/workspace-port-block-assignment'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
 import {
-  assertWslMoveProjectWritable,
-  assertWslMoveRepoWritable,
-  isLocalWslMoveRow,
-  shouldDropWslMoveProjectUpdate
-} from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
-import {
   markDetachedLedgers,
   type DetachedLedgerRemoval,
   type ExpectedLedgerRevision,
@@ -218,7 +212,6 @@ export class RuntimeProjectGroupController {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector, connectionId)
-    assertWslMoveRepoWritable(store, repo)
     const moved = store.moveProjectToGroup(repo, groupId, order)
     if (!moved) {
       throw new Error('repo_not_found')
@@ -312,13 +305,6 @@ export class RuntimeProjectGroupController {
         tags: store.assignWorktreeTags(existing?.tags, { add: addTags, remove: removeTags })
       }
     }
-    if (
-      existing &&
-      isLocalWslMoveRow(existing) &&
-      shouldDropWslMoveProjectUpdate(store, { folderWorkspaceId }, updates)
-    ) {
-      return existing
-    }
     if (typeof updates.folderPath === 'string' && updates.folderPath.trim().length > 0) {
       const workspace = store
         .getFolderWorkspaces?.()
@@ -378,9 +364,7 @@ export class RuntimeProjectGroupController {
       throw new Error('runtime_unavailable')
     }
     const workspace = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
-    if (workspace && isLocalWslMoveRow(workspace)) {
-      assertWslMoveProjectWritable(store, { folderWorkspaceId })
-    }
+
     let archive: RemoveWorktreeResult = {}
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)

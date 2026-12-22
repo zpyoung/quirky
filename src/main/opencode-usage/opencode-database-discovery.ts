@@ -1,7 +1,5 @@
-import { stat } from 'node:fs/promises'
+import { stat, readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { wslGatedReaddir, wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import {
   resolveOpenCodeDataDirectory,
   resolveOpenCodeDatabasePath
@@ -28,9 +26,6 @@ function getOpenCodeDatabaseOverride(environment: NodeJS.ProcessEnv): OpenCodeDa
 // its discovery fan-out, so a UNC data dir or a UNC OPENCODE_DB on a stalled
 // distro would otherwise hang the whole scan on a raw syscall (STA-4049).
 export async function listOpenCodeDatabases(
-  /** Lets a caller report the refusal; an empty list otherwise reads as
-   *  "OpenCode not used" rather than "we could not look". */
-  onRefusal?: (path: string, error: WslTranscriptFsError) => void,
   /** Every other stat/readdir failure, including ENOENT; also read as an empty list. */
   onFsError?: (path: string, error: unknown) => void,
   signal?: AbortSignal,
@@ -43,34 +38,31 @@ export async function listOpenCodeDatabases(
       return []
     }
     try {
-      return (await wslGatedStat(databaseOverride.path, 'scan', signal)).isFile()
-        ? [databaseOverride.path]
-        : []
+      return (await stat(databaseOverride.path)).isFile() ? [databaseOverride.path] : []
     } catch (error) {
       signal?.throwIfAborted()
-      reportFailure(databaseOverride.path, error, onRefusal, onFsError)
+      reportFailure(databaseOverride.path, error, onFsError)
       return []
     }
   }
 
-  return listOpenCodeDatabasesInDirectory(dataDirectory, onRefusal, signal, onFsError)
+  return listOpenCodeDatabasesInDirectory(dataDirectory, signal, onFsError)
 }
 
 export async function listOpenCodeDatabasesInDirectory(
   dataDirectory: string,
-  onRefusal?: (path: string, error: WslTranscriptFsError) => void,
   signal?: AbortSignal,
   onFsError?: (path: string, error: unknown) => void
 ): Promise<string[]> {
   try {
-    const entries = await wslGatedReaddir(dataDirectory, 'scan', signal)
+    const entries = await readdir(dataDirectory, { withFileTypes: true })
     return entries
       .filter((entry) => entry.isFile() && /^opencode(?:-[A-Za-z0-9_.-]+)?\.db$/.test(entry.name))
       .map((entry) => join(dataDirectory, entry.name))
       .sort()
   } catch (error) {
     signal?.throwIfAborted()
-    reportFailure(dataDirectory, error, onRefusal, onFsError)
+    reportFailure(dataDirectory, error, onFsError)
     return []
   }
 }
@@ -78,14 +70,9 @@ export async function listOpenCodeDatabasesInDirectory(
 function reportFailure(
   path: string,
   error: unknown,
-  onRefusal?: (path: string, error: WslTranscriptFsError) => void,
   onFsError?: (path: string, error: unknown) => void
 ): void {
-  if (error instanceof WslTranscriptFsError) {
-    onRefusal?.(path, error)
-  } else {
-    onFsError?.(path, error)
-  }
+  onFsError?.(path, error)
 }
 
 export function compareOpenCodeClaimPriority(left: string, right: string): number {

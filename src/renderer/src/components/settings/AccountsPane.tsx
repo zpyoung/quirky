@@ -24,7 +24,6 @@ import {
   getAccountsCursorSearchEntries,
   getAccountsGrokSearchEntries,
   getAccountsAntigravitySearchEntries,
-  getAccountsLocationSearchEntries,
   getAccountsMiniMaxSearchEntries,
   getAccountsOpencodeSearchEntries,
   getAccountsPaneSearchEntries,
@@ -36,11 +35,7 @@ import { SettingsSectionStack } from './SettingsSectionStack'
 import { matchesSettingsSearch } from './settings-search'
 import { getCodexAccountAuthWarning } from './codex-account-auth-warning'
 import { getCodexConfigSyncWarning } from './codex-config-sync-warning'
-import {
-  getProviderAccountActiveIdForView,
-  providerAccountIsActiveInView,
-  providerAccountMatchesView
-} from './provider-account-visibility'
+import { getProviderAccountActiveId } from './provider-account-active-id'
 import { GrokAccountsSection } from './GrokAccountsSection'
 import { AntigravityAccountsSection } from './AntigravityAccountsSection'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -51,20 +46,14 @@ import type {
   AccountsPaneProps,
   AccountsPaneSectionModel,
   ClaudeAccountAction,
-  CodexAccountAction,
-  RemoveAccountTarget
+  CodexAccountAction
 } from './accounts-pane-types'
-import {
-  EMPTY_WSL_DISTROS,
-  getRuntimeSentenceLabel,
-  getSelectedAccountRuntime
-} from './accounts-pane-runtime'
+import { getHostRuntimeLabel, getRuntimeSentenceLabel } from './accounts-pane-runtime'
 import { watchCodexConfigSyncStatus } from './accounts-pane-config-sync'
 import {
   createClaudeAccountActionRunner,
   createCodexAccountActionRunner
 } from './accounts-pane-account-actions'
-import { renderAccountsLocationSection } from './accounts-pane-location-section'
 import { renderClaudeAccountsSection } from './accounts-pane-claude-section'
 import { renderCodexAccountsSection } from './accounts-pane-codex-section'
 import {
@@ -81,13 +70,7 @@ export { getAccountsPaneSearchEntries }
 export function AccountsPane({
   settings,
   updateSettings,
-  hostScope,
-  wslSupportedPlatform = false,
-  wslAvailable = false,
-  wslDistros = EMPTY_WSL_DISTROS,
-  wslCapabilitiesLoading = false,
-  accountOwnerPlatform = null,
-  wslHostDistro = null
+  hostScope
 }: AccountsPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
@@ -99,14 +82,6 @@ export function AccountsPane({
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
     new Set()
-  )
-  const localAccountRuntime = getSelectedAccountRuntime(
-    settings,
-    wslSupportedPlatform,
-    wslAvailable,
-    wslDistros,
-    wslCapabilitiesLoading,
-    wslHostDistro
   )
   // Why: a server owns its provider accounts (see #7973); every list/select/remove
   // below goes to the host chosen in the page, never to the focused one.
@@ -140,13 +115,13 @@ export function AccountsPane({
     ? (remoteServerName ??
       translate('auto.components.settings.AccountsPane.remoteServerFallback', 'the remote server'))
     : null
-  const accountRuntime = isRemoteAccountScope
-    ? { runtime: 'host' as const, label: remoteServerLabel ?? '' }
-    : localAccountRuntime
+  const localAccountRuntimeSentenceLabel = getRuntimeSentenceLabel(getHostRuntimeLabel())
+  const accountRuntimeLabel = isRemoteAccountScope
+    ? (remoteServerLabel ?? '')
+    : getHostRuntimeLabel()
   const accountRuntimeSentenceLabel = isRemoteAccountScope
-    ? accountRuntime.label
-    : getRuntimeSentenceLabel(accountRuntime)
-  const localAccountRuntimeSentenceLabel = getRuntimeSentenceLabel(localAccountRuntime)
+    ? accountRuntimeLabel
+    : localAccountRuntimeSentenceLabel
   // Why: users read the remote-scoped list as their desktop accounts being
   // deleted (#8186); say they are intact and link the default-runtime control.
   // The web client has no desktop-owned accounts and cannot select Local
@@ -170,46 +145,22 @@ export function AccountsPane({
   const [claudeAccounts, setClaudeAccounts] =
     useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
   const [claudeAction, setClaudeAction] = useState<ClaudeAccountAction>('idle')
-  // Why: capture the account's runtime slot when the dialog opens; the roster
-  // can change underneath an open dialog and lose the slot to diff for restarts.
-  const [removeCodexTarget, setRemoveCodexTarget] = useState<RemoveAccountTarget | null>(null)
-  const [removeClaudeTarget, setRemoveClaudeTarget] = useState<RemoveAccountTarget | null>(null)
-  const accountVisibilityOptions = {
-    remoteOwner: isRemoteAccountScope,
-    ownerPlatform: accountOwnerPlatform
-  }
-  const visibleClaudeAccounts = claudeAccounts.accounts.filter((account) =>
-    providerAccountMatchesView(account, accountRuntime, accountVisibilityOptions)
+  const [removeCodexAccountId, setRemoveCodexAccountId] = useState<string | null>(null)
+  const [removeClaudeAccountId, setRemoveClaudeAccountId] = useState<string | null>(null)
+  const activeCodexAccountId = getProviderAccountActiveId(codexAccounts)
+  const systemCodexActive = !codexAccounts.accounts.some(
+    (account) => account.id === activeCodexAccountId
   )
-  const visibleCodexAccounts = codexAccounts.accounts.filter((account) =>
-    providerAccountMatchesView(account, accountRuntime, accountVisibilityOptions)
+  const activeClaudeAccountId = getProviderAccountActiveId(claudeAccounts)
+  const systemClaudeActive = !claudeAccounts.accounts.some(
+    (account) => account.id === activeClaudeAccountId
   )
-  const activeCodexAccountId = getProviderAccountActiveIdForView(codexAccounts, accountRuntime)
-  // Why: System default lights only when no account row is active; while a remote
-  // owner's platform is unknown WSL rows hide fail-closed, so check the full roster.
-  const ownerPlatformUnknown = isRemoteAccountScope && accountOwnerPlatform === null
-  const systemCodexActive = !(
-    ownerPlatformUnknown ? codexAccounts.accounts : visibleCodexAccounts
-  ).some((account) =>
-    providerAccountIsActiveInView(account, codexAccounts, accountRuntime, accountVisibilityOptions)
-  )
-  const systemClaudeActive = !(
-    ownerPlatformUnknown ? claudeAccounts.accounts : visibleClaudeAccounts
-  ).some((account) =>
-    providerAccountIsActiveInView(account, claudeAccounts, accountRuntime, accountVisibilityOptions)
-  )
-  // Why: the system default's real identity is host-scoped (it reflects the
-  // runtime's own ~/.codex), so only surface it in the host view. Per-distro
-  // WSL falls back to the generic label.
-  const systemCodexIdentity =
-    accountRuntime.runtime === 'host' ? codexAccounts.systemDefault : undefined
+  const systemCodexIdentity = codexAccounts.systemDefault
   // Why: remote snapshots own their system-default identity, but the desktop's
   // rate-limit poll must not be misattributed to a remote account owner.
   const activeCodexAuthWarning = codexAccountsLoaded
     ? getCodexAccountAuthWarning({
         limits: isRemoteAccountScope ? null : codexRateLimits,
-        target: codexRateLimitTarget,
-        runtime: accountRuntime,
         activeAccountId: activeCodexAccountId,
         accountId: activeCodexAccountId,
         authKind: activeCodexAccountId === null ? systemCodexIdentity?.authKind : undefined
@@ -219,15 +170,14 @@ export function AccountsPane({
   // unusable, so without this the user only sees their edits being ignored.
   const [codexConfigSync, setCodexConfigSync] = useState<CodexConfigSyncStatus | null>(null)
   useEffect(() => {
-    // Why: the status resolves the host's own ~/.codex and shared runtime home.
-    // A WSL or remote scope mirrors different homes entirely, so showing it there
-    // would name a config file that has nothing to do with the selected runtime.
-    if (isRemoteAccountScope || accountRuntime.runtime !== 'host') {
+    // Why: the status resolves this computer's own ~/.codex; a remote scope mirrors
+    // different homes, so it would name an unrelated config file.
+    if (isRemoteAccountScope) {
       setCodexConfigSync(null)
       return
     }
     // Why: a temporarily locked managed home clears on its own, but this effect
-    // only reruns on scope/runtime/selection changes — none of which a lock
+    // only reruns on scope/selection changes — none of which a lock
     // release triggers. Without a retry the warning would stick until remount.
     // Serialized (timeout, not interval) so a slow response can never be
     // overwritten by an older one.
@@ -235,12 +185,10 @@ export function AccountsPane({
     // Why: the status resolves whichever home the ACTIVE selection mirrors into
     // (per-account, shared, or none for the real-home lane), so switching
     // accounts must refetch or the banner describes the previous account.
-  }, [isRemoteAccountScope, accountRuntime.runtime, activeCodexAccountId, codexAccountsLoaded])
+  }, [isRemoteAccountScope, activeCodexAccountId, codexAccountsLoaded])
   const codexConfigSyncWarning = getCodexConfigSyncWarning(codexConfigSync)
   const systemCodexMissingSignIn = activeCodexAuthWarning === 'missing-sign-in'
   const systemCodexNeedsSignIn = activeCodexAccountId === null && Boolean(activeCodexAuthWarning)
-  const accountRuntimeUnavailable =
-    accountRuntime.runtime === 'wsl' && !wslAvailable && !wslCapabilitiesLoading
 
   const recordOpenCodeSettingEdit = (field: 'cookie' | 'workspaceId' | 'apiKey'): void => {
     if (recordedOpenCodeSettingEditsRef.current.has(field)) {
@@ -307,7 +255,6 @@ export function AccountsPane({
     settings,
     accountOwner,
     isCurrentAccountOwner,
-    accountRuntime,
     isRemoteAccountScope,
     codexAccounts,
     setCodexAccounts,
@@ -319,7 +266,6 @@ export function AccountsPane({
   const runClaudeAccountAction = createClaudeAccountActionRunner({
     accountOwner,
     isCurrentAccountOwner,
-    accountRuntime,
     isRemoteAccountScope,
     claudeAccounts,
     setClaudeAccounts,
@@ -339,28 +285,19 @@ export function AccountsPane({
     updateSettings,
     searchQuery,
     recordFeatureInteraction,
-    wslSupportedPlatform,
-    wslAvailable,
-    wslDistros,
-    wslCapabilitiesLoading,
-    localAccountRuntime,
     localAccountRuntimeSentenceLabel,
     isRemoteAccountScope,
     remoteServerName,
     remoteAccountScopeNotice,
-    accountRuntime,
+    accountRuntimeLabel,
     accountRuntimeSentenceLabel,
-    accountRuntimeUnavailable,
-    accountVisibilityOptions,
     claudeAccounts,
     claudeAction,
-    visibleClaudeAccounts,
     systemClaudeActive,
-    setRemoveClaudeTarget,
+    setRemoveClaudeAccountId,
     runClaudeAccountAction,
     codexAccounts,
     codexAction,
-    visibleCodexAccounts,
     systemCodexActive,
     systemCodexNeedsSignIn,
     systemCodexMissingSignIn,
@@ -371,7 +308,7 @@ export function AccountsPane({
     codexConfigSyncWarning,
     codexRateLimits,
     codexRateLimitTarget,
-    setRemoveCodexTarget,
+    setRemoveCodexAccountId,
     runCodexAccountAction,
     recordOpenCodeSettingEdit
   }
@@ -382,12 +319,7 @@ export function AccountsPane({
         <ManagedDataAccountsSection provider="devin" target={accountOwner} />
       </div>
     ) : null,
-    wslSupportedPlatform &&
-    !isRemoteAccountScope &&
-    !wslHostDistro &&
-    matchesSettingsSearch(searchQuery, getAccountsLocationSearchEntries())
-      ? renderAccountsLocationSection(model)
-      : null,
+    null,
     matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
       ? renderClaudeAccountsSection(model)
       : null,
@@ -399,9 +331,9 @@ export function AccountsPane({
       : null,
     matchesSettingsSearch(searchQuery, getAccountsAntigravitySearchEntries()) ? (
       <AntigravityAccountsSection
-        key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
+        key={`antigravity:${accountOwnerKey}`}
         owner={accountOwner}
-        target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
+        target={{ runtime: 'host' }}
         label={accountRuntimeSentenceLabel}
       />
     ) : null,
@@ -434,7 +366,7 @@ export function AccountsPane({
 
   return (
     <div className="space-y-8">
-      {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget)}
+      {renderAccountsRemovalDialogs(model, removeCodexAccountId, removeClaudeAccountId)}
       <SettingsSectionStack sections={visibleSections} spacing="group" />
     </div>
   )

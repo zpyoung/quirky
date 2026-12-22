@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { toHostFilesystemPath } from '../host-tree-removal'
 import type * as FilePromises from 'node:fs/promises'
 
 const mocks = vi.hoisted(() => ({
@@ -27,15 +26,14 @@ import {
 
 const lockReason = 'quirky-create-preparation:v1:123:exact-session'
 const commonDir = join(tmpdir(), 'repo', '.git')
-const gitLockPath = join(commonDir, 'worktrees', 'prepared', 'locked')
-const lockPath = toHostFilesystemPath(gitLockPath)
+const lockPath = join(commonDir, 'worktrees', 'prepared', 'locked')
 
 beforeEach(() => {
   mocks.git.mockReset().mockImplementation(async (args: string[]) => ({
     stdout:
       args.includes('--git-path') && args.includes('--git-common-dir')
-        ? `${gitLockPath}\n${commonDir}\n`
-        : `${args.includes('--git-path') ? gitLockPath : commonDir}\n`
+        ? `${lockPath}\n${commonDir}\n`
+        : `${args.includes('--git-path') ? lockPath : commonDir}\n`
   }))
   mocks.readFile.mockReset().mockResolvedValue(`${lockReason}\n`)
   mocks.writeFile.mockReset().mockResolvedValue(undefined)
@@ -46,7 +44,6 @@ describe('targeted preparation lock ownership', () => {
   it('creates Git’s reason marker exclusively without enumerating worktrees', async () => {
     const controller = new AbortController()
     const options = {
-      wslDistro: 'Ubuntu',
       signal: controller.signal,
       timeout: 8000,
       admissionTier: 'interactive' as const
@@ -112,7 +109,7 @@ describe('targeted preparation lock ownership', () => {
     const cancellation = new Error('lock canceled')
     mocks.git.mockImplementationOnce(async () => {
       controller.abort(cancellation)
-      return { stdout: `${gitLockPath}\n${commonDir}\n` }
+      return { stdout: `${lockPath}\n${commonDir}\n` }
     })
     await expect(
       lockWorktreePreparation('/prepared', lockReason, { signal: controller.signal })
@@ -138,7 +135,7 @@ describe('targeted preparation lock ownership', () => {
 describe('combined preparation lock query', () => {
   it('reads embedded-newline pointers independently without changing their paths', async () => {
     const controller = new AbortController()
-    const options = { signal: controller.signal, wslDistro: 'Ubuntu', timeout: 6000 }
+    const options = { signal: controller.signal, timeout: 6000 }
     const newlineCommon = join(tmpdir(), 'repo\nnewline', '.git')
     const newlineLock = join(newlineCommon, 'worktrees', 'prepared', 'locked')
     mocks.git.mockImplementation(async (args: string[]) => ({
@@ -149,18 +146,16 @@ describe('combined preparation lock query', () => {
     }))
 
     await expect(lockWorktreePreparation('/prepared', lockReason, options)).resolves.toBe(
-      toHostFilesystemPath(newlineLock)
+      newlineLock
     )
     expect(mocks.git.mock.calls).toEqual([
       [['rev-parse', '--git-path', 'locked', '--git-common-dir'], { cwd: '/prepared', ...options }],
       [['rev-parse', '--git-path', 'locked'], { cwd: '/prepared', ...options }],
       [['rev-parse', '--git-common-dir'], { cwd: '/prepared', ...options }]
     ])
-    expect(mocks.writeFile).toHaveBeenCalledExactlyOnceWith(
-      toHostFilesystemPath(newlineLock),
-      `${lockReason}\n`,
-      { flag: 'wx' }
-    )
+    expect(mocks.writeFile).toHaveBeenCalledExactlyOnceWith(newlineLock, `${lockReason}\n`, {
+      flag: 'wx'
+    })
   })
 
   it.each(['create', 'unlock'] as const)(
@@ -197,7 +192,7 @@ describe('combined preparation lock query', () => {
       if (args.includes('--git-common-dir')) {
         throw failure
       }
-      return { stdout: `${gitLockPath}\n` }
+      return { stdout: `${lockPath}\n` }
     })
     await expect(lockWorktreePreparation('/prepared', lockReason, {})).rejects.toBe(failure)
     expect(mocks.git).toHaveBeenCalledTimes(3)
@@ -208,11 +203,11 @@ describe('combined preparation lock query', () => {
   it('forwards cancellation to both independent reads and never creates a marker', async () => {
     const controller = new AbortController()
     const cancellation = new Error('fallback canceled')
-    const options = { signal: controller.signal, wslDistro: 'Ubuntu', timeout: 6000 }
+    const options = { signal: controller.signal, timeout: 6000 }
     mocks.git.mockResolvedValueOnce({ stdout: 'ambiguous\n' }).mockImplementation(async (args) => {
       if (args.includes('--git-path')) {
         controller.abort(cancellation)
-        return { stdout: `${gitLockPath}\n` }
+        return { stdout: `${lockPath}\n` }
       }
       return { stdout: `${commonDir}\n` }
     })
@@ -234,50 +229,23 @@ describe('Git preparation lock path resolution', () => {
       path: '/prepared',
       lock: '/repo/.git/worktrees/prepared/locked\n',
       common: '/repo/.git\n',
-      expected: '/repo/.git/worktrees/prepared/locked',
-      options: { platform: 'linux' as const }
+      expected: '/repo/.git/worktrees/prepared/locked'
     },
     {
       path: '/workspace/prepared',
       lock: '../../repo/.git/worktrees/prepared/locked\n',
       common: '../../repo/.git\n',
-      expected: '/repo/.git/worktrees/prepared/locked',
-      options: { platform: 'linux' as const }
-    },
-    {
-      path: String.raw`C:\workspace\prepared`,
-      lock: 'C:/repo/.git/worktrees/prepared/locked\n',
-      common: 'C:/repo/.git\n',
-      expected: 'C:/repo/.git/worktrees/prepared/locked',
-      options: { platform: 'win32' as const, wslDistro: 'Ubuntu' }
-    },
-    {
-      path: String.raw`\\wsl.localhost\Ubuntu\home\workspace\prepared`,
-      lock: '/home/repo/.git/worktrees/prepared/locked\n',
-      common: '/home/repo/.git\n',
-      expected: String.raw`\\wsl.localhost\Ubuntu\home\repo\.git\worktrees\prepared\locked`,
-      options: { platform: 'win32' as const, wslDistro: 'Ubuntu' }
-    },
-    {
-      path: String.raw`C:\workspace\prepared`,
-      lock: '/mnt/c/repo/.git/worktrees/prepared/locked\n',
-      common: '/mnt/c/repo/.git\n',
-      expected: String.raw`C:\repo\.git\worktrees\prepared\locked`,
-      options: { platform: 'win32' as const, wslDistro: 'Ubuntu' }
+      expected: '/repo/.git/worktrees/prepared/locked'
     },
     {
       path: '/workspace/new\nline/prepared',
       lock: '/repo/new\nline/.git/worktrees/prepared/locked\n',
       common: '/repo/new\nline/.git\n',
-      expected: '/repo/new\nline/.git/worktrees/prepared/locked',
-      options: { platform: 'linux' as const }
+      expected: '/repo/new\nline/.git/worktrees/prepared/locked'
     }
-  ])(
-    'resolves $path in the filesystem namespace that owns Git',
-    ({ path, lock, common, expected, options }) => {
-      expect(resolveWorktreePreparationLockPath(path, lock, common, options)).toBe(expected)
-    }
-  )
+  ])('resolves the administration lock path for $path', ({ path, lock, common, expected }) => {
+    expect(resolveWorktreePreparationLockPath(path, lock, common)).toBe(expected)
+  })
 
   it.each([
     { lock: '/repo/.git/locked\n', common: '/repo/.git\n' },

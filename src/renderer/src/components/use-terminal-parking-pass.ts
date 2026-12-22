@@ -15,12 +15,12 @@ import { captureParkedTerminalBuffers } from './terminal-pane/parked-terminal-bu
 import { warnTerminalLifecycleAnomaly } from './terminal-pane/terminal-lifecycle-diagnostics'
 import { recordTerminalWorktreeParkingDebugVerdicts } from './terminal-pane/terminal-parking-e2e-overrides'
 import { getTerminalWorktreeColdParkRecheckDelayMs } from './terminal-pane/terminal-cold-park-recheck-deadlines'
-import { haveSameIdSet } from './terminal-workspace-model'
 import {
   canOrdinarilyParkRetentionCandidate,
   collectTerminalParkingPassCandidates
 } from './terminal-parking-pass-candidates'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
+import { setsEqual } from '../../../shared/set-membership'
 
 export function useTerminalParkingPass(controller: TerminalParkingFoundation): void {
   const {
@@ -157,15 +157,15 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
       forceParked: new Set(),
       evictionExempt: new Set()
     })
-    if (!haveSameIdSet(dispatched.parked, pass.nextParkedTerminalWorktreeIds)) {
+    if (!setsEqual(dispatched.parked, pass.nextParkedTerminalWorktreeIds)) {
       dispatched.parked = pass.nextParkedTerminalWorktreeIds
       setParkedTerminalWorktreeIds(pass.nextParkedTerminalWorktreeIds)
     }
-    if (!haveSameIdSet(dispatched.forceParked, forceParkedWorktreeIds)) {
+    if (!setsEqual(dispatched.forceParked, forceParkedWorktreeIds)) {
       dispatched.forceParked = forceParkedWorktreeIds
       setForceParkedTerminalWorktreeIds(forceParkedWorktreeIds)
     }
-    if (!haveSameIdSet(dispatched.evictionExempt, nextEvictionExemptTabIds)) {
+    if (!setsEqual(dispatched.evictionExempt, nextEvictionExemptTabIds)) {
       dispatched.evictionExempt = nextEvictionExemptTabIds
       setEvictionExemptTerminalTabIds(nextEvictionExemptTabIds)
     }

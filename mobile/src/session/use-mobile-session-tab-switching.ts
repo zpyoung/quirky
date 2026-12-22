@@ -83,16 +83,11 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
         return
       }
-      if (tab.type === 'terminal') {
-        if (typeof tab.terminal === 'string') {
-          switchTab(tab.terminal)
-          return
-        }
-        terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)
-        triggerSelection()
-        pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-        activeSessionTabTypeRef.current = 'terminal'
-        setActiveSessionTabId(tab.id)
+      // Selects a tab that has no live terminal handle, releasing the previous terminal's stream.
+      const showSurfaceTab = (next: MobileSessionTab): void => {
+        pendingSelectionRef.current = { kind: 'tab', tabId: next.id }
+        activeSessionTabTypeRef.current = next.type
+        setActiveSessionTabId(next.id)
         const prev = activeHandleRef.current
         if (prev) {
           unsubscribeTerminal(prev)
@@ -102,7 +97,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         if (client) {
           void activateMobileSessionTab(client, {
             worktree: `id:${worktreeId}`,
-            tabId: tab.id,
+            tabId: next.id,
             notifyClients: false,
             navigation: 'caller',
             intent: 'user'
@@ -110,31 +105,21 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             .then(reportActivation)
             .catch(() => {})
         }
+      }
+      if (tab.type === 'terminal') {
+        if (typeof tab.terminal === 'string') {
+          switchTab(tab.terminal)
+          return
+        }
+        terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)
+        triggerSelection()
+        showSurfaceTab(tab)
         return
       }
 
       triggerSelection()
       terminalDiagnosticsRef.current.tabSwitch(tab.type, tab.id, false)
-      pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-      activeSessionTabTypeRef.current = tab.type
-      setActiveSessionTabId(tab.id)
-      const prev = activeHandleRef.current
-      if (prev) {
-        unsubscribeTerminal(prev)
-      }
-      activeHandleRef.current = null
-      setActiveHandle(null)
-      if (client) {
-        void activateMobileSessionTab(client, {
-          worktree: `id:${worktreeId}`,
-          tabId: tab.id,
-          notifyClients: false,
-          navigation: 'caller',
-          intent: 'user'
-        })
-          .then(reportActivation)
-          .catch(() => {})
-      }
+      showSurfaceTab(tab)
       if (tab.type === 'browser') {
         return
       }

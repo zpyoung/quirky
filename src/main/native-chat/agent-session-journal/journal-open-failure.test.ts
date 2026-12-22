@@ -96,7 +96,6 @@ describe('classifyJournalOpenFailure', () => {
     ['a disk I/O error', nodeSqliteError(10)],
     ['permission denied', systemError('EACCES', -13)],
     ['too many open files', systemError('EMFILE', -24)],
-    ['a Windows error whose low byte reads as corrupt', systemError('EUNKNOWN', -4085)],
     ['an error that only claims a corrupt code', Object.assign(new Error('x'), { errcode: 11 })],
     ['a thrown string', 'database disk image is malformed'],
     ['nothing at all', undefined]

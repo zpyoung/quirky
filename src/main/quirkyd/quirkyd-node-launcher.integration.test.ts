@@ -1,3 +1,4 @@
+import { removeTreeSync } from '../../shared/tree-removal'
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile } from 'node:fs/promises'
@@ -6,7 +7,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@quirky/process-host'
 import { NODE_RUNTIME_PIN } from '../../shared/node-runtime-pin'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
 import {
   locatePinnedNodeForTests,
   skipForMissingInputs,
@@ -146,7 +146,7 @@ describe.skipIf(skip)('real pinned-Node launcher lifecycle', () => {
         QUIRKY_TEST_STALL: options.stall ? '1' : '0',
         QUIRKY_TEST_FAIL_STARTUP: options.failStartup ? '1' : '0'
       },
-      detached: process.platform !== 'win32',
+      detached: true,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc']
     })
     children.add(child)
@@ -246,7 +246,7 @@ describe.skipIf(skip)('real pinned-Node launcher lifecycle', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32').each([false, true])(
+  it.skipIf(false).each([false, true])(
     'survives nohup hangups and drains on TERM (direct runtime: %s)',
     async (direct) => {
       const h = launch({ direct, nohup: true })
@@ -276,7 +276,7 @@ describe.skipIf(skip)('real pinned-Node launcher lifecycle', () => {
     await vi.waitFor(() => expect(h.isClosed()).toBe(true), { timeout: 5_000 })
   })
 
-  it.each(process.platform === 'win32' ? [false, true] : [false])(
+  it.each([false])(
     'forwards launcher stop requests and drains once (startup pending: %s)',
     async (delay) => {
       const h = launch({ delay })

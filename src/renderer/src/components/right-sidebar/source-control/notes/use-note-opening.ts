@@ -10,9 +10,9 @@ import type {
 import type { DiffComment } from '../../../../../../shared/diff-comment-types'
 import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
 import {
-  cancelSourceControlEditorRevealFrames,
-  requestSourceControlEditorRevealFrame
-} from './editor-reveal-frames'
+  cancelTrackedAnimationFrames,
+  requestTrackedAnimationFrame
+} from '@/lib/tracked-animation-frames'
 
 export type SourceControlNoteOpening = {
   handleOpenComment: (comment: DiffComment) => void
@@ -48,7 +48,7 @@ export function useSourceControlNoteOpening({
     (node: HTMLDivElement | null) => {
       // Why: markdown-note reveal frames target this surface; cancel them on unmount rather than via a passive Effect.
       if (node === null) {
-        cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
+        cancelTrackedAnimationFrames(pendingCommentEditorRevealFrameIdsRef)
       }
       sourceControlRef.current = node
     },
@@ -64,7 +64,7 @@ export function useSourceControlNoteOpening({
       const filePath = comment.filePath
       const commentId = comment.id
       // Clear any dangling prior scroll request; only the diff branches below re-stamp it.
-      cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
+      cancelTrackedAnimationFrames(pendingCommentEditorRevealFrameIdsRef)
       setScrollToDiffCommentId(null)
       if (getDiffCommentSource(comment) === 'markdown') {
         const absPath = joinPath(worktreePath, filePath)
@@ -79,8 +79,8 @@ export function useSourceControlNoteOpening({
           mode: 'edit'
         })
         setPendingEditorReveal(null)
-        requestSourceControlEditorRevealFrame(pendingCommentEditorRevealFrameIdsRef, () => {
-          requestSourceControlEditorRevealFrame(pendingCommentEditorRevealFrameIdsRef, () => {
+        requestTrackedAnimationFrame(pendingCommentEditorRevealFrameIdsRef, () => {
+          requestTrackedAnimationFrame(pendingCommentEditorRevealFrameIdsRef, () => {
             setPendingEditorReveal({
               filePath: absPath,
               line: comment.lineNumber,

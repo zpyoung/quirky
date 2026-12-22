@@ -1,4 +1,4 @@
-import { projectScope } from '../plugins/project-catalog'
+import { projectGrants, projectScope } from '../plugins/project-catalog'
 import { toolName, toolRequest } from '../plugins/plugin-tools'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
@@ -44,6 +44,13 @@ export const PluginSetEnabledParams = z.object({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
   enabled: z.boolean(),
   stopRunning
+})
+
+export const PluginSystemParams = z.strictObject({ turnOn: z.literal(true).optional() })
+
+export const PluginGrantProjectsParams = z.strictObject({
+  pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
+  projectKeys: projectGrants
 })
 
 export const PluginConsentParams = pluginConsentRequestSchema.extend({ stopRunning })

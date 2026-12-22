@@ -1,5 +1,5 @@
 /** Deadline for one retirement discovery scan. Generated create awaits it, so it has to be short
- *  enough that a stalled NFS/SMB/WSL listing degrades to "seed nothing" instead of a frozen create. */
+ *  enough that a stalled NFS/SMB listing degrades to "seed nothing" instead of a frozen create. */
 export const RETIREMENT_BACKFILL_SCAN_TIMEOUT_MS = 15_000
 
 /** How long a failed scan stays failed, so a stalled mount is not re-probed on every create. */
@@ -24,7 +24,7 @@ type BackfillScan = {
  *  store's own type without importing its caller. */
 const scansByStore = new WeakMap<WeakKey, Map<string, BackfillScan>>()
 
-/** Monotonic, like the WSL gate's own stuck timer: wall time misjudges a backoff across laptop
+/** Monotonic, like the gate's own stuck timer: wall time misjudges a backoff across laptop
  *  sleep or an NTP step, either pinning a namespace in its failure memo or ending it early. */
 function monotonicNow(): number {
   return performance.now()
@@ -86,7 +86,7 @@ export function runRetirementBackfillScan(
   void started.then(
     (result) => {
       entry.outstanding = false
-      // A listing that lands after the deadline still holds the right answer, and under WSL gate
+      // A listing that lands after the deadline still holds the right answer, and under gate
       // contention that is the common case rather than the edge one — the gate admits a single
       // scan at a time and gives it 60s, four times this deadline. Dropping it would leave the
       // namespace unseeded on exactly the mounts this feature exists to cover. No liveness check

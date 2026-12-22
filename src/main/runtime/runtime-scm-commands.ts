@@ -63,7 +63,7 @@ export async function runRuntimeScmOperation(
     case 'status':
       return { kind: 'status', status: await provider.getStatus(cwd, { includeLineStats: false }) }
     case 'paused-operation':
-      return { kind: 'paused-operation', operation: await readGitPausedOperation(cwd, options) }
+      return { kind: 'paused-operation', operation: await readGitPausedOperation(cwd) }
     case 'file-diff':
     case 'commit-diff': {
       const filePath = normalize(command.filePath)

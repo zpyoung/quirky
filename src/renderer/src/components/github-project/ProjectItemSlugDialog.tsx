@@ -9,14 +9,13 @@
 // mutation helpers and patches the Project table cache on success.
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import React from 'react'
-import * as VisuallyHidden from 'radix-ui/visually-hidden'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import type { GitHubItemDialogProjectOrigin } from '@/components/GitHubItemDialog'
+import { WorkItemSheet } from '@/components/work-item-sheet'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { SlugDialogBody } from './slug-dialog/SlugDialogBody'
 import { translate } from '@/i18n/i18n'
 
 type Props = {
-  projectOrigin: GitHubItemDialogProjectOrigin | null
+  projectOrigin: GitHubWorkItemProjectOrigin | null
   sourceTarget: RuntimeClientTarget
   onClose: () => void
 }
@@ -26,49 +25,36 @@ export default function ProjectItemSlugDialog({
   sourceTarget,
   onClose
 }: Props): React.JSX.Element {
-  const open = projectOrigin !== null
-
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px] lg:max-w-[860px]"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          // Why: Radix sees Escape before the title field, so leave it to cancel the edit.
-          if (
-            event.target instanceof Element &&
-            event.target.closest('[data-project-item-title-editor]')
-          ) {
-            event.preventDefault()
-          }
-        }}
-      >
-        <VisuallyHidden.Root asChild>
-          <SheetTitle>
-            {translate(
-              'auto.components.github.project.ProjectItemSlugDialog.4450efea9c',
-              'GitHub item'
-            )}
-          </SheetTitle>
-        </VisuallyHidden.Root>
-        <VisuallyHidden.Root asChild>
-          <SheetDescription>
-            {translate(
-              'auto.components.github.project.ProjectItemSlugDialog.e55a5c4e68',
-              'Project row preview.'
-            )}
-          </SheetDescription>
-        </VisuallyHidden.Root>
-        {projectOrigin ? (
-          <SlugDialogBody
-            projectOrigin={projectOrigin}
-            sourceTarget={sourceTarget}
-            onClose={onClose}
-          />
-        ) : null}
-      </SheetContent>
-    </Sheet>
+    <WorkItemSheet
+      open={projectOrigin !== null}
+      title={translate(
+        'auto.components.github.project.ProjectItemSlugDialog.4450efea9c',
+        'GitHub item'
+      )}
+      description={translate(
+        'auto.components.github.project.ProjectItemSlugDialog.e55a5c4e68',
+        'Project row preview.'
+      )}
+      onClose={onClose}
+      className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px] lg:max-w-[860px]"
+      onEscapeKeyDown={(event) => {
+        // Why: Radix sees Escape before the title field, so leave it to cancel the edit.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-project-item-title-editor]')
+        ) {
+          event.preventDefault()
+        }
+      }}
+    >
+      {projectOrigin ? (
+        <SlugDialogBody
+          projectOrigin={projectOrigin}
+          sourceTarget={sourceTarget}
+          onClose={onClose}
+        />
+      ) : null}
+    </WorkItemSheet>
   )
 }

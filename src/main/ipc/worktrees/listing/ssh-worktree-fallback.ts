@@ -121,7 +121,7 @@ export function listDisconnectedSshWorktrees(
       )
     }
     // Why: synthesized rows carry no branch, so the title would fall through to the DESKTOP's basename()
-    // applied to a REMOTE path — a Windows remote then renders its whole C:\... path as the name. Rows must
+    // applied to a REMOTE path — a path in another separator style then renders whole as the name. Rows must
     // stay per-directory (repo.displayName would title every row identically), so use the separator-agnostic
     // basename instead.
     const worktree = mergeWorktree(

@@ -23,9 +23,9 @@ export async function getTrackedUpstreamBranch(
   repoPath: string,
   branchName: string,
   connectionId?: string | null,
-  localGitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  localGitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<TrackedUpstreamBranch | null> {
-  const cacheKey = getTrackedUpstreamBranchCacheKey(repoPath, connectionId, localGitOptions)
+  const cacheKey = getTrackedUpstreamBranchCacheKey(repoPath, connectionId)
   const now = Date.now()
   const cached = trackedUpstreamSnapshotCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
@@ -94,7 +94,7 @@ export async function getTrackedUpstreamBranch(
 export async function probeTrackedUpstreamSnapshot(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  localGitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<TrackedUpstreamSnapshotProbeResult> {
   const startingGitConfigSignature = await readLocalGitConfigSignature({
     repoPath,
@@ -111,7 +111,7 @@ export async function probeTrackedUpstreamSnapshot(
     connectionId: connectionId ?? null,
     ...localGitOptions
   })
-  const isLocalHostRuntime = !connectionId && !localGitOptions.wslDistro
+  const isLocalHostRuntime = !connectionId
   const configSignatureChanged =
     isLocalHostRuntime && startingGitConfigSignature !== endingGitConfigSignature
   const gitConfigSignature =
@@ -128,7 +128,7 @@ export async function probeTrackedUpstreamSnapshot(
 export async function probeTrackedUpstreamBranches(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {}
+  localGitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<{
   probeFailed: boolean
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
@@ -138,7 +138,6 @@ export async function probeTrackedUpstreamBranches(
   try {
     const result = await gitExecFileAsync(args, {
       cwd: repoPath,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
     return {

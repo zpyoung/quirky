@@ -5,24 +5,15 @@
  * payload (runtime ID, PID, capability) and the data root's instance lock (PID, start time,
  * nonce). The slot's own `quirkyd.js` then writes the request and proves exit on the host.
  */
-import { randomUUID } from 'node:crypto'
+
+import { readQuirkydReadinessCommand } from '../install/quirkyd-remote-launch'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { selectQuirkydSlotRuntimeCommand } from '../install/quirkyd-remote-runtime'
-import {
-  parseQuirkydReadinessWaitOutput,
-  readQuirkydReadinessNowCommand
-} from '../install/quirkyd-remote-readiness-wait'
+import { parseQuirkydReadinessWaitOutput } from '../install/quirkyd-remote-readiness-wait'
 import { execQuirkydRemote } from '../install/quirkyd-remote-runtime-control'
 import { readBoundedQuirkydRemoteRecord } from '../install/quirkyd-remote-record-file'
 import { quirkydSlotDir, type QuirkydSlotOptions } from '../../ssh/quirkyd-recovery-slot'
-import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/ssh-remote-platform'
-import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import {
-  quirkydWindowsNodeCommandLine,
-  quirkydWindowsSlotOpCommand,
-  readQuirkydWindowsEncodedAnswer
-} from '../install/quirkyd-remote-windows-node'
-import { QUIRKYD_WINDOWS_RUNTIME_MARKER } from '../host-state/quirkyd-windows-host-script'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 import {
   QUIRKYD_LOCK_FILE_NAME,
   parseQuirkydInstanceLockRecord
@@ -30,7 +21,6 @@ import {
 import {
   QUIRKYD_CANCEL_MANAGED_STOP_FLAG,
   QUIRKYD_COMPLETE_MANAGED_STOP_FLAG,
-  QUIRKYD_MANAGED_STOP_REQUEST_FILE_FLAG,
   QUIRKYD_STOP_REQUESTS_CAPABILITY,
   QuirkydManagedStopCancellationSchema,
   QuirkydManagedStopCompletionSchema,
@@ -57,8 +47,7 @@ export async function readRemoteQuirkydManagedStopTarget(
 ): Promise<QuirkydManagedStopTarget> {
   const slotDir = quirkydSlotDir(options, version)
   const readiness = parseQuirkydReadinessWaitOutput(
-    options.host,
-    await execQuirkydRemote(options, readQuirkydReadinessNowCommand(options.host, slotDir))
+    await execQuirkydRemote(options, readQuirkydReadinessCommand(slotDir))
   )
   if (readiness.state !== 'ready' || !readiness.readiness.health) {
     return refused(
@@ -73,7 +62,7 @@ export async function readRemoteQuirkydManagedStopTarget(
       `quirkyd ${version} predates managed stop requests; it can only be stopped by signal.`
     )
   }
-  const lockPath = joinRemotePath(options.host, options.userDataDir, QUIRKYD_LOCK_FILE_NAME)
+  const lockPath = joinRemotePath(options.userDataDir, QUIRKYD_LOCK_FILE_NAME)
   const lockRead = await readBoundedQuirkydRemoteRecord(options, lockPath, LOCK_RECORD_MAX_BYTES)
   const lock = lockRead.state === 'present' ? parseQuirkydInstanceLockRecord(lockRead.raw) : null
   if (!lock || lock.pid !== health.pid || !runtimeId) {
@@ -126,14 +115,12 @@ async function runSlotCommand(
   flag: string
 ): Promise<unknown> {
   const slotDir = quirkydSlotDir(options, request.version)
-  const entry = joinRemotePath(options.host, slotDir, 'quirkyd.js')
-  const output = isWindowsRemoteHost(options.host)
-    ? await runWindowsSlotCommand(options, slotDir, entry, request, flag)
-    : await execQuirkydRemote(
-        options,
-        `${selectQuirkydSlotRuntimeCommand(options.host, slotDir, options.nodePath)} && ` +
-          `"$quirkyd_runtime" ${quotePosixShell(entry)} ${flag} ${quotePosixShell(JSON.stringify(request))}`
-      )
+  const entry = joinRemotePath(slotDir, 'quirkyd.js')
+  const output = await execQuirkydRemote(
+    options,
+    `${selectQuirkydSlotRuntimeCommand(options.host, slotDir, options.nodePath)} && ` +
+      `"$quirkyd_runtime" ${quotePosixShell(entry)} ${flag} ${quotePosixShell(JSON.stringify(request))}`
+  )
   const line = output
     .trim()
     .split('\n')
@@ -150,52 +137,4 @@ async function runSlotCommand(
     throw new Error('quirkyd managed stop command answered another transaction')
   }
   return parsed
-}
-
-/** Windows passes the request as a staged file: JSON on a command line meets two quoting layers. */
-async function runWindowsSlotCommand(
-  options: QuirkydSlotOptions,
-  slotDir: string,
-  entry: string,
-  request: QuirkydManagedStopRequest,
-  flag: string
-): Promise<string> {
-  const runtime = readQuirkydWindowsEncodedAnswer(
-    await execQuirkydRemote(
-      options,
-      quirkydWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
-    ),
-    QUIRKYD_WINDOWS_RUNTIME_MARKER
-  )
-  if (!runtime) {
-    throw new Error('The Windows host did not name the runtime this quirkyd slot needs.')
-  }
-  const staged = joinRemotePath(options.host, slotDir, `.quirkyd-stop-command-${randomUUID()}.json`)
-  let removeStaged = true
-  try {
-    await options.conn.writeFile(staged, JSON.stringify(request), {
-      hostPlatform: options.host,
-      signal: options.signal
-    })
-    return await execQuirkydRemote(
-      options,
-      quirkydWindowsNodeCommandLine(runtime, [
-        entry,
-        flag,
-        QUIRKYD_MANAGED_STOP_REQUEST_FILE_FLAG,
-        staged
-      ])
-    )
-  } catch (error) {
-    // The command may still be reading it.
-    removeStaged = !isUnconfirmedSshCommandTermination(error)
-    throw error
-  } finally {
-    if (removeStaged) {
-      await execQuirkydRemote(
-        options,
-        quirkydWindowsSlotOpCommand(options.host, slotDir, 'remove-file', [staged])
-      ).catch(() => {})
-    }
-  }
 }

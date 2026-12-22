@@ -1,44 +1,30 @@
-import { sha256 } from '@noble/hashes/sha256'
 import { describe, expect, it, vi } from 'vitest'
-import { computeMobileWebBundleId } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
+import {
+  bundleWindow,
+  bytesOf,
+  encodeBase64,
+  publishedBundle,
+  refusalOf,
+  sha256Hex
+} from './mobile-web-bundle-host.test-fixture'
 import { readMobileWebBundleErrorCode } from './mobile-web-bundle-operations'
-import type { RpcClient } from './rpc-client'
-import type { RpcResponse } from './types'
 
-// Hashed before it resolves, as the native module's synchronous digest is.
-vi.mock('expo-crypto', async () => {
-  const { sha256: hash } = await import('@noble/hashes/sha256')
-  return {
-    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
-    digest: async (_algorithm: string, data: Uint8Array) => hash(data).buffer
-  }
-})
-
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-function encodeBase64(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-}
-
-function bytesOf(text: string): Uint8Array {
-  return new TextEncoder().encode(text)
-}
+vi.mock('expo-crypto', async () =>
+  (await import('./mobile-web-bundle-host.test-fixture')).expoCryptoDigestStub()
+)
 
 type HostCall = { method: string; params: unknown }
 
 type HostOptions = {
   chunkBytes?: number
-  buildId?: string
   /** Replaces the reply the host would have sent for this request. */
   intercept?: (call: HostCall) => unknown
   onInFlight?: (inFlight: number) => void
 }
 
-/** Box first, so params that are not an object read as absent instead of throwing. */
 function paramField(params: unknown, key: string): unknown {
   const boxed: Record<string, unknown> = Object(params)
   return boxed[key]
@@ -47,28 +33,10 @@ function paramField(params: unknown, key: string): unknown {
 /** A host that serves a fixed asset table by the same rules the real one does. */
 function bundleHost(files: Record<string, string>, options: HostOptions = {}) {
   const chunkBytes = options.chunkBytes ?? 4
-  const bytes = new Map(Object.entries(files).map(([path, text]) => [path, bytesOf(text)]))
-  const assets = [...bytes.entries()]
-    .map(([path, content]) => ({
-      path,
-      sha256: toHex(sha256(content)),
-      byteLength: content.byteLength,
-      contentType: 'text/plain'
-    }))
-    .sort((left, right) => (left.path < right.path ? -1 : 1))
-  // The id the reader now insists on: the digest of exactly this list. A test that wants a host
-  // publishing some other id still names one, which is how the mismatch cases below read.
-  const buildId = options.buildId ?? computeMobileWebBundleId(assets)
-  const manifest = {
-    schemaVersion: 1,
-    buildId,
-    desktopVersion: '1.4.200',
-    minCompatibleRuntimeProtocolVersion: 2,
-    runtimeProtocolVersion: 2,
-    entrypoint: assets[0]!.path,
-    totalBytes: assets.reduce((total, entry) => total + entry.byteLength, 0),
-    assets
-  }
+  const bytes = Object.fromEntries(
+    Object.entries(files).map(([path, text]) => [path, bytesOf(text)])
+  )
+  const manifest = publishedBundle(bytes)
   const calls: HostCall[] = []
   let inFlight = 0
 
@@ -76,67 +44,29 @@ function bundleHost(files: Record<string, string>, options: HostOptions = {}) {
     if (method === 'mobileWeb.bundle.manifest') {
       return { manifest, chunkBytes }
     }
-    const path = String(paramField(params, 'path'))
-    const offset = Number(paramField(params, 'offset'))
-    const content = bytes.get(path)!
-    const slice = content.subarray(offset, offset + chunkBytes)
-    return {
-      buildId,
-      path,
-      offset,
-      assetByteLength: content.byteLength,
-      sha256: toHex(sha256(content)),
-      dataBase64: encodeBase64(slice),
-      eof: offset + slice.byteLength >= content.byteLength
-    }
+    const { header, slice } = bundleWindow(manifest.buildId, bytes, params, chunkBytes)
+    return { ...header, dataBase64: encodeBase64(slice) }
   }
 
-  const client: RpcClient = {
-    sendRequest: vi.fn(async (method: string, params?: unknown): Promise<RpcResponse> => {
-      const call: HostCall = { method, params: params ?? {} }
-      calls.push(call)
-      inFlight += 1
-      options.onInFlight?.(inFlight)
-      try {
-        await new Promise((resolve) => setTimeout(resolve, 0))
-        const replaced = options.intercept?.(call)
-        const result = replaced === undefined ? answer(method, call.params) : replaced
-        if (result instanceof Error) {
-          return {
-            id: 'rpc-1',
-            ok: false,
-            error: { code: 'invalid_argument', message: result.message },
-            _meta: { runtimeId: 'runtime-1' }
-          }
-        }
-        return { id: 'rpc-1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
-      } finally {
-        inFlight -= 1
-      }
-    }),
-    subscribe: vi.fn(() => () => {}),
-    updateTerminalSubscriptionViewport: vi.fn(),
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 1,
-    onStateChange: () => () => {},
-    notifyForeground: vi.fn(),
-    close: vi.fn()
-  }
+  const client = rpcTestClient(async (method, params) => {
+    const call: HostCall = { method, params: params ?? {} }
+    calls.push(call)
+    inFlight += 1
+    options.onInFlight?.(inFlight)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const replaced = options.intercept?.(call)
+      const result = replaced === undefined ? answer(method, call.params) : replaced
+      return result instanceof Error ? rpcFail(result.message, 'invalid_argument') : rpcOk(result)
+    } finally {
+      inFlight -= 1
+    }
+  })
   return { client, calls, manifest }
 }
 
-/** The refusal a caller records, read off the rejection rather than its prose. */
-async function refusalOf(failed: Promise<unknown>): Promise<string | null> {
-  const error = await failed.then(
-    () => null,
-    (thrown: unknown) => thrown
-  )
-  return error instanceof MobileWebBundleFetchError ? error.refusal : null
-}
-
-function chunkCallCount(calls: readonly HostCall[]): number {
-  return calls.filter((call) => call.method === 'mobileWeb.bundle.chunk').length
+function chunkCalls(calls: readonly HostCall[]): HostCall[] {
+  return calls.filter((call) => call.method === 'mobileWeb.bundle.chunk')
 }
 
 /** Long enough for an unstopped worker pool to page three 40-byte assets one byte at a time. */
@@ -145,6 +75,104 @@ async function drainPendingHostWork(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
 }
+
+function rejectionOf(failed: Promise<unknown>): Promise<unknown> {
+  return failed.catch((thrown: unknown) => thrown)
+}
+
+type BadReply = {
+  name: string
+  content: string
+  chunkBytes?: number
+  /** Only the chunk asked at this offset is replaced; every chunk when absent. */
+  at?: number
+  /** Members that differ from a reply holding the whole asset at offset zero. */
+  reply: (requestedOffset: number) => Record<string, unknown>
+  message: string | RegExp
+  refusal: string
+}
+
+const BAD_REPLIES: BadReply[] = [
+  {
+    name: 'fails when a reassembled asset does not hash to the manifest entry',
+    content: 'abcdef',
+    chunkBytes: 3,
+    at: 3,
+    reply: () => ({ offset: 3, dataBase64: encodeBase64(bytesOf('XYZ')) }),
+    message: /index\.html hashed [0-9a-f]{64}, not/,
+    refusal: 'asset-checksum-mismatch'
+  },
+  {
+    name: 'fails when the host serves a later chunk from a different build',
+    content: 'abcdef',
+    chunkBytes: 3,
+    at: 3,
+    reply: () => ({
+      buildId: 'c'.repeat(64),
+      offset: 3,
+      dataBase64: encodeBase64(bytesOf('def'))
+    }),
+    message: 'bundle build changed mid-fetch',
+    refusal: 'build-changed-mid-fetch'
+  },
+  {
+    name: 'refuses a chunk that answers a different path or offset',
+    content: 'abc',
+    reply: () => ({ path: 'other.html' }),
+    message: 'bundle window answered other.html at 0, not index.html at 0',
+    refusal: 'chunk-misrouted'
+  },
+  {
+    // A host that re-serves chunk zero must not have its bytes written at the offset asked for.
+    name: 'refuses a chunk that answers the right path at the wrong offset',
+    content: 'abcdef',
+    chunkBytes: 3,
+    at: 3,
+    reply: () => ({ dataBase64: encodeBase64(bytesOf('abc')), eof: false }),
+    message: 'bundle window answered index.html at 0, not index.html at 3',
+    refusal: 'chunk-misrouted'
+  },
+  {
+    name: 'refuses a chunk larger than the size the host advertised',
+    content: 'abcdef',
+    chunkBytes: 3,
+    reply: () => ({}),
+    message: 'bundle window for index.html at 0 is 6 bytes, over the 3-byte window',
+    refusal: 'chunk-oversize'
+  },
+  {
+    name: 'refuses a chunk whose asset no longer matches the manifest entry',
+    content: 'abc',
+    reply: () => ({ assetByteLength: 4 }),
+    message: 'bundle asset index.html no longer matches the manifest entry',
+    refusal: 'asset-entry-changed'
+  },
+  {
+    name: 'refuses an asset that ends short of the length the manifest declares',
+    content: 'abcdef',
+    chunkBytes: 3,
+    reply: () => ({ dataBase64: encodeBase64(bytesOf('abc')) }),
+    message: 'bundle asset index.html ended at 3 of 6 declared bytes',
+    refusal: 'asset-short'
+  },
+  {
+    name: 'refuses a zero-byte chunk that does not end the asset',
+    content: 'abcdef',
+    chunkBytes: 3,
+    reply: () => ({ dataBase64: '', eof: false }),
+    message: 'bundle asset index.html made no progress at 0',
+    refusal: 'asset-no-progress'
+  },
+  {
+    // Never says eof, so the third reply writes past the six bytes the manifest declares.
+    name: 'refuses an asset the host over-pages with real bytes',
+    content: 'abcdef',
+    chunkBytes: 3,
+    reply: (offset) => ({ offset, dataBase64: encodeBase64(bytesOf('abc')), eof: false }),
+    message: 'bundle asset index.html is longer than the manifest declares',
+    refusal: 'asset-overlong'
+  }
+]
 
 describe('fetchMobileWebBundle', () => {
   it('pages every asset to eof and returns the verified bytes', async () => {
@@ -166,7 +194,7 @@ describe('fetchMobileWebBundle', () => {
     expect(progress).toHaveLength(5)
     expect(progress.at(-1)).toBe(18)
     // 15 bytes at 4 per chunk is four requests, 3 bytes is one, plus the manifest.
-    expect(host.calls.filter((call) => call.method === 'mobileWeb.bundle.chunk')).toHaveLength(5)
+    expect(chunkCalls(host.calls)).toHaveLength(5)
     expect(host.calls[0]!.method).toBe('mobileWeb.bundle.manifest')
     expect(host.calls[0]!.params).toEqual({})
   })
@@ -176,11 +204,7 @@ describe('fetchMobileWebBundle', () => {
 
     await fetchMobileWebBundle({ client: host.client })
 
-    expect(
-      host.calls
-        .filter((call) => call.method === 'mobileWeb.bundle.chunk')
-        .map((call) => call.params)
-    ).toEqual([
+    expect(chunkCalls(host.calls).map((call) => call.params)).toEqual([
       { buildId: host.manifest.buildId, path: 'index.html', offset: 0 },
       { buildId: host.manifest.buildId, path: 'index.html', offset: 3 },
       { buildId: host.manifest.buildId, path: 'index.html', offset: 6 },
@@ -188,109 +212,33 @@ describe('fetchMobileWebBundle', () => {
     ])
   })
 
-  it('fails when a reassembled asset does not hash to the manifest entry', async () => {
+  it.each(BAD_REPLIES)('$name', async (row) => {
     const host = bundleHost(
-      { 'index.html': 'abcdef' },
+      { 'index.html': row.content },
       {
-        chunkBytes: 3,
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk' && paramField(call.params, 'offset') === 3
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: 3,
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: encodeBase64(bytesOf('XYZ')),
-                eof: true
-              }
-            : undefined
+        chunkBytes: row.chunkBytes,
+        intercept: (call) => {
+          const offset = Number(paramField(call.params, 'offset'))
+          if (call.method !== 'mobileWeb.bundle.chunk' || offset !== (row.at ?? offset)) {
+            return undefined
+          }
+          return {
+            buildId: host.manifest.buildId,
+            path: 'index.html',
+            offset: 0,
+            assetByteLength: row.content.length,
+            sha256: sha256Hex(bytesOf(row.content)),
+            dataBase64: encodeBase64(bytesOf(row.content)),
+            eof: true,
+            ...row.reply(offset)
+          }
+        }
       }
     )
 
     const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow(/index\.html hashed [0-9a-f]{64}, not/)
-    expect(await refusalOf(failed)).toBe('asset-checksum-mismatch')
-  })
-
-  it('fails when the host serves a later chunk from a different build', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abcdef' },
-      {
-        chunkBytes: 3,
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk' && paramField(call.params, 'offset') === 3
-            ? {
-                buildId: 'c'.repeat(64),
-                path: 'index.html',
-                offset: 3,
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: encodeBase64(bytesOf('def')),
-                eof: true
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow('bundle build changed mid-fetch')
-    expect(await refusalOf(failed)).toBe('build-changed-mid-fetch')
-  })
-
-  it('refuses a chunk that answers a different path or offset', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abc' },
-      {
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk'
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'other.html',
-                offset: 0,
-                assetByteLength: 3,
-                sha256: toHex(sha256(bytesOf('abc'))),
-                dataBase64: encodeBase64(bytesOf('abc')),
-                eof: true
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow(
-      'bundle window answered other.html at 0, not index.html at 0'
-    )
-    expect(await refusalOf(failed)).toBe('chunk-misrouted')
-  })
-
-  it('refuses a chunk that answers the right path at the wrong offset', async () => {
-    // The path half of the echo check is already covered; this is the offset half on its own, so
-    // a host that re-serves chunk zero cannot have its bytes written at the offset we asked for.
-    const host = bundleHost(
-      { 'index.html': 'abcdef' },
-      {
-        chunkBytes: 3,
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk' && paramField(call.params, 'offset') === 3
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: 0,
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: encodeBase64(bytesOf('abc')),
-                eof: false
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow(
-      'bundle window answered index.html at 0, not index.html at 3'
-    )
-    expect(await refusalOf(failed)).toBe('chunk-misrouted')
+    await expect(failed).rejects.toThrow(row.message)
+    expect(await refusalOf(failed)).toBe(row.refusal)
   })
 
   it('reads a zero-byte asset in one chunk and returns it empty', async () => {
@@ -303,10 +251,8 @@ describe('fetchMobileWebBundle', () => {
     expect(fetched.assets.get('assets/empty.css')).toEqual(new Uint8Array(0))
     expect(fetched.totalBytes).toBe(3)
     expect(
-      host.calls.filter(
-        (call) =>
-          call.method === 'mobileWeb.bundle.chunk' &&
-          paramField(call.params, 'path') === 'assets/empty.css'
+      chunkCalls(host.calls).filter(
+        (call) => paramField(call.params, 'path') === 'assets/empty.css'
       )
     ).toHaveLength(1)
   })
@@ -335,110 +281,7 @@ describe('fetchMobileWebBundle', () => {
 
     await expect(started).rejects.toThrow('mobile web bundle fetch aborted')
     expect(await refusalOf(started)).toBe('fetch-stopped')
-    expect(host.calls.filter((call) => call.method === 'mobileWeb.bundle.chunk')).toHaveLength(0)
-  })
-
-  it('refuses a chunk larger than the size the host advertised', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abcdef' },
-      {
-        chunkBytes: 3,
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk'
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: 0,
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: encodeBase64(bytesOf('abcdef')),
-                eof: true
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow(
-      'bundle window for index.html at 0 is 6 bytes, over the 3-byte window'
-    )
-    expect(await refusalOf(failed)).toBe('chunk-oversize')
-  })
-
-  it('refuses a chunk whose asset no longer matches the manifest entry', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abc' },
-      {
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk'
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: 0,
-                assetByteLength: 4,
-                sha256: toHex(sha256(bytesOf('abc'))),
-                dataBase64: encodeBase64(bytesOf('abc')),
-                eof: true
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow(
-      'bundle asset index.html no longer matches the manifest entry'
-    )
-    expect(await refusalOf(failed)).toBe('asset-entry-changed')
-  })
-
-  it('refuses an asset that ends short of the length the manifest declares', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abcdef' },
-      {
-        chunkBytes: 3,
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk'
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: 0,
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: encodeBase64(bytesOf('abc')),
-                eof: true
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow('bundle asset index.html ended at 3 of 6 declared bytes')
-    expect(await refusalOf(failed)).toBe('asset-short')
-  })
-
-  it('refuses a zero-byte chunk that does not end the asset', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abcdef' },
-      {
-        chunkBytes: 3,
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk'
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: 0,
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: '',
-                eof: false
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow('bundle asset index.html made no progress at 0')
-    expect(await refusalOf(failed)).toBe('asset-no-progress')
+    expect(chunkCalls(host.calls)).toHaveLength(0)
   })
 
   it('stops the other reads mid-asset once one chunk is refused', async () => {
@@ -460,18 +303,16 @@ describe('fetchMobileWebBundle', () => {
       }
     )
 
-    const error = await fetchMobileWebBundle({ client: host.client }).catch(
-      (thrown: unknown) => thrown
-    )
-    const atRejection = chunkCallCount(host.calls)
+    const error = await rejectionOf(fetchMobileWebBundle({ client: host.client }))
+    const atRejection = chunkCalls(host.calls).length
     await drainPendingHostWork()
 
     // The refusal is what the caller sees; the internal stop never surfaces.
     expect(readMobileWebBundleErrorCode(error)).toBe('mobile_web_bundle_asset_unknown')
     // 120 chunks would page all three large assets to the end. One more round of four is the most
     // the window can add, because it checks the stop before it asks for a chunk.
-    expect(chunkCallCount(host.calls)).toBeLessThanOrEqual(atRejection + 4)
-    expect(chunkCallCount(host.calls)).toBeLessThan(10)
+    expect(chunkCalls(host.calls).length).toBeLessThanOrEqual(atRejection + 4)
+    expect(chunkCalls(host.calls).length).toBeLessThan(10)
   })
 
   it('asks for nothing at all when the caller arrives already aborted', async () => {
@@ -481,34 +322,6 @@ describe('fetchMobileWebBundle', () => {
       fetchMobileWebBundle({ client: host.client, signal: AbortSignal.abort() })
     ).rejects.toThrow('mobile web bundle fetch aborted')
     expect(host.calls).toHaveLength(0)
-  })
-
-  it('refuses an asset the host over-pages with real bytes', async () => {
-    const host = bundleHost(
-      { 'index.html': 'abcdef' },
-      {
-        chunkBytes: 3,
-        // Never says eof, so the third reply writes past the six bytes the manifest declares.
-        intercept: (call) =>
-          call.method === 'mobileWeb.bundle.chunk'
-            ? {
-                buildId: host.manifest.buildId,
-                path: 'index.html',
-                offset: paramField(call.params, 'offset'),
-                assetByteLength: 6,
-                sha256: toHex(sha256(bytesOf('abcdef'))),
-                dataBase64: encodeBase64(bytesOf('abc')),
-                eof: false
-              }
-            : undefined
-      }
-    )
-
-    const failed = fetchMobileWebBundle({ client: host.client })
-    await expect(failed).rejects.toThrow(
-      'bundle asset index.html is longer than the manifest declares'
-    )
-    expect(await refusalOf(failed)).toBe('asset-overlong')
   })
 
   it('counts the bytes it received rather than the total the manifest claims', async () => {
@@ -535,9 +348,7 @@ describe('fetchMobileWebBundle', () => {
       }
     )
 
-    const error = await fetchMobileWebBundle({ client: host.client }).catch(
-      (thrown: unknown) => thrown
-    )
+    const error = await rejectionOf(fetchMobileWebBundle({ client: host.client }))
 
     expect(readMobileWebBundleErrorCode(error)).toBeNull()
     expect(error).toBeInstanceOf(Error)
@@ -555,9 +366,7 @@ describe('fetchMobileWebBundle', () => {
       }
     )
 
-    const error = await fetchMobileWebBundle({ client: host.client }).catch(
-      (thrown: unknown) => thrown
-    )
+    const error = await rejectionOf(fetchMobileWebBundle({ client: host.client }))
 
     expect(readMobileWebBundleErrorCode(error)).toBe('mobile_web_bundle_unavailable')
     expect(error).not.toBeInstanceOf(MobileWebBundleFetchError)

@@ -1,264 +1,140 @@
-import type * as React from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue,
   RESET_AFTER_BYTE_GAP
 } from '../../../../shared/terminal-mode-reset-profiles'
 import {
+  createDeferred,
   flushAsyncTicks,
-  renderHeadlessTerminalState,
-  createDeferred
+  renderHeadlessTerminalState
 } from './pty-connection-test-async'
 import { NORMAL_BUFFER_PROLOGUE } from './pty-connection-test-constants'
 import { createRect } from './pty-connection-test-dom'
 import {
-  terminalWriteText,
-  createMockTransport,
+  captureCallbackTerminalWrites,
   createPane,
-  createManager,
-  type ConnectCallbacks,
+  terminalWriteText,
   type MockTransport
 } from './pty-connection-test-pane-fixtures'
-import { buildPaneConnectionDeps } from './pty-connection-test-deps'
-import { createInitialStoreState } from './pty-connection-test-store-fixtures'
-import type { StoreState } from './pty-connection-test-store-state'
 import {
-  installTerminalTestGlobals,
-  restoreTerminalTestGlobals
-} from './pty-connection-test-environment'
+  announceMainDrop,
+  connectDrive,
+  HIDDEN_FLOOD,
+  installHiddenRestoreSuite,
+  PTY_ID,
+  enableMainHiddenGate,
+  type PaneDrive,
+  type PaneDriveOptions
+} from './pty-connection-test-hidden-restore-flood'
 import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
-const {
-  resetAndRefreshAllTerminalWebglAtlases,
-  scheduleTerminalWebglAtlasRecovery,
-  scheduleRuntimeGraphSync,
-  shouldSeedCacheTimerOnInitialTitle,
-  toastInfo,
-  notifyCodexPaneBoundForStaleSweep,
-  presentPaneViewport
-} = vi.hoisted(() => ({
-  resetAndRefreshAllTerminalWebglAtlases: vi.fn(),
-  scheduleTerminalWebglAtlasRecovery: vi.fn(),
-  scheduleRuntimeGraphSync: vi.fn(),
-  shouldSeedCacheTimerOnInitialTitle: vi.fn(() => false),
-  toastInfo: vi.fn(),
-  notifyCodexPaneBoundForStaleSweep: vi.fn(),
-  presentPaneViewport: vi.fn()
-}))
-
-let mockStoreState: StoreState
-let transportFactoryQueue: MockTransport[] = []
-let createdTransportOptions: Record<string, unknown>[] = []
-let storeSubscribers: ((state: StoreState) => void)[] = []
-
-vi.mock('@/runtime/sync-runtime-graph', () => ({
-  scheduleRuntimeGraphSync
-}))
-
-vi.mock('@/lib/pane-manager/pane-manager-registry', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  resetAndRefreshAllTerminalWebglAtlases
-}))
+const { presentPaneViewport } = vi.hoisted(() => ({ presentPaneViewport: vi.fn() }))
 
 vi.mock('@/lib/pane-manager/pane-webgl-renderer', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   presentPaneViewport
 }))
 
-vi.mock('./terminal-webgl-atlas-recovery', () => ({
-  scheduleTerminalWebglAtlasRecovery
-}))
+const REMOTE_PTY_ID = 'remote:env-1@@terminal-1'
 
-vi.mock('@/store', () => ({
-  useAppStore: {
-    getState: () => mockStoreState,
-    subscribe: (listener: (state: StoreState) => void) => {
-      storeSubscribers.push(listener)
-      return () => {
-        storeSubscribers = storeSubscribers.filter((candidate) => candidate !== listener)
-      }
-    }
-  }
-}))
+const suite = installHiddenRestoreSuite()
 
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const { buildAgentStatusModuleMock } = await import('./pty-connection-test-environment')
-  return buildAgentStatusModuleMock(await importOriginal<Record<string, unknown>>())
-})
-
-vi.mock('./cache-timer-seeding', () => ({
-  shouldSeedCacheTimerOnInitialTitle
-}))
-
-vi.mock('sonner', () => ({
-  toast: {
-    info: toastInfo
-  }
-}))
-
-vi.mock('@/lib/codex-stale-pane-sweep', () => ({
-  notifyCodexPaneBoundForStaleSweep
-}))
-
-// Why: the working→idle test invokes the real useNotificationDispatch hook outside React, so useCallback must pass through (safe suite-wide: no test here renders React).
-vi.mock('react', async (importOriginal) => {
-  const actual = await importOriginal<typeof React>()
-  return {
-    ...actual,
-    useCallback: <T extends (...args: unknown[]) => unknown>(fn: T): T => fn
-  }
-})
-
-vi.mock('./pty-transport', () => ({
-  createIpcPtyTransport: vi.fn((options: Record<string, unknown>) => {
-    createdTransportOptions.push(options)
-    const nextTransport = transportFactoryQueue.shift()
-    if (!nextTransport) {
-      throw new Error('No mock transport queued')
-    }
-    return nextTransport
+function connectHidden(options: PaneDriveOptions = {}): Promise<PaneDrive> {
+  return connectDrive({
+    ...options,
+    deps: { isVisibleRef: { current: false }, ...options.deps }
   })
-}))
-
-vi.mock('./remote-runtime-pty-transport', () => ({
-  createRemoteRuntimePtyTransport: vi.fn(
-    (_environmentId: string, options: Record<string, unknown>) => {
-      createdTransportOptions.push(options)
-      const nextTransport = transportFactoryQueue.shift()
-      if (!nextTransport) {
-        throw new Error('No mock transport queued')
-      }
-      return nextTransport
-    }
-  )
-}))
-
-// Why: stub only getEagerPtyBufferHandle so tests can simulate a live eager buffer (adopt path) without standing up the real IPC dispatcher.
-vi.mock('./pty-dispatcher', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
-  return {
-    ...actual,
-    getEagerPtyBufferHandle: vi.fn(() => undefined)
-  }
-})
-
-function createDeps(overrides: Record<string, unknown> = {}) {
-  return buildPaneConnectionDeps(() => mockStoreState, overrides)
 }
 
-describe('connectPanePty', () => {
-  beforeEach(async () => {
-    vi.resetModules()
-    vi.clearAllMocks()
-    transportFactoryQueue = []
-    createdTransportOptions = []
-    storeSubscribers = []
-    mockStoreState = createInitialStoreState(() => mockStoreState)
-    await installTerminalTestGlobals()
-  })
+function connectHiddenRemote(configure: (transport: MockTransport) => void): Promise<PaneDrive> {
+  return connectHidden({ ptyId: REMOTE_PTY_ID, configure })
+}
 
-  afterEach(async () => {
-    await restoreTerminalTestGlobals()
-  })
+/** Reveals with `live` arriving behind whatever the pane missed while hidden. */
+function revealWithLive(drive: PaneDrive, live: string): void {
+  drive.setVisible(true)
+  drive.deliver(live, HIDDEN_FLOOD.length + live.length)
+}
 
+/** Overflowing the 2MB background queue is what latches the model restore. */
+function floodThenReveal(drive: PaneDrive, live: string): void {
+  drive.deliver(HIDDEN_FLOOD, HIDDEN_FLOOD.length)
+  revealWithLive(drive, live)
+}
+
+type ModelSnapshot = {
+  data: string
+  cols?: number
+  rows?: number
+  seq?: number
+  pendingDeliveryStartSeq?: number
+  source?: 'renderer'
+  alternateScreen?: boolean
+  scrollbackAnsi?: string
+  frameRestoreAnsi?: string
+}
+
+function mainSnapshot(snapshot: ModelSnapshot) {
+  const fetch = vi.mocked(window.api.pty.getMainBufferSnapshot)
+  fetch.mockResolvedValue({ cols: 100, rows: 30, ...snapshot })
+  return fetch
+}
+
+describe('hidden backlog restore from a serialized snapshot', () => {
   it('restores overflowed hidden remote runtime output from its serialized snapshot', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('remote:env-1@@terminal-1')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    // Why: with the skip grammar gone, remote-runtime model restore is latched by background-queue overflow, not per-chunk scanning.
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible remote output\r\n'
-    transport.serializeBuffer = vi.fn().mockResolvedValue({
+    const serializeBuffer = vi.fn().mockResolvedValue({
       data: 'remote snapshot with hidden remote output\r\n',
       cols: 120,
       rows: 40,
-      seq: hidden.length + live.length,
+      seq: HIDDEN_FLOOD.length + live.length,
       source: 'headless'
     })
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'remote:env-1@@terminal-1'
+    const drive = await connectHiddenRemote((transport) => {
+      transport.serializeBuffer = serializeBuffer
     })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
+    const { write } = drive.pane.terminal
 
-    const pane = createPane(1)
-    const manager = createManager(1)
-    const deps = createDeps({ isVisibleRef: { current: false } })
-    const disposable = connectPanePty(pane as never, manager as never, deps as never)
-    await flushAsyncTicks(6)
-
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    expect(pane.terminal.write).not.toHaveBeenCalledWith(hidden, expect.any(Function))
-
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(live, {
-      seq: hidden.length + live.length,
-      rawLength: live.length
-    })
+    drive.deliver(HIDDEN_FLOOD, HIDDEN_FLOOD.length)
+    expect(write).not.toHaveBeenCalledWith(HIDDEN_FLOOD, expect.any(Function))
+    revealWithLive(drive, live)
     await flushAsyncTicks(20)
 
-    expect(getMainBufferSnapshot).not.toHaveBeenCalled()
-    expect(transport.serializeBuffer).toHaveBeenCalledWith({
-      scrollbackRows: 5000,
-      repaintsPane: true
-    })
-    expect(pane.terminal.write).not.toHaveBeenCalledWith(hidden)
-    expect(pane.terminal.write).toHaveBeenCalledWith(
+    expect(window.api.pty.getMainBufferSnapshot).not.toHaveBeenCalled()
+    expect(serializeBuffer).toHaveBeenCalledWith({ scrollbackRows: 5000, repaintsPane: true })
+    expect(write).not.toHaveBeenCalledWith(HIDDEN_FLOOD)
+    expect(write).toHaveBeenCalledWith(
       expect.stringContaining('remote snapshot with hidden remote output'),
       expect.any(Function)
     )
-    expect(presentPaneViewport).toHaveBeenCalledWith(pane)
-    disposable.dispose()
+    expect(presentPaneViewport).toHaveBeenCalledWith(drive.pane)
+    drive.disposable.dispose()
   })
 
   it('preserves the painted normal buffer when a successful hidden restore has no image', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('remote:env-1@@terminal-1')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible remote output\r\n'
-    transport.serializeBuffer = vi.fn()
-    transport.serializeBufferOutcome = vi.fn().mockResolvedValue({
+    const serializeBufferOutcome = vi.fn().mockResolvedValue({
       availability: { kind: 'snapshot' },
       snapshot: {
         data: '',
         scrollbackAnsi: '',
         cols: 120,
         rows: 40,
-        seq: hidden.length + live.length,
+        seq: HIDDEN_FLOOD.length + live.length,
         source: 'headless'
       }
     })
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'remote:env-1@@terminal-1'
+    const drive = await connectHiddenRemote((transport) => {
+      transport.serializeBuffer = vi.fn()
+      transport.serializeBufferOutcome = serializeBufferOutcome
     })
-    transportFactoryQueue.push(transport)
-    const pane = createPane(1)
-    const deps = createDeps({ isVisibleRef: { current: false } })
-    const disposable = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(6)
-    const writeStart = pane.terminal.write.mock.calls.length
+    const writeStart = drive.writtenChunks().length
 
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(live, {
-      seq: hidden.length + live.length,
-      rawLength: live.length
-    })
+    floodThenReveal(drive, live)
     await flushAsyncTicks(20)
 
-    const restoreWrites = pane.terminal.write.mock.calls
-      .slice(writeStart)
-      .map(([data]) => String(data))
+    const restoreWrites = drive.writtenChunks().slice(writeStart)
     const paintedFrame = Array.from({ length: 8 }, (_, index) => `painted-frame-${index + 1}`).join(
       '\r\n'
     )
@@ -273,177 +149,81 @@ describe('connectPanePty', () => {
     // the pen is grounded anyway, with the live-path constant since nothing
     // repaints over whatever is still running here.
     expect(restoreWrites).toContain(RESET_AFTER_BYTE_GAP)
-    expect(transport.serializeBufferOutcome).toHaveBeenCalledTimes(1)
-    expect(transport.serializeBuffer).not.toHaveBeenCalled()
-    disposable.dispose()
+    expect(serializeBufferOutcome).toHaveBeenCalledTimes(1)
+    expect(drive.transport.serializeBuffer).not.toHaveBeenCalled()
+    drive.disposable.dispose()
   })
 
-  it('defers inactive split-pane plain hidden output restore until the pane returns', async () => {
-    const { resetHiddenOutputRestoreSchedulerForTests } =
-      await import('./hidden-output-restore-scheduler')
-    let disposable: { dispose: () => void } | null = null
-    try {
-      const { connectPanePty } = await import('./pty-connection')
-      const transport = createMockTransport('pty-id')
-      const capturedDataCallback: {
-        current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-      } = { current: null }
-      transport.connect.mockImplementation(
-        async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-          capturedDataCallback.current = callbacks.onData ?? null
-          return 'pty-id'
-        }
-      )
-      transportFactoryQueue.push(transport)
-      const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-        typeof vi.fn
-      >
-      getMainBufferSnapshot.mockResolvedValue({
-        data: 'inactive snapshot\r\n',
-        cols: 100,
-        rows: 30,
-        seq: 64
-      })
-
-      const pane = createPane(1)
-      const manager = createManager(2)
-      manager.getActivePane.mockReturnValue({ id: 2 })
-      const deps = createDeps({ isVisibleRef: { current: false } })
-      disposable = connectPanePty(pane as never, manager as never, deps as never)
-      await flushAsyncTicks(6)
-
-      // Why: overflowing the background queue latches the model restore now — the per-chunk skip grammar is gone.
-      const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
-      const live = 'visible inactive output\r\n'
-      expect(capturedDataCallback.current).not.toBeNull()
-      capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-      ;(deps.isVisibleRef as { current: boolean }).current = true
-      capturedDataCallback.current?.(live, {
-        seq: hidden.length + live.length,
-        rawLength: live.length
-      })
-      await flushAsyncTicks(4)
-
-      expect(getMainBufferSnapshot).not.toHaveBeenCalled()
-
-      // Why: inactive split restore is frame-spaced, so wait past one scheduler tick without fake timers for xterm callbacks.
-      await new Promise((resolve) => setTimeout(resolve, 30))
-      await flushAsyncTicks(20)
-
-      expect(getMainBufferSnapshot).toHaveBeenCalledWith('pty-id', { scrollbackRows: 5000 })
-      expect(pane.terminal.write).not.toHaveBeenCalledWith(hidden)
-      expect(pane.terminal.write).toHaveBeenCalledWith(
-        expect.stringContaining('inactive snapshot'),
-        expect.any(Function)
-      )
-    } finally {
-      disposable?.dispose()
-      resetHiddenOutputRestoreSchedulerForTests()
+  it.each([
+    {
+      name: 'defers inactive split-pane plain hidden output restore until the pane returns',
+      hidesAgain: false
+    },
+    {
+      name: 'drops a deferred inactive hidden restore when the pane is hidden again',
+      hidesAgain: true
     }
-  })
-
-  it('drops a deferred inactive hidden restore when the pane is hidden again', async () => {
+  ])('$name', async ({ hidesAgain }) => {
     const { resetHiddenOutputRestoreSchedulerForTests } =
       await import('./hidden-output-restore-scheduler')
-    let disposable: { dispose: () => void } | null = null
+    const fetch = mainSnapshot({ data: 'inactive snapshot\r\n', seq: 64 })
+    let drive: PaneDrive | null = null
     try {
-      const { connectPanePty } = await import('./pty-connection')
-      const transport = createMockTransport('pty-id')
-      const capturedDataCallback: {
-        current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-      } = { current: null }
-      transport.connect.mockImplementation(
-        async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-          capturedDataCallback.current = callbacks.onData ?? null
-          return 'pty-id'
-        }
-      )
-      transportFactoryQueue.push(transport)
-      const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-        typeof vi.fn
-      >
-      getMainBufferSnapshot.mockResolvedValue({
-        data: 'inactive snapshot\r\n',
-        cols: 100,
-        rows: 30,
-        seq: 64
-      })
-
-      const pane = createPane(1)
-      const manager = createManager(2)
-      manager.getActivePane.mockReturnValue({ id: 2 })
-      const deps = createDeps({ isVisibleRef: { current: false } })
-      disposable = connectPanePty(pane as never, manager as never, deps as never)
-      await flushAsyncTicks(6)
-
-      // Why: overflow latches the model restore (no skip grammar remains).
-      const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
-      const live = 'visible inactive output\r\n'
-      expect(capturedDataCallback.current).not.toBeNull()
-      capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-      ;(deps.isVisibleRef as { current: boolean }).current = true
-      capturedDataCallback.current?.(live, {
-        seq: hidden.length + live.length,
-        rawLength: live.length
-      })
-      ;(deps.isVisibleRef as { current: boolean }).current = false
+      drive = await connectHidden({ paneCount: 2, activePaneId: 2 })
+      floodThenReveal(drive, 'visible inactive output\r\n')
+      if (hidesAgain) {
+        drive.setVisible(false)
+      } else {
+        await flushAsyncTicks(4)
+        expect(fetch).not.toHaveBeenCalled()
+      }
+      // Inactive split restore is frame-spaced, so wait past one scheduler tick without fake timers.
       await new Promise((resolve) => setTimeout(resolve, 30))
       await flushAsyncTicks(20)
 
-      expect(getMainBufferSnapshot).not.toHaveBeenCalled()
-      expect(pane.terminal.write).not.toHaveBeenCalledWith(
-        `${CURSOR_SHOW_SEQUENCE}inactive snapshot\r\n`,
-        expect.any(Function)
-      )
+      const { write } = drive.pane.terminal
+      if (hidesAgain) {
+        expect(fetch).not.toHaveBeenCalled()
+        expect(write).not.toHaveBeenCalledWith(
+          `${CURSOR_SHOW_SEQUENCE}inactive snapshot\r\n`,
+          expect.any(Function)
+        )
+      } else {
+        expect(fetch).toHaveBeenCalledWith(PTY_ID, { scrollbackRows: 5000 })
+        expect(write).not.toHaveBeenCalledWith(HIDDEN_FLOOD)
+        expect(write).toHaveBeenCalledWith(
+          expect.stringContaining('inactive snapshot'),
+          expect.any(Function)
+        )
+      }
     } finally {
-      disposable?.dispose()
+      drive?.disposable.dispose()
       resetHiddenOutputRestoreSchedulerForTests()
     }
   })
 
   it('retries null remote snapshots for overflowed hidden runtime output', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('remote:env-1@@terminal-1')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    transport.serializeBuffer = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+    const serializeBuffer = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
       data: 'remote recovered snapshot\r\n',
       cols: 120,
       rows: 40,
       seq: 80,
       source: 'headless'
     })
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'remote:env-1@@terminal-1'
+    const drive = await connectHiddenRemote((transport) => {
+      transport.serializeBuffer = serializeBuffer
     })
-    transportFactoryQueue.push(transport)
+    const { write } = drive.pane.terminal
 
-    const pane = createPane(1)
-    const manager = createManager(1)
-    const deps = createDeps({ isVisibleRef: { current: false } })
-    const disposable = connectPanePty(pane as never, manager as never, deps as never)
-    await flushAsyncTicks(6)
-
-    // Why: overflow latches the model restore (no skip grammar remains).
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
-    const firstLive = 'first visible output\r\n'
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(firstLive, {
-      seq: hidden.length + firstLive.length,
-      rawLength: firstLive.length
-    })
+    floodThenReveal(drive, 'first visible output\r\n')
     await flushAsyncTicks(20)
 
-    expect(transport.serializeBuffer).toHaveBeenCalledTimes(1)
-    expect(pane.terminal.write).not.toHaveBeenCalledWith(
+    expect(serializeBuffer).toHaveBeenCalledTimes(1)
+    expect(write).not.toHaveBeenCalledWith(
       expect.stringContaining('Quirky skipped hidden terminal output'),
       expect.any(Function)
     )
-    expect(pane.terminal.write).not.toHaveBeenCalledWith(
+    expect(write).not.toHaveBeenCalledWith(
       `${CURSOR_SHOW_SEQUENCE}remote recovered snapshot\r\n`,
       expect.any(Function)
     )
@@ -451,208 +231,107 @@ describe('connectPanePty', () => {
     await new Promise((resolve) => setTimeout(resolve, 80))
     await flushAsyncTicks(20)
 
-    expect(transport.serializeBuffer).toHaveBeenCalledTimes(2)
-    expect(pane.terminal.write).toHaveBeenCalledWith(
+    expect(serializeBuffer).toHaveBeenCalledTimes(2)
+    expect(write).toHaveBeenCalledWith(
       expect.stringContaining('remote recovered snapshot'),
       expect.any(Function)
     )
-    disposable.dispose()
+    drive.disposable.dispose()
   })
 
-  // The conditional buffer switch is the riskiest logic in the replay prologue,
-  // and the pane mock is on the normal buffer everywhere else — so a stubbed
-  // `() => false` would pass the whole suite. Put the pane on the alt screen and
-  // pin that a normal-buffer snapshot really does emit the `?1049l` unstick.
+  // The conditional buffer switch is the riskiest logic in the replay prologue, and the pane mock
+  // is on the normal buffer everywhere else, so a stubbed `() => false` would pass otherwise.
   it('emits the alt-screen unstick when the pane is on alt and the model is not', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('pty-id')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'pty-id'
-    })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible-after\r\n'
-    getMainBufferSnapshot.mockResolvedValue({
-      data: 'snapshot-state\r\n',
-      cols: 100,
-      rows: 30,
-      seq: hidden.length + live.length
-    })
-
+    mainSnapshot({ data: 'snapshot-state\r\n', seq: HIDDEN_FLOOD.length + live.length })
     const pane = createPane(1)
     // The gap ate the TUI's own `?1049l`, so the renderer is still on alt.
     pane.terminal.buffer.active.type = 'alternate'
-    const deps = createDeps({ isVisibleRef: { current: false } })
-    const disposable = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(6)
+    const drive = await connectHidden({ pane })
 
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(live, {
-      seq: hidden.length + live.length,
-      rawLength: live.length
-    })
+    floodThenReveal(drive, live)
     await flushAsyncTicks(20)
 
-    const written = pane.terminal.write.mock.calls.map(([data]) => data as string)
-    const prologue = written.find((data) => data.startsWith(ABORT_TRUNCATED_CONTROL_STRING))
+    const prologue = drive
+      .writtenChunks()
+      .find((data) => data.startsWith(ABORT_TRUNCATED_CONTROL_STRING))
     expect(prologue).toBeDefined()
     expect(prologue).toContain('\x1b[?1049l')
     expect(prologue).not.toBe(NORMAL_BUFFER_PROLOGUE)
-    disposable.dispose()
+    drive.disposable.dispose()
   })
 
-  // Why: pins the switch-off hidden fallback chain — 2MB lossy cap drops the backlog, latches restore, and reveal repaints from the model snapshot.
+  // Switch-off hidden fallback chain: the 2MB lossy cap drops the backlog, latches restore, and
+  // reveal repaints from the model snapshot.
   it('restores hidden backlog overflow from the main terminal snapshot on foreground output', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('pty-id')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'pty-id'
-    })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible-after\r\n'
-    getMainBufferSnapshot.mockResolvedValue({
+    const fetch = mainSnapshot({
       data: 'snapshot-state\r\n',
-      cols: 100,
-      rows: 30,
-      seq: hidden.length + live.length
+      seq: HIDDEN_FLOOD.length + live.length
     })
+    const drive = await connectHidden()
+    const { write } = drive.pane.terminal
 
-    const pane = createPane(1)
-    const manager = createManager(1)
-    const deps = createDeps({
-      isVisibleRef: { current: false }
-    })
-    const disposable = connectPanePty(pane as never, manager as never, deps as never)
-    await flushAsyncTicks(6)
-
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    expect(pane.terminal.write).not.toHaveBeenCalled()
-
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(live, {
-      seq: hidden.length + live.length,
-      rawLength: live.length
-    })
+    drive.deliver(HIDDEN_FLOOD, HIDDEN_FLOOD.length)
+    expect(write).not.toHaveBeenCalled()
+    revealWithLive(drive, live)
     await flushAsyncTicks(20)
 
-    expect(getMainBufferSnapshot).toHaveBeenCalledWith('pty-id', { scrollbackRows: 5000 })
-    expect(pane.terminal.resize).toHaveBeenCalledWith(100, 30)
-    expect(pane.terminal.write).toHaveBeenCalledWith(NORMAL_BUFFER_PROLOGUE, expect.any(Function))
-    expect(pane.terminal.write).toHaveBeenCalledWith(
+    expect(fetch).toHaveBeenCalledWith(PTY_ID, { scrollbackRows: 5000 })
+    expect(drive.pane.terminal.resize).toHaveBeenCalledWith(100, 30)
+    expect(write).toHaveBeenCalledWith(NORMAL_BUFFER_PROLOGUE, expect.any(Function))
+    expect(write).toHaveBeenCalledWith(
       `${CURSOR_SHOW_SEQUENCE}snapshot-state\r\n`,
       expect.any(Function)
     )
-    expect(pane.terminal.write).not.toHaveBeenCalledWith(live, expect.any(Function))
-    disposable.dispose()
+    expect(write).not.toHaveBeenCalledWith(live, expect.any(Function))
+    drive.disposable.dispose()
   })
 
   it('rebuilds normal and alternate buffers from an authoritative alternate snapshot', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('pty-id')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'pty-id'
-    })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible-after-altscreen\r\n'
     const altFrame = 'altscreen-snapshot\r\n'
     const altReplay = `${CURSOR_SHOW_SEQUENCE}${altFrame}`
-    getMainBufferSnapshot.mockResolvedValue({
+    const altPrologue = buildSnapshotReplayPrologue({
+      targetAlternateScreen: true,
+      paneOnAlternateScreen: false
+    })
+    const fetch = mainSnapshot({
       data: altFrame,
-      cols: 100,
-      rows: 30,
-      seq: hidden.length + live.length,
+      seq: HIDDEN_FLOOD.length + live.length,
       alternateScreen: true,
       scrollbackAnsi: 'preserved-shell-history\r\n'
     })
+    const drive = await connectHidden()
+    const { write } = drive.pane.terminal
 
-    const pane = createPane(1)
-    const manager = createManager(1)
-    const deps = createDeps({
-      isVisibleRef: { current: false }
-    })
-    const disposable = connectPanePty(pane as never, manager as never, deps as never)
-    await flushAsyncTicks(6)
-
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    expect(pane.terminal.write).not.toHaveBeenCalled()
-
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(live, {
-      seq: hidden.length + live.length,
-      rawLength: live.length
-    })
+    drive.deliver(HIDDEN_FLOOD, HIDDEN_FLOOD.length)
+    expect(write).not.toHaveBeenCalled()
+    revealWithLive(drive, live)
     await flushAsyncTicks(20)
 
-    expect(getMainBufferSnapshot).toHaveBeenCalledWith('pty-id', { scrollbackRows: 5000 })
-    expect(pane.terminal.write).toHaveBeenCalledWith(NORMAL_BUFFER_PROLOGUE, expect.any(Function))
-    expect(pane.terminal.write).toHaveBeenCalledWith(
+    expect(fetch).toHaveBeenCalledWith(PTY_ID, { scrollbackRows: 5000 })
+    for (const expected of [
+      NORMAL_BUFFER_PROLOGUE,
       'preserved-shell-history\r\n',
-      expect.any(Function)
-    )
-    expect(pane.terminal.write).toHaveBeenCalledWith(
-      buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false }),
-      expect.any(Function)
-    )
-    const writes = (pane.terminal.write as ReturnType<typeof vi.fn>).mock.calls.map(
-      (call) => call[0]
-    )
-    expect(writes.indexOf('preserved-shell-history\r\n')).toBeLessThan(
-      writes.indexOf(
-        buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false })
-      )
-    )
-    expect(
-      writes.indexOf(
-        buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false })
-      )
-    ).toBeLessThan(writes.indexOf(altReplay))
-    expect(pane.terminal.write).toHaveBeenCalledWith(altReplay, expect.any(Function))
-    disposable.dispose()
+      altPrologue,
+      altReplay
+    ]) {
+      expect(write).toHaveBeenCalledWith(expected, expect.any(Function))
+    }
+    const writes = write.mock.calls.map((call) => call[0])
+    expect(writes.indexOf('preserved-shell-history\r\n')).toBeLessThan(writes.indexOf(altPrologue))
+    expect(writes.indexOf(altPrologue)).toBeLessThan(writes.indexOf(altReplay))
+    drive.disposable.dispose()
   })
 
   it('keeps a hidden-output alt frame at the capture grid below the fit floor', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('pty-id')
-    let onData: ConnectCallbacks['onData']
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      onData = callbacks.onData
-      return 'pty-id'
-    })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
-    getMainBufferSnapshot.mockResolvedValue({
+    mainSnapshot({
       data: 'TOO-WIDE-ALT-FRAME',
       frameRestoreAnsi: '\x1b[?1004h\x1b[?25l',
       cols: 120,
       rows: 40,
-      seq: hidden.length + 1,
+      seq: HIDDEN_FLOOD.length + 1,
       alternateScreen: true,
       scrollbackAnsi: 'preserved history'
     })
@@ -661,22 +340,14 @@ describe('connectPanePty', () => {
     pane.terminal.rows = 24
     const writes: string[] = []
     pane.terminal.write = vi.fn((data: string | Uint8Array, callback?: () => void) => {
-      data = terminalWriteText(data)
-      writes.push(data)
+      writes.push(terminalWriteText(data))
       callback?.()
     })
     pane.container.getBoundingClientRect = vi.fn(() => createRect(4, 3))
-    const deps = createDeps({ isVisibleRef: { current: false } })
-    const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
-    await flushAsyncTicks(6)
-    onData?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    const { _dispatchPtyModelRestoreNeededForTest } = await import('./pty-model-restore-channel')
-    _dispatchPtyModelRestoreNeededForTest({
-      id: 'pty-id',
-      reason: 'hidden-drop',
-      markerSeq: hidden.length + 1
-    })
-    ;(deps.isVisibleRef as { current: boolean }).current = true
+    const drive = await connectHidden({ pane })
+    drive.deliver(HIDDEN_FLOOD, HIDDEN_FLOOD.length)
+    await announceMainDrop(HIDDEN_FLOOD.length + 1)
+    drive.setVisible(true)
     const { requestTerminalBacklogRecovery } =
       await import('@/lib/pane-manager/pane-terminal-output-scheduler')
     requestTerminalBacklogRecovery(pane.terminal as never)
@@ -686,147 +357,185 @@ describe('connectPanePty', () => {
     expect(writes.join('')).toContain('preserved history')
     expect(writes.filter((write) => write.includes('TOO-WIDE-ALT-FRAME'))).toHaveLength(1)
     expect(pane.terminal.resize).toHaveBeenCalledWith(120, 40)
-    expect(transport.resize).not.toHaveBeenCalled()
-    binding.dispose()
+    expect(drive.transport.resize).not.toHaveBeenCalled()
+    drive.disposable.dispose()
   })
 
   it('drains foreground output after a renderer-sourced hidden-backlog snapshot without seq', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('pty-id')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'pty-id'
-    })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
-    const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible-after-renderer-fallback\r\n'
-    getMainBufferSnapshot.mockResolvedValue({
-      data: 'renderer-snapshot-state\r\n',
-      cols: 100,
-      rows: 30,
-      source: 'renderer'
-    })
+    mainSnapshot({ data: 'renderer-snapshot-state\r\n', source: 'renderer' })
+    const drive = await connectHidden()
 
-    const pane = createPane(1)
-    const manager = createManager(1)
-    const deps = createDeps({
-      isVisibleRef: { current: false }
-    })
-    const disposable = connectPanePty(pane as never, manager as never, deps as never)
-    await flushAsyncTicks(6)
-
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(live, {
-      seq: hidden.length + live.length,
-      rawLength: live.length
-    })
+    floodThenReveal(drive, live)
     await flushAsyncTicks(20)
 
-    expect(pane.terminal.write).toHaveBeenCalledWith(
+    const { write } = drive.pane.terminal
+    expect(write).toHaveBeenCalledWith(
       `${CURSOR_SHOW_SEQUENCE}renderer-snapshot-state\r\n`,
       expect.any(Function)
     )
-    expect(pane.terminal.write).toHaveBeenCalledWith(live, expect.any(Function))
-    disposable.dispose()
+    expect(write).toHaveBeenCalledWith(live, expect.any(Function))
+    drive.disposable.dispose()
   })
 
   it('slices abandoned pending chunks against a replay that already painted', async () => {
-    const { connectPanePty } = await import('./pty-connection')
-    const transport = createMockTransport('pty-id')
-    const capturedDataCallback: {
-      current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
-    } = { current: null }
-    transport.connect.mockImplementation(async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-      capturedDataCallback.current = callbacks.onData ?? null
-      return 'pty-id'
-    })
-    transportFactoryQueue.push(transport)
-    const getMainBufferSnapshot = window.api.pty.getMainBufferSnapshot as unknown as ReturnType<
-      typeof vi.fn
-    >
-    const snapshot = createDeferred<{
-      data: string
-      cols: number
-      rows: number
-      seq: number
-      pendingDeliveryStartSeq: number
-    }>()
-    getMainBufferSnapshot.mockReturnValue(snapshot.promise)
+    const snapshot = createDeferred<ModelSnapshot & { cols: number; rows: number; seq: number }>()
+    vi.mocked(window.api.pty.getMainBufferSnapshot).mockReturnValue(snapshot.promise)
     const hidden = 'hidden-codex-output\r\n'
     const coveredLive = 'LIVE_DUP_LINE\r\n'
+    const coveredSeq = hidden.length + coveredLive.length
     const afterAbandon = 'AFTER_ABANDON\r\n'
-
-    const pane = createPane(1)
-    const manager = createManager(1)
-    const deps = createDeps({
-      isVisibleRef: { current: false },
-      startup: { command: 'codex' }
-    })
-    const disposable = connectPanePty(pane as never, manager as never, deps as never)
-    await flushAsyncTicks(6)
-    expect(capturedDataCallback.current).not.toBeNull()
+    const drive = await connectHidden({ deps: { startup: { command: 'codex' } } })
+    const { write } = drive.pane.terminal
 
     vi.useFakeTimers()
-    capturedDataCallback.current?.(hidden, { seq: hidden.length, rawLength: hidden.length })
-    ;(deps.isVisibleRef as { current: boolean }).current = true
-    capturedDataCallback.current?.(coveredLive, {
-      seq: hidden.length + coveredLive.length,
-      rawLength: coveredLive.length
-    })
+    drive.deliver(hidden, hidden.length)
+    drive.setVisible(true)
+    drive.deliver(coveredLive, coveredSeq)
     await flushAsyncTicks(4)
 
     const heldCallbacks: (() => void)[] = []
-    pane.terminal.write.mockImplementation(function write(
-      data: string | Uint8Array,
-      callback?: () => void
-    ): void {
+    write.mockImplementation((_data: string | Uint8Array, callback?: () => void): void => {
       if (callback) {
         heldCallbacks.push(callback)
       }
-      void data
     })
     snapshot.resolve({
       data: 'SNAP_STATE\r\n',
       cols: 100,
       rows: 30,
-      seq: hidden.length + coveredLive.length,
+      seq: coveredSeq,
       pendingDeliveryStartSeq: 0
     })
     await flushAsyncTicks(6)
 
     vi.advanceTimersByTime(750)
     await flushAsyncTicks(10)
+    expect(drive.written()).not.toContain('LIVE_DUP_LINE')
 
-    const writtenAfterAbandon = pane.terminal.write.mock.calls.map(([data]) => data as string)
-    expect(writtenAfterAbandon.join('')).not.toContain('LIVE_DUP_LINE')
-
-    pane.terminal.write.mockClear()
-    capturedDataCallback.current?.(coveredLive, {
-      seq: hidden.length + coveredLive.length,
-      rawLength: coveredLive.length
-    })
+    write.mockClear()
+    drive.deliver(coveredLive, coveredSeq)
     await flushAsyncTicks(4)
-    expect(pane.terminal.write.mock.calls.map(([data]) => data as string).join('')).not.toContain(
-      'LIVE_DUP_LINE'
-    )
+    expect(drive.written()).not.toContain('LIVE_DUP_LINE')
 
-    capturedDataCallback.current?.(afterAbandon, {
-      seq: hidden.length + coveredLive.length + afterAbandon.length,
-      rawLength: afterAbandon.length
-    })
+    drive.deliver(afterAbandon, coveredSeq + afterAbandon.length)
     await flushAsyncTicks(4)
-    expect(pane.terminal.write.mock.calls.map(([data]) => data as string).join('')).toContain(
-      'AFTER_ABANDON'
-    )
+    expect(drive.written()).toContain('AFTER_ABANDON')
 
     heldCallbacks.forEach((callback) => callback())
-    disposable.dispose()
+    drive.disposable.dispose()
+  })
+})
+
+// The restore task used to re-arm itself from its own `.finally`: after dispose the body exits
+// immediately, so it re-armed forever and consumed ~4GB in ~12s.
+describe('hidden output restore after the pane binding is disposed', () => {
+  it('stops re-arming the hidden output restore once the pane binding is disposed', async () => {
+    const live = 'visible-after\r\n'
+    mainSnapshot({ data: 'snapshot-state\r\n', seq: HIDDEN_FLOOD.length + live.length })
+    const pane = createPane(1)
+    captureCallbackTerminalWrites(pane)
+    // The task's `.finally` reads isVisibleRef.current on every re-arm, so read count is a
+    // deterministic measure of how many times the chain cycled.
+    let visibilityReads = 0
+    let visible = false
+    const isVisibleRef = {
+      get current() {
+        visibilityReads += 1
+        return visible
+      },
+      set current(next: boolean) {
+        visible = next
+      }
+    }
+    const drive = await connectHidden({ pane, deps: { isVisibleRef } })
+
+    floodThenReveal(drive, live)
+    await flushAsyncTicks(20)
+
+    drive.disposable.dispose()
+    const readsAtDispose = visibilityReads
+    await flushAsyncTicks(200)
+
+    // A terminated chain settles in a handful of turns; the self-feeding loop grew
+    // once per microtask turn and would blow past this by orders of magnitude.
+    expect(visibilityReads - readsAtDispose).toBeLessThan(50)
+  })
+})
+
+/** Mode/attribute rehydration only — the shape a model emulator serializes when
+ *  a seed or hydration write never landed and it holds no cell content. */
+const BLANK_MODEL_IMAGE = '\x1b[0m\x1b[?25h\x1b[?7h'
+
+describe('restored snapshot baseline shortfall (STA-5179)', () => {
+  async function revealPaneWithModelSnapshot(snapshot: ModelSnapshot & { seq: number }) {
+    enableMainHiddenGate(suite)
+    const drive = await connectDrive()
+    const onPtySpawn = suite.transportOptions.at(-1)?.onPtySpawn as
+      | ((ptyId: string) => void)
+      | undefined
+    onPtySpawn?.(PTY_ID)
+    const fetch = mainSnapshot(snapshot)
+    await announceMainDrop(snapshot.seq, undefined, 'pending-cap')
+    await flushAsyncTicks(20)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    drive.pane.terminal.write.mockClear()
+    return drive
+  }
+
+  async function deliverAndFlush(drive: PaneDrive, data: string, seq: number): Promise<void> {
+    drive.deliver(data, seq)
+    await flushAsyncTicks(8)
+  }
+
+  it('recovers the backlog a blank snapshot claimed to have painted', async () => {
+    // The model over-reports: seq 2_472 with no cell content behind it. Every
+    // chunk carrying the missing tail sits at or below that seq, so the old
+    // baseline dropped all of it as duplicates with nothing left to re-send.
+    const drive = await revealPaneWithModelSnapshot({
+      data: BLANK_MODEL_IMAGE,
+      seq: 2_472,
+      pendingDeliveryStartSeq: 2_400
+    })
+
+    await deliverAndFlush(drive, 'TAIL-INSIDE-WINDOW', 2_460)
+    expect(drive.written()).toContain('TAIL-INSIDE-WINDOW')
+
+    // Straddling the claimed baseline: the whole chunk is recovered, not sliced.
+    await deliverAndFlush(drive, 'TAIL-STRADDLING', 2_475)
+    expect(drive.written()).toContain('TAIL-STRADDLING')
+
+    // An idle shell never re-sends: no further restore is needed to heal.
+    await deliverAndFlush(drive, 'LIVE-AFTER-BASELINE', 2_494)
+    expect(drive.written()).toContain('LIVE-AFTER-BASELINE')
+  })
+
+  it('recovers the backlog when only scrollback-less blank content was painted', async () => {
+    const drive = await revealPaneWithModelSnapshot({
+      data: '\x1b[H\x1b[2J',
+      scrollbackAnsi: '   \r\n',
+      seq: 900
+    })
+
+    await deliverAndFlush(drive, 'BLANK-WITH-WHITESPACE-SCROLLBACK', 880)
+    expect(drive.written()).toContain('BLANK-WITH-WHITESPACE-SCROLLBACK')
+  })
+
+  it('still suppresses backlog duplicates behind a snapshot that painted content', async () => {
+    // Regression guard for the normal path: a snapshot with real cell content
+    // keeps its drop-everything baseline, so the ACK backlog stays suppressed.
+    const drive = await revealPaneWithModelSnapshot({
+      data: 'restored snapshot\r\n',
+      seq: 2_472,
+      pendingDeliveryStartSeq: 2_400
+    })
+
+    await deliverAndFlush(drive, 'COVERED-DUPLICATE', 2_460)
+    expect(drive.written()).not.toContain('COVERED-DUPLICATE')
+
+    // Only the post-baseline remainder of a straddling chunk is written.
+    await deliverAndFlush(drive, 'ABCDEFGHIJKLMNOPQRSTU', 2_478)
+    expect(drive.written()).toContain('PQRSTU')
+    expect(drive.written()).not.toContain('ABCDEF')
   })
 })

@@ -237,7 +237,7 @@ describe('detachTerminalPaneToTab', () => {
 
     expect(result?.ptyId).toBe('remote:env-1@@terminal-1')
     expect(manager.detachPaneForExternalMove).toHaveBeenCalledWith(2)
-    expect(store.createTab).toHaveBeenCalledWith(WORKTREE_ID, TARGET_GROUP_ID, 'powershell.exe', {
+    expect(store.createTab).toHaveBeenCalledWith(WORKTREE_ID, TARGET_GROUP_ID, '/bin/zsh', {
       id: expect.any(String),
       activate: true,
       initialPtyId: 'remote:env-1@@terminal-1',
@@ -275,7 +275,7 @@ describe('detachTerminalPaneToTab', () => {
     expect(persistLayoutSnapshot).toHaveBeenCalled()
   })
 
-  it.each(['powershell.exe', 'wsl.exe'])(
+  it.each(['/bin/zsh', '/bin/bash'])(
     'preserves the moved PTY shell override when the source uses %s',
     async (shellOverride) => {
       const store = createStore(splitLayout(), [EXISTING_TAB_1], shellOverride)
@@ -487,7 +487,7 @@ describe('detachTerminalPaneToTab', () => {
     })
 
     expect(result?.ptyId).toBeNull()
-    expect(store.createTab).toHaveBeenCalledWith(WORKTREE_ID, TARGET_GROUP_ID, 'powershell.exe', {
+    expect(store.createTab).toHaveBeenCalledWith(WORKTREE_ID, TARGET_GROUP_ID, '/bin/zsh', {
       id: expect.any(String),
       activate: true,
       pendingActivationSpawn: true,

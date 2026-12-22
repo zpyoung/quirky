@@ -113,12 +113,7 @@ describe('hydrateGitHubPRStack', () => {
     })
     expect(sibling.position).toBe(1)
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    expect(noteRateLimitSpendMock).toHaveBeenCalledWith(
-      repository,
-      'graphql',
-      1,
-      expect.any(Object)
-    )
+    expect(noteRateLimitSpendMock).toHaveBeenCalledWith(repository, 'graphql', 1)
   })
 
   it('refreshes cached stack details when the current PR changed', async () => {

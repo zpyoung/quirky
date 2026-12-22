@@ -57,7 +57,7 @@ export async function createRuntimeFolderWorktree(args: {
   startup?: WorktreeStartupLaunch
   startupFollowup?: WorktreeStartupFollowup
   /** What a host-built startup was quoted for, or the repair error it fails with. */
-  startupLaunchRuntime?: AgentLaunchRuntime | Error
+  startupLaunchRuntime?: AgentLaunchRuntime
   createdWithAgent?: TuiAgent
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
@@ -199,11 +199,7 @@ export async function createRuntimeFolderWorktree(args: {
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
-        ...(launchRuntime instanceof Error
-          ? { startFailure: launchRuntime }
-          : launchRuntime
-            ? { launchRuntime }
-            : {}),
+        ...(launchRuntime ? { launchRuntime } : {}),
         ...(args.startup.viewMode ? { viewMode: args.startup.viewMode } : {}),
         startupCommandDelivery: args.startup.startupCommandDelivery,
         telemetry: args.startup.telemetry,

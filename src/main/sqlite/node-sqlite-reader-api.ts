@@ -1,5 +1,5 @@
 /**
- * Source of the node:sqlite admission check, embedded in remote/WSL probe scripts so a
+ * Source of the node:sqlite admission check, embedded in remote probe scripts so a
  * host's Node passes exactly when `isSqliteAvailable()` would admit it there.
  * Why `backup`: it landed with the DatabaseSync options SyncDatabase relies on (Node 22.16),
  * so Node 22.13–22.15 must take the pinned-runtime fallback.

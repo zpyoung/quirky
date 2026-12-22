@@ -21,7 +21,7 @@ async function capture(root: string, args: string[]): Promise<string> {
   return output
 }
 
-describe.skipIf(process.platform === 'win32')('real ripgrep POSIX filename identities', () => {
+describe.skipIf(false)('real ripgrep POSIX filename identities', () => {
   it('lists, searches, and opens literal-backslash and nested names independently', async () => {
     const parent = await mkdtemp(join(tmpdir(), 'quirky-rg-identity-'))
     const root = join(parent, 'repo\\root')

@@ -31,7 +31,7 @@ export async function getPRForBranchOutcome(
   const localGitOptions = localGitArgs[0] ?? {}
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
   const ghOptions = ghRepoExecOptions(context)
-  const executionScope = githubPRStackExecutionScope(connectionId, localGitOptions)
+  const executionScope = githubPRStackExecutionScope(connectionId)
 
   const key = JSON.stringify([
     executionScope,

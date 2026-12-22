@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { prFlag, prText } from '../session/github-pr-entity-reply-schema'
 import { taskCommentWriteEnvelopeSchema } from './task-provider-entity-reply-schema'
+import { salvagedFlag, salvagedText } from '../transport/salvaged-reply-fields'
 
 // What a comment write on a task item answers with, over all three providers. Checked against the
 // handlers in src/main/runtime/rpc/methods/ — github-issue-methods.ts:34-39,
@@ -27,9 +27,9 @@ export const taskCommentWrittenSchema = taskCommentWriteEnvelopeSchema
  * sheet, and that is the behaviour worth keeping.
  */
 export const linearCommentWrittenSchema = z.looseObject({
-  ok: prFlag('ok'),
-  error: prText('error'),
-  id: prText('id')
+  ok: salvagedFlag('ok'),
+  error: salvagedText('error'),
+  id: salvagedText('id')
 })
 
 /**

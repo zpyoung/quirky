@@ -79,7 +79,7 @@ export async function sessionCandidatesFromDiscoveries(
       )
     ).sort((left, right) => right.file.mtimeMs - left.file.mtimeMs),
     CODEX_ALIAS_ACCESSORS,
-    (filePath) => readCodexRolloutSessionMetaId(filePath, options.signal, 'scan'),
+    (filePath) => readCodexRolloutSessionMetaId(filePath, options.signal),
     options.signal
   )
   return prioritizeAntigravityTranscriptCandidates(

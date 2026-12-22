@@ -4,64 +4,28 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 
 export type ResolveCommandOptions = {
-  /** Defaults to `process.platform`. Lets tests exercise the win32 lookup on posix. */
-  platform?: NodeJS.Platform
-  /** Env whose PATH/PATHEXT to search. Defaults to `process.env`. */
+  /** Env whose PATH to search. Defaults to `process.env`. */
   env?: NodeJS.ProcessEnv
-  /** CWD used only for the win32 "search current directory first" rule. */
+  /** Folder that relative PATH entries are read against. */
   cwd?: string
   /** Stop after this many matches; defaults to the complete list. */
   maxResults?: number
 }
 
-// Why: Windows env keys are case-insensitive (PATH is usually stored as `Path`,
-// PATHEXT as `PathExt`), but the merged env object we search is a plain,
-// case-sensitive Record — so look the key up case-insensitively.
-function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const direct = env[key]
-  if (direct !== undefined) {
-    return direct
-  }
-  const lowerKey = key.toLowerCase()
-  for (const [envKey, value] of Object.entries(env)) {
-    if (envKey.toLowerCase() === lowerKey) {
-      return value
-    }
-  }
-  return undefined
-}
-
-function getWindowsExtensions(env: NodeJS.ProcessEnv, command: string): string[] {
-  const pathext = readEnvCaseInsensitive(env, 'PATHEXT') ?? '.EXE;.CMD;.BAT;.COM'
-  const extensions = pathext.split(';').filter((ext) => ext.length > 0)
-  // Why: when the command already carries an extension (e.g. `node.exe`), an
-  // exact-name match must be allowed alongside the PATHEXT permutations.
-  if (command.includes('.')) {
-    extensions.unshift('')
-  }
-  return extensions
-}
-
 type LocalCommandSelection = {
   scope: string
-  selected?: { binary: string; stamp: string; cwd?: string }
+  selected?: { binary: string; stamp: string }
 }
 
 const localCommandSelections = new Map<string, LocalCommandSelection>()
 
 function selectionScope(options: ResolveCommandOptions): string {
-  const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const isWin = platform === 'win32'
-  const pathValue = readEnvCaseInsensitive(env, 'PATH') ?? ''
-  const pathApi = isWin ? path.win32 : path.posix
-  const needsCwd = pathValue.split(isWin ? ';' : ':').some((dir) => !pathApi.isAbsolute(dir))
+  const pathValue = env.PATH ?? ''
+  const needsCwd = pathValue.split(':').some((dir) => !path.posix.isAbsolute(dir))
   return JSON.stringify([
-    platform,
     pathValue,
-    isWin ? readEnvCaseInsensitive(env, 'PATHEXT') : null,
     env.HOME,
-    env.USERPROFILE,
     homedir(),
     needsCwd ? (options.cwd ?? process.cwd()) : null
   ])
@@ -79,7 +43,6 @@ export function beginLocalCommandSelection(
     return async () => {}
   }
   const scope = selectionScope({})
-  const probeCwd = process.cwd()
   const previous = localCommandSelections.get(command)
   const selection: LocalCommandSelection = {
     scope,
@@ -97,16 +60,7 @@ export function beginLocalCommandSelection(
     try {
       const stats = await stat(binary)
       if (localCommandSelections.get(command) === selection) {
-        const cwd =
-          process.platform === 'win32' &&
-          path.win32.resolve(path.win32.dirname(binary)).toLowerCase() ===
-            path.win32.resolve(probeCwd).toLowerCase()
-            ? probeCwd
-            : undefined
-        // Only a current-directory CLI needs to stay tied to the probe's folder.
-        selection.selected = stats.isFile()
-          ? { binary, stamp: commandFileStamp(stats), cwd }
-          : undefined
+        selection.selected = stats.isFile() ? { binary, stamp: commandFileStamp(stats) } : undefined
       }
     } catch {
       // A binary removed during the probe must not become the runtime selection.
@@ -128,13 +82,6 @@ export async function resolveSelectedLocalCommand(
       return command
     }
     const { selected } = selection
-    if (
-      selected.cwd &&
-      path.win32.resolve(options.cwd ?? process.cwd()).toLowerCase() !==
-        path.win32.resolve(selected.cwd).toLowerCase()
-    ) {
-      return command
-    }
     const stats = await stat(selected.binary).catch(() => null)
     const current = localCommandSelections.get(command)
     if (current?.selected !== selected) {
@@ -148,17 +95,13 @@ export async function resolveSelectedLocalCommand(
   }
 }
 
-async function isExecutableFile(candidate: string, isWin: boolean): Promise<boolean> {
+async function isExecutableFile(candidate: string): Promise<boolean> {
   try {
     // Why: stat (not lstat) so symlinked CLIs resolve to their real target.
     const stats = await stat(candidate)
     if (stats.isDirectory()) {
       // Why: PATH dirs carry the search/exec bit; reject them like `[ ! -d ]`.
       return false
-    }
-    if (isWin) {
-      // Extension membership already enforced by the PATHEXT permutation.
-      return stats.isFile()
     }
     await access(candidate, fsConstants.X_OK)
     return true
@@ -170,7 +113,7 @@ async function isExecutableFile(candidate: string, isWin: boolean): Promise<bool
 /**
  * Resolve whether `command` is an executable on PATH using only `node:fs`
  * — zero `where`/`which` subprocess spawns. Mirrors the canonical
- * which(1)/where.exe lookup, including the current preflight quirk that only
+ * which(1) lookup, including the current preflight quirk that only
  * counts matches which resolve to an ABSOLUTE path (so relative PATH entries
  * and relative command paths stay not-found, exactly as before).
  *
@@ -208,41 +151,23 @@ async function findLocalCommandPaths(
   if (!command) {
     return []
   }
-  const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const cwd = options.cwd ?? process.cwd()
-  const isWin = platform === 'win32'
-  // Why: apply platform-correct absolute-path semantics (e.g. `C:\..` is
-  // absolute on win32 but not posix) for the same-as-before isAbsolute gate.
-  const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
-  const delimiter = isWin ? ';' : ':'
-
-  const hasPathSeparator = command.includes('/') || (isWin && command.includes('\\'))
-  const pathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '').split(delimiter)
-  // Why: a slash short-circuits PATH (resolve the command directly), matching
-  // which(1). On win32, where.exe searches the current directory first.
-  const searchDirs = hasPathSeparator ? [''] : isWin ? [cwd, ...pathDirs] : pathDirs
-  const extensions = isWin ? getWindowsExtensions(env, command) : ['']
+  // Why: a slash short-circuits PATH (resolve the command directly), matching which(1).
+  const searchDirs = command.includes('/') ? [''] : (env.PATH ?? '').split(':')
 
   const found: string[] = []
   const seen = new Set<string>()
   for (const dir of searchDirs) {
-    for (const ext of extensions) {
-      // Why: forward-slash joins so candidates are statable on every platform
-      // (Windows fs accepts `/`), keeping the win32 lookup testable off-Windows.
-      const candidate = path.posix.join(dir, command) + ext
-      // Why: preserve the prior `.some(line => path.isAbsolute(line))` filter
-      // over where/which stdout — only absolute resolutions count.
-      const candidateKey = isWin ? candidate.toLowerCase() : candidate
-      if (!isAbsolute(candidate) || seen.has(candidateKey)) {
-        continue
-      }
-      seen.add(candidateKey)
-      if (await isExecutableFile(candidate, isWin)) {
-        found.push(candidate)
-        if (stopAtFirst || found.length >= (options.maxResults ?? Infinity)) {
-          return found
-        }
+    const candidate = path.posix.join(dir, command)
+    // Why: only absolute resolutions count.
+    if (!path.posix.isAbsolute(candidate) || seen.has(candidate)) {
+      continue
+    }
+    seen.add(candidate)
+    if (await isExecutableFile(candidate)) {
+      found.push(candidate)
+      if (stopAtFirst || found.length >= (options.maxResults ?? Infinity)) {
+        return found
       }
     }
   }

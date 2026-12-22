@@ -99,7 +99,7 @@ describe('useTerminalScrollVisibilityMemory', () => {
     }
   })
 
-  it('bounds follow-output flushes when applying pending requests', () => {
+  function useScrollMemory() {
     const terminal = {
       onScroll: vi.fn(() => ({ dispose: vi.fn() })),
       scrollToBottom: vi.fn()
@@ -107,24 +107,33 @@ describe('useTerminalScrollVisibilityMemory', () => {
     const manager = {
       getPanes: vi.fn(() => [{ id: 1, terminal }])
     }
-    const animationFrames: FrameRequestCallback[] = []
-    globalThis.requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
-      animationFrames.push(callback)
-      return animationFrames.length
-    })
-
     beginHookRender()
-    const visibilityMemory = useTerminalScrollVisibilityMemory({
+    const memory = useTerminalScrollVisibilityMemory({
       managerRef: { current: manager as never },
       terminalManager: manager as never,
       isVisibleRef: { current: true },
       visibleResumeCompleteRef: { current: true },
       paneCount: 1
     })
+    return { terminal, memory }
+  }
 
-    visibilityMemory.scheduleFollowOutputIfNeeded(1)
+  /** Schedules a follow-output request and runs both of its animation frames. */
+  function useFollowThroughFrames() {
+    const animationFrames: FrameRequestCallback[] = []
+    globalThis.requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
+      animationFrames.push(callback)
+      return animationFrames.length
+    })
+    const created = useScrollMemory()
+    created.memory.scheduleFollowOutputIfNeeded(1)
     animationFrames.shift()?.(16)
     animationFrames.shift()?.(32)
+    return created
+  }
+
+  it('bounds follow-output flushes when applying pending requests', () => {
+    const { terminal } = useFollowThroughFrames()
 
     expect(mocks.flushTerminalOutput).toHaveBeenCalledWith(terminal, {
       maxChars: 256 * 1024
@@ -135,31 +144,8 @@ describe('useTerminalScrollVisibilityMemory', () => {
 
   it('does not turn a pinned viewport into follow-output when pending focus requests catch up', () => {
     mocks.getTerminalScrollIntentKind.mockReturnValue('pinnedViewport')
-    const terminal = {
-      onScroll: vi.fn(() => ({ dispose: vi.fn() })),
-      scrollToBottom: vi.fn()
-    }
-    const manager = {
-      getPanes: vi.fn(() => [{ id: 1, terminal }])
-    }
-    const animationFrames: FrameRequestCallback[] = []
-    globalThis.requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
-      animationFrames.push(callback)
-      return animationFrames.length
-    })
 
-    beginHookRender()
-    const visibilityMemory = useTerminalScrollVisibilityMemory({
-      managerRef: { current: manager as never },
-      terminalManager: manager as never,
-      isVisibleRef: { current: true },
-      visibleResumeCompleteRef: { current: true },
-      paneCount: 1
-    })
-
-    visibilityMemory.scheduleFollowOutputIfNeeded(1)
-    animationFrames.shift()?.(16)
-    animationFrames.shift()?.(32)
+    const { terminal } = useFollowThroughFrames()
 
     expect(mocks.flushTerminalOutput).toHaveBeenCalledWith(terminal, {
       maxChars: 256 * 1024
@@ -170,27 +156,11 @@ describe('useTerminalScrollVisibilityMemory', () => {
   })
 
   it('cancels pending follow-output frames on cleanup', () => {
-    const terminal = {
-      onScroll: vi.fn(() => ({ dispose: vi.fn() })),
-      scrollToBottom: vi.fn()
-    }
-    const manager = {
-      getPanes: vi.fn(() => [{ id: 1, terminal }])
-    }
     const cancelAnimationFrame = vi.fn()
     globalThis.requestAnimationFrame = vi.fn(() => 7)
     globalThis.cancelAnimationFrame = cancelAnimationFrame
 
-    beginHookRender()
-    const visibilityMemory = useTerminalScrollVisibilityMemory({
-      managerRef: { current: manager as never },
-      terminalManager: manager as never,
-      isVisibleRef: { current: true },
-      visibleResumeCompleteRef: { current: true },
-      paneCount: 1
-    })
-
-    visibilityMemory.scheduleFollowOutputIfNeeded(1)
+    useScrollMemory().memory.scheduleFollowOutputIfNeeded(1)
     runEffectCleanups()
 
     expect(cancelAnimationFrame).toHaveBeenCalledWith(7)

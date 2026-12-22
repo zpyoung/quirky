@@ -8,11 +8,10 @@ import {
   resolveFishHistoryDir
 } from './fish-history-session'
 import { dropInheritedQuirkyHistFile } from './worktree-history-file-path'
-import { parseWslPath, toLinuxPath } from './wsl'
-import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
+import { getHistoryRoot } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 
-type ShellKind = 'zsh' | 'bash' | 'fish' | 'pwsh' | 'powershell' | 'cmd' | 'unknown'
+type ShellKind = 'zsh' | 'bash' | 'fish' | 'pwsh' | 'unknown'
 
 export const MAX_HISTORY_META_BYTES = 32 * 1024
 
@@ -32,14 +31,8 @@ export function resolveShellKind(shellPath: string): ShellKind {
   if (name.startsWith('fish')) {
     return 'fish'
   }
-  if (name === 'pwsh' || name === 'pwsh.exe') {
+  if (name === 'pwsh') {
     return 'pwsh'
-  }
-  if (name === 'powershell' || name === 'powershell.exe') {
-    return 'powershell'
-  }
-  if (name === 'cmd' || name === 'cmd.exe') {
-    return 'cmd'
   }
   return 'unknown'
 }
@@ -53,11 +46,9 @@ function historyFilename(shell: ShellKind): string | null {
       return 'zsh_history'
     case 'bash':
       return 'bash_history'
-    // Phase 2: PowerShell and cmd use different mechanisms
+    // Phase 2: pwsh uses a different mechanism
     case 'fish':
     case 'pwsh':
-    case 'powershell':
-    case 'cmd':
     case 'unknown':
       return null
   }
@@ -67,9 +58,9 @@ function historyFilename(shell: ShellKind): string | null {
 
 /** Ensure the history directory exists for a given worktree hash.
  *  Returns the directory path, or null if creation failed. */
-export function ensureHistoryDir(worktreeHash: string, wslDistro?: string): string | null {
+export function ensureHistoryDir(worktreeHash: string): string | null {
   try {
-    const root = wslDistro ? getHistoryRootWsl(wslDistro) : getHistoryRoot()
+    const root = getHistoryRoot()
     const dir = join(root, worktreeHash)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     return dir
@@ -215,7 +206,7 @@ export type HistoryInjectionResult = {
   histFile: string | null
   /** fish session name exported as `fish_history`; null when fish is not the shell. */
   fishSession: string | null
-  /** Worktree history dir as the spawned shell sees it (Linux-visible under WSL). */
+  /** Worktree history dir as the spawned shell sees it. */
   historyDir: string | null
 }
 
@@ -229,9 +220,7 @@ export type HistoryInjectionResult = {
 export function injectHistoryEnv(
   spawnEnv: Record<string, string>,
   worktreeId: string,
-  shellPath: string,
-  cwd: string,
-  options: { wslDistro?: string | null } = {}
+  shellPath: string
 ): HistoryInjectionResult {
   // Why unconditionally first: QUIRKY_HISTFILE is Quirky-owned, and an Quirky PTY
   // launched from inside another Quirky PTY inherits the parent's. Left in place,
@@ -260,7 +249,7 @@ export function injectHistoryEnv(
 
   const filename = historyFilename(shell)
   if (!filename && shell !== 'fish') {
-    // Unknown shell or Phase 2 shell (pwsh, cmd) — leave unchanged.
+    // Unknown shell or Phase 2 shell (pwsh) — leave unchanged.
     return result
   }
 
@@ -271,12 +260,7 @@ export function injectHistoryEnv(
   }
 
   const worktreeHash = hashWorktreeId(worktreeId)
-
-  // WSL: store under a separate root keyed by distro, and convert the
-  // HISTFILE path to a Linux-visible /mnt/... path for the inner shell.
-  const wslInfo = process.platform === 'win32' ? parseWslPath(cwd) : null
-  const wslDistro = wslInfo?.distro ?? options.wslDistro?.trim()
-  const histDir = ensureHistoryDir(worktreeHash, wslDistro)
+  const histDir = ensureHistoryDir(worktreeHash)
   if (!histDir) {
     // Directory creation failed — degrade gracefully to shared history.
     return result
@@ -284,8 +268,7 @@ export function injectHistoryEnv(
 
   if (!filename) {
     // fish: the directory holds no history, only the meta.json that lets deletion
-    // find the session file fish keeps in its own data dir. fish never runs as the
-    // inner WSL shell, so histDir needs no /mnt conversion here.
+    // find the session file fish keeps in its own data dir.
     const session = fishHistorySessionName(worktreeHash)
     // Resolve from the SPAWN env: that is the XDG_DATA_HOME/HOME fish will see,
     // which need not match the one this process was launched with.
@@ -300,8 +283,7 @@ export function injectHistoryEnv(
 
   const histFilePath = join(histDir, filename)
 
-  // For WSL, convert the Windows path to a Linux-visible path.
-  spawnEnv.HISTFILE = wslDistro ? toLinuxPath(histFilePath) : histFilePath
+  spawnEnv.HISTFILE = histFilePath
   // Why a second variable: macOS `/etc/zshrc` assigns HISTFILE unconditionally
   // (`HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history`) and runs before Quirky's wrapper
   // .zshrc, so by then the injected value is gone from HISTFILE itself. The
@@ -309,37 +291,8 @@ export function injectHistoryEnv(
   spawnEnv.QUIRKY_HISTFILE = spawnEnv.HISTFILE
 
   result.histFile = spawnEnv.HISTFILE
-  result.historyDir = spawnEnv.HISTFILE.replace(/[/\\][^/\\]+$/, '')
+  result.historyDir = histDir
   return result
-}
-
-/** WSL's outer executable hides the login shell, so carry both history knobs. */
-export function injectWslFishHistoryEnv(
-  spawnEnv: Record<string, string>,
-  worktreeId: string,
-  wslDistro: string
-): string | null {
-  // Same precondition as `injectHistoryEnv`'s: the early return below may only honour
-  // a genuine user value. Redundant with today's two callers, which both run
-  // `injectHistoryEnv` on this same env first — kept so the contract holds per call,
-  // since nothing but ordering enforces it.
-  dropInheritedQuirkyFishHistory(spawnEnv)
-  if (spawnEnv.fish_history) {
-    return null
-  }
-  const worktreeHash = hashWorktreeId(worktreeId)
-  const historyDir = ensureHistoryDir(worktreeHash, wslDistro)
-  if (!historyDir) {
-    return null
-  }
-  const session = fishHistorySessionName(worktreeHash)
-  // Why no historyDir: this session's file lives inside the WSL distro, so a
-  // path resolved from THIS process's Windows environment names an unrelated
-  // host directory — which the host GC sweep would then scan. WSL cleanup goes
-  // through `deleteWslFishHistoryFile`, which resolves the path in the distro.
-  writeMetaFile(historyDir, worktreeId, { session })
-  spawnEnv.fish_history = session
-  return session
 }
 
 /** Re-point the history env when shell fallback changes the shell kind — e.g. zsh

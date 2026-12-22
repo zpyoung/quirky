@@ -19,17 +19,16 @@ import {
   startDockerSshHostTarget,
   type DockerSshHostTarget
 } from './helpers/docker-ssh-host-target'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
+import { seedSavedSshHost } from './helpers/saved-ssh-host-seed'
 import {
   readSshRemoteOnlyRequests,
   SSH_REMOTE_ONLY_ORIGIN,
   startSshRemoteOnlyBrowserFixture
 } from './helpers/ssh-remote-only-browser-fixture'
-import { convertAndRetain } from './helpers/quirkyd-convert-flow'
+import { connectAndAddProjects } from './helpers/quirkyd-convert-flow'
 import {
   activateManagedWorkspace,
   expectPaneText,
-  managedEnvironmentId,
   openTerminalTab,
   QUIRKYD_TEMPLATE,
   skipUnlessManagedDockerHost,
@@ -126,26 +125,26 @@ test('a managed SSH host drives the desktop browser by default until its CLI con
     await waitForSessionReady(first.page)
     await session.close(first.app)
     app = null
-    const seeded = seedRelayEraProfile(
-      session.userDataDir,
-      {
-        label: `desktop browser bridge E2E ${Date.now()}`,
-        host: target.host,
-        port: target.port,
-        username: 'root',
-        identityFile: target.identityFile,
-        identitiesOnly: true,
-        relayGracePeriodSeconds: 1
-      },
-      { repoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH, folderPath: '/tmp' }
-    )
+    const targetId = seedSavedSshHost(session.userDataDir, {
+      label: `desktop browser bridge E2E ${Date.now()}`,
+      host: target.host,
+      port: target.port,
+      username: 'root',
+      identityFile: target.identityFile,
+      identitiesOnly: true,
+      relayGracePeriodSeconds: 1
+    })
     const launched = await session.launch()
     app = launched.app
     forwardElectronProcessLogs(app, testInfo)
     const page = launched.page
     await waitForSessionReady(page)
-    await convertAndRetain(page, session.userDataDir, seeded)
-    const environmentId = await managedEnvironmentId(page, seeded.targetId)
+    const seeded = await connectAndAddProjects(page, {
+      targetId,
+      repoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH,
+      folderPath: '/tmp'
+    })
+    const { environmentId } = seeded
     await activateManagedWorkspace(page, seeded.worktreeId, environmentId)
     const tabId = await openTerminalTab(page, seeded.worktreeId)
 

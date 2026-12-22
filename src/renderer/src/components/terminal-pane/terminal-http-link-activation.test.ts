@@ -18,7 +18,7 @@ describe('isTerminalHttpLinkActivation', () => {
   })
 
   it('leaves Alt+Ctrl gestures to the child TUI on other platforms', () => {
-    vi.stubGlobal('navigator', { userAgent: 'Windows' })
+    vi.stubGlobal('navigator', { userAgent: 'Linux' })
 
     expect(
       isTerminalHttpLinkActivation({ metaKey: false, ctrlKey: true, altKey: false } as MouseEvent)

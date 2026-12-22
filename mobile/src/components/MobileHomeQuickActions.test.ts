@@ -1,25 +1,14 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import type { HostProfile } from '../transport/types'
 import { MobileHomeQuickActions } from './MobileHomeQuickActions'
-
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  StyleSheet: { create: (styles: unknown) => styles },
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  Plus: 'Plus',
-  QrCode: 'QrCode'
-}))
 
 vi.mock('./PickerModal', async () => {
   const React = await import('react')
   return {
-    PickerModal: (props: unknown) => React.createElement('PickerModal', props)
+    PickerModal: (props: object) => React.createElement('PickerModal', props)
   }
 })
 
@@ -35,13 +24,7 @@ function host(id: string, name: string, endpoint: string): HostProfile {
 }
 
 describe('MobileHomeQuickActions', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    vi.restoreAllMocks()
-  })
+  let renderer: ReactTestRenderer
 
   async function renderQuickActions(connectedHosts: HostProfile[]) {
     const onPairDesktop = vi.fn()
@@ -51,22 +34,16 @@ describe('MobileHomeQuickActions', () => {
         throw new Error(String(args[0]))
       }
     })
-    await act(async () => {
-      renderer = create(
-        createElement(MobileHomeQuickActions, { connectedHosts, onPairDesktop, onCreateWorkspace })
-      )
-    })
+    renderer = await mountTreeAsync(
+      createElement(MobileHomeQuickActions, { connectedHosts, onPairDesktop, onCreateWorkspace })
+    )
     consoleError.mockRestore()
     return { onCreateWorkspace }
   }
 
-  function newWorkspaceButton() {
-    return renderer!.root.findAllByType('Pressable')[1]
-  }
-
-  function picker() {
-    return renderer!.root.findByType('PickerModal')
-  }
+  const ofType = (type: string) => renderer.root.findAll((node) => String(node.type) === type)
+  const newWorkspaceButton = () => ofType('Pressable')[1]!
+  const picker = () => ofType('PickerModal')[0]!
 
   it('disables workspace creation without a connected host', async () => {
     await renderQuickActions([])

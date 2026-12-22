@@ -19,7 +19,7 @@ const MAX_OUTPUT_BYTES = 64 * 1024
  * the server's version rather than whatever `codex` is on PATH.
  */
 export async function resolveCodexSharedServerBinary(codexHome: string): Promise<string | null> {
-  const fileName = process.platform === 'win32' ? 'codex.exe' : 'codex'
+  const fileName = 'codex'
   for (const packageName of ['app-server-daemon', 'standalone']) {
     const current = join(codexHome, 'packages', packageName, 'current')
     for (const candidate of [join(current, 'bin', fileName), join(current, fileName)]) {

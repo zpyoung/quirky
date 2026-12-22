@@ -346,12 +346,7 @@
       },
       "menuBarIcon": {
         "title": "显示菜单栏图标",
-        "description": "在 macOS 菜单栏中保留 Quirky 快捷方式和活动指示器。",
-        "keyword": {
-          "menuBar": "菜单栏",
-          "statusItem": "状态项",
-          "activity": "活动"
-        }
+        "description": "在 macOS 菜单栏中保留 Quirky 快捷方式和活动指示器。"
       },
       "chat": {
         "title": "聊天",
@@ -536,9 +531,6 @@
   "tray": {
     "openQuirky": "打开 Quirky",
     "quit": "退出",
-    "minimizeNotice": {
-      "body": "Quirky 仍在系统托盘中运行"
-    },
     "activityWaiting": "Quirky - 活动等待中",
     "activityWaitingSuffix": "等待活动"
   },
@@ -848,8 +840,6 @@
           "2dcd706774": "该项目也存在于另一个配置文件中",
           "presenceProfileOverflow": "{{names}} 及另外 {{count}} 个",
           "removeProjectFailed": "删除项目失败",
-          "wslFilesystemBoundaryTitle": "该项目存储在 Windows 驱动器上",
-          "wslFilesystemBoundaryDescription": "该项目的 Git 在 {{distro}} 中运行，它通过 WSL 文件系统桥到达 Windows 驱动器。预计 git 的速度比存储在 {{distro}} 内的副本慢大约 20 倍。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。",
           "pendingRemovalRefused": "您在离线时删除的项目仍被服务器保留",
@@ -1241,12 +1231,6 @@
           }
         }
       },
-      "projectSkillRuntime": {
-        "wslUnavailable": "项目运行时需要 WSL 才能安装此技能。",
-        "distroRequired": "安装此技能前，请为此项目选择一个 WSL 发行版。",
-        "distroMissing": "所选 WSL 发行版不可用。请选择可用发行版，或将此项目切换到 Windows。",
-        "wslDefault": "WSL 默认"
-      },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "唤醒临时虚拟机工作区失败"
       },
@@ -1595,18 +1579,9 @@
       },
       "GitHubItemDialog": {
         "3ab6ac0fc8": "预览并编辑选定的 GitHub 议题或拉取请求。",
-        "3cd5ae5b7b": "没有更改任何文件。",
-        "filesUnavailable": "无法加载更改的文件。",
-        "filesRetry": "重试",
-        "999b5ad7d9": "文件",
-        "4bd1f5b055": "检查项",
-        "e30a5470c9": "对话",
         "474c59b4b3": "关闭 · Esc",
         "45af57999b": "关闭预览",
         "3fdf777817": "在 GitHub 上打开",
-        "c43fe79ee0": "复制 GitHub 链接",
-        "0caac1a18f": "从 PR 启动工作区",
-        "8223320f8d": "已更新",
         "10ef1afb8e": "· 已更新",
         "55962099bc": "创建了此议题",
         "0ab4664a8b": "从议题开始工作区",
@@ -1614,17 +1589,6 @@
         "fe6ff12dc2": "更多议题工作区操作",
         "726db41722": "打开工作区",
         "84855fedd0": "打开议题所附的工作区",
-        "b7bf31b8de": "无法将查看的状态与 GitHub 同步。",
-        "c0253318d6": "无法同步此PR的查看状态。",
-        "5fea151559": "复制 GitHub 链接失败",
-        "2e77dc2053": "GitHub 链接已复制",
-        "2ef631437e": "无法打开此议题所附的工作区。",
-        "bf43425540": "评论",
-        "0a73f59e85": "发送评论",
-        "c5c117270e": "添加评论...",
-        "082515176a": "添加评论失败",
-        "c6f37a563d": "+ 负责人",
-        "f41ec96c13": "+ 标签",
         "ab050dffec": "已关闭",
         "dc1ca081a8": "开放",
         "2e4d806c92": "工作区",
@@ -1636,63 +1600,8 @@
         "83ac703dda": "负责人",
         "00ccdf9b5a": "状态",
         "2aa9acdf34": "在 GitHub 上编辑标签",
-        "e52bed9264": "尚未报告任何 CI 检查",
-        "90020cc1f3": "此PR尚未报告检查。",
-        "ecffebc251": "未找到检查",
-        "checkOpenInBrowser": "在浏览器中打开",
-        "744197c84d": "此检查没有可用的内联输出。",
-        "08d072664d": "任务",
-        "96d8f36798": "注释",
-        "485609c4f2": "检查 #",
-        "0f478f5efa": "已完成",
-        "4812814bc8": "开始",
-        "9c3ba11a05": "状态：",
-        "934d87ab96": "正在加载检查详细信息...",
-        "71c11aff84": "重新运行所有检查",
-        "e31651a224": "重新运行失败的检查",
-        "1b56e28faa": "重新运行",
-        "f4b1292569": "在这些检查中启动默认的 AI 智能体",
-        "9a1004fc76": "刷新检查",
-        "03e542fcfe": "无法为失败的检查启动 AI 智能体：{{value0}}",
-        "28986b3747": "已启动 AI 智能体处理失败的检查。",
-        "1690fd7f4a": "没有需要修复的失败检查。",
-        "9e7c221b8d": "无法重新运行检查",
-        "e463ec935f": "检查请求重新运行",
-        "ddafe851e1": "检查请求重新运行",
-        "0bbdc673c1": "刷新检查失败",
-        "e7007aa1d8": "如果没有存储库路径，则无法刷新检查。",
-        "675bc0d638": "取消",
         "a18f669c7a": "{{value0}} {{value1}} 反应{{value2}}",
-        "53fe19aefc": "打开 GitHub 合并框",
-        "a2495e4784": "PR",
-        "ce360fc318": "无法禁用自动合并",
-        "825a8fb8cd": "无法启用自动合并",
-        "4b390bd50d": "自动合并已禁用",
-        "a35ea5a0f6": "启用自动合并",
-        "aba792c8b3": "合并PR失败",
-        "dbe5e2448e": "拉取请求已合并",
-        "a27ee5ca1a": "这将更新 GitHub 上的PR。",
-        "03d7216d62": "{{value0}} PR #{{value1}}？",
         "e9b7cb7d17": "{{value0}} PR 失败",
-        "bd3b4492a0": "拉取请求已重新打开",
-        "9f88657c4e": "PR已关闭",
-        "b6f1b7adbd": "这将在 GitHub 上重新打开PR。",
-        "de45fedf7b": "这将关闭 GitHub 上的PR。",
-        "5a94f3d0e9": "还没有评论。",
-        "1506916c09": "评论",
-        "9b9cb55994": "没有提供描述。",
-        "52b20b56f7": "描述",
-        "4d555d3796": "编辑描述",
-        "9df4e74bdf": "保存",
-        "0ae387d8ca": "由",
-        "228e2f59d3": "已解决",
-        "a154ec5224": "在 GitHub 上打开评论",
-        "bca8eb39ac": "回复评论",
-        "68cb993d61": "已解决",
-        "10f4ff5be8": "回复已发布。",
-        "745c9089ec": "如果没有存储库路径，则无法回复。",
-        "58c73cb0d8": "无法更新描述。",
-        "5221548274": "描述已更新。",
         "06c06e58ba": "显示下面更多行",
         "307c98e8e3": "在上面显示 {{value0}} 更多行",
         "5664681624": "显示上面的更多行",
@@ -1700,74 +1609,22 @@
         "d43736d09c": "代码上下文控制",
         "bd7be7b1fd": "comment L",
         "db61d76cd5": "正在加载代码上下文...",
-        "f2d02cdf8c": "已查看文件",
-        "1257d1435d": "显示文件树",
-        "a341343303": "已添加评审评论。",
-        "d1fa2cf888": "没有 PR head SHA 就无法发表评论。",
-        "829674460a": "Diff 不可用，因为 PR commit SHA 丢失。",
         "af924014f8": "已查看",
         "2d89a38d9d": "{{value0}} {{value1}} 为已查看",
-        "70e84e3d0b": "没有匹配的评审人。",
-        "1ffce94a8b": "其他人",
-        "c2b21818e1": "建议",
-        "a98433e73d": "加载中...",
         "b0b7344684": "最多请求 15 名评审人",
-        "934add88b6": "评审人",
-        "bb42774171": "输入或选择用户",
-        "36f9ac4a47": "未请求评审人",
-        "8b15a5e91c": "移除评审人 {{value0}}",
-        "6a45771d47": "正在加载评审人",
-        "dc8a092c57": "评审人",
-        "e3243d9376": "最近编辑过这些文件",
-        "8c45901789": "请求评审人 {{value0}}",
-        "fedc09eeb9": "取消请求评审人 {{value0}}",
-        "73487fb975": "移除评审人失败",
-        "2e69540652": "已移除评审人",
-        "69515bff81": "已移除评审人",
-        "b4af16bf43": "没有可用于此PR的仓库上下文。",
-        "c42d942b75": "请求评审人失败",
-        "c016e4bac3": "已请求评审",
-        "ea985e657f": "已请求评审",
-        "12e761610e": "最多可请求 15 名评审人",
-        "94ab23a9f9": "输入评审人",
         "3853476a97": "GitHub 项目",
         "68796dafa0": "PR",
         "b1157c78ff": "面板",
-        "038b3d39b1": "已复制",
         "04539beb48": "议题",
         "773ff70035": "未知",
-        "3e544d966d": "议题",
         "88fd82474d": "页面",
         "e517b4d641": "关闭",
         "d0a05e73f5": "紧凑",
-        "7d42606f66": "批注",
-        "2511f44bb7": "修复失败的检查",
-        "9157d48ddb": "修复检查",
-        "06482d6190": "无法自动创建修复工作区。",
-        "f64dd90102": "回复",
-        "5752c25aff": "发布…",
-        "ec5c4b3ab2": "重新打开 PR",
-        "21860b58d0": "关闭PR",
-        "5932578f51": "合并需要注册本地仓库",
         "ce8a85d209": "默认",
         "924c2fe05e": "destructive",
-        "e2bf3e41a9": "评论",
-        "28d0d3374f": "帖子串",
-        "080d071d48": "回复@{{value0}}",
-        "86f809e2ce": "在此评论主题中回复",
-        "136542c9ba": ":L{{value0}}",
-        "283699bc82": "无法发表回复。",
         "d1c0dad471": "-L{{value0}}",
-        "31770bef03": "并排",
-        "6e43a16435": "内联",
-        "d00a0a7f8f": "全部折叠",
-        "3c19ec3069": "全部展开",
-        "b0b09778c8": "无法添加评论。",
         "16c1abe76c": "标记已查看",
         "ba8e329d92": "取消标记已查看",
-        "3f79ffc8b7": "打开 PR 详情以查看当前评审人。",
-        "5c1c973855": "移除评审人",
-        "commentTooLarge": "评论过长，无法安全提交。",
         "timeline": {
           "completed": "已完成",
           "notPlanned": "未计划",
@@ -1784,17 +1641,6 @@
           "activity": "活动",
           "noActivity": "暂无活动。"
         },
-        "checkActionRequiredHint": "此检查需要在 GitHub 上执行手动操作（例如批准工作流运行）后才能解除合并阻止。",
-        "e15a8b77ef": "此检查没有可用的内联详细信息。",
-        "e45324fbed": "无法加载检查详细信息。",
-        "dcb3c546fe": "重试",
-        "85a2b66f54": "在 GitHub 上打开文件",
-        "86d84a17ca": "添加评审评论",
-        "d9fa90b625": "无法加载差异。",
-        "4aecf121e7": "关闭",
-        "8812225174": "重新打开",
-        "09d67a0f9b": "无法关闭拉取请求",
-        "88809e79db": "无法重新提交拉取请求",
         "00f55cc17b": "此拉取请求无法访问存储库。"
       },
       "GitLabItemDialog": {
@@ -1993,14 +1839,7 @@
         "noWorkspaceYet": "暂无"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "从议题开始工作区",
-        "a4fcc57522": "还没有评论。",
-        "fde849b2b6": "评论",
-        "9dc54172db": "关闭 · Esc",
-        "0190b760c1": "在 Linear 中打开",
-        "04a442f796": "预览并编辑选定的 Linear 议题。",
         "d369841269": "发送评论",
-        "2fcff829a8": "添加评论...",
         "2820f0f0f0": "发表评论...",
         "6ab35eafd5": "添加评论失败",
         "367f828482": "没有找到标签",
@@ -2017,16 +1856,8 @@
         "64bfffc4dd": "标签",
         "dd304de85a": "特性",
         "0be31fef8e": "估计值必须是非负整数",
-        "48e17e8cbd": "未知",
-        "858d0630da": "关闭预览",
-        "39883467f4": "Linear 议题",
         "fda549766e": "{{value0}} 发表评论",
-        "d71cd3003e": "+ 负责人",
-        "commentTooLarge": "评论过长，无法安全提交。",
-        "openAttachedWorkspace": "打开关联到议题的工作区",
-        "openWorkspace": "打开工作区",
-        "moreWorkspaceActions": "更多议题工作区操作",
-        "startNewWorkspace": "启动新工作区"
+        "commentTooLarge": "评论过长，无法安全提交。"
       },
       "NewWorkspaceComposerCard": {
         "cbb47ee0dc": "仅适用于本地 Git 项目。",
@@ -2136,15 +1967,9 @@
         "996a1897d2": "无法同步此PR的查看状态。",
         "e0b15c793f": "复制 GitHub 链接失败",
         "992e799227": "GitHub 链接已复制",
-        "61bfc81ada": "无法打开附加到此PR的工作区。",
         "161d91ef02": "发送评论",
         "d2030fc8cd": "添加评论...",
         "1208347ac0": "添加评论失败",
-        "61452f2143": "从议题开始工作区",
-        "14c9fc70ed": "+ 负责人",
-        "bc215fea4d": "+ 标签",
-        "b936cc51a4": "已关闭",
-        "7b8f6bf6d8": "开放",
         "a18d01cda3": "尚未报告任何 CI 检查",
         "3912daf310": "此PR尚未报告检查。",
         "45877f5089": "未找到检查",
@@ -2730,11 +2555,6 @@
         "d5253b54af": "错误",
         "7ffc08506e": "查看",
         "522df222b9": "旋转器",
-        "e944c2de43": "更新验证被阻止",
-        "5b309b19f3": "更新未安装",
-        "092f09fc14": "安装程序的发布者与 Quirky 不匹配，因此我们停止了更新。请勿安装此下载；请从官方版本获取正确的版本。",
-        "c9ff9b9ec2": "查看官方版本",
-        "a05992a26b": "签名检查无法运行——通常是因为防病毒软件阻止了它。请重试下载，或从我们的官方版本获取安装程序。",
         "5194358929": "隐藏详情",
         "8bc9e17d8f": "显示详情",
         "8cf17b10af": "本地构建错误",
@@ -2842,9 +2662,7 @@
             "8a7f6bf5dc": "复制失败",
             "224c9d0ae8": "已复制到剪贴板",
             "891a7d4616": "未为此 shell 设置",
-            "fd17b3019f": "取消设置（PowerShell，持久）",
-            "ae43542893": "找到设置的地方",
-            "df636f5886": "检查是否已设置 (PowerShell)"
+            "ae43542893": "找到设置的地方"
           },
           "ProjectCell": {
             "4b5b871da8": "此仓库中没有标签。",
@@ -3582,8 +3400,6 @@
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Quirky 无法在此重新附加它。请打开新终端以继续。"
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "已达到 Git Bash 控制台上限",
-            "capacityDetail": "Git Bash 已达到 128 个控制台的上限。关闭未使用的 Git Bash 终端，然后重新启动此终端。",
             "failedTitle": "终端已退出",
             "failedDetail": "Shell 进程以退出代码 {{code}} 结束。输出已保留。",
             "close": "关闭",
@@ -3793,9 +3609,6 @@
             "title": "休眠中 — 点击恢复",
             "resume": "恢复",
             "resumeAutomaticRestores": "继续自动恢复"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "开启"
           }
         }
       },
@@ -3919,10 +3732,7 @@
             "b426bb2615": "转到手机模拟器",
             "4833fb2cbe": "新浏览器选项卡",
             "d364f3c8d4": "新终端",
-            "7c1313d237": "新终端：",
-            "d1afac112b": "WSL",
             "efb33546ff": "git bash",
-            "1a8af49530": "命令提示符",
             "2148f65e04": "PowerShell",
             "ab589350e5": "无法为 {{value0}} 构建启动命令。",
             "7a9b4af2af": "向左滚动标签页",
@@ -3970,8 +3780,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "git"
             }
           },
           "tab": {
@@ -4186,7 +3995,6 @@
             "75ded02687": "管理账户…",
             "ff0fbe9311": "当前",
             "7657e3db9c": "Codex 账户",
-            "38b5647724": "Codex 使用量运行时",
             "ba55303942": "打开 Codex 详情和账户切换器",
             "4dff061aab": "·",
             "2483c60695": "···",
@@ -4196,10 +4004,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5小时",
             "a79c64f87e": "Fable",
-            "c98ea88392": "没有其他账户",
             "9332ba8684": "切换到",
             "d450654fa2": "Claude 账户",
-            "11e2354daf": "Claude 使用量运行时",
             "3dd7ddfae1": "打开 Claude 详情和账户切换器",
             "59c6e7b4e0": "可见会话将立即重启。其他会话会在其工作树变为活动状态时重启。",
             "c676918adc": "系统默认",
@@ -6063,7 +5869,6 @@
           "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
           "pathNotFound": "未找到文件或文件夹。它可能已被移动或删除。",
           "pathInvalid": "路径不是有效的本地路径。",
-          "wsl": "WSL",
           "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹。"
         },
         "WorktreeTitleInlineRename": {
@@ -6214,9 +6019,7 @@
               "740e8d0d46": "使用“添加项目”作为服务器路径",
               "e344666fb8": "服务器运行时处于激活状态",
               "d0f8943f8b": "准备项目添加流程",
-              "18d3cf40e9": "检查文件夹",
-              "wslFolder": "拖放 WSL 文件夹以添加项目",
-              "wslFolderDescription": "\\\\wsl.localhost 下的文件夹"
+              "18d3cf40e9": "检查文件夹"
             }
           }
         },
@@ -6257,9 +6060,7 @@
           "451a4638db": "拖放文件夹以将其添加为项目。",
           "5ccb56c7be": "使用“添加项目”输入服务器路径。",
           "849ef13dc0": "本地文件夹放置对于服务器运行时不可用。",
-          "c0315153d1": "一次放下一个文件夹。",
-          "windowsDriveOnWslHost": "Windows 驱动器上的文件夹保留在此计算机上，而不在 {{value0}} 中。",
-          "windowsDriveOnWslHostDescription": "在 Windows 驱动器上，WSL 中的 Git 速度很慢。请将主机切换到此计算机以添加它，或从 \\\\wsl.localhost\\{{value0}} 拖放文件夹。"
+          "c0315153d1": "一次放下一个文件夹。"
         },
         "workspace": {
           "status": {
@@ -6360,16 +6161,12 @@
           "terminalAria": "Linear 智能体技能安装终端",
           "successTitle": "Linear 议题访问已就绪",
           "successDescription": "智能体现在可以从此工作区读取和更新已链接的 Linear 议题。",
-          "successDescriptionWsl": "WSL 智能体现在可以从此工作区使用已链接的 Linear 议题。",
           "successDescriptionRemote": "主机智能体现在可以使用已链接的 Linear 议题。远程智能体环境可能仍需要单独设置。",
           "successStatus": "Linear 议题访问已就绪",
           "done": "完成",
-          "wslCopy": "为已链接 Linear 工作的 WSL 智能体交接安装此项。",
-          "wslLabel": "WSL 默认值",
           "toastMissingSkill": "缺少 Linear 技能",
           "toastInstallSkillDescription": "安装 Linear 技能，让智能体可以通过 Quirky CLI 读取并编辑 Linear 任务。",
-          "toastRemoteDescription": "{{value0}} 远程智能体环境可能仍需要自己的设置。",
-          "toastWslDescription": "{{value0}} 此设置会在所选 WSL 智能体运行时中执行。"
+          "toastRemoteDescription": "{{value0}} 远程智能体环境可能仍需要自己的设置。"
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "无法连接到项目。",
@@ -6399,11 +6196,7 @@
           "addRemoteHostTooltip": "可选择能通过 SSH 登录的机器，也可选择运行 Quirky 的远程服务器。",
           "addSshHostDetail": "通过 SSH 使用现有机器。",
           "addRemoteServerDetail": "与另一台电脑上运行的 Quirky 配对。",
-          "addRemoteHostDetail": "SSH 主机或 Quirky 服务器",
-          "addWslHost": "添加 WSL 发行版",
-          "addWslHostDetail": "在 WSL 2 发行版内运行 Quirky 服务器。实验性。",
-          "addRemoteHostDetailWithWsl": "SSH 主机、Quirky 服务器或 WSL 发行版",
-          "turnOnWslHosts": "开启"
+          "addRemoteHostDetail": "SSH 主机或 Quirky 服务器"
         },
         "sidebarHostOptions": {
           "3e102f111c": "所有主机",
@@ -6510,8 +6303,7 @@
           "3b7e4a1c96": "隐藏外部工作树"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH 连接失败。",
-          "wslConnectionFailed": "无法启动 WSL 主机。"
+          "connectionFailed": "SSH 连接失败。"
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "必须填写主机或 SSH 配置别名。",
@@ -6736,19 +6528,6 @@
           "add": "添加主机",
           "refresh": "刷新"
         },
-        "wslHostRowStatus": {
-          "connecting": "正在启动",
-          "reconnecting": "正在重新连接",
-          "distroStopped": "发行版已停止",
-          "unverifiable": "无法验证",
-          "idle": "空闲",
-          "failed": "启动失败",
-          "kind": "WSL 发行版",
-          "turnedOff": "WSL 主机已在设置 → 实验性中关闭",
-          "turnedOffShort": "已在设置 → 实验性中关闭",
-          "serverFilesMissing": "此版本的 Quirky 无法运行 WSL 主机（缺少服务器文件）。",
-          "serverFilesMissingShort": "此版本无法运行 WSL 主机"
-        },
         "wslHostRemoval": {
           "partial": "主机已被移除，但发行版中仍有内容在运行：{{value0}}"
         },
@@ -6843,7 +6622,7 @@
           "dbdb0b0bd8": "工作区 ID 覆盖",
           "d70a5287a4": "如果自动查找失败，可选的工作区 ID 覆盖。",
           "02cb127710": "OpenCode Go 工作区 ID",
-          "7ce0e1907c": "）。在浏览器的 DevTools → Network → 任意 opencode.ai 请求 → Cookie 请求头中找到它。OpenCode Go 认证基于 Web，可在 Windows 与 WSL 终端间共享。",
+          "7ce0e1907c": "）。在浏览器的 DevTools → Network → 任意 opencode.ai 请求 → Cookie 请求头中找到它。OpenCode Go 认证基于 Web，可在终端间共享。",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": "）或完整 cookie 请求头（例如",
           "922b51e02d": "Fe26.2**…",
@@ -6886,14 +6665,6 @@
           "f921d32606": "Claude 账户已更新。",
           "5bf8764953": "Codex 账户更新失败。",
           "9baf45d071": "当前设备",
-          "2358ac71d2": "WSL 默认值",
-          "ad47a33f72": "正在加载 WSL",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "账户位置",
-          "0b4591ff93": "选择要检查的本地环境以及添加新的托管 Claude 和 Codex 账户的位置。",
-          "0c67a2a1aa": "WSL 在此计算机上不可用。",
-          "2cd197025c": "选择是否在 {{value0}} 或 WSL 中检查并添加提供商账户。",
-          "f54b4fbd71": "账户位置",
           "9107406589": "无法加载 Claude 账户。",
           "b8c2905c2b": "无法加载 Codex 账户。",
           "fd62f37c24": "Codex 报告此 {{value0}} 登录信息已过期。",
@@ -6976,7 +6747,7 @@
           "5e08b0fe57": "存储在本地，仅发送到 platform.minimax.io 以刷新使用量。",
           "79418c782a": "在浏览器中打开 platform.minimax.io/console/usage 并登录，然后从 DevTools（Network → 任意包含 remains 的请求 → Cookie）复制 Cookie 请求头。",
           "f5d8d2a6a1": "在浏览器中打开 platform.minimax.io/console/usage 并登录。",
-          "d5267cce63": "）。认证 cookie 仍然涵盖工作区发现；仅凭认证不足以获取使用情况。OpenCode Go 认证基于 Web，可在 Windows 与 WSL 终端间共享。",
+          "d5267cce63": "）。认证 cookie 仍然涵盖工作区发现；仅凭认证不足以获取使用情况。OpenCode Go 认证基于 Web，可在终端间共享。",
           "62ab430f94": "从浏览器的 DevTools → Network → 任何 opencode.ai 请求粘贴完整的 Cookie 标头，包括 __Host-console_session（例如",
           "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "粘贴完整的 opencode.ai Cookie 标头，包括 __Host-console_session，以进行速率限制提取。",
@@ -7134,8 +6905,6 @@
           },
           "workspaceCardLayoutGuidance": "从工作区侧边栏管理。",
           "872af9556e": "系统托盘",
-          "2edf606c46": "关闭时最小化到托盘",
-          "b707773a0d": "启用后，关闭窗口会让 Quirky 继续在系统托盘中运行，而不是退出。",
           "interfaceDefaultFont": "默认字体",
           "terminalDefaultFont": "默认字体",
           "interfaceTitle": "界面",
@@ -7144,11 +6913,7 @@
           "windowSidebarSummary": "侧边栏、状态栏和文件浏览器",
           "statusBarCount": "显示 {{value0}} 个指示器。",
           "gitIgnoredGlossary": "与 .gitignore 匹配的文件。",
-          "statusBarDescription": "选择状态栏中显示哪些指示器。",
-          "showPinnedWorktreesInGroups": {
-            "title": "也在原来的列表中显示已固定的工作树",
-            "description": "已固定的工作树会保留在 Pinned 中，同时也显示在全部、项目、状态和 PR 中。"
-          }
+          "statusBarDescription": "选择状态栏中显示哪些指示器。"
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -7323,7 +7088,6 @@
           "8a9b784c60": "陈旧",
           "d363e5929b": "正在检查 CLI 注册...",
           "6f894ef9c2": "在 Finder 中显示",
-          "cbe55e4d48": "在资源管理器中显示",
           "9fd4023db0": "在文件管理器中显示",
           "installFailureUnknownReason": "Quirky 无法完成 CLI 注册，且未报告任何原因。",
           "installFailureConflictRemedy": "删除 {{value0}} 并在不再需要时重新注册。",
@@ -7335,7 +7099,6 @@
           "0ed08febc5": "无法注册 WSL shell 命令。",
           "3728a94fb6": "WSL shell命令需要注意的地方",
           "775a4cfbb8": "WSL shell 命令注册不可用",
-          "c47127f222": "WSL 默认值",
           "0c9f3cf9da": "选择 Quirky 检查和安装全局智能体技能的位置。",
           "f00d6aa9b5": "WSL 在此计算机上不可用。",
           "7c776ff9d8": "wsl",
@@ -9276,14 +9039,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "Claude 的可选账户切换，同时保留共享聊天上下文。",
             "75682e1b62": "Claude 账户",
-            "e02c136ad0": "授权",
-            "9f70aa706c": "提供者",
-            "488a7e9206": "操作系统",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "视窗",
-            "593720c17f": "位置",
-            "b84a5b0c8a": "选择是否在此设备上或 WSL 中检查和添加提供商账户。",
-            "d09fb5ca92": "账户位置",
             "733f9e2a93": "MiniMax 使用情况",
             "f8374c3151": "配置 MiniMax 用量跟踪。选择海外或中国端点，然后粘贴会话 Cookie 或保存适用于该端点的 API 密钥。",
             "f4a8c2e1b7": "Grok (xAI) 使用情况",
@@ -9347,13 +9102,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "已安装",
-            "719f53350c": "路径",
-            "839e82c81f": "检测",
             "f622b8eb2a": "操作系统",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "视窗",
-            "d2952dfd74": "位置",
             "96ba2373b6": "智能体",
             "cbdd7f3b9e": "选择是否在此设备上或 WSL 中检测已安装的智能体。",
             "ef804b7337": "智能体位置",
@@ -9401,11 +9150,6 @@
             "a79d266f71": "会话",
             "afbf35be68": "稳定会话",
             "agentPermissions": "智能体权限",
-            "agentRuntime": "智能体运行时",
-            "agentRuntimeDescription": "选择默认在 Windows 还是 WSL 中检测并启动智能体。",
-            "runtime": "运行时",
-            "agentLocation": "智能体位置",
-            "installedAgentsWsl": "在 wsl 中安装智能体",
             "permission": "允许",
             "permissions": "权限",
             "yolo": "约洛",
@@ -9551,8 +9295,6 @@
               "workspaceOptions": "工作区选项",
               "detailed": "详细"
             },
-            "9a115966d3": "关闭时最小化到托盘",
-            "4d5b9427b5": "启用后，关闭窗口会让 Quirky 继续在系统托盘中运行，而不是退出。",
             "showPinnedWorktreesInGroups": {
               "title": "也在原来的列表中显示已固定的工作树",
               "description": "已固定的工作树会保留在 Pinned 中，同时也显示在全部、项目、状态和 PR 中。",
@@ -9574,14 +9316,6 @@
             "c5b9f8d1e3": "xai",
             "usagePercentageDisplayTitle": "用量百分比",
             "usagePercentageDisplayDescription": "选择以已用或剩余百分比显示提供商限额。",
-            "tray": {
-              "tray": "托盘",
-              "system": "系统托盘",
-              "minimize": "最小化",
-              "close": "关闭",
-              "notification": "通知区",
-              "background": "背景"
-            },
             "cursor": {
               "description": "显示来自此电脑上 Cursor 登录的每月 Cursor 套餐用量。",
               "kw": {
@@ -10079,8 +9813,6 @@
             "4c95d08fa2": "工作区目录",
             "161a86a9da": "关闭固定标签页前确认",
             "8e593f04fc": "关闭固定标签页前显示确认对话框。",
-            "defaultProjectRuntime": "默认项目运行时",
-            "defaultProjectRuntimeDescription": "选择本地 Windows 项目继承的运行时。",
             "d2d2d929c0": "Markdown 拼写检查（富文本）",
             "4497e2e2bb": "在编辑富 Markdown 时显示浏览器拼写下划线和建议。",
             "e61157e926": "编辑器自动换行",
@@ -10106,12 +9838,6 @@
             "a51d23f4a1": "拼写检查",
             "641358460a": "拼写",
             "d755962089": "红色下划线",
-            "projectRuntime": "项目运行时间",
-            "runtime": "运行时",
-            "windowsHost": "视窗主机",
-            "wsl": "wsl",
-            "distro": "发行版",
-            "execution": "执行",
             "externalKeyword": "外部的",
             "visibility": "能见度",
             "sidebar": "侧边栏",
@@ -10586,7 +10312,6 @@
             "keepForkUpToDate": "保持 Fork 最新",
             "keepForkUpToDateDescription": "从 upstream 安全地快进此 Fork。",
             "projectRuntime": "项目运行时",
-            "projectRuntimeDescription": "选择此项目运行在 Windows 还是 WSL。",
             "githubAccount": "GitHub 账户",
             "githubAccountDescription": "为该项目的 GitHub API 调用绑定密钥环中的 gh 登录。",
             "githubAccountKeyword": "GitHub 账户",
@@ -10608,14 +10333,7 @@
             "fastForward": "快进",
             "behindUpstream": "上游后面",
             "origin": "起源",
-            "defaultBranch": "默认分支",
-            "runtime": "运行时",
-            "execution": "执行",
-            "windowsHost": "视窗主机",
-            "wsl": "wsl",
-            "distro": "发行版",
-            "agentRuntime": "智能体运行时",
-            "skillRuntime": "技能运行时间"
+            "defaultBranch": "默认分支"
           }
         },
         "runtime": {
@@ -10733,9 +10451,7 @@
               "664789b73a": "自动",
               "c38c18be15": "选择",
               "797fdfe4ca": "选择",
-              "3bdc84f059": "选择时复制",
-              "zellij": "泽利杰",
-              "grok": "格罗克"
+              "3bdc84f059": "选择时复制"
             }
           },
           "search": {
@@ -11092,11 +10808,9 @@
           "95d3031db2": "在智能体工作时保持此电脑和显示器唤醒。合盖行为遵循此设备的电源设置。",
           "a42f6fbdd8": "在智能体工作时保持此电脑和显示器唤醒。Quirky 还会根据电源策略，在合盖时请求此设备保持唤醒。",
           "modeTitle": "防止电脑休眠",
-          "modeDescriptionWindows": "选择“打开”、“智能体”或“关闭”。智能体工作时智能体模式保持唤醒状态；盖子关闭行为遵循该设备的电源设置。",
           "modeDescriptionMac": "选择“打开”、“智能体”或“关闭”。智能体模式会在智能体工作时防止空闲休眠，因此开盖即可完成长时间任务。合上盖子仍会使此 Mac 进入睡眠状态。",
           "modeDescriptionDefault": "选择“打开”、“智能体”或“关闭”。当智能体工作时，智能体模式保持唤醒状态。 Quirky 还要求该设备在盖子关闭时保持唤醒状态，具体取决于其电源策略。",
           "lidNoteMac": "开盖时防止空闲休眠；合上盖子仍会使此 Mac 进入睡眠状态。",
-          "lidNoteWindows": "合盖行为遵循该设备的电源设置。",
           "lidNoteDefault": "Quirky 还要求该设备在盖子关闭时保持唤醒状态，具体取决于其电源策略。"
         },
         "AgentAwakeSetting": {
@@ -11367,9 +11081,6 @@
           "wsl": "WSL",
           "selectDistro": "选择发行版",
           "runtimeChangeHelp": "运行时更改应用于此项目的新终端、智能体检查和技能发现。已有终端保留其当前运行时。",
-          "wslUnavailable": "WSL 不可用。请将此项目切换到 Windows 或修复 WSL。",
-          "distroMissing": "WSL 中未安装 {{value0}}。请选择已安装的发行版，或将此项目切换到 Windows。",
-          "distroRequired": "选择一个 WSL 发行版，或将此项目切换到 Windows。",
           "inheritedWsl": "无项目覆盖。通用设置通过 WSL 选择 {{value0}}。",
           "projectWsl": "此项目通过 WSL 运行在 {{value0}} 中。",
           "inheritedWindows": "无项目覆盖。通用设置选择 Windows。",
@@ -11417,16 +11128,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "本地主机工作区标签",
           "1db3c8b983": "将工作区端口打开为特定于工作区的 Quirky localhost URL，便于区分浏览器标签页。"
-        },
-        "AgentRuntimeSetting": {
-          "label": "智能体运行时",
-          "wsl": "WSL",
-          "loadingWsl": "正在加载 WSL",
-          "selectDistro": "选择发行版",
-          "windowsDescription": "对于未覆盖运行时的项目，在 Windows 上检测并启动智能体。",
-          "wslUnavailable": "此机器上不可用 WSL。",
-          "distroRequired": "项目继承 WSL 前，请先选择一个 WSL 发行版。",
-          "wslDescription": "对于未覆盖运行时的项目，通过 WSL 在 {{value0}} 中检测并启动智能体。"
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "模拟器 SDK",
@@ -11972,7 +11673,11 @@
           "remove": "移除",
           "disableLabel": "禁用 {{value0}}",
           "enableLabel": "启用 {{value0}}",
-          "invalidPluginError": "插件清单或安装的文件无效。请修复插件，然后刷新。"
+          "invalidPluginError": "插件清单或安装的文件无效。请修复插件，然后刷新。",
+          "needsProjects": "需要项目",
+          "chooseProjects": "选择项目",
+          "changeProjects": "更改项目",
+          "projectsFixed": "项目访问权限由此主机的环境固定。"
         },
         "PluginVmRecipeConsentPreview": {
           "create": "创建",
@@ -12351,7 +12056,6 @@
           "row": {
             "notRunning": "未运行",
             "refresh": "刷新状态",
-            "migration": "迁移：{{phase}}",
             "update": "更新",
             "updateAnyway": "仍然更新",
             "notNow": "暂不",
@@ -12384,9 +12088,6 @@
             "submit": "部署服务器",
             "running": "正在部署…"
           },
-          "pending": {
-            "resume": "继续"
-          },
           "access": {
             "title": "配对服务器的 SSH 访问",
             "linked": "{{name}}（通过 SSH）",
@@ -12408,12 +12109,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "受管服务器"
           },
-          "phase": {
-            "fenced": "主机已锁定",
-            "staged": "副本已暂存",
-            "committed": "副本已提交",
-            "retired": "已完成"
-          },
           "recovery": {
             "activate": "更新已中断",
             "rollback": "回滚已中断",
@@ -12423,36 +12118,12 @@
             "unknown": "正在运行的终端：未知",
             "count": "正在运行的终端：{{count}}"
           },
-          "blocker": {
-            "notFound": "该 SSH 主机已不存在。",
-            "owned": "Quirky 已在此 SSH 主机上运行。",
-            "catalog": "此主机上的项目尚无法迁移。",
-            "terminals": "此主机上的终端仍在运行（{{count}}）。请先关闭它们。",
-            "portForwards": "已保存的端口转发会保留在 SSH 主机上。",
-            "dependents": "尚无法迁移的状态：{{kinds}}。",
-            "unverifiable": "Quirky 无法读取其保存的 {{sources}}，因此无法确定将迁移哪些内容。"
-          },
-          "kind": {
-            "portForward": "端口转发",
-            "terminalLease": "终端",
-            "terminalRecovery": "终端恢复记录",
-            "workspaceSession": "打开的选项卡和布局",
-            "worktreeMetadata": "工作树详情",
-            "worktreeLineage": "工作树历史",
-            "workspaceLineage": "工作区历史",
-            "sparsePreset": "稀疏检出预设",
-            "retiredWorktreeName": "已停用工作树名称",
-            "automation": "自动化",
-            "automationRun": "自动化运行记录",
-            "mobileTabSelection": "移动端选项卡选择",
-            "uiRouting": "侧边栏和筛选设置"
-          },
           "loadFailed": "Quirky 无法加载 SSH 主机和未完成的迁移。请重新打开设置以重试。",
           "outcome": {
             "activeServer": "未完成：此服务器是新项目的默认主机。请先在“高级”中选择另一个主机，然后再停止它。",
             "live": "未完成：此服务器上的终端仍在运行。请关闭它们后重试。",
             "unverifiable": "未完成：Quirky 无法确认此服务器上正在运行什么。请在主机可访问时重试。",
-            "migration": "未完成：迁移到此服务器的操作尚未完成。请先继续该操作。",
+            "movedProjects": "未完成：旧版 Quirky 已将项目移至此服务器，回滚可能会丢失这些项目。",
             "deferred": "尚未完成：服务器尚未准备好执行此操作。请稍后重试。",
             "stopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有开始更新。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
             "rollbackStopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有回滚。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
@@ -12487,8 +12158,6 @@
           "updateFailedPrevious": "在其先前版本上运行 Quirky 服务器；更新失败。",
           "refusedBlocked": "此主机尚未设置 Quirky：主机上的某些因素阻止了迁移。",
           "refusedBlockedReason": "此主机尚未设置 Quirky。{{reason}}",
-          "refusedLeaveBehind": "此主机的部分已保存项目无法移到其 Quirky 服务器：{{items}}。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
-          "refusedLeaveBehindUnnamed": "此主机的部分已保存项目无法移到其 Quirky 服务器。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
           "unsupported": "此版本的 Quirky 不支持此主机（{{reason}}）。如需继续使用，请安装旧版本的 Quirky。",
           "unsupportedUnknown": "此版本的 Quirky 不支持此主机。如需继续使用，请安装旧版本的 Quirky。",
           "tunnelUnsupported": "此版本的 Quirky 不支持此主机：其 SSH 服务器不允许端口转发，Quirky 也无法通过 SSH 会话连接到其服务器。如需继续使用，请安装旧版本的 Quirky。",
@@ -12497,7 +12166,6 @@
           "setupStopUnmanagedRuntime": "一个并非由此应用启动的 Quirky 服务器似乎仍在使用此主机的 Quirky 数据。请在主机上停止它，然后重新连接。设置 > SSH 主机中此主机的详细信息会列出其进程。",
           "setupSeeDetails": "Quirky 无法在此主机上启动其服务器。原因见设置 > SSH 主机中此主机的详细信息。",
           "moveHeld": "由于无法确认服务器上的副本，Quirky 已暂停将此主机的项目迁移到主机上的 Quirky 服务器。没有任何数据丢失：在迁移完成之前，主机会保留其项目并保持锁定。重新连接即可继续。如果服务器无法恢复，请在“设置 > SSH 主机上的 Quirky”中停止或忘记它。",
-          "olderTerminalsBridged": "此主机尚未设置 Quirky：由旧版本 Quirky 启动的终端仍在此主机的项目中运行。它们在这里仍可正常使用。请关闭它们或在主机上结束它们，然后重新连接。",
           "olderTerminalsUncounted": "由旧版本 Quirky 启动的终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",
           "olderTerminalsUnverifiable": "Quirky 无法确认由旧版本 Quirky 启动的终端是否已退出。请重新连接后重试。",
           "olderTerminals_one": "由旧版本 Quirky 启动的 {{count}} 个终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",
@@ -12516,35 +12184,6 @@
           "behindNoTemplate": "运行的 Quirky 服务器无法由此应用更新；此版本没有适用于此主机的服务器。",
           "behindMigrating": "运行 Quirky 服务器，它会在项目迁移完成后更新。",
           "behindCheckFailed": "运行 Quirky 服务器；Quirky 无法检查它是否落后于此应用。"
-        },
-        "deltaMove": {
-          "action": "迁移新项目…",
-          "title": "迁移新项目",
-          "description": "此主机的项目迁移到主机上的 Quirky 服务器后，较旧版本的 Quirky 又更改了此主机。这会将它所创建的内容添加到服务器；绝不会覆盖服务器已有的内容。",
-          "added": "已添加到服务器",
-          "nothingNew": "没有可添加的新内容。",
-          "notReflected": "在较旧版本上已更改或移除；服务器会保留自己的副本",
-          "cancel": "取消",
-          "confirm": "迁移新项目",
-          "kind": {
-            "repository": "仓库 {{name}}",
-            "folder": "文件夹 {{name}}",
-            "group": "项目组 {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "保留服务器的版本…",
-          "title": "保留服务器的版本",
-          "description": "此主机将按原样继续使用其 Quirky 服务器。较旧版本的 Quirky 在此处添加或更改的内容不会被迁移；它们只会保留在这台电脑保存的设置中，直到被清理。",
-          "cancel": "取消",
-          "confirm": "保留服务器的版本"
-        },
-        "moveAnyway": {
-          "action": "仍要迁移…",
-          "title": "仍要迁移此主机",
-          "description": "Quirky 会在 {{host}} 上完成设置，但不包含下列已保存的项目。它们会保留在这台电脑上，不会出现在 {{host}} 上。未保存的编辑会被保留，绝不会被删除。",
-          "cancel": "取消",
-          "confirm": "仍要迁移"
         },
         "SettingsHostScopePicker": {
           "label": "主机",
@@ -12733,7 +12372,6 @@
           "pasteAccessLink": "粘贴访问链接",
           "checkForUpdates": "检查更新",
           "emptyDescription": "配对开发机、云主机或家里的台式机。此电脑休眠时，会话会继续在那里运行。",
-          "movePaused": "迁移已暂停",
           "shareTitle": "共享此电脑",
           "done": "完成",
           "unreachableLead": "Quirky 无法访问此服务器。",
@@ -12790,6 +12428,17 @@
           "noMatches": "没有匹配项",
           "searchLanguages": "搜索语言…"
         },
+        "PluginProjectGrantDialog": {
+          "title": "选择项目",
+          "description": "{{value0}} 只能使用你选择的项目和文件夹工作区。",
+          "selectAll": "全选",
+          "folder": "文件夹工作区",
+          "empty": "请先添加项目或文件夹工作区。",
+          "loadFailed": "无法加载项目。",
+          "saveFailed": "无法保存项目访问权限。",
+          "cancel": "取消",
+          "save": "保存"
+          },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}} 要运行另一条命令",
           "agentRow": "智能体：{{value0}}",
@@ -14524,9 +14173,7 @@
           "a5e5da02f7": "集成",
           "35bbaf5ae0": "通知",
           "984338477a": "主题",
-          "c47e1bd149": "智能体",
-          "windowsTerminalTitle": "设置 Windows 终端默认值",
-          "windowsTerminalSubtitle": "为新面板选择默认 Shell，以及终端中右键单击的行为。"
+          "c47e1bd149": "智能体"
         },
         "OnboardingFooter": {
           "ba58547306": "返回",
@@ -14748,7 +14395,6 @@
           "qrGeneratePrompt": "生成配对码以继续",
           "pairingCodeReady": "配对码已准备就绪",
           "pairThisMac": "将此 Mac 配对。",
-          "pairThisPc": "与这台电脑配对。",
           "pairThisComputer": "配对这台计算机。",
           "androidHelp": {
             "guide": "安装指南"
@@ -16490,14 +16136,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "关闭",
-            "5c0c02ae76": "下一个结果",
-            "ca7aebbd7f": "上一个结果",
-            "636a69cd66": "在页面中查找...",
-            "7baca7b1b8": "没有匹配项",
-            "fc63f336aa": "{{value1}} 的 {{value0}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "隐藏提示",
             "77351d22f5": "浏览器设置",
@@ -17899,8 +17537,7 @@
             "hostOnly": "Cursor 登录详情仅可在运行 Quirky 的电脑上读取。"
           },
           "accounts": {
-            "signInHostOnly": "添加或重新登录账户仅在运行 Quirky 的计算机上的桌面应用中可用。",
-            "claudeWslDefaultUnavailable": "将 WSL 账户切换回系统默认仅在桌面应用中可用。"
+            "signInHostOnly": "添加或重新登录账户仅在运行 Quirky 的计算机上的桌面应用中可用。"
           }
         }
       },
@@ -19296,7 +18933,6 @@
         "stepTooltip": {
           "agent": "默认智能体",
           "theme": "外观",
-          "windowsTerminal": "Windows 终端",
           "notifications": "通知",
           "integrations": "集成"
         },
@@ -19536,7 +19172,6 @@
           "days": "天",
           "delete": "删除",
           "diskSpace": "磁盘空间",
-          "envFile": ".env",
           "history": "历史记录",
           "inactiveDescription": "若干天没有活动",
           "manual": "手动",
@@ -20714,10 +20349,7 @@
     "launchFailedMessage": "Quirky 无法启动绘制其窗口的进程。",
     "launchFailedDetail": "Quirky 重试了 {{recoveryCount}} 次，但未成功。",
     "processLimitDetail": "由于你的用户帐户已达到进程数上限，系统拒绝创建新进程。这通常由失控的终端、开发服务器或智能体导致。请关闭其中一些，然后点击“重试”。",
-    "launchFailedGenericDetail": "系统拒绝启动它。请释放内存或关闭其他应用，然后点击“重试”。如果问题持续出现，请重新安装 Quirky。",
-    "lowCommitMessage": "Windows 内存不足。",
-    "lowCommitDetail": "Windows 只剩下 {{availableMB}} MB 内存供应用程序使用，因此窗口在重新加载后再次耗尽内存。",
-    "lowCommitAdvice": "通过关闭未使用的应用程序或 Quirky 工作区来释放内存，或增加 Windows 页面文件大小，然后单击“重新加载”。"
+    "launchFailedGenericDetail": "系统拒绝启动它。请释放内存或关闭其他应用，然后点击“重试”。如果问题持续出现，请重新安装 Quirky。"
   },
   "sessionSearch": {
     "panel": {
@@ -20913,7 +20545,7 @@
       "description": "在 WSL 中的 Quirky 更新之前，那里的智能体将使用该发行版默认的 Claude 和 Codex 账户。"
     },
     "managedData": {
-      "description": "在 Quirky 主机的终端中运行此命令以添加账户。选择适用于该主机上新启动的智能体；直接 SSH 连接和 Windows 托管的 WSL 使用各自的凭据。",
+      "description": "在 Quirky 主机的终端中运行此命令以添加账户。选择适用于该主机上新启动的智能体；直接 SSH 连接使用各自的凭据。",
       "copied": "已复制",
       "add": "复制添加账户命令",
       "refresh": "刷新账户",
@@ -21007,10 +20639,6 @@
       "title": "Quirky 现在无需共享服务器即可运行 Codex",
       "description": "这使得智能体状态更加可靠。您可以在“设置”中将其重新打开。",
       "openSettings": "打开设置"
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Quirky 中的 Codex 现在使用 ~/.codex",
-      "description": "Codex 可能会再次要求信任文件夹或批准命令。重新添加您仅在 Quirky 中添加的所有 MCP 服务器。"
     },
     "codexSharedServerBanner": {
       "title": "此 Codex 与您的其他 Codex 选项卡共享服务器",
@@ -21525,475 +21153,5 @@
       "updateNotice": "更快的语音输入已可安装"
     },
     "update": "更新"
-  },
-  "issues": {
-    "workflows": {
-      "editor": {
-        "name": "工作流程名称",
-        "rev": "修订 {{rev}}",
-        "testMode": "测试模式 · 不会启动任何内容",
-        "view": "编辑器视图",
-        "visual": "可视化",
-        "yaml": "YAML",
-        "alsoRuns": "同时运行",
-        "exitTest": "退出测试",
-        "test": "测试工作流程…",
-        "discard": "放弃更改",
-        "cancel": "取消",
-        "saving": "保存中…",
-        "save": "保存",
-        "newName": "新建工作流程",
-        "addStep": "步骤",
-        "yamlHint": "与可视化视图是同一个文件。在这里编辑或手动编辑该文件，两者都会保持同步。",
-        "unreadable": "文件存在问题，无法绘制画布。",
-        "editInYaml": "在 YAML 视图中编辑",
-        "closed": "此议题视图已关闭。",
-        "loading": "正在加载工作流程…",
-        "review": "审阅",
-        "oneProblem": "1 个问题。",
-        "manyProblems": "{{total}} 个问题。",
-        "problemLine": "第 {{line}} 行：{{message}}",
-        "problemsNote": "在修复这些问题之前，无法保存。",
-        "showDiff": "显示差异",
-        "restoreRev": "恢复修订 {{rev}}",
-        "fileInvalidNoRev": "{{file}} 在 Quirky 之外被编辑，存在问题。",
-        "fileInvalid": "{{file}} 在 Quirky 之外被编辑，存在问题。在修复之前，修订 {{rev}} 会继续运行。",
-        "proposalWaiting": "修订 {{rev}} 正在等待你审阅。",
-        "savedAsProposal": "已保存为修订 {{rev}}（提案）。你接受后才会生效。",
-        "alsoRunsNote": "请删除开始工作的步骤，或关闭“同时运行”。"
-      },
-      "step": {
-        "optionalOutputHint": "不设置时，出现这种情况会结束运行。",
-        "endsRun": "结束运行",
-        "condition": "当议题匹配时",
-        "ariaLabel": "步骤设置",
-        "id": "步骤 ID",
-        "delete": "删除步骤",
-        "tabSettings": "设置",
-        "tabOutputs": "输出",
-        "tabs": "步骤分区",
-        "approvalDefault": "使用工作流程默认值",
-        "actionType": "操作",
-        "pipeline": "流水线",
-        "pipelinePlaceholder": "议题种类的默认值",
-        "repo": "仓库",
-        "repoPlaceholder": "项目唯一的仓库",
-        "repoChoose": "选择仓库",
-        "base": "基准",
-        "basePlaceholder": "仓库的默认分支",
-        "baseDefaultNamed": "仓库的默认分支（{{ref}}）",
-        "baseOther": "其他分支…",
-        "orchestrator": "编排器",
-        "orchestratorPlaceholder": "项目默认",
-        "workstream": "工作流",
-        "bot": "机器人",
-        "feedAlwaysAsks": "投递到工作流时，无论工作流程默认值如何，都会先询问。",
-        "approval": "批准",
-        "waitDaysOption": "经过若干天",
-        "waitFor": "等待条件",
-        "waitDays": "等待天数",
-        "timeout": "超时放弃",
-        "timeoutHint": "天数或小时数的整数，例如 7d 或 12h。超时后将走“未满足”输出。",
-        "noChange": "不更改",
-        "relationDuplicateOf": "重复于",
-        "relationRelated": "相关于",
-        "relationBlocks": "阻塞",
-        "tokensHint": "可用的占位符：{{tokens}}",
-        "comment": "评论",
-        "setFields": "更改议题",
-        "setStatus": "状态",
-        "setPriority": "优先级",
-        "setKind": "种类",
-        "addLabels": "添加标签",
-        "removeLabels": "移除标签",
-        "fileIssue": "创建新议题",
-        "fileKind": "种类",
-        "fileTitle": "标题",
-        "filePriority": "优先级",
-        "relate": "与此议题关联",
-        "relation": "关系",
-        "notifyDesktop": "桌面端",
-        "notifyMobile": "移动端",
-        "notifyTo": "通知到",
-        "notifyText": "消息"
-      },
-      "inspector": {
-        "close": "关闭",
-        "tabHasError": "有错误"
-      },
-      "output": {
-        "failed": "失败",
-        "met": "已满足",
-        "notMet": "未满足",
-        "done": "完成",
-        "yes": "是",
-        "no": "否",
-        "start": "开始",
-        "next": "下一步"
-      },
-      "test": {
-        "winner": "此工作流程胜出：位于列表第 {{position}} 位，共有 {{matching}} 个匹配。",
-        "noWinner": "没有工作流程会接手此议题。",
-        "alsoRuns": "同时运行：{{names}}。",
-        "asksFirst": "会先询问。卡片将显示：{{summary}}",
-        "startsAuto": "会自动开始：{{summary}}",
-        "issue": "测试对象",
-        "pickIssue": "选择一个议题",
-        "searchIssues": "查找议题",
-        "noIssues": "没有未关闭的议题",
-        "failed": "无法运行测试。",
-        "ariaLabel": "测试工作流程",
-        "title": "测试工作流程",
-        "tab": "将会发生什么",
-        "tabs": "测试分区",
-        "exit": "退出测试",
-        "assume": "假设结果",
-        "whatWouldHappen": "将会发生什么",
-        "running": "正在推演…",
-        "empty": "选择一个议题，查看工作流程会做什么。",
-        "rerun": "重新测试草稿"
-      },
-      "review": {
-        "loadingDiff": "正在加载对比…",
-        "back": "返回工作流程",
-        "header": "{{author}} 提议的 {{name}} 修订 {{rev}} · {{age}}",
-        "turnsOn": "同时启用此工作流程",
-        "title": "审阅提议的更改",
-        "reject": "拒绝",
-        "accepting": "正在接受…",
-        "accept": "接受",
-        "changed": "此提议在你审阅期间已变更，请审阅新的提议。",
-        "loading": "正在加载提议…",
-        "nothing": "没有待审阅的内容。"
-      },
-      "archivedView": {
-        "back": "返回工作流程",
-        "readOnly": "已归档，只读",
-        "sections": "已归档的分区",
-        "tabRuns": "运行",
-        "tabRevisions": "修订",
-        "revisions": "修订",
-        "rev": "修订 {{rev}}",
-        "revRejected": "修订 {{rev}}(已拒绝)",
-        "loading": "正在加载工作流程…",
-        "noRevisions": "此工作流程没有已保存的修订。"
-      },
-      "criteria": {
-        "kind": "种类",
-        "priority": "优先级",
-        "status": "状态",
-        "labelsAny": "有任一标签",
-        "labelsAll": "有全部标签",
-        "labelsNone": "没有任何这些标签",
-        "filedBy": "提交者",
-        "location": "位置",
-        "filedByHuman": "人",
-        "filedByAgent": "智能体",
-        "labelsPlaceholder": "needs-design, flaky",
-        "locationPlaceholder": "src/main/**",
-        "remove": "移除条件",
-        "add": "添加条件"
-      },
-      "palette": {
-        "groupConditions": "条件",
-        "groupStartWork": "开始工作",
-        "groupWaits": "等待",
-        "groupIssueActions": "议题操作",
-        "groupNotify": "通知",
-        "alsoRunsBlocked": "“同时运行”的工作流程无法开始工作"
-      },
-      "kind": {
-        "trigger": "触发器",
-        "condition": "条件",
-        "worktreeRun": "工作树运行",
-        "newWorkstream": "新建工作流",
-        "feedWorkstream": "投递到工作流",
-        "handToBot": "交给机器人",
-        "wait": "等待",
-        "issueAction": "议题操作",
-        "notify": "通知",
-        "end": "结束",
-        "missing": "未知步骤"
-      },
-      "summary": {
-        "anyIssue": "任意议题",
-        "waitPrMerged": "PR 合并",
-        "waitBranchMerged": "分支合并",
-        "waitApproval": "批准",
-        "waitDays": "{{days}} 天",
-        "fileIssue": "创建 {{kind}}",
-        "comment": "评论",
-        "setFields": "设置字段",
-        "defaultPipeline": "默认流水线",
-        "waitKindLine": "等待 · {{timeout}}"
-      },
-      "trigger": {
-        "approvalAuto": "自动开始",
-        "approvalAsk": "先询问",
-        "days": "天",
-        "untouchedFor": "未动过已有",
-        "inStatusFor": "处于当前状态已有",
-        "addUntouched": "N 天未动",
-        "addInStatus": "N 天处于同一状态",
-        "ariaLabel": "触发器设置",
-        "tabMatch": "匹配",
-        "tabStart": "开始工作",
-        "tabs": "触发器分区",
-        "criteria": "条件",
-        "guard": "内置保护",
-        "guardHint": "智能体在未合并分支上提交的议题，会等到该分支合并后再处理。始终开启。",
-        "acceptAutomation": "由自动化提交的议题",
-        "acceptAutomationHint": "也匹配由工作流程提交的议题，与原始议题最多相隔 3 层。",
-        "approval": "开始工作",
-        "approvalHint": "工作流程的默认值，开始工作的步骤可以覆盖它。",
-        "maxActive": "最大活动工作数",
-        "maxActiveHint": "等待不计入。",
-        "maxActiveHostHint": "等待不计入。全局上限为 {{max}}。"
-      },
-      "canvas": {
-        "unknownStep": "没有名为“{{step}}”的步骤",
-        "branchGuard": "等待未合并的分支",
-        "triggerSummary": "议题开始匹配",
-        "insertStep": "在此插入步骤",
-        "ariaLabel": "工作流程步骤从左到右排列；每个输出通向下一步或结束。",
-        "hint": "拖动以平移 · 点击节点进行编辑 · + 可在连线上插入步骤"
-      },
-      "match": {
-        "unsaved": "保存工作流程后即可查看匹配的议题。",
-        "loading": "正在检查匹配…",
-        "failed": "无法检查匹配。",
-        "one": "今天有 1 个议题匹配。",
-        "many": "今天有 {{total}} 个议题匹配。",
-        "wontStart": "除非你要求，否则不会启动。",
-        "runOnThese": "对这些议题运行…"
-      },
-      "errors": {
-        "unavailable": "工作流程不可用",
-        "actionFailed": "操作没有成功。",
-        "alreadyApproved": "已批准",
-        "alreadyEnded": "此运行已经结束。",
-        "issueClaimed": "另一个工作流程或手动启动现在占用了此议题。",
-        "notFailed": "此运行没有失败。",
-        "offerEnded": "此批准已不再有效。",
-        "offerSuperseded": "自你打开后此内容已变更，请查看新的内容。"
-      },
-      "archive": {
-        "body": "它将不再匹配议题，并从列表中移除。已在进行的运行会完成。之后可以恢复，恢复后处于关闭状态。",
-        "confirm": "归档",
-        "keep": "保留",
-        "title": "要归档 {{name}} 吗?"
-      },
-      "automation": {
-        "activeOnHost": "{{count}} 个运行中",
-        "approvalWait": "等待你批准后继续",
-        "archived": "已归档",
-        "branchAbandoned": "分支已废弃",
-        "held": "已搁置",
-        "hostMax": "最大活动运行数(所有项目)",
-        "loading": "正在加载自动化…",
-        "needsAttention": "需要处理",
-        "newWorkflow": "新建工作流程",
-        "noActive": "没有正在进行的运行。",
-        "noHeld": "没有被搁置的匹配。",
-        "noPending": "没有等待批准的项目。",
-        "noQueued": "队列中没有等待的项目。",
-        "noRecent": "最近没有结束的项目。",
-        "orderHint": "工作流程按从上到下的顺序运行。第一个匹配的工作流程会认领该议题；标记为“同时运行”的则并行运行。",
-        "outcomeCanceled": "已取消",
-        "outcomeDismissed": "已忽略",
-        "outcomeDone": "完成",
-        "outcomeDropped": "已放弃",
-        "outcomeFailed": "失败",
-        "outcomeSkipped": "已跳过",
-        "pause": "暂停议题自动化",
-        "pausedNotice": "议题自动化已暂停。已在运行的 {{active}} 个会继续。{{held}} 个新匹配会被搁置，直到你恢复。",
-        "planChanged": "方案已变更",
-        "queuePosition": "队列第 {{position}} 位",
-        "queued": "排队中",
-        "restore": "恢复",
-        "resumeDismiss": "恢复并忽略它们",
-        "resumeStart": "恢复并启动被搁置的匹配",
-        "runsAndRevisions": "运行和修订",
-        "step": "{{name}} · 第 {{index}} 步，共 {{count}} 步",
-        "tabActive": "进行中",
-        "tabHeld": "已搁置",
-        "tabPending": "待批准",
-        "tabQueued": "队列",
-        "tabRecent": "最近",
-        "tabWorkflows": "工作流程",
-        "tabs": "自动化分区",
-        "title": "自动化",
-        "waiting": "等待中",
-        "workflowAge": "{{name}} · {{age}}匹配",
-        "workflowCap": "{{max}} 个名额中已用 {{active}} 个"
-      },
-      "banner": {
-        "abandoned": "创建此议题的分支已在未合并的情况下关闭。",
-        "abandonedDetail": "{{branch}} 已关闭。该议题可能不适用于基础分支。",
-        "active": "工作流程 {{name}}，第 {{index}} 步，共 {{count}} 步：运行中。",
-        "alsoRunning": "此议题上同时运行：{{count}} 个",
-        "approve": "批准",
-        "attentionDetail": "工作流程 {{name}}。",
-        "dismiss": "忽略",
-        "dropped": "未启动：{{reason}}",
-        "droppedDetail": "工作流程 {{name}} 在启动前重新检查过。工作流程对每个议题只触发一次；如果仍需要，请手动启动。",
-        "editWorkflow": "编辑工作流程",
-        "failed": "无法启动：{{reason}}",
-        "failedDetail": "工作流程 {{name}}，{{age}}。",
-        "heldBranch": "正在等待分支 {{branch}} 合并。",
-        "heldBranchDetail": "这是代理从该分支创建的，所描述的代码可能还不在基础分支上。分支合并后，工作流程 {{name}} 会启动它。",
-        "heldDetail": "工作流程 {{name}} 搁置了此匹配。",
-        "launchUncertain": "Quirky 无法确定这是否已启动。",
-        "matched": "{{age}}匹配。",
-        "openRun": "打开工作流程运行",
-        "pending": "工作流程 {{name}} 想要启动：{{plan}}",
-        "pendingWait": "工作流程 {{name}} 正在等待你批准后继续。",
-        "planChanged": "方案与你上次看到的不同。{{age}}匹配。",
-        "queued": "排队中：{{name}} 的第 {{position}} 位。",
-        "queuedDetail": "有名额空出时，如果议题仍然匹配就会启动。",
-        "release": "立即放行",
-        "releaseAgainstBase": "基于基础分支运行",
-        "releaseAgainstMain": "基于 main 运行",
-        "remove": "从队列移除",
-        "retry": "重试",
-        "starting": "工作流程 {{name}}，第 {{index}} 步，共 {{count}} 步：正在启动。",
-        "stuckPipeline": "{{label}} 需要处理：有一个阶段在等你。",
-        "waiting": "工作流程 {{name}}，第 {{index}} 步，共 {{count}} 步：等待中。"
-      },
-      "cancel": {
-        "close": "关闭",
-        "confirm": "取消运行",
-        "continuing": "以下内容会继续运行，并在结束前一直占用名额：",
-        "doneTitle": "运行已取消",
-        "keep": "保留运行",
-        "nothingRunning": "此运行启动的内容都已不再运行。",
-        "open": "打开",
-        "stop": "停止",
-        "title": "要取消此运行吗?"
-      },
-      "capSummary": {
-        "held": "{{count}} 个在其分支合并前被搁置",
-        "selected": "已选择 {{selected}} 个。",
-        "slots": "工作流程名额：{{workflowMax}} 个中已用 {{workflowActive}} 个。此主机：{{hostMax}} 个中已用 {{hostActive}} 个。",
-        "split": "{{startNow}} 个立即启动，{{waiting}} 个排队等待"
-      },
-      "hold": {
-        "branch": "等待分支 {{branch}} 合并",
-        "branchAbandoned": "分支 {{branch}} 已在未合并的情况下关闭",
-        "chainDepth": "由自动运行创建，因此需要等你处理",
-        "paused": "自动化已暂停",
-        "workflowPaused": "此工作流程在多次失败后自动暂停"
-      },
-      "row": {
-        "alsoRuns": "同时运行",
-        "archive": "归档",
-        "ask": "先询问",
-        "auto": "自动启动",
-        "cap": "{{max}} 个中 {{active}} 个运行中",
-        "fileInvalid": "文件有问题",
-        "menu": "{{name}} 的更多操作",
-        "pausedFailures": "连续失败 3 次后已暂停",
-        "reorder": "重新排序 {{name}}",
-        "review": "有变更等待你审阅",
-        "toggle": "开启或关闭 {{name}}"
-      },
-      "run": {
-        "back": "返回自动化",
-        "cancel": "取消运行",
-        "canvas": "画布",
-        "failure": "在 {{step}} 失败：{{reason}}",
-        "loading": "正在加载运行…",
-        "openIssue": "打开议题",
-        "openWorkflow": "打开工作流程",
-        "pinned": "修订 {{rev}}，启动时固定",
-        "retry": "重试",
-        "timeline": "时间线",
-        "view": "运行视图"
-      },
-      "runStep": {
-        "ariaLabel": "步骤详情",
-        "attempt": "第 {{number}} 次尝试",
-        "attemptStarted": "{{age}}开始",
-        "attention": "需要处理",
-        "continue": "不再等待，继续…",
-        "continueBody": "运行会当作等待已满足继续进行。这会记录为你的手动覆盖，而不是该事件。",
-        "continueConfirm": "继续",
-        "continueTitle": "要不再等待并继续吗?",
-        "error": "错误",
-        "filed": "已创建的议题",
-        "keepWaiting": "继续等待",
-        "launchUncertain": "Quirky 无法确定这是否已启动。在弄清楚之前，名额会一直被占用。",
-        "noAttempts": "此步骤尚未开始。",
-        "output": "输出",
-        "overrideNote": "这会记录为你的手动覆盖，而不是该事件。",
-        "plan": "方案",
-        "pr": "拉取请求",
-        "resource": "已启动",
-        "retry": "从此步骤重试",
-        "state": "状态",
-        "stateActive": "运行中",
-        "stateApproval": "等待批准",
-        "stateDone": "完成",
-        "stateFailed": "失败",
-        "stateLaunching": "正在启动",
-        "stateQueued": "排队中",
-        "stateReconciling": "正在确认是否已启动",
-        "stateWaiting": "等待中",
-        "stuckPipeline": "有一个阶段在等你。在它结束前，名额会一直被占用。",
-        "tabAttempts": "尝试",
-        "tabDetails": "详情",
-        "tabs": "步骤分区",
-        "timesOut": "超时时间"
-      },
-      "runWorkflow": {
-        "button": "运行工作流程…",
-        "none": "没有可运行的工作流程。",
-        "off": "已关闭",
-        "running": "已在为此议题运行",
-        "search": "查找工作流程…"
-      },
-      "scope": {
-        "each": "对每个所选议题，你批准：",
-        "later": "后续的开始工作步骤遵循它们各自的批准设置。",
-        "one": "你批准："
-      },
-      "startRuns": {
-        "back": "返回",
-        "description": "启动运行即表示批准下方显示的方案，与预览一致。",
-        "empty": "目前没有匹配的议题。",
-        "heldBranch": "创建自未合并的分支 {{branch}}，因此会被搁置。",
-        "loading": "正在检查将会启动什么…",
-        "stale": "自你打开后内容已变更，启动前请查看新的方案。",
-        "startMany": "启动 {{count}} 个运行",
-        "startOne": "启动运行",
-        "tick": "启动 {{issue}}",
-        "titleMany": "对现有匹配运行 {{name}}",
-        "titleOne": "对 {{issue}} 运行 {{name}}"
-      },
-      "startWork": {
-        "startInProgress": "已有人正在为此议题开始工作",
-        "workflowRunning": "工作流程 {{name}} 已在处理此议题",
-        "workflowRunningUnnamed": "已有工作流程在处理此议题"
-      },
-      "starters": {
-        "body": "工作流程会在议题开始匹配其触发条件时运行。它可以启动工作、等待、评论、创建后续议题并通知你。可以从下面选一个，或从头开始。",
-        "scratch": "从头开始",
-        "title": "还没有工作流程"
-      },
-      "time": {
-        "daysHours": "{{days}} 天 {{hours}} 小时",
-        "hoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
-        "left": "剩余 {{span}}",
-        "minutes": "{{minutes}} 分钟",
-        "underMinute": "不到一分钟"
-      },
-      "timeline": {
-        "empty": "此运行中还没有发生任何事。",
-        "label": "运行历史"
-      }
-    },
-    "views": {
-      "automation": "自动化"
-    }
   }
 }

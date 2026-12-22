@@ -25,16 +25,6 @@ export function formatWithheldSelectionNotice(count: number): string {
   )
 }
 
-export function toggleSetMember(current: Set<string>, value: string): Set<string> {
-  const next = new Set(current)
-  if (next.has(value)) {
-    next.delete(value)
-  } else {
-    next.add(value)
-  }
-  return next
-}
-
 /** Ticked rows delete can queue and that are not already being deleted, from live row data. */
 export function getSelectedDeletableCandidates(
   rows: readonly { identity: string; candidate: WorkspaceCleanupCandidate }[],

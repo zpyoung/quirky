@@ -143,7 +143,7 @@ describe('devinSessionsIndexForSidecar', () => {
     writeDevinSessionsDb(dbPath, [
       {
         id: 'apricot-houseboat',
-        working_directory: 'D:\\work\\quirky',
+        working_directory: '/srv/work/quirky',
         model: 'swe-1-6-fast',
         title: 'Fix the vault',
         created_at: DEVIN_CREATED_S,
@@ -157,7 +157,7 @@ describe('devinSessionsIndexForSidecar', () => {
     expect(unreadable).toBe(false)
     const row = index?.get('apricot-houseboat')
     expect(row).toEqual({
-      workingDirectory: 'D:\\work\\quirky',
+      workingDirectory: '/srv/work/quirky',
       model: 'swe-1-6-fast',
       title: 'Fix the vault',
       createdAt: new Date(DEVIN_CREATED_S * 1000).toISOString(),

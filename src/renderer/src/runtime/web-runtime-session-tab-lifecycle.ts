@@ -19,7 +19,6 @@ import {
 } from './web-session-close-replay'
 import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-close-intent-store'
 import {
-  clearWebSessionFocusIntent,
   clearWebSessionFocusIntentIfMatches,
   noteWebSessionTabPick,
   recordWebSessionFocusIntent
@@ -49,29 +48,7 @@ export async function activateWebRuntimeSessionTab(args: {
   expectedCurrentLocalTabId?: string | null
 }): Promise<boolean> {
   noteWebSessionTabPick(args.worktreeId)
-  // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
-  // activating that pane on the managed server would start a second shell there that no tab shows.
-  // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.
-  // Loaded lazily: the module subscribes to main's pane list on import, and terminal panes load it.
-  const { hasLegacyRelayBridgedPane, isLegacyRelayBridgedTab } =
-    await import('../components/terminal-pane/legacy-relay-bridge-panes')
-  const leafId =
-    args.leafId ??
-    (hasLegacyRelayBridgedPane(args.tabId)
-      ? useAppStore.getState().terminalLayoutsByTabId?.[args.tabId]?.activeLeafId
-      : null)
-  if (isLegacyRelayBridgedTab(args.tabId, leafId)) {
-    // This gesture still supersedes an earlier tab's pending focus, as recording its own would.
-    const environmentId = resolveTabEnvironmentId(args.environmentId)
-    if (environmentId) {
-      clearWebSessionFocusIntent(captureWebSessionIntentOwner(environmentId), args.worktreeId)
-    }
-    return true
-  }
-  return (
-    (await callWebRuntimeSessionTabMethod('session.tabs.activate', { ...args, leafId })) ===
-    'applied'
-  )
+  return (await callWebRuntimeSessionTabMethod('session.tabs.activate', args)) === 'applied'
 }
 
 /**

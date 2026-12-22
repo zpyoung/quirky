@@ -137,7 +137,7 @@ export function openPopupWithOriginBar(
     minWidth: MIN_POPUP_CONTENT_WIDTH,
     minHeight: MIN_POPUP_CONTENT_HEIGHT + POPUP_ORIGIN_BAR_HEIGHT,
     title: 'about:blank',
-    // Why: Windows/Linux attach Quirky's app menu to every window, including web popups.
+    // Why: Linux attaches Quirky's app menu to every window, including web popups.
     autoHideMenuBar: true,
     show:
       Boolean(options.webContents || options.loadInitialUrl) &&

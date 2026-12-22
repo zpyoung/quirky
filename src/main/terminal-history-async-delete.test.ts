@@ -46,9 +46,7 @@ describe('deleteWorktreeHistoryDir main-thread safety', () => {
 
     // Why a looser CI/Windows bound: a rename is O(1) metadata everywhere, but AV and shared CI runners
     // stall even that. The structural assertions below are the real proof; this only catches a sync walk.
-    expect(criticalPathMs).toBeLessThan(
-      process.env.CI || process.platform === 'win32' ? 1_000 : 100
-    )
+    expect(criticalPathMs).toBeLessThan(process.env.CI ? 1_000 : 100)
     expect(readdirSync(join(userDataDir, 'terminal-history'))).not.toContain(hash)
     expect(
       readdirSync(join(userDataDir, 'terminal-history', '.pending-delete')).length

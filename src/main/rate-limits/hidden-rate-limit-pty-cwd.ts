@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { isRootLikePath } from '../providers/pty-path-safety'
 
 const HIDDEN_RATE_LIMIT_PTY_CWD_DIR = 'rate-limit-pty-cwd'
-const WSL_RATE_LIMIT_PTY_CWD_DIR = 'quirky-rate-limit-pty-cwd'
 
 // Why: the hidden usage PTY must run in a bounded, never-root directory so
 // Claude's discovery cannot walk a whole filesystem — reject a root-like user
@@ -26,12 +25,4 @@ export function resolveHiddenRateLimitPtyCwd(options?: { userDataPath?: string |
     throw new Error(`Hidden rate-limit PTY cwd is not a safe directory: ${realCwd}`)
   }
   return realCwd
-}
-
-export function getHiddenRateLimitWslCwdSetupCommands(): string[] {
-  return [
-    `quirky_rate_limit_cwd="\${TMPDIR:-/tmp}/${WSL_RATE_LIMIT_PTY_CWD_DIR}"`,
-    'mkdir -p "$quirky_rate_limit_cwd"',
-    'cd "$quirky_rate_limit_cwd"'
-  ]
 }

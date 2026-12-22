@@ -9,7 +9,7 @@ vi.mock('./local-workspace-port-scanner', () => ({
 
 function workspacePortScan(pid: number, port: number) {
   return {
-    platform: 'win32' as const,
+    platform: 'linux' as const,
     scannedAt: 0,
     ports: [
       {

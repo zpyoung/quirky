@@ -21,15 +21,10 @@ const mocks = vi.hoisted(() => {
       settings: { activeRuntimeEnvironmentId: 'env-1' as string | null },
       projects: [
         {
-          id: 'repo1',
-          localWindowsRuntimePreference: { kind: 'inherit-global' as const }
+          id: 'repo1'
         }
       ] as {
         id: string
-        localWindowsRuntimePreference:
-          | { kind: 'inherit-global' }
-          | { kind: 'windows-host' }
-          | { kind: 'wsl'; distro: string | null }
       }[],
       repos: [
         {
@@ -68,7 +63,7 @@ vi.mock('@/runtime/runtime-file-import-client', () => ({
 }))
 
 vi.mock('@/lib/new-workspace', () => ({
-  CLIENT_PLATFORM: 'win32'
+  CLIENT_PLATFORM: 'darwin'
 }))
 
 vi.mock('./terminal-input-activity', () => ({
@@ -109,8 +104,7 @@ describe('handleTerminalFileDrop', () => {
     mocks.storeState.settings = { activeRuntimeEnvironmentId: 'env-1' }
     mocks.storeState.projects = [
       {
-        id: 'repo1',
-        localWindowsRuntimePreference: { kind: 'inherit-global' }
+        id: 'repo1'
       }
     ]
     mocks.storeState.repos = [
@@ -219,66 +213,6 @@ describe('handleTerminalFileDrop', () => {
     expect(mocks.toastDismiss).toHaveBeenCalledWith('toast-1')
   })
 
-  it('uses Windows shell paths for forward-slash UNC runtime worktrees', async () => {
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: '//server/share/repo',
-          hostId: parseExecutionHostId(mocks.storeState.repos[0]?.executionHostId)?.id ?? 'local'
-        }
-      ]
-    }
-    mocks.importExternalPathsToRuntime.mockResolvedValue({
-      results: [
-        {
-          sourcePath: '/Users/me/logo.png',
-          status: 'imported',
-          destPath: '//server/share/repo\\.quirky\\drops\\logo.png',
-          kind: 'file',
-          renamed: false
-        }
-      ]
-    })
-    const sendInput = vi.fn(() => true)
-    const focus = vi.fn()
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus } }
-    const manager = {
-      getActivePane: () => pane,
-      getPanes: () => [pane]
-    }
-    const paneTransports = new Map([[1, createTerminalTransport(sendInput)]])
-
-    await handleTerminalFileDrop({
-      manager: manager as never,
-      paneTransports: paneTransports as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: ['/Users/me/logo.png']
-    })
-
-    expect(mocks.importExternalPathsToRuntime).toHaveBeenCalledWith(
-      {
-        target: { kind: 'environment', environmentId: 'env-1' },
-        worktreeId: 'wt-1',
-        worktreePath: '//server/share/repo',
-        expectedExecutionHostId: 'local',
-        expectedSshTargetId: undefined,
-        expectedSshConnectionGeneration: undefined
-      },
-      ['/Users/me/logo.png'],
-      '\\\\server\\share\\repo\\.quirky\\drops',
-      { assertCurrent: expect.any(Function), nameExtensionlessImages: true }
-    )
-    expect(sendInput).toHaveBeenCalledWith(
-      wrapTerminalBracketedPasteText('\\\\server\\share\\repo\\.quirky\\drops\\logo.png'),
-      'driving'
-    )
-  })
-
   it('uploads to the worktree owner runtime instead of the focused runtime', async () => {
     mocks.storeState.settings = { activeRuntimeEnvironmentId: 'focused-runtime' }
     mocks.storeState.repos = [
@@ -372,102 +306,6 @@ describe('handleTerminalFileDrop', () => {
     expect(focus).not.toHaveBeenCalled()
   })
 
-  it('pastes Linux-readable paths for local Windows-path projects forced to WSL', async () => {
-    mocks.storeState.settings = { activeRuntimeEnvironmentId: 'focused-runtime' }
-    mocks.storeState.projects = [
-      {
-        id: 'repo1',
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-      }
-    ]
-    mocks.storeState.repos = [
-      {
-        id: 'repo1',
-        connectionId: null,
-        path: 'C:\\Users\\alice\\repo',
-        executionHostId: 'local'
-      }
-    ]
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: 'C:\\Users\\alice\\repo\\feature',
-          hostId: parseExecutionHostId(mocks.storeState.repos[0]?.executionHostId)?.id ?? 'local'
-        }
-      ]
-    }
-    const sendInput = vi.fn(() => true)
-    const focus = vi.fn()
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus } }
-    const manager = {
-      getActivePane: () => pane,
-      getPanes: () => [pane]
-    }
-    const paneTransports = new Map([[1, createTerminalTransport(sendInput)]])
-
-    await handleTerminalFileDrop({
-      manager: manager as never,
-      paneTransports: paneTransports as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: [
-        'C:\\Users\\alice\\Desktop\\notes one.txt',
-        '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo\\README.md'
-      ]
-    })
-
-    expect(mocks.importExternalPathsToRuntime).not.toHaveBeenCalled()
-    expect(sendInput).toHaveBeenNthCalledWith(
-      1,
-      "'/mnt/c/Users/alice/Desktop/notes one.txt' ",
-      'driving'
-    )
-    expect(sendInput).toHaveBeenNthCalledWith(2, '/home/alice/repo/README.md ', 'driving')
-    expect(mocks.recordTerminalUserInputForLeaf).toHaveBeenCalledWith('tab-1', 'leaf-1')
-  })
-
-  it('pastes a spaced image from a Windows-path project forced to WSL with POSIX escaping', async () => {
-    mocks.storeState.settings = { activeRuntimeEnvironmentId: null }
-    mocks.storeState.projects = [
-      { id: 'repo1', localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' } }
-    ]
-    mocks.storeState.repos = [
-      { id: 'repo1', connectionId: null, path: 'C:\\Users\\alice\\repo', executionHostId: 'local' }
-    ]
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: 'C:\\Users\\alice\\repo',
-          hostId: parseExecutionHostId(mocks.storeState.repos[0]?.executionHostId)?.id ?? 'local'
-        }
-      ]
-    }
-    const sendInput = vi.fn(() => true)
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus: vi.fn() } }
-
-    await handleTerminalFileDrop({
-      manager: { getActivePane: () => pane, getPanes: () => [pane] } as never,
-      paneTransports: new Map([[1, createTerminalTransport(sendInput)]]) as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: ['C:\\Users\\alice\\Desktop\\Screenshot 1.png']
-    })
-
-    // Why: the agent runs in Linux, so a Windows-style quote would reach it as a literal.
-    expect(sendInput).toHaveBeenCalledWith(
-      wrapTerminalBracketedPasteText('/mnt/c/Users/alice/Desktop/Screenshot\\ 1.png'),
-      'driving'
-    )
-  })
-
   it('uses acknowledged PTY writes for native local drops when available', async () => {
     mocks.storeState.settings = { activeRuntimeEnvironmentId: 'focused-runtime' }
     mocks.storeState.repos = [
@@ -550,110 +388,6 @@ describe('handleTerminalFileDrop', () => {
     expect(targetSendInput).toHaveBeenCalledWith('/Users/me/spec.pdf ', 'driving')
     expect(targetFocus).not.toHaveBeenCalled()
     expect(mocks.recordTerminalUserInputForLeaf).toHaveBeenCalledWith('tab-1', 'leaf-target')
-  })
-
-  it('resolves local WSL drops through the target distro before pasting POSIX paths', async () => {
-    mocks.storeState.settings = { activeRuntimeEnvironmentId: 'focused-runtime' }
-    mocks.storeState.repos = [
-      { id: 'repo1', connectionId: null, path: '/repo', executionHostId: 'local' }
-    ]
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\repo'
-        }
-      ]
-    }
-    mocks.resolveDroppedPathsForAgent.mockResolvedValue({
-      failed: [],
-      resolvedPaths: ['/mnt/c/Users/Name/My Project/file.txt', '/home/user/repo/README.md'],
-      skipped: []
-    })
-    const sendInput = vi.fn(() => true)
-    const focus = vi.fn()
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus } }
-    const manager = {
-      getActivePane: () => pane,
-      getPanes: () => [pane]
-    }
-    const paneTransports = new Map([[1, createTerminalTransport(sendInput)]])
-
-    await handleTerminalFileDrop({
-      manager: manager as never,
-      paneTransports: paneTransports as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: [
-        'C:\\Users\\Name\\My Project\\file.txt',
-        '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\repo\\README.md'
-      ]
-    })
-
-    expect(mocks.resolveDroppedPathsForAgent).toHaveBeenCalledWith({
-      paths: [
-        'C:\\Users\\Name\\My Project\\file.txt',
-        '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\repo\\README.md'
-      ],
-      worktreePath: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\repo'
-    })
-    expect(sendInput.mock.calls).toEqual([
-      ["'/mnt/c/Users/Name/My Project/file.txt' ", 'driving'],
-      ['/home/user/repo/README.md ', 'driving']
-    ])
-    expect(focus).not.toHaveBeenCalled()
-    expect(mocks.recordTerminalUserInputForLeaf).toHaveBeenCalledWith('tab-1', 'leaf-1')
-  })
-
-  it('does not paste local WSL resolved paths when the target PTY changed', async () => {
-    mocks.storeState.settings = { activeRuntimeEnvironmentId: 'focused-runtime' }
-    mocks.storeState.repos = [
-      { id: 'repo1', connectionId: null, path: '/repo', executionHostId: 'local' }
-    ]
-    mocks.storeState.worktreesByRepo = {
-      repo1: [
-        {
-          id: 'wt-1',
-          repoId: 'repo1',
-          path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\user\\repo'
-        }
-      ]
-    }
-    let ptyId = 'pty-1'
-    mocks.resolveDroppedPathsForAgent.mockImplementation(async () => {
-      ptyId = 'pty-2'
-      return {
-        failed: [],
-        resolvedPaths: ['/mnt/c/Users/Name/My Project/file.txt'],
-        skipped: []
-      }
-    })
-    const sendInput = vi.fn(() => true)
-    const focus = vi.fn()
-    const pane = { id: 1, leafId: 'leaf-1', terminal: { focus } }
-    const manager = {
-      getActivePane: () => pane,
-      getPanes: () => [pane]
-    }
-    const transport = createTerminalTransport(sendInput)
-    transport.getPtyId.mockImplementation(() => ptyId)
-
-    await handleTerminalFileDrop({
-      manager: manager as never,
-      paneTransports: new Map([[1, transport]]) as never,
-      worktreeId: 'wt-1',
-      tabId: 'tab-1',
-      cwd: undefined,
-      pane,
-      paths: ['C:\\Users\\Name\\My Project\\file.txt']
-    })
-
-    expect(sendInput).not.toHaveBeenCalled()
-    expect(focus).not.toHaveBeenCalled()
-    expect(mocks.recordTerminalUserInputForLeaf).not.toHaveBeenCalled()
   })
 
   it('surfaces stale SSH owner capture failures without rejecting the native drop', async () => {

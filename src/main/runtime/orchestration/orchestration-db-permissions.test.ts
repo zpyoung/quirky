@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from './db'
 
-describe.skipIf(process.platform === 'win32')('orchestration database permissions', () => {
+describe.skipIf(false)('orchestration database permissions', () => {
   let directory: string | undefined
   let db: OrchestrationDb | undefined
 

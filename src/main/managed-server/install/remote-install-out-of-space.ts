@@ -7,7 +7,6 @@ import type { RemoteInstallTransport } from './remote-install-transport'
 import { dfAvailableKb, formatKb } from '../host-state/remote-filesystem-space'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 
 const DIAGNOSIS_TIMEOUT_MS = 15_000
@@ -64,14 +63,12 @@ export async function localTreeBytes(path: string, root = true): Promise<number>
  */
 export async function explainRemoteInstallWriteFailure(
   conn: RemoteInstallTransport,
-  host: RemoteHostPlatform,
   remotePath: string,
   neededBytes: () => Promise<number>,
   error: unknown,
   signal?: AbortSignal
 ): Promise<unknown> {
   if (
-    isWindowsRemoteHost(host) ||
     signal?.aborted ||
     !(error instanceof Error) ||
     !('code' in error) ||
@@ -82,7 +79,7 @@ export async function explainRemoteInstallWriteFailure(
   }
   try {
     const [line, needed] = await Promise.all([
-      execHostCommand(conn, host, remoteFreeSpaceProbeCommand(remotePath), {
+      execHostCommand(conn, remoteFreeSpaceProbeCommand(remotePath), {
         signal,
         timeoutMs: DIAGNOSIS_TIMEOUT_MS
       }),

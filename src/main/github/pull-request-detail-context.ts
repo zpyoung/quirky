@@ -122,7 +122,7 @@ async function readPRDetailContext(
   let after: string | null = null
   try {
     for (let fetched = 0; fetched < 300; fetched += 100) {
-      if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+      if (repositoryRateLimitGuard(repository, 'graphql').blocked) {
         break
       }
       const firstPage = fetched === 0
@@ -141,7 +141,7 @@ async function readPRDetailContext(
       if (after) {
         args.push('-f', `after=${after}`)
       }
-      noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+      noteRepositoryRateLimitSpend(repository, 'graphql', 1)
       let stdout: string
       try {
         stdout = (await ghExecFileAsync(args, ghOptions)).stdout

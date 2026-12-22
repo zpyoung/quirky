@@ -21,15 +21,12 @@ import {
   serializedStateMutationCommand
 } from './quirkyd-state-snapshot'
 import { posixProcessGroupCommand } from './quirkyd-state-mutation-owner-record'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { wrapRemoteCommandForPosixShell } from '../../ssh/ssh-posix-command-wrapper'
 import {
   QUIRKYD_FENCE_OWNER_FILENAME,
   runWithQuirkydFence
 } from '../activation/quirkyd-activation-fence-scope'
-
-const posix = getRemoteHostPlatform('linux-x64')
 
 // Linux hosts often run dash as /bin/sh; its builtins differ from bash's (`kill -- -pgid`).
 const SHELL = process.env.QUIRKY_TEST_POSIX_SHELL ?? '/bin/sh'
@@ -43,7 +40,7 @@ async function sh(command: string, env?: NodeJS.ProcessEnv): Promise<string> {
   return result.stdout
 }
 
-describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell', () => {
+describe.skipIf(false)('snapshot commands on a real shell', () => {
   let base: string
   let root: string
   let snapshot: string
@@ -80,17 +77,13 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
     await runWithQuirkydFence(fence, async () => {
       expect(
         parseQuirkydSnapshotCapture(
-          await throughGateway(
-            captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase)
-          )
+          await throughGateway(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
         )
       ).toBe('captured')
       writeFileSync(join(root, 'profiles', 'p.json'), 'migrated')
       expect(
         parseQuirkydSnapshotRestore(
-          await throughGateway(
-            restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase)
-          )
+          await throughGateway(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
         )
       ).toBe('restored')
     })
@@ -102,7 +95,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   it('restores members, drops files the newer build added, and leaves the daemon alone', async () => {
     expect(
       parseQuirkydSnapshotCapture(
-        await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+        await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
       )
     ).toBe('captured')
     writeFileSync(join(root, 'profiles', 'p.json'), 'migrated')
@@ -111,7 +104,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
 
     expect(
       parseQuirkydSnapshotRestore(
-        await sh(restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+        await sh(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
       )
     ).toBe('restored')
     expect(readFileSync(join(root, 'profiles', 'p.json'), 'utf8')).toBe('old')
@@ -132,7 +125,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
 
     expect(
       parseQuirkydSnapshotCapture(
-        await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase), {
+        await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase), {
           PATH: `${bin}:${process.env.PATH ?? ''}`
         })
       )
@@ -140,34 +133,34 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   })
 
   it('keeps live state when the archive cannot be extracted', async () => {
-    await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     writeFileSync(join(snapshot, 'state.tar'), 'not a tar archive')
     writeFileSync(join(root, 'profiles', 'p.json'), 'current')
 
     expect(
       parseQuirkydSnapshotRestore(
-        await sh(restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+        await sh(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
       )
     ).toBe('failed')
     expect(readFileSync(join(root, 'profiles', 'p.json'), 'utf8')).toBe('current')
   })
 
   it('reruns cleanly after a restore interrupted between removal and replacement', async () => {
-    await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     // Simulates a crash that left the stage behind and the live members already removed.
     mkdirSync(join(root, '.quirkyd-state-restore-stage', 'profiles'), { recursive: true })
     rmSync(join(root, 'profiles'), { recursive: true })
 
     expect(
       parseQuirkydSnapshotRestore(
-        await sh(restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+        await sh(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
       )
     ).toBe('restored')
     expect(readFileSync(join(root, 'profiles', 'p.json'), 'utf8')).toBe('old')
   })
 
   it('fails a restore whose member cannot move in, then reruns cleanly from the archive', async () => {
-    await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     writeFileSync(join(root, 'profiles', 'p.json'), 'migrated')
     // A `mv` that refuses only the profiles member, so the restore stops part way through.
     const bin = join(base, 'bin')
@@ -178,7 +171,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
       `#!/bin/sh\ncase "$1" in *profiles) exit 1;; esac\nexec ${mvPath.trim()} "$@"\n`,
       { mode: 0o755 }
     )
-    const restore = restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase)
+    const restore = restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase)
 
     const failed = await sh(restore, { PATH: `${bin}:${process.env.PATH ?? ''}` })
     expect(parseQuirkydSnapshotRestore(failed)).toBe('failed')
@@ -191,7 +184,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   it('clears only the snapshot members for a root that started empty', async () => {
     expect(
       parseQuirkydSnapshotRestore(
-        await sh(clearQuirkydStateSnapshotMembersCommand(posix, root, remoteBase))
+        await sh(clearQuirkydStateSnapshotMembersCommand(root, remoteBase))
       )
     ).toBe('restored')
     expect(existsSync(join(root, 'profiles'))).toBe(false)
@@ -199,21 +192,21 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   })
 
   it('answers busy and leaves state alone while another state mutation holds the host lock', async () => {
-    await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     writeFileSync(join(root, 'profiles', 'p.json'), 'current')
     const lock = join(remoteBase, 'quirkyd-state-mutation.lock')
     mkdirSync(lock)
     // This test process is alive, so it reads as a restore still running.
     writeFileSync(join(lock, 'pid'), String(process.pid))
 
-    const output = await sh(restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    const output = await sh(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     expect(output.trim()).toBe('STATE_MUTATION_BUSY')
     expect(readFileSync(join(root, 'profiles', 'p.json'), 'utf8')).toBe('current')
     expect(existsSync(lock)).toBe(true)
   })
 
   it('takes over a lock whose whole process group is gone, and releases it when done', async () => {
-    await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     writeFileSync(join(root, 'profiles', 'p.json'), 'current')
     const lock = join(remoteBase, 'quirkyd-state-mutation.lock')
     mkdirSync(lock)
@@ -223,7 +216,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
 
     expect(
       parseQuirkydSnapshotRestore(
-        await sh(restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+        await sh(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
       )
     ).toBe('restored')
     expect(readFileSync(join(root, 'profiles', 'p.json'), 'utf8')).toBe('old')
@@ -231,11 +224,11 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   })
 
   it('on a host that recorded no group, waits on a live pid or a recent beat, then takes over', async () => {
-    await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
     const lock = join(remoteBase, 'quirkyd-state-mutation.lock')
     mkdirSync(lock, { recursive: true })
     const restore = async (): Promise<string> =>
-      (await sh(restoreQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))).trim()
+      (await sh(restoreQuirkydStateSnapshotCommand(root, snapshot, remoteBase))).trim()
     const old = new Date(Date.now() - 10 * 60_000)
 
     writeFileSync(join(lock, 'pid'), String(process.pid))

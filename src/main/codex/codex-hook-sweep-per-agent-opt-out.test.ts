@@ -29,12 +29,8 @@ import { CodexHookService } from './hook-service'
 const homes = setupCodexHookHomes(homedirMock, getPathMock)
 
 function quirkyEntryCommand(): string {
-  const scriptPath = join(
-    homes.userDataDir,
-    'agent-hooks',
-    process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
-  )
-  return process.platform === 'win32' ? scriptPath : wrapPosixHookCommand(scriptPath)
+  const scriptPath = join(homes.userDataDir, 'agent-hooks', 'codex-hook.sh')
+  return wrapPosixHookCommand(scriptPath)
 }
 
 function seedRealHomeHooks(): string {

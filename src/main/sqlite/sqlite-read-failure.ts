@@ -59,8 +59,8 @@ export type SqliteReadFailureKind =
   /**
    * The database file itself is present, but SQLite still could not open the
    * set of files it needs — in practice the `-wal`/`-shm` pair a read-only WAL
-   * open requires, which shares that cannot host SQLite shared memory (9p
-   * `\\wsl.localhost`, SMB, SSHFS) refuse. Retrying cannot fix it.
+   * open requires, which shares that cannot host SQLite shared memory (SMB,
+   * SSHFS) refuse. Retrying cannot fix it.
    */
   | 'wal-index-unavailable'
   /** Anything else: corrupt file, wrong schema, permissions. */
@@ -70,9 +70,8 @@ export type SqliteReadFailureKind =
  * Classify why a read-only SQLite open or query failed.
  *
  * Pure: the caller supplies the "does the database file exist" evidence, so
- * neither branch needs a filesystem probe of its own. That matters on a WSL 9p
- * share, where an extra sync stat is exactly the hang the transcript gate exists
- * to prevent.
+ * neither branch needs a filesystem probe of its own, which could hang on a
+ * network share.
  * @param args.error - The thrown value.
  * @param args.databaseFileExists - Whether the main database file was present.
  * @returns Which of the three failure modes the error represents.

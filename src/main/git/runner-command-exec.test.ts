@@ -109,50 +109,47 @@ describe('runner execFile timeout handling', () => {
     expect(child.kill).toHaveBeenCalled()
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'keeps a barrier Git abort pending until the process group closes',
-    async () => {
-      const child = createMockChildProcess(1234)
-      spawnMock.mockImplementation((command: string) => {
-        if (command !== 'ps') {
-          return child
-        }
-        const probe = createMockChildProcess(4321)
-        queueMicrotask(() => probe.emit('close', 0, null))
-        return probe
-      })
-      const processKill = vi.spyOn(process, 'kill').mockImplementation(() => true)
-      const controller = new AbortController()
-      try {
-        const pending = gitExecFileAsync(['status'], {
-          cwd: '/repo',
-          signal: controller.signal,
-          terminationBarrier: true
-        })
-        let settled = false
-        void pending.then(
-          () => {
-            settled = true
-          },
-          () => {
-            settled = true
-          }
-        )
-
-        await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled())
-        controller.abort()
-        child.emit('close', 0, null)
-        await vi.advanceTimersByTimeAsync(1_999)
-        expect(settled).toBe(false)
-        await vi.advanceTimersByTimeAsync(1)
-        expect(processKill).toHaveBeenCalledWith(-1234, 'SIGKILL')
-
-        await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-      } finally {
-        processKill.mockRestore()
+  it('keeps a barrier Git abort pending until the process group closes', async () => {
+    const child = createMockChildProcess(1234)
+    spawnMock.mockImplementation((command: string) => {
+      if (command !== 'ps') {
+        return child
       }
+      const probe = createMockChildProcess(4321)
+      queueMicrotask(() => probe.emit('close', 0, null))
+      return probe
+    })
+    const processKill = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const controller = new AbortController()
+    try {
+      const pending = gitExecFileAsync(['status'], {
+        cwd: '/repo',
+        signal: controller.signal,
+        terminationBarrier: true
+      })
+      let settled = false
+      void pending.then(
+        () => {
+          settled = true
+        },
+        () => {
+          settled = true
+        }
+      )
+
+      await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled())
+      controller.abort()
+      child.emit('close', 0, null)
+      await vi.advanceTimersByTimeAsync(1_999)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(processKill).toHaveBeenCalledWith(-1234, 'SIGKILL')
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    } finally {
+      processKill.mockRestore()
     }
-  )
+  })
 
   // Why the group and not the child (#18234): `gh` and `glab` on PATH are often
   // shims, so the deadline has a chain to reap. Signalling only the direct child

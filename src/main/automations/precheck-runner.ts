@@ -4,7 +4,6 @@ import type { AutomationPrecheck, AutomationPrecheckResult } from '../../shared/
 import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../shared/automation-precheck'
 import { getSshConnectionManager } from '../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
-import { admitSelfInitiatedTreeKill } from '../own-chromium-tree-kill-guard'
 import { errorMessage } from '../../shared/error-message'
 
 type AutomationPrecheckExecutionTarget =
@@ -85,34 +84,6 @@ export function killLocalPrecheckProcessTree(
     return null
   }
 
-  if (process.platform === 'win32') {
-    if (
-      !admitSelfInitiatedTreeKill({
-        pid,
-        site: 'automation-precheck-timeout',
-        scope: 'win-taskkill-tree'
-      })
-    ) {
-      // Refusal blocks the tree walk, not the termination: killing the root by
-      // handle cannot reach a recycled pid, and a timed-out precheck must stop.
-      child.kill()
-      return null
-    }
-    try {
-      // Why: shell prechecks can launch child processes; taskkill walks the
-      // Windows process tree so timeout means the command is actually stopped.
-      const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], {
-        stdio: 'ignore',
-        windowsHide: true
-      })
-      killer.on('error', () => child.kill())
-      killer.unref()
-    } catch {
-      child.kill()
-    }
-    return null
-  }
-
   try {
     process.kill(-pid, 'SIGTERM')
   } catch {
@@ -146,10 +117,9 @@ function runLocalPrecheck(
 
     const child = spawn(precheck.command, {
       cwd: target.cwd,
-      detached: process.platform !== 'win32',
+      detached: true,
       env: process.env,
-      shell: true,
-      windowsHide: true
+      shell: true
     })
 
     const settle = (exitCode: number | null, error: string | null): void => {

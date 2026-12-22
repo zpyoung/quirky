@@ -54,78 +54,73 @@ describe('agent question-answered inference', () => {
     })
   })
 
-  it('accepts kitty-keyboard Enter encodings', () => {
-    const { inference, inferQuestionAnswered } = makeInference(makeWaitingQuestionEntry())
-
-    inference.observeSentTerminalInput('\x1b[13u')
-
-    expect(inferQuestionAnswered).toHaveBeenCalledOnce()
-  })
-
-  it('accepts a bare digit quick-select, which submits without Enter', () => {
-    const { inference, inferQuestionAnswered } = makeInference(makeWaitingQuestionEntry())
-
-    inference.observeSentTerminalInput('2')
-
-    expect(inferQuestionAnswered).toHaveBeenCalledOnce()
-  })
-
-  it('keeps waiting when a digit only advances or toggles a partial answer', () => {
-    const prompts = [
-      JSON.stringify({
-        questions: [
-          { question: 'first?', multiSelect: false, options: [{ label: 'A' }] },
-          { question: 'second?', multiSelect: false, options: [{ label: 'B' }] }
-        ]
-      }),
-      JSON.stringify({
-        questions: [
-          {
-            question: 'pick several',
-            multiSelect: true,
-            options: [{ label: 'A' }, { label: 'B' }]
-          }
-        ]
-      })
-    ]
-
-    for (const interactivePrompt of prompts) {
-      const { inference, inferQuestionAnswered } = makeInference(
-        makeWaitingQuestionEntry({ interactivePrompt })
-      )
-      inference.observeSentTerminalInput('1')
-      inference.observeSentTerminalInput('\r')
-      expect(inferQuestionAnswered).not.toHaveBeenCalled()
+  it.each([
+    { title: 'accepts kitty-keyboard Enter encodings', data: '\x1b[13u', overrides: {} },
+    {
+      title: 'accepts a bare digit quick-select, which submits without Enter',
+      data: '2',
+      overrides: {}
+    },
+    {
+      title: 'keeps the legacy Enter fallback when the hook omitted tool input',
+      data: '\r',
+      overrides: { interactivePrompt: undefined }
     }
-  })
+  ])('$title', ({ data, overrides }) => {
+    const { inference, inferQuestionAnswered } = makeInference(makeWaitingQuestionEntry(overrides))
 
-  it('keeps waiting when the synthetic free-text row is selected', () => {
-    const { inference, inferQuestionAnswered } = makeInference(makeWaitingQuestionEntry())
-
-    // Two declared options means 3 opens Claude's synthetic "Type something" row.
-    inference.observeSentTerminalInput('3')
-
-    expect(inferQuestionAnswered).not.toHaveBeenCalled()
-  })
-
-  it('keeps waiting when capped or malformed prompt JSON hides the question shape', () => {
-    const { inference, inferQuestionAnswered } = makeInference(
-      makeWaitingQuestionEntry({ interactivePrompt: '{"questions":[' })
-    )
-
-    inference.observeSentTerminalInput('\r')
-
-    expect(inferQuestionAnswered).not.toHaveBeenCalled()
-  })
-
-  it('keeps the legacy Enter fallback when the hook omitted tool input', () => {
-    const { inference, inferQuestionAnswered } = makeInference(
-      makeWaitingQuestionEntry({ interactivePrompt: undefined })
-    )
-
-    inference.observeSentTerminalInput('\r')
+    inference.observeSentTerminalInput(data)
 
     expect(inferQuestionAnswered).toHaveBeenCalledOnce()
+  })
+
+  const multiQuestion = JSON.stringify({
+    questions: [
+      { question: 'first?', multiSelect: false, options: [{ label: 'A' }] },
+      { question: 'second?', multiSelect: false, options: [{ label: 'B' }] }
+    ]
+  })
+  const multiSelect = JSON.stringify({
+    questions: [
+      { question: 'pick several', multiSelect: true, options: [{ label: 'A' }, { label: 'B' }] }
+    ]
+  })
+
+  it.each([
+    {
+      title: 'keeps waiting when a digit only advances a multi-question answer',
+      overrides: { interactivePrompt: multiQuestion },
+      inputs: ['1', '\r']
+    },
+    {
+      title: 'keeps waiting when a digit only toggles a multi-select answer',
+      overrides: { interactivePrompt: multiSelect },
+      inputs: ['1', '\r']
+    },
+    // Two declared options means 3 opens Claude's synthetic "Type something" row.
+    {
+      title: 'keeps waiting when the synthetic free-text row is selected',
+      overrides: {},
+      inputs: ['3']
+    },
+    {
+      title: 'keeps waiting when capped or malformed prompt JSON hides the question shape',
+      overrides: { interactivePrompt: '{"questions":[' },
+      inputs: ['\r']
+    },
+    {
+      title: 'ignores non-submit input, batched keystrokes, and pastes',
+      overrides: {},
+      inputs: ['\x1b', 'a', '0', '12', 'yes\r', '\x1b[200~line one\nline two\x1b[201~']
+    }
+  ])('$title', ({ overrides, inputs }) => {
+    const { inference, inferQuestionAnswered } = makeInference(makeWaitingQuestionEntry(overrides))
+
+    for (const data of inputs) {
+      inference.observeSentTerminalInput(data)
+    }
+
+    expect(inferQuestionAnswered).not.toHaveBeenCalled()
   })
 
   it('does not read status for ordinary terminal input', () => {
@@ -140,19 +135,6 @@ describe('agent question-answered inference', () => {
     inference.observeSentTerminalInput('ordinary typing')
 
     expect(getStatusEntry).not.toHaveBeenCalled()
-    expect(inferQuestionAnswered).not.toHaveBeenCalled()
-  })
-
-  it('ignores non-submit input, batched keystrokes, and pastes', () => {
-    const { inference, inferQuestionAnswered } = makeInference(makeWaitingQuestionEntry())
-
-    inference.observeSentTerminalInput('\x1b')
-    inference.observeSentTerminalInput('a')
-    inference.observeSentTerminalInput('0')
-    inference.observeSentTerminalInput('12')
-    inference.observeSentTerminalInput('yes\r')
-    inference.observeSentTerminalInput('\x1b[200~line one\nline two\x1b[201~')
-
     expect(inferQuestionAnswered).not.toHaveBeenCalled()
   })
 

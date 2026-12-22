@@ -20,7 +20,6 @@ import {
   codexHomePathsEqual,
   getCompatibleSelectedCodexHomePath,
   resolveCodexHomeAfterManagedAuthReadiness,
-  shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedQuirkyCodexHome
 } from './host-env/codex-home'
 import type {
@@ -72,7 +71,6 @@ type PtySpawnHostEnvArgs = {
   env: Record<string, string> | undefined
   cwd: string | undefined
   shellOverride: string | undefined
-  expectedWslDistro: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
   /** An adopted stable pane launches nothing, so it gets no launch prep. */
   preAdopted: boolean
@@ -125,10 +123,9 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
   let selectedCodexHomePath = !args.preAdopted
     ? getCompatibleSelectedCodexHomePath(
-        target,
         codexResumeHome
           ? await deps.reconcileSharedRuntimeResumeHome(codexResumeHome, async () =>
-              getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome())
+              getCompatibleSelectedCodexHomePath(await selectLaunchCodexHome())
             )
           : await selectLaunchCodexHome()
       )
@@ -141,12 +138,10 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
       target,
       resolveCurrent: async () =>
         getCompatibleSelectedCodexHomePath(
-          target,
           (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
         ),
       resolveAfterUnavailable: async (unavailableManagedHomePath) =>
         getCompatibleSelectedCodexHomePath(
-          target,
           (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
             unavailableManagedHomePath,
             launchesCodex
@@ -187,14 +182,9 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
     getSettings?.() !== settingsBeforeAutoRoute
   ) {
     // Honor a manual choice made while the quota reads were pending.
-    selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
-      target,
-      await selectLaunchCodexHome()
-    )
+    selectedCodexHomePath = getCompatibleSelectedCodexHomePath(await selectLaunchCodexHome())
   }
   args.mark?.('codex_home')
-  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
-  const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
   const ptySettings = args.isDaemonHostSpawn ? deps.getSettings?.() : undefined
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
@@ -206,13 +196,13 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
     ),
-    skipCodexHomeEnv,
+    skipCodexHomeEnv: false,
     stripInheritedQuirkyCodexHome:
       args.isDaemonHostSpawn &&
       shouldStripInheritedQuirkyCodexHome({
         target,
         selectedCodexHomePath,
-        skipCodexHomeEnv,
+        skipCodexHomeEnv: false,
         settings: ptySettings
       })
   }
@@ -232,12 +222,10 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
     throw new Error('Invalid PTY session id')
   }
-  const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Why: clone before mutating so injections don't leak back into the caller's env (renderer may reuse it).
   const env = { ...baseEnv }
   try {
     await inheritOmpLaunchEnvironment(env, {
-      isWsl,
       launchAgent: args.launchAgent,
       launchCommand
     })
@@ -246,13 +234,11 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
       resourcesPath: process.resourcesPath,
       userDataPath: getAppEnvironment().getPath('userData'),
       selectedCodexHomePath,
-      skipCodexHomeEnv,
+      skipCodexHomeEnv: false,
       stripInheritedQuirkyCodexHome: hostEnv.stripInheritedQuirkyCodexHome,
       launchCommand,
       launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
       shellPath: args.shellOverride,
-      isWsl,
-      wslDistro,
       agentStatusHooksEnabled: isAgentStatusHooksEnabled(ptySettings),
       terminalInlineImages: ptySettings?.terminalInlineImages,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,

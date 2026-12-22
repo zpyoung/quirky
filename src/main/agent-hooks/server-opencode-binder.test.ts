@@ -62,6 +62,14 @@ class FakeSessionStore {
   }
 }
 
+const clientProcess = (pid = 112, ppid = 111, argv = ['opencode']) => ({
+  pid,
+  ppid,
+  startedAtMs: Date.now() - 120_000,
+  executable: 'opencode',
+  argv
+})
+
 describe('opencode binder loop', () => {
   let store: FakeSessionStore
   let server: BinderTestServer
@@ -76,15 +84,7 @@ describe('opencode binder loop', () => {
       listPanes: () => [
         { paneKey: PANE_A, directory: DIR, worktreeId: `repo::${DIR}`, shellPid: 111 }
       ],
-      sweep: async () => [
-        {
-          pid: 112,
-          ppid: 111,
-          startedAtMs: Date.now() - 120_000,
-          executable: 'opencode',
-          argv: ['opencode']
-        }
-      ]
+      sweep: async () => [clientProcess()]
     })
   })
 
@@ -110,10 +110,7 @@ describe('opencode binder loop', () => {
 
   it('discards a round whose session read was in flight across stop', async () => {
     store.add()
-    let releaseRead!: () => void
-    const readGate = new Promise<void>((resolve) => {
-      releaseRead = resolve
-    })
+    const { promise: readGate, resolve: releaseRead } = Promise.withResolvers<void>()
     const sweep = vi.fn(async () => [])
     server.bindDeps({
       sweep,
@@ -197,22 +194,11 @@ describe('opencode binder loop', () => {
 
   it('discards a round that was in flight across stop', async () => {
     store.add()
-    let releaseSweep!: () => void
-    const sweepGate = new Promise<void>((resolve) => {
-      releaseSweep = resolve
-    })
+    const { promise: sweepGate, resolve: releaseSweep } = Promise.withResolvers<void>()
     server.bindDeps({
       sweep: async () => {
         await sweepGate
-        return [
-          {
-            pid: 112,
-            ppid: 111,
-            startedAtMs: Date.now() - 120_000,
-            executable: 'opencode',
-            argv: ['opencode']
-          }
-        ]
+        return [clientProcess()]
       }
     })
     const round = server.runBinderRound()
@@ -224,21 +210,9 @@ describe('opencode binder loop', () => {
 
   it('an obsolete round does not clear the new round running flag', async () => {
     store.add()
-    let releaseFirst!: () => void
-    let releaseLater!: () => void
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
-    const laterGate = new Promise<void>((resolve) => {
-      releaseLater = resolve
-    })
-    const clientRow = {
-      pid: 112,
-      ppid: 111,
-      startedAtMs: Date.now() - 120_000,
-      executable: 'opencode',
-      argv: ['opencode']
-    }
+    const { promise: firstGate, resolve: releaseFirst } = Promise.withResolvers<void>()
+    const { promise: laterGate, resolve: releaseLater } = Promise.withResolvers<void>()
+    const clientRow = clientProcess()
     let sweepCalls = 0
     server.bindDeps({
       sweep: async () => {
@@ -274,7 +248,6 @@ describe('OpenCode 1 serve + attach', () => {
   beforeEach(() => {
     const store = new FakeSessionStore()
     store.add()
-    const startedAtMs = Date.now() - 120_000
     server = new BinderTestServer()
     server.bindDeps({
       now: () => Date.now(),
@@ -285,14 +258,8 @@ describe('OpenCode 1 serve + attach', () => {
         { paneKey: PANE_B, directory: DIR, worktreeId: `repo::${DIR}`, shellPid: 211 }
       ],
       sweep: async () => [
-        { pid: 112, ppid: 111, startedAtMs, executable: 'opencode', argv: ['opencode', 'serve'] },
-        {
-          pid: 212,
-          ppid: 211,
-          startedAtMs,
-          executable: 'opencode',
-          argv: ['opencode', 'attach', 'http://127.0.0.1:4096']
-        }
+        clientProcess(112, 111, ['opencode', 'serve']),
+        clientProcess(212, 211, ['opencode', 'attach', 'http://127.0.0.1:4096'])
       ]
     })
   })

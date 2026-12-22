@@ -23,12 +23,11 @@ export type ExitCallback = Parameters<IPtyProvider['onExit']>[0]
 let ptyCounter = 0
 export const ptyProcesses = new Map<string, pty.IPty>()
 export const ptyIncarnations = new Map<string, string>()
-// Why: agent sessions always sweep descendant trees; plain terminals preserve nohup children except on immediate win32 shutdown.
+// Why: agent sessions always sweep descendant trees; plain terminals preserve nohup children.
 export const ptyAgentSessionIds = new Set<string>()
 // Why: descendant capture is async, so reattach/duplicate shutdown must wait for the original owner, not return a dying PTY.
 export const ptyShutdownOperations = new Map<string, PtyShutdownOperation>()
 export const pendingLocalPtySpawns = new Map<string, Set<PendingLocalPtySpawn>>()
-// Why the full path: the shell proof must tell Git Bash's `bin\bash.exe` launcher from `usr\bin\bash.exe`.
 export const ptyShellPath = new Map<string, string>()
 export const ptyAgentForegroundContextPaths = new Map<string, string[]>()
 // Why: remember the last recognized agent foreground so a degraded scan doesn't report the shell and look like an exit.
@@ -48,8 +47,6 @@ export const ptyLastRecognizedForeground = new Map<
 export const ptyTerminalHandle = new Map<string, string>()
 export const ptyWorktreeId = new Map<string, string>()
 export const ptyInitialCwd = new Map<string, string>()
-// Why: reattach carries current settings, not the live process's launch context; keep the first creator's WSL/native identity.
-export const ptyWslDistroById = new Map<string, string | null>()
 // Why: node-pty callbacks dispose before env teardown, but onExit separately owns physical-exit proof during termination.
 export const ptyDisposables = new Map<string, { dispose: () => void }[]>()
 export const ptyExitDisposables = new Map<string, { dispose: () => void }>()
@@ -125,7 +122,6 @@ export function clearPtyState(id: string): void {
   ptyTerminalHandle.delete(id)
   ptyWorktreeId.delete(id)
   ptyInitialCwd.delete(id)
-  ptyWslDistroById.delete(id)
   ptyLoadGeneration.delete(id)
   ptyTerminationMode.delete(id)
   ptyReportsChildExitStatus.delete(id)

@@ -311,38 +311,6 @@ describe('resolveSftpTransferPathIfMapped', () => {
     expect(lstatCalls).toEqual([])
   })
 
-  // Why: Windows SFTP reports drive paths like /C:/Users/alice, which break the POSIX prefix contract.
-  it('ignores a mapping on a Windows host', async () => {
-    const { sftp, realpathCalls } = makeSftp({
-      startPath: '/homes/alice',
-      lstat: divergentLstat('/homes/alice')
-    })
-
-    const resolved = await resolveSftpTransferPathIfMapped(sftp, `${SHELL_HOME}/${RELAY_DIR}`, {
-      hostPlatform: getRemoteHostPlatform('win32-x64'),
-      sftpNamespace: mapping
-    })
-
-    expect(resolved).toBe(`${SHELL_HOME}/${RELAY_DIR}`)
-    expect(realpathCalls).toEqual([])
-  })
-
-  it('conservatively ignores a Windows path when platform metadata is absent', async () => {
-    const { sftp, realpathCalls, lstatCalls } = makeSftp({
-      startPath: '/homes/alice',
-      lstat: divergentLstat('/homes/alice')
-    })
-    const windowsPath = 'C:\\Users\\alice\\relay\\.version'
-
-    const resolved = await resolveSftpTransferPathIfMapped(sftp, windowsPath, {
-      sftpNamespace: mapping
-    })
-
-    expect(resolved).toBe(windowsPath)
-    expect(realpathCalls).toEqual([])
-    expect(lstatCalls).toEqual([])
-  })
-
   it('resolves on a POSIX host with a mapping', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const { sftp } = makeSftp({

@@ -17,8 +17,6 @@ export function getBrowserCookieImportSourceLabels(
   for (const source of CHROMIUM_COOKIE_IMPORT_SOURCES) {
     if (platform === 'darwin' && source.mac) {
       labels.push(source.label)
-    } else if (platform === 'win32' && source.win) {
-      labels.push(source.label)
     } else if (platform === 'linux' && source.linux) {
       labels.push(source.label)
     }

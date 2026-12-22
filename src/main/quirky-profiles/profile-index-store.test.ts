@@ -1,3 +1,4 @@
+import { removeTreeSync } from '../../shared/tree-removal'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-ports-setup'
 import {
@@ -8,7 +9,6 @@ import {
   mkdirSync,
   renameSync
 } from 'node:fs'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { openProfileStateDatabase } from '../persistence/profile-state/profile-state-database'
@@ -225,7 +225,7 @@ describe('profile index store', () => {
     expect(() => setActiveQuirkyProfile('missing-profile')).toThrow('unknown_quirky_profile')
   })
 
-  const posixIt = process.platform === 'win32' ? it.skip : it
+  const posixIt = it
   posixIt('writes a fresh profile index when umask removes owner-write permission', async () => {
     const store = await loadProfileIndexStore()
     const indexPath = store.getQuirkyProfileIndexPath()

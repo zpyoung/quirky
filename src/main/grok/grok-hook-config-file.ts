@@ -19,10 +19,9 @@ export async function readGrokHookConfigSnapshot(
 export async function writeGrokHookConfigIfUnchanged(
   targetPath: string,
   expectedContents: string,
-  contents: string,
-  options?: GrokHookConfigMutationOptions
+  contents: string
 ): Promise<boolean> {
-  return await mutateGrokHookConfigIfUnchanged(targetPath, expectedContents, contents, options)
+  return await mutateGrokHookConfigIfUnchanged(targetPath, expectedContents, contents)
 }
 
 /**
@@ -31,10 +30,9 @@ export async function writeGrokHookConfigIfUnchanged(
  */
 export async function removeGrokHookConfigIfUnchanged(
   targetPath: string,
-  expectedContents: string,
-  options?: GrokHookConfigMutationOptions
+  expectedContents: string
 ): Promise<boolean> {
-  return await mutateGrokHookConfigIfUnchanged(targetPath, expectedContents, null, options)
+  return await mutateGrokHookConfigIfUnchanged(targetPath, expectedContents, null)
 }
 
 /** True when the config is a symlink, so it must be written through and never unlinked. */
@@ -53,12 +51,8 @@ async function resolveWriteTarget(targetPath: string): Promise<string> {
 async function mutateGrokHookConfigIfUnchanged(
   targetPath: string,
   expectedContents: string,
-  contents: string | null,
-  options?: GrokHookConfigMutationOptions
+  contents: string | null
 ): Promise<boolean> {
-  if (options?.beforeHold && !(await options.beforeHold())) {
-    return false
-  }
   // Why resolve first: moving the link path would detach a config kept in the user's dotfiles.
   const writePath = await resolveWriteTarget(targetPath)
   const heldPath = `${writePath}.${process.pid}.${randomUUID()}.held`
@@ -74,11 +68,6 @@ async function mutateGrokHookConfigIfUnchanged(
   let restoreOnFailure = true
   try {
     if ((await readFileOrNull(heldPath)) !== expectedContents) {
-      restoreOnFailure = false
-      await restoreHeldFile(heldPath, writePath)
-      return false
-    }
-    if (options?.shouldCommit && !(await options.shouldCommit())) {
       restoreOnFailure = false
       await restoreHeldFile(heldPath, writePath)
       return false
@@ -125,7 +114,7 @@ async function mutateGrokHookConfigIfUnchanged(
 
 async function restoreHeldFile(heldPath: string, targetPath: string): Promise<void> {
   try {
-    // Why exclusive copy: it never overwrites a concurrent writer and works on Windows/network
+    // Why exclusive copy: it never overwrites a concurrent writer and works on network
     // filesystems that do not support hard links. Keep heldPath until the complete copy succeeds.
     await copyFile(heldPath, targetPath, constants.COPYFILE_EXCL)
   } catch (error) {
@@ -135,13 +124,6 @@ async function restoreHeldFile(heldPath: string, targetPath: string): Promise<vo
     }
   }
   await rm(heldPath, { force: true })
-}
-
-type GrokHookConfigMutationOptions = {
-  /** Slow ownership work runs before the live config is moved out of place. */
-  beforeHold?: () => Promise<boolean>
-  /** Fast generation check that closes the gap after ownership was released. */
-  shouldCommit?: () => Promise<boolean>
 }
 
 async function readFileOrNull(targetPath: string): Promise<string | null> {

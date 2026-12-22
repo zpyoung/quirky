@@ -64,8 +64,7 @@ it('undo of a delete never replaces a file recreated at the same path', async ()
       openFiles: [],
       closeFile: vi.fn(),
       refreshDir: vi.fn().mockResolvedValue(undefined),
-      setSelectedPaths: vi.fn(),
-      isWindows: false
+      setSelectedPaths: vi.fn()
     })
   )
   await act(async () =>
@@ -101,8 +100,7 @@ it('drops an undo whose failure may have applied it, as before', async () => {
       openFiles: [],
       closeFile: vi.fn(),
       refreshDir: vi.fn().mockResolvedValue(undefined),
-      setSelectedPaths: vi.fn(),
-      isWindows: false
+      setSelectedPaths: vi.fn()
     })
   )
   await act(async () =>

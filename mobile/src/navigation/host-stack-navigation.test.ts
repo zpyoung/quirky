@@ -65,50 +65,46 @@ function rootLayoutScopedState(inner: HostStackNavigationState): HostStackNaviga
   return { key: 'internal', index: 0, routes: [{ key: '__root', name: '__root', state: inner }] }
 }
 
+const REPLACE_TO_TARGET = { type: 'REPLACE', target: '/h', source: 'host-index', payload: TARGET }
+
+/** Starts a transition to `TARGET` for host/one from a stack that has not mounted the host. */
+function startTransition(
+  initialState: HostStackNavigationState | undefined = {
+    index: 0,
+    routes: [{ name: 'index' }]
+  }
+) {
+  const harness = navigationHarness(initialState)
+  const router = { push: vi.fn(), replace: vi.fn() }
+  const controller = navigateToHostStackRoute(harness.navigation, router, 'host/one', TARGET)
+  return { ...harness, ...router, controller }
+}
+
 describe('host stack navigation', () => {
   it('matches a host committed as the encoded segment it was pushed as', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-    const push = vi.fn()
-
-    navigateToHostStackRoute(harness.navigation, { push, replace: vi.fn() }, 'host/one', TARGET)
-    expect(push).toHaveBeenCalledWith(hostStackHostRoute('host/one'))
+    const harness = startTransition()
+    expect(harness.push).toHaveBeenCalledWith(hostStackHostRoute('host/one'))
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
 
     harness.setState(committedHostState(encodeURIComponent('host/one')))
 
     expect(harness.navigation.dispatch).toHaveBeenCalledTimes(1)
-    expect(harness.navigation.dispatch).toHaveBeenCalledWith({
-      type: 'REPLACE',
-      target: '/h',
-      source: 'host-index',
-      payload: TARGET
-    })
+    expect(harness.navigation.dispatch).toHaveBeenCalledWith(REPLACE_TO_TARGET)
   })
 
   it('replaces the host stack seen from the root layout, one navigator further down', () => {
-    const harness = navigationHarness(
+    const harness = startTransition(
       rootLayoutScopedState({ index: 0, routes: [{ name: 'index' }] })
     )
 
-    navigateToHostStackRoute(
-      harness.navigation,
-      { push: vi.fn(), replace: vi.fn() },
-      'host/one',
-      TARGET
-    )
     harness.setState(rootLayoutScopedState(committedHostState('host/one')))
 
-    expect(harness.navigation.dispatch).toHaveBeenCalledWith({
-      type: 'REPLACE',
-      target: '/h',
-      source: 'host-index',
-      payload: TARGET
-    })
+    expect(harness.navigation.dispatch).toHaveBeenCalledWith(REPLACE_TO_TARGET)
   })
 
   it('survives the state emitted before the root navigator has hydrated', () => {
+    // not `startTransition`: an `undefined` argument would take its default stack
     const harness = navigationHarness(undefined)
-
     navigateToHostStackRoute(
       harness.navigation,
       { push: vi.fn(), replace: vi.fn() },
@@ -124,29 +120,16 @@ describe('host stack navigation', () => {
   })
 
   it('replaces through Expo Router when root state omits the mounted child stack', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-    const replace = vi.fn()
-
-    navigateToHostStackRoute(harness.navigation, { push: vi.fn(), replace }, 'host/one', TARGET)
-    harness.setState({
-      index: 0,
-      routes: [{ name: 'h', params: { hostId: 'host/one' } }]
-    })
+    const harness = startTransition()
+    harness.setState({ index: 0, routes: [{ name: 'h', params: { hostId: 'host/one' } }] })
 
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
-    expect(replace).toHaveBeenCalledWith(hostStackRouteHref(TARGET))
+    expect(harness.replace).toHaveBeenCalledWith(hostStackRouteHref(TARGET))
     expect(harness.listenerCount()).toBe(0)
   })
 
   it('abandons the transition when navigation leaves the host route it was waiting on', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-
-    navigateToHostStackRoute(
-      harness.navigation,
-      { push: vi.fn(), replace: vi.fn() },
-      'host/one',
-      TARGET
-    )
+    const harness = startTransition()
     harness.setState({ index: 0, routes: [{ name: 'h' }] })
     harness.setState({ index: 0, routes: [{ name: 'index' }] })
     harness.setState(committedHostState('host/one'))
@@ -156,34 +139,20 @@ describe('host stack navigation', () => {
   })
 
   it('ignores a different host whose id merely decodes badly', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-
-    navigateToHostStackRoute(
-      harness.navigation,
-      { push: vi.fn(), replace: vi.fn() },
-      'host/one',
-      TARGET
-    )
+    const harness = startTransition()
     harness.setState(committedHostState('100%'))
 
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()
   })
 
   it('stops listening and never replaces once canceled', () => {
-    const harness = navigationHarness({ index: 0, routes: [{ name: 'index' }] })
-
-    const controller = navigateToHostStackRoute(
-      harness.navigation,
-      { push: vi.fn(), replace: vi.fn() },
-      'host/one',
-      TARGET
-    )
+    const harness = startTransition()
     expect(harness.listenerCount()).toBe(1)
-    controller.cancel()
+    harness.controller.cancel()
 
     expect(harness.unsubscribe).toHaveBeenCalledTimes(1)
     expect(harness.listenerCount()).toBe(0)
-    expect(controller.isActive()).toBe(false)
+    expect(harness.controller.isActive()).toBe(false)
 
     harness.setState(committedHostState('host/one'))
     expect(harness.navigation.dispatch).not.toHaveBeenCalled()

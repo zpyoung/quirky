@@ -1,4 +1,4 @@
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { dirname } from 'node:path'
 import type { Repo } from '../../../shared/repo-types'
 import type {
   SkillDeleteBlockReason,
@@ -70,8 +70,7 @@ export type SkillDeletePlanInput = {
 export type ResolvedSkillDeletePlan = {
   plan: SkillDeletePlan
   semantics: SkillPathSemantics
-  toFilesystemPath: (path: string) => string
-  /** Root paths the filesystem must be authorized for before any operation. */
+  /** Where a delete journal may replay. */
   rootPaths: string[]
   placementRoots: Map<string, ClassifiedPlacement[]>
 }
@@ -85,21 +84,13 @@ export type ResolvedSkillDeletePlan = {
 export async function buildSkillDeletePlan(
   input: SkillDeletePlanInput
 ): Promise<ResolvedSkillDeletePlan> {
-  const { roots, semantics, toFilesystemPath } = await buildSkillDeleteRootSet({
+  const { roots, semantics } = await buildSkillDeleteRootSet({
     target: input.target,
     repos: input.repos,
     ...(input.providerRootOverrides ? { providerRootOverrides: input.providerRootOverrides } : {}),
     ...(input.homeDir ? { homeDir: input.homeDir } : {})
   })
   const rootPaths = roots.map((root) => root.path)
-  // Widen the guest allow-list before anything touches it: the WSL filesystem's
-  // constructor list covers installable providers only, a strict subset of the
-  // discovery roots, so nearly every placement would throw before a safety rule
-  // ever ran. This is a second, independent containment check with its own
-  // semantics; it does not replace the shared path guard.
-  input.filesystem.authorizeRoots?.(rootPaths.map(toFilesystemPath))
-
-  const api = semantics.sep === '\\' ? pathWin32 : pathPosix
   // Placements are literal paths inside literal roots; the canonical path is a
   // realpath. Comparing the two spellings makes every skill under a symlinked
   // component (a symlinked home, macOS `/tmp` -> `/private/tmp`) read `unowned`,
@@ -107,25 +98,19 @@ export async function buildSkillDeletePlan(
   const context: SkillDeleteGuardContext = { semantics, roots }
   const canonicalContext: SkillDeleteGuardContext = {
     semantics,
-    roots: await resolvedRoots(roots, input.filesystem, toFilesystemPath)
+    roots: await resolvedRoots(roots, input.filesystem)
   }
   const requested = input.request.skills
   // Inspect only paths a root already owns. A path outside every root is
-  // `unowned` by definition, and asking the guest filesystem about it would
-  // throw its own containment error before any of this reported a reason.
+  // `unowned` by definition.
   const inspectable = requested.filter(
-    (skill) => owningSkillRoot(api.dirname(skill.skillFilePath), context) !== null
+    (skill) => owningSkillRoot(dirname(skill.skillFilePath), context) !== null
   )
-  const inspections = await inspectRequestedSkillFiles(
-    inspectable,
-    input.filesystem,
-    toFilesystemPath
-  )
+  const inspections = await inspectRequestedSkillFiles(inspectable, input.filesystem)
   const candidates = await enumerateSkillPlacementCandidates({
     roots,
     filesystem: input.filesystem,
-    semantics,
-    toFilesystemPath
+    semantics
   })
 
   const candidatesByFile = new Map<string, IndexedSkillPlacement[]>()
@@ -156,15 +141,14 @@ export async function buildSkillDeletePlan(
     if (!isSkillDeleteFresh(skill.updatedAt, inspection.mtimeMs)) {
       return blockedEntry(skill, canonicalPath, 'stale')
     }
-    const blocked = blockedCanonicalReason(api.dirname(canonicalPath), canonicalContext)
+    const blocked = blockedCanonicalReason(dirname(canonicalPath), canonicalContext)
     if (blocked) {
       return blockedEntry(skill, canonicalPath, blocked)
     }
     const placements = dedupePlacements(
       [
         ...(candidatesByFile.get(normalizedSkillPath(canonicalPath, semantics)) ?? []),
-        ...(candidatesByDirectory.get(normalizedSkillPath(api.dirname(canonicalPath), semantics)) ??
-          [])
+        ...(candidatesByDirectory.get(normalizedSkillPath(dirname(canonicalPath), semantics)) ?? [])
       ]
         .sort((left, right) => left.ordinal - right.ordinal)
         .map(({ candidate }) => classifySkillPlacement(candidate, canonicalPath, context))
@@ -186,7 +170,6 @@ export async function buildSkillDeletePlan(
   return {
     plan: { operationId: input.request.operationId, skills },
     semantics,
-    toFilesystemPath,
     rootPaths,
     placementRoots
   }
@@ -194,43 +177,27 @@ export async function buildSkillDeletePlan(
 
 async function resolvedRoots(
   roots: readonly SkillScanRoot[],
-  filesystem: SkillInstallFilesystem,
-  toFilesystemPath: (path: string) => string
+  filesystem: SkillInstallFilesystem
 ): Promise<SkillScanRoot[]> {
   const inspections = await filesystem
-    .inspectPaths?.(roots.map((root) => toFilesystemPath(root.path)))
+    .inspectPaths?.(roots.map((root) => root.path))
     .catch(() => null)
   return roots.map((root) => {
-    const realpath = inspections?.get(toFilesystemPath(root.path))?.realpath
-    return realpath
-      ? { ...root, path: fromFilesystemPath(realpath, root.path, toFilesystemPath) }
-      : root
+    const realpath = inspections?.get(root.path)?.realpath
+    return realpath ? { ...root, path: realpath } : root
   })
-}
-
-/** Guest realpaths already come back in host-owned spelling; native ones are
- *  the same string space. Falls back to the literal root if they ever diverge. */
-function fromFilesystemPath(
-  realpath: string,
-  literalRoot: string,
-  toFilesystemPath: (path: string) => string
-): string {
-  return toFilesystemPath(realpath) === realpath || toFilesystemPath(literalRoot) !== literalRoot
-    ? realpath
-    : literalRoot
 }
 
 async function inspectRequestedSkillFiles(
   skills: readonly SkillDeleteTargetSkill[],
-  filesystem: SkillInstallFilesystem,
-  toFilesystemPath: (path: string) => string
+  filesystem: SkillInstallFilesystem
 ): ReturnType<NonNullable<SkillInstallFilesystem['inspectPaths']>> {
   const { inspectPaths } = requireEnumerableFilesystem(filesystem)
   const paths = [...new Set(skills.map((skill) => skill.skillFilePath))]
-  const raw = await inspectPaths(paths.map(toFilesystemPath))
+  const raw = await inspectPaths(paths)
   return new Map(
     paths.flatMap((path) => {
-      const inspection = raw.get(toFilesystemPath(path))
+      const inspection = raw.get(path)
       return inspection ? [[path, inspection] as const] : []
     })
   )

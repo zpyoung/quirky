@@ -26,7 +26,6 @@ describe.each(['computer'])('%s unit-support routing', (lane) => {
   const helpers = [
     'src/main/daemon/serialize-grid-roundtrip.ts',
     'src/main/daemon/mock-descendant-sweep.ts',
-    'src/main/daemon/daemon-host-relocation.test-fixture.ts',
     'src/main/daemon/daemon-endpoint-reachability-test-harness.ts'
   ]
   const product = 'src/main/daemon/daemon-entry.ts'

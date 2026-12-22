@@ -308,36 +308,6 @@ describe('what holds a launched agent’s terminal', () => {
     })
   })
 
-  // The scan names the pane's shell for an agent it cannot recognize (an npm agent as `node.exe`),
-  // and Git Bash and WSL keep other processes in the shell's job, so nothing proves the agent.
-  describe('Windows: only the shell-foreground check, and never the agent', () => {
-    beforeEach(() => setPlatform('win32'))
-
-    it.each([
-      ['powershell.exe', false, 'unknown'],
-      ['powershell.exe', true, 'shell'],
-      ['claude', true, 'shell'],
-      ['claude', false, 'unknown'],
-      ['node', false, 'unknown']
-    ] as const)('cached %s, shell check %s: %s', async (foregroundProcess, proven, found) => {
-      const scan = vi.fn()
-      const { runtime } = await createTranscriptPane({
-        paneTitle: 'Claude Code',
-        foregroundProcess,
-        confirmedForegroundProcess: 'claude',
-        onForegroundScan: scan,
-        shellForegroundProven: proven,
-        launchAgent: 'claude',
-        data: ''
-      })
-
-      await expect(
-        runtime.readLaunchedAgentForeground(TRANSCRIPT_PANE_PTY_ID, 'claude')
-      ).resolves.toBe(found)
-      expect(scan).not.toHaveBeenCalled()
-    })
-  })
-
   // The stubs always disagree with the relay's name, so asking either would flip the answer.
   it.each([
     ['claude', 'agent'],
@@ -367,20 +337,4 @@ describe('what holds a launched agent’s terminal', () => {
       expect(proof).not.toHaveBeenCalled()
     }
   )
-
-  // Why: a Windows relay names the pane's shell for an agent its scan cannot recognize (node.exe).
-  it('SSH to a Windows host: never the agent', async () => {
-    const { runtime } = await createTranscriptPane({
-      paneTitle: 'Copilot',
-      foregroundProcess: 'node',
-      connectionId: 'ssh-1',
-      remoteWindowsHost: true,
-      launchAgent: 'copilot',
-      data: ''
-    })
-
-    await expect(
-      runtime.readLaunchedAgentForeground(TRANSCRIPT_PANE_PTY_ID, 'copilot')
-    ).resolves.toBe('unknown')
-  })
 })

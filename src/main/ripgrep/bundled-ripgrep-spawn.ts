@@ -4,8 +4,6 @@ import { bundledRipgrepCommand } from './bundled-ripgrep-path'
 
 export type BundledRipgrepSpawnOptions = Pick<ProcessSpec, 'cwd' | 'stdio' | 'env'> & {
   cwd: string
-  wslDistro?: string
-  wslDistroForOutput?: string
 }
 
 /**

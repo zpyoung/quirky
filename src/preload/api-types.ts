@@ -73,15 +73,12 @@ import type { ShellApi } from './api/shell-api'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh-api'
 import type { PlainSshTerminalApi } from './api/plain-ssh-terminal-bridge'
-import type { LegacyRelayBridgeApi } from './api/legacy-relay-bridge-api'
 import type { MemoryApi, StatsApi } from './api/stats-memory-api'
 import type { UiCommandEventApi } from './api/ui-command-event-api'
 import type { UiWindowApi } from './api/ui-window-api'
 import type { HistorySwipeUiApi } from './api/ui-history-swipe-api'
 import type { UpdaterApi } from './api/updater-api'
 import type { LedgerApi } from './api/ledger-api'
-import type { IssuesApi } from './api/issues-bridge'
-import type { IssueWorkflowsApi } from './api/issue-workflows-bridge'
 import type { McpServersApi } from './api/mcp-servers-bridge'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspace-cleanup-api'
 import type { LocalhostWorktreeLabelsApi, WorkspacePortsApi } from './api/workspace-port-api'
@@ -102,8 +99,6 @@ export type PreloadApi = {
   forkSessionHandoff: ForkSessionHandoffPreloadApi
   forkSessionInfo: ForkSessionInfoApi
   ledger: LedgerApi
-  issues: IssuesApi
-  issueWorkflows: IssueWorkflowsApi
   mcpServers: McpServersApi
   app: AppApi
   quirkyProfiles: QuirkyProfileApi
@@ -182,11 +177,7 @@ export type PreloadApi = {
   ssh: SshApi
   /** Desktop only: an unmanaged ssh login to a host whose move is blocked. */
   plainSsh?: PlainSshTerminalApi
-  /** COMPAT(legacy-relay-bridge): desktop-only, revisit 2027-01-15. */
-  legacyRelayBridge?: LegacyRelayBridgeApi
   automations: AutomationsApi
-  pwsh: RuntimeApi['pwsh']
-  gitBash: RuntimeApi['gitBash']
   plugins: PluginsApi
   agentStatus: AgentStatusApi
   asks: AskApi
@@ -229,12 +220,7 @@ export type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from './api/plugin-host-api'
-export type {
-  PreflightApi,
-  PreflightRuntimeContext,
-  PreflightStatus,
-  RefreshAgentsResult
-} from './api/preflight-api'
+export type { PreflightApi, PreflightStatus, RefreshAgentsResult } from './api/preflight-api'
 export type {
   PtyManagementApi,
   PtyManagementDaemonCwdClass,

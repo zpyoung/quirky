@@ -517,8 +517,7 @@ describe('prepared worktree creation with real Git', () => {
         repoPath,
         workspaceRoot: root,
         baseBranch: 'main',
-        canonicalBase: 'refs/heads/main',
-        options: {}
+        canonicalBase: 'refs/heads/main'
       })
       await removalStarted
       expect(hasPendingStalePreparationCleanup()).toBe(true)

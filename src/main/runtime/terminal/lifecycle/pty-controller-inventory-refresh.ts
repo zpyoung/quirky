@@ -219,9 +219,6 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
           agentSessionOwners: session.incarnationId ? (session.agentSessionOwners ?? []) : [],
           ...(worktreeInferredFromCwd ? { worktreeInferredFromCwd: true as const } : {}),
           spawnPaneKey: session.paneKey ?? null,
-          ...(session.wslDistro !== undefined
-            ? { isWsl: Boolean(session.wslDistro), wslDistro: session.wslDistro }
-            : {}),
           ...(restoresExactSurface
             ? { tabId: persistedSurface.tabId, paneKey: persistedSurface.paneKey }
             : {})

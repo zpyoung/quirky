@@ -40,7 +40,6 @@ function journal(
     operation: 'delete',
     phase: 'staged',
     canonicalPath,
-    wslDistro: null,
     allowedRoots: [root],
     movedCount: 1,
     moves: [

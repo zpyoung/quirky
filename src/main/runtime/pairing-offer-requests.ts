@@ -9,17 +9,13 @@ import { renderServePairingQr } from '../server/serve-pairing-output'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './network-exposure-guidance'
 import { MOBILE_PAIRING_OFFER_TTL_MS, RUNTIME_PAIRING_OFFER_TTL_MS } from './pairing-offer-expiry'
 import { resolveAdvertisedPairingHostname } from './pairing-endpoint'
-import {
-  getDefaultPairingAddress,
-  type DefaultRouteInterfaceLookup
-} from './pairing-network-interfaces'
+import { getDefaultPairingAddress } from './pairing-network-interfaces'
 import type { RuntimeDeviceGrant } from './rpc/rpc-method-permission'
 import type { RuntimeRpcPairing } from './runtime-rpc/runtime-rpc-pairing'
 import {
   pairingUnavailable,
   type MobilePairingOffer
 } from './runtime-rpc/runtime-rpc-pairing-types'
-import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
 
 export type PairingOfferServer = Pick<
   RuntimeRpcPairing,
@@ -48,11 +44,10 @@ function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address:
 
 async function pairingAddress(
   server: PairingOfferServer,
-  address: string | undefined,
-  lookup: DefaultRouteInterfaceLookup
+  address: string | undefined
 ): Promise<string | null> {
   // Why: an explicit address supports overlay networks the default LAN candidate cannot reach.
-  return address ?? (await getDefaultPairingAddress(server.getNetworkExposureBindHost(), lookup))
+  return address ?? (await getDefaultPairingAddress(server.getNetworkExposureBindHost()))
 }
 
 export async function requestMobilePairingOffer(
@@ -63,10 +58,9 @@ export async function requestMobilePairingOffer(
     // Unset leaves the offer without an expiry, as headless serve/quirkyd mint.
     offerTtlMs?: number
     retireUnexchangedTicket?: boolean
-  },
-  lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
+  }
 ): Promise<MobilePairingOffer> {
-  const ip = await pairingAddress(server, args.address, lookup)
+  const ip = await pairingAddress(server, args.address)
   if (!ip) {
     return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
   }
@@ -89,10 +83,9 @@ export async function requestRuntimePairingOffer(
     grants?: readonly RuntimeDeviceGrant[]
     offerTtlMs?: number
     retireUnexchangedTicket?: boolean
-  },
-  lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
+  }
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
-  const ip = await pairingAddress(server, args.address, lookup)
+  const ip = await pairingAddress(server, args.address)
   if (!ip) {
     return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
   }
@@ -130,20 +123,15 @@ function ownerOfferTtlMs(params: PairingCreateOfferParams, defaultTtlMs: number)
 
 export async function createOwnerPairingOffer(
   server: PairingOfferServer,
-  params: PairingCreateOfferParams,
-  lookup?: DefaultRouteInterfaceLookup
+  params: PairingCreateOfferParams
 ): Promise<PairingCreateOfferResult> {
   if (params.scope === 'mobile') {
-    const offer = await requestMobilePairingOffer(
-      server,
-      {
-        address: params.address,
-        rotate: params.rotate,
-        offerTtlMs: ownerOfferTtlMs(params, MOBILE_PAIRING_OFFER_TTL_MS),
-        retireUnexchangedTicket: true
-      },
-      lookup
-    )
+    const offer = await requestMobilePairingOffer(server, {
+      address: params.address,
+      rotate: params.rotate,
+      offerTtlMs: ownerOfferTtlMs(params, MOBILE_PAIRING_OFFER_TTL_MS),
+      retireUnexchangedTicket: true
+    })
     if (!offer.available) {
       return { available: false, reason: offer.reason, guidance: offer.guidance }
     }
@@ -157,17 +145,13 @@ export async function createOwnerPairingOffer(
       qr: await renderServePairingQr(offer.pairingUrl)
     }
   }
-  const offer = await requestRuntimePairingOffer(
-    server,
-    {
-      address: params.address,
-      rotate: params.rotate,
-      grants: params.grantDesktopControl ? ['desktop-control'] : [],
-      offerTtlMs: ownerOfferTtlMs(params, RUNTIME_PAIRING_OFFER_TTL_MS),
-      retireUnexchangedTicket: true
-    },
-    lookup
-  )
+  const offer = await requestRuntimePairingOffer(server, {
+    address: params.address,
+    rotate: params.rotate,
+    grants: params.grantDesktopControl ? ['desktop-control'] : [],
+    offerTtlMs: ownerOfferTtlMs(params, RUNTIME_PAIRING_OFFER_TTL_MS),
+    retireUnexchangedTicket: true
+  })
   if (!offer.available) {
     return { available: false, reason: offer.reason, guidance: offer.guidance }
   }

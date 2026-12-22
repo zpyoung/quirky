@@ -14,9 +14,6 @@ export type TerminalViewportRefitTargetState = {
   currentRunSeq: number
 }
 
-/** What the runtime did with the viewport: recorded it, and whether it re-fitted the PTY too. */
-export type TerminalViewportUpdateOutcome = { updated: boolean; applied: boolean }
-
 export function resolveTerminalUpdateViewportCapability(
   response: RpcResponse
 ): TerminalUpdateViewportCapability {

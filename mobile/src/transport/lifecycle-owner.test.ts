@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { extname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { censusSourceFiles } from '../test-support/census-source-files'
 import {
   GenerationScopedRequestOwner,
@@ -10,6 +10,7 @@ import {
   type RequestCurrency,
   type RequestScope
 } from './generation-scoped-request-owner'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 type Parameters = { readonly query: string }
 type Owner = GenerationScopedRequestOwner<Parameters, string[]>
@@ -17,16 +18,10 @@ type Owner = GenerationScopedRequestOwner<Parameters, string[]>
 const QUERY: Parameters = { query: 'a' }
 const OTHER_QUERY: Parameters = { query: 'b' }
 
-/**
- * One request whose settlement the schedule controls. Every interleaving below is written as an
- * explicit resolution order rather than a timer, so the test states the schedule instead of racing.
- */
-function pending(): { start: () => Promise<string[] | null>; resolve: (paths: string[]) => void } {
-  let settle: (paths: string[] | null) => void = () => {}
-  const promise = new Promise<string[] | null>((resolvePromise) => {
-    settle = resolvePromise
-  })
-  return { start: () => promise, resolve: (paths) => settle(paths) }
+/** One request whose settlement the schedule controls, so no interleaving races a timer. */
+function pending() {
+  const { promise, resolve } = deferredPromise<string[] | null>()
+  return { start: vi.fn(() => promise), resolve }
 }
 
 async function settled<Value>(
@@ -37,6 +32,19 @@ async function settled<Value>(
     throw new Error('The schedule expected this request to produce a value')
   }
   return result
+}
+
+async function commit(owner: Owner, loaded: Promise<LoadedRequest<string[]> | null>) {
+  const { lease, value } = await settled(loaded)
+  return owner.commit(lease, value)
+}
+
+/** A load whose reply is already in, up to but not including its commit. */
+function loadAnswered(owner: Owner, scope: RequestScope, paths: string[]) {
+  const request = pending()
+  const loaded = owner.load(scope, QUERY, request.start)
+  request.resolve(paths)
+  return settled(loaded)
 }
 
 const client = { name: 'physical-client' }
@@ -51,38 +59,27 @@ describe('key-reset-cleanup', () => {
   it('drops the cache and the in-flight identity together', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
     const scope = scopeAt('w1', 1)
-    const first = pending()
-    const loaded = owner.load(scope, QUERY, first.start)
-    first.resolve(['a.ts'])
-    const lease = await settled(loaded)
+    const lease = await loadAnswered(owner, scope, ['a.ts'])
     expect(owner.commit(lease.lease, lease.value)).toBe('committed')
     expect(owner.read(scope, QUERY)).toEqual(['a.ts'])
 
-    // Still pending when the reset lands: this is the in-flight entry the next load must not join.
-    let started = 0
+    // Still pending when the reset lands: the in-flight entry the next load must not join.
     const crossing = pending()
-    const crossingLoaded = owner.load(scope, OTHER_QUERY, () => {
-      started++
-      return crossing.start()
-    })
+    const crossingLoaded = owner.load(scope, OTHER_QUERY, crossing.start)
 
     owner.reset()
     expect(owner.read(scope, QUERY)).toBeUndefined()
 
     const second = pending()
-    const reloaded = owner.load(scope, OTHER_QUERY, () => {
-      started++
-      return second.start()
-    })
-    expect(started).toBe(2)
+    const reloaded = owner.load(scope, OTHER_QUERY, second.start)
+    expect(crossing.start).toHaveBeenCalledOnce()
+    expect(second.start).toHaveBeenCalledOnce()
 
     crossing.resolve(['crossed.ts'])
-    const crossed = await settled(crossingLoaded)
-    expect(owner.commit(crossed.lease, crossed.value)).toBe('retired-generation')
+    expect(await commit(owner, crossingLoaded)).toBe('retired-generation')
 
     second.resolve(['b.ts'])
-    const reloadedLease = await settled(reloaded)
-    expect(owner.commit(reloadedLease.lease, reloadedLease.value)).toBe('committed')
+    expect(await commit(owner, reloaded)).toBe('committed')
     expect(owner.read(scope, OTHER_QUERY)).toEqual(['b.ts'])
   })
 })
@@ -94,13 +91,11 @@ describe('blur', () => {
     const request = pending()
     const loaded = owner.load(scope, QUERY, request.start)
 
-    // The blur bumps the generation the way `use-mobile-send-completion-generation` does: the
-    // surface went away, nothing about the host or the workspace did.
+    // The surface went away; nothing about the host or the workspace did.
     owner.reset()
 
     request.resolve(['stale.ts'])
-    const lease = await settled(loaded)
-    expect(owner.commit(lease.lease, lease.value)).toBe('retired-generation')
+    expect(await commit(owner, loaded)).toBe('retired-generation')
     expect(owner.read(scope, QUERY)).toBeUndefined()
   })
 })
@@ -108,61 +103,48 @@ describe('blur', () => {
 describe('cutover', () => {
   it('retires the whole scope when the logical authority epoch advances', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
-    const beforeCutover = scopeAt('w1', 1)
     const afterCutover = scopeAt('w1', 2)
     const first = pending()
-    const loaded = owner.load(beforeCutover, QUERY, first.start)
+    const loaded = owner.load(scopeAt('w1', 1), QUERY, first.start)
 
-    // `migrateTo` advanced the logical authority epoch; the next read carries the new one.
     expect(owner.read(afterCutover, QUERY)).toBeUndefined()
 
-    let started = 0
     const second = pending()
-    const reloaded = owner.load(afterCutover, QUERY, () => {
-      started++
-      return second.start()
-    })
-    expect(started).toBe(1)
+    const reloaded = owner.load(afterCutover, QUERY, second.start)
+    expect(second.start).toHaveBeenCalledOnce()
 
     first.resolve(['retired.ts'])
-    const retired = await settled(loaded)
-    expect(owner.commit(retired.lease, retired.value)).toBe('retired-generation')
+    expect(await commit(owner, loaded)).toBe('retired-generation')
 
     second.resolve(['live.ts'])
-    const live = await settled(reloaded)
-    expect(owner.commit(live.lease, live.value)).toBe('committed')
+    expect(await commit(owner, reloaded)).toBe('committed')
     expect(owner.read(afterCutover, QUERY)).toEqual(['live.ts'])
   })
 })
 
 describe('reconnect-mid-request', () => {
   it('lets each owner decide whether a same-host reconnect retires its data', async () => {
-    // The inventory reads files on disk, which a new authenticated session does not change, so its
-    // scope omits the physical session epoch. A capability latch is the opposite: the reconnected
-    // host may be a newer build that now answers the method, so its scope carries it.
+    // A new session doesn't change files on disk, so the inventory scope omits the session epoch.
+    // A capability latch carries it: the reconnected host may be a newer build.
     const inventory: Owner = new GenerationScopedRequestOwner()
     const capability: Owner = new GenerationScopedRequestOwner()
     const inventoryBefore = scopeAt('w1', 1)
-    const capabilityBefore = scopeAt('w1', 1, 1)
     const capabilityAfter = scopeAt('w1', 1, 2)
 
     const inventoryRequest = pending()
     const capabilityRequest = pending()
     const inventoryLoaded = inventory.load(inventoryBefore, QUERY, inventoryRequest.start)
-    const capabilityLoaded = capability.load(capabilityBefore, QUERY, capabilityRequest.start)
+    const capabilityLoaded = capability.load(scopeAt('w1', 1, 1), QUERY, capabilityRequest.start)
 
-    // The socket reauthenticated mid-request: same client, same logical authority, new session.
     expect(capability.read(capabilityAfter, QUERY)).toBeUndefined()
     expect(inventory.read(inventoryBefore, QUERY)).toBeUndefined()
 
     inventoryRequest.resolve(['kept.ts'])
     capabilityRequest.resolve(['dropped.ts'])
-    const keptLease = await settled(inventoryLoaded)
-    const droppedLease = await settled(capabilityLoaded)
 
-    expect(inventory.commit(keptLease.lease, keptLease.value)).toBe('committed')
+    expect(await commit(inventory, inventoryLoaded)).toBe('committed')
     expect(inventory.read(inventoryBefore, QUERY)).toEqual(['kept.ts'])
-    expect(capability.commit(droppedLease.lease, droppedLease.value)).toBe('retired-generation')
+    expect(await commit(capability, capabilityLoaded)).toBe('retired-generation')
     expect(capability.read(capabilityAfter, QUERY)).toBeUndefined()
   })
 })
@@ -171,30 +153,23 @@ describe('stale-inflight-cleanup', () => {
   it('keeps the first visit to A from landing under the second visit to A', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
     const a = scopeAt('A', 1)
-    const b = scopeAt('B', 1)
     const firstVisit = pending()
     const loaded = owner.load(a, QUERY, firstVisit.start)
 
-    expect(owner.read(b, QUERY)).toBeUndefined()
+    expect(owner.read(scopeAt('B', 1), QUERY)).toBeUndefined()
     expect(owner.read(a, QUERY)).toBeUndefined()
 
-    // The key A builds is the same string it built before; the generation is what differs.
-    let started = 0
+    // The key A builds is the same string as before; the generation is what differs.
     const secondVisit = pending()
-    const reloaded = owner.load(a, QUERY, () => {
-      started++
-      return secondVisit.start()
-    })
-    expect(started).toBe(1)
+    const reloaded = owner.load(a, QUERY, secondVisit.start)
+    expect(secondVisit.start).toHaveBeenCalledOnce()
 
     firstVisit.resolve(['old.ts'])
-    const stale = await settled(loaded)
-    expect(owner.commit(stale.lease, stale.value)).toBe('retired-generation')
+    expect(await commit(owner, loaded)).toBe('retired-generation')
     expect(owner.read(a, QUERY)).toBeUndefined()
 
     secondVisit.resolve(['fresh.ts'])
-    const fresh = await settled(reloaded)
-    expect(owner.commit(fresh.lease, fresh.value)).toBe('committed')
+    expect(await commit(owner, reloaded)).toBe('committed')
     expect(owner.read(a, QUERY)).toEqual(['fresh.ts'])
   })
 })
@@ -203,37 +178,27 @@ describe('stale-settlement-cleanup', () => {
   it('keeps a retired request from clearing the slot the live one holds', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
     const scope = scopeAt('w1', 1)
-    let started = 0
     const stale = pending()
     const live = pending()
-    const staleLoaded = owner.load(scope, QUERY, () => {
-      started++
-      return stale.start()
-    })
+    const staleLoaded = owner.load(scope, QUERY, stale.start)
 
     owner.reset()
-    const liveLoaded = owner.load(scope, QUERY, () => {
-      started++
-      return live.start()
-    })
-    expect(started).toBe(2)
+    const liveLoaded = owner.load(scope, QUERY, live.start)
+    expect(stale.start).toHaveBeenCalledOnce()
+    expect(live.start).toHaveBeenCalledOnce()
 
-    // The retired request settles last. Its cleanup names the slot by key, which the live request
-    // now holds, so only promise identity keeps it from evicting a request still in flight.
+    // The retired request's cleanup names the slot by key, which the live request now holds, so
+    // only promise identity keeps it from evicting a request still in flight.
     stale.resolve(['stale.ts'])
-    const retired = await settled(staleLoaded)
-    expect(owner.commit(retired.lease, retired.value)).toBe('retired-generation')
+    expect(await commit(owner, staleLoaded)).toBe('retired-generation')
 
-    const joined = owner.load(scope, QUERY, () => {
-      started++
-      return pending().start()
-    })
-    expect(started).toBe(2)
+    const third = pending()
+    const joined = owner.load(scope, QUERY, third.start)
+    expect(third.start).not.toHaveBeenCalled()
     expect(joined).toBe(liveLoaded)
 
     live.resolve(['live.ts'])
-    const lease = await settled(joined)
-    expect(owner.commit(lease.lease, lease.value)).toBe('committed')
+    expect(await commit(owner, joined)).toBe('committed')
     expect(owner.read(scope, QUERY)).toEqual(['live.ts'])
   })
 })
@@ -243,10 +208,7 @@ describe('owner boundaries', () => {
     const owner: Owner = new GenerationScopedRequestOwner()
     const peer: Owner = new GenerationScopedRequestOwner()
     const scope = scopeAt('w1', 1)
-    const request = pending()
-    const loaded = owner.load(scope, QUERY, request.start)
-    request.resolve(['a.ts'])
-    const lease = await settled(loaded)
+    const lease = await loadAnswered(owner, scope, ['a.ts'])
 
     expect(peer.commit(lease.lease, lease.value)).toBe('foreign-owner')
     expect(peer.read(scope, QUERY)).toBeUndefined()
@@ -255,87 +217,68 @@ describe('owner boundaries', () => {
   it('coalesces concurrent loads of one key onto one request', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
     const scope = scopeAt('w1', 1)
-    let started = 0
     const request = pending()
-    const start = () => {
-      started++
-      return request.start()
-    }
-    const first = owner.load(scope, QUERY, start)
-    const second = owner.load(scope, QUERY, start)
+    const first = owner.load(scope, QUERY, request.start)
+    const second = owner.load(scope, QUERY, request.start)
     request.resolve(['a.ts'])
-    expect(started).toBe(1)
+    expect(request.start).toHaveBeenCalledOnce()
     expect(await settled(first)).toBe(await settled(second))
   })
 
   it('separates two workspaces that ask for the same parameters', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
-    const request = pending()
-    const loaded = owner.load(scopeAt('A', 1), QUERY, request.start)
-    request.resolve(['a.ts'])
-    const lease = await settled(loaded)
+    const lease = await loadAnswered(owner, scopeAt('A', 1), ['a.ts'])
     expect(owner.commit(lease.lease, lease.value)).toBe('committed')
     expect(owner.read(scopeAt('B', 1), QUERY)).toBeUndefined()
   })
 })
 
 describe('currency probe', () => {
-  it('flips under a request still in flight when a reset retires it', async () => {
-    const owner: Owner = new GenerationScopedRequestOwner()
-    const scope = scopeAt('w1', 1)
-    const request = pending()
-    const probes: RequestCurrency[] = []
-    const loaded = owner.load(scope, QUERY, (currency) => {
-      probes.push(currency)
-      return request.start()
-    })
-    expect(probes[0]?.isCurrent()).toBe(true)
-
-    owner.reset()
-    expect(probes[0]?.isCurrent()).toBe(false)
-
-    // The probe answers the question `commit` asks, so a loader that ignored it lands here instead.
-    request.resolve(['stale.ts'])
-    const stale = await settled(loaded)
-    expect(owner.commit(stale.lease, stale.value)).toBe('retired-generation')
-  })
-
-  it('flips when the next load enters on a scope the owner has not seen', async () => {
-    const owner: Owner = new GenerationScopedRequestOwner()
+  /** Starts a load on scope A and keeps the probe its loader was handed. */
+  function loadProbed(owner: Owner) {
     const request = pending()
     const probes: RequestCurrency[] = []
     const loaded = owner.load(scopeAt('A', 1), QUERY, (currency) => {
       probes.push(currency)
       return request.start()
     })
-    expect(probes[0]?.isCurrent()).toBe(true)
+    return { loaded, resolve: request.resolve, isCurrent: () => probes[0]?.isCurrent() }
+  }
 
-    void owner.load(scopeAt('B', 1), QUERY, () => pending().start())
-    expect(probes[0]?.isCurrent()).toBe(false)
+  it.each<[string, (owner: Owner) => void]>([
+    ['under a request still in flight when a reset retires it', (owner) => owner.reset()],
+    [
+      'when the next load enters on a scope the owner has not seen',
+      (owner) => void owner.load(scopeAt('B', 1), QUERY, pending().start)
+    ]
+  ])('flips %s', async (_name, retire) => {
+    const owner: Owner = new GenerationScopedRequestOwner()
+    const { loaded, resolve, isCurrent } = loadProbed(owner)
+    expect(isCurrent()).toBe(true)
 
-    request.resolve(['a.ts'])
-    const stale = await settled(loaded)
-    expect(owner.commit(stale.lease, stale.value)).toBe('retired-generation')
+    retire(owner)
+    expect(isCurrent()).toBe(false)
+
+    // The probe answers the question `commit` asks, so a loader that ignored it lands here.
+    resolve(['stale.ts'])
+    expect(await commit(owner, loaded)).toBe('retired-generation')
   })
 
   it('publishes nothing and sends nothing further for a loader that stops on it', async () => {
     const owner: Owner = new GenerationScopedRequestOwner()
     const scope = scopeAt('w1', 1)
-    let sent = 0
+    const secondSend = vi.fn()
     const firstLeg = pending()
     const secondLeg = pending()
-    // Two legs, as the compare site has: the probe sits between them, so a superseded attempt never
-    // reaches the second one.
-    const attempt =
-      (leg: { start: () => Promise<string[] | null> }) =>
-      async (currency: RequestCurrency): Promise<string[] | null> => {
-        await leg.start()
-        if (!currency.isCurrent()) {
-          return null
-        }
-        sent++
-        return ['sent.ts']
+    // The probe sits between two legs, so a superseded attempt never reaches the second one.
+    const attempt = (leg: ReturnType<typeof pending>) => async (currency: RequestCurrency) => {
+      await leg.start()
+      if (!currency.isCurrent()) {
+        return null
       }
+      secondSend()
+      return ['sent.ts']
+    }
 
     const superseded = owner.load(scope, QUERY, attempt(firstLeg))
     owner.reset()
@@ -343,12 +286,12 @@ describe('currency probe', () => {
 
     firstLeg.resolve([])
     expect(await superseded).toBeNull()
-    expect(sent).toBe(0)
+    expect(secondSend).not.toHaveBeenCalled()
     expect(owner.read(scope, QUERY)).toBeUndefined()
 
     secondLeg.resolve([])
     const lease = await settled(live)
-    expect(sent).toBe(1)
+    expect(secondSend).toHaveBeenCalledOnce()
     expect(owner.commit(lease.lease, lease.value)).toBe('committed')
     expect(owner.read(scope, QUERY)).toEqual(['sent.ts'])
   })
@@ -491,21 +434,12 @@ describe('loader write fence', () => {
 
   it('recognizes a loader that writes outside itself and leaves an honest one alone', () => {
     const probe = join(mobileRoot, 'src', 'transport', 'probe.ts')
-    expect(
-      loaderWrites(probe, 'owner.load(scope, {}, async () => { cacheRef.current = await read() })')
-    ).toEqual(['cacheRef'])
-    expect(loaderWrites(probe, 'owner.load(scope, {}, async () => { sequence++ })')).toEqual([
-      'sequence'
-    ])
-    expect(
-      loaderWrites(probe, 'owner.load(scope, {}, async () => { this.paths = await read() })')
-    ).toEqual(['this'])
-    expect(
-      loaderWrites(
-        probe,
-        'owner.load(scope, {}, async () => { const rows = await read(); return rows })'
-      )
-    ).toEqual([])
+    const writesIn = (body: string) =>
+      loaderWrites(probe, `owner.load(scope, {}, async () => { ${body} })`)
+    expect(writesIn('cacheRef.current = await read()')).toEqual(['cacheRef'])
+    expect(writesIn('sequence++')).toEqual(['sequence'])
+    expect(writesIn('this.paths = await read()')).toEqual(['this'])
+    expect(writesIn('const rows = await read(); return rows')).toEqual([])
   })
 
   it('has every owner holder loading without writing external state', () => {

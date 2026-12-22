@@ -3,23 +3,6 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { describe, expect, it, vi } from 'vitest'
 import { MobileNativeChatPromptCard } from './MobileNativeChatPromptCard'
 
-vi.mock('react-native', () => ({
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
-}))
-vi.mock('lucide-react-native', () => ({
-  Check: 'Check',
-  ChevronDown: 'ChevronDown',
-  ChevronUp: 'ChevronUp',
-  CircleHelp: 'CircleHelp',
-  ShieldQuestion: 'ShieldQuestion',
-  X: 'X'
-}))
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'Markdown' }))
 
 const textInput = (root: ReactTestInstance) =>

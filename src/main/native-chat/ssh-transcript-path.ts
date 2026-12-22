@@ -1,5 +1,4 @@
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
-import { isWslHookRelayConnectionId } from '../../shared/wsl-hook-relay-contract'
 
 // Why: the transcript engine addresses a file by one path string. A transcript on an SSH host is
 // named by its connection as well, so both travel in that string and no local file can answer.
@@ -51,5 +50,5 @@ export function nativeChatTranscriptPathOnExecutionHost(
 }
 
 function isSshRow(row: HookRow): row is HookRow & { connectionId: string } {
-  return row.connectionId ? !isWslHookRelayConnectionId(row.connectionId) : false
+  return Boolean(row.connectionId)
 }

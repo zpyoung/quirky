@@ -19,16 +19,10 @@ type RepoDefaultBranchCacheEntry = {
 const repoDefaultBranchCache = new Map<string, RepoDefaultBranchCacheEntry>()
 const repoDefaultBranchInFlight = new Map<string, Promise<string | null>>()
 
-function getRepoDefaultBranchCacheKey(
-  repoPath: string,
-  connectionId?: string | null,
-  localGitOptions: HostedReviewLocalGitOptions = {}
-): string {
-  // Why: scope per executing git host (native/WSL/SSH) so hosts with
+function getRepoDefaultBranchCacheKey(repoPath: string, connectionId?: string | null): string {
+  // Why: scope per executing git host (native/SSH) so hosts with
   // different clones of the "same" path cannot cross-contaminate.
-  const runtimeKey = connectionId
-    ? `ssh:${connectionId}`
-    : `local:${localGitOptions.wslDistro ?? 'host'}`
+  const runtimeKey = connectionId ? `ssh:${connectionId}` : 'local:host'
   const scope = hostedReviewRepoScope(repoPath, getRepoExecutionHostId({ connectionId }))
   return [runtimeKey, repoPath, scopeGeneration(scope)].join('\0')
 }
@@ -60,7 +54,7 @@ function createRepoGitExec(
   }
   const resolutionDeadline = Date.now() + REPO_DEFAULT_BRANCH_RESOLUTION_BUDGET_MS
   // Why: the resolver can try five refs; share one deadline so an unhealthy
-  // local/WSL host cannot multiply the refresh delay per fallback probe.
+  // local host cannot multiply the refresh delay per fallback probe.
   return (argv) => {
     const timeoutMs = resolutionDeadline - Date.now()
     if (timeoutMs <= 0) {
@@ -68,7 +62,6 @@ function createRepoGitExec(
     }
     return gitExecFileAsync(argv, {
       cwd: repoPath,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {}),
       timeout: timeoutMs
     })
@@ -85,15 +78,12 @@ export function getRepoDefaultBranchName(
   connectionId?: string | null,
   localGitOptions: HostedReviewLocalGitOptions = {}
 ): Promise<string | null> {
-  return resolveCachedBranchName(
-    getRepoDefaultBranchCacheKey(repoPath, connectionId, localGitOptions),
-    async () => {
-      const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
-      const baseRef = exec ? await resolveDefaultBaseRefViaExec(exec) : null
-      // Same base-ref → branch-name normalization as git/repo.ts getRemoteFileUrl.
-      return baseRef ? baseRef.replace(/^origin\//, '') : null
-    }
-  )
+  return resolveCachedBranchName(getRepoDefaultBranchCacheKey(repoPath, connectionId), async () => {
+    const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
+    const baseRef = exec ? await resolveDefaultBaseRefViaExec(exec) : null
+    // Same base-ref → branch-name normalization as git/repo.ts getRemoteFileUrl.
+    return baseRef ? baseRef.replace(/^origin\//, '') : null
+  })
 }
 
 /** Branch the remote's own HEAD names; null when Git has not recorded it. */
@@ -104,7 +94,7 @@ export function getRemoteHeadBranchName(
   localGitOptions: HostedReviewLocalGitOptions = {}
 ): Promise<string | null> {
   return resolveCachedBranchName(
-    [getRepoDefaultBranchCacheKey(repoPath, connectionId, localGitOptions), remoteName].join('\0'),
+    [getRepoDefaultBranchCacheKey(repoPath, connectionId), remoteName].join('\0'),
     async () => {
       const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
       return exec ? resolveRemoteHeadBranchViaExec(exec, remoteName) : null

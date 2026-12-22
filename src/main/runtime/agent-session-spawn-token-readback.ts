@@ -1,7 +1,7 @@
 /**
  * Reads the spawn token a live child carries in its environment, giving the owner probe a
  * PID-reuse-safe identity element even when no start time was recorded. Only Linux exposes
- * another process's environment (/proc/<pid>/environ); macOS and Windows answer null, which
+ * another process's environment (/proc/<pid>/environ); macOS answers null, which
  * the probe treats as "no answer" — never as proof in either direction.
  */
 

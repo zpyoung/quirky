@@ -14,6 +14,7 @@ import {
   runLimitedParentPrChecksRefreshes
 } from './parent-pr-checks-refresh'
 import { createParentPrChecksProjectionSelector } from './parent-pr-checks-projection-selector'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 type FolderWorkspacePrChecksPanelProps = {
   isVisible?: boolean
@@ -158,15 +159,7 @@ export default function FolderWorkspacePrChecksPanel({
   }, [projection.rows])
 
   const toggleRowExpanded = useCallback((rowId: string): void => {
-    setExpandedRowIds((current) => {
-      const next = new Set(current)
-      if (next.has(rowId)) {
-        next.delete(rowId)
-      } else {
-        next.add(rowId)
-      }
-      return next
-    })
+    setExpandedRowIds((current) => toggleSetMember(current, rowId))
   }, [])
 
   const loadCheckDetails = useCallback(

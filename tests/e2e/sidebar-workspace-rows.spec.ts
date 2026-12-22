@@ -4,8 +4,8 @@ import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
-import { mutateStoppedProfileState } from './helpers/persisted-profile-state'
+import { seedDirectSshFolder } from './helpers/saved-ssh-host-seed'
+import { seedUnreachableSshWorkspaces } from './helpers/seeded-ssh-workspaces'
 import { SIDEBAR_INPUTS_BUILD } from './helpers/sidebar-inputs-build'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './helpers/store'
 import { DesktopSidebarFactsSchema } from '../../src/shared/sidebar-list/desktop-sidebar-facts'
@@ -101,24 +101,14 @@ test('a disconnected SSH host keeps its rows, and its state reads not connected'
     await waitForSessionReady(first.page)
     await session.close(app)
     app = null
-    // Nothing listens on port 1, so the host never answers.
-    const seeded = seedRelayEraProfile(
-      session.userDataDir,
-      { label: 'Unreachable', host: '127.0.0.1', port: 1, username: 'nobody' },
-      { repoPath: '/srv/rows-repo', folderPath: '/srv/rows-folders' }
-    )
-    const hostId = `ssh:${seeded.targetId}`
-    // Its rows are the ones it stored: here one pinned workspace.
-    mutateStoppedProfileState(session.userDataDir, (state) => {
-      state.worktreeMeta = {
-        ...(state.worktreeMeta && typeof state.worktreeMeta === 'object' ? state.worktreeMeta : {}),
-        [`${seeded.repoId}::/srv/rows-repo/feature`]: {
-          hostId,
-          instanceId: 'ssh-rows-feature',
-          displayName: 'Remote feature',
-          isPinned: true
-        }
-      }
+    // Its rows are the ones this desktop stored: one pinned workspace and one folder.
+    const { targetId, hostId } = seedUnreachableSshWorkspaces(session.userDataDir, {
+      label: 'Unreachable',
+      workspaces: [{ name: 'feature', displayName: 'Remote feature', isPinned: true }]
+    })
+    seedDirectSshFolder(session.userDataDir, targetId, {
+      name: 'Remote folder',
+      folderPath: '/srv/rows-folders'
     })
     const launched = await session.launch()
     app = launched.app
@@ -133,7 +123,7 @@ test('a disconnected SSH host keeps its rows, and its state reads not connected'
           .sort()
       )
       .toEqual([
-        ['folder', 'quirkyd upgrade folder', false],
+        ['folder', 'Remote folder', false],
         ['git', 'Remote feature', true]
       ])
     const facts = await page.evaluate(() =>
@@ -142,9 +132,9 @@ test('a disconnected SSH host keeps its rows, and its state reads not connected'
     if (!facts.ok) {
       throw new Error('sidebarInputs.desktopFacts failed')
     }
-    expect(
-      DesktopSidebarFactsSchema.parse(facts.result).sshHosts[seeded.targetId]?.status
-    ).not.toBe('connected')
+    expect(DesktopSidebarFactsSchema.parse(facts.result).sshHosts[targetId]?.status).not.toBe(
+      'connected'
+    )
   } finally {
     await session.dispose(app ?? undefined)
   }

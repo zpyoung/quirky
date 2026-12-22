@@ -24,7 +24,7 @@ function lintSource(source) {
   const result = spawnSync(
     oxlint.command,
     [...oxlint.prefixArgs, '--config', configPath, '--format', 'json', sourcePath],
-    { encoding: 'utf8', windowsHide: true }
+    { encoding: 'utf8' }
   )
   if (result.error) {
     throw result.error

@@ -42,7 +42,7 @@ function waitForSftpCallback<T>(
         return
       }
       // Why: the folder owner closes SFTP on abort; wait for its callback so
-      // Windows local handles quiesce before the temporary tree is removed.
+      // local handles quiesce before the temporary tree is removed.
       abortTimer = setTimeout(() => settle(abortReason(signal)), ABORTED_SFTP_OPERATION_GRACE_MS)
     }
     signal?.addEventListener('abort', onAbort, { once: true })

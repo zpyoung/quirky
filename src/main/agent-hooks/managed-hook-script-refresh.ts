@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { renameOverLockedTargetAsync } from './locked-executable-rename'
 
 type ExistingScript = { exists: false } | { exists: true; content: Buffer | null }
 
@@ -28,7 +27,7 @@ async function readExistingScript(scriptPath: string): Promise<ExistingScript> {
   }
 }
 
-export async function scriptStillExists(scriptPath: string): Promise<boolean> {
+async function scriptStillExists(scriptPath: string): Promise<boolean> {
   try {
     await stat(scriptPath)
     return true
@@ -43,50 +42,25 @@ export async function scriptStillExists(scriptPath: string): Promise<boolean> {
 // Why: refresh must not block Electron's main thread or create state for an absent CLI.
 export async function refreshManagedScriptIfPresent(
   scriptPath: string,
-  content: string | Buffer,
-  options: { moveLockedTargetAside?: boolean } = {}
-): Promise<boolean> {
-  return writeManagedScriptAtomically(
-    scriptPath,
-    content,
-    false,
-    options.moveLockedTargetAside === true
-  )
-}
-
-// Callers must establish ownership from a surviving managed script or registration first.
-export async function restoreManagedScript(scriptPath: string, content: string): Promise<void> {
-  await mkdir(dirname(scriptPath), { recursive: true })
-  await writeManagedScriptAtomically(scriptPath, content, true)
-}
-
-async function writeManagedScriptAtomically(
-  scriptPath: string,
-  content: string | Buffer,
-  allowMissing: boolean,
-  moveLockedTargetAside = false
+  content: string | Buffer
 ): Promise<boolean> {
   const existing = await readExistingScript(scriptPath)
-  if (!existing.exists && !allowMissing) {
+  if (!existing.exists) {
     return false
   }
   if (existing.exists && existing.content?.equals(Buffer.from(content))) {
-    if (process.platform !== 'win32') {
-      await chmod(scriptPath, 0o755)
-    }
+    await chmod(scriptPath, 0o755)
     return true
   }
 
   const tmpPath = join(dirname(scriptPath), `.${Date.now()}-${randomUUID()}.tmp`)
   try {
     await writeFile(tmpPath, content, 'utf-8')
-    if (process.platform !== 'win32') {
-      await chmod(tmpPath, 0o755)
-    }
-    if (!allowMissing && !(await scriptStillExists(scriptPath))) {
+    await chmod(tmpPath, 0o755)
+    if (!(await scriptStillExists(scriptPath))) {
       return false
     }
-    await renameOverLockedTargetAsync(tmpPath, scriptPath, moveLockedTargetAside)
+    await rename(tmpPath, scriptPath)
     return true
   } finally {
     await rm(tmpPath, { force: true }).catch(() => undefined)

@@ -13,7 +13,7 @@ import {
   RuntimeRpcFailureError,
   type RuntimeRpcSuccess
 } from '../runtime-client'
-import { normalizeWorktreeSelectorForCaller } from '../selectors'
+import { normalizeWorktreeSelector } from '../selectors'
 
 type PortsTarget = { selector: string; worktreePath: string | null }
 
@@ -94,10 +94,7 @@ async function resolvePortsTarget(
   const selector =
     !explicit || explicit === 'active' || explicit === 'current'
       ? await resolveCurrentAgentWorkspaceSelector(cwd, client)
-      : await resolveNativeFolderPathSelector(
-          await normalizeWorktreeSelectorForCaller(explicit, cwd, client),
-          client
-        )
+      : await resolveNativeFolderPathSelector(normalizeWorktreeSelector(explicit, cwd), client)
   if (!options.needsWorktreePath) {
     return { selector, worktreePath: null }
   }

@@ -222,8 +222,7 @@ describe('repo RPC methods', () => {
       badgeColor: '#737373',
       sourceRepoIds: [],
       createdAt: 1,
-      updatedAt: 2,
-      localWindowsRuntimePreference: { kind: 'windows-host' }
+      updatedAt: 2
     }
     const runtime = {
       getRuntimeId: () => 'test-runtime',
@@ -234,17 +233,15 @@ describe('repo RPC methods', () => {
     const response = await dispatcher.dispatch(
       makeRequest('project.update', {
         projectId: 'project-1',
-        updates: { localWindowsRuntimePreference: { kind: 'windows-host' } }
+        updates: {}
       })
     )
 
-    expect(runtime.updateProject).toHaveBeenCalledWith('project-1', {
-      localWindowsRuntimePreference: { kind: 'windows-host' }
-    })
+    expect(runtime.updateProject).toHaveBeenCalledWith('project-1')
     expect(response).toMatchObject({
       ok: true,
       result: {
-        project: { id: 'project-1', localWindowsRuntimePreference: { kind: 'windows-host' } }
+        project: { id: 'project-1' }
       }
     })
   })

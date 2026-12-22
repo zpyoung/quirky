@@ -17,7 +17,7 @@ import { locateEcho, replyEchoProjections } from './pty-startup-reply-echo-shape
 import { mode2031SequenceFor } from './terminal-color-scheme-protocol'
 
 const BASH = '/bin/bash'
-const itWithBash = process.platform !== 'win32' && existsSync(BASH) ? it : it.skip
+const itWithBash = existsSync(BASH) ? it : it.skip
 
 const COLOR_SCHEME_REPLY = mode2031SequenceFor('dark')
 const OSC_COLOR_REPLY_ST = '\x1b]11;rgb:2e2e/3434/3434\x1b\\'

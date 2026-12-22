@@ -82,7 +82,7 @@ describe('isGhPrimaryRateLimitStderr', () => {
 })
 
 describe('parseGhRateLimitScopeKey', () => {
-  it('parses native and wsl scopes, keeping ported hosts intact', () => {
+  it('parses native scopes, keeping ported hosts intact', () => {
     expect(parseGhRateLimitScopeKey('native:github.com')).toEqual({
       runtime: 'native',
       host: 'github.com'
@@ -91,22 +91,11 @@ describe('parseGhRateLimitScopeKey', () => {
       runtime: 'native',
       host: 'ghe.corp:8443'
     })
-    expect(parseGhRateLimitScopeKey('wsl:ubuntu:github.com')).toEqual({
-      runtime: 'wsl',
-      wslDistro: 'ubuntu',
-      host: 'github.com'
-    })
-    expect(parseGhRateLimitScopeKey('wsl:ubuntu:ghe.corp:8443')).toEqual({
-      runtime: 'wsl',
-      wslDistro: 'ubuntu',
-      host: 'ghe.corp:8443'
-    })
   })
 
   it('rejects malformed scopes', () => {
     expect(parseGhRateLimitScopeKey('native:')).toBeNull()
-    expect(parseGhRateLimitScopeKey('wsl:ubuntu')).toBeNull()
-    expect(parseGhRateLimitScopeKey('wsl:ubuntu:')).toBeNull()
+    expect(parseGhRateLimitScopeKey('github.com')).toBeNull()
     expect(parseGhRateLimitScopeKey('ssh:github.com')).toBeNull()
   })
 })
@@ -129,13 +118,12 @@ describe('breaker state', () => {
     expect(getGhRateLimitBlockedUntilMs('core', now)).toBe(now + 60_000)
   })
 
-  it('isolates blocks by host and execution runtime scope', () => {
+  it('isolates blocks by host scope', () => {
     const now = 1_000_000
     recordGhPrimaryRateLimit('core', now + 60_000, 'native:github.com')
 
     expect(getGhRateLimitBlockedUntilMs('core', now, 'native:github.com')).toBe(now + 60_000)
     expect(getGhRateLimitBlockedUntilMs('core', now, 'native:github.acme-corp.com')).toBeNull()
-    expect(getGhRateLimitBlockedUntilMs('core', now, 'wsl:ubuntu:github.com')).toBeNull()
   })
 
   it('bounds retained blocks across user-supplied Enterprise host scopes', () => {
@@ -175,17 +163,17 @@ describe('breaker state', () => {
   })
 
   it('fires the reset probe with the tripping scope for non-default scopes', () => {
-    // Why: a WSL-only Windows install (or GHES) would otherwise stay on the
+    // Why: a GHES host would otherwise stay on the
     // blunt 5-minute fallback forever — the probe must learn which scope to
     // query.
     const probe = vi.fn()
     registerGhRateLimitResetProbe(probe)
 
     notifyGhPrimaryRateLimit('core', 'native:github.acme-corp.com')
-    notifyGhPrimaryRateLimit('core', 'wsl:ubuntu:github.com')
+    notifyGhPrimaryRateLimit('core', 'native:ghe.example.test')
 
     expect(probe).toHaveBeenNthCalledWith(1, 'core', 'native:github.acme-corp.com')
-    expect(probe).toHaveBeenNthCalledWith(2, 'core', 'wsl:ubuntu:github.com')
+    expect(probe).toHaveBeenNthCalledWith(2, 'core', 'native:ghe.example.test')
     expect(
       getGhRateLimitBlockedUntilMs('core', Date.now(), 'native:github.acme-corp.com')
     ).not.toBeNull()

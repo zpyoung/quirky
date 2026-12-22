@@ -229,13 +229,11 @@ test('v22 stays reattachable while v24 retires after its last empty client disco
     await waitFor('v24 process exit', () => current.child.exitCode !== null)
     expect(existsSync(current.tokenPath)).toBe(false)
     expect(existsSync(current.pidPath)).toBe(false)
-    if (process.platform !== 'win32') {
-      // Why reachability and not absence: a departing daemon deliberately leaves its endpoint
-      // entry behind for the next publisher to replace in one rename. Removing it would mean
-      // fencing that removal against a replacement, which is the defect class this design
-      // retired. What must be true is that nothing answers there any more.
-      await expect(connectsTo(current.socketPath)).resolves.toBe(false)
-    }
+    // Why reachability and not absence: a departing daemon deliberately leaves its endpoint
+    // entry behind for the next publisher to replace in one rename. Removing it would mean
+    // fencing that removal against a replacement, which is the defect class this design
+    // retired. What must be true is that nothing answers there any more.
+    await expect(connectsTo(current.socketPath)).resolves.toBe(false)
     expect(legacy.child.exitCode).toBeNull()
   } catch (error) {
     testError = error

@@ -1,21 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as WslModule from './wsl'
 import type { Repo } from '../shared/repo-types'
 
-const { mkdirMock, getWslHomeMock, getWslHomeAsyncMock } = vi.hoisted(() => ({
-  mkdirMock: vi.fn(),
-  getWslHomeMock: vi.fn(),
-  getWslHomeAsyncMock: vi.fn()
+const { mkdirMock } = vi.hoisted(() => ({
+  mkdirMock: vi.fn()
 }))
 
 vi.mock('fs/promises', () => ({
   mkdir: mkdirMock
-}))
-
-vi.mock('./wsl', async (importOriginal) => ({
-  ...(await importOriginal<typeof WslModule>()),
-  getWslHome: getWslHomeMock,
-  getWslHomeAsync: getWslHomeAsyncMock
 }))
 
 import { prepareLocalWorktreeRootForRepo } from './worktree-root-preparation'
@@ -36,10 +27,6 @@ const store = {
 describe('prepareLocalWorktreeRootForRepo', () => {
   beforeEach(() => {
     mkdirMock.mockReset().mockResolvedValue(undefined)
-    getWslHomeMock.mockReset().mockImplementation(() => {
-      throw new Error('synchronous wsl.exe home probe must not run on the main thread')
-    })
-    getWslHomeAsyncMock.mockReset().mockResolvedValue(null)
     store.getSettings.mockReset().mockReturnValue({
       workspaceDir: '/Users/alice/quirky/workspaces',
       nestWorkspaces: false

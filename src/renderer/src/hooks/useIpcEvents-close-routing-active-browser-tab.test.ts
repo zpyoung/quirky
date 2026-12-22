@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  useIpcEventsForCloseRouting,
+  mountCloseListener,
   type CloseActiveTabListener
 } from './ipc-events-close-routing-test-harness'
 
@@ -65,11 +65,13 @@ function pagelessHostMirror(): Record<string, unknown> {
   }
 }
 
-function requireListener(ref: { current: CloseActiveTabListener | null }): CloseActiveTabListener {
-  if (!ref.current) {
-    throw new Error('onCloseActiveTab was never registered')
-  }
-  return ref.current
+function mountCloseActiveTab(
+  getState: () => Record<string, unknown>
+): Promise<CloseActiveTabListener> {
+  return mountCloseListener<CloseActiveTabListener>((ref) => ({
+    closeActiveTabListenerRef: ref,
+    getState
+  }))
 }
 
 // Why: the menu's Close Tab used to answer ownership with "is this worktree's runtime connected",
@@ -84,13 +86,11 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   })
 
   it('closes a host-owned workspace on its runtime and leaves the mirror to tab sync', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => activeBrowserWorkspace({ environmentId: 'env-a' })
-    })
+    const closeActiveTab = await mountCloseActiveTab(() =>
+      activeBrowserWorkspace({ environmentId: 'env-a' })
+    )
 
-    requireListener(listenerRef)()
+    closeActiveTab()
 
     expect(closeWebRuntimeSessionTab).toHaveBeenCalledWith({
       worktreeId: 'wt-1',
@@ -104,13 +104,9 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
 
   // Why: a connected runtime does not make a client-local workspace the host's to close.
   it('tears a local-only workspace down here even while the runtime is connected', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => activeBrowserWorkspace({})
-    })
+    const closeActiveTab = await mountCloseActiveTab(() => activeBrowserWorkspace({}))
 
-    requireListener(listenerRef)()
+    closeActiveTab()
 
     expect(closeWebRuntimeSessionTab).not.toHaveBeenCalled()
     expect(destroyWorkspaceWebviews).toHaveBeenCalled()
@@ -120,13 +116,11 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   // Why: a staged page names a runtime that has not minted it yet, so the host close is inert and
   // the in-flight create's snapshot puts the tab back.
   it('unwinds a staged workspace as a cleanup close instead of closing it on the host', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => activeBrowserWorkspace({ environmentId: 'env-a', staged: true })
-    })
+    const closeActiveTab = await mountCloseActiveTab(() =>
+      activeBrowserWorkspace({ environmentId: 'env-a', staged: true })
+    )
 
-    requireListener(listenerRef)()
+    closeActiveTab()
 
     expect(closeWebRuntimeSessionTab).not.toHaveBeenCalled()
     expect(closeBrowserTab).toHaveBeenCalledWith('workspace-1', { reason: 'cleanup' })
@@ -136,13 +130,9 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   // the host has no page here to retract it through tab sync. The tab to remove is the unified
   // tab's own id, not the workspace id it points at.
   it('removes the mirror tab itself when the host holds no page for it', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: pagelessHostMirror
-    })
+    const closeActiveTab = await mountCloseActiveTab(pagelessHostMirror)
 
-    requireListener(listenerRef)()
+    closeActiveTab()
 
     expect(closeWebRuntimeSessionTab).toHaveBeenCalledWith({
       worktreeId: 'wt-1',
@@ -158,13 +148,11 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   // host close leaves the tab standing.
   it('tears a host-owned workspace down here when its runtime is disconnected', async () => {
     isWebRuntimeSessionActive.mockReturnValue(false)
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => activeBrowserWorkspace({ environmentId: 'env-a' })
-    })
+    const closeActiveTab = await mountCloseActiveTab(() =>
+      activeBrowserWorkspace({ environmentId: 'env-a' })
+    )
 
-    requireListener(listenerRef)()
+    closeActiveTab()
 
     expect(closeWebRuntimeSessionTab).not.toHaveBeenCalled()
     expect(closeBrowserTab).toHaveBeenCalledWith('workspace-1', undefined)
@@ -172,13 +160,9 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
 
   it('tears a pageless mirror down here when its runtime is disconnected', async () => {
     isWebRuntimeSessionActive.mockReturnValue(false)
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: pagelessHostMirror
-    })
+    const closeActiveTab = await mountCloseActiveTab(pagelessHostMirror)
 
-    requireListener(listenerRef)()
+    closeActiveTab()
 
     expect(closeWebRuntimeSessionTab).not.toHaveBeenCalled()
     expect(closeUnifiedTab).toHaveBeenCalledWith('unified-1', undefined)
@@ -189,21 +173,17 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   // focus (guest focus never reaches the group's focus-capture); the guest-forwarded source id must
   // close the guest's own workspace anyway.
   it('closes the source workspace when the active-tab mirror points at a terminal', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => ({
-        ...activeBrowserWorkspace({}),
-        activeTabType: 'terminal',
-        activeBrowserTabId: null,
-        browserPagesByWorkspace: {
-          // Ownership comes from the canonical maps, not denormalized page fields.
-          'workspace-1': [{ id: 'page-1', workspaceId: 'stale-workspace', worktreeId: 'stale-wt' }]
-        }
-      })
-    })
+    const closeActiveTab = await mountCloseActiveTab(() => ({
+      ...activeBrowserWorkspace({}),
+      activeTabType: 'terminal',
+      activeBrowserTabId: null,
+      browserPagesByWorkspace: {
+        // Ownership comes from the canonical maps, not denormalized page fields.
+        'workspace-1': [{ id: 'page-1', workspaceId: 'stale-workspace', worktreeId: 'stale-wt' }]
+      }
+    }))
 
-    requireListener(listenerRef)({ sourceId: 'page-1' })
+    closeActiveTab({ sourceId: 'page-1' })
 
     expect(closeBrowserTab).toHaveBeenCalledWith('workspace-1', undefined)
     expect(destroyWorkspaceWebviews).toHaveBeenCalled()
@@ -213,26 +193,18 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   // source id names a main-workspace target and must not be swallowed by the panel toggle.
   it('closes the source workspace even while an empty floating panel is visible', async () => {
     vi.stubGlobal('document', Object.assign(new EventTarget(), { querySelector: () => ({}) }))
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => activeBrowserWorkspace({})
-    })
+    const closeActiveTab = await mountCloseActiveTab(() => activeBrowserWorkspace({}))
 
-    requireListener(listenerRef)({ sourceId: 'page-1' })
+    closeActiveTab({ sourceId: 'page-1' })
 
     expect(closeBrowserTab).toHaveBeenCalledWith('workspace-1', undefined)
     expect(destroyWorkspaceWebviews).toHaveBeenCalled()
   })
 
   it('no-ops on a stale source id instead of closing the ambient active tab', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => activeBrowserWorkspace({})
-    })
+    const closeActiveTab = await mountCloseActiveTab(() => activeBrowserWorkspace({}))
 
-    requireListener(listenerRef)({ sourceId: 'page-that-no-longer-exists' })
+    closeActiveTab({ sourceId: 'page-that-no-longer-exists' })
 
     expect(closeBrowserTab).not.toHaveBeenCalled()
     expect(closeUnifiedTab).not.toHaveBeenCalled()
@@ -240,18 +212,14 @@ describe('useIpcEvents Close Tab on the active browser tab', () => {
   })
 
   it('no-ops when a source page belongs to no live workspace', async () => {
-    const listenerRef: { current: CloseActiveTabListener | null } = { current: null }
-    await useIpcEventsForCloseRouting({
-      closeActiveTabListenerRef: listenerRef,
-      getState: () => ({
-        ...activeBrowserWorkspace({}),
-        browserPagesByWorkspace: {
-          orphan: [{ id: 'orphan-page', workspaceId: 'workspace-1', worktreeId: 'wt-1' }]
-        }
-      })
-    })
+    const closeActiveTab = await mountCloseActiveTab(() => ({
+      ...activeBrowserWorkspace({}),
+      browserPagesByWorkspace: {
+        orphan: [{ id: 'orphan-page', workspaceId: 'workspace-1', worktreeId: 'wt-1' }]
+      }
+    }))
 
-    requireListener(listenerRef)({ sourceId: 'orphan-page' })
+    closeActiveTab({ sourceId: 'orphan-page' })
 
     expect(closeBrowserTab).not.toHaveBeenCalled()
     expect(closeUnifiedTab).not.toHaveBeenCalled()

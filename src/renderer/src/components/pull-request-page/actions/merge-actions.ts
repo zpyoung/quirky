@@ -15,12 +15,14 @@ import type {
 } from '../../../../../shared/github/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import type { PullRequestPageProjectOrigin } from '../page-types'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import {
   mergeHeadFenceWarning,
   withMergeHeadFenceWarning
 } from '@/runtime/merge-head-fence-warning'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page-github-dialog-state-authority'
 import type { GitHubPRMergeStatePresentation } from '@/components/github-pr-merge-state'
 
 export async function changePullRequestState(args: {
@@ -32,7 +34,7 @@ export async function changePullRequestState(args: {
   repoPath: string | null
   repoId: string | null
   sourceContext?: TaskSourceContext | null
-  projectOrigin: PullRequestPageProjectOrigin | undefined
+  projectOrigin: GitHubWorkItemProjectOrigin | undefined
   prRepo: GitHubOwnerRepo | null
   confirm: (options: {
     title: string
@@ -74,6 +76,13 @@ export async function changePullRequestState(args: {
   }
   const previousState = args.localState
   args.setStatePending(true)
+  // Why: without registry authority a search-lagged Tasks refetch silently reverts this row to its pre-mutation state.
+  const authority = assertTaskPageGitHubDialogStateAuthority({
+    repoId: args.item.repoId,
+    itemId: args.item.id,
+    state: args.nextState,
+    sourceContext: args.sourceContext
+  })
   args.applyStatePatch(args.nextState)
   try {
     await runPullRequestStateUpdate({
@@ -85,6 +94,7 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
+    useAppStore.getState().recordFeatureInteraction('github-tasks')
     toast.success(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
@@ -92,7 +102,9 @@ export async function changePullRequestState(args: {
     )
     args.onMutated()
   } catch (err) {
-    args.applyStatePatch(previousState)
+    if (authority.revert()) {
+      args.applyStatePatch(previousState)
+    }
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
       err instanceof Error
@@ -177,9 +189,19 @@ export async function mergePullRequest(args: {
       { timeoutMs: 30_000 }
     )
     if (!result.ok) {
-      toast.error(result.error)
+      toast.error(
+        result.error ||
+          translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
+      )
       return
     }
+    // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
+    assertTaskPageGitHubDialogStateAuthority({
+      repoId: args.item.repoId,
+      itemId: args.item.id,
+      state: 'merged',
+      sourceContext: args.sourceContext
+    })
     args.applyStatePatch('merged')
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
@@ -193,6 +215,7 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
+    useAppStore.getState().recordFeatureInteraction('github-tasks')
     toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
     args.onMutated()
   } catch (err) {
@@ -263,6 +286,7 @@ export async function setPullRequestAutoMerge(args: {
         { local: false }
       )
     }
+    useAppStore.getState().recordFeatureInteraction('github-tasks')
     toast.success(
       enabled
         ? translate('auto.components.PullRequestPage.5edbe7eefa', 'Auto-merge enabled')

@@ -10,10 +10,6 @@ import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { invalidateAuthorizedRootsCache } from '../registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktree-base-directory-watcher'
-import {
-  assertWslMoveProjectWritable,
-  isWslMoveSourceHost
-} from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { withLedgerErrorCode } from './ledger-removal-guard'
 
 export function registerRepoCatalogHandlers(
@@ -56,9 +52,7 @@ export function registerRepoCatalogHandlers(
       if (!hostId) {
         throw new Error(`Invalid host ID: ${args.hostId}`)
       }
-      if (isWslMoveSourceHost(hostId)) {
-        assertWslMoveProjectWritable(store, { repoId: args.repoId })
-      }
+
       const row = store
         .getRepos()
         .find((repo) => repo.id === args.repoId && getRepoExecutionHostId(repo) === hostId)

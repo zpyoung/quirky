@@ -24,7 +24,6 @@ export type ServeReadiness = {
   runtimeId: string
   boundEndpoint: string | null
   advertisedEndpoint: string | null
-  managedWslCliReconciliation: 'pending' | 'settled' | 'failed'
   pairing: ServePairingReadiness
   /**
    * Build identity, Node ABI and the cross-process terminal-daemon self-test.
@@ -86,7 +85,6 @@ export function renderServeReadiness(
       endpoint: readiness.boundEndpoint,
       boundEndpoint: readiness.boundEndpoint,
       advertisedEndpoint: readiness.advertisedEndpoint,
-      managedWslCliReconciliation: readiness.managedWslCliReconciliation,
       pairing: readiness.pairing,
       ...(readiness.health ? { health: readiness.health } : {})
     })

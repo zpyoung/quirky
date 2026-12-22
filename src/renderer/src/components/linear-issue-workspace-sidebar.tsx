@@ -1,7 +1,8 @@
 import React from 'react'
 import { ChevronDown, Clipboard, FolderOpen, GitBranch } from 'lucide-react'
 
-import { LinearIssueEditSection, type LinearEditState } from '@/components/LinearItemDrawer'
+import { LinearIssueEditSection } from '@/components/linear-item-drawer-edit-section'
+import type { LinearEditState } from '@/components/linear-item-drawer-types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { buildLinearIssueContextSnapshot } from '@/lib/linear-issue-context-snapshot'
 import { buildContainedLinkedContextBlock } from '@/lib/linked-work-item-context'
@@ -150,7 +151,6 @@ export function LinearIssueWorkspaceSidebar({
         issue={issue}
         editState={editState}
         onEditStateChange={onEditStateChange}
-        layout="properties"
         sourceContext={sourceContext}
       />
       <LinearIssueProjectSelector

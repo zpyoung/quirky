@@ -1,5 +1,4 @@
 import { runProcess } from '@quirky/process-host'
-import { windowsPowerShellPath } from '@quirky/process-host/windows-system-binary'
 import { routeFontList } from './local-modules/worker-router'
 
 let cachedFontNames: string[] | undefined
@@ -32,9 +31,6 @@ function systemFontNames(): string[] | Promise<string[]> {
 function loadSystemFontNames(): Promise<string[]> {
   if (process.platform === 'darwin') {
     return listMacFonts()
-  }
-  if (process.platform === 'win32') {
-    return listWindowsFonts()
   }
   return listLinuxFonts()
 }
@@ -88,24 +84,6 @@ function listLinuxFonts(): Promise<string[]> {
   )
 }
 
-function listWindowsFonts(): Promise<string[]> {
-  // Why: PowerShell 5.1 emits redirected stdout in the OEM code page; pin UTF-8
-  // before the first name is written or localized families arrive as mojibake (#12590).
-  const script = `
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Drawing
-$fonts = New-Object System.Drawing.Text.InstalledFontCollection
-$fonts.Families | ForEach-Object { $_.Name }
-`
-
-  return execFileText(
-    windowsPowerShellPath(),
-    // Why: policy gates script *files*, not -Command, so the switch was a Defender-weighted no-op.
-    ['-NoProfile', '-NonInteractive', '-Command', script],
-    8 * 1024 * 1024
-  ).then((output) => output.split('\n'))
-}
-
 async function execFileText(
   command: string,
   args: string[],
@@ -132,9 +110,6 @@ async function execFileText(
 function fallbackFonts(): string[] {
   if (process.platform === 'darwin') {
     return ['SF Mono', 'Menlo', 'Monaco', 'JetBrains Mono', 'Fira Code']
-  }
-  if (process.platform === 'win32') {
-    return ['Cascadia Mono', 'Consolas', 'Lucida Console', 'JetBrains Mono', 'Fira Code']
   }
   return [
     'JetBrains Mono',

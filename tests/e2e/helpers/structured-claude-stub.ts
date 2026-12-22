@@ -20,9 +20,6 @@ import {
   structuredAgentSessionCreateParams
 } from '../../../src/shared/structured-agent-session-create'
 
-// Why skip Windows: the stub runs through a POSIX sh wrapper, a .cmd variant is unverified, and
-// the full e2e suite runs on Linux CI only.
-export const SUPPORTED = process.platform !== 'win32'
 const STUB_SCRIPT = path.join(
   process.cwd(),
   'tests',

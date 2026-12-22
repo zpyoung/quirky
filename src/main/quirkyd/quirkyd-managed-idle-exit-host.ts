@@ -32,7 +32,6 @@ export function bindQuirkydIdleShutdown(request: QuirkydShutdownTrigger): void {
 type QuirkydIdleExitRuntimePorts = {
   rpc: { readClientActivity(): RuntimeRpcClientActivity }
   agentStates: () => readonly { state: string }[]
-  hasStagedMigration: () => boolean
   automationsBusy: () => boolean
   /** Shutdown stops the monitor first, so a signal stop is never recorded as an idle one. */
   registerCleanup: (cleanup: () => void) => void
@@ -83,7 +82,6 @@ async function startQuirkydManagedIdleExit(
     hasDaemon: () => getDaemonEndpointFacts() !== null,
     agentStates: input.agentStates,
     hasChatProviders,
-    hasStagedMigration: input.hasStagedMigration,
     automationsBusy: input.automationsBusy,
     activationFenceExists
   }

@@ -20,6 +20,10 @@ const unitHarnesses = [
 ]
 const supportBridges = new Set([
   'src/renderer/src/runtime/web-runtime-browser-creation-placement-test-rig.ts',
+  // Web runtime session suites' module mocks; it installs the harness's stub environments.
+  'src/renderer/src/runtime/web-runtime-session-module-mocks-fixture.ts',
+  // Graph sync suites' window and store graph builders over the graph harness.
+  'src/renderer/src/runtime/sync-runtime-graph-window-graph-fixture.ts',
   'src/renderer/src/components/editor/editor-model-lifetime-fixture.ts',
   // Autosave suites' store rig; it takes the editor harness's tab-layout maps.
   'src/renderer/src/components/editor/editor-autosave-controller-test-fixture.ts',
@@ -43,7 +47,6 @@ describe('unit support routing', () => {
       expect(result.typecheck).toBe(true)
       expect(result.test).toBe(true)
       expect(result.package).toBe(false)
-      expect(result.package_windows).toBe(false)
     }
   )
 
@@ -54,16 +57,12 @@ describe('unit support routing', () => {
         unitHarness.replace(/\.(tsx?)$/, '-next.$1'),
         'src/renderer/src/runtime/web-session-tabs-sync-next-test-harness.ts',
         'src/renderer/src/runtime/web-session-tabs-sync/snapshot-api.ts',
-        'src/main/providers/windows-conpty-wide-char-duplication.node-pty.test.ts',
         'src/main/browser/browser-route-tcp-egress.electron.test.ts'
       ]) {
         const result = classifyPrJobs([unitHarness, file])
         expect(result.should_run, file).toBe(true)
         expect(result.test, file).toBe(true)
-        expect(result.package, file).toBe(
-          file !== 'src/main/providers/windows-conpty-wide-char-duplication.node-pty.test.ts'
-        )
-        expect(result.package_windows, file).toBe(true)
+        expect(result.package, file).toBe(true)
       }
     }
   )

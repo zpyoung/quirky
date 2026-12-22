@@ -56,16 +56,7 @@ export function readWorkerTerminalHostScope(
       scope: hostId === 'local' ? { kind: 'local', hostId: 'local' } : null
     }
   }
-  // A WSL pane runs on this machine; the distro names the guest, not another host, so a
-  // stray target id on the row does not make it remote.
-  if (scope.kind === 'wsl' && hostId === 'local') {
-    const distro = typeof scope.distro === 'string' && scope.distro.length > 0 ? scope.distro : null
-    return {
-      kind: 'local',
-      id: 'local',
-      scope: distro ? { kind: 'wsl', hostId: 'local', distro } : null
-    }
-  }
+
   if (scope.kind === 'ssh' && targetId) {
     return { kind: 'remote', id: targetId, targetId, scope: { kind: 'ssh', targetId } }
   }

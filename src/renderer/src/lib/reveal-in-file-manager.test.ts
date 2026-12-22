@@ -17,7 +17,6 @@ describe('getRevealInFileManagerLabel', () => {
 
   it.each([
     ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Reveal in Finder'],
-    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Reveal in File Explorer'],
     ['Mozilla/5.0 (X11; Linux x86_64)', 'Open Containing Folder']
   ])('names the file manager for %s', (userAgent, label) => {
     vi.stubGlobal('navigator', { userAgent })

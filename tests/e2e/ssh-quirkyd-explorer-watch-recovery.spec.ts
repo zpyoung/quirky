@@ -4,7 +4,7 @@ import { serverCall } from './helpers/quirkyd-convert-flow'
 import { openFileExplorer } from './helpers/file-explorer'
 import {
   activateManagedWorkspace,
-  launchConvertedProfile,
+  launchManagedProfile,
   relaunchManagedApp,
   skipUnlessManagedDockerHost,
   withManagedHost
@@ -37,7 +37,7 @@ for (const workspace of ['worktree', 'folder'] as const) {
       const execute = host.exec
       const folderPath = '/tmp/quirky-explorer-folder'
       execute(`mkdir -p '${folderPath}'`)
-      const { seeded, environmentId } = await launchConvertedProfile(fixture, {
+      const { seeded, environmentId } = await launchManagedProfile(fixture, {
         folderPath,
         onLaunch: captureRendererMessages
       })

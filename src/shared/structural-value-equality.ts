@@ -61,8 +61,8 @@ function valuesEqual(a: unknown, b: unknown, policy: ValueEqualityPolicy): boole
  * Structural compare where an absent own key differs from a key that is present and holds
  * `undefined`, and leaves compare with `===`.
  *
- * Why the strict key set: the repo/project merges branch on `'localWindowsRuntimePreference' in
- * project`, so a key appearing or disappearing is a real change even when its value is `undefined`.
+ * Why the strict key set: the repo/project merges can branch on key presence, so a key appearing or
+ * disappearing is a real change even when its value is `undefined`.
  */
 export function structuralValuesEqual(a: unknown, b: unknown): boolean {
   return valuesEqual(a, b, STRICT_OWN_KEYS)

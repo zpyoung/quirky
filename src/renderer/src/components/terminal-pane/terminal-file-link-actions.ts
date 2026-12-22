@@ -3,10 +3,8 @@ import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { buildHttpLinkActions } from '@/lib/http-link-destinations'
 import {
   getTerminalFileContext,
-  mapTerminalFilePath,
   openDetectedFilePath,
   shouldOpenTerminalFileWithSystemDefault,
-  terminalLinkWslDistro,
   type FileOpenFailure
 } from './terminal-file-open-routing'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
@@ -27,7 +25,6 @@ export type TerminalFileLinkActionDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
-  wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -73,18 +70,13 @@ export function buildFileLinkActions(
   deps: TerminalFileLinkActionDeps,
   sourceOwner: HttpLinkSourceOwner | undefined
 ): FileLinkActions {
-  const mappedPath = mapTerminalFilePath(
-    filePath,
-    deps.worktreePath,
-    terminalLinkWslDistro(deps.wslDistro, deps.runtimeEnvironmentId)
-  )
   const fileContext = getTerminalFileContext(
     deps.worktreeId,
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
   const worktreeRoot = resolveKnownWorktreeRootPathLink(
-    mappedPath,
+    filePath,
     useAppStore.getState(),
     fileContext
   )
@@ -123,7 +115,7 @@ export function buildFileLinkActions(
         : // Why the path shape and not a stat: the popover is built synchronously on hover, and a
           // remote stat per link would put a round-trip in front of every terminal path. A directory
           // that does not announce itself with a separator still fails visibly, in the download toast.
-          /[/\\]$/.test(mappedPath)
+          /[/\\]$/.test(filePath)
           ? null
           : {
               label: translate(
@@ -163,7 +155,7 @@ export function buildFileLinkActions(
     ? {
         external: true,
         label: getRevealInFileManagerLabel(),
-        run: () => revealInFileManager(mappedPath, revealOwner)
+        run: () => revealInFileManager(filePath, revealOwner)
       }
     : null
   // Why: eligibility is unknown until the path resolves, so the row may still be refused then.
@@ -185,7 +177,7 @@ export function buildFileLinkActions(
       : null
   const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
   const rows =
-    !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
+    !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(filePath)
       ? buildHttpLinkActions(localHtmlFileDestinations(), (browserDestination) =>
           openDetectedFilePath(filePath, line, column, { ...deps, browserDestination })
         )
@@ -205,7 +197,7 @@ export function buildFileLinkActions(
           ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})
         }
   return {
-    destination: mappedPath,
+    destination: filePath,
     kind: worktreeRoot ? 'workspace' : 'file',
     ...rows,
     ...(secondaryActions.length > 0 ? { secondaryActions } : {})

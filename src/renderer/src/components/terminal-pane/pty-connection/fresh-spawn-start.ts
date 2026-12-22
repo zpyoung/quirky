@@ -12,7 +12,6 @@ import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from './startup-cwd-fallback-notice'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pty-connect-limits'
 import { shouldWritePtyOutputForeground } from './foreground-output-scan'
-import { toProcessExitStartup } from './process-exit-startup'
 import type {
   PendingStartupCommand,
   FreshSpawnOptions,
@@ -92,15 +91,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null
     const visibleAtSpawn = session.deps.isVisibleRef.current === true
-    const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
     let ownerRefused = false
-    const outputCallbacks = session.captureTransportOutputCallbacks(
-      (message: string) => {
-        ownerRefused ||= isPaneOwnerRefusal(message)
-        session.reportError(message)
-      },
-      toProcessExitStartup(coldRestoreOverride ?? effectiveStartup)
-    )
+    const outputCallbacks = session.captureTransportOutputCallbacks((message: string) => {
+      ownerRefused ||= isPaneOwnerRefusal(message)
+      session.reportError(message)
+    })
     const spawnedRaw = session.transport.connect({
       url: '',
       cols: session.cols,

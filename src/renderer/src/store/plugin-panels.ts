@@ -172,6 +172,18 @@ function canOpenPluginPanel(plugin: PluginHostListEntry): boolean {
   return Boolean(plugin.generation) && !plugin.needsReconsent
 }
 
+// A dialog needs no workspace, only a project the plugin is allowed to act on.
+function commandContext(
+  plugin: PluginHostListEntry,
+  command: PluginHostListEntry['commands'][number]
+): 'global' | 'worktree' {
+  const { handler } = command
+  const dialog = handler.type === 'panel' && handler.presentation === 'dialog'
+  return dialog && !plugin.needsReconsent && plugin.projectScopes?.length
+    ? 'global'
+    : command.context
+}
+
 /** Commands that can run now; a shortcut offered earlier would swallow the key and then fail. */
 export function collectActivePluginCommands(
   plugins: readonly PluginHostListEntry[]
@@ -186,6 +198,7 @@ export function collectActivePluginCommands(
         .filter((command) => command.handler.type !== 'panel' || canOpenPluginPanel(plugin))
         .map((command) => ({
           ...command,
+          context: commandContext(plugin, command),
           pluginKey: plugin.pluginKey,
           pluginName: plugin.name
         }))

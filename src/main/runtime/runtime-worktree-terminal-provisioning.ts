@@ -50,7 +50,6 @@ export type WorktreeTerminalProvisioningArgs = {
   setupOnly?: boolean
   callerProvidesSurface?: boolean
   startupNeedsTerminal?: boolean
-  setupCommandPlatform: 'windows' | 'posix'
   observeSetupCompletion?: boolean
   // Why: setup and startup must use the same wrapper when startup waits for setup.
   wrappedSetupCommand?: string
@@ -218,21 +217,12 @@ export async function provisionWorktreeTerminals(
       const completionToken =
         args.observeSetupCompletion && !args.wrappedSetupCommand ? randomUUID() : null
       const observed = completionToken
-        ? buildObservedSetupCommand(
-            args.setup.runnerScriptPath,
-            args.setupCommandPlatform,
-            completionToken,
-            args.setup.shell
-          )
+        ? buildObservedSetupCommand(args.setup.runnerScriptPath, completionToken)
         : null
       const command =
         args.wrappedSetupCommand ??
         observed?.command ??
-        buildSetupRunnerCommand(
-          args.setup.runnerScriptPath,
-          args.setupCommandPlatform,
-          args.setup.shell
-        )
+        buildSetupRunnerCommand(args.setup.runnerScriptPath)
       const env = { ...args.setup.envVars, ...observed?.env }
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
         title: 'Setup',

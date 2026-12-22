@@ -107,27 +107,6 @@ describe('#10284 SSH Host alias → github.com owner/repo', () => {
     expect(resolveWithSshGMock).toHaveBeenCalledWith('github.com-work')
   })
 
-  it('resolves aliases inside the repository WSL runtime', async () => {
-    mockRemoteUrl('git@github-work:team/quirky.git')
-    commandExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: 'hostname github.com\nport 22\n',
-      stderr: ''
-    })
-
-    await expect(
-      getOwnerRepoForRemote(REPO, 'origin', null, { wslDistro: 'Ubuntu' })
-    ).resolves.toEqual({
-      owner: 'team',
-      repo: 'quirky'
-    })
-    expect(commandExecFileAsyncMock).toHaveBeenCalledWith('ssh', ['-G', '--', 'github-work'], {
-      cwd: REPO,
-      timeout: 5_000,
-      wslDistro: 'Ubuntu'
-    })
-    expect(resolveWithSshGMock).not.toHaveBeenCalled()
-  })
-
   it('does not read an SSH repoPath locally when its provider is missing', async () => {
     await expect(
       getOwnerRepoForRemote(
@@ -141,26 +120,6 @@ describe('#10284 SSH Host alias → github.com owner/repo', () => {
       )
     ).rejects.toThrow('Remote connection dropped.')
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
-  })
-
-  it('isolates the same alias across native and WSL runtimes', async () => {
-    resolveWithSshGMock.mockResolvedValueOnce(sshConfig('github.com'))
-    commandExecFileAsyncMock.mockResolvedValueOnce({
-      stdout: 'hostname gitlab.com\nport 22\n',
-      stderr: ''
-    })
-
-    await expect(
-      resolveGitHubOwnerRepoFromRemoteUrl('git@forge-work:team/quirky.git')
-    ).resolves.toEqual({ owner: 'team', repo: 'quirky' })
-    await expect(
-      resolveGitHubOwnerRepoFromRemoteUrl('git@forge-work:team/quirky.git', {
-        repoPath: REPO,
-        wslDistro: 'Ubuntu'
-      })
-    ).resolves.toBeNull()
-    expect(resolveWithSshGMock).toHaveBeenCalledTimes(1)
-    expect(commandExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
   it('does not call ssh -G for literal github.com remotes', async () => {

@@ -1,18 +1,12 @@
 import type { MountAdapter } from '../recording-scenario'
 import type { operationModuleLoader } from '../operation-module-loader'
 import type { PrSidebarLoadDeps } from '../../../session/mobile-pr-sidebar-state'
+import { actionTable } from '../action-table'
 
 const WORKTREE = 'repo-9::/w'
 const BRANCH = 'feature'
 
-/**
- * Phase 1 of the PR sidebar, whose recorded state is the `PrSidebarState` it resolves to.
- *
- * `PrSidebarLoadDeps` is five client-taking functions, so the load is driven directly and needs no
- * React host. The containment is what the family holds: a checks leg the reader refuses records
- * `ready` with a `checksError`, where routing it back through `failureState` takes the whole
- * sidebar to `error` and loses the PR the user opened it for.
- */
+/** A refused checks leg must stay `ready` with `checksError`. */
 export function prSidebarMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
@@ -39,17 +33,15 @@ export function prSidebarMountAdapters(
       }
       let state: unknown = 'unloaded'
       return {
-        action(name) {
-          if (name === 'load') {
-            return sidebar
+        action: actionTable('pr sidebar action', {
+          load: () =>
+            sidebar
               .loadPrSidebarData(deps, { worktreeId: WORKTREE, branch: BRANCH })
               .then((next) => {
                 state = next
                 return next
               })
-          }
-          throw new Error(`Unknown pr sidebar action: ${name}`)
-        },
+        }),
         state: () => state,
         dispose: () => {}
       }

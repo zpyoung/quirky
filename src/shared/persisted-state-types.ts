@@ -28,11 +28,6 @@ import type { WorktreeMeta } from './worktree/meta-types'
 import type { WorktreePortBlock } from './worktree/port-block-types'
 import type { WorktreeTag } from './worktree-tags/worktree-tag-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
-import type { QuirkydMigrationEvictedReceipt } from './quirkyd-migration/quirkyd-migration-evicted-receipts'
-import type {
-  QuirkydMigrationImportReceipt,
-  QuirkydMigrationStagedCatalog
-} from './quirkyd-migration/quirkyd-migration-manifest'
 
 export type LegacyPaneKeyAliasEntry = {
   ptyId: string
@@ -129,12 +124,10 @@ export type PersistedState = {
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
   automations: Automation[]
   automationRuns: AutomationRun[]
-  /** Catalogs an quirkyd imported, so a retried commit returns the same receipt. */
-  quirkydMigrationImportReceipts?: QuirkydMigrationImportReceipt[]
-  /** Commits whose full receipt aged out of the list above; still answered as committed. */
-  quirkydMigrationEvictedReceipts?: QuirkydMigrationEvictedReceipt[]
-  /** Catalogs staged on an quirkyd and not yet committed or aborted. */
-  quirkydMigrationStagedCatalogs?: QuirkydMigrationStagedCatalog[]
+  /** Written by servers that imported a migration; carried unread so a downgrade still finds them. */
+  quirkydMigrationImportReceipts?: unknown
+  quirkydMigrationEvictedReceipts?: unknown
+  quirkydMigrationStagedCatalogs?: unknown
   onboarding: OnboardingState
   /** Main-owned telemetry de-dupe marker; never exposed through PersistedUIState. */
   featureInteractionTelemetryBuckets?: FeatureInteractionTelemetryBucketState

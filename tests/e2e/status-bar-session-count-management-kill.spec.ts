@@ -87,11 +87,6 @@ test.describe('Status bar CLI session count', () => {
     quirkyPage: page,
     electronApp
   }) => {
-    test.skip(
-      process.platform === 'win32',
-      'Named-pipe daemon endpoints need a different socket path derivation.'
-    )
-
     await waitForSessionReady(page)
     await waitForActiveWorktree(page)
     await ensureTerminalVisible(page)

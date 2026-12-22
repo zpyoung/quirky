@@ -7,7 +7,7 @@ import {
   STAGED_FILE_UPLOAD_METHODS
 } from '../../../src/shared/staged-file-save'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { WorkspaceFileMutationPin } from './mobile-workspace-file-mutations'
 
@@ -26,60 +26,36 @@ export const guardedFileWriteResult = rpcResultVariant(
     })
   ])
 )
-const saveBegin = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-stage-save',
-    method: STAGED_FILE_SAVE_METHODS.begin,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: beginResult
-  })
-)
-const uploadBegin = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-stage-upload',
-    method: STAGED_FILE_UPLOAD_METHODS.begin,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: beginResult
-  })
-)
-const chunk = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-stage-chunk',
-    method: STAGED_FILE_SAVE_METHODS.chunk,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const commitSave = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-commit-save',
-    method: STAGED_FILE_SAVE_METHODS.commit,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: guardedFileWriteResult
-  })
-)
-const commitUpload = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-commit-upload',
-    method: STAGED_FILE_UPLOAD_METHODS.commit,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
-const abort = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-abort-stage',
-    method: STAGED_FILE_SAVE_METHODS.abort,
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: written
-  })
-)
+const saveBegin = rpcResultOrThrowMessage({
+  name: 'files.explorer-stage-save',
+  method: STAGED_FILE_SAVE_METHODS.begin,
+  read: beginResult
+})
+const uploadBegin = rpcResultOrThrowMessage({
+  name: 'files.explorer-stage-upload',
+  method: STAGED_FILE_UPLOAD_METHODS.begin,
+  read: beginResult
+})
+const chunk = rpcResultOrThrowMessage({
+  name: 'files.explorer-stage-chunk',
+  method: STAGED_FILE_SAVE_METHODS.chunk,
+  read: written
+})
+const commitSave = rpcResultOrThrowMessage({
+  name: 'files.explorer-commit-save',
+  method: STAGED_FILE_SAVE_METHODS.commit,
+  read: guardedFileWriteResult
+})
+const commitUpload = rpcResultOrThrowMessage({
+  name: 'files.explorer-commit-upload',
+  method: STAGED_FILE_UPLOAD_METHODS.commit,
+  read: written
+})
+const abort = rpcResultOrSkip({
+  name: 'files.explorer-abort-stage',
+  method: STAGED_FILE_SAVE_METHODS.abort,
+  read: written
+})
 const options = { failWhenDisconnected: true, timeoutMs: 30_000 }
 
 export async function stageWorkspaceFile({

@@ -39,7 +39,7 @@ describe('terminal dock keybindings', () => {
     const otherClaimants = KEYBINDING_DEFINITIONS.filter(
       (definition) =>
         definition.id !== actionId &&
-        (['darwin', 'linux', 'win32'] as const).some((platform) =>
+        (['darwin', 'linux'] as const).some((platform) =>
           definition.defaultBindings[platform].includes(chord)
         )
     ).map((definition) => definition.id)
@@ -57,13 +57,6 @@ describe('terminal dock keybindings', () => {
     expect(
       findKeybindingConflicts(
         'linux',
-        {},
-        { relevantActionIds: ['terminal.dock.toggle', 'terminal.dock.passthrough'] }
-      )
-    ).toEqual([])
-    expect(
-      findKeybindingConflicts(
-        'win32',
         {},
         { relevantActionIds: ['terminal.dock.toggle', 'terminal.dock.passthrough'] }
       )

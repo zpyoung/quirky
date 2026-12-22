@@ -29,8 +29,12 @@ const CANCEL_ACTION_BY_KIND: Partial<Record<InboxItemKind, CancelAction>> = {
 }
 
 /** True when the row menu offers to cancel this item at its source. */
-export function isCancellable(item: Pick<InboxItem, 'kind'>): boolean {
-  return CANCEL_ACTION_BY_KIND[item.kind] !== undefined
+export function isCancellable(item: Pick<InboxItem, 'kind' | 'holdKey'>): boolean {
+  // only the plugin that asked can withdraw its approval
+  return (
+    parseHoldKey(item.holdKey)?.kind !== 'plugin-approval' &&
+    CANCEL_ACTION_BY_KIND[item.kind] !== undefined
+  )
 }
 
 function fail(reason: string, message: string): never {

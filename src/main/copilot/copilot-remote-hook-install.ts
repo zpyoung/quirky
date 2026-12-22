@@ -68,7 +68,7 @@ export async function installCopilotHooksRemote(
     // Why: SSH remotes use POSIX scripts regardless of Quirky's local OS. Write
     // the script before hooks/quirky.json so a partial install cannot point
     // Copilot at a missing managed command.
-    await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+    await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
     await writeHooksJsonRemote(sftp, remoteConfigPath, config)
 
     return {

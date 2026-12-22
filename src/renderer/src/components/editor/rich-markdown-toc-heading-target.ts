@@ -1,5 +1,6 @@
 import { splitMarkdownDocLinkText } from './markdown-doc-links'
-import { normalizeMarkdownTocTitle, type MarkdownTocItem } from './markdown-table-of-contents'
+import type { MarkdownTocItem } from './markdown-table-of-contents'
+import { foldWhitespace } from '../../../../shared/whitespace-code'
 
 // Why: must cover every level the TOC exposes (MarkdownTocLevel = 1-5). The
 // original bug was this selector stopping at h3 while the TOC listed h4/h5, so
@@ -21,7 +22,7 @@ function headingText(node: Node): string {
 }
 
 function matchingTitle(value: string): string {
-  return normalizeMarkdownTocTitle(
+  return foldWhitespace(
     splitMarkdownDocLinkText(value)
       .map((part) => (part.type === 'text' ? part.value : part.label))
       .join('')

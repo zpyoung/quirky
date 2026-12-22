@@ -305,7 +305,6 @@ describe('remote runtime terminal split authority', () => {
   it("gives a split the host's account env, under the caller's own env", async () => {
     const harness = createHarness()
     harness.runtime.setHostAccountLaunchEnv({
-      wslDistro: 'Ubuntu',
       claude: {},
       terminal: { CODEX_HOME: '/home/u/.quirky/codex/b', QUIRKY_CLAUDE_PROFILE_POINTER: '~/p' }
     })

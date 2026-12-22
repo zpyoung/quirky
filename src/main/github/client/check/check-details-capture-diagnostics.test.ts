@@ -1,33 +1,21 @@
-import '../../../runtime/rpc/unused-default-rpc-methods.test-fixture'
-import type { ChildProcess } from 'node:child_process'
+import { spawnMock, children, endpointOf, installFakeProcessHooks } from './check-process-fixture'
 import { getEventListeners } from 'node:events'
 import type * as ProcessHostModule from '@quirky/process-host'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeFakeSpawn,
   createFakeSpawnedChild
 } from '../../../../shared/__fixtures__/fake-spawned-child'
 import * as capture from '../../../git/command-runner/exec-file-capture'
-import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { GITHUB_PULL_REQUEST_METHODS } from '../../../runtime/rpc/methods/github-pull-request-methods'
-import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 import * as ghUtils from '../../gh-utils'
-import { getPRCheckDetails } from './get-pr-check-details'
+import { checkDetailsDispatcher } from './check-details-rpc-fixture'
 import { prCheckLogTailCache } from './check-job-log-tails'
 
-const { spawnMock, resolverMock, signalMock, forceMock, captureCap } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
+const { resolverMock, captureCap } = vi.hoisted(() => ({
   resolverMock: vi.fn(),
-  signalMock: vi.fn(),
-  forceMock: vi.fn(),
   captureCap: { bytes: 4096, metadata: false }
 }))
-vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
 vi.mock('../../github-api-repository', () => ({ resolveGitHubRepoExecution: resolverMock }))
-vi.mock('@quirky/process-host/process-tree-termination', () => ({
-  signalProcessTree: signalMock,
-  forceTerminateProcessTree: forceMock
-}))
 vi.mock('@quirky/process-host', async (original) => {
   const actual = await original<typeof ProcessHostModule>()
   return {
@@ -44,7 +32,6 @@ vi.mock('@quirky/process-host', async (original) => {
     }
   }
 })
-const children: ChildProcess[] = []
 const signals = new Set<AbortSignal>()
 const sentinels = {
   message: 'PRIVATE_CAPTURE_MESSAGE',
@@ -64,21 +51,6 @@ function privateFailure(): Error {
     killed: false,
     signal: null,
     outputTruncated: false
-  })
-}
-function dispatcher(): RpcDispatcher {
-  const runtime = {
-    getRuntimeId: () => 'capture-runtime',
-    getRepoPRCheckDetails: (
-      _repo: string,
-      args: Parameters<typeof getPRCheckDetails>[1],
-      signal?: AbortSignal
-    ) => getPRCheckDetails('/folder', args, undefined, {}, signal)
-  }
-  return new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This explicit registry invokes only getRuntimeId and getRepoPRCheckDetails.
-    runtime: runtime as unknown as QuirkyRuntimeService,
-    methods: GITHUB_PULL_REQUEST_METHODS
   })
 }
 function serializeDiagnostics(value: unknown): string {
@@ -122,36 +94,24 @@ async function verifyAdmissionIsRetained(): Promise<void> {
   }
 }
 
+installFakeProcessHooks({
+  drained: () => {
+    for (const signal of signals) {
+      expect(getEventListeners(signal, 'abort')).toHaveLength(0)
+    }
+  }
+})
+
 describe('real capture and gh diagnostics through check details RPC', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    children.length = 0
     signals.clear()
     captureCap.bytes = 4096
     captureCap.metadata = false
-    prCheckLogTailCache.clear()
-    signalMock.mockReset().mockResolvedValue(false)
-    forceMock.mockReset().mockResolvedValue(false)
     resolverMock.mockReset().mockResolvedValue({
       ownerRepo: { owner: 'acme', repo: 'widgets' },
       ghOptions: { cwd: '/folder', env: { GH_TOKEN: 'fixture-scope' } }
     })
-    spawnMock.mockReset()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
-  afterEach(async () => {
-    for (const child of children) {
-      child.emit('close', 0, null)
-    }
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(vi.getTimerCount()).toBe(0)
-    for (const signal of signals) {
-      expect(getEventListeners(signal, 'abort')).toHaveLength(0)
-    }
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-
   it.each(['ordinary', 'pid-error', 'runner-timeout', 'caller', 'host'] as const)(
     'keeps %s raw capture fields internal and restores actual admission',
     async (mode) => {
@@ -171,7 +131,7 @@ describe('real capture and gh diagnostics through check details RPC', () => {
         const child = createFakeSpawnedChild(children.length + 1000)
         child.kill = vi.fn(() => false)
         children.push(child)
-        const endpoint = argv.find((arg) => arg.startsWith('repos/')) ?? ''
+        const endpoint = endpointOf(argv)
         if (mode !== 'runner-timeout' && !endpoint.endsWith('/logs')) {
           const stdout = endpoint.includes('/annotations')
             ? '[]'
@@ -183,7 +143,7 @@ describe('real capture and gh diagnostics through check details RPC', () => {
         return child
       })
       const controller = new AbortController()
-      const result = dispatcher().dispatch(
+      const result = checkDetailsDispatcher().dispatch(
         {
           id: mode,
           authToken: 'fixture-auth',

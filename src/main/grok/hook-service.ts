@@ -26,12 +26,6 @@ import {
   writeGrokHookConfigIfUnchanged
 } from './grok-hook-config-file'
 import {
-  hasRegisteredGrokHookOwner,
-  registerGrokHookOwner,
-  releaseGrokHookOwnerAndCheckForPeers,
-  unregisterGrokHookOwnerSync
-} from './grok-hook-owners'
-import {
   clearGrokSymlinkCleanupMarker,
   matchesRecordedGrokSymlinkCleanup,
   recordGrokSymlinkCleanup
@@ -184,22 +178,11 @@ export class GrokHookService {
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
       return notInstalledStatus(configPath, 'Grok hook config changed during installation')
     }
-    const ownsWindowsHook = process.platform === 'win32'
-    try {
-      if (ownsWindowsHook) {
-        registerGrokHookOwner()
-      }
-      writeHooksJson(configPath, config)
-      if (configIsSymlink) {
-        clearGrokSymlinkCleanupMarker(configPath)
-      }
-      return this.getStatus()
-    } catch (error) {
-      if (ownsWindowsHook) {
-        unregisterGrokHookOwnerSync()
-      }
-      throw error
+    writeHooksJson(configPath, config)
+    if (configIsSymlink) {
+      clearGrokSymlinkCleanupMarker(configPath)
     }
+    return this.getStatus()
   }
 
   async installRemote(
@@ -207,19 +190,11 @@ export class GrokHookService {
     remoteHome: string,
     remoteGrokHome?: string
   ): Promise<AgentHookInstallStatus> {
-    return await installRemoteGrokHook(
-      sftp,
-      remoteHome,
-      remoteGrokHome,
-      getGrokManagedScript('posix')
-    )
+    return await installRemoteGrokHook(sftp, remoteHome, remoteGrokHome, getGrokManagedScript())
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    if (process.platform === 'win32') {
-      unregisterGrokHookOwnerSync()
-    }
     clearGrokSymlinkCleanupMarker(configPath)
     const snapshot = readHooksJsonWithRaw(configPath)
     const config = snapshot.config
@@ -249,47 +224,23 @@ export class GrokHookService {
 
   async removeAsync(): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
-    const ownsWindowsHook = process.platform === 'win32'
-    let peerOwnsWindowsHook = false
-    const releaseOwner = async (): Promise<boolean> => {
-      peerOwnsWindowsHook = await releaseGrokHookOwnerAndCheckForPeers()
-      return !peerOwnsWindowsHook
-    }
-    const mutationOptions = ownsWindowsHook
-      ? {
-          beforeHold: releaseOwner,
-          shouldCommit: async () => !(await hasRegisteredGrokHookOwner())
-        }
-      : undefined
     const snapshot = await readGrokHookConfigSnapshot(configPath)
     if (!snapshot.config) {
-      if (ownsWindowsHook) {
-        await releaseOwner()
-      }
       return notInstalledStatus(configPath, 'Could not parse Grok hook config')
     }
     if (snapshot.raw === null) {
-      if (ownsWindowsHook) {
-        await releaseOwner()
-      }
       return notInstalledStatus(configPath)
     }
     const cleanup = removeManagedGrokHookEntries(snapshot.config, getGrokManagedScriptFileName())
     if (!cleanup.removedAny) {
-      if (ownsWindowsHook) {
-        await releaseOwner()
-      }
       return notInstalledStatus(configPath)
     }
     const configIsSymlink = await isGrokHookConfigSymlink(configPath)
     const unlinkable = isQuirkyOwnedRemnant(cleanup.config) && !configIsSymlink
     const serialized = `${JSON.stringify(cleanup.config, null, 2)}\n`
     const updated = unlinkable
-      ? await removeGrokHookConfigIfUnchanged(configPath, snapshot.raw, mutationOptions)
-      : await writeGrokHookConfigIfUnchanged(configPath, snapshot.raw, serialized, mutationOptions)
-    if (peerOwnsWindowsHook) {
-      return this.getStatus()
-    }
+      ? await removeGrokHookConfigIfUnchanged(configPath, snapshot.raw)
+      : await writeGrokHookConfigIfUnchanged(configPath, snapshot.raw, serialized)
     if (updated && configIsSymlink) {
       await recordGrokSymlinkCleanup(configPath, serialized)
     }

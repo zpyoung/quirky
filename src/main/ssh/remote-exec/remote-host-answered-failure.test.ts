@@ -19,7 +19,7 @@ describe('isAnsweredHostFailure', () => {
     ['SFTP permission denied', Object.assign(new Error('Permission denied'), { code: 3 })],
     ['unverified promote', new RelayHostAnsweredError('The host did not verify the runtime')],
     ['unclassified self-test', new RemoteNodeRuntimeSelfTestError(1, 'boom')],
-    ['security modified', new RemoteNodeRuntimeSecurityModifiedError('node.exe')],
+    ['security modified', new RemoteNodeRuntimeSecurityModifiedError('node')],
     ['system ssh exit', new SystemSshCommandExitError('promote', 1, 'Access denied')]
   ])('steps down on an answered %s', (_label, error) => {
     expect(isAnsweredHostFailure(error)).toBe(true)

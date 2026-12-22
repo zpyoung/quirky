@@ -6,7 +6,10 @@ import { fileSearchClaimsTextKey } from '../lib/file-search-shortcut-policy'
 import { getSelectedTextForFileSearch } from '../lib/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugin-command-execution'
-import { findPluginCommandForKeybinding } from '@/lib/plugin-command-keybindings'
+import {
+  findPluginCommandForKeybinding,
+  opensPluginDialog
+} from '@/lib/plugin-command-keybindings'
 import { isEditableTarget } from '@/lib/editable-target'
 import {
   isFloatingWorkspacePanelFocused,
@@ -227,9 +230,11 @@ export function useGlobalKeybindings(args: {
       // Plugin chords are user-reviewed instructional content. They win over
       // built-in defaults only in app focus; terminal/editor/browser handlers
       // retain their own shortcut authority.
-      if (context === 'app') {
+      // Dialog commands are capture-from-anywhere, so they also follow the quirky-first terminal policy.
+      const reachesTerminal = (terminalShortcutPolicy ?? 'quirky-first') === 'quirky-first'
+      if (context === 'app' || reachesTerminal) {
         const pluginCommand = findPluginCommandForKeybinding(
-          pluginCommands,
+          context === 'app' ? pluginCommands : pluginCommands.filter(opensPluginDialog),
           input,
           shortcutPlatform,
           keybindings,

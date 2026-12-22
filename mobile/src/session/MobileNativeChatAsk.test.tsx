@@ -5,18 +5,6 @@ import type { AskPrompt } from '../../../src/shared/native-chat-ask'
 import { NATIVE_CHAT_QUESTION_AUTO_ADVANCE_MS } from '../../../src/shared/native-chat-question-auto-advance'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 
-vi.mock('react-native', () => ({
-  Keyboard: { dismiss: () => {} },
-  Pressable: 'Pressable',
-  ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  Text: 'Text',
-  TextInput: 'TextInput',
-  View: 'View',
-  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
-}))
-vi.mock('lucide-react-native', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', X: 'X' }))
-
 const indent = {
   question: 'Tabs or spaces?',
   multiSelect: false,

@@ -10,7 +10,6 @@ import { getGitBlame } from '../git/source-control/git-blame'
 import { getBranchDiff } from '../git/status'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
 import {
-  localGitOptionsForTarget,
   normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
@@ -34,7 +33,7 @@ export class RuntimeGitDiffCommands {
     return getGitBlame(
       target.worktree.path,
       normalizeRuntimeGitRelativePath(filePath, target.worktree.path),
-      localGitOptionsForTarget(target),
+      {},
       knownHeadOid
     )
   }
@@ -117,7 +116,6 @@ export class RuntimeGitDiffCommands {
           oldPath: oldRelativePath
         },
         {
-          ...localGitOptionsForTarget(target),
           ...this.legacyDiffOptions(),
           admissionTier: 'interactive'
         }

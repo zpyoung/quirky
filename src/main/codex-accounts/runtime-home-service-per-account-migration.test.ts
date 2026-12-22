@@ -40,17 +40,11 @@ beforeEach(() => {
   vi.resetModules()
   testState.userData = mkdtempSync(join(tmpdir(), 'quirky-codex-e-migration-'))
   testState.home = mkdtempSync(join(tmpdir(), 'quirky-codex-e-home-'))
-  for (const key of [
-    'QUIRKY_USER_DATA_PATH',
-    'QUIRKY_DISABLE_CODEX_TRUST_RPC',
-    'CODEX_HOME',
-    'QUIRKY_CODEX_HOME'
-  ]) {
+  for (const key of ['QUIRKY_USER_DATA_PATH', 'CODEX_HOME', 'QUIRKY_CODEX_HOME']) {
     previousEnv[key] = process.env[key]
     delete process.env[key]
   }
   process.env.QUIRKY_USER_DATA_PATH = testState.userData
-  process.env.QUIRKY_DISABLE_CODEX_TRUST_RPC = '1'
   mkdirSync(systemHome(), { recursive: true })
   mkdirSync(sharedHome(), { recursive: true })
 })
@@ -119,7 +113,7 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
       expect(config).not.toContain('[hooks.state')
       expect((await hookService.install(account.managedHomePath)).state).toBe('installed')
       expect(readFileSync(join(account.managedHomePath, 'hooks.json'), 'utf8')).toContain(
-        process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
+        'codex-hook.sh'
       )
       expect(
         readHookTrustEntries(join(account.managedHomePath, 'config.toml')).size

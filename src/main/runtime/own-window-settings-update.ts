@@ -13,6 +13,8 @@ const SETTINGS_WITH_THEIR_OWN_WRITER = [
   'pluginConsents',
   'pluginConsentSnapshots',
   'disabledPlugins',
+  'pluginProjectGrants',
+  'pluginProjectGrants',
   'pluginApprovals',
   'pluginViewsOff',
   'activeRuntimeEnvironmentId',

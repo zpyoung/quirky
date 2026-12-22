@@ -51,7 +51,7 @@ function restingRecord(): AgentSessionRecord {
     provider: 'codex',
     accountHome: { variable: 'CODEX_HOME', path: '/homes/a' },
     providerHandleChain: [],
-    location: { executionHostId: 'local', wslDistro: null },
+    location: { executionHostId: 'local' },
     lease: { claimStatus: 'released', ownerProcess: null, runtimeFence: 1 },
     options: {}
   } as unknown as AgentSessionRecord

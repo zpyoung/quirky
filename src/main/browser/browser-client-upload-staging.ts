@@ -41,14 +41,7 @@ type StagingFilesystem = {
   removeDirectorySync(directory: string): void
 }
 
-// Why: Chromium and AV scanners hold a staged file open briefly, which is EBUSY/EPERM on Windows;
-// `force` only swallows ENOENT, so without retries a transient handle strands the directory.
-const stagingRemovalOptions = {
-  recursive: true,
-  force: true,
-  maxRetries: 3,
-  retryDelay: 50
-} as const
+const stagingRemovalOptions = { recursive: true, force: true } as const
 
 const nodeStagingFilesystem: StagingFilesystem = {
   mkdir: async (directory) => {
@@ -241,9 +234,8 @@ export class BrowserClientUploadStaging {
 }
 
 // Why: the guest sees this name in the file input, so keep the remote basename but strip every
-// separator and reserved form first — the remote controls this string. Windows rules are applied on
-// every platform so a staged name never depends on where the desktop runs.
+// separator and reserved form first — the remote controls this string.
 function stagedFilename(remotePath: string): string {
   const basename = remotePath.replace(/\\/g, '/').split('/').at(-1) ?? ''
-  return normalizeBrowserDownloadFilename(basename, 'win32')
+  return normalizeBrowserDownloadFilename(basename)
 }

@@ -11,6 +11,7 @@ import {
   t,
   words
 } from './controls.js'
+import { liveMarker } from './live-marker.js'
 
 export function layoutPicker(board, select) {
   const picker = group('actions layout-picker')
@@ -47,12 +48,18 @@ export function issueBoard(items, open, move) {
       [
         element('span', { class: 'mono muted' }, issue.id),
         element('strong', {}, issue.title),
-        meta(words(issue.kind), issue.priority !== 'none' && words(issue.priority), issue.labels)
+        meta(
+          words(issue.kind),
+          issue.priority !== 'none' && words(issue.priority),
+          issue.labels,
+          liveMarker(issue.live)
+        )
       ],
       () => open(issue.id),
       'board-title'
     )
     title.dataset.issue = issue.uid
+    title.dataset.id = issue.id
     const options = statuses.filter((key) => key !== issue.status && key !== 'triage')
     const select = element(
       'select',

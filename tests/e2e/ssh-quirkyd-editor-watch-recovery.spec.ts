@@ -3,7 +3,7 @@ import { expect, test } from './helpers/quirky-app'
 import { serverCall } from './helpers/quirkyd-convert-flow'
 import {
   activateManagedWorkspace,
-  launchConvertedProfile,
+  launchManagedProfile,
   relaunchManagedApp,
   skipUnlessManagedDockerHost,
   withManagedHost
@@ -37,7 +37,7 @@ for (const recovery of ['conversion', 'server restart'] as const) {
       execute(
         `printf '# ${marker}\n\nHost-owned Markdown.\n\n[[LATE]]\n' > '${host.remoteRepoPath}/README.md'`
       )
-      const converted = await launchConvertedProfile(fixture, { onLaunch: captureRendererMessages })
+      const converted = await launchManagedProfile(fixture, { onLaunch: captureRendererMessages })
       const { seeded, environmentId } = converted
       const page =
         recovery === 'server restart'

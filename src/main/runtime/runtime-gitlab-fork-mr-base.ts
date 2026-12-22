@@ -11,7 +11,7 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
   repo: Repo
   remote: string
   mrIid: number
-  localGitExecOptions?: { cwd: string; wslDistro?: string }
+  localGitExecOptions?: { cwd: string }
   gitExec: GitExec
   fetchCompareBaseRef: () => Promise<boolean>
   compareBaseRef?: string

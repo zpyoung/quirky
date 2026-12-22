@@ -27,8 +27,11 @@ import {
   reconcileSupersededSshRepos
 } from '../../store/repos/repo-catalog-merge'
 import { getProjectHostSetupProjectionFromState } from '../../store/project-host-setup-selector'
-import { buildRows } from './worktree-list/grouping/build-rows.test-fixture'
-import { worktree as worktreeFixture } from './worktree-list-groups-test-fixtures'
+import {
+  buildSidebarRows,
+  headerRows,
+  worktree as worktreeFixture
+} from './worktree-list-groups-test-fixtures'
 import type { MobileProjectSectionCatalog } from '../../../../shared/mobile-project-sections-contract'
 import { getProjectSectionCatalogFromState } from '../../runtime/sync-runtime-graph/project-section-catalog'
 
@@ -118,27 +121,15 @@ async function desktopHeaders(projectOrderBy: ProjectOrderBy) {
     lastActivityAt: row.lastActivityAt
   }))
   const withWorktrees = new Set(PROJECT_SECTION_PARITY_ROWS.map((row) => row.repoId))
-  return buildRows(
-    'repo',
-    worktrees,
-    new Map(repos.map((repo) => [repo.id, repo])),
-    null,
-    new Set(),
+  const sidebar = buildSidebarRows('repo', worktrees, {
+    repos,
     // As use-section-rows ranks it: the order of state.repos.
-    getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
-    undefined,
+    repoOrder: repos.map((repo) => repo.id),
     projectOrderBy,
-    {},
-    undefined,
-    false,
-    undefined,
-    [],
-    new Set(repos.filter((repo) => !withWorktrees.has(repo.id)).map((repo) => repo.id)),
-    new Map(),
-    new Map(),
-    [],
-    { projects: projection.projects, projectHostSetups: projection.setups }
-  ).flatMap((row) => (row.type === 'header' ? [{ key: row.key, label: row.label }] : []))
+    placeholderRepoIds: repos.filter((repo) => !withWorktrees.has(repo.id)).map((repo) => repo.id),
+    grouping: { projects: projection.projects, projectHostSetups: projection.setups }
+  })
+  return headerRows(sidebar).map((row) => ({ key: row.key, label: row.label }))
 }
 
 /**

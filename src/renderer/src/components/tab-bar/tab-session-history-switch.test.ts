@@ -9,7 +9,6 @@ import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { toWebTerminalSurfaceTabId } from '../../../../shared/terminal-surface-id'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { AiVaultListArgs, AiVaultSession } from '../../../../shared/ai-vault-types'
-import { getDefaultSettings } from '../../../../shared/constants'
 import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
@@ -529,21 +528,6 @@ describe('one pane of a terminal tab', () => {
       ).toBeNull()
     }
   )
-
-  it('offers nothing where the project runs in WSL, whose chat route is refused', () => {
-    mocks.platform = 'win32'
-    const onWindows = (
-      localWindowsRuntimeDefault: { kind: 'wsl'; distro: string } | { kind: 'windows-host' }
-    ) => {
-      makeState(liveClaudeEntry)
-      useAppStore.setState({
-        settings: { ...getDefaultSettings('C:\\Users\\me'), localWindowsRuntimeDefault }
-      })
-      return useAppStore.getState()
-    }
-    expect(paneGate(onWindows({ kind: 'windows-host' }), claudePane)).toBe(true)
-    expect(paneGate(onWindows({ kind: 'wsl', distro: 'Ubuntu' }), claudePane)).toBe(false)
-  })
 
   it('offers nothing over SSH', () => {
     expect(paneGate(makeState(liveClaudeEntry, { connectionId: 'dev-box' }), claudePane)).toBe(

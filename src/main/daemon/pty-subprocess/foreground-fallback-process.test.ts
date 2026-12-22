@@ -6,7 +6,7 @@ describe('resolveFallbackForegroundProcess', () => {
   afterEach(() => setTerminalScopesForTest(null))
 
   // Why not Windows: an empty name there falls back to the shell, and terminal scopes are Linux-only.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reads the terminal scope wrappers as the shell, but a user-typed systemd-run as work',
     () => {
       setTerminalScopesForTest({

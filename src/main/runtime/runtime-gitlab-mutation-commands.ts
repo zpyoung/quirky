@@ -23,7 +23,7 @@ import {
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
 import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
-type LocalGitArgs = [] | [{ wslDistro?: string }]
+type LocalGitArgs = [] | [{}]
 
 export class RuntimeGitLabMutationCommands {
   constructor(

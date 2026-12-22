@@ -14,40 +14,11 @@ import {
   projectHostSetupProjectionFromRepos,
   rm,
   tmpdir,
-  win32,
   writeFile
 } from '../quirky-runtime-test-mocks.spec'
 import { store } from '../quirky-runtime-test-fixtures.spec'
 
 describe('QuirkyRuntimeService', () => {
-  it('deduplicates runtime repo paths with Windows/UNC comparison semantics', async () => {
-    const added: Record<string, unknown>[] = []
-    const uncStore = {
-      ...store,
-      getRepos: () => [
-        {
-          id: 'repo-unc',
-          path: '//Server/Share/Repo',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          addedAt: 1,
-          kind: 'folder'
-        },
-        ...added
-      ],
-      addRepo: (repo: Record<string, unknown>) => {
-        added.push(repo)
-      },
-      getRepo: (id: string) => [...uncStore.getRepos()].find((repo) => repo.id === id) as never
-    }
-    const runtime = new QuirkyRuntimeService(uncStore as never)
-
-    const repo = await runtime.addRepo('//server/share/repo', 'folder')
-
-    expect(repo).toMatchObject({ id: 'repo-unc', path: '//Server/Share/Repo' })
-    expect(added).toHaveLength(0)
-  })
-
   it('browses runtime server directories before projects are added', async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), 'quirky-runtime-browse-'))
     try {
@@ -59,7 +30,7 @@ describe('QuirkyRuntimeService', () => {
       const result = await runtime.browseServerDir(tempRoot)
 
       expect(result.resolvedPath).toBe(tempRoot)
-      expect(result.pathFlavor).toBe(process.platform === 'win32' ? 'win32' : 'posix')
+      expect(result.pathFlavor).toBe('posix')
       expect(result.entries).toEqual([
         { name: 'alpha', isDirectory: true, isSymlink: false },
         { name: 'zeta', isDirectory: true, isSymlink: false },
@@ -68,20 +39,6 @@ describe('QuirkyRuntimeService', () => {
     } finally {
       await rm(tempRoot, { recursive: true, force: true })
     }
-  })
-
-  it.runIf(process.platform === 'win32')('lists drive roots for a server-root browse', async () => {
-    const runtime = new QuirkyRuntimeService(store)
-
-    const result = await runtime.browseServerDir('/')
-
-    expect(result.resolvedPath).toBe('/')
-    expect(result.pathFlavor).toBe('win32')
-    expect(result.entries).toContainEqual({
-      name: win32.parse(tmpdir()).root.toUpperCase(),
-      isDirectory: true,
-      isSymlink: false
-    })
   })
 
   it('defaults runtime addRepo badgeColor to DEFAULT_REPO_BADGE_COLOR', async () => {
@@ -529,7 +486,7 @@ describe('QuirkyRuntimeService', () => {
   it('keeps project clone setup on the cloned host-qualified repo', async () => {
     const destination = await mkdtemp(join(tmpdir(), 'quirky-runtime-project-clone-'))
     const clonePath = join(destination, 'quirky')
-    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy')
     const repos: Record<string, unknown>[] = []
     getRepoUpstreamMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
     const runtimeStore = {
@@ -596,16 +553,14 @@ describe('QuirkyRuntimeService', () => {
     const existingFolder = join(destination, 'quirky')
     mkdirSync(existingFolder, { recursive: true })
     execFileSync('git', ['init'], { cwd: existingFolder, stdio: 'ignore' })
-    const spawnSpy = vi
-      .spyOn(gitRunner, 'gitSpawnAfterWindowsEnvironmentReady')
-      .mockImplementation(() => {
-        // Why: unreachable while the guard holds; stubbed so a regression records the call
-        // instead of shelling out to a real network clone.
-        const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
-        proc.stderr = new EventEmitter()
-        setImmediate(() => proc.emit('close', 1, null))
-        return proc as never
-      })
+    const spawnSpy = vi.spyOn(gitRunner, 'gitSpawnWithNetworkPolicy').mockImplementation(() => {
+      // Why: unreachable while the guard holds; stubbed so a regression records the call
+      // instead of shelling out to a real network clone.
+      const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter }
+      proc.stderr = new EventEmitter()
+      setImmediate(() => proc.emit('close', 1, null))
+      return proc as never
+    })
     const repos: Record<string, unknown>[] = []
     const runtimeStore = {
       ...store,

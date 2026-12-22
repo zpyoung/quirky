@@ -15,7 +15,6 @@ vi.mock('./parcel-watcher-process', () => ({
   subscribeViaWatcherProcess: subscribeViaWatcherProcessMock,
   disposeWatcherProcess: disposeWatcherProcessMock
 }))
-vi.mock('./filesystem-watcher-wsl', () => ({ createWslWatcher: vi.fn() }))
 vi.mock('../providers/ssh-filesystem-dispatch', () => ({
   getSshFilesystemProvider: vi.fn(),
   onSshFilesystemProviderRegistered: () => () => {}

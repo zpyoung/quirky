@@ -5,7 +5,7 @@ import type {
 } from '../../../../shared/native-chat-types'
 import { projectNativeChatTranscript } from '../../../../shared/native-chat-transcript-projection'
 import { nativeChatTurnMembership } from '../../../../shared/native-chat-turn-membership'
-import { compareMessages } from './native-chat-session-assembler'
+import { compareMessages } from './native-chat-message-order'
 import { nativeChatSubagentSections } from './native-chat-subagent-sections'
 import {
   buildNativeChatTranscriptSlots,

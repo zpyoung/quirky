@@ -25,7 +25,7 @@ describe('account RPC methods', () => {
       params: { sourceHome: join(tmpdir(), 'codex-login') },
       runtimeMethod: 'addCodexAccountFromHome',
       expectedSource: join(tmpdir(), 'codex-login'),
-      expectedOptions: { runtime: undefined, wslDistro: null }
+      expectedOptions: { runtime: undefined }
     }
   ])('allows local-socket $methodName calls', async (testCase) => {
     const add = vi.fn().mockResolvedValue({ accounts: [] })
@@ -277,7 +277,6 @@ it('takes a host launch env from the owning desktop and refuses a phone', async 
     throw new Error('accounts.setHostLaunchEnv must be a request method')
   }
   const params = {
-    wslDistro: 'Ubuntu',
     claude: {},
     terminal: { CODEX_HOME: '/home/u/.codex-b' }
   }

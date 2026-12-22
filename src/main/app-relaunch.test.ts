@@ -38,7 +38,7 @@ afterEach(() => {
 })
 
 describe('relaunchApp', () => {
-  it.each(['win32', 'darwin', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'preserves default relaunch arguments for ordinary %s launches',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -47,13 +47,13 @@ describe('relaunchApp', () => {
     }
   )
   it('durably records the reason before scheduling the replacement process', () => {
-    relaunchApp('gpu-fallback', { processReason: 'crashed', exitCode: 5 })
+    relaunchApp('renderer-request', { processReason: 'crashed', exitCode: 5 })
 
     expect(recordDurableCrashBreadcrumbMock).toHaveBeenCalledOnce()
     expect(recordDurableCrashBreadcrumbMock).toHaveBeenCalledWith('app_relaunch_requested', {
       processReason: 'crashed',
       exitCode: 5,
-      reason: 'gpu-fallback'
+      reason: 'renderer-request'
     })
     expect(appRelaunchMock).toHaveBeenCalledOnce()
     expect(recordDurableCrashBreadcrumbMock.mock.invocationCallOrder[0]).toBeLessThan(

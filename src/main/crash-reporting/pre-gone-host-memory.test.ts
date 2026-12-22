@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  getSystemMemoryDetails,
-  setSystemMemoryInfoReaderForTest,
-  withSwapVolumeFreeSpace
-} from './system-memory-details'
+import { getSystemMemoryDetails, setSystemMemoryInfoReaderForTest } from './system-memory-details'
 import {
   readSwapVolumeFreeSpace,
   setSwapVolumeFreeSpaceReaderForTest,
@@ -56,20 +52,6 @@ const AFTER_THE_CORPSE_RELEASED = {
   swapFree: 2_900 * 1024
 }
 
-// Commit limit ~= RAM: a disabled or fixed pagefile, which no amount of empty
-// disk can grow into. `swapTotal > total` is all this API can say about that.
-const FIXED_PAGEFILE_UNDER_PRESSURE = {
-  total: 16_000 * 1024,
-  free: 300 * 1024,
-  swapTotal: 16_100 * 1024,
-  swapFree: 180 * 1024
-}
-
-const NO_PAGEFILE_UNDER_PRESSURE = {
-  ...FIXED_PAGEFILE_UNDER_PRESSURE,
-  swapTotal: 15_900 * 1024
-}
-
 const BEFORE_THE_STORM = {
   total: 16_000 * 1024,
   free: 9_000 * 1024,
@@ -88,7 +70,7 @@ describe('pre-gone host memory', () => {
 
   it('carries a pre-gone host reading, not only the post-mortem one', async () => {
     setSystemMemoryInfoReaderForTest(() => UNDER_COMMIT_PRESSURE)
-    setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 120, volume: 'C:' }))
+    setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 120, volume: '/' }))
     await samplePreGoneSystemMemory(Date.now() - 5_000)
 
     // The renderer dies; its ~400 MB returns to the OS, so the gone-time read
@@ -108,18 +90,15 @@ describe('pre-gone host memory', () => {
     ).toEqual([])
   })
 
-  // Why this decides the cluster: 200 MB available commit is only a REFUSAL when
-  // the pagefile cannot grow, which is what the volume's free space says.
-  it('reports swap-volume free space so low commit can be told from refused commit', async () => {
+  it('reports swap-volume free space beside the memory reading', async () => {
     setSystemMemoryInfoReaderForTest(() => UNDER_COMMIT_PRESSURE)
-    setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 120, volume: 'C:' }))
+    setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 120, volume: '/' }))
     await samplePreGoneSystemMemory(Date.now() - 5_000)
 
     const details = buildProcessGoneCrashDetails({ processType: 'renderer' }, 'renderer')
 
     expect(details.systemMemoryPreGoneSwapVolumeFreeMB).toBe(120)
-    // Which volume was measured: Windows only names the DEFAULT pagefile drive.
-    expect(details.systemMemoryPreGoneSwapVolume).toBe('C:')
+    expect(details.systemMemoryPreGoneSwapVolume).toBe('/')
   })
 
   it('omits swap-volume free space on Linux, where swap cannot grow into free disk', async () => {
@@ -131,21 +110,6 @@ describe('pre-gone host memory', () => {
   })
 
   it('labels the reading with the pressure verdict the platform can actually give', () => {
-    // Windows available commit is only a REFUSAL when the pagefile cannot grow,
-    // which nothing here proves, so no label may read as that verdict.
-    setSystemMemoryInfoReaderForTest(() => UNDER_COMMIT_PRESSURE)
-    const windowsCommit = getSystemMemoryDetails('win32')
-    expect(windowsCommit.systemMemoryPressureSignal).toBe('available-commit-unqualified')
-    expect(
-      withSwapVolumeFreeSpace(windowsCommit, { freeMB: 120, volume: 'C:' }, 'win32')
-        .systemMemoryPressureSignal
-    ).toBe('available-commit-volume-cotimed')
-    // A volume number from a different moment describes a different machine.
-    expect(
-      withSwapVolumeFreeSpace(windowsCommit, { freeMB: 120, volume: 'C:' }, 'win32', false)
-        .systemMemoryPressureSignal
-    ).toBe('available-commit-unqualified')
-
     setSystemMemoryInfoReaderForTest(() => ({ total: 16_000 * 1024, free: 400 * 1024 }))
     expect(getSystemMemoryDetails('linux').systemMemoryPressureSignal).toBe('none')
 
@@ -162,91 +126,10 @@ describe('pre-gone host memory', () => {
     expect(getSystemMemoryDetails('darwin').systemMemoryPressureSignal).toBe('none')
   })
 
-  // Why this and not the volume number: the branch's own repro needed a pagefile
-  // that CANNOT grow to kill anything, and neither the pagefile maximum nor its
-  // drive is readable here — `swapVolumeAnchor` measures SystemRoot's volume,
-  // which a relocated pagefile does not live on.
-  it('never reads free disk as proof the pagefile could have grown', () => {
-    setSystemMemoryInfoReaderForTest(() => FIXED_PAGEFILE_UNDER_PRESSURE)
-    const fixedPagefile = withSwapVolumeFreeSpace(
-      getSystemMemoryDetails('win32'),
-      { freeMB: 812_000, volume: 'C:' },
-      'win32'
-    )
-    // 180 MB of commit beside 812 GB of free disk: co-timed, and still not a
-    // verdict — reading it as "the pagefile had room" is the opposite conclusion.
-    expect(fixedPagefile.systemMemoryPressureSignal).toBe('available-commit-volume-cotimed')
-
-    // The one decisive win32 case: commit limit at or below RAM means there is
-    // no pagefile behind it, so the floor cannot heal however empty the disk is.
-    setSystemMemoryInfoReaderForTest(() => NO_PAGEFILE_UNDER_PRESSURE)
-    expect(
-      withSwapVolumeFreeSpace(
-        getSystemMemoryDetails('win32'),
-        { freeMB: 812_000, volume: 'C:' },
-        'win32'
-      ).systemMemoryPressureSignal
-    ).toBe('available-commit-hard-capped')
-  })
-
-  // Why the verdict and not just the field: a statfs issued on a healthy host at
-  // t=0 that resolves 20 s into a commit storm prints "200 MB commit, 40 GB of
-  // pagefile headroom" — which reads as NOT a commit refusal, the opposite
-  // conclusion, under the branch's most confident label.
-  it('will not let a statfs that outlived its tick qualify the win32 commit verdict', async () => {
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    vi.useFakeTimers()
-    let resolveVolume: (value: SwapVolumeFreeSpace) => void = () => {}
-    try {
-      setSystemMemoryInfoReaderForTest(() => BEFORE_THE_STORM)
-      setSwapVolumeFreeSpaceReaderForTest(
-        () =>
-          new Promise<SwapVolumeFreeSpace>((resolve) => {
-            resolveVolume = resolve
-          })
-      )
-      void samplePreGoneSystemMemory(0)
-
-      // The storm arrives; the in-flight latch makes every tick skip the merge,
-      // so the pending statfs is as old as the tick that STARTED it.
-      setSystemMemoryInfoReaderForTest(() => UNDER_COMMIT_PRESSURE)
-      await samplePreGoneSystemMemory(10_000)
-      await samplePreGoneSystemMemory(20_000)
-
-      resolveVolume({ freeMB: 40_000, volume: 'C:' })
-      await vi.advanceTimersByTimeAsync(0)
-
-      vi.setSystemTime(20_000)
-      const stale = buildProcessGoneCrashDetails({}, 'renderer')
-      expect(stale.systemMemoryPreGoneSwapFreeMB).toBe(200)
-      // The pre-storm volume number still ships — but carrying its own age, and
-      // without promoting the verdict the analyst reads.
-      expect(stale.systemMemoryPreGoneSwapVolumeFreeMB).toBe(40_000)
-      expect(stale.systemMemoryPreGoneSampleAgeMs).toBe(0)
-      expect(stale.systemMemoryPreGoneSwapVolumeAgeMs).toBe(20_000)
-      expect(stale.systemMemoryPreGonePressureSignal).toBe('available-commit-unqualified')
-
-      // The next tick's statfs answers on its own tick, so it qualifies again.
-      setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 900, volume: 'C:' }))
-      await samplePreGoneSystemMemory(30_000)
-      vi.setSystemTime(30_000)
-      const fresh = buildProcessGoneCrashDetails({}, 'renderer')
-      expect(fresh.systemMemoryPreGoneSwapVolumeFreeMB).toBe(900)
-      expect(fresh.systemMemoryPreGoneSwapVolumeAgeMs).toBe(0)
-      expect(fresh.systemMemoryPreGonePressureSignal).toBe('available-commit-volume-cotimed')
-    } finally {
-      vi.useRealTimers()
-      Object.defineProperty(process, 'platform', platform)
-    }
-  })
-
   // Round 5: sample identity alone could not see these ticks. A host read that
   // returns nothing leaves the sample object in place, so `sample === issuedFor`
   // still held 25 s and two ticks later and the statfs re-qualified the verdict.
   it('will not let ticks with a failed host read pass a stale statfs off as co-timed', async () => {
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     vi.useFakeTimers()
     let resolveVolume: (value: SwapVolumeFreeSpace) => void = () => {}
     try {
@@ -259,22 +142,20 @@ describe('pre-gone host memory', () => {
       )
       void samplePreGoneSystemMemory(0)
 
-      // GlobalMemoryStatusEx starts failing: the sample is neither replaced nor erased.
+      // The host read starts failing: the sample is neither replaced nor erased.
       setSystemMemoryInfoReaderForTest(() => null)
       await samplePreGoneSystemMemory(10_000)
       await samplePreGoneSystemMemory(20_000)
 
-      resolveVolume({ freeMB: 40_000, volume: 'C:' })
+      resolveVolume({ freeMB: 40_000, volume: '/' })
       await vi.advanceTimersByTimeAsync(0)
 
       vi.setSystemTime(25_000)
       const details = buildProcessGoneCrashDetails({}, 'renderer')
-      // 25 s of lag: the label must not say co-timed beside that age.
+      // 25 s of lag must show as the volume reading's own age.
       expect(details.systemMemoryPreGoneSwapVolumeAgeMs).toBe(25_000)
-      expect(details.systemMemoryPreGonePressureSignal).toBe('available-commit-unqualified')
     } finally {
       vi.useRealTimers()
-      Object.defineProperty(process, 'platform', platform)
     }
   })
 
@@ -283,7 +164,7 @@ describe('pre-gone host memory', () => {
     vi.setSystemTime(0)
     const readHostMemory = vi.fn(() => UNDER_COMMIT_PRESSURE)
     setSystemMemoryInfoReaderForTest(readHostMemory)
-    setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 120, volume: 'C:' }))
+    setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 120, volume: '/' }))
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
     try {
       startPreGoneCrashSampling()
@@ -342,7 +223,7 @@ describe('pre-gone host memory', () => {
     vi.useFakeTimers()
     try {
       setSystemMemoryInfoReaderForTest(() => UNDER_COMMIT_PRESSURE)
-      setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 42, volume: 'C:' }))
+      setSwapVolumeFreeSpaceReaderForTest(() => Promise.resolve({ freeMB: 42, volume: '/' }))
       await samplePreGoneSystemMemory(0)
 
       // The next tick's statfs hangs — during the paging storm this targets, that
@@ -354,7 +235,7 @@ describe('pre-gone host memory', () => {
 
       const details = buildProcessGoneCrashDetails({}, 'renderer')
       expect(details.systemMemoryPreGoneSwapVolumeFreeMB).toBe(42)
-      expect(details.systemMemoryPreGoneSwapVolume).toBe('C:')
+      expect(details.systemMemoryPreGoneSwapVolume).toBe('/')
       expect(details.systemMemoryPreGoneSampleAgeMs).toBe(0)
       // Carried, not re-read: it ships at its real age, never as a fresh number.
       expect(details.systemMemoryPreGoneSwapVolumeAgeMs).toBe(10_000)

@@ -1,10 +1,4 @@
-import {
-  wrapPosixHookCommand,
-  wrapWindowsHookCommand,
-  type HookDefinition
-} from '../agent-hooks/installer-utils'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
-import { getWindowsSystem32Path } from '../agent-hooks/windows-powershell-hook-launcher'
+import { wrapPosixHookCommand, type HookDefinition } from '../agent-hooks/installer-utils'
 
 // Why: Copilot's user-level hook files can use VS Code-compatible PascalCase
 // names, which match the event vocabulary already normalized by Quirky's hook
@@ -38,23 +32,11 @@ export function getPosixManagedCommand(scriptPath: string, eventName: string): s
 }
 
 export function getManagedCommand(scriptPath: string, eventName: string): string {
-  if (process.platform !== 'win32') {
-    return getPosixManagedCommand(scriptPath, eventName)
-  }
-  // Why an argument, not the hook `env` map: every Copilot version runs the command text, so the
-  // event survives runners that ignore `env`, and each event keeps a distinct managed command.
-  const direct = wrapWindowsDirectCmdHookCommand(scriptPath)
-  // Why `/d`: Copilot runs the `powershell` field only under PowerShell, which starts a bare .cmd
-  // without `/d`, so a printing cmd AutoRun would land ahead of the `{}` Copilot parses.
-  return direct
-    ? `${getWindowsSystem32Path('cmd.exe')} /d /c ${direct} ${eventName}`
-    : wrapWindowsHookCommand(scriptPath, { QUIRKY_COPILOT_HOOK_EVENT: eventName })
+  return getPosixManagedCommand(scriptPath, eventName)
 }
 
 export function getManagedHookDefinition(command: string): HookDefinition {
-  return process.platform === 'win32'
-    ? { type: 'command', powershell: command, timeoutSec: 5 }
-    : { type: 'command', bash: command, timeoutSec: 5 }
+  return { type: 'command', bash: command, timeoutSec: 5 }
 }
 
 export function definitionHasCurrentCommand(definition: HookDefinition, command: string): boolean {

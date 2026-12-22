@@ -29,111 +29,109 @@ async function executeShell(shell, script, env = {}) {
 // Stock macOS Bash must run even when PATH starts with a newer Bash.
 const shells = existsSync('/bin/bash') ? ['/bin/bash', 'bash'] : ['bash']
 
-describe.skipIf(process.platform === 'win32').each(shells)(
-  'recipe shell examples (%s)',
-  (shell) => {
-    const runShell = (script, env) => executeShell(shell, script, env)
+describe.skipIf(false).each(shells)('recipe shell examples (%s)', (shell) => {
+  const runShell = (script, env) => executeShell(shell, script, env)
 
-    it.each(['base', 'auth'])('cleans the %s sandbox on failure and success', async (phase) => {
-      expect(cleanup).toBeDefined()
-      const trap = vercel.match(new RegExp(`trap 'cleanup_snapshot "\\$${phase}"' EXIT`, 'u'))?.[0]
-      expect(trap).toBeDefined()
-      expect(vercel.indexOf(trap)).toBeLessThan(
-        vercel.indexOf(`vercel sandbox create --name "$${phase}"`)
-      )
-      for (const exitCode of [0, 7]) {
-        const result = await runShell(`set -euo pipefail
+  it.each(['base', 'auth'])('cleans the %s sandbox on failure and success', async (phase) => {
+    expect(cleanup).toBeDefined()
+    const trap = vercel.match(new RegExp(`trap 'cleanup_snapshot "\\$${phase}"' EXIT`, 'u'))?.[0]
+    expect(trap).toBeDefined()
+    expect(vercel.indexOf(trap)).toBeLessThan(
+      vercel.indexOf(`vercel sandbox create --name "$${phase}"`)
+    )
+    for (const exitCode of [0, 7]) {
+      const result = await runShell(`set -euo pipefail
 ${cleanup}
 vercel_args=(--scope test-scope)
 ${phase}=unique-test-sandbox
 vercel() { printf '%s\\n' "$@"; }
 ${trap}
 exit ${exitCode}`)
-        expect(result.code).toBe(exitCode)
-        expect(result.stderr).toBe('sandbox\nremove\nunique-test-sandbox\n--scope\ntest-scope\n')
-      }
-    })
+      expect(result.code).toBe(exitCode)
+      expect(result.stderr).toBe('sandbox\nremove\nunique-test-sandbox\n--scope\ntest-scope\n')
+    }
+  })
 
-    it('reports failed cleanup even after an otherwise successful snapshot', async () => {
-      const result = await runShell(`set -euo pipefail
+  it('reports failed cleanup even after an otherwise successful snapshot', async () => {
+    const result = await runShell(`set -euo pipefail
 ${cleanup}
 vercel_args=()
 vercel() { return 9; }
 trap 'cleanup_snapshot unique-test-sandbox' EXIT
 exit 0`)
-      expect(result.code).toBe(1)
-      expect(result.stderr).toContain('Sandbox cleanup failed for unique-test-sandbox')
-    })
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('Sandbox cleanup failed for unique-test-sandbox')
+  })
 
-    it.each([
-      { scope: '', project: '' },
-      { scope: 'scope with spaces *', project: '' },
-      { scope: '', project: 'project with spaces ?' },
-      { scope: 'scope with spaces *', project: 'project with spaces ?' }
-    ])(
-      'runs the full create recipe with scope "$scope" and project "$project"',
-      async ({ scope, project }) => {
-        const result = await runCreateRecipe(shell, {
-          VERCEL_SCOPE: scope,
-          VERCEL_PROJECT: project
-        })
-        expect(result.code).toBe(0)
-        const output = JSON.parse(result.stdout)
-        expect(output.userData).toMatchObject({
-          provider: 'vercel-sandbox',
-          resourceId: 'quirky-fixture-123',
-          snapshotId: 'snap_fixture'
-        })
-        expect(result.calls.map((args) => args.slice(0, 2))).toEqual([
-          ['sandbox', 'create'],
-          ['sandbox', 'exec'],
-          ['sandbox', 'exec']
-        ])
-        const expectedFlags = [
-          ...(scope ? ['--scope', scope] : []),
-          ...(project ? ['--project', project] : [])
-        ]
-        for (const args of result.calls) {
-          const start = args.findIndex((arg) => arg === '--scope' || arg === '--project')
-          if (expectedFlags.length) {
-            expect(args.slice(start, start + expectedFlags.length)).toEqual(expectedFlags)
-          } else {
-            expect(start).toBe(-1)
-          }
-          expect(args).not.toContain('')
-        }
-      }
-    )
-
-    it('removes a failed create with no optional flags', async () => {
-      const result = await runCreateRecipe(shell, { VERCEL_CREATE_EXIT: '7' })
-      expect(result.code).toBe(7)
+  it.each([
+    { scope: '', project: '' },
+    { scope: 'scope with spaces *', project: '' },
+    { scope: '', project: 'project with spaces ?' },
+    { scope: 'scope with spaces *', project: 'project with spaces ?' }
+  ])(
+    'runs the full create recipe with scope "$scope" and project "$project"',
+    async ({ scope, project }) => {
+      const result = await runCreateRecipe(shell, {
+        VERCEL_SCOPE: scope,
+        VERCEL_PROJECT: project
+      })
+      expect(result.code).toBe(0)
+      const output = JSON.parse(result.stdout)
+      expect(output.userData).toMatchObject({
+        provider: 'vercel-sandbox',
+        resourceId: 'quirky-fixture-123',
+        snapshotId: 'snap_fixture'
+      })
       expect(result.calls.map((args) => args.slice(0, 2))).toEqual([
         ['sandbox', 'create'],
-        ['sandbox', 'remove']
+        ['sandbox', 'exec'],
+        ['sandbox', 'exec']
       ])
-      expect(result.calls[1]).toEqual(['sandbox', 'remove', 'quirky-fixture-123'])
-      expect(result.stderr).not.toContain('unbound variable')
-    })
+      const expectedFlags = [
+        ...(scope ? ['--scope', scope] : []),
+        ...(project ? ['--project', project] : [])
+      ]
+      for (const args of result.calls) {
+        const start = args.findIndex((arg) => arg === '--scope' || arg === '--project')
+        if (expectedFlags.length) {
+          expect(args.slice(start, start + expectedFlags.length)).toEqual(expectedFlags)
+        } else {
+          expect(start).toBe(-1)
+        }
+        expect(args).not.toContain('')
+      }
+    }
+  )
 
-    it('disables Git prompts when the Vercel token is absent', async () => {
-      const prefix = vercel.match(
-        /-- bash -lc 'set -euo pipefail; cd "\$QUIRKY_PROJECT_ROOT"; \\\n([\s\S]*?)    git fetch/u
-      )?.[1]
-      expect(prefix).toBeDefined()
-      const result = await runShell(
-        `set -euo pipefail\nunset GH_TOKEN\n${prefix}\nprintf '%s' "$GIT_TERMINAL_PROMPT"`
-      )
-      expect(result.code).toBe(0)
-      expect(result.stdout).toBe('0')
-    })
+  it('removes a failed create with no optional flags', async () => {
+    const result = await runCreateRecipe(shell, { VERCEL_CREATE_EXIT: '7' })
+    expect(result.code).toBe(7)
+    expect(result.calls.map((args) => args.slice(0, 2))).toEqual([
+      ['sandbox', 'create'],
+      ['sandbox', 'remove']
+    ])
+    expect(result.calls[1]).toEqual(['sandbox', 'remove', 'quirky-fixture-123'])
+    expect(result.stderr).not.toContain('unbound variable')
+  })
 
-    it('uses host credentials and refuses unverified SSH hosts without forwarding tokens', async () => {
-      const script = ssh.match(/```bash\n(#!\/usr\/bin\/env bash[\s\S]*?)\n```/u)?.[1]
-      expect(script).toBeDefined()
-      const sync = script.slice(0, script.indexOf('# 2. print'))
-      const result = await runShell(
-        `ssh() { printf '%s\\n' "$@"; }
+  it('disables Git prompts when the Vercel token is absent', async () => {
+    const prefix = vercel.match(
+      /-- bash -lc 'set -euo pipefail; cd "\$QUIRKY_PROJECT_ROOT"; \\\n([\s\S]*?)    git fetch/u
+    )?.[1]
+    expect(prefix).toBeDefined()
+    const result = await runShell(
+      `set -euo pipefail\nunset GH_TOKEN\n${prefix}\nprintf '%s' "$GIT_TERMINAL_PROMPT"`
+    )
+    expect(result.code).toBe(0)
+    expect(result.stdout).toBe('0')
+  })
+
+  it('uses host credentials and refuses unverified SSH hosts without forwarding tokens', async () => {
+    const script = ssh.match(/```bash\n(#!\/usr\/bin\/env bash[\s\S]*?)\n```/u)?.[1]
+    expect(script).toBeDefined()
+    const sync = script.slice(0, script.indexOf('# 2. print'))
+    const result = await runShell(
+      `ssh() { printf '%s\\n' "$@"; }
 ssh_username=worker
 host=example.test
 ssh_port=2222
@@ -141,17 +139,16 @@ project_root='/remote/path with spaces'
 repo_url=https://example.test/org/repo.git
 repo_ref=main
 ${sync}`,
-        { GH_TOKEN: 'test-token-must-not-be-forwarded' }
-      )
-      expect(result.code).toBe(0)
-      expect(result.stderr).toContain('StrictHostKeyChecking=yes')
-      expect(result.stderr).toContain('BatchMode=yes')
-      expect(result.stderr).not.toContain('test-token-must-not-be-forwarded')
-      expect(result.stderr).not.toContain('GH_TOKEN=')
-      expect(script).toContain('export GIT_TERMINAL_PROMPT=0')
-    })
-  }
-)
+      { GH_TOKEN: 'test-token-must-not-be-forwarded' }
+    )
+    expect(result.code).toBe(0)
+    expect(result.stderr).toContain('StrictHostKeyChecking=yes')
+    expect(result.stderr).toContain('BatchMode=yes')
+    expect(result.stderr).not.toContain('test-token-must-not-be-forwarded')
+    expect(result.stderr).not.toContain('GH_TOKEN=')
+    expect(script).toContain('export GIT_TERMINAL_PROMPT=0')
+  })
+})
 
 async function runCreateRecipe(shell, overrides) {
   const script = vercel.match(/```bash\n(#!\/usr\/bin\/env bash[\s\S]*?)\n```/u)?.[1]

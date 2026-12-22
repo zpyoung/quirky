@@ -230,8 +230,7 @@ function formatted(source) {
     writeFileSync(file, source)
     const { command, prefixArgs } = resolveOxcCliInvocation('oxfmt', 'oxfmt', REPO_ROOT)
     execFileSync(command, [...prefixArgs, '--write', file], {
-      stdio: 'ignore',
-      windowsHide: true
+      stdio: 'ignore'
     })
     return readFileSync(file, 'utf8')
   } finally {

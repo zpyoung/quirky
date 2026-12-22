@@ -11,11 +11,9 @@ import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../ipc/file
 import { isENOENT } from '../ipc/filesystem-path-containment'
 import { assertNotExists, createLocalFile } from '../ipc/filesystem-create-path'
 import { classifyFilesystemDirectoryEntries } from '../ipc/filesystem-symlink-directory-entries'
-import { getLocalGitOptionsForRegisteredWorktree } from '../ipc/local-worktree-runtime-options'
 import { listMarkdownDocuments } from '../ipc/markdown-documents'
 import type { RuntimeStore } from '../runtime/runtime-store-contract'
 import { runBundledRipgrepTextSearch } from '../ripgrep/bundled-ripgrep-text-search'
-import { resolveBundledRipgrepWslRouting } from '../ripgrep/bundled-ripgrep-wsl-routing'
 import type { IFilesystemProvider } from './filesystem-provider-contract'
 import type {
   FileWriteDiskPrecondition,
@@ -167,25 +165,15 @@ export function createLocalFilesystemProvider(
         signal
       )
       throwIfSignalAborted(signal)
-      const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, searchOptions.rootPath, rootPath).wslDistro
-      )
       return runBundledRipgrepTextSearch({
         options: searchOptions,
         rootPath,
         // results name the root the caller asked about, not its symlink target
         resultRootPath: searchOptions.rootPath,
-        wslDistro,
-        wslDistroForOutput,
         signal,
         onSpawn: () => () => undefined
       })
     },
-    listMarkdownDocuments: (rootPath) =>
-      listMarkdownDocuments(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(options.requireStore(), rootPath, rootPath)
-      )
+    listMarkdownDocuments: (rootPath) => listMarkdownDocuments(rootPath)
   }
 }

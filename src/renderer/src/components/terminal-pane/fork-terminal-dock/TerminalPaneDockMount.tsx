@@ -11,7 +11,6 @@ import {
   type TerminalDockFocusState
 } from './terminal-pane-dock-focus-transition'
 import { trackPaneFocusOwnership } from './terminal-pane-dock-focus'
-import { REMOTE_CONPTY_UNVERIFIED_DATASET_KEY } from './terminal-dock-remote-conpty'
 
 /** ManagedPane's public view drops the internal dockContainer field (pane-public-view.ts), so
  *  reach it the same way the pane DOM itself advertises it: the '.pane-dock-slot' class every
@@ -24,16 +23,6 @@ function findDockContainer(pane: ManagedPane): HTMLElement | null {
  *  the pane's own pointerdown-focus routing lives outside this module's scope to edit. */
 function findXtermContainer(pane: ManagedPane): HTMLElement | null {
   return pane.container.querySelector<HTMLElement>('.xterm-container')
-}
-
-export { REMOTE_CONPTY_UNVERIFIED_DATASET_KEY }
-
-export function terminalPaneUsesConptyBelowWrapMarkers(pane: ManagedPane): boolean {
-  const windowsPty = pane.terminal.options?.windowsPty
-  if (windowsPty?.backend === 'conpty' && windowsPty.buildNumber === undefined) {
-    return true
-  }
-  return pane.container.dataset[REMOTE_CONPTY_UNVERIFIED_DATASET_KEY] === 'true'
 }
 
 export type TerminalPaneDockMountProps = {

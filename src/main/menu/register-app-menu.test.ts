@@ -110,7 +110,7 @@ function createLocalModulesMenuMode(reset: () => Promise<void>, hasCompanion = f
 }
 
 describe('registerAppMenu', () => {
-  it.each(['linux', 'win32', 'darwin'] as const)(
+  it.each(['linux', 'darwin'] as const)(
     'leaves Ctrl+M to the terminal while preserving macOS minimize on %s',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -279,7 +279,7 @@ describe('registerAppMenu', () => {
     registerAppMenu(options)
 
     // Why: Check for Updates lives under the app-name menu on macOS and
-    // under Help on Windows/Linux. The click behavior must be identical
+    // under Help on Linux. The click behavior must be identical
     // either way.
     const parentLabel = isMac ? 'Quirky' : 'Help'
     const item = getSubmenu(getTemplate(), parentLabel).find(
@@ -351,7 +351,7 @@ describe('registerAppMenu', () => {
 
   // Why: pin the platform on every case — CI runs this suite on Linux only, so an
   // unpinned test leaves the other platforms' branches entirely uncovered.
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'routes Edit > Paste through Quirky coordinated paste ownership on %s',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -376,7 +376,7 @@ describe('registerAppMenu', () => {
     }
   )
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'preserves terminal undo and redo chords on %s',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -431,7 +431,7 @@ describe('registerAppMenu', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'routes Edit selection actions through the focused Quirky window on %s',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -487,7 +487,7 @@ describe('registerAppMenu', () => {
   })
 
   it.each(
-    (['darwin', 'linux', 'win32'] as const).flatMap((platform) =>
+    (['darwin', 'linux'] as const).flatMap((platform) =>
       ['popup', 'child', 'unavailable'].map((focus) => ({ platform, focus }))
     )
   )(
@@ -528,7 +528,7 @@ describe('registerAppMenu', () => {
     }
   )
 
-  it.each(['linux', 'win32'] as const)(
+  it.each(['linux'] as const)(
     'does not invoke the native paste responder on %s without a focused window',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -544,7 +544,7 @@ describe('registerAppMenu', () => {
     }
   )
 
-  it.runIf(!isMac)('puts Settings and Exit under File on Windows/Linux', () => {
+  it.runIf(!isMac)('puts Settings and Exit under File on Linux', () => {
     registerAppMenu(buildMenuOptions())
 
     const template = getTemplate()
@@ -730,7 +730,7 @@ describe('registerAppMenu', () => {
     expect(appearanceSubmenu.find((item) => item.label === rightLabel)?.accelerator).toBeUndefined()
   })
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'keeps the native quit role unless the host supplies a quit handler (%s, #15537)',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
@@ -750,7 +750,7 @@ describe('registerAppMenu', () => {
       const quit = findQuit()
       expect(quit?.role).toBeUndefined()
       expect(quit?.label).toBe(platform === 'darwin' ? 'Quit Quirky' : 'Exit')
-      expect(quit?.accelerator).toBe(platform === 'win32' ? undefined : 'CmdOrCtrl+Q')
+      expect(quit?.accelerator).toBe('CmdOrCtrl+Q')
       // Why untyped: the handler ignores its Electron arguments.
       const click: unknown = quit?.click
       if (typeof click === 'function') {

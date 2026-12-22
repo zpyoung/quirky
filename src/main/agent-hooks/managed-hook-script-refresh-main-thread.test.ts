@@ -55,10 +55,7 @@ describe('managed hook script refresh stays off the main thread', () => {
 
   it('uses no synchronous HOME filesystem calls for missing or stale scripts', async () => {
     const hooksDir = join(state.home, '.quirky', 'agent-hooks')
-    const claudeScript = join(
-      hooksDir,
-      process.platform === 'win32' ? 'claude-hook.cmd' : 'claude-hook.sh'
-    )
+    const claudeScript = join(hooksDir, 'claude-hook.sh')
     await mkdir(hooksDir, { recursive: true })
     await writeFile(claudeScript, 'stale', 'utf-8')
     state.syncCalls = []
@@ -68,22 +65,5 @@ describe('managed hook script refresh stays off the main thread', () => {
     }
 
     expect(syncCallsUnderHome()).toEqual([])
-  })
-
-  it('keeps the Windows Claude entry and payload refresh off the main thread', async () => {
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      const hooksDir = join(state.home, '.quirky', 'agent-hooks')
-      await mkdir(hooksDir, { recursive: true })
-      await writeFile(join(hooksDir, 'claude-hook.cmd'), 'stale', 'utf-8')
-      state.syncCalls = []
-
-      await MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS.find(([agent]) => agent === 'claude')![1]()
-
-      expect(syncCallsUnderHome()).toEqual([])
-    } finally {
-      Object.defineProperty(process, 'platform', platform)
-    }
   })
 })

@@ -88,7 +88,7 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
     },
     async terminate(): Promise<number> {
       retired = true
-      // EOF reaches the guest reader even when this process is an SSH/WSL launcher.
+      // EOF reaches the guest reader even when this process is an SSH launcher.
       child.stdin.end()
       child.kill('SIGKILL')
       child.stdout.destroy()

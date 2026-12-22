@@ -7,16 +7,10 @@ import { join, resolve } from 'node:path'
  * arrive without one: a CLAUDE_CONFIG_DIR left there would flip the pin's comparison and force
  * an explicit pin to the CLI default, which moves the CLI off its default Keychain item.
  */
-export function withoutInheritedClaudeConfigDir(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
-): Record<string, string> {
+export function withoutInheritedClaudeConfigDir(env: NodeJS.ProcessEnv): Record<string, string> {
   const next: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
-    if (
-      value !== undefined &&
-      (platform === 'win32' ? key.toUpperCase() : key) !== 'CLAUDE_CONFIG_DIR'
-    ) {
+    if (value !== undefined && key !== 'CLAUDE_CONFIG_DIR') {
       next[key] = value
     }
   }
@@ -28,10 +22,10 @@ export function defaultClaudeConfigDir(env: NodeJS.ProcessEnv = process.env): st
   return env.CLAUDE_CONFIG_DIR?.trim() || join(homedir(), '.claude')
 }
 
-function samePath(a: string, b: string, platform: NodeJS.Platform): boolean {
+function samePath(a: string, b: string): boolean {
   const left = resolve(a)
   const right = resolve(b)
-  return platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+  return left === right
 }
 
 /**
@@ -50,9 +44,8 @@ export function claudeConfigDirEnvPatch(
   options: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {}
 ): { CLAUDE_CONFIG_DIR?: string } {
   const env = options.env ?? process.env
-  const platform = options.platform ?? process.platform
   const resolved = accountHome.trim()
-  if (!resolved || samePath(resolved, defaultClaudeConfigDir(env), platform)) {
+  if (!resolved || samePath(resolved, defaultClaudeConfigDir(env))) {
     return {}
   }
   return { CLAUDE_CONFIG_DIR: resolved }

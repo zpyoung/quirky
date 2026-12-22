@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/quirkyd-managed-launch-env'
 
-import {
-  QUIRKYD_READINESS_FILENAME,
-  QuirkydRemoteLaunchUnsupportedError
-} from './quirkyd-remote-host-support'
+import { QUIRKYD_READINESS_FILENAME } from './quirkyd-remote-host-support'
 import {
   quirkydLaunchCommand,
   quirkydLivenessBlocksGc,
@@ -21,7 +18,6 @@ import {
 import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 const posix = getRemoteHostPlatform('linux-x64')
-const windows = getRemoteHostPlatform('win32-x64')
 
 const SPEC = {
   remoteInstallDir: '/home/u/.quirky-remote/quirkyd-0.2.0+bb01',
@@ -39,7 +35,6 @@ const READY_LINE = JSON.stringify({
   runtimeId: 'r1',
   boundEndpoint: 'ws://127.0.0.1:7777',
   advertisedEndpoint: null,
-  managedWslCliReconciliation: 'settled',
   pairing: { available: false, reason: 'disabled_by_operator', guidance: 'n/a' },
   health: { buildHash: 'abc', terminalDaemon: { state: 'live' } }
 })
@@ -72,10 +67,6 @@ describe('quirkydLaunchCommand', () => {
       command.indexOf('nohup')
     )
   })
-
-  it('declares the Windows refusal instead of emitting a command that cannot work', () => {
-    expect(() => quirkydLaunchCommand(windows, SPEC)).toThrow(QuirkydRemoteLaunchUnsupportedError)
-  })
 })
 
 describe('readiness parsing', () => {
@@ -99,7 +90,7 @@ describe('readiness parsing', () => {
 
 describe('liveness', () => {
   it('reads the pid recorded in the version dir', () => {
-    expect(quirkydLivenessProbeCommand(posix, SPEC.remoteInstallDir)).toContain('.quirkyd-pid')
+    expect(quirkydLivenessProbeCommand(SPEC.remoteInstallDir)).toContain('.quirkyd-pid')
   })
 
   it.each([

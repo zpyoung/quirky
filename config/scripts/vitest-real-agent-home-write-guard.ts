@@ -42,7 +42,7 @@ const REAL_AGENT_SUITE_SWITCHES = [
   'QUIRKY_REPRO_CODEX_BINARY'
 ]
 const realAgentSuiteOptedIn = () => REAL_AGENT_SUITE_SWITCHES.some((name) => process.env[name])
-const foldCase = process.platform === 'darwin' || process.platform === 'win32'
+const foldCase = process.platform === 'darwin'
 
 function normalize(path: string): string {
   const resolved = resolve(path)

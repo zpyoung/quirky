@@ -1,22 +1,46 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/headless'
-import type { RuntimeTerminalDataMeta } from '../quirky-runtime'
 import {
   TerminalStreamOpcode,
-  decodeTerminalStreamFrame,
-  decodeTerminalStreamText,
-  encodeTerminalStreamFrame,
-  encodeTerminalStreamJson
+  decodeTerminalStreamText
 } from '../../../shared/terminal-stream-protocol'
 import {
-  sendDesktopMultiplexSubscribe,
-  startDesktopMultiplexSubscribe
+  decodeFrames,
+  deferred,
+  desktopSubscribeParams,
+  framesOf,
+  outputText,
+  startMultiplex
 } from './terminal-multiplex-test-harness'
 import {
   TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES,
   TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
 } from '../../../shared/terminal-multiplex-flow-control'
+
+type Snapshot = {
+  data: string
+  cols: number
+  rows: number
+  seq: number
+  pendingEscapeTailAnsi?: string
+}
+
+const emptySnapshot = (seq: number): Snapshot => ({ data: '', cols: 80, rows: 24, seq })
+
+/** Live output frames the client received after the latest snapshot finished. */
+function liveAfterLastSnapshot(frames: Uint8Array<ArrayBufferLike>[]) {
+  const decoded = decodeFrames(frames)
+  const snapshotEnd = decoded.findLastIndex(
+    (frame) => frame.opcode === TerminalStreamOpcode.SnapshotEnd
+  )
+  return decoded
+    .slice(snapshotEnd + 1)
+    .filter((frame) => frame.opcode === TerminalStreamOpcode.Output)
+}
+
+const liveText = (frames: ReturnType<typeof liveAfterLastSnapshot>): string =>
+  frames.map((frame) => decodeTerminalStreamText(frame.payload)).join('')
 
 afterEach(() => vi.useRealTimers())
 
@@ -33,74 +57,40 @@ describe.each([
       'preserves DA1 ownership across the %s snapshot without replaying stale CPR',
       async (kind) => {
         vi.useFakeTimers()
-        let output: ((data: string, meta?: RuntimeTerminalDataMeta) => void) | undefined
-        let completeSnapshot:
-          | ((snapshot: {
-              data: string
-              cols: number
-              rows: number
-              seq: number
-              pendingEscapeTailAnsi?: string
-            }) => void)
-          | undefined
+        const snapshot = deferred<Snapshot>()
+        let snapshotHeld = false
         let holdSnapshot = kind === 'initial'
         const answerYieldedTerminalQueries = vi.fn()
-        const harness = startDesktopMultiplexSubscribe({
+        const harness = startMultiplex({
           isSoleRemoteTerminalQueryOwner: () => soleOwner,
           answerYieldedTerminalQueries,
           serializeTerminalBuffer: vi.fn(async () => {
             if (!holdSnapshot) {
-              return { data: '', cols: 80, rows: 24, seq: 0 }
+              return emptySnapshot(0)
             }
-            return new Promise<{
-              data: string
-              cols: number
-              rows: number
-              seq: number
-              pendingEscapeTailAnsi?: string
-            }>((resolve) => {
-              completeSnapshot = resolve
-            })
-          }),
-          subscribeToTerminalData: vi.fn((_ptyId, listener) => {
-            output = listener
-            return vi.fn()
+            snapshotHeld = true
+            return snapshot.promise
           })
         })
         try {
-          await vi.waitFor(() => expect(harness.handlers.has(0)).toBe(true))
-          sendDesktopMultiplexSubscribe(harness.handlers)
-          await vi.waitFor(() => expect(output).toBeDefined())
+          await harness.ready()
+          harness.subscribe(desktopSubscribeParams())
+          await vi.waitFor(() => expect(harness.listeners.size).toBe(1))
           if (kind === 'requested') {
-            await vi.waitFor(() =>
-              expect(
-                harness.messages.some(
-                  (message) => JSON.parse(message).result?.type === 'subscribed'
-                )
-              ).toBe(true)
-            )
+            await harness.subscribed()
             holdSnapshot = true
-            harness.handlers.get(7)?.(
-              decodeTerminalStreamFrame(
-                encodeTerminalStreamFrame({
-                  opcode: TerminalStreamOpcode.SnapshotRequest,
-                  streamId: 7,
-                  seq: 2,
-                  payload: encodeTerminalStreamJson({})
-                })
-              )!
-            )
+            harness.send(7, TerminalStreamOpcode.SnapshotRequest, {}, 2)
           }
-          await vi.waitFor(() => expect(completeSnapshot).toBeDefined())
+          await vi.waitFor(() => expect(snapshotHeld).toBe(true))
           const prefix = 'covered\x1b[6n\x1b['
           const finalChunk = `c${pending}${suffix}`
           const snapshotSeq = prefix.length + 1 + pending.length
-          output?.(prefix, { seq: prefix.length, rawLength: prefix.length })
-          output?.(finalChunk, {
+          harness.emit(prefix, { seq: prefix.length, rawLength: prefix.length })
+          harness.emit(finalChunk, {
             seq: prefix.length + finalChunk.length,
             rawLength: finalChunk.length
           })
-          completeSnapshot?.({
+          snapshot.resolve({
             data: 'covered',
             cols: 80,
             rows: 24,
@@ -109,16 +99,10 @@ describe.each([
           })
           await vi.runOnlyPendingTimersAsync()
 
-          const frames = harness.binaryFrames.map(decodeTerminalStreamFrame)
-          const snapshotEnd = frames.findLastIndex(
-            (frame) => frame?.opcode === TerminalStreamOpcode.SnapshotEnd
+          const live = liveAfterLastSnapshot(harness.binaryFrames)
+          expect(liveText(live)).toBe(
+            soleOwner ? `${pending ? '\x18' : ''}\x1b[c${pending}${suffix}` : suffix
           )
-          const live = frames
-            .slice(snapshotEnd + 1)
-            .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-          expect(
-            live.map((frame) => frame && decodeTerminalStreamText(frame.payload)).join('')
-          ).toBe(soleOwner ? `${pending ? '\x18' : ''}\x1b[c${pending}${suffix}` : suffix)
           if (soleOwner) {
             expect(live[0]?.seq).toBe(0)
           }
@@ -131,13 +115,11 @@ describe.each([
             await vi.runOnlyPendingTimersAsync()
             await seeded
             for (const frame of live) {
-              if (frame) {
-                const parsed = new Promise<void>((resolve) =>
-                  terminal.write(decodeTerminalStreamText(frame.payload), resolve)
-                )
-                await vi.runOnlyPendingTimersAsync()
-                await parsed
-              }
+              const parsed = new Promise<void>((resolve) =>
+                terminal.write(decodeTerminalStreamText(frame.payload), resolve)
+              )
+              await vi.runOnlyPendingTimersAsync()
+              await parsed
             }
             expect(replies).toEqual(soleOwner ? ['\x1b[?1;2c'] : [])
             expect(terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('AFTER')
@@ -145,8 +127,7 @@ describe.each([
             terminal.dispose()
           }
         } finally {
-          harness.registry.cleanupSubscription('terminal-multiplex:conn-desktop-first-paint')
-          await harness.dispatchPromise
+          await harness.close()
         }
         expect(answerYieldedTerminalQueries).not.toHaveBeenCalled()
       }
@@ -162,59 +143,38 @@ it.each([
   'preserves bounded query ownership for $queryCount transformed queries during $action',
   async ({ queryCount, action }) => {
     vi.useFakeTimers()
-    let output: ((data: string, meta?: RuntimeTerminalDataMeta) => void) | undefined
-    let completeSnapshot:
-      | ((snapshot: { data: string; cols: number; rows: number; seq: number }) => void)
-      | undefined
+    const snapshot = deferred<Snapshot>()
+    let snapshotHeld = false
     let holdSnapshot = false
     const answerYieldedTerminalQueries = vi.fn()
-    const harness = startDesktopMultiplexSubscribe({
+    const harness = startMultiplex({
       isSoleRemoteTerminalQueryOwner: () => true,
       answerYieldedTerminalQueries,
       serializeTerminalBuffer: vi.fn(async () => {
         if (!holdSnapshot) {
-          return { data: '', cols: 80, rows: 24, seq: 0 }
+          return emptySnapshot(0)
         }
-        return new Promise<{ data: string; cols: number; rows: number; seq: number }>((resolve) => {
-          completeSnapshot = resolve
-        })
-      }),
-      subscribeToTerminalData: vi.fn((_ptyId, listener) => {
-        output = listener
-        return vi.fn()
+        snapshotHeld = true
+        return snapshot.promise
       })
     })
-    const send = (opcode: TerminalStreamOpcode, payload: Record<string, unknown>): void => {
-      harness.handlers.get(7)?.(
-        decodeTerminalStreamFrame(
-          encodeTerminalStreamFrame({
-            opcode,
-            streamId: 7,
-            seq: 2,
-            payload: encodeTerminalStreamJson(payload)
-          })
-        )!
-      )
-    }
+    const send = (opcode: TerminalStreamOpcode, payload: object): void =>
+      harness.send(7, opcode, payload, 2)
     try {
-      await vi.waitFor(() => expect(harness.handlers.has(0)).toBe(true))
-      sendDesktopMultiplexSubscribe(harness.handlers, { ackOutput: 1, outputPause: 1 })
-      await vi.waitFor(() =>
-        expect(
-          harness.messages.some((message) => JSON.parse(message).result?.type === 'subscribed')
-        ).toBe(true)
-      )
+      await harness.ready()
+      harness.subscribe(desktopSubscribeParams({ ackOutput: 1, outputPause: 1 }))
+      await harness.subscribed()
       const fill = 'x'.repeat(TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES - 3)
-      output?.(fill, { seq: fill.length, rawLength: fill.length })
+      harness.emit(fill, { seq: fill.length, rawLength: fill.length })
       await vi.runOnlyPendingTimersAsync()
       harness.binaryFrames.splice(0)
       holdSnapshot = true
       send(TerminalStreamOpcode.SnapshotRequest, {})
-      await vi.waitFor(() => expect(completeSnapshot).toBeDefined())
+      await vi.waitFor(() => expect(snapshotHeld).toBe(true))
       const rawLength = queryCount * 10
       const seq = fill.length + rawLength
-      output?.('\x1b[c'.repeat(queryCount), { seq, rawLength, transformed: true })
-      completeSnapshot?.({ data: '', cols: 80, rows: 24, seq })
+      harness.emit('\x1b[c'.repeat(queryCount), { seq, rawLength, transformed: true })
+      snapshot.resolve(emptySnapshot(seq))
       await vi.runOnlyPendingTimersAsync()
       if (action === 'pause') {
         send(TerminalStreamOpcode.SetOutputPaused, { paused: true })
@@ -222,20 +182,14 @@ it.each([
         send(TerminalStreamOpcode.Ack, { bytes: fill.length + 3 })
         await vi.runOnlyPendingTimersAsync()
       }
-      const sentQueries = harness.binaryFrames
-        .map(decodeTerminalStreamFrame)
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-        .map((frame) => frame && decodeTerminalStreamText(frame.payload))
-        .join('')
-      expect(sentQueries).toBe('\x1b[c'.repeat(action === 'pause' ? 1 : 16))
+      expect(outputText(harness.binaryFrames)).toBe('\x1b[c'.repeat(action === 'pause' ? 1 : 16))
       if (action === 'pause') {
         expect(answerYieldedTerminalQueries).toHaveBeenCalledExactlyOnceWith('pty-1', '\x1b[c')
       } else {
         expect(answerYieldedTerminalQueries).not.toHaveBeenCalled()
       }
     } finally {
-      harness.registry.cleanupSubscription('terminal-multiplex:conn-desktop-first-paint')
-      await harness.dispatchPromise
+      await harness.close()
     }
   }
 )
@@ -243,35 +197,24 @@ it.each([
 type ReleaseHeldSnapshot = (extra?: { pendingEscapeTailAnsi?: string }) => void
 
 async function startSoleQueryOwnerStream() {
-  let listener: ((data: string, meta?: RuntimeTerminalDataMeta) => void) | undefined
   let seq = 0
   let holdNextSnapshot = false
   let releaseSnapshot: ReleaseHeldSnapshot | undefined
   const answerYieldedTerminalQueries = vi.fn()
-  const harness = startDesktopMultiplexSubscribe({
+  const harness = startMultiplex({
     isSoleRemoteTerminalQueryOwner: () => true,
     answerYieldedTerminalQueries,
     serializeTerminalBuffer: vi.fn(async () => {
       if (!holdNextSnapshot) {
-        return { data: '', cols: 80, rows: 24, seq }
+        return emptySnapshot(seq)
       }
       holdNextSnapshot = false
-      return new Promise<{
-        data: string
-        cols: number
-        rows: number
-        seq: number
-        pendingEscapeTailAnsi?: string
-      }>((resolve) => {
-        releaseSnapshot = (extra) => resolve({ data: '', cols: 80, rows: 24, seq, ...extra })
+      return new Promise<Snapshot>((resolve) => {
+        releaseSnapshot = (extra) => resolve({ ...emptySnapshot(seq), ...extra })
       })
-    }),
-    subscribeToTerminalData: vi.fn((_ptyId, onData) => {
-      listener = onData
-      return vi.fn()
     })
   })
-  await vi.waitFor(() => expect(harness.handlers.has(0)).toBe(true))
+  await harness.ready()
   return {
     answerYieldedTerminalQueries,
     holdNextSnapshot: (): void => {
@@ -284,56 +227,30 @@ async function startSoleQueryOwnerStream() {
       return release
     },
     subscribe: async (): Promise<void> => {
-      sendDesktopMultiplexSubscribe(harness.handlers)
-      await vi.waitFor(() => expect(listener).toBeDefined())
+      harness.subscribe(desktopSubscribeParams())
+      await vi.waitFor(() => expect(harness.listeners.size).toBe(1))
     },
-    waitSubscribed: () =>
-      vi.waitFor(() =>
-        expect(
-          harness.messages.some((message) => JSON.parse(message).result?.type === 'subscribed')
-        ).toBe(true)
-      ),
-    send: (opcode: TerminalStreamOpcode, payload: Record<string, unknown>): void => {
-      harness.handlers.get(7)?.(
-        decodeTerminalStreamFrame(
-          encodeTerminalStreamFrame({
-            opcode,
-            streamId: 7,
-            seq: 2,
-            payload: encodeTerminalStreamJson(payload)
-          })
-        )!
-      )
-    },
+    waitSubscribed: () => harness.subscribed(),
+    send: (opcode: TerminalStreamOpcode, payload: object): void =>
+      harness.send(7, opcode, payload, 2),
     emit: async (data: string, { holdInBatcher = false } = {}): Promise<void> => {
       seq += data.length
-      listener?.(data, { seq, rawLength: data.length })
+      harness.emit(data, { seq, rawLength: data.length })
       if (!holdInBatcher) {
         await vi.runOnlyPendingTimersAsync()
       }
     },
     currentSeq: (): number => seq,
     snapshotEndCount: (): number =>
-      harness.binaryFrames
-        .map(decodeTerminalStreamFrame)
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.SnapshotEnd).length,
+      framesOf(harness.binaryFrames, TerminalStreamOpcode.SnapshotEnd).length,
     /** `viewerCutoffSeq` mirrors the viewer dropping seq'd output its recovery snapshot covers. */
-    outputAfterLastSnapshot: (viewerCutoffSeq = 0): string => {
-      const frames = harness.binaryFrames.map(decodeTerminalStreamFrame)
-      const snapshotEnd = frames.findLastIndex(
-        (frame) => frame?.opcode === TerminalStreamOpcode.SnapshotEnd
-      )
-      return frames
-        .slice(snapshotEnd + 1)
-        .filter((frame) => frame?.opcode === TerminalStreamOpcode.Output)
-        .filter((frame) => !frame?.seq || frame.seq > viewerCutoffSeq)
-        .map((frame) => frame && decodeTerminalStreamText(frame.payload))
-        .join('')
-    },
-    cleanup: async (): Promise<void> => {
-      harness.registry.cleanupSubscription('terminal-multiplex:conn-desktop-first-paint')
-      await harness.dispatchPromise
-    }
+    outputAfterLastSnapshot: (viewerCutoffSeq = 0): string =>
+      liveText(
+        liveAfterLastSnapshot(harness.binaryFrames).filter(
+          (frame) => !frame.seq || frame.seq > viewerCutoffSeq
+        )
+      ),
+    cleanup: harness.close
   }
 }
 

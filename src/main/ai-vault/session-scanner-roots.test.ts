@@ -13,12 +13,9 @@ describe('claude session roots', () => {
   it('lists the CLAUDE_CONFIG_DIR tree ahead of the default home', () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', '/opt/claude-home')
 
-    expect(
-      AI_VAULT_AGENT_SOURCES.claude.rootDirs({ claudeProfileProjectsDirs: [] }, ['/wsl/home/ada'])
-    ).toEqual([
+    expect(AI_VAULT_AGENT_SOURCES.claude.rootDirs({ claudeProfileProjectsDirs: [] })).toEqual([
       join('/opt/claude-home', 'projects'),
-      join(homedir(), '.claude', 'projects'),
-      join('/wsl/home/ada', '.claude', 'projects')
+      join(homedir(), '.claude', 'projects')
     ])
   })
 
@@ -26,10 +23,10 @@ describe('claude session roots', () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', '/opt/claude-home')
 
     expect(
-      AI_VAULT_AGENT_SOURCES.claude.rootDirs(
-        { claudeProjectsDir: '/scan/projects', claudeProfileProjectsDirs: [] },
-        []
-      )
+      AI_VAULT_AGENT_SOURCES.claude.rootDirs({
+        claudeProjectsDir: '/scan/projects',
+        claudeProfileProjectsDirs: []
+      })
     ).toEqual(['/scan/projects'])
   })
 })
@@ -40,17 +37,5 @@ describe('ompSessionsRootDirs', () => {
     // to the cwd and allowlist it for renderer-supplied subagent paths.
     expect(ompSessionsRootDirs({ ompSessionsDir: '' })).toEqual([])
     expect(ompSessionsRootDirs({ ompSessionsDir: '   ' })).toEqual([])
-  })
-
-  it('keeps the host root and one root per distinct WSL distro home', () => {
-    expect(
-      ompSessionsRootDirs({
-        ompSessionsDir: '/home/ada/.omp/agent/sessions',
-        wslHomeDirs: ['/wsl/ubuntu/home/ada', '/wsl/ubuntu/home/ada', '  ']
-      })
-    ).toEqual([
-      '/home/ada/.omp/agent/sessions',
-      join('/wsl/ubuntu/home/ada', '.omp', 'agent', 'sessions')
-    ])
   })
 })

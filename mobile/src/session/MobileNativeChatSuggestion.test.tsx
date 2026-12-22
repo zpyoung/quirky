@@ -6,7 +6,6 @@ import { MobileNativeChatSuggestion } from './MobileNativeChatSuggestion'
 const gestures = vi.hoisted(() => ({
   end: (_event: { translationX: number }, _success: boolean) => {}
 }))
-vi.mock('react-native', () => ({ Pressable: 'Pressable', Text: 'Text' }))
 vi.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: 'GestureHandlerRootView',
   GestureDetector: 'GestureDetector',

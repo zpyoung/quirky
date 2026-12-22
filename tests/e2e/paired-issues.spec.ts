@@ -209,7 +209,9 @@ steps:
         await expect(panel.getByRole('button', { name: 'Save rule' })).toHaveCount(0)
         const warning = panel.getByText('Accepting this revision also enables the rule.')
         await expect(warning).toBeVisible()
-        await expect(panel.locator('article pre').filter({ hasText: 'Investigate' })).toBeVisible()
+        await expect(
+          panel.getByRole('group', { name: 'Changes', exact: true }).getByText(/Investigate/)
+        ).toBeVisible()
         await warning.scrollIntoViewIfNeeded()
         await capture(page, 'issues-mobile-review.png')
         await click('Accept revision')

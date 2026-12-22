@@ -69,7 +69,7 @@ export async function refreshLocalBaseRefForWorktreeCreate(
   if (!parsed) {
     return undefined
   }
-  const key = `${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}\0${parsed.fullRef}`
+  const key = `\0${normalizeRuntimePathForComparison(repoPath)}\0${parsed.fullRef}`
   const git = localBaseBranchGit(options)
   const outcome = await waitAtMost(
     // Why: the run can outlive this create's wait, so it clears git read caches itself when it moves main.
@@ -113,7 +113,6 @@ function localBaseBranchGit(options: GitWorktreeExecOptions): LocalBaseBranchGit
   // Why: the run is shared by every create that joins it, so no one create's abort signal or timeout may cut it short.
   const execOptions = (cwd: string) => ({
     cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
   })
   return {

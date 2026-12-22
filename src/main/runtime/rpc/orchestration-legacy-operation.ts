@@ -42,7 +42,6 @@ export type LegacyAskParams = {
   options?: string
   timeoutMs?: number
   compatibilityCliCommand?: 'quirky' | 'quirky-ide' | 'quirky-dev'
-  compatibilityWindowsCommand?: 'quirky' | 'quirky-ide'
 }
 
 export type LegacyReplyParams = {

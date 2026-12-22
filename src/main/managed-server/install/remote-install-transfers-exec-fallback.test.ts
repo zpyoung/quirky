@@ -19,7 +19,6 @@ vi.mock('../../ssh/ssh-exec-stdin-file-transfer', () => ({
 }))
 
 const posix = getRemoteHostPlatform('linux-x64')
-const windows = getRemoteHostPlatform('win32-x64')
 const subsystemRefused = (): Error => new Error('Unable to start subsystem: sftp')
 const sandboxed = (): Error => Object.assign(new Error('No such file'), { code: 2 })
 const unconfirmed = (): Error =>
@@ -108,7 +107,6 @@ describe('relay install transfer fallback selection', () => {
       conn,
       '/local/relay',
       '/h/.quirky-remote/stage/payload',
-      posix,
       { signal: undefined }
     )
     expect(writeStringViaExecStdin).toHaveBeenCalledWith(
@@ -157,9 +155,6 @@ describe('relay install transfer fallback selection', () => {
   })
 
   it('keeps the sandbox diagnosis where exec stdin cannot apply', async () => {
-    await expect(
-      uploadRelayDirectory(connection(sandboxed), '/l', 'C:/Users/u/r', windows)
-    ).rejects.toThrow(/SFTP subsystem sees a different filesystem/)
     await expect(
       uploadRelayDirectory(
         connection(sandboxed, { usesSystemSshTransport: () => true }),

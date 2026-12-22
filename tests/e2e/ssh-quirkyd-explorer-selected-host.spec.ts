@@ -2,9 +2,8 @@ import type { ElectronApplication } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
 import { startQuirkydConvertHost } from './helpers/quirkyd-convert-host'
-import { seedRelayEraProfile, seedRelayEraTarget } from './helpers/quirkyd-upgrade-profile'
-import { mutateStoppedProfileState } from './helpers/persisted-profile-state'
-import { convertAndRetain, reconnect, serverCall } from './helpers/quirkyd-convert-flow'
+import { seedSavedSshHost } from './helpers/saved-ssh-host-seed'
+import { connectAndAddProjects, serverCall } from './helpers/quirkyd-convert-flow'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './helpers/store'
 import { dismissTransientAnnouncement } from './helpers/ssh-config-host-picker'
 import { openFileExplorer } from './helpers/file-explorer'
@@ -15,7 +14,7 @@ import { QUIRKYD_TEMPLATE, skipUnlessManagedDockerHost } from './helpers/quirkyd
 skipUnlessManagedDockerHost()
 
 for (const selectedHost of ['A', 'B'] as const) {
-  test(`same-ID folder explorer follows selected host ${selectedHost}`, async (// oxlint-disable-next-line no-empty-pattern -- This exercise owns its app launch.
+  test(`same-path folder explorer follows selected host ${selectedHost}`, async (// oxlint-disable-next-line no-empty-pattern -- This exercise owns its app launch.
   {}, testInfo) => {
     test.setTimeout(5 * 60_000)
     const hostA = startQuirkydConvertHost('docker', testInfo)
@@ -23,16 +22,12 @@ for (const selectedHost of ['A', 'B'] as const) {
     const session = createRestartSession(testInfo, {
       QUIRKY_QUIRKYD_TEMPLATE_PATH: QUIRKYD_TEMPLATE!
     })
-    const otherSession = createRestartSession(testInfo, {
-      QUIRKY_QUIRKYD_TEMPLATE_PATH: QUIRKYD_TEMPLATE!
-    })
     let app: ElectronApplication | null = null
-    let otherApp: ElectronApplication | null = null
     try {
       if (!hostA.exec || !hostB.exec) {
         throw new Error('Docker controls unavailable')
       }
-      const folderPath = '/tmp/quirky-same-id-folder'
+      const folderPath = '/tmp/quirky-same-path-folder'
       hostA.exec(
         `mkdir -p '${folderPath}/nested' && printf 'initial A\n' > '${folderPath}/INITIAL_A.txt' && printf 'nested A\n' > '${folderPath}/nested/NESTED_A.txt'`
       )
@@ -44,58 +39,10 @@ for (const selectedHost of ['A', 'B'] as const) {
       await waitForSessionReady(first.page)
       await session.close(app)
       app = null
-      const seededA = seedRelayEraProfile(session.userDataDir, hostA.input, {
-        repoPath: hostA.remoteRepoPath,
-        folderPath
-      })
-      const initialOther = await otherSession.launch()
-      otherApp = initialOther.app
-      await waitForSessionReady(initialOther.page)
-      await otherSession.close(otherApp)
-      otherApp = null
-      const seededB = seedRelayEraProfile(otherSession.userDataDir, hostB.input, {
-        repoPath: hostB.remoteRepoPath,
-        folderPath
-      })
-      const folderId = mutateStoppedProfileState(session.userDataDir, (state) => {
-        if (!Array.isArray(state.folderWorkspaces)) {
-          throw new Error('No folder fixture')
-        }
-        const folder = state.folderWorkspaces.find(
-          (entry) => entry.connectionId === seededA.targetId
-        )
-        if (!folder || typeof folder.id !== 'string') {
-          throw new Error('Missing folder owner')
-        }
-        folder.name = 'Folder host A'
-        return folder.id
-      })
-      mutateStoppedProfileState(otherSession.userDataDir, (state) => {
-        if (!Array.isArray(state.folderWorkspaces)) {
-          throw new Error('No folder fixture')
-        }
-        const folder = state.folderWorkspaces.find(
-          (entry) => entry.connectionId === seededB.targetId
-        )
-        if (!folder) {
-          throw new Error('Missing other folder owner')
-        }
-        folder.id = folderId
-        folder.name = 'Folder host B'
-      })
-      const launched = await session.launch()
-      app = launched.app
-      await waitForSessionReady(launched.page)
-      await convertAndRetain(launched.page, session.userDataDir, seededA)
-      await session.close(app)
-      app = null
-      const other = await otherSession.launch()
-      otherApp = other.app
-      await waitForSessionReady(other.page)
-      await convertAndRetain(other.page, otherSession.userDataDir, seededB)
-      await otherSession.close(otherApp)
-      otherApp = null
-      const adoptedTargetId = seedRelayEraTarget(session.userDataDir, hostB.input)
+      // Seeded ids are timestamps.
+      const targetA = seedSavedSshHost(session.userDataDir, hostA.input)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const targetB = seedSavedSshHost(session.userDataDir, hostB.input)
       const restarted = await session.launch()
       app = restarted.app
       const page = restarted.page
@@ -105,33 +52,19 @@ for (const selectedHost of ['A', 'B'] as const) {
         }
       })
       await waitForSessionReady(page)
-      console.log('[adopt-existing-managed-host]', await reconnect(page, adoptedTargetId))
-      const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
-      const environmentA = environments.find(
-        (entry) => entry.quirkydDeployment?.sshTargetId === seededA.targetId
-      )
-      const environmentB = environments.find(
-        (entry) => entry.quirkydDeployment?.sshTargetId === adoptedTargetId
-      )
-      if (!environmentA || !environmentB) {
-        throw new Error('Missing converted host')
-      }
-      console.log(
-        '[actual-folder-owners]',
-        await serverCall(page, environmentA.id, 'folderWorkspace.list'),
-        await serverCall(page, environmentB.id, 'folderWorkspace.list')
-      )
+      const projectsA = await connectAndAddProjects(page, {
+        targetId: targetA,
+        repoPath: hostA.remoteRepoPath,
+        folderPath,
+        folderName: 'Folder host A'
+      })
+      const projectsB = await connectAndAddProjects(page, {
+        targetId: targetB,
+        repoPath: hostB.remoteRepoPath,
+        folderPath,
+        folderName: 'Folder host B'
+      })
       await waitForStartupWorktreeRefresh(page)
-      await expect
-        .poll(() =>
-          page.evaluate(
-            (id) =>
-              window.__store?.getState().folderWorkspaces.filter((folder) => folder.id === id)
-                .length,
-            folderId
-          )
-        )
-        .toBe(2)
       await dismissTransientAnnouncement(page)
       await page.evaluate(() => {
         window.addEventListener('quirky:worktree-file-change', (event) => {
@@ -140,21 +73,21 @@ for (const selectedHost of ['A', 'B'] as const) {
           }
         })
       })
-      const worktreeId = folderWorkspaceKey(folderId)
-      const [index, environment, host, marker] =
+      const [index, projects, host, marker] =
         selectedHost === 'A'
-          ? ([0, environmentA, hostA, 'HOST_A_READY.txt'] as const)
-          : ([1, environmentB, hostB, 'HOST_B_READY.txt'] as const)
+          ? ([0, projectsA, hostA, 'HOST_A_READY.txt'] as const)
+          : ([1, projectsB, hostB, 'HOST_B_READY.txt'] as const)
+      const worktreeId = folderWorkspaceKey(projects.folderId)
       await page.evaluate(
         ({ id, hostId }) => window.__store?.getState().setActiveFolderWorkspace(id, hostId),
         {
-          id: folderId,
-          hostId: toRuntimeExecutionHostId(environment.id)
+          id: projects.folderId,
+          hostId: toRuntimeExecutionHostId(projects.environmentId)
         }
       )
       await expect
         .poll(() => page.evaluate(() => window.__store?.getState().activeWorkspaceExecutionHostId))
-        .toBe(toRuntimeExecutionHostId(environment.id))
+        .toBe(toRuntimeExecutionHostId(projects.environmentId))
       await openFileExplorer(page)
       await expect(page.getByText(`INITIAL_${selectedHost}.txt`, { exact: true })).toBeVisible()
       await expect(
@@ -185,13 +118,13 @@ for (const selectedHost of ['A', 'B'] as const) {
         predicate: (message) =>
           message.text().startsWith('[file-change-event]') &&
           message.text().includes(marker) &&
-          message.text().includes(environment.id),
+          message.text().includes(projects.environmentId),
         timeout: 15_000
       })
       host.exec?.(`printf 'host ${index}\n' > '${folderPath}/${marker}'`)
       console.log(
         '[positive-host-file]',
-        await serverCall(page, environment.id, 'files.read', {
+        await serverCall(page, projects.environmentId, 'files.read', {
           worktree: `id:${worktreeId}`,
           relativePath: marker
         })
@@ -207,17 +140,17 @@ for (const selectedHost of ['A', 'B'] as const) {
       await expect(page.getByText(marker, { exact: true })).toHaveCount(0, { timeout: 10_000 })
       await page.screenshot({ path: testInfo.outputPath(`host-${index}-folder-watch.png`) })
       const otherName = selectedHost === 'A' ? 'B' : 'A'
-      const otherEnvironment = selectedHost === 'A' ? environmentB : environmentA
+      const otherProjects = selectedHost === 'A' ? projectsB : projectsA
       await page
         .getByRole('option')
         .filter({ hasText: `Folder host ${otherName}` })
         .click()
       await expect
         .poll(() => page.evaluate(() => window.__store?.getState().activeWorkspaceExecutionHostId))
-        .toBe(toRuntimeExecutionHostId(otherEnvironment.id))
+        .toBe(toRuntimeExecutionHostId(otherProjects.environmentId))
       console.log(
         '[switched-host-positive-read]',
-        await serverCall(page, otherEnvironment.id, 'files.read', {
+        await serverCall(page, otherProjects.environmentId, 'files.read', {
           worktree: `id:${worktreeId}`,
           relativePath: `INITIAL_${otherName}.txt`
         })
@@ -227,6 +160,10 @@ for (const selectedHost of ['A', 'B'] as const) {
         timeout: 10_000
       })
       await expect(page.getByText(`INITIAL_${selectedHost}.txt`, { exact: true })).toHaveCount(0)
+      await page
+        .locator('[data-quirky-explorer-shell]')
+        .getByRole('button', { name: 'nested', exact: true })
+        .click()
       await expect(page.getByText(`NESTED_${otherName}.txt`, { exact: true })).toBeVisible()
       await expect(page.getByText(`NESTED_${selectedHost}.txt`, { exact: true })).toHaveCount(0)
       await page.screenshot({ path: testInfo.outputPath('same-path-host-switch-refreshed.png') })
@@ -236,14 +173,14 @@ for (const selectedHost of ['A', 'B'] as const) {
         predicate: (message) =>
           message.text().startsWith('[file-change-event]') &&
           message.text().includes(switchedMarker) &&
-          message.text().includes(otherEnvironment.id),
+          message.text().includes(otherProjects.environmentId),
         timeout: 15_000
       })
       otherHost.exec?.(`printf 'switched host\\n' > '${folderPath}/${switchedMarker}'`)
       console.log(
         '[switched-host-created-file]',
-        await serverCall(page, otherEnvironment.id, 'files.read', {
-          worktree: `id:${worktreeId}`,
+        await serverCall(page, otherProjects.environmentId, 'files.read', {
+          worktree: `id:${folderWorkspaceKey(otherProjects.folderId)}`,
           relativePath: switchedMarker
         })
       )
@@ -270,11 +207,7 @@ for (const selectedHost of ['A', 'B'] as const) {
       if (app) {
         await session.close(app)
       }
-      if (otherApp) {
-        await otherSession.close(otherApp)
-      }
       await session.dispose()
-      await otherSession.dispose()
       hostA.cleanup()
       hostB.cleanup()
     }

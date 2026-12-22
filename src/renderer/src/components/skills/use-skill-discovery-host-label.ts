@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 
 /**
- * Names the machine whose skill folders were scanned, so a remote or WSL user
+ * Names the machine whose skill folders were scanned, so a remote user
  * can tell at a glance why sharing is unavailable without reading a per-row
  * sentence. Returns null while the owning runtime is still unknown.
  */

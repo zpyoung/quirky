@@ -214,7 +214,7 @@ async function loadDetectedAgents(
         repo
       }
     : {
-        // Why the workspace: the host resolves its project runtime (a WSL distro on Windows). An
+        // Why the workspace: the host answers for that workspace's project runtime. An
         // older host discards the params and answers with its own default, as it always has.
         ...(await probeHostAgents(client, { worktreeId }, host.refresh)),
         repo

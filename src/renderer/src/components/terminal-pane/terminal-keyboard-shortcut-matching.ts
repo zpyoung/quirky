@@ -1,6 +1,5 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { safeFind } from '../terminal-search-safe-find'
-import { resolveTerminalShortcutAction, type MacOptionAsAlt } from './terminal-shortcut-policy'
 import {
   keybindingMatchesAction,
   type KeybindingOverrides,
@@ -8,50 +7,6 @@ import {
   type TerminalShortcutPolicy
 } from '../../../../shared/keybindings'
 import { isFindQueryTooLarge } from '@/lib/find-query-bounds'
-import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
-
-export function resolveTerminalKeyboardShortcutAction(
-  event: Parameters<typeof resolveTerminalShortcutAction>[0],
-  isMac: Parameters<typeof resolveTerminalShortcutAction>[1],
-  macOptionAsAlt: Parameters<typeof resolveTerminalShortcutAction>[2],
-  optionKeyLocations: Parameters<typeof resolveTerminalShortcutAction>[3],
-  isWindows: Parameters<typeof resolveTerminalShortcutAction>[4],
-  keybindings: Parameters<typeof resolveTerminalShortcutAction>[5],
-  isLocalWindowsConptyPane: Parameters<typeof resolveTerminalShortcutAction>[6],
-  getKittyKeyboardFlagsActivePane: Parameters<typeof resolveTerminalShortcutAction>[7],
-  layoutCharacterForCode: Parameters<typeof resolveTerminalShortcutAction>[8],
-  getWindowsShiftEnterEncoding: Parameters<typeof resolveTerminalShortcutAction>[9],
-  isWindowsTerminalHost: NonNullable<Parameters<typeof resolveTerminalShortcutAction>[10]>,
-  terminalShortcutPolicy: Parameters<typeof resolveTerminalShortcutAction>[11] = 'quirky-first',
-  hasCtrlEnterCsiUAuthority?: Parameters<typeof resolveTerminalShortcutAction>[12],
-  getModifyOtherKeysActivePane?: Parameters<typeof resolveTerminalShortcutAction>[13],
-  isActivePaneNonAgentFullScreen?: Parameters<typeof resolveTerminalShortcutAction>[14]
-): ReturnType<typeof resolveTerminalShortcutAction> {
-  return resolveTerminalShortcutAction(
-    event,
-    isMac,
-    macOptionAsAlt,
-    optionKeyLocations,
-    isWindows,
-    keybindings,
-    isLocalWindowsConptyPane,
-    getKittyKeyboardFlagsActivePane,
-    layoutCharacterForCode,
-    getWindowsShiftEnterEncoding,
-    isWindowsTerminalHost,
-    terminalShortcutPolicy,
-    hasCtrlEnterCsiUAuthority,
-    getModifyOtherKeysActivePane,
-    isActivePaneNonAgentFullScreen
-  )
-}
-
-export function recordKeyboardCreatedTerminalPaneSplit(
-  createdPane: unknown,
-  args: { source: 'contextual_tour' | 'keyboard'; direction: 'vertical' | 'horizontal' }
-): boolean {
-  return recordCreatedTerminalPaneSplit(createdPane, args)
-}
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -124,5 +79,3 @@ export function matchFileSearchShortcut(
     terminalShortcutPolicy
   })
 }
-
-export type { MacOptionAsAlt }

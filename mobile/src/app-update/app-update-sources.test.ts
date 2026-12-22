@@ -38,15 +38,32 @@ function fakeFetch(routes: Record<string, { status: number; body?: unknown }>) {
 const signal = new AbortController().signal
 
 describe('version compare', () => {
-  it('orders plain versions numerically and ignores prerelease or malformed candidates', () => {
-    expect(isNewerReleaseVersion('0.0.51', '0.0.48')).toBe(true)
-    expect(isNewerReleaseVersion('0.0.10', '0.0.9')).toBe(true)
-    expect(isNewerReleaseVersion('0.0.48', '0.0.48')).toBe(false)
-    expect(isNewerReleaseVersion('0.0.47', '0.0.48')).toBe(false)
-    expect(isNewerReleaseVersion('0.0.52-rc.1', '0.0.48')).toBe(false)
-    expect(isNewerReleaseVersion('latest', '0.0.48')).toBe(false)
+  it.each([
+    ['0.0.51', '0.0.48', true],
+    ['0.0.10', '0.0.9', true],
+    ['0.0.48', '0.0.48', false],
+    ['0.0.47', '0.0.48', false],
+    ['0.0.52-rc.1', '0.0.48', false],
+    ['latest', '0.0.48', false]
+  ])('treats %s over %s as newer: %s', (candidate, installed, newer) => {
+    expect(isNewerReleaseVersion(candidate, installed)).toBe(newer)
   })
 })
+
+const RELEASE_050_PAGE = 'https://github.com/zpyoung/quirky/releases/tag/mobile-android-v0.0.50'
+
+/** GitHub answering the recorded tag refs, plus the release probes a case scripts. */
+function github(releases: Record<string, { status: number; body?: unknown }> = {}) {
+  const routes = Object.fromEntries(
+    Object.entries(releases).map(([version, route]) => [releaseUrl(version), route])
+  )
+  const { fetchImpl, requested } = fakeFetch({
+    [REFS_URL]: { status: 200, body: tagRefs },
+    ...routes
+  })
+  const source = createGithubReleaseUpdateSource(fetchImpl)
+  return { check: (installed: string) => source.check(installed, signal), requested }
+}
 
 describe('GitHub release source (Android sideload)', () => {
   it('reads every mobile-android tag from the recorded refs', () => {
@@ -65,30 +82,22 @@ describe('GitHub release source (Android sideload)', () => {
   })
 
   it('offers the newest tag above the installed version once its release is proven', async () => {
-    const { fetchImpl, requested } = fakeFetch({
-      [REFS_URL]: { status: 200, body: tagRefs },
-      [releaseUrl('0.0.50')]: { status: 200, body: release050 }
-    })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.47', signal)
-    ).resolves.toEqual({
+    const { check, requested } = github({ '0.0.50': { status: 200, body: release050 } })
+    await expect(check('0.0.47')).resolves.toEqual({
       kind: 'available',
       version: '0.0.50',
-      url: 'https://github.com/zpyoung/quirky/releases/tag/mobile-android-v0.0.50'
+      url: RELEASE_050_PAGE
     })
     expect(requested).toEqual([REFS_URL, releaseUrl('0.0.50')])
   })
 
   it('falls back past a tag whose build never published a release', async () => {
     const release048 = { ...Object(release050), html_url: 'https://example.test/048' }
-    const { fetchImpl } = fakeFetch({
-      [REFS_URL]: { status: 200, body: tagRefs },
-      [releaseUrl('0.0.50')]: { status: 404 },
-      [releaseUrl('0.0.48')]: { status: 200, body: release048 }
+    const { check } = github({
+      '0.0.50': { status: 404 },
+      '0.0.48': { status: 200, body: release048 }
     })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.47', signal)
-    ).resolves.toEqual({
+    await expect(check('0.0.47')).resolves.toEqual({
       kind: 'available',
       version: '0.0.48',
       url: 'https://example.test/048'
@@ -96,64 +105,36 @@ describe('GitHub release source (Android sideload)', () => {
   })
 
   it('probes at most three candidates and then reports current', async () => {
-    const { fetchImpl, requested } = fakeFetch({
-      [REFS_URL]: { status: 200, body: tagRefs },
-      [releaseUrl('0.0.50')]: { status: 404 },
-      [releaseUrl('0.0.48')]: { status: 404 },
-      [releaseUrl('0.0.47')]: { status: 404 }
+    const { check, requested } = github({
+      '0.0.50': { status: 404 },
+      '0.0.48': { status: 404 },
+      '0.0.47': { status: 404 }
     })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.14', signal)
-    ).resolves.toEqual({
-      kind: 'current'
-    })
+    await expect(check('0.0.14')).resolves.toEqual({ kind: 'current' })
     expect(requested).toHaveLength(4)
   })
 
   it('makes no release probe when nothing is newer', async () => {
-    const { fetchImpl, requested } = fakeFetch({ [REFS_URL]: { status: 200, body: tagRefs } })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.51', signal)
-    ).resolves.toEqual({
-      kind: 'current'
-    })
+    const { check, requested } = github()
+    await expect(check('0.0.51')).resolves.toEqual({ kind: 'current' })
     expect(requested).toEqual([REFS_URL])
   })
 
   it('opens the release page GitHub reports, not one built from the tag', async () => {
-    const renamed = {
-      ...Object(release050),
-      html_url: 'https://github.com/zpyoung/quirky/releases/tag/renamed-page'
-    }
-    const { fetchImpl } = fakeFetch({
-      [REFS_URL]: { status: 200, body: tagRefs },
-      [releaseUrl('0.0.50')]: { status: 200, body: renamed }
-    })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.48', signal)
-    ).resolves.toEqual({
-      kind: 'available',
-      version: '0.0.50',
-      url: 'https://github.com/zpyoung/quirky/releases/tag/renamed-page'
-    })
+    const url = 'https://github.com/zpyoung/quirky/releases/tag/renamed-page'
+    const renamed = { ...Object(release050), html_url: url }
+    const { check } = github({ '0.0.50': { status: 200, body: renamed } })
+    await expect(check('0.0.48')).resolves.toEqual({ kind: 'available', version: '0.0.50', url })
   })
 
   it('rejects on a release probe 5xx instead of moving to an older candidate', async () => {
-    const { fetchImpl, requested } = fakeFetch({
-      [REFS_URL]: { status: 200, body: tagRefs },
-      [releaseUrl('0.0.50')]: { status: 502 }
-    })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.47', signal)
-    ).rejects.toThrow('release HTTP 502')
+    const { check, requested } = github({ '0.0.50': { status: 502 } })
+    await expect(check('0.0.47')).rejects.toThrow('release HTTP 502')
     expect(requested).toEqual([REFS_URL, releaseUrl('0.0.50')])
   })
 
   it('rejects when a release probe cannot reach GitHub', async () => {
-    const { fetchImpl } = fakeFetch({ [REFS_URL]: { status: 200, body: tagRefs } })
-    await expect(
-      createGithubReleaseUpdateSource(fetchImpl).check('0.0.47', signal)
-    ).rejects.toThrow('unexpected request')
+    await expect(github().check('0.0.47')).rejects.toThrow('unexpected request')
   })
 
   it('rejects when GitHub refuses, so the check counts as failed rather than current', async () => {

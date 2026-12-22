@@ -1,195 +1,120 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const {
-  callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
-
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
-})
-
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
+import { describe, expect, it } from 'vitest'
 import {
-  buildWorktree,
+  callMock,
+  calledMethods,
+  expectUsageError,
+  lastJson,
+  listEnvironmentsMock,
+  listing,
+  reply,
+  run,
+  runtimeClientConstructorMock,
+  stdout,
+  useCli,
+  worktree
+} from './cli-main-fixture'
+import { pairRuntimeEnvironment } from './index-test-harness'
+import {
   localRepoDestinationFixtures,
   okFixture,
   queueFixtures,
-  workspaceDestinationFixtures,
-  worktreeListFixture
+  workspaceDestinationFixtures
 } from './test-fixtures'
-import { pairRuntimeEnvironment, useWorktreeAwarenessEnvironment } from './index-test-harness'
+import { AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY } from '../shared/protocol-version'
 
-describe('quirky cli worktree awareness', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+const WORKSPACE = 'id:repo-1::/tmp/repo/feature'
+const SRC = '/tmp/repo/feature/src'
+const DAILY_9AM = 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+const BOTH_TARGETS = `--repo id:repo-1 --workspace ${WORKSPACE} --json`
 
-  it('creates an automation for the enclosing worktree by default', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo', 'abc', 'repo-1')]),
-      ...workspaceDestinationFixtures(),
-      okFixture('req_automation_create', {
-        automation: {
-          id: 'auto-1',
-          name: 'Daily review',
-          prompt: 'Review open changes',
-          agentId: 'codex',
-          projectId: 'repo-1',
-          executionTargetType: 'local',
-          executionTargetId: 'local',
-          schedulerOwner: 'local_host_service',
-          workspaceMode: 'existing',
-          workspaceId: 'repo-1::/tmp/repo/feature',
-          baseBranch: null,
-          timezone: 'America/Toronto',
-          rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-          dtstart: 1,
-          enabled: true,
-          nextRunAt: 2,
-          missedRunPolicy: 'run_once_within_grace',
-          missedRunGraceMinutes: 720,
-          createdAt: 1,
-          updatedAt: 1
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+const createArgs = (name: string, extra: string[] = []) => [
+  ...'automations create --trigger daily --provider codex'.split(' '),
+  '--name',
+  name,
+  '--prompt',
+  'Review open changes',
+  ...extra
+]
+const featureList = () => listing(worktree('/tmp/repo/feature', 'feature/foo'))
+const automation = (extra: Record<string, unknown> = {}) => ({
+  automation: { id: 'auto-1', name: 'Daily review', ...extra }
+})
+const gpu = {
+  id: 'setup-gpu',
+  projectId: 'github:stablyai/orca',
+  hostId: 'runtime:gpu',
+  repoId: 'repo-gpu',
+  path: '/srv/quirky',
+  displayName: 'Quirky',
+  setupState: 'ready',
+  setupMethod: 'legacy-repo',
+  createdAt: 1,
+  updatedAt: 1
+}
+const gpuRunContext = {
+  kind: 'workspace-run',
+  projectId: 'github:stablyai/orca',
+  hostId: 'runtime:gpu',
+  projectHostSetupId: 'setup-gpu',
+  repoId: 'repo-gpu',
+  path: '/srv/quirky'
+}
+const createParams = () => ({
+  name: 'Daily review',
+  prompt: 'Review open changes',
+  precheck: undefined,
+  agentId: 'codex',
+  repo: undefined,
+  workspace: WORKSPACE,
+  workspaceMode: 'existing',
+  baseBranch: undefined,
+  reuseSession: undefined,
+  timezone: undefined,
+  enabled: undefined,
+  missedRunGraceMinutes: undefined,
+  rrule: DAILY_9AM,
+  dtstart: expect.any(Number),
+  destination: { selector: { kind: 'self' } }
+})
 
-    await main(
-      [
-        'automations',
-        'create',
-        '--name',
-        'Daily review',
-        '--trigger',
-        'daily',
-        '--prompt',
-        'Review open changes',
-        '--provider',
-        'codex',
-        '--json'
-      ],
-      '/tmp/repo/feature/src'
-    )
+describe('quirky cli automation targets', () => {
+  useCli()
 
-    expect(callMock).toHaveBeenNthCalledWith(1, 'worktree.list', {
-      limit: 10_000
-    })
-    expect(callMock).toHaveBeenNthCalledWith(4, 'automation.create', {
-      name: 'Daily review',
-      prompt: 'Review open changes',
-      precheck: undefined,
-      agentId: 'codex',
-      repo: undefined,
-      workspace: 'id:repo-1::/tmp/repo/feature',
-      workspaceMode: 'existing',
-      baseBranch: undefined,
-      reuseSession: undefined,
-      timezone: undefined,
-      enabled: undefined,
-      missedRunGraceMinutes: undefined,
-      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      dtstart: expect.any(Number),
-      destination: { selector: { kind: 'self' } }
-    })
+  it.each([
+    ['the enclosing worktree by default', []],
+    ['the cwd when --workspace active is explicit', ['--workspace', 'active']]
+  ])('creates an automation for %s', async (_name, workspaceFlags) => {
+    reply(featureList())
+    queueFixtures(callMock, ...workspaceDestinationFixtures())
+    reply(automation({ workspaceMode: 'existing', rrule: DAILY_9AM }))
+
+    await run(createArgs('Daily review', [...workspaceFlags, '--json']), SRC)
+
+    expect(callMock).toHaveBeenNthCalledWith(1, 'worktree.list', { limit: 10_000 })
+    expect(callMock).toHaveBeenNthCalledWith(4, 'automation.create', createParams())
   })
 
   it('resolves project and host flags for automation create', async () => {
     pairRuntimeEnvironment(listEnvironmentsMock, 'gpu')
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          {
-            id: 'setup-local',
-            projectId: 'github:stablyai/orca',
-            hostId: 'local',
-            repoId: 'repo-local',
-            path: '/tmp/quirky',
-            displayName: 'Quirky',
-            setupState: 'ready',
-            setupMethod: 'legacy-repo',
-            createdAt: 1,
-            updatedAt: 1
-          },
-          {
-            id: 'setup-gpu',
-            projectId: 'github:stablyai/orca',
-            hostId: 'runtime:gpu',
-            repoId: 'repo-gpu',
-            path: '/srv/quirky',
-            displayName: 'Quirky',
-            setupState: 'ready',
-            setupMethod: 'legacy-repo',
-            createdAt: 1,
-            updatedAt: 1
-          }
-        ]
-      }),
-      ...localRepoDestinationFixtures('repo-gpu'),
-      okFixture('req_automation_create', {
-        automation: { id: 'auto-1', name: 'GPU review' }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const local = {
+      ...gpu,
+      id: 'setup-local',
+      hostId: 'local',
+      repoId: 'repo-local',
+      path: '/tmp/quirky'
+    }
+    reply({ setups: [local, gpu] })
+    queueFixtures(callMock, ...localRepoDestinationFixtures('repo-gpu'))
+    reply(automation())
 
-    await main(
-      [
-        'automations',
-        'create',
-        '--name',
-        'GPU review',
-        '--trigger',
-        'daily',
-        '--prompt',
-        'Review open changes',
-        '--provider',
-        'codex',
+    await run(
+      createArgs('GPU review', [
         '--project',
         'github:stablyai/orca',
         '--host',
         'runtime:gpu',
         '--json'
-      ],
-      '/tmp/repo'
+      ])
     )
 
     expect(runtimeClientConstructorMock).toHaveBeenCalledWith(null, 'gpu')
@@ -199,14 +124,7 @@ describe('quirky cli worktree awareness', () => {
       'automation.create',
       expect.objectContaining({
         repo: 'id:repo-gpu',
-        runContext: {
-          kind: 'workspace-run',
-          projectId: 'github:stablyai/orca',
-          hostId: 'runtime:gpu',
-          projectHostSetupId: 'setup-gpu',
-          repoId: 'repo-gpu',
-          path: '/srv/quirky'
-        },
+        runContext: gpuRunContext,
         workspace: undefined,
         workspaceMode: 'new_per_run'
       })
@@ -214,36 +132,11 @@ describe('quirky cli worktree awareness', () => {
   })
 
   it('resolves project-host-setup flags for automation edit with explicit run context', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_project_setups', {
-        setups: [
-          {
-            id: 'setup-gpu',
-            projectId: 'github:stablyai/orca',
-            hostId: 'runtime:gpu',
-            repoId: 'repo-gpu',
-            path: '/srv/quirky',
-            displayName: 'Quirky',
-            setupState: 'ready',
-            setupMethod: 'legacy-repo',
-            createdAt: 1,
-            updatedAt: 1
-          }
-        ]
-      }),
-      okFixture('req_edit_owner', { automation: { id: 'auto-1', name: 'GPU review' } }),
-      ...localRepoDestinationFixtures('repo-gpu'),
-      okFixture('req_edit', {
-        automation: { id: 'auto-1', name: 'GPU review' }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({ setups: [gpu] }, automation())
+    queueFixtures(callMock, ...localRepoDestinationFixtures('repo-gpu'))
+    reply(automation())
 
-    await main(
-      ['automations', 'edit', 'auto-1', '--project-host-setup', 'setup-gpu', '--json'],
-      '/tmp/repo'
-    )
+    await run('automations edit auto-1 --project-host-setup setup-gpu --json')
 
     expect(callMock).toHaveBeenNthCalledWith(1, 'projectHostSetup.list')
     expect(callMock).toHaveBeenNthCalledWith(
@@ -251,200 +144,19 @@ describe('quirky cli worktree awareness', () => {
       'automation.update',
       expect.objectContaining({
         id: 'auto-1',
-        updates: expect.objectContaining({
-          repo: 'id:repo-gpu',
-          runContext: {
-            kind: 'workspace-run',
-            projectId: 'github:stablyai/orca',
-            hostId: 'runtime:gpu',
-            projectHostSetupId: 'setup-gpu',
-            repoId: 'repo-gpu',
-            path: '/srv/quirky'
-          }
-        })
+        updates: expect.objectContaining({ repo: 'id:repo-gpu', runContext: gpuRunContext })
       })
     )
-  })
-
-  it('rejects automation create with both repo and workspace targets', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      [
-        'automations',
-        'create',
-        '--name',
-        'Daily review',
-        '--trigger',
-        'daily',
-        '--prompt',
-        'Review open changes',
-        '--provider',
-        'codex',
-        '--repo',
-        'id:repo-1',
-        '--workspace',
-        'id:repo-1::/tmp/repo/feature',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
-      'Use either --repo or --workspace, not both.'
-    )
-    expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
-  })
-
-  it('rejects automation edit with both repo and workspace targets', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      [
-        'automations',
-        'edit',
-        'auto-1',
-        '--repo',
-        'id:repo-1',
-        '--workspace',
-        'id:repo-1::/tmp/repo/feature',
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
-      'Use either --repo or --workspace, not both.'
-    )
-    expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
-  })
-
-  it.each([
-    {
-      flag: 'enabled',
-      value: 'false',
-      message: '--enabled does not take a value'
-    },
-    {
-      flag: 'disabled',
-      value: 'false',
-      message: '--disabled does not take a value'
-    }
-  ])('rejects automation create --$flag with a string value', async ({ flag, value, message }) => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
-      [
-        'automations',
-        'create',
-        '--name',
-        'Daily review',
-        '--trigger',
-        'daily',
-        '--prompt',
-        'Review open changes',
-        '--provider',
-        'codex',
-        '--repo',
-        'id:repo-1',
-        `--${flag}`,
-        value,
-        '--json'
-      ],
-      '/tmp/repo'
-    )
-
-    expect(callMock).not.toHaveBeenCalled()
-    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(message)
-    expect(process.exitCode).toBe(2)
-
-    process.exitCode = priorExitCode
-  })
-
-  it('resolves explicit automation create workspace active from cwd', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo', 'abc', 'repo-1')]),
-      ...workspaceDestinationFixtures(),
-      okFixture('req_automation_create', {
-        automation: { id: 'auto-1', name: 'Daily review' }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-
-    await main(
-      [
-        'automations',
-        'create',
-        '--name',
-        'Daily review',
-        '--trigger',
-        'daily',
-        '--prompt',
-        'Review open changes',
-        '--provider',
-        'codex',
-        '--workspace',
-        'active',
-        '--json'
-      ],
-      '/tmp/repo/feature/src'
-    )
-
-    expect(callMock).toHaveBeenNthCalledWith(1, 'worktree.list', {
-      limit: 10_000
-    })
-    expect(callMock).toHaveBeenNthCalledWith(4, 'automation.create', {
-      name: 'Daily review',
-      prompt: 'Review open changes',
-      precheck: undefined,
-      agentId: 'codex',
-      repo: undefined,
-      workspace: 'id:repo-1::/tmp/repo/feature',
-      workspaceMode: 'existing',
-      baseBranch: undefined,
-      timezone: undefined,
-      enabled: undefined,
-      missedRunGraceMinutes: undefined,
-      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      dtstart: expect.any(Number),
-      reuseSession: undefined,
-      destination: { selector: { kind: 'self' } }
-    })
   })
 
   it('resolves explicit automation edit workspace current from cwd', async () => {
-    queueFixtures(
-      callMock,
-      worktreeListFixture([buildWorktree('/tmp/repo/feature', 'feature/foo', 'abc', 'repo-1')]),
-      okFixture('req_edit_owner', { automation: { id: 'auto-1', name: 'Daily review' } }),
-      ...workspaceDestinationFixtures(),
-      okFixture('req_edit', {
-        automation: { id: 'auto-1', name: 'Daily review' }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply(featureList(), automation())
+    queueFixtures(callMock, ...workspaceDestinationFixtures())
+    reply(automation())
 
-    await main(
-      ['automations', 'edit', 'auto-1', '--workspace', 'current', '--enabled', '--json'],
-      '/tmp/repo/feature/src'
-    )
+    await run('automations edit auto-1 --workspace current --enabled --json', SRC)
 
-    expect(callMock).toHaveBeenNthCalledWith(1, 'worktree.list', {
-      limit: 10_000
-    })
+    expect(callMock).toHaveBeenNthCalledWith(1, 'worktree.list', { limit: 10_000 })
     expect(callMock).toHaveBeenNthCalledWith(5, 'automation.update', {
       id: 'auto-1',
       updates: {
@@ -453,7 +165,7 @@ describe('quirky cli worktree awareness', () => {
         precheck: undefined,
         agentId: undefined,
         repo: undefined,
-        workspace: 'id:repo-1::/tmp/repo/feature',
+        workspace: WORKSPACE,
         workspaceMode: undefined,
         baseBranch: undefined,
         reuseSession: undefined,
@@ -463,5 +175,214 @@ describe('quirky cli worktree awareness', () => {
       },
       destination: { selector: { kind: 'self' } }
     })
+  })
+
+  it.each([
+    [
+      'create with both repo and workspace targets',
+      createArgs('Daily review', BOTH_TARGETS.split(' ')),
+      'Use either --repo or --workspace, not both.'
+    ],
+    [
+      'edit with both repo and workspace targets',
+      `automations edit auto-1 ${BOTH_TARGETS}`.split(' '),
+      'Use either --repo or --workspace, not both.'
+    ],
+    [
+      'create --enabled with a string value',
+      createArgs('Daily review', '--repo id:repo-1 --enabled false --json'.split(' ')),
+      '--enabled does not take a value'
+    ],
+    [
+      'create --disabled with a string value',
+      createArgs('Daily review', '--repo id:repo-1 --disabled false --json'.split(' ')),
+      '--disabled does not take a value'
+    ]
+  ])('rejects automation %s', async (_name, argv, message) => {
+    await expectUsageError(argv, message)
+  })
+})
+
+describe('automation setup CLI contract', () => {
+  useCli()
+
+  const supported = () => ({ capabilities: [AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY] })
+  const setupCalls = () =>
+    calledMethods().filter((method) =>
+      ['status.get', 'automation.create', 'automation.update'].includes(String(method))
+    )
+  const newWorkspaceArgs = [
+    ...'automations create --trigger daily --provider codex --repo id:repo-1'.split(' '),
+    '--name',
+    'Daily checks',
+    '--prompt',
+    'Check changes',
+    '--json'
+  ]
+  const targetless = newWorkspaceArgs.filter((arg) => arg !== '--repo' && arg !== 'id:repo-1')
+  const sentTo = (name: string) => callMock.mock.calls.find(([method]) => method === name)?.[1]
+
+  it.each(['run', 'skip'])(
+    'sends concrete create --setup %s on the existing wire',
+    async (setup) => {
+      reply(supported())
+      queueFixtures(callMock, ...localRepoDestinationFixtures())
+      reply({ automation: { id: 'a1', setupDecision: setup } })
+
+      await run([...newWorkspaceArgs, '--setup', setup])
+
+      expect(process.exitCode).not.toBe(1)
+      expect(setupCalls()).toEqual(['status.get', 'automation.create'])
+      expect(callMock).toHaveBeenLastCalledWith(
+        'automation.create',
+        expect.objectContaining({ setupDecision: setup, workspaceMode: 'new_per_run' })
+      )
+    }
+  )
+
+  it.each([
+    [[...newWorkspaceArgs, '--setup', 'run']],
+    [[...newWorkspaceArgs, '--setup', 'skip']],
+    ['automations edit a1 --name Renamed --setup run --json'.split(' ')],
+    ['automations edit a1 --name Renamed --setup skip --json'.split(' ')]
+  ])('refuses %j before any write on a host without the setup contract', async (argv) => {
+    reply({ capabilities: [] })
+
+    await run(argv)
+
+    expect(process.exitCode).toBe(1)
+    expect(setupCalls()).toEqual(['status.get'])
+    expect(lastJson().error.message).toBe(
+      "This host's Quirky is too old for --setup on automations. Update Quirky on that host, or run the command without --setup."
+    )
+  })
+
+  it('keeps an omitted create choice on the shipped skip fallback', async () => {
+    queueFixtures(callMock, ...localRepoDestinationFixtures())
+    reply({ automation: { id: 'a1' } })
+
+    await run(newWorkspaceArgs)
+
+    expect(setupCalls()).toEqual(['automation.create'])
+    expect(callMock).toHaveBeenLastCalledWith(
+      'automation.create',
+      expect.not.objectContaining({ setupDecision: expect.anything() })
+    )
+  })
+
+  it.each(['run', 'skip', undefined])(
+    'edits with %s and preserves omission and owner fencing',
+    async (setup) => {
+      const owner = { selector: { kind: 'self' } }
+      if (setup) {
+        reply(supported())
+      }
+      reply(
+        {
+          automation: { id: 'a1', workspaceMode: 'new_per_run', setupDecision: 'run' },
+          owner
+        },
+        { automation: { id: 'a1', setupDecision: setup ?? 'run' } }
+      )
+
+      await run([
+        ...'automations edit a1 --name Renamed --json'.split(' '),
+        ...(setup ? ['--setup', setup] : [])
+      ])
+
+      expect(process.exitCode).not.toBe(1)
+      const update = sentTo('automation.update')
+      if (setup) {
+        expect(update.updates.setupDecision).toBe(setup)
+        // The choice relies on the stored new-per-run mode, so the host re-checks it at the write.
+        expect(update.expectedWorkspaceMode).toBe('new_per_run')
+        expect(setupCalls()).toEqual(['status.get', 'automation.update'])
+      } else {
+        expect(update.updates).not.toHaveProperty('setupDecision')
+        expect(update).not.toHaveProperty('expectedWorkspaceMode')
+        expect(setupCalls()).toEqual(['automation.update'])
+      }
+      expect(callMock).toHaveBeenLastCalledWith(
+        'automation.update',
+        expect.objectContaining({ expectedOwner: owner })
+      )
+      expect(calledMethods().filter((method) => method === 'automation.show')).toHaveLength(1)
+    }
+  )
+
+  it.each(['inherit', '', 'true'])(
+    'rejects unsupported --setup=%s before a mutation',
+    async (setup) => {
+      await run([...newWorkspaceArgs, `--setup=${setup}`])
+
+      expect(process.exitCode).toBe(2)
+      expect(callMock).not.toHaveBeenCalled()
+      expect(lastJson().error.message).toContain('--setup')
+    }
+  )
+
+  it.each(
+    [
+      [...newWorkspaceArgs.slice(0, -1), '--workspace-mode', 'existing'],
+      [...targetless, '--workspace', 'id:repo-1::/repo/worktree'],
+      ['automations', 'edit', 'a1'],
+      ['automations', 'edit', 'a1', '--workspace-mode', 'existing'],
+      ['automations', 'edit', 'a1', '--workspace', 'id:repo-1::/repo/worktree']
+    ].map((argv) => ({ argv }))
+  )('rejects setup on an existing-workspace target: %j', async ({ argv }) => {
+    callMock.mockResolvedValue(
+      okFixture('read', {
+        automation: { id: 'a1', workspaceMode: 'existing' },
+        capabilities: [AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY]
+      })
+    )
+
+    await run([...argv, '--setup', 'run', '--json'])
+
+    expect(process.exitCode).toBe(2)
+    expect(calledMethods()).not.toContain('automation.create')
+    expect(calledMethods()).not.toContain('automation.update')
+    // An explicit target or mode is the cause, so the message carries no current-worktree note.
+    expect(lastJson().error.message).toBe(
+      '--setup only applies to automations that create a new worktree per run, but this one runs in an existing worktree. Pass --workspace-mode new-per-run or omit --setup.'
+    )
+  })
+
+  it('explains the refusal when create defaults to the current worktree', async () => {
+    reply(featureList())
+
+    await run([...targetless, '--setup', 'run'], '/tmp/repo/feature')
+
+    expect(process.exitCode).toBe(2)
+    expect(calledMethods()).toEqual(['worktree.list'])
+    expect(lastJson().error.message).toBe(
+      '--setup only applies to automations that create a new worktree per run, but this one runs in an existing worktree (with no target, create uses the current worktree). Pass --workspace-mode new-per-run or omit --setup.'
+    )
+  })
+
+  it('accepts setup while switching an existing automation to new-per-run', async () => {
+    reply(
+      supported(),
+      { automation: { id: 'a1', workspaceMode: 'existing' } },
+      { automation: { id: 'a1', setupDecision: 'run' } }
+    )
+
+    await run('automations edit a1 --workspace-mode new-per-run --setup run --json')
+
+    expect(callMock).toHaveBeenLastCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        updates: expect.objectContaining({ workspaceMode: 'new_per_run', setupDecision: 'run' })
+      })
+    )
+    // An explicit switch is the user's own choice, so it carries no stored-mode precondition.
+    expect(callMock.mock.calls.at(-1)?.[1]).not.toHaveProperty('expectedWorkspaceMode')
+  })
+
+  it.each(['create', 'edit'])('documents --setup and omission in %s help', async (command) => {
+    await run(`automations ${command} --help`)
+
+    expect(stdout()).toContain('--setup run|skip')
+    expect(stdout()).toContain(command === 'create' ? 'omitted' : 'preserve')
   })
 })

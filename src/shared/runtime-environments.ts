@@ -6,10 +6,6 @@ import {
 } from './paired-runtime-connection'
 import { classifyRemotePairingHostname } from './remote-pairing-address'
 import { RuntimeEnvironmentReconciliationRecordSchema } from './runtime-environment-reconciliation-record'
-import {
-  QuirkydWslDeploymentLinkSchema,
-  type QuirkydWslDeploymentLink
-} from './wsl-host-deployment-link'
 
 export const RuntimeAccessEndpointSchema = z.object({
   id: z.string().min(1),
@@ -46,19 +42,13 @@ export const QuirkydSshDeploymentLinkSchema = RuntimeSshTunnelLinkSchema.extend(
 })
 export type QuirkydSshDeploymentLink = z.infer<typeof QuirkydSshDeploymentLinkSchema>
 
-/** A server Quirky deployed and owns; the WSL kind is persisted only in wsl-host-deployment-store. */
-export const QuirkydDeploymentLinkSchema = z.union([
-  QuirkydSshDeploymentLinkSchema,
-  QuirkydWslDeploymentLinkSchema
-])
-export type QuirkydDeploymentLink = z.infer<typeof QuirkydDeploymentLinkSchema>
+export const QuirkydDeploymentLinkSchema = QuirkydSshDeploymentLinkSchema
+export type QuirkydDeploymentLink = QuirkydSshDeploymentLink
 
-/** The managed deployment Quirky owns over SSH; undefined for none or a WSL one. */
 export function getQuirkydSshDeployment(environment: {
   quirkydDeployment?: QuirkydDeploymentLink | null
 }): QuirkydSshDeploymentLink | undefined {
-  const deployment = environment.quirkydDeployment
-  return deployment && deployment.kind !== 'wsl' ? deployment : undefined
+  return environment.quirkydDeployment ?? undefined
 }
 
 export const RuntimeSshAccessLinkSchema = RuntimeSshTunnelLinkSchema.extend({
@@ -143,13 +133,10 @@ export const KnownRuntimeEnvironmentSchema = PersistedRuntimeEnvironmentSchema.e
   .refine(
     (environment) => {
       const deployment = environment.quirkydDeployment
-      // Why no WSL dependency value: older builds reject any other value in quirky-environments.json;
-      // a WSL link's kind, kept in its own file, is the bridge dependency.
-      const dependency = deployment?.kind === 'wsl' ? undefined : 'ssh-tunnel'
       return (
         !deployment ||
         (!environment.sshAccess &&
-          environment.connectionDependency === dependency &&
+          environment.connectionDependency === 'ssh-tunnel' &&
           getPreferredLoopbackRuntimePort(environment) === deployment.localPort)
       )
     },
@@ -254,21 +241,14 @@ export function runtimePairingRepairRoute(
   return isRepairableWithAccessLink(environment) ? 'access-link' : 'connect'
 }
 
-/** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */
-export function isWslHostRuntimeEnvironment<
-  T extends { quirkydDeployment?: QuirkydDeploymentLink | null }
->(environment: T): environment is T & { quirkydDeployment: QuirkydWslDeploymentLink } {
-  return environment.quirkydDeployment?.kind === 'wsl'
-}
-
 /**
  * A server the generic remote-server surfaces list (Settings, status bar, server updates):
- * neither a recipe VM nor a WSL host, which each have their own place.
+ * not a recipe VM, which has its own place.
  */
 export function isListedRemoteServer(
-  environment: Pick<PublicKnownRuntimeEnvironment, 'source' | 'quirkydDeployment'>
+  environment: Pick<PublicKnownRuntimeEnvironment, 'source'>
 ): boolean {
-  return isUserManagedRuntimeEnvironment(environment) && !isWslHostRuntimeEnvironment(environment)
+  return isUserManagedRuntimeEnvironment(environment)
 }
 
 type PreferredEndpointSource = Pick<

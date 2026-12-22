@@ -393,10 +393,9 @@ describe('provider account mutations', () => {
 
     await selectCodexProviderAccount(LOCAL, {
       accountId: 'acc-1',
-      runtime: 'host',
-      wslDistro: null
+      runtime: 'host'
     })
-    await selectClaudeProviderAccount(LOCAL, { accountId: null, runtime: 'host', wslDistro: null })
+    await selectClaudeProviderAccount(LOCAL, { accountId: null, runtime: 'host' })
     await removeCodexProviderAccount(LOCAL, 'codex-1')
     await removeClaudeProviderAccount(LOCAL, 'claude-1')
 
@@ -416,13 +415,11 @@ describe('provider account mutations', () => {
 
     await selectCodexProviderAccount(REMOTE, {
       accountId: 'server-codex-2',
-      runtime: 'host',
-      wslDistro: null
+      runtime: 'host'
     })
     await selectClaudeProviderAccount(REMOTE, {
       accountId: null,
-      runtime: 'host',
-      wslDistro: null
+      runtime: 'host'
     })
     await removeCodexProviderAccount(REMOTE, 'server-codex-1')
     await removeClaudeProviderAccount(REMOTE, 'server-claude-1')

@@ -190,13 +190,6 @@ export function registerRuntimeClientIpcBridge(
       emitMcpServersChangedWindowEvent({ environmentId })
       return
     }
-    if (event.type === 'issuesChanged') {
-      useAppStore.getState().applyIssuesChanged(environmentId, {
-        projectKeys: event.projectKeys,
-        revision: event.revision
-      })
-      return
-    }
     // Row-change pushes are for phone catalogs; this window's rows come from its own store.
     if (event.type === 'worktreeRowsChanged') {
       return

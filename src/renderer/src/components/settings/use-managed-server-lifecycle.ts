@@ -92,13 +92,12 @@ export function useManagedServerLifecycle({
   const setConfirmingRestore = (value: boolean): void => openConfirmation(value ? 'restore' : null)
   const setConfirmingForceUpdate = (value: QuirkydManagedPastLiveTerminals | null): void =>
     openConfirmation(value ? 'forceUpdate' : null, value)
-  // Why derived: another desktop's activation, a stop or a migration voids the confirmation.
+  // Why derived: another desktop's activation, or a stop voids the confirmation.
   const confirmingForceUpdate =
     forceUpdateRequest &&
     status &&
     status.activeVersion === forceUpdateRequest.incumbentVersion &&
-    !status.recovery &&
-    !status.migration
+    !status.recovery
       ? forceUpdateRequest
       : null
 

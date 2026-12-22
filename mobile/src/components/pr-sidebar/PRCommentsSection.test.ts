@@ -1,25 +1,10 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountTreeAsync } from '../../test-support/mounted-react'
 import type { PRComment } from '../../../../src/shared/github/comment-types'
 import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-item-types'
 import { PRCommentsSection } from './PRCommentsSection'
-
-vi.mock('react-native', () => ({
-  ActivityIndicator: 'ActivityIndicator',
-  AppState: {
-    currentState: 'active',
-    addEventListener: () => ({ remove: () => {} })
-  },
-  Pressable: 'Pressable',
-  Text: 'Text',
-  View: 'View'
-}))
-
-vi.mock('lucide-react-native', () => ({
-  ChevronDown: 'ChevronDown',
-  ChevronRight: 'ChevronRight'
-}))
 
 vi.mock('../../session/pr-comment-actions', () => ({
   canAddRootComment: () => false
@@ -57,63 +42,52 @@ function detailsWithComments(count: number): GitHubWorkItemDetails {
   } as GitHubWorkItemDetails
 }
 
-async function renderComments(details: GitHubWorkItemDetails): Promise<ReactTestRenderer> {
-  let renderer: ReactTestRenderer | null = null
-  await act(async () => {
-    renderer = create(createElement(PRCommentsSection, { details, prState: 'open' }))
-  })
-  if (!renderer) {
-    throw new Error('PRCommentsSection did not render')
-  }
-  return renderer
-}
+const ofType = (renderer: ReactTestRenderer, type: string) =>
+  renderer.root.findAll((node) => String(node.type) === type)
 
-function audienceTabs(renderer: ReactTestRenderer) {
-  return renderer.root
-    .findAllByType('Pressable')
-    .filter((node) => node.props.accessibilityState !== undefined)
-}
+const commentCards = (renderer: ReactTestRenderer) => ofType(renderer, 'PRCommentCard')
+
+const audienceTabs = (renderer: ReactTestRenderer) =>
+  ofType(renderer, 'Pressable').filter((node) => node.props.accessibilityState !== undefined)
 
 function showMoreButton(renderer: ReactTestRenderer) {
-  const button = renderer.root
-    .findAllByType('Pressable')
-    .find((node) => node.props.accessibilityState === undefined)
+  const button = ofType(renderer, 'Pressable').find(
+    (node) => node.props.accessibilityState === undefined
+  )
   if (!button) {
     throw new Error('Show more button not found')
   }
   return button
 }
 
-async function press(node: { props: { onPress: () => void } }): Promise<void> {
+async function press(node: ReactTestInstance | undefined): Promise<void> {
   await act(async () => {
-    node.props.onPress()
+    node!.props.onPress()
   })
 }
 
 describe('PRCommentsSection', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    renderer?.unmount()
-    renderer = null
-  })
-
   it('resets pagination only when the user chooses a different audience filter', async () => {
-    renderer = await renderComments(detailsWithComments(25))
-    expect(renderer.root.findAllByType('PRCommentCard')).toHaveLength(12)
+    const renderer = await mountTreeAsync(
+      createElement(PRCommentsSection, {
+        details: detailsWithComments(25),
+        prState: 'open'
+      })
+    )
+    expect(commentCards(renderer)).toHaveLength(12)
 
     await press(showMoreButton(renderer))
-    expect(renderer.root.findAllByType('PRCommentCard')).toHaveLength(24)
+    expect(commentCards(renderer)).toHaveLength(24)
 
     // The second tab is Humans; moving from All to Humans resets the page limit.
     await press(audienceTabs(renderer)[1])
-    expect(renderer.root.findAllByType('PRCommentCard')).toHaveLength(12)
+    expect(commentCards(renderer)).toHaveLength(12)
 
     await press(showMoreButton(renderer))
-    expect(renderer.root.findAllByType('PRCommentCard')).toHaveLength(24)
+    expect(commentCards(renderer)).toHaveLength(24)
 
     // Retapping the active tab used to leave the page size alone; retain that behavior.
     await press(audienceTabs(renderer)[1])
-    expect(renderer.root.findAllByType('PRCommentCard')).toHaveLength(24)
+    expect(commentCards(renderer)).toHaveLength(24)
   })
 })

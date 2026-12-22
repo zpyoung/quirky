@@ -11,7 +11,6 @@ import { connectPanePty } from './pty-connection'
 import { bindPanePtyId } from '@/lib/pane-manager/mobile-fit-overrides'
 import { releasePaneTransportForRestart } from './pane-restart-transport-handoff'
 import { clearPaneTerminalError } from './terminal-error-accumulation'
-import { resolveTerminalProcessExitRestartStartup } from './terminal-process-exit-restart'
 import type { PaneProcessExit, PtyConnectionDeps } from './pty-connection-types'
 import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
@@ -65,10 +64,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneMounte
       buildPaneAccountRestartStartup(agent, {
         tabId,
         worktreeId,
-        leafId,
-        shellOverride: useAppStore
-          .getState()
-          .tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.shellOverride
+        leafId
       }),
     [tabId, worktreeId]
   )
@@ -191,8 +187,8 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneMounte
   const handleRestartExitedPane = useCallback(
     (processExit: PaneProcessExit) => {
       clearPaneProcessExit(processExit.paneId)
-      // Why no agent fallback: a null startup means a plain shell; account switches restart via their own path.
-      handleRestartPane(processExit.paneId, resolveTerminalProcessExitRestartStartup(processExit), {
+      // Why no startup: the exited pane restarts as a plain shell; account switches restart via their own path.
+      handleRestartPane(processExit.paneId, null, {
         focus: true
       })
     },

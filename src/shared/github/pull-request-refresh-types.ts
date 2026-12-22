@@ -89,7 +89,6 @@ export type GitHubPRRefreshCandidate = GitHubPRRefreshAlias & {
   cachedMergeable?: PRMergeableState | null
   cachedMergeStateStatus?: string | null
   localGitOptions?: {
-    wslDistro?: string
     ghAccount?: GhAccountBinding
   }
 }

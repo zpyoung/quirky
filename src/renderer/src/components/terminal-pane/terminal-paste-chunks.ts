@@ -12,24 +12,16 @@ const TERMINAL_PASTE_INERT_ESCAPE = '\u241b'
 const LINE_FEED_CODE_POINT = 0x0a
 const CARRIAGE_RETURN_CODE_POINT = 0x0d
 
-export function chunkTerminalPastePlan(plan: TerminalPastePlan): string[] {
-  return [...iterateTerminalPastePlanChunks(plan)]
-}
-
 export function* iterateTerminalPastePlanChunks(plan: TerminalPastePlan): Generator<string> {
-  const maxChunkBytes = Math.max(
-    plan.windowsInputRecordNewline === 'csi-u' ? 8 : 4,
-    plan.maxChunkBytes ?? TERMINAL_PASTE_CHUNK_MAX_BYTES
-  )
+  const maxChunkBytes = Math.max(4, plan.maxChunkBytes ?? TERMINAL_PASTE_CHUNK_MAX_BYTES)
   if (plan.bracketed) {
     yield BRACKETED_PASTE_START
   }
   yield* iterateTextByUtf8Bytes(
     plan.payload.plainText,
     maxChunkBytes,
-    plan.bracketed || plan.newlinePolicy === 'windows-input-record',
-    plan.newlinePolicy,
-    plan.windowsInputRecordNewline
+    plan.bracketed,
+    plan.newlinePolicy
   )
   if (plan.bracketed) {
     yield BRACKETED_PASTE_END
@@ -40,8 +32,7 @@ function* iterateTextByUtf8Bytes(
   text: string,
   maxBytes: number,
   sanitizeEscapes: boolean,
-  newlinePolicy: TerminalPastePlan['newlinePolicy'],
-  windowsInputRecordNewline?: TerminalPastePlan['windowsInputRecordNewline']
+  newlinePolicy: TerminalPastePlan['newlinePolicy']
 ): Generator<string> {
   let chunk = ''
   let chunkBytes = 0
@@ -62,22 +53,14 @@ function* iterateTextByUtf8Bytes(
       (codePoint === LINE_FEED_CODE_POINT || codePoint === CARRIAGE_RETURN_CODE_POINT)
     const normalizedCodePoint = isLineEnding ? CARRIAGE_RETURN_CODE_POINT : codePoint
     const sanitizedEscape = sanitizeEscapes && codePoint === TERMINAL_PASTE_ESCAPE_CODE_POINT
-    const next =
-      isLineEnding && newlinePolicy === 'windows-input-record'
-        ? windowsInputRecordNewline === 'csi-u'
-          ? '\x1b[13;2u'
-          : '\x1b\r'
-        : sanitizedEscape
-          ? TERMINAL_PASTE_INERT_ESCAPE
-          : normalizedCodePoint === codePoint
-            ? text.slice(index, index + codeUnitLength)
-            : '\r'
-    const nextBytes =
-      isLineEnding && newlinePolicy === 'windows-input-record'
-        ? next.length
-        : getUtf8ByteLengthForCodePoint(
-            sanitizedEscape ? TERMINAL_PASTE_INERT_ESCAPE_CODE_POINT : normalizedCodePoint
-          )
+    const next = sanitizedEscape
+      ? TERMINAL_PASTE_INERT_ESCAPE
+      : normalizedCodePoint === codePoint
+        ? text.slice(index, index + codeUnitLength)
+        : '\r'
+    const nextBytes = getUtf8ByteLengthForCodePoint(
+      sanitizedEscape ? TERMINAL_PASTE_INERT_ESCAPE_CODE_POINT : normalizedCodePoint
+    )
     if (chunk && chunkBytes + nextBytes > maxBytes) {
       yield chunk
       chunk = next

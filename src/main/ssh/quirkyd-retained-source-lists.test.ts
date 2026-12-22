@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,14 +9,11 @@ import type { ProjectHostSetup } from '../../shared/project-types'
 import type { Repo } from '../../shared/repo-types'
 import type { SshTarget } from '../../shared/ssh-types'
 import type { Store } from '../persistence'
-import { quirkydMigrationCutoverFixture } from './quirkyd-migration-cutover-fixture'
-import { writeQuirkydMigrationSourceCutover } from './quirkyd-migration-cutover-journal'
-import { wslMoveCutoverFixture } from '../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
-import { seedWslMoveCutover } from '../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { quirkydMigrationCutoverJournalDirectory } from './quirkyd-migration-cutover-journal'
 import {
-  loadWslMoveFence,
-  resetWslMoveFenceForTests
-} from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
+  quirkydMigrationCutoverFixture,
+  seedQuirkydMigrationJournal
+} from './quirkyd-migration-cutover-fixture'
 
 const userData = vi.hoisted(() => ({ dir: '' }))
 vi.mock('../../shared/app-environment', () => ({
@@ -24,8 +21,13 @@ vi.mock('../../shared/app-environment', () => ({
 }))
 
 const { visibleSessionHostIds } = await import('./quirkyd-retained-source-session')
-const { isFrozenQuirkydSourceSessionPartition, visibleProjectGroups, visibleProjectHostSetups } =
-  await import('./quirkyd-retained-source')
+const {
+  isFrozenQuirkydSourceSessionPartition,
+  visibleFolderWorkspaces,
+  visibleProjectGroups,
+  visibleProjectHostSetups,
+  visibleRepos
+} = await import('./quirkyd-retained-source')
 
 const FENCED: SshTarget = {
   id: 'ssh-box',
@@ -53,6 +55,17 @@ function group(id: string, connectionId: string | null): ProjectGroup {
   }
 }
 
+function folderWorkspace(id: string): FolderWorkspace {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lists read only the id and owner fields.
+  return {
+    id,
+    name: id,
+    folderPath: `/srv/${id}`,
+    projectGroupId: 'source-group',
+    connectionId: FENCED.id
+  } as FolderWorkspace
+}
+
 const sourceRepo: Repo = {
   id: 'repo-1',
   path: '/srv/app',
@@ -63,13 +76,15 @@ const sourceRepo: Repo = {
   connectionId: FENCED.id
 }
 
-function catalog(targets: SshTarget[]): Store {
+function catalog(
+  targets: SshTarget[],
+  { repos = [sourceRepo], folders = [] }: { repos?: Repo[]; folders?: FolderWorkspace[] } = {}
+): Store {
   const groups = [group('source-group', FENCED.id), group('local-group', null)]
-  const folders: FolderWorkspace[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lists read only these four getters.
   return {
     getSshTargets: () => targets,
-    getRepos: () => [sourceRepo],
+    getRepos: () => repos,
     getProjectGroups: () => groups,
     getFolderWorkspaces: () => folders
   } as unknown as Store
@@ -78,8 +93,8 @@ function catalog(targets: SshTarget[]): Store {
 describe('lists while a converted host keeps its source rows', () => {
   beforeEach(() => {
     userData.dir = mkdtempSync(join(tmpdir(), 'quirkyd-retained-lists-'))
-    writeQuirkydMigrationSourceCutover(userData.dir, {
-      ...quirkydMigrationCutoverFixture('m-0', FENCED.id),
+    seedQuirkydMigrationJournal(userData.dir, {
+      ...quirkydMigrationCutoverFixture('m-0', FENCED.id, { repositoryIds: ['repo-1'] }),
       phase: 'destination-committed'
     })
   })
@@ -101,51 +116,76 @@ describe('lists while a converted host keeps its source rows', () => {
     ])
   })
 
-  it('shows them again once an older build changed the host', () => {
-    const changed = { ...FENCED, quirkydFence: { environmentId: 'env-1', sourceChangedAt: 'x' } }
-    expect(visibleProjectGroups(catalog([changed])).map((entry) => entry.id)).toEqual([
-      'source-group',
-      'local-group'
-    ])
+  it('hides only what a move took, whatever an older build marked the host with', () => {
+    const marked = { ...FENCED, quirkydFence: { environmentId: 'env-1', sourceChangedAt: 'x' } }
+    const added: Repo = { ...sourceRepo, id: 'repo-2', path: '/srv/tool' }
+    const store = catalog([marked], { repos: [sourceRepo, added] })
+    expect(visibleRepos(store).map((entry) => entry.id)).toEqual(['repo-2'])
+  })
+
+  it('takes linked and kept rows of every move into account, but no unfinished one', () => {
+    seedQuirkydMigrationJournal(userData.dir, {
+      ...quirkydMigrationCutoverFixture('m-1', FENCED.id),
+      phase: 'destination-committed',
+      supersedesMigrationId: 'm-0',
+      linkedRepositoryIds: ['repo-2'],
+      keptRepositoryIds: ['repo-3']
+    })
+    seedQuirkydMigrationJournal(userData.dir, {
+      ...quirkydMigrationCutoverFixture('m-2', FENCED.id, { repositoryIds: ['repo-4'] }),
+      phase: 'destination-staged',
+      supersedesMigrationId: 'm-1'
+    })
+    const repos = ['repo-1', 'repo-2', 'repo-3', 'repo-4'].map((id) => ({ ...sourceRepo, id }))
+    const store = catalog([FENCED], { repos })
+    expect(visibleRepos(store).map((entry) => entry.id)).toEqual(['repo-4'])
+  })
+
+  it('hides a moved folder workspace and keeps one no move took', () => {
+    seedQuirkydMigrationJournal(userData.dir, {
+      ...quirkydMigrationCutoverFixture('m-0', FENCED.id, { folderWorkspaceIds: ['moved'] }),
+      phase: 'destination-committed'
+    })
+    const store = catalog([FENCED], { folders: ['moved', 'added'].map(folderWorkspace) })
+    expect(visibleFolderWorkspaces(store).map((entry) => entry.id)).toEqual(['added'])
+  })
+
+  it('hides every row of the host when its journal cannot be read', () => {
+    writeFileSync(join(quirkydMigrationCutoverJournalDirectory(userData.dir), 'm-0.json'), '{')
+    expect(visibleRepos(catalog([FENCED]))).toEqual([])
   })
 
   it('shows them until the migration commits, while freezing the session from the fence on', () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'quirkyd-retained-lists-'))
     try {
       const cutover = quirkydMigrationCutoverFixture('m-1', FENCED.id)
-      writeQuirkydMigrationSourceCutover(userDataPath, cutover)
+      seedQuirkydMigrationJournal(userDataPath, cutover)
       const store = catalog([FENCED])
       const lookup = { getSshTarget: () => FENCED }
       expect(visibleProjectGroups(store, () => userDataPath)).toHaveLength(2)
       expect(isFrozenQuirkydSourceSessionPartition(lookup, 'ssh:ssh-box')).toBe(true)
-      writeQuirkydMigrationSourceCutover(userDataPath, {
+      seedQuirkydMigrationJournal(userDataPath, {
         ...cutover,
         phase: 'destination-committed'
       })
       expect(visibleProjectGroups(store, () => userDataPath)).toHaveLength(1)
       expect(isFrozenQuirkydSourceSessionPartition(lookup, 'local')).toBe(false)
-      const changed = { ...FENCED, quirkydFence: { environmentId: 'env-1', sourceChangedAt: 'x' } }
-      expect(
-        isFrozenQuirkydSourceSessionPartition({ getSshTarget: () => changed }, 'ssh:ssh-box')
-      ).toBe(false)
     } finally {
       rmSync(userDataPath, { recursive: true, force: true })
     }
   })
 
-  it('leaves the hidden host session out of the partition census until the host changes', () => {
+  it('leaves the hidden host session out of the partition census', () => {
     const hostIds: ExecutionHostId[] = ['local', 'ssh:ssh-box', 'ssh:other', 'runtime:env-1']
     expect(visibleSessionHostIds(catalog([FENCED]), hostIds)).toEqual([
       'local',
       'ssh:other',
       'runtime:env-1'
     ])
-    const changed = { ...FENCED, quirkydFence: { environmentId: 'env-1', sourceChangedAt: 'x' } }
-    expect(visibleSessionHostIds(catalog([changed]), hostIds)).toEqual(hostIds)
     // a fenced move that has not committed still shows its repos, so their session stays too
     const inFlight = mkdtempSync(join(tmpdir(), 'quirkyd-retained-lists-'))
     try {
-      writeQuirkydMigrationSourceCutover(inFlight, quirkydMigrationCutoverFixture('m-1', FENCED.id))
+      seedQuirkydMigrationJournal(inFlight, quirkydMigrationCutoverFixture('m-1', FENCED.id))
       expect(visibleSessionHostIds(catalog([FENCED]), hostIds, () => inFlight)).toEqual(hostIds)
     } finally {
       rmSync(inFlight, { recursive: true, force: true })
@@ -189,8 +229,8 @@ describe('project host setups of a converted host', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'quirkyd-retained-setups-'))
     userData.dir = dir
-    writeQuirkydMigrationSourceCutover(dir, {
-      ...quirkydMigrationCutoverFixture('m-0', FENCED.id),
+    seedQuirkydMigrationJournal(dir, {
+      ...quirkydMigrationCutoverFixture('m-0', FENCED.id, { repositoryIds: ['repo-1'] }),
       phase: 'destination-committed'
     })
   })
@@ -206,27 +246,5 @@ describe('project host setups of a converted host', () => {
   it('hides a folder-only host placeholder even when no repo row is hidden', () => {
     const folderOnly = catalogOf([FENCED], [localRepo], setups.slice(1))
     expect(visibleProjectHostSetups(folderOnly).map((entry) => entry.id)).toEqual(['repo-local'])
-  })
-
-  it('hides the local setup of a project a WSL move took, by its repo row alone', () => {
-    loadWslMoveFence(dir)
-    try {
-      seedWslMoveCutover(
-        dir,
-        wslMoveCutoverFixture('move-1', 'destination-committed', {}, { repoIds: ['repo-local'] })
-      )
-      // No SSH host is fenced here, so only the repo-row match can drop the setup.
-      expect(visibleProjectHostSetups(store([])).map((entry) => entry.id)).toEqual([
-        'repo-1',
-        'placeholder'
-      ])
-    } finally {
-      resetWslMoveFenceForTests()
-    }
-  })
-
-  it('lists them again once an older build changed the host', () => {
-    const changed = { ...FENCED, quirkydFence: { environmentId: 'env-1', sourceChangedAt: 'x' } }
-    expect(visibleProjectHostSetups(store([changed]))).toHaveLength(3)
   })
 })

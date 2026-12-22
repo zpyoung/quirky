@@ -49,7 +49,7 @@ async function writeObjdumpFixture(
   return () => verifyLinuxGlibcFloor(app, { objdumpPath, targetArch: 'arm64' })
 }
 
-describe.skipIf(process.platform === 'win32')('static ELF and remote musl payloads', () => {
+describe.skipIf(false)('static ELF and remote musl payloads', () => {
   it.each(['', '\nDynamic Section:\n'])(
     'accepts static LOAD segments with no dynamic imports (section suffix %j)',
     async (suffix) => {

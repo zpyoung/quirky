@@ -11,7 +11,6 @@ import {
   COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES,
   getCombinedDiffBranchEntriesInTreeOrder,
   getCombinedDiffFileTreeEntriesMatchingStaticFilters,
-  getFilteredCombinedDiffFileTreeEntries,
   isCombinedDiffFileTreeQueryTooLarge,
   isCombinedDiffSectionViewed
 } from './combined-diff-file-tree-filter'
@@ -127,26 +126,20 @@ describe('CombinedDiffFileTree navigation mapping', () => {
 
     expect(isCombinedDiffFileTreeQueryTooLarge(oversizedQuery)).toBe(true)
     expect(
-      getFilteredCombinedDiffFileTreeEntries({
+      getCombinedDiffFileTreeEntriesMatchingStaticFilters({
         entries: [entry],
-        mode: 'branch',
         query: oversizedQuery,
-        excludedExtensions: new Set(),
-        includeViewed: true,
-        viewedSectionKeys: new Set()
+        excludedExtensions: new Set()
       })
     ).toEqual([])
   })
 
   it('rejects oversized whitespace before trimming diff filters', () => {
     expect(
-      getFilteredCombinedDiffFileTreeEntries({
+      getCombinedDiffFileTreeEntriesMatchingStaticFilters({
         entries: [],
-        mode: 'branch',
         query: ' '.repeat(COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES + 1),
-        excludedExtensions: new Set(),
-        includeViewed: true,
-        viewedSectionKeys: new Set()
+        excludedExtensions: new Set()
       })
     ).toEqual([])
   })

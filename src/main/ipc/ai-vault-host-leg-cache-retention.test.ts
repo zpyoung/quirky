@@ -19,7 +19,6 @@ vi.mock('../ai-vault/cached-session-list', () => ({
   configureAiVaultSessionSources: vi.fn(),
   resetAiVaultSessionListCacheForTests: vi.fn(),
   invalidateAiVaultSessionListCache: vi.fn(),
-  getAiVaultWslHomeDirs: vi.fn().mockResolvedValue([]),
   listAiVaultSessions: mocks.local
 }))
 vi.mock('../ai-vault/ssh-session-list', () => ({

@@ -1,11 +1,11 @@
 import { lstat, readFile } from 'node:fs/promises'
+import { posix } from 'node:path'
 import type { WorktreeMeta } from '../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../shared/worktree/nested-removal'
 import { areWorktreePathsEqual } from './git/worktree-path-comparison'
 import {
   containsPath,
-  getPathOps,
   isHomeDirectoryRemovalPath,
   isRemovalHomeAuthorityResolved,
   type WorktreeRemovalHomeAuthority
@@ -64,20 +64,18 @@ export function isDangerousWorktreeRemovalPath(
     return true
   }
 
-  const pathOps = getPathOps(worktreePath, repoPath)
-  const resolvedWorktreePath = pathOps.resolve(worktreePath)
-  const rootPath = pathOps.parse(resolvedWorktreePath).root
+  const resolvedWorktreePath = posix.resolve(worktreePath)
+  const rootPath = posix.parse(resolvedWorktreePath).root
   if (resolvedWorktreePath === rootPath) {
     return true
   }
 
-  const resolvedRepoPath = pathOps.resolve(repoPath)
-  if (containsPath(resolvedWorktreePath, resolvedRepoPath, pathOps)) {
+  const resolvedRepoPath = posix.resolve(repoPath)
+  if (containsPath(resolvedWorktreePath, resolvedRepoPath)) {
     return true
   }
 
-  // Raw, not `resolvedWorktreePath`: the guard re-reads the path under its own syntax too.
-  return isHomeDirectoryRemovalPath(worktreePath, pathOps, home)
+  return isHomeDirectoryRemovalPath(worktreePath, home)
 }
 
 export function getRegisteredDeletableWorktree(
@@ -122,7 +120,7 @@ export function assertWorktreeDoesNotContainRegisteredWorktree(
     if (areWorktreePathsEqual(item.path, worktreePath)) {
       return false
     }
-    return containsPath(worktreePath, item.path, getPathOps(worktreePath, item.path))
+    return containsPath(worktreePath, item.path)
   })
   if (nestedWorktree) {
     // Why: `git worktree remove --force` treats nested worktrees as ordinary
@@ -151,13 +149,11 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
     return false
   }
 
-  const pathOps = getPathOps(worktreePath, repoPath)
-  const gitFilePath = pathOps.join(worktreePath, '.git')
+  const gitFilePath = posix.join(worktreePath, '.git')
   return gitFileProvesOrphanedWorktreeDirectory({
     gitFilePath,
     worktreePath,
     repoPath,
-    pathOps,
     statPath,
     readPath
   })

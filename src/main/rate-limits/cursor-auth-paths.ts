@@ -10,10 +10,6 @@ function cursorConfigRoot(source: Exclude<CursorAuthSource, 'keychain'>): string
       ? join(os.homedir(), 'Library', 'Application Support', 'Cursor')
       : join(os.homedir(), '.cursor')
   }
-  if (process.platform === 'win32') {
-    const root = process.env.APPDATA?.trim() || join(os.homedir(), 'AppData', 'Roaming')
-    return join(root, 'Cursor')
-  }
   const root = process.env.XDG_CONFIG_HOME?.trim() || join(os.homedir(), '.config')
   return join(root, source === 'desktop' ? 'Cursor' : 'cursor')
 }

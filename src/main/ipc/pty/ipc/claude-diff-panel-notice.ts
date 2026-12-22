@@ -26,7 +26,7 @@ export function installPtyClaudeDiffPanelNoticeIpcHandler(deps: Deps): void {
     'pty:claudeDiffPanelMayAutoOpen',
     async (_event, args: { id: unknown; target?: unknown }): Promise<boolean> => {
       const id = args?.id
-      // Why host panes only: a WSL or SSH pane's Claude keeps its config on that other host.
+      // Why host panes only: an SSH pane's Claude keeps its config on that other host.
       if (
         typeof id !== 'string' ||
         !isHostTarget(args?.target) ||

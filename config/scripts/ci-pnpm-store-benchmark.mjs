@@ -27,7 +27,6 @@ const temporary = mkdtempSync(join(tmpdir(), 'quirky-ci-pnpm-store-'))
 const checkout = join(temporary, 'checkout')
 const store = join(temporary, 'store')
 const archive = join(temporary, 'store.tar.zst')
-const uncompressed = join(temporary, 'store.tar')
 const manifests = [
   'package.json',
   'pnpm-lock.yaml',
@@ -80,24 +79,13 @@ function resetModules() {
 
 function transferArchive(restore) {
   const start = performance.now()
-  // Windows BSD tar needs a separate zstd process, as in the Actions cache toolkit.
-  if (process.platform === 'win32') {
-    if (restore) {
-      command('zstd', ['-d', '-f', 'store.tar.zst', '-o', 'store.tar'], temporary)
-      command('tar', ['-xf', 'store.tar', '-C', store], temporary)
-    } else {
-      command('tar', ['--format=posix', '-cf', 'store.tar', '-C', store, '.'], temporary)
-      command('zstd', ['-T0', '-f', 'store.tar', '-o', 'store.tar.zst'], temporary)
-    }
-    rmSync(uncompressed)
-  } else {
-    command(
-      'tar',
-      restore
-        ? ['-xf', archive, '--use-compress-program', 'zstd -d', '-C', store]
-        : ['--format=posix', '-cf', archive, '--use-compress-program', 'zstd -T0', '-C', store, '.']
-    )
-  }
+
+  command(
+    'tar',
+    restore
+      ? ['-xf', archive, '--use-compress-program', 'zstd -d', '-C', store]
+      : ['--format=posix', '-cf', archive, '--use-compress-program', 'zstd -T0', '-C', store, '.']
+  )
   return performance.now() - start
 }
 

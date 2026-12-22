@@ -145,7 +145,6 @@ export default defineConfig({
           reporters: ['default', resolve('config/scripts/ci-unit-timing-reporter.mjs')]
         }
       : {}),
-    projects,
-    ...(process.platform === 'win32' ? { maxWorkers: 4 } : {})
+    projects
   }
 })

@@ -1,13 +1,38 @@
-# Issues profile import
+# Quirky Issues
 
-This is the offline setup component of #1057. It does not switch Quirky away from the
-current native tracker. Use a disposable copy of a profile until cutover. Never continue
-using an old writer after the final import.
+The local issue tracker and issue workflows, bundled with Quirky. Turn on plugins in Settings →
+Plugins, choose the projects Issues may use, and review its permissions. Without that, Quirky has
+no local tracker and leaves any older data untouched on disk.
 
-## Owner review
+## Automatic import
 
-Quit desktop Quirky and stop the owning headless server, schedulers and connected
-writers. Run Node 24 locally on that machine, from this directory. Use the absolute
+The first activation on a host runs `setup.mjs <profile> auto`. It imports the old
+tracker found at `<profile>/issues/`, or starts empty when there is none. An
+unreadable, damaged, unsupported or locked tracker, or too little space, publishes
+nothing, and the next activation tries again. The panel shows "Owner setup required"
+until an import succeeds. The old files are only read, never changed or removed.
+Rules that were enabled and work that was unfinished stay held for your review.
+
+Issues filed in the old tracker after the import, for example after a downgrade, arrive at the next
+activation with their decisions and comments. Each arrives once and replaces nothing. An issue whose
+number is already in use here gets the next one, and a note on it names the old reference. Other
+edits to issues that were already imported, and new workflows, stay in the old tracker. A profile
+that was started empty on purpose imports nothing.
+
+On quirkyd, or `quirky serve` with no window, there is no Settings page. Run these on that host.
+
+```sh
+quirky plugin turn-on
+quirky plugin grant quirky.issues --project <projectKey>
+quirky plugin approve quirky.issues
+```
+
+A server has no Needs you inbox for plugins, so workflow approvals wait in the Issues panel.
+
+## Manual recovery
+
+Use these steps when the automatic import keeps failing. Quit desktop Quirky and stop the
+owning headless server, schedulers and connected writers. Run Node 24 locally on that machine, from this directory. Use the absolute
 profile path that contains the `issues` directory. Never send a profile or approval to
 a paired device. The importer takes a SQLite write reservation and checks the YAML
 again before publishing. It cannot prevent a stopped writer from being restarted later.
@@ -85,10 +110,11 @@ removes an archive or a published store.
 Use the CLI and matching SDK from the same build. Put the published SDK in `sdk/`,
 then run `npm ci --ignore-scripts`, `npm test` and `quirky plugin pack --json`.
 The release contains a separate `setup.mjs`. From the release folder substitute
-`node setup.mjs` for `node src/setup.mjs` above. The worker has no setup command.
+`node setup.mjs` for `node src/setup.mjs` above. The worker has no
+setup command, because the host runs setup before starting it.
 
-Grant only the intended keys on the owning host before loading the folder. Example
-for a disposable desktop profile with one project and one folder:
+Grant only the intended projects on the owning host, in Settings → Plugins → Choose projects
+or with the CLI. To fix the grant for a disposable profile instead, set it in the environment:
 
 ```sh
 export QUIRKY_PLUGIN_PROJECT_SCOPES='{"quirky.issues":["project:p1","folder:f1"]}'

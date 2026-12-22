@@ -1,5 +1,8 @@
 import { checkPanelDocument } from '../plugins/plugin-panel-preflight'
-import { PluginManageParams } from '../../shared/rpc-contract/plugins-params'
+import {
+  PluginGrantProjectsParams,
+  PluginManageParams
+} from '../../shared/rpc-contract/plugins-params'
 import { managePlugin } from '../plugins/plugin-management'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
@@ -18,6 +21,8 @@ import {
 import {
   applyPluginConsent,
   applyPluginEnablement,
+  applyPluginProjectGrants,
+  listPluginProjectChoices,
   normalizePluginConsentSnapshots
 } from '../plugins/plugin-enablement'
 import { setPluginConsentSnapshotReader } from '../plugins/plugin-list-projection'
@@ -188,6 +193,19 @@ export function registerPluginHandlers(
     return listPluginsForClients(pluginService, true)
   })
 
+  ipcMain.handle('plugins:listProjectChoices', () => listPluginProjectChoices(store))
+  ipcMain.handle('plugins:grantProjects', async (event, args: unknown) => {
+    const parsed = PluginGrantProjectsParams.parse(args)
+    await applyPluginProjectGrants({
+      store,
+      pluginService,
+      pluginKey: parsed.pluginKey,
+      projectKeys: parsed.projectKeys,
+      originWebContentsId: event.sender.id
+    })
+    return listPluginsForClients(pluginService, true)
+  })
+
   // Why: the renderer renders panel HTML via a sandboxed iframe srcdoc, so it
   // needs (CSP-wrapped) file contents — never a file:// path — across IPC.
   ipcMain.handle(
@@ -295,6 +313,8 @@ export function registerPluginHandlers(
     delete consents[parsed.pluginKey]
     const snapshots = { ...settings.pluginConsentSnapshots }
     delete snapshots[parsed.pluginKey]
+    const pluginProjectGrants = { ...settings.pluginProjectGrants }
+    delete pluginProjectGrants[parsed.pluginKey]
     const disabledPlugins = normalizePluginIdList(settings.disabledPlugins).filter(
       (pluginKey) => pluginKey !== parsed.pluginKey
     )
@@ -302,6 +322,7 @@ export function registerPluginHandlers(
       {
         pluginConsents: consents,
         pluginConsentSnapshots: snapshots,
+        pluginProjectGrants,
         disabledPlugins,
         ...removePluginApprovalSettings(settings, parsed.pluginKey)
       },

@@ -148,8 +148,6 @@ const countTitled = (tabs: { title: string | null }[], title: string) =>
   tabs.filter((tab) => tab.title === title).length
 
 test.describe('default tabs across a crash before the first terminal start', () => {
-  test.skip(process.platform === 'win32', 'Uses POSIX SIGKILL to simulate a crash')
-
   test('a workspace that had no default tabs does not get ones added later', async ({
     testRepoPath
   }, testInfo) => {

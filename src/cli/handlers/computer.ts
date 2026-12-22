@@ -38,6 +38,30 @@ import {
   getComputerTextActionFlags
 } from './computer-action-flags'
 
+type ActionName = Parameters<typeof formatComputerAction>[0]
+
+/** A command that acts in one app and reports what changed; `readParams` holds its own flags. */
+function actionCommand(
+  name: ActionName,
+  method: string,
+  readParams: (flags: Map<string, string | boolean>) => object | Promise<object>
+): CommandHandler {
+  return async ({ flags, client, cwd, json }) => {
+    assertComputerAppFlag(flags)
+    const observeFlags = getComputerActionObserveFlags(flags)
+    const actionParams = await readParams(flags)
+    const target = await getComputerCommandTarget(flags, cwd, client)
+    const result = await client.call<ComputerActionResult>(method, {
+      ...target,
+      ...actionParams,
+      ...observeFlags
+    })
+    printResult(result, json, (value) =>
+      formatComputerAction(name, value, { ...target, ...observeFlags })
+    )
+  }
+}
+
 export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
   'computer capabilities': async ({ client, json }) => {
     const result = await client.call<ComputerProviderCapabilities>('computer.capabilities', {})
@@ -120,62 +144,14 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatGetAppState)
   },
   'computer wait': runComputerWait,
-  'computer click': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = getComputerClickActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.click', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('click', value, { ...target, ...observeFlags })
-    )
-  },
-  'computer perform-secondary-action': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = getComputerSecondaryActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.performSecondaryAction', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('perform-secondary-action', value, { ...target, ...observeFlags })
-    )
-  },
-  'computer scroll': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = getComputerScrollActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.scroll', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('scroll', value, { ...target, ...observeFlags })
-    )
-  },
-  'computer drag': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = getComputerDragActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.drag', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('drag', value, { ...target, ...observeFlags })
-    )
-  },
+  'computer click': actionCommand('click', 'computer.click', getComputerClickActionFlags),
+  'computer perform-secondary-action': actionCommand(
+    'perform-secondary-action',
+    'computer.performSecondaryAction',
+    getComputerSecondaryActionFlags
+  ),
+  'computer scroll': actionCommand('scroll', 'computer.scroll', getComputerScrollActionFlags),
+  'computer drag': actionCommand('drag', 'computer.drag', getComputerDragActionFlags),
   'computer type-text': async ({ flags, client, cwd, json }) => {
     assertComputerAppFlag(flags)
     const observeFlags = getComputerActionObserveFlags(flags)
@@ -208,62 +184,18 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
       formatComputerAction('type-text', value, { ...target, ...observeFlags })
     )
   },
-  'computer press-key': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = getComputerKeyActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.pressKey', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('press-key', value, { ...target, ...observeFlags })
-    )
-  },
-  'computer hotkey': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = getComputerHotkeyActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.hotkey', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('hotkey', value, { ...target, ...observeFlags })
-    )
-  },
-  'computer paste-text': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = await getComputerTextActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.pasteText', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('paste-text', value, { ...target, ...observeFlags })
-    )
-  },
-  'computer set-value': async ({ flags, client, cwd, json }) => {
-    assertComputerAppFlag(flags)
-    const observeFlags = getComputerActionObserveFlags(flags)
-    const actionParams = await getComputerSetValueActionFlags(flags)
-    const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.setValue', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
-    printResult(result, json, (value) =>
-      formatComputerAction('set-value', value, { ...target, ...observeFlags })
-    )
-  }
+  'computer press-key': actionCommand('press-key', 'computer.pressKey', getComputerKeyActionFlags),
+  'computer hotkey': actionCommand('hotkey', 'computer.hotkey', getComputerHotkeyActionFlags),
+  'computer paste-text': actionCommand(
+    'paste-text',
+    'computer.pasteText',
+    getComputerTextActionFlags
+  ),
+  'computer set-value': actionCommand(
+    'set-value',
+    'computer.setValue',
+    getComputerSetValueActionFlags
+  )
 }
 
 function assertComputerAppFlag(flags: Map<string, string | boolean>): void {

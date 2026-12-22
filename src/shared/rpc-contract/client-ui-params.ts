@@ -140,8 +140,7 @@ export const TopLevelViewSchema = z.enum([
   'plugins',
   'plugin-page',
   'heimdall',
-  'avatar-rules',
-  'issues'
+  'avatar-rules'
 ])
 
 export const UiUpdateFields = z

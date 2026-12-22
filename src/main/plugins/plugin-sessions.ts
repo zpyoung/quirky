@@ -1,4 +1,10 @@
 import type {
+  SessionAgentsParams,
+  SessionAgentsResult,
+  SessionListParams,
+  SessionListResult,
+  SessionSendParams,
+  SessionSendResult,
   SessionInspectParams,
   SessionInspectResult,
   SessionLaunchParams,
@@ -9,6 +15,12 @@ import type {
   SessionStopResult
 } from '../../shared/plugins/session-operations'
 import {
+  sessionAgentsParams,
+  sessionAgentsResult,
+  sessionListParams,
+  sessionListResult,
+  sessionSendParams,
+  sessionSendResult,
   sessionInspectParams,
   sessionInspectResult,
   sessionLaunchParams,
@@ -21,12 +33,28 @@ import {
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
+import { sessionWorkspace, type ProjectWorkspaces } from './plugin-session-workspaces'
 
 export type SessionsPort = {
   launch(pluginKey: string, params: SessionLaunchParams): Promise<SessionLaunchResult>
   stop(pluginKey: string, params: SessionStopParams): Promise<SessionStopResult>
   inspect(pluginKey: string, params: SessionInspectParams): Promise<SessionInspectResult>
   setTitle(pluginKey: string, params: SessionSetTitleParams): Promise<SessionSetTitleResult>
+  agents(
+    pluginKey: string,
+    params: SessionAgentsParams,
+    scope: ProjectWorkspaces
+  ): Promise<SessionAgentsResult>
+  list(
+    pluginKey: string,
+    params: SessionListParams,
+    scope: ProjectWorkspaces
+  ): Promise<SessionListResult>
+  send(
+    pluginKey: string,
+    params: SessionSendParams,
+    scope: ProjectWorkspaces
+  ): Promise<SessionSendResult>
 }
 
 export type SessionOperationMethod =
@@ -34,6 +62,9 @@ export type SessionOperationMethod =
   | 'sessions.stop'
   | 'sessions.inspect'
   | 'sessions.setTitle'
+  | 'sessions.agents'
+  | 'sessions.list'
+  | 'sessions.send'
 
 function hasSessionGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boolean {
   return (
@@ -43,6 +74,36 @@ function hasSessionGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boo
     plugin.manifest.capabilities.some((cap) => cap.kind === 'projects:read') &&
     Boolean(plugin.projectScopes?.includes(projectKey))
   )
+}
+
+/** The workspaces of one granted project, never of the plugin's other grants. */
+async function projectWorkspaces(
+  plugin: ValidDiscoveredPlugin,
+  projectKey: string,
+  catalog: (() => Promise<ProjectIdentities>) | undefined,
+  check: () => void
+): Promise<ProjectWorkspaces> {
+  if (!hasSessionGrant(plugin, projectKey) || !catalog) {
+    throw new Error('scope_denied')
+  }
+  const approved = approvedCatalog(await catalog(), [projectKey])
+  check()
+  return {
+    worktreeIds: approved.worktrees.map((worktree) => worktree.id),
+    folderIds: approved.folders.map((folder) => folder.id)
+  }
+}
+
+async function directoryWorkspaces(
+  plugin: ValidDiscoveredPlugin,
+  projectKey: string,
+  catalog: (() => Promise<ProjectIdentities>) | undefined,
+  check: () => void
+): Promise<ProjectWorkspaces> {
+  if (plugin.manifest.requires?.['sessions.directory'] !== 1) {
+    throw new Error('unsupported_contract')
+  }
+  return projectWorkspaces(plugin, projectKey, catalog, check)
 }
 
 /** Dispatches a project-scoped sessions@1 operation with lease boundary and worker-cap checks. */
@@ -61,16 +122,8 @@ export async function dispatchScopedSessionOperation(
   switch (method) {
     case 'sessions.launch': {
       const params = sessionLaunchParams.parse(input)
-      if (!hasSessionGrant(plugin, params.projectKey) || !catalog) {
-        throw new Error('scope_denied')
-      }
-      const approved = approvedCatalog(await catalog(), plugin.projectScopes ?? [])
-      check()
-      const knownWorkspace =
-        approved.worktrees.some((wt) => wt.id === params.workspaceId) ||
-        approved.folders.some((f) => f.id === params.workspaceId) ||
-        params.workspaceId.startsWith(`${plugin.pluginKey}:`)
-      if (!knownWorkspace) {
+      const scope = await projectWorkspaces(plugin, params.projectKey, catalog, check)
+      if (!sessionWorkspace(plugin.pluginKey, params.workspaceId, scope)) {
         throw new Error('scope_denied')
       }
       if (params.leaseId) {
@@ -124,6 +177,30 @@ export async function dispatchScopedSessionOperation(
       const res = await port.setTitle(plugin.pluginKey, params)
       check()
       return sessionSetTitleResult.parse(res)
+    }
+    case 'sessions.agents': {
+      const params = sessionAgentsParams.parse(input)
+      const scope = await directoryWorkspaces(plugin, params.projectKey, catalog, check)
+      if (params.workspaceId && !sessionWorkspace(plugin.pluginKey, params.workspaceId, scope)) {
+        throw new Error('scope_denied')
+      }
+      const res = await port.agents(plugin.pluginKey, params, scope)
+      check()
+      return sessionAgentsResult.parse(res)
+    }
+    case 'sessions.list': {
+      const params = sessionListParams.parse(input)
+      const scope = await directoryWorkspaces(plugin, params.projectKey, catalog, check)
+      const res = await port.list(plugin.pluginKey, params, scope)
+      check()
+      return sessionListResult.parse(res)
+    }
+    case 'sessions.send': {
+      const params = sessionSendParams.parse(input)
+      const scope = await directoryWorkspaces(plugin, params.projectKey, catalog, check)
+      const res = await port.send(plugin.pluginKey, params, scope)
+      check()
+      return sessionSendResult.parse(res)
     }
   }
 }

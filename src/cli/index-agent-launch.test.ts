@@ -1,49 +1,25 @@
-import { describe, expect, it, vi } from 'vitest'
-
-const {
+import { describe, expect, it } from 'vitest'
+import {
   callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
+  calledMethods,
+  createParams,
+  expectUsageError,
   listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
-
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
-})
-
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
-import { RuntimeClientError, RuntimeRpcFailureError } from './runtime-client'
-import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
-import { pairRuntimeEnvironment, useWorktreeAwarenessEnvironment } from './index-test-harness'
+  listing,
+  lastJson,
+  logged,
+  loggedJson,
+  stderr,
+  stdout,
+  rejectNext,
+  rpcFailure,
+  run,
+  runtimeClientConstructorMock,
+  useCli,
+  worktree
+} from './cli-main-fixture'
+import { pairRuntimeEnvironment } from './index-test-harness'
+import { okFixture, queueFixtures } from './test-fixtures'
 import {
   agentLaunchChatFixture,
   agentLaunchChatHostFixture,
@@ -52,110 +28,82 @@ import {
 } from './agent-launch-test-fixtures'
 
 const WORKTREE_ID = 'repo-1::/tmp/repo'
+const HERE = ['--worktree', `id:${WORKTREE_ID}`]
+const CREATE = 'worktree create --repo id:repo-1 --name design'
 
-async function runRefused(argv: string[], exitCode = 1): Promise<string> {
-  const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const priorExitCode = process.exitCode
-  await main(argv, '/tmp/repo')
-  expect(process.exitCode).toBe(exitCode)
-  process.exitCode = priorExitCode
-  return [...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')
-}
-
-function launchCalls(): unknown[][] {
-  return callMock.mock.calls.filter(
-    ([method]) =>
+const launch = (flags: string) => ['agent', 'launch', ...flags.split(' '), ...HERE]
+const ok = (result: unknown) => okFixture('req', result)
+const queue = (...fixtures: Parameters<typeof queueFixtures>[1][]) =>
+  queueFixtures(callMock, ...fixtures)
+const launchCalls = () =>
+  calledMethods().filter(
+    (method) =>
       method === 'agent.launchReplay' || method === 'agent.launch' || method === 'worktree.create'
   )
+const launchParams = (params: Record<string, unknown>) => ({
+  target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
+  presentation: 'background',
+  launchSource: 'cli',
+  operationId: expect.any(String),
+  ...params
+})
+const targeting = (selector: string) =>
+  expect.objectContaining({ target: { kind: 'existing', worktree: selector } })
+const shownWorktree = (name: string) => ok({ worktree: worktree(`/tmp/repo/${name}`, name) })
+
+async function runRefused(argv: string[], exitCode = 1): Promise<string> {
+  await run(argv)
+  expect(process.exitCode).toBe(exitCode)
+  return stdout()
 }
 
 describe('quirky cli agent launch', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+  useCli()
 
   it('starts an agent in the current worktree through agent.launch', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_folders', { folderWorkspaces: [] }),
-      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
+    queue(
+      ok({ folderWorkspaces: [] }),
+      ok(listing(worktree())),
       agentLaunchHostFixture(),
       agentLaunchFixture(WORKTREE_ID)
     )
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
-    await main(
+    await run(
       [
-        'agent',
-        'launch',
-        '--agent',
-        'codex',
-        '--model',
-        'gpt-5.5',
-        '--effort',
-        'high',
-        '--prompt',
-        'Write the design doc',
-        '--json'
+        ...'agent launch --agent codex --model gpt-5.5 --effort high --json --prompt'.split(' '),
+        'Write the design doc'
       ],
       '/tmp/repo/src'
     )
 
-    expect(callMock).toHaveBeenNthCalledWith(4, 'agent.launchReplay', {
-      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
-      presentation: 'background',
-      agent: 'codex',
-      prompt: { text: 'Write the design doc', delivery: 'submit' },
-      sessionOptions: { model: 'gpt-5.5', effort: 'high' },
-      launchSource: 'cli',
-      operationId: expect.any(String)
-    })
-    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).result.receipt.reason).toBe('user_default')
+    expect(callMock).toHaveBeenNthCalledWith(
+      4,
+      'agent.launchReplay',
+      launchParams({
+        agent: 'codex',
+        prompt: { text: 'Write the design doc', delivery: 'submit' },
+        sessionOptions: { model: 'gpt-5.5', effort: 'high' }
+      })
+    )
+    expect(loggedJson().result.receipt.reason).toBe('user_default')
   })
 
   it('starts a chat on the named engine as a chat provider launch', async () => {
-    queueFixtures(callMock, agentLaunchChatHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    queue(agentLaunchChatHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
 
-    await main(
-      [
-        'agent',
-        'launch',
-        '--agent',
-        'chat',
-        '--engine',
-        'codex',
-        '--worktree',
-        `id:${WORKTREE_ID}`
-      ],
-      '/tmp/repo'
+    await run(launch('--agent chat --engine codex'))
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      launchParams({ agent: 'chat', engine: 'codex' })
     )
-
-    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', {
-      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
-      presentation: 'background',
-      agent: 'chat',
-      engine: 'codex',
-      launchSource: 'cli',
-      operationId: expect.any(String)
-    })
-    expect(String(logSpy.mock.calls[0]?.[0])).toContain('agent: chat (codex)')
+    expect(logged()).toContain('agent: chat (codex)')
   })
 
   it('leaves the engine to the host for a chat with no --engine', async () => {
-    queueFixtures(callMock, agentLaunchChatHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    queue(agentLaunchChatHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
 
-    await main(
-      ['agent', 'launch', '--agent', 'chat', '--worktree', `id:${WORKTREE_ID}`, '--json'],
-      '/tmp/repo'
-    )
+    await run(launch('--agent chat --json'))
 
     expect(callMock).toHaveBeenCalledWith(
       'agent.launchReplay',
@@ -168,138 +116,72 @@ describe('quirky cli agent launch', () => {
   })
 
   it('sends a chat as engine plus surface to a host that predates the chat provider', async () => {
-    queueFixtures(callMock, agentLaunchHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    queue(agentLaunchHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
 
-    await main(
-      [
-        'agent',
-        'launch',
-        '--agent',
-        'chat',
-        '--engine',
-        'claude',
-        '--worktree',
-        `id:${WORKTREE_ID}`,
-        '--json'
-      ],
-      '/tmp/repo'
+    await run(launch('--agent chat --engine claude --json'))
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      launchParams({ agent: 'claude', surface: 'chat' })
     )
-
-    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', {
-      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
-      presentation: 'background',
-      agent: 'claude',
-      surface: 'chat',
-      launchSource: 'cli',
-      operationId: expect.any(String)
-    })
   })
 
   it('asks for --engine when a host that predates the chat provider would have to choose', async () => {
-    queueFixtures(callMock, agentLaunchHostFixture())
+    queue(agentLaunchHostFixture())
 
-    const output = await runRefused([
-      'agent',
-      'launch',
-      '--agent',
-      'chat',
-      '--worktree',
-      `id:${WORKTREE_ID}`,
-      '--json'
-    ])
+    const output = await runRefused(launch('--agent chat --json'))
 
     expect(JSON.parse(output).error.message).toBe('This host needs --engine to start a chat.')
     expect(launchCalls()).toEqual([])
   })
 
   it.each([
-    [['--agent', 'chat', '--surface', 'terminal'], '--surface terminal cannot start a chat'],
-    [['--agent', 'codex', '--engine', 'claude'], '--engine requires --agent chat'],
-    [['--agent', 'chat', '--engine', 'not-an-agent'], 'Unknown TUI agent'],
-    [['--agent', 'chat', '--engine', 'claude', '--effort', 'high'], '--effort requires --model'],
-    [
-      ['--agent', 'chat', '--engine', 'codex', '--model', 'gpt-5.5', '--effort', 'turbo'],
-      'does not support effort'
-    ]
-  ])('refuses %j before launching', async (flags, message) => {
-    const output = await runRefused(
-      ['agent', 'launch', ...flags, '--worktree', `id:${WORKTREE_ID}`, '--json'],
-      2
-    )
-
-    expect(output).toContain(message)
-    expect(callMock).not.toHaveBeenCalled()
+    ['--agent chat --surface terminal', '--surface terminal cannot start a chat'],
+    ['--agent codex --engine claude', '--engine requires --agent chat'],
+    ['--agent chat --engine not-an-agent', 'Unknown TUI agent'],
+    ['--agent chat --engine claude --effort high', '--effort requires --model'],
+    ['--agent chat --engine codex --model gpt-5.5 --effort turbo', 'does not support effort']
+  ])('refuses %s before launching', async (flags, message) => {
+    await expectUsageError(launch(`${flags} --json`), message)
   })
 
   it('switches to the new tab only with --focus', async () => {
-    queueFixtures(callMock, agentLaunchHostFixture(), agentLaunchFixture(WORKTREE_ID))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    queue(agentLaunchHostFixture(), agentLaunchFixture(WORKTREE_ID))
 
-    await main(
-      ['agent', 'launch', '--agent', 'claude', '--worktree', `id:${WORKTREE_ID}`, '--focus'],
-      '/tmp/repo'
+    await run(launch('--agent claude --focus'))
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      launchParams({ presentation: 'focused', agent: 'claude' })
     )
-
-    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', {
-      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
-      presentation: 'focused',
-      agent: 'claude',
-      launchSource: 'cli',
-      operationId: expect.any(String)
-    })
   })
 
   it('honors the paired execution host for agent launch', async () => {
     pairRuntimeEnvironment(listEnvironmentsMock, 'server-1')
-    queueFixtures(callMock, agentLaunchHostFixture(), agentLaunchFixture('folder:server-folder'))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(
-      [
-        'agent',
-        'launch',
-        '--agent',
-        'codex',
-        '--environment',
-        'server-1',
-        '--worktree',
-        'id:folder:server-folder',
-        '--json'
-      ],
-      '/tmp/repo'
+    queue(agentLaunchHostFixture(), agentLaunchFixture('folder:server-folder'))
+
+    await run(
+      'agent launch --agent codex --environment server-1 --worktree id:folder:server-folder --json'
     )
+
     expect(runtimeClientConstructorMock).toHaveBeenCalledWith(undefined, 'server-1')
     expect(callMock).toHaveBeenCalledWith(
       'agent.launchReplay',
-      expect.objectContaining({ target: { kind: 'existing', worktree: 'id:folder:server-folder' } })
+      targeting('id:folder:server-folder')
     )
     expect(callMock).not.toHaveBeenCalledWith('folderWorkspace.list')
   })
 
   it('returns an exact recovery command and removes blind retry advice after a lost reply', async () => {
-    queueFixtures(callMock, agentLaunchHostFixture())
-    callMock.mockRejectedValueOnce(
-      new RuntimeClientError(
-        'runtime_unavailable',
-        'The Quirky runtime closed the connection before responding. Restart Quirky and try again.'
-      )
+    queue(agentLaunchHostFixture())
+    rejectNext(
+      'runtime_unavailable',
+      'The Quirky runtime closed the connection before responding. Restart Quirky and try again.'
     )
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const previousExitCode = process.exitCode
-    const args = [
-      'agent',
-      'launch',
-      '--agent',
-      'codex',
-      '--worktree',
-      `id:${WORKTREE_ID}`,
-      '--prompt',
-      'Fix it',
-      '--json'
-    ]
-    await main(args, '/tmp/repo')
-    process.exitCode = previousExitCode
-    const error = JSON.parse(String(logSpy.mock.calls[0]?.[0])).error
+    const args = [...launch('--agent codex'), '--prompt', 'Fix it', '--json']
+    await run(args)
+
+    const { error } = loggedJson()
     expect(error.code).toBe('agent_session_operation_unknown')
     expect(error.data.retrySafe).toBe(true)
     expect(error.data.recoveryCommand).toEqual([
@@ -315,20 +197,10 @@ describe('quirky cli agent launch', () => {
   it.each([['--retry-launch'], ['--retry-launch', ' ']])(
     'rejects an invalid retry identity before launching: %j',
     async (...retryArgs) => {
-      const output = await runRefused(
-        [
-          'agent',
-          'launch',
-          '--agent',
-          'codex',
-          '--worktree',
-          `id:${WORKTREE_ID}`,
-          ...retryArgs,
-          '--json'
-        ],
-        2
-      )
-      expect(JSON.parse(output).error).toMatchObject({
+      await run([...launch('--agent codex'), ...retryArgs, '--json'])
+
+      expect(process.exitCode).toBe(2)
+      expect(lastJson().error).toMatchObject({
         code: 'invalid_argument',
         message: expect.stringContaining('--retry-launch')
       })
@@ -338,27 +210,14 @@ describe('quirky cli agent launch', () => {
 
   it('keeps recovery identity when an older replacement host refuses a replay method', async () => {
     const operationId = `${Date.now()}-${'c'.repeat(32)}`
-    queueFixtures(callMock, agentLaunchHostFixture())
+    queue(agentLaunchHostFixture())
     callMock.mockRejectedValueOnce(
-      new RuntimeRpcFailureError({
-        id: 'refused',
-        ok: false,
-        error: { code: 'method_not_found', message: 'Unknown method' },
-        _meta: { runtimeId: 'replacement' }
-      })
+      rpcFailure({ code: 'method_not_found', message: 'Unknown method' })
     )
-    const output = await runRefused([
-      'agent',
-      'launch',
-      '--agent',
-      'codex',
-      '--worktree',
-      `id:${WORKTREE_ID}`,
-      '--retry-launch',
-      operationId,
-      '--json'
-    ])
-    const error = JSON.parse(output).error
+
+    const output = await runRefused(launch(`--agent codex --retry-launch ${operationId} --json`))
+
+    const { error } = JSON.parse(output)
     expect(error.code).toBe('agent_session_operation_unknown')
     expect(error.data.operationId).toBe(operationId)
     expect(error.data.nextSteps.join(' ')).toContain('never retry as a fresh launch')
@@ -367,111 +226,225 @@ describe('quirky cli agent launch', () => {
 
   it('uses the caller folder identity after validating its native host and enclosing path', async () => {
     process.env.QUIRKY_WORKSPACE_ID = 'folder:caller'
-    queueFixtures(
-      callMock,
-      okFixture('folders', {
+    queue(
+      ok({
         folderWorkspaces: [
           { id: 'caller', folderPath: '/tmp/folder', projectGroupId: 'local' },
           { id: 'nested', folderPath: '/tmp/folder/src', projectGroupId: 'local' },
           { id: 'remote', folderPath: '/tmp/folder', projectGroupId: 'ssh' }
         ]
       }),
-      okFixture('groups', { groups: [{ id: 'local' }, { id: 'ssh', connectionId: 'ssh-1' }] }),
-      okFixture('repos', { repos: [] }),
+      ok({ groups: [{ id: 'local' }, { id: 'ssh', connectionId: 'ssh-1' }] }),
+      ok({ repos: [] }),
       agentLaunchHostFixture(),
       agentLaunchFixture('folder:caller')
     )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(['agent', 'launch', '--agent', 'codex', '--json'], '/tmp/folder/src/nested')
-    expect(callMock).toHaveBeenCalledWith(
-      'agent.launchReplay',
-      expect.objectContaining({ target: { kind: 'existing', worktree: 'id:folder:caller' } })
-    )
+
+    await run('agent launch --agent codex --json', '/tmp/folder/src/nested')
+
+    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', targeting('id:folder:caller'))
     expect(callMock).not.toHaveBeenCalledWith('worktree.list', expect.anything())
   })
 
   it('ignores an inherited remote folder identity and uses the local Git fallback', async () => {
     process.env.QUIRKY_WORKSPACE_ID = 'folder:remote'
-    queueFixtures(
-      callMock,
-      okFixture('folders', {
-        folderWorkspaces: [{ id: 'remote', folderPath: '/tmp/repo', projectGroupId: 'ssh' }]
-      }),
-      okFixture('groups', { groups: [{ id: 'ssh', connectionId: 'ssh-1' }] }),
-      okFixture('repos', { repos: [] }),
-      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
+    queue(
+      ok({ folderWorkspaces: [{ id: 'remote', folderPath: '/tmp/repo', projectGroupId: 'ssh' }] }),
+      ok({ groups: [{ id: 'ssh', connectionId: 'ssh-1' }] }),
+      ok({ repos: [] }),
+      ok(listing(worktree())),
       agentLaunchHostFixture(),
       agentLaunchFixture(WORKTREE_ID)
     )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    await main(['agent', 'launch', '--agent', 'codex', '--json'], '/tmp/repo/src')
-    expect(callMock).toHaveBeenCalledWith(
-      'agent.launchReplay',
-      expect.objectContaining({ target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` } })
-    )
+
+    await run('agent launch --agent codex --json', '/tmp/repo/src')
+
+    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', targeting(`id:${WORKTREE_ID}`))
   })
 
-  it('refuses on a host older than agent.launch instead of opening a terminal', async () => {
-    queueFixtures(callMock, okFixture('req_status', { capabilities: [] }))
+  it.each([
+    [
+      'refuses on a host older than agent.launch instead of opening a terminal',
+      launch('--agent codex --json'),
+      'cannot start agents from the CLI'
+    ],
+    [
+      'refuses a model on a host older than agent.launch rather than dropping it',
+      `${CREATE} --no-parent --agent codex --model gpt-5.5 --json`.split(' '),
+      'cannot start an agent on a chosen model or effort'
+    ]
+  ])('%s', async (_name, argv, message) => {
+    queue(ok({ capabilities: [] }))
 
-    const output = await runRefused([
-      'agent',
-      'launch',
-      '--agent',
-      'codex',
-      '--worktree',
-      `id:${WORKTREE_ID}`,
-      '--json'
-    ])
+    const output = await runRefused(argv)
 
-    expect(output).toContain('cannot start agents from the CLI')
-    expect(launchCalls()).toEqual([])
-  })
-
-  it('refuses a model on a host older than agent.launch rather than dropping it', async () => {
-    queueFixtures(callMock, okFixture('req_status', { capabilities: [] }))
-
-    const output = await runRefused([
-      'worktree',
-      'create',
-      '--repo',
-      'id:repo-1',
-      '--name',
-      'design',
-      '--no-parent',
-      '--agent',
-      'codex',
-      '--model',
-      'gpt-5.5',
-      '--json'
-    ])
-
-    expect(output).toContain('cannot start an agent on a chosen model or effort')
+    expect(output).toContain(message)
     expect(launchCalls()).toEqual([])
   })
 
   it.each([
-    [['--agent', 'codex', '--effort', 'high'], '--effort requires --model'],
-    [['--model', 'gpt-5.5'], '--model requires --agent'],
-    [['--agent', 'codex', '--model', 'gpt-5.5', '--effort', 'turbo'], 'does not support effort'],
-    [['--surface', 'terminal'], '--surface requires --agent']
-  ])('refuses %j before creating anything', async (flags, message) => {
-    const output = await runRefused(
-      [
-        'worktree',
-        'create',
-        '--repo',
-        'id:repo-1',
-        '--name',
-        'design',
-        '--no-parent',
-        ...flags,
-        '--json'
-      ],
-      2
+    ['--agent codex --effort high', '--effort requires --model'],
+    ['--model gpt-5.5', '--model requires --agent'],
+    ['--agent codex --model gpt-5.5 --effort turbo', 'does not support effort'],
+    ['--surface terminal', '--surface requires --agent']
+  ])('refuses %s before creating anything', async (flags, message) => {
+    await expectUsageError(`${CREATE} --no-parent ${flags} --json`, message)
+  })
+})
+
+describe('quirky cli agent worktree create', () => {
+  useCli()
+
+  const AGENT_TASK = 'repo-1::/tmp/repo/agent-task'
+
+  it('starts an agent worktree through agent.launch, in the background unless activation is explicit', async () => {
+    queue(
+      ok(listing(worktree())),
+      agentLaunchHostFixture(),
+      agentLaunchFixture(AGENT_TASK, 'The inferred parent contexts conflict.'),
+      shownWorktree('agent-task')
     )
 
-    expect(output).toContain(message)
+    await run(
+      'worktree create --repo id:repo-1 --name agent-task --agent codex --model gpt-5.5 --effort high --prompt hi --setup run --json',
+      '/tmp/repo/src'
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      3,
+      'agent.launchReplay',
+      launchParams({
+        target: {
+          kind: 'create-worktree',
+          create: createParams('agent-task', {
+            setupDecision: 'run',
+            cwdParentWorktree: 'id:repo-1::/tmp/repo'
+          })
+        },
+        agent: 'codex',
+        prompt: { text: 'hi', delivery: 'submit' },
+        sessionOptions: { model: 'gpt-5.5', effort: 'high' }
+      })
+    )
+    expect(callMock).toHaveBeenNthCalledWith(4, 'worktree.show', { worktree: `id:${AGENT_TASK}` })
+    const { result } = loggedJson()
+    expect(result.worktree.path).toBe('/tmp/repo/agent-task')
+    expect(result.launch.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
+    expect(result.launch.warning).toBe('The inferred parent contexts conflict.')
+  })
+
+  it('starts a chat worktree on the named engine through agent.launch', async () => {
+    queue(
+      ok(listing(worktree())),
+      agentLaunchChatHostFixture(),
+      agentLaunchChatFixture('repo-1::/tmp/repo/chat-task'),
+      shownWorktree('chat-task')
+    )
+
+    await run(
+      'worktree create --repo id:repo-1 --name chat-task --agent chat --engine codex --json',
+      '/tmp/repo/src'
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      3,
+      'agent.launchReplay',
+      expect.objectContaining({ agent: 'chat', engine: 'codex', launchSource: 'cli' })
+    )
+    expect(calledMethods()).not.toContain('worktree.create')
+    expect(loggedJson().result.launch.outcome.kind).toBe('structured')
+  })
+
+  it('refuses a chat on a host without agent.launch rather than creating a terminal', async () => {
+    queue(ok(listing(worktree())), ok({ capabilities: [] }))
+
+    await run(
+      'worktree create --repo id:repo-1 --name chat-task --agent chat --engine codex --json',
+      '/tmp/repo/src'
+    )
+
+    expect(loggedJson().error.code).toBe('incompatible_runtime')
+    expect(calledMethods()).not.toContain('worktree.create')
+  })
+
+  it.each([
+    ['--engine without --agent', '--engine claude --json', '--engine requires --agent'],
+    ['prompt without agent', '--prompt hi --json', '--prompt requires --agent'],
+    [
+      'contradictory setup flags',
+      '--run-hooks --setup skip --json',
+      'Choose either --run-hooks or --setup run'
+    ]
+  ])('rejects %s on worktree.create', async (_name, flags, message) => {
+    await expectUsageError(`worktree create --repo id:repo-1 --name child ${flags}`, message)
+  })
+
+  it('rejects an empty retry identity before creating a worktree', async () => {
+    await run('worktree create --repo id:repo-1 --name task --agent codex --retry-launch= --json')
+
+    expect(process.exitCode).toBe(2)
+    expect(loggedJson().error).toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('--retry-launch')
+    })
     expect(callMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { capabilities: [] },
+    { capabilities: ['agent.launch.v2'] },
+    { capabilities: ['agent.launch.v2', 'agent.launch.local-presentation.v1'] }
+  ])(
+    'falls back to the startup terminal when the host lacks a required launch capability: $capabilities',
+    async ({ capabilities }) => {
+      queue(
+        ok(listing(worktree())),
+        ok({ capabilities }),
+        ok({ worktree: worktree('/tmp/repo/agent-task'), lineage: null, warnings: [] })
+      )
+
+      await run(
+        'worktree create --name agent-task --agent codex --prompt hi --activate --json',
+        '/tmp/repo/src'
+      )
+
+      expect(callMock).toHaveBeenNthCalledWith(
+        3,
+        'worktree.create',
+        createParams('agent-task', {
+          activate: true,
+          navigation: 'host',
+          cwdParentWorktree: 'id:repo-1::/tmp/repo',
+          startupAgent: 'codex',
+          startupPrompt: 'hi',
+          launchSource: 'cli'
+        })
+      )
+    }
+  )
+
+  it('rejects unknown agents on worktree.create', async () => {
+    await run('worktree create --repo id:repo-1 --name child --agent wat --json')
+
+    expect(callMock).not.toHaveBeenCalled()
+    expect(loggedJson()).toMatchObject({
+      ok: false,
+      error: {
+        code: 'invalid_argument',
+        message: 'Unknown TUI agent "wat"'
+      }
+    })
+    expect(process.exitCode).toBe(2)
+  })
+
+  it.each([
+    ['--agent', 'Missing value for --agent'],
+    ['--agent codex --prompt', '--prompt requires a value'],
+    ['--setup', 'Missing value for --setup']
+  ])('rejects %s without a value on worktree.create', async (flags, message) => {
+    await run(`worktree create --repo id:repo-1 --name child ${flags}`)
+
+    expect(calledMethods()).not.toContain('worktree.create')
+    expect(stderr()).toContain(message)
   })
 })

@@ -72,7 +72,7 @@ describe('computeWorkspaceContentIdentity', () => {
     await expect(computeWorkspaceContentIdentity(target)).resolves.not.toBe(untrackedIdentity)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'ignores index-only staging while tracking worktree, HEAD, rename, deletion, and mode changes',
     async () => {
       const root = await temporaryDirectory('quirky-objective-git-index-')
@@ -112,24 +112,21 @@ describe('computeWorkspaceContentIdentity', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'tracks executable mode changes for an untracked Git path',
-    async () => {
-      const root = await temporaryDirectory('quirky-objective-git-mode-')
-      await git(root, ['init'])
-      await writeFile(join(root, 'tracked.txt'), 'committed\n')
-      await commitAll(root, 'initial')
-      const scriptPath = join(root, 'run.sh')
-      await writeFile(scriptPath, '#!/bin/sh\nexit 0\n')
-      await chmod(scriptPath, 0o644)
-      const target = gitTarget(root)
-      const nonExecutableIdentity = await computeWorkspaceContentIdentity(target)
+  it.skipIf(false)('tracks executable mode changes for an untracked Git path', async () => {
+    const root = await temporaryDirectory('quirky-objective-git-mode-')
+    await git(root, ['init'])
+    await writeFile(join(root, 'tracked.txt'), 'committed\n')
+    await commitAll(root, 'initial')
+    const scriptPath = join(root, 'run.sh')
+    await writeFile(scriptPath, '#!/bin/sh\nexit 0\n')
+    await chmod(scriptPath, 0o644)
+    const target = gitTarget(root)
+    const nonExecutableIdentity = await computeWorkspaceContentIdentity(target)
 
-      await chmod(scriptPath, 0o755)
+    await chmod(scriptPath, 0o755)
 
-      await expect(computeWorkspaceContentIdentity(target)).resolves.not.toBe(nonExecutableIdentity)
-    }
-  )
+    await expect(computeWorkspaceContentIdentity(target)).resolves.not.toBe(nonExecutableIdentity)
+  })
 
   it('computes identity for an unborn Git HEAD and remains sensitive to its dirty files', async () => {
     const root = await temporaryDirectory('quirky-objective-git-unborn-')
@@ -203,7 +200,7 @@ describe('computeWorkspaceContentIdentity', () => {
 })
 
 describe('computeObjectiveWorktreeContentDigest', () => {
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'tracks a symlink target even when target contents match and tolerates a broken link',
     async () => {
       const root = await temporaryDirectory('quirky-objective-worktree-digest-')

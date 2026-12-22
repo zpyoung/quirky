@@ -5,15 +5,12 @@ import { hostClientContextExposure, loadHostClientContext } from '../host-client
 import type { OperationExposure, operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
 import type { RpcClientContextValue } from '../../../transport/rpc-client-context-contract'
+import { actionTable } from '../action-table'
 
 const HOST = 'host-1'
 const WORKTREE = 'wt-files'
 
-/**
- * The panel reads its client through the shared host-client context, whose handle is module-private
- * in `client-context.tsx`. Exposing it mounts the real `useHostClient` — acquire, subscribe,
- * release — over a scripted client, instead of reconstructing the hook against a prop.
- */
+/** Exposing the host-client context mounts the real `useHostClient` over a scripted client. */
 export const fileExplorerScreenMountExposures: readonly OperationExposure[] = [
   hostClientContextExposure
 ]
@@ -35,8 +32,7 @@ export function fileExplorerScreenMountAdapters(
         getClientId: () => 'client-1',
         getAllClients: () => [{ hostId: HOST, client }],
         subscribeHostState: () => () => {},
-        // A reconnect is the screen reaching past the socket the recording scripts, so it is
-        // recorded rather than performed.
+        // A reconnect reaches past the scripted socket, so record it instead.
         forceReconnect: (hostId) => {
           effect('host-client.force-reconnect', { hostId })
           return Promise.resolve()
@@ -52,22 +48,17 @@ export function fileExplorerScreenMountAdapters(
         effect
       )
       return {
-        action(name) {
-          if (name === 'mount' || name === 'remount') {
-            return screen.mount()
-          }
-          if (name === 'unmount') {
-            return screen.unmount()
-          }
-          if (name === 'blur') {
+        action: actionTable('file explorer action', {
+          mount: () => screen.mount(),
+          remount: () => screen.mount(),
+          unmount: () => screen.unmount(),
+          blur: () => {
             return
           }
-          throw new Error(`Unknown file explorer action: ${name}`)
-        },
+        }),
         state: () => ({
           ...projectMountedScreen(screen),
-          // The inert list never calls `renderItem`, so the rows it was handed are the only
-          // record of what the screen would have drawn.
+          // An inert list never calls `renderItem`; its data is the only record of the rows.
           rows: renderedElementProps(screen.tree(), 'FlatList').flatMap((props) =>
             Array.isArray(props.data)
               ? props.data.map((row: { id?: unknown }) => row?.id)

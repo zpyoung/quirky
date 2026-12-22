@@ -2,7 +2,6 @@ import { STATUS_METHODS } from './status'
 import { DESKTOP_WINDOW_METHODS } from './desktop-window'
 import { SIDEBAR_INPUT_METHODS } from './sidebar-inputs'
 import { QUIRKYD_TERMINAL_CENSUS_METHODS } from './quirkyd-terminal-census'
-import { QUIRKYD_MIGRATION_METHODS } from './quirkyd-migration'
 import { AI_VAULT_METHODS } from './ai-vault'
 import { AUTOMATION_METHODS } from './automations'
 import { REPO_METHODS } from './repo'
@@ -76,8 +75,6 @@ import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-agent-sess
 import { STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS } from './structured-agent-session-subagent-transcript'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
-import { ISSUES_METHODS } from './issues'
-import { ISSUE_WORKFLOW_METHODS } from './issue-workflows'
 import { LEDGER_METHODS } from './ledger'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
@@ -114,11 +111,8 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   STATUS_METHODS,
   DESKTOP_WINDOW_METHODS,
   QUIRKYD_TERMINAL_CENSUS_METHODS,
-  QUIRKYD_MIGRATION_METHODS,
   AI_VAULT_METHODS,
   LEDGER_METHODS,
-  ISSUES_METHODS,
-  ISSUE_WORKFLOW_METHODS,
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,

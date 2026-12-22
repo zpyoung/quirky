@@ -1,5 +1,5 @@
-import { openTranscriptReadStream, wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
+import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import {
@@ -38,16 +38,8 @@ export async function parseKimiSessionFile(
 ): Promise<AiVaultSession | null> {
   let stateRecord: Record<string, unknown> | null
   try {
-    stateRecord = asRecord(
-      JSON.parse(await wslGatedReadFile(file.path, 'utf-8', 'scan')) as unknown
-    )
-  } catch (error) {
-    // Why: a missing/half-written state file is genuinely "no session", but a
-    // gate refusal is not — returning null would let the parse cache store that
-    // degraded answer under the file's unchanged mtime and never retry.
-    if (error instanceof WslTranscriptFsError) {
-      throw error
-    }
+    stateRecord = asRecord(JSON.parse(await readFile(file.path, 'utf-8')) as unknown)
+  } catch {
     return null
   }
   if (!stateRecord) {
@@ -93,7 +85,7 @@ async function consumeKimiWireTranscript(
     }
   }
 
-  const input = openTranscriptReadStream(wirePath, { encoding: 'utf-8' }, 'scan')
+  const input = openTranscriptReadStream(wirePath, { encoding: 'utf-8' })
   const lines = createInterface({ input, crlfDelay: Infinity })
   try {
     for await (const line of lines) {
@@ -119,16 +111,11 @@ async function consumeKimiWireTranscript(
           break
       }
     }
-  } catch (error) {
-    // No transcript yet (session created but never ran a turn) — metadata-only
-    // sessions still belong in the panel. A gate refusal instead means the wire
-    // bytes exist but are unreachable; a partial session must not be cached.
-    if (error instanceof WslTranscriptFsError) {
-      throw error
-    }
+  } catch {
+    // No transcript yet (session created but never ran a turn) — metadata-only sessions still belong in the panel.
   } finally {
     // readline.close() leaves the underlying stream open; destroy it so a
-    // mid-read failure cannot leak the gated transcript handle.
+    // mid-read failure cannot leak the transcript handle.
     lines.close()
     input.destroy()
   }

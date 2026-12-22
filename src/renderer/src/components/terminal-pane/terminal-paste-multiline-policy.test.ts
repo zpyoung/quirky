@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { executeTerminalPastePlan } from './terminal-paste-executor'
-import { planTerminalPaste } from './terminal-paste-coordinator'
+import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
 import type { TerminalPasteTarget } from './terminal-paste-model'
 
 function terminalTarget(): TerminalPasteTarget {
@@ -11,24 +11,23 @@ function terminalTarget(): TerminalPasteTarget {
     leafId: 'leaf-1',
     ptyId: 'pty-1',
     runtime: {
-      platform: 'win32',
-      runtimeKey: 'local:win32',
-      kind: 'local',
-      isWindowsConpty: true
+      platform: 'darwin',
+      runtimeKey: 'local:darwin',
+      kind: 'local'
     }
   }
 }
 
 describe('terminal paste multiline policy', () => {
-  it('uses coordinator metadata to bracket only multiline Windows paste text', async () => {
+  it('uses coordinator metadata to bracket only multiline paste text', async () => {
     const pasteText = vi.fn()
-    const multilinePlan = planTerminalPaste({
+    const multilinePlan = await planTerminalPasteWithYield({
       text: 'one\r\ntwo',
       source: 'keyboard',
       target: terminalTarget(),
       forceBracketedPasteForMultiline: true
     })
-    const singleLinePlan = planTerminalPaste({
+    const singleLinePlan = await planTerminalPasteWithYield({
       text: 'one',
       source: 'keyboard',
       target: terminalTarget(),

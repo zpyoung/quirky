@@ -128,13 +128,13 @@ describe('listSshTargets', () => {
         throw new RuntimeClientError('method_not_found', 'Unknown method')
       }
       if (method === 'ssh.getState') {
-        return { result: { state: { status: 'connected', remotePlatform: 'win32' } } }
+        return { result: { state: { status: 'connected', remotePlatform: 'linux' } } }
       }
       return { result: { targets: SSH_TARGETS } }
     })
 
     await expect(listSshTargets({ call } as unknown as RuntimeClient)).resolves.toEqual([
-      { ...SSH_TARGETS[0], connected: true, connectionStatus: 'connected', remotePlatform: 'win32' }
+      { ...SSH_TARGETS[0], connected: true, connectionStatus: 'connected', remotePlatform: 'linux' }
     ])
     expect(call).toHaveBeenCalledWith('ssh.getState', { targetId: SSH_TARGETS[0].id })
   })

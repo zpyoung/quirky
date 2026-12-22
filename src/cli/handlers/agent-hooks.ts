@@ -20,8 +20,6 @@ type AgentHookCommandResult = {
   statuses: AgentHookInstallStatus[]
 }
 
-// Covers managed-home verification, WSL identity, trust grant, and bounded app-server reap.
-
 async function getSettingsPath(): Promise<string> {
   const { resolveAgentHookSettingsPath } =
     await import('../../main/persistence/profile-state/profile-state-offline-settings.js')

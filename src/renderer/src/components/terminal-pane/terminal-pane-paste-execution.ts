@@ -32,15 +32,7 @@ export function createTerminalPanePasteExecution(
   controller: TerminalPaneCloseController,
   shortcutPlatform: NodeJS.Platform
 ) {
-  const {
-    cwd,
-    forceBracketedMultilineTextPaste,
-    managerRef,
-    paneTransportsRef,
-    setTerminalError,
-    tabId,
-    worktreeId
-  } = controller
+  const { cwd, managerRef, paneTransportsRef, setTerminalError, tabId, worktreeId } = controller
   const isPanePasteTargetMounted = (
     pane: ManagedPane,
     transport: PtyTransport | undefined,
@@ -73,9 +65,7 @@ export function createTerminalPanePasteExecution(
       ptyId,
       runtime: resolveTerminalPasteRuntime({
         platform: shortcutPlatform,
-        ptyId,
-        transport,
-        isWindowsConpty: forceBracketedMultilineTextPaste
+        ptyId
       }),
       transport,
       inputKind: 'driving',
@@ -134,7 +124,6 @@ export function createTerminalPanePasteExecution(
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
       runtimeEnvironmentId,
-      forceBracketedMultilineTextPaste,
       onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       pasteText: (text, options) =>
         executePanePasteText(pane, source, activeElementAtDispatch, text, options),

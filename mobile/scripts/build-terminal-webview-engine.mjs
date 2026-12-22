@@ -29,8 +29,6 @@ const target = 'chrome74'
 const packages = ['@xterm/xterm', '@xterm/addon-unicode11', '@xterm/addon-webgl']
 
 async function readPackageVersion(packageName) {
-  // Why: a package.json module specifier must use '/' — path.join emits '\' on
-  // Windows, yielding an unresolvable bare specifier that fails postinstall there.
   const packageJsonPath = require.resolve(`${packageName}/package.json`)
   const packageJson = JSON.parse(await readFile(packageJsonPath, 'utf8'))
   return `${packageName}@${packageJson.version}`

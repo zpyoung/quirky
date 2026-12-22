@@ -9,8 +9,7 @@ export function quirkydAgentBrowserNativeName(
   platformName: NodeJS.Platform,
   architecture: string
 ): string {
-  const ext = platformName === 'win32' ? '.exe' : ''
-  return `agent-browser-${platformName}-${architecture}${ext}`
+  return `agent-browser-${platformName}-${architecture}`
 }
 
 export function resolveQuirkydAgentBrowserBinary(): string | null {
@@ -32,7 +31,7 @@ export function resolveQuirkydAgentBrowserBinary(): string | null {
       if (dependency) {
         ensureDependencyBinaryExecutable(candidate)
       }
-      accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
+      accessSync(candidate, constants.X_OK)
       return candidate
     } catch {
       // Keep searching; a copied but non-executable binary is not a provider.

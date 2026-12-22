@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/shortcut-platform'
-import { areSelectionsEqual, pruneSelection } from '@/lib/list-multi-selection'
+import { pruneSelection } from '@/lib/list-multi-selection'
 import type { LocalArtifact } from '../../../../shared/local-artifacts'
 import { ArtifactListFilterMenu } from './ArtifactListFilterMenu'
 import { ArtifactListTable } from './ArtifactListTable'
@@ -33,6 +33,7 @@ import {
   toggleArtifactRange,
   type ArtifactListFilter
 } from './artifact-list-view'
+import { setsEqual } from '../../../../shared/set-membership'
 
 const EMPTY_ARTIFACTS: readonly LocalArtifact[] = []
 const EMPTY_SELECTION_IDS = new Set<string>()
@@ -143,7 +144,7 @@ export default function ArtifactsPage(): React.JSX.Element {
       const next = pruneSelection(selection.selectedIds, selection.anchorId, visibleIds)
       if (
         next.anchorId !== selection.anchorId ||
-        !areSelectionsEqual(next.selectedIds, selection.selectedIds)
+        !setsEqual(next.selectedIds, selection.selectedIds)
       ) {
         setSelection(next)
       }

@@ -142,8 +142,7 @@ async function dressAgentTab(runtime: DefaultTabRuntime, handle: string): Promis
       tabs: [{ title: 'Dev', command: 'pnpm dev', color: '#ff0000' }]
     },
     primaryTerminalHandle: handle,
-    hasStartupTerminal: true,
-    setupCommandPlatform: 'posix'
+    hasStartupTerminal: true
   })
 }
 

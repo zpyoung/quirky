@@ -43,11 +43,6 @@ describe('normalizeGitRemoteUrl', () => {
       'git.company.test/Team/Sample-App'
     )
   })
-
-  it('rejects Windows local filesystem remotes', () => {
-    expect(normalizeGitRemoteUrl('C:\\Repos\\sample-app.git')).toBeNull()
-    expect(normalizeGitRemoteUrl('C:/Repos/sample-app.git')).toBeNull()
-  })
 })
 
 describe('deriveGitRemoteIdentity', () => {

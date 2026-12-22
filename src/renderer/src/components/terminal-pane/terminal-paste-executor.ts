@@ -63,10 +63,7 @@ async function executeTerminalPastePlanNow(
   if (plan.mode !== 'chunked') {
     const pasteResult = await runTerminalPasteOperationWithTimeout(() => {
       return pasteText(plan.payload.plainText, {
-        forceBracketedPaste: plan.mode === 'bracketed-terminal',
-        ...(plan.windowsInputRecordNewline
-          ? { windowsInputRecordNewline: plan.windowsInputRecordNewline }
-          : {})
+        forceBracketedPaste: plan.mode === 'bracketed-terminal'
       })
     }, operationTimeoutMs)
     if (pasteResult.timedOut) {

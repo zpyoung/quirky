@@ -6,7 +6,7 @@ import {
 } from '@/lib/agent-launch-prompt-delivery'
 import { planAgentCliArgsSuffix } from '@/lib/tui-agent-startup'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
-import { CLIENT_PLATFORM, getWorkspaceIntentName, getWorkspaceSeedName } from '@/lib/new-workspace'
+import { getWorkspaceIntentName, getWorkspaceSeedName } from '@/lib/new-workspace'
 import {
   agentLaunchCommandErrorMessage,
   gitLabIssueNumber,
@@ -37,7 +37,6 @@ import {
   refineLocalLaunchPlatform,
   resolveRepoExecutionHostPlatform
 } from '@/lib/execution-host-facts'
-import { getLocalRepoProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import { beginDirectWorkItemStructuredLaunch } from '@/lib/launch-work-item-direct-agent-routing'
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/launch-work-item-direct-route-preparation'
 import {
@@ -91,18 +90,14 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       : null
   const itemType = githubIdentity?.type ?? item.type
   const itemNumber = githubIdentity?.number ?? item.number
-  const repoProjectRuntime = repoConnectionId
-    ? undefined
-    : getLocalRepoProjectExecutionRuntimeContext(store, repoId, CLIENT_PLATFORM)
   // Why: the agent runs on the repo's execution host, so its OS decides quoting, not this client's (#27971).
-  const repoLaunchFact = resolveRepoExecutionHostPlatform(store, repo, () => repoProjectRuntime)
+  const repoLaunchFact = resolveRepoExecutionHostPlatform(store, repo)
   if (repoLaunchFact.kind === 'withheld') {
     toast.error(repoLaunchFact.reason)
     return false
   }
   const repoLaunchHost = refineLocalLaunchPlatform(repoLaunchFact, args.launchPlatform)
-  const shell = repoLaunchHost.platform === 'win32' ? 'powershell' : 'posix'
-  const agentArgsPlan = planAgentCliArgsSuffix(agentArgs, shell)
+  const agentArgsPlan = planAgentCliArgsSuffix(agentArgs)
   if (!agentArgsPlan.ok) {
     // Why: direct launches may create a worktree before the agent startup plan
     // is built; reject malformed saved args before touching user workspaces.
@@ -163,8 +158,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
     }
   }
 
-  let worktreeId: string,
-    worktreePath = ''
+  let worktreeId: string
   let primaryTabId: string | null
   let startupPlan = null as ReturnType<typeof buildDirectWorkItemAgentStartupPlan>['startupPlan']
   let effectiveAgent: TuiAgent | null = null
@@ -204,12 +198,10 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       }
     )
     worktreeId = result.worktree.id
-    worktreePath = result.worktree.path
 
     const latestStore = useAppStore.getState()
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,
-      worktreePath,
       repoId,
       agentOverride,
       agentArgs,
@@ -223,7 +215,6 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       promptDelivery,
       launchPlatform: args.launchPlatform,
       repoLaunchHost,
-      repoProjectRuntime,
       planLaunch: planAgentSessionLaunch,
       requestId: newAgentLaunchRequestId()
     })

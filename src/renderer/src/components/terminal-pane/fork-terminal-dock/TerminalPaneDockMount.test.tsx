@@ -42,11 +42,7 @@ vi.mock('./TerminalDockComposer', async () => {
   }
 })
 
-import {
-  REMOTE_CONPTY_UNVERIFIED_DATASET_KEY,
-  TerminalPaneDockMount,
-  terminalPaneUsesConptyBelowWrapMarkers
-} from './TerminalPaneDockMount'
+import { TerminalPaneDockMount } from './TerminalPaneDockMount'
 
 afterEach(() => {
   cleanup()
@@ -724,26 +720,5 @@ describe('TerminalPaneDockMount', () => {
         resizeObserver.restore()
       }
     })
-  })
-})
-
-describe('terminalPaneUsesConptyBelowWrapMarkers', () => {
-  const cases = [
-    ['no local or remote ConPTY evidence', undefined, undefined, false],
-    ['local ConPTY without a build', { backend: 'conpty' }, undefined, true],
-    ['local ConPTY with a build', { backend: 'conpty', buildNumber: 26100 }, undefined, false],
-    ['remote unverified ConPTY stamp', undefined, 'true', true],
-    ['remote verified ConPTY stamp', undefined, 'false', false]
-  ] as const
-
-  it.each(cases)('%s', (_, windowsPty, remoteStamp, expected) => {
-    const pane = makeFakePane()
-    if (windowsPty) {
-      pane.terminal.options = { windowsPty }
-    }
-    if (remoteStamp) {
-      pane.container.dataset[REMOTE_CONPTY_UNVERIFIED_DATASET_KEY] = remoteStamp
-    }
-    expect(terminalPaneUsesConptyBelowWrapMarkers(pane)).toBe(expected)
   })
 })

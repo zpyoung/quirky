@@ -431,30 +431,6 @@ describe('gitlab client — MR operations', () => {
       })
     })
 
-    it('routes local WSL merge-request branch lookup through the selected distro', async () => {
-      getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
-      mockBranchLookup({
-        iid: 12,
-        title: 'WSL branch',
-        state: 'opened',
-        sha: 'abc',
-        head_pipeline: { status: 'success' }
-      })
-
-      const mr = await getMergeRequestForBranch('/repo', 'feature/wsl', null, null, {
-        localGitExecOptions: { wslDistro: 'Ubuntu' }
-      })
-
-      expect(mr?.number).toBe(12)
-      expect(getProjectRefMock).toHaveBeenCalledWith('/repo', ['gitlab.com'], null, {
-        wslDistro: 'Ubuntu'
-      })
-      expect(glabExecFileAsyncMock).toHaveBeenCalledWith(expect.any(Array), {
-        cwd: '/repo',
-        wslDistro: 'Ubuntu'
-      })
-    })
-
     it('hides a stale closed MR whose source branch is the repo default branch (#9171)', async () => {
       getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
       mockBranchLookup({

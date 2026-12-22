@@ -15,11 +15,6 @@ import {
   resolveTerminalCursorInactiveStyle
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildFontFamily } from '@/lib/monospace-font-family'
-import { buildWindowsPtyCompatibilityOptions } from '@/lib/pane-manager/windows-pty-compatibility'
-import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/terminal-keyboard-protocol'
-import { resolvePaneKeyboardProtocolAgent } from './terminal-keyboard-protocol-pane-agent'
-import { getConnectionId } from '@/lib/connection-context'
-import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
 import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/webview-registry'
 import { handleTerminalWebLinkClick } from './terminal-web-link-click'
@@ -39,7 +34,7 @@ import { layoutOwnerPaneGestures } from './terminal-pane-layout-owner-gestures'
 export function createTerminalPaneManagerOptions(
   context: TerminalPaneManagerOptionsContext
 ): PaneManagerOptions {
-  const { deps, ptyDeps } = context
+  const { deps } = context
   const {
     tabId,
     worktreeId,
@@ -131,27 +126,7 @@ export function createTerminalPaneManagerOptions(
         currentSettings?.terminalFontWeightBold
       )
       const cursorStyle = currentSettings?.terminalCursorStyle ?? 'block'
-      const storeState = useAppStore.getState()
-      const currentTab = storeState.tabsByWorktree[worktreeId]?.find(
-        (candidate) => candidate.id === tabId
-      )
-      const platformInfo = window.api.platform?.get?.()
-      const knownTuiAgent = resolvePaneKeyboardProtocolAgent(
-        ptyDeps.startup,
-        currentTab?.launchAgent
-      )
-      const ptyBackendContext = {
-        userAgent: navigator.userAgent,
-        osRelease: platformInfo?.osRelease,
-        connectionId: getConnectionId(worktreeId),
-        cwd: context.startupCwd,
-        shellOverride: currentTab?.shellOverride,
-        executionHostId: getExecutionHostIdForWorktree(storeState, worktreeId),
-        tuiAgent: knownTuiAgent
-      }
       return {
-        ...buildWindowsPtyCompatibilityOptions(ptyBackendContext),
-        ...buildTerminalKeyboardProtocolOptions(ptyBackendContext),
         fontSize: currentSettings?.terminalFontSize ?? 14,
         fontFamily: buildFontFamily(currentSettings?.terminalFontFamily ?? ''),
         fontWeight: terminalFontWeights.fontWeight,

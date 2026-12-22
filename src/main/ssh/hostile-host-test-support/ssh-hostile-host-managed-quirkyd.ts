@@ -114,9 +114,7 @@ async function assertLiveThenDecommissioned(
   version: string
 ): Promise<void> {
   const liveness = async (): Promise<string> =>
-    parseQuirkydLiveness(
-      await execQuirkydRemote(slot, quirkydLivenessProbeCommand(slot.host, slotDir))
-    )
+    parseQuirkydLiveness(await execQuirkydRemote(slot, quirkydLivenessProbeCommand(slotDir)))
   expect(await liveness()).toBe('LIVE')
   await assertQuirkydRunsAtLoginUmask(slot, slotDir)
   const decommission = await decommissionRemoteQuirkyd({

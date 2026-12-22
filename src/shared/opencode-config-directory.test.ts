@@ -17,22 +17,8 @@ describe('OpenCode consumer config directory', () => {
     )
   })
 
-  it('uses the execution USERPROFILE on Windows', () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    expect(
-      resolveOpenCodeConfigDirectory({ USERPROFILE: '/consumer', HOME: '/shell' }, '/installer')
-    ).toBe(join('/consumer', '.config', 'opencode'))
-  })
-
   it('keeps the host home fallback when the execution home is absent', () => {
     expect(resolveOpenCodeConfigDirectory({}, '/installer')).toBe(
-      join('/installer', '.config', 'opencode')
-    )
-  })
-
-  it('does not treat a Windows shell HOME as the native OpenCode home', () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    expect(resolveOpenCodeConfigDirectory({ HOME: '/shell' }, '/installer')).toBe(
       join('/installer', '.config', 'opencode')
     )
   })

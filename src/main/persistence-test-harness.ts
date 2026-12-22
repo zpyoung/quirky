@@ -87,10 +87,10 @@ export function readPersistedStateJson(path = dataFile(), profileId = 'persisten
 }
 
 /** Create a profile store without rebuilding its large module graph inside each test timeout. */
-export function createStore(options: Pick<StoreRuntimeOptions, 'paneShellPath'> = {}): Store {
+export function createStore(): Store {
   installFakeAppEnvironment({ getPath: () => testState.dir })
   initDataPath()
-  return createSqliteTestStore(Store, { ...options, dataFile: dataFile() })
+  return createSqliteTestStore(Store, { dataFile: dataFile() })
 }
 
 /** Leases now arrive only from a relay-era profile, so tests seed them on disk before load. */
@@ -139,7 +139,7 @@ export function readDataFile(): unknown {
 }
 
 export function symlinkDirectorySync(target: string, linkPath: string): void {
-  symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(target, linkPath, 'dir')
 }
 
 export function collectPropertyPaths(value: unknown, property: string, prefix = ''): string[] {

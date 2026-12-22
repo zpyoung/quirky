@@ -75,7 +75,7 @@ describe('local regular-file reads', () => {
   })
 
   // Why: device files are POSIX-only.
-  describe.skipIf(process.platform === 'win32')('non-regular files', () => {
+  describe('non-regular files', () => {
     it.each(['/dev/zero', '/dev/urandom'])(
       'refuses %s before reading any of it',
       async (device) => {

@@ -7,6 +7,7 @@ import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
 import { getE2ECompletedOnboardingProfile } from './helpers/e2e-completed-onboarding-profile'
+import { paintHiddenWindow } from './helpers/hidden-window-paint'
 import { expect, test } from './helpers/quirky-app'
 import { pilotVersion } from './helpers/run-history-pilot'
 
@@ -264,8 +265,8 @@ test('opens sidebar resources and reopens a bound folder dashboard without chang
   await expect(panel.getByRole('heading', { name: unlinked.title, exact: true })).toBeVisible()
   await expect(panel.getByText(unlinked.description)).toBeVisible()
 
-  // hidden Electron frames can lose pointer input, and this checks navigation, not hit testing
-  await panel.getByRole('button', { name: 'Back to overview' }).dispatchEvent('click')
+  await paintHiddenWindow(page)
+  await panel.getByRole('button', { name: 'Back to overview' }).click()
   await expect(panel.getByRole('heading', { name: 'Queue overview', exact: true })).toBeVisible()
   await boundRow.click()
   await expect(dashboard).toBeVisible()

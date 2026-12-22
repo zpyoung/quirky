@@ -31,11 +31,7 @@ function suite(file: string): boolean {
   return file.endsWith('.test.ts') && !RECORDING_DRIVERS.some((driver) => file.endsWith(driver))
 }
 
-/**
- * Every module a driver pulls in, transitively, by static import or dynamic `import()`. Type
- * positions come along, which is why the graph is an order larger than the recorder itself: a
- * `typeof import(...)` drags in product modules. Reaching too much only widens what may not appear.
- */
+/** Includes type positions; over-reaching only widens what may not appear. */
 function reachable(entries: readonly string[]): Set<string> {
   const seen = new Set<string>()
   const pending = [...entries]
@@ -55,13 +51,7 @@ function reachable(entries: readonly string[]): Set<string> {
   return seen
 }
 
-/**
- * A mutant planted on the recording path would be recorded and replayed alike, so every golden
- * would compare clean while certifying the mutated code rather than the product. Reachability is
- * proved from the recording drivers outward rather than from this directory inward, because the
- * question is what a golden's bytes can depend on. The name scan then covers the paths a module can
- * be read by rather than imported.
- */
+/** A mutant on the recording path would be recorded and replayed alike. */
 describe('the mutant seam', () => {
   const outside = sources(recorder).filter((file) => !file.startsWith(`${mutants}${sep}`))
 

@@ -48,7 +48,7 @@ describe('grok-agent-host-paths', () => {
     expect(getCachedGrokAgentHostTranscriptBySessionId(projectsDir, sessionId)).toBe(transcriptPath)
   })
 
-  it.skipIf(process.platform === 'win32')('rejects symlinked transcript files', async () => {
+  it.skipIf(false)('rejects symlinked transcript files', async () => {
     const grokHome = makeTempDir()
     const projectsDir = join(grokHome, 'agent-host', 'projects')
     const sessionId = '33333333-4444-4555-8666-777777777777'

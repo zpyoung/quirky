@@ -12,8 +12,7 @@ import type {
 import { FIRST_PANE_ID } from '../../../../shared/pane-key'
 import {
   resolveRuntimePaneTitleLeafIdFromRoot,
-  resolveRuntimePaneTitleLeafIdFromSparseSlots,
-  collectRuntimePaneLeafIds
+  resolveRuntimePaneTitleLeafIdFromSparseSlots
 } from '../../../../shared/runtime-pane-title-leaf-id'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../../../shared/terminal-tab-types'
@@ -28,6 +27,7 @@ import {
   resolveTitleDerivedPaneAgent,
   type TitleDerivedPaneForeground
 } from './title-derived-pane-agent-identity'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-pane-tree'
 
 /** Fixed, not per-process: title rows are a pure projection of current pane facts, so they are
  *  comparable across restarts in a way a sequenced authority's rows are not. Ordering against
@@ -73,7 +73,7 @@ export function buildTitleDerivedAgentRows(args: {
 
     if (paneTitleEntries.length > 0) {
       // Why: hoisted per tab — the leaf lists are layout-derived, not pane-derived.
-      const leafIds = collectRuntimePaneLeafIds(layout?.root ?? null)
+      const leafIds = collectLayoutLeafIdsInOrder(layout?.root ?? null)
       const liveSlotIds = paneTitleEntries
         .map(([paneId]) => Number(paneId))
         .filter((paneId) => paneId >= FIRST_PANE_ID)
@@ -113,7 +113,7 @@ export function buildTitleDerivedAgentRows(args: {
       continue
     }
 
-    const leafId = layout?.activeLeafId ?? collectRuntimePaneLeafIds(layout?.root ?? null)[0]
+    const leafId = layout?.activeLeafId ?? collectLayoutLeafIdsInOrder(layout?.root ?? null)[0]
     if (!leafId) {
       continue
     }

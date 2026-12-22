@@ -127,15 +127,6 @@ describe('workspace session worktree ownership', () => {
     ])
   })
 
-  it('matches Windows worktree owners across drive case and slash spelling', () => {
-    const candidateId = 'repo-1::D:/Agentic/game2'
-    const session = sessionWith('activeWorktreeId', 'repo-1::d:\\agentic\\game2')
-
-    expect([...collectWorkspaceSessionWorktreeOwners(session, new Set([candidateId]))]).toEqual([
-      candidateId
-    ])
-  })
-
   it('matches macOS /private/tmp session owners to /tmp metadata', () => {
     const candidateId = 'repo-1::/private/tmp/quirky/target'
     const session = sessionWith('activeWorktreeId', 'repo-1::/tmp/quirky/target')

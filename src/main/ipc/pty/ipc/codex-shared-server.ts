@@ -20,20 +20,19 @@ import { getProviderForPty, hasPtyProviderForInspection } from '../provider/regi
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 
 // Why per shell: a new terminal fixes Codex only where this build's daemon gives that shell Quirky's
-// codex function; cmd.exe and unrecognized shells never get one.
+// codex function; unrecognized shells never get one.
 const CODEX_SHELL_FUNCTION_PROTOCOL_BY_SHELL: ReadonlyMap<string, number> = new Map([
   ['zsh', CODEX_NO_DAEMON_SHELL_LAUNCH_DAEMON_PROTOCOL_VERSION],
   ['bash', CODEX_NO_DAEMON_SHELL_LAUNCH_DAEMON_PROTOCOL_VERSION],
-  ['powershell', CODEX_NO_DAEMON_SHELL_LAUNCH_DAEMON_PROTOCOL_VERSION],
   ['pwsh', CODEX_NO_DAEMON_SHELL_LAUNCH_DAEMON_PROTOCOL_VERSION],
   ['fish', CODEX_FISH_SHELL_FUNCTION_DAEMON_PROTOCOL_VERSION]
 ])
 
 type Deps = { getLocalPtyProviderStartupPromise: () => Promise<void> | undefined }
 
-/** The pane's root pid when it is a local, non-WSL pane; otherwise null. */
+/** The pane's root pid when it is a local pane; otherwise null. */
 async function findLocalPaneRootPid(deps: Deps, id: unknown): Promise<number | null> {
-  // Why local only: SSH and WSL panes run Codex on another host, which must answer for itself.
+  // Why local only: SSH panes run Codex on another host, which must answer for itself.
   if (
     typeof id !== 'string' ||
     isRemoteRuntimePtyId(id) ||
@@ -50,7 +49,7 @@ async function findLocalPaneRootPid(deps: Deps, id: unknown): Promise<number | n
   const session = (await getProviderForPty(id).listProcesses()).find(
     (candidate) => candidate.id === id
   )
-  return session?.rootProcessId !== undefined && !session.wslDistro ? session.rootProcessId : null
+  return session?.rootProcessId !== undefined ? session.rootProcessId : null
 }
 
 function handleLocalPane<T>(

@@ -5,7 +5,7 @@ export function expandFloatingWorkspaceHomePath(input: string, home: string): st
   if (input === '~') {
     return home
   }
-  if (input.startsWith(`~${sep}`) || (process.platform === 'win32' && input.startsWith('~/'))) {
+  if (input.startsWith(`~${sep}`)) {
     return join(home, input.slice(2))
   }
   return input

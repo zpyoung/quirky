@@ -9,12 +9,10 @@ import { getSetupEnvVars } from './setup-hook-env-vars'
 import { hasUnrecognizedQuirkyYamlContent } from './workspace-hook-inspection'
 import { promptGuardShellEnv } from './git/runner'
 import { dropIncoherentCondaActivationEnv } from './pty/conda-activation-env'
-import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { QuirkyHooks } from '../shared/quirky-yaml-hook-types'
 import type { Repo } from '../shared/repo-types'
 import type { WorktreePortBlock } from '../shared/worktree/port-block-types'
 import { PORT_BLOCK_ENV_KEYS } from './ports/worktree-port-blocks'
-import type { ProjectExecutionRuntimeResolution } from '../shared/project-execution-runtime'
 import { spawn } from 'node:child_process'
 import {
   forceTerminateProcessTree,
@@ -92,14 +90,6 @@ function hookProcessError(
     output: `${stdout}\n${stderr}\n${error.message}`.trim(),
     ...(typeof code === 'number' ? { exitCode: code } : {})
   }
-}
-
-function getHookShell(): string | undefined {
-  if (process.platform === 'win32') {
-    return process.env.ComSpec || 'cmd.exe'
-  }
-
-  return '/bin/bash'
 }
 
 export { parseQuirkyYaml }
@@ -200,7 +190,6 @@ export function runHook(
   cwd: string,
   repo: Repo,
   hooksPath?: string,
-  _projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
   /** Deadline override. Production uses HOOK_TIMEOUT; tests use it to exercise the timeout path. */
   timeoutMs: number = HOOK_TIMEOUT,
   portBlock?: WorktreePortBlock | null
@@ -260,21 +249,15 @@ export function runResolvedHook(
     }
     // Why `spawn` and not `exec` (#19334 follow-up): `detached` is a spawn-only option — `exec`
     // accepts and ignores it, so the shell never became a group leader and the group signal below
-    // had nothing to reach. Passing `shell` as a string keeps Node's own platform invocation, which
-    // is what `exec` was being kept for: `cmd.exe /d /s /c` on Windows rather than a bare `-c`.
+    // had nothing to reach.
     const child = spawn(script, {
       cwd,
-      shell: getHookShell(),
+      shell: '/bin/bash',
       // Why: hooks run unattended; block Git Credential Manager's interactive prompt while keeping cached auth (issue #7652).
       env: promptGuardShellEnv(shellHookEnv),
       stdio: ['ignore', 'pipe', 'pipe'],
-      // Pinned, not left to Node's default, for the same reason `runProcess` pins it: a `cmd.exe`
-      // hook otherwise flashes a console window and takes focus. Pre-existing — `exec` did not set
-      // it either — but AGENTS.md asks for it pinned on every Windows spawn.
-      windowsHide: true,
-      // Make the shell a group leader so its children can be reached. Not on Windows, which has no
-      // process groups in this sense and where `detached` means a new console instead.
-      ...(process.platform === 'win32' ? {} : { detached: true })
+      // Make the shell a group leader so its children can be reached.
+      detached: true
     })
     const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
     const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
@@ -316,9 +299,8 @@ export function runResolvedHook(
             { hookName, cwd, timeoutMs }
           )
         )
-        // Quirky's own tree terminator: POSIX process groups, `taskkill /t /f` on Windows (where a
-        // bare `child.kill` reaches only the shell and leaves its descendants running), and the
-        // recycled-pid guard that hazard needs. SIGTERM first so a well-behaved hook can clean up.
+        // Quirky's own tree terminator: process groups, so descendants don't outlive the shell, with
+        // a recycled-pid guard. SIGTERM first so a well-behaved hook can clean up.
         void signalProcessTree(child, 'SIGTERM')
         setTimeout(() => {
           void forceTerminateProcessTree(child)

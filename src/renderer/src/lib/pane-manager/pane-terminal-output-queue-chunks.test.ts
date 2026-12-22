@@ -10,16 +10,7 @@ function createEntry(): QueueEntry {
     chunkIndex: 0,
     queuedChars: 0,
     backgroundBacklogDropped: false,
-    highPriority: false,
-    foregroundHold: false,
-    foregroundHoldSafetyDelayMs: 0,
-    foregroundCoalesce: false,
-    foregroundCoalesceDelayMs: 0,
-    foregroundHoldSafetyTimer: null,
-    foregroundCoalesceTimer: null,
-    foregroundReleaseDeadlineAt: null,
-    foregroundReleaseDeadlineFixed: false,
-    foregroundHoldSafetyExtended: false
+    highPriority: false
   }
 }
 

@@ -202,14 +202,14 @@ describe('the host-stamped turn end', () => {
       hookEventName: 'AfterAgent',
       payload: { ...working, state: 'done' as const }
     }
-    server.ingestRemote(stop, 'wsl-old')
+    server.ingestRemote(stop, 'relay-old')
     expect(row()).not.toHaveProperty('turnEndedAt')
-    server.ingestRemote({ ...gemini, hookEventName: 'BeforeAgent', payload: working }, 'wsl')
-    server.ingestRemote({ ...stop, turnEndedAt: 42, turnEndDisposition: 'ambiguous' }, 'wsl')
+    server.ingestRemote({ ...gemini, hookEventName: 'BeforeAgent', payload: working }, 'relay')
+    server.ingestRemote({ ...stop, turnEndedAt: 42, turnEndDisposition: 'ambiguous' }, 'relay')
     expect(row()).toMatchObject({ turnEndedAt: 42, turnEndDisposition: 'ambiguous' })
 
     // The relay never learns a non-Claude cancel inferred here, so its late cancel hook carries an end.
-    server.ingestRemote({ ...gemini, hookEventName: 'BeforeAgent', payload: working }, 'wsl')
+    server.ingestRemote({ ...gemini, hookEventName: 'BeforeAgent', payload: working }, 'relay')
     const turn = row()!
     expect(
       server.inferInterrupt({
@@ -235,7 +235,7 @@ describe('the host-stamped turn end', () => {
         turnEndDisposition: 'identified',
         payload: { ...working, state: 'done', mainAgent }
       },
-      'wsl'
+      'relay'
     )
     expect(row()).toMatchObject({ state: 'done', stateStartedAt: cancelled?.stateStartedAt })
     expect(row()).not.toHaveProperty('turnEndedAt')
@@ -251,18 +251,18 @@ describe('the host-stamped turn end', () => {
         mainAgent: { state: 'done' as const, stateStartedAt: 3 }
       }
     }
-    server.ingestRemote(lateStop, 'wsl')
+    server.ingestRemote(lateStop, 'relay')
     server.ingestRemote(
       { ...lateStop, payload: { ...lateStop.payload, lastAssistantMessage: 'Done.' } },
-      'wsl'
+      'relay'
     )
-    server.ingestRemote({ ...lateStop, hookEventName: 'Notification' }, 'wsl')
+    server.ingestRemote({ ...lateStop, hookEventName: 'Notification' }, 'relay')
     expect(row()).toMatchObject({ state: 'done', stateStartedAt: cancelled?.stateStartedAt })
     expect(row()).not.toHaveProperty('turnEndedAt')
 
     // The next turn reaches main as working first, so its end is the relay's again.
     const next = { ...working, prompt: 'Again' }
-    server.ingestRemote({ ...gemini, hookEventName: 'BeforeAgent', payload: next }, 'wsl')
+    server.ingestRemote({ ...gemini, hookEventName: 'BeforeAgent', payload: next }, 'relay')
     server.ingestRemote(
       {
         ...stop,
@@ -270,7 +270,7 @@ describe('the host-stamped turn end', () => {
         turnEndDisposition: 'identified',
         payload: { ...next, state: 'done' }
       },
-      'wsl'
+      'relay'
     )
     expect(row()).toMatchObject({ turnEndedAt: 60, turnEndDisposition: 'identified' })
   })

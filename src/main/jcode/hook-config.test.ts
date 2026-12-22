@@ -150,7 +150,7 @@ turn_end = "~/bin/mine" # replaces agent-hooks/jcode-hook.sh
     expect(result.content).toContain('pre_tool_timeout_ms = 5000 # ms')
   })
 
-  it('keeps CRLF line endings when editing a Windows-owned config', () => {
+  it('keeps CRLF line endings when editing a CRLF config', () => {
     const source = '[hooks]\r\nturn_end = "~/bin/mine"\r\n'
     const result = applyJcodeManagedHooks(source, EVENTS, MANAGED_COMMAND, 'jcode-hook.sh')
     expect(result.content).toContain('\r\n')
@@ -182,7 +182,7 @@ turn_end = "~/bin/mine" # replaces agent-hooks/jcode-hook.sh
   })
 
   it('repoints a stale managed array element in place and drops managed duplicates', () => {
-    const stale = tomlQuoteString('/Users/old/.quirky/agent-hooks/jcode-hook.cmd')
+    const stale = tomlQuoteString('/Users/old/.quirky/agent-hooks/jcode-hook.sh')
     const current = tomlQuoteString(MANAGED_COMMAND)
     const source = `[hooks]\npre_tool = ["a.sh", ${stale}, "b.sh", ${current}]\nturn_end = [${stale}, ${stale}]\n`
     const applied = applyJcodeManagedHooks(

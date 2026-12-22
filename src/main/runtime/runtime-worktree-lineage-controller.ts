@@ -16,7 +16,6 @@ import {
 } from '../persistence/host-qualified-worktree-meta'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { getRepoOwnedWorktreeMeta } from '../worktree-metadata-ownership'
-import { isWslMoveWorktreeBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
 import {
   RuntimeLineageError,
   enforceCreateLineageHostBoundary,
@@ -199,11 +198,7 @@ export class RuntimeWorktreeLineageController {
       return
     }
     for (const worktree of await this.deps.listResolvedWorktrees()) {
-      if (
-        store.getWorktreeLineage(worktree.id) ||
-        !worktree.instanceId ||
-        isWslMoveWorktreeBlocked(worktree.id, worktree.hostId, worktree.path)
-      ) {
+      if (store.getWorktreeLineage(worktree.id) || !worktree.instanceId) {
         continue
       }
       const taskId = worktree.comment?.match(/\btask_[A-Za-z0-9]+\b/)?.[0]

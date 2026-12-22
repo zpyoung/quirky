@@ -23,8 +23,6 @@ export type CodexManagedAccount = {
   email: string
   managedHomePath: string
   managedHomeRuntime?: 'host' | 'wsl'
-  wslDistro?: string | null
-  wslLinuxHomePath?: string | null
   providerAccountId?: string | null
   workspaceLabel?: string | null
   workspaceAccountId?: string | null
@@ -38,7 +36,6 @@ export type CodexManagedAccountSummary = {
   displayName?: string
   email: string
   managedHomeRuntime?: 'host' | 'wsl'
-  wslDistro?: string | null
   providerAccountId?: string | null
   workspaceLabel?: string | null
   workspaceAccountId?: string | null
@@ -83,8 +80,6 @@ export type ClaudeManagedAccount = {
   email: string
   managedAuthPath: string
   managedAuthRuntime?: 'host' | 'wsl'
-  wslDistro?: string | null
-  wslLinuxAuthPath?: string | null
   authMethod: 'subscription-oauth' | 'unknown'
   organizationUuid?: string | null
   organizationName?: string | null
@@ -98,7 +93,6 @@ export type ClaudeManagedAccountSummary = {
   displayName?: string
   email: string
   managedAuthRuntime?: 'host' | 'wsl'
-  wslDistro?: string | null
   authMethod: 'subscription-oauth' | 'unknown'
   organizationUuid?: string | null
   organizationName?: string | null
@@ -115,7 +109,6 @@ export type ClaudeManagedAccountSummary = {
 export type ClaudeSignInRequest = {
   accountId?: string
   runtime?: 'host' | 'wsl'
-  wslDistro?: string | null
 }
 
 /** A sign-in in progress: `configDir` is the CLAUDE_CONFIG_DIR `claude auth login` runs against. */
@@ -123,7 +116,6 @@ export type ClaudeAccountSignIn = {
   accountId: string
   configDir: string
   runtime?: 'host' | 'wsl'
-  wslDistro?: string | null
 }
 
 export type ClaudeRateLimitAccountsState = {

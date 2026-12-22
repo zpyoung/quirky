@@ -237,7 +237,7 @@ describe('CommentMarkdown link click handler', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
-  it('linkifies bare POSIX and Windows document paths without an extension allowlist', () => {
+  it('linkifies bare rooted and relative document paths without an extension allowlist', () => {
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -246,12 +246,12 @@ describe('CommentMarkdown link click handler', () => {
       root?.render(
         <CommentMarkdown
           variant="document"
-          content={String.raw`Open /tmp/sta-6481-explainer.html, docs/review.docx, C:\Reports\final.pages, ./scripts/release, and src/release:12.`}
+          content={String.raw`Open /tmp/sta-6481-explainer.html, docs/review.docx, /Reports/final.pages, ./scripts/release, and src/release:12.`}
           onLinkClick={vi.fn()}
           fileLinkExists={filesAt(
             '/tmp/sta-6481-explainer.html',
             'docs/review.docx',
-            String.raw`C:\Reports\final.pages`,
+            '/Reports/final.pages',
             './scripts/release',
             'src/release'
           )}
@@ -265,7 +265,7 @@ describe('CommentMarkdown link click handler', () => {
     expect(routes).toEqual([
       { kind: 'file', pathText: '/tmp/sta-6481-explainer.html', line: null, column: null },
       { kind: 'file', pathText: 'docs/review.docx', line: null, column: null },
-      { kind: 'file', pathText: String.raw`C:\Reports\final.pages`, line: null, column: null },
+      { kind: 'file', pathText: '/Reports/final.pages', line: null, column: null },
       { kind: 'file', pathText: './scripts/release', line: null, column: null },
       { kind: 'file', pathText: 'src/release:12', line: null, column: null }
     ])
@@ -281,9 +281,9 @@ describe('CommentMarkdown link click handler', () => {
       root?.render(
         <CommentMarkdown
           variant="document"
-          content={'Open `C:\\Reports\\release.docx`.'}
+          content="Open `/Reports/release.docx`."
           onLinkClick={onLinkClick}
-          fileLinkExists={filesAt(String.raw`C:\Reports\release.docx`)}
+          fileLinkExists={filesAt('/Reports/release.docx')}
         />
       )
     })
@@ -293,7 +293,7 @@ describe('CommentMarkdown link click handler', () => {
     expect(anchor).not.toBeNull()
     expect(routeNativeChatHref(anchor?.getAttribute('href'))).toEqual({
       kind: 'file',
-      pathText: String.raw`C:\Reports\release.docx`,
+      pathText: '/Reports/release.docx',
       line: null,
       column: null
     })
@@ -546,8 +546,7 @@ describe('CommentMarkdown link click handler', () => {
   })
 
   it('preserves line suffixes on valid spaced path shapes, but not on bare file names', () => {
-    const content =
-      'Open "My Folder/notes:12", `My Notes.md:7`, and "C:\\My Folder\\notes.txt:12:3".'
+    const content = 'Open "My Folder/notes:12", `My Notes.md:7`, and "/My Folder/notes.txt:12:3".'
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -558,11 +557,7 @@ describe('CommentMarkdown link click handler', () => {
           variant="document"
           content={content}
           onLinkClick={vi.fn()}
-          fileLinkExists={filesAt(
-            'My Folder/notes',
-            'My Notes.md',
-            String.raw`C:\My Folder\notes.txt`
-          )}
+          fileLinkExists={filesAt('My Folder/notes', 'My Notes.md', '/My Folder/notes.txt')}
         />
       )
     })
@@ -570,11 +565,11 @@ describe('CommentMarkdown link click handler', () => {
     const anchors = Array.from(container.querySelectorAll<HTMLAnchorElement>('a'))
     expect(anchors.map((anchor) => anchor.textContent)).toEqual([
       'My Folder/notes:12',
-      String.raw`C:\My Folder\notes.txt:12:3`
+      '/My Folder/notes.txt:12:3'
     ])
     expect(anchors.map((anchor) => routeNativeChatHref(anchor.getAttribute('href')))).toEqual([
       { kind: 'file', pathText: 'My Folder/notes:12', line: null, column: null },
-      { kind: 'file', pathText: String.raw`C:\My Folder\notes.txt:12:3`, line: null, column: null }
+      { kind: 'file', pathText: '/My Folder/notes.txt:12:3', line: null, column: null }
     ])
   })
 
@@ -725,7 +720,7 @@ describe('CommentMarkdown link click handler', () => {
         <CommentMarkdown
           variant="document"
           content={[
-            String.raw`[report](C:\Reports\summary.pdf)`,
+            '[report](/Reports/summary.pdf)',
             '',
             '```text',
             '/tmp/not-a-link.html',
@@ -742,7 +737,7 @@ describe('CommentMarkdown link click handler', () => {
     expect(anchors).toHaveLength(1)
     expect(routeNativeChatHref(anchors[0]?.getAttribute('href'))).toEqual({
       kind: 'file',
-      pathText: String.raw`C:\Reports\summary.pdf`,
+      pathText: '/Reports/summary.pdf',
       line: null,
       column: null
     })

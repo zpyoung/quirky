@@ -10,11 +10,8 @@ import { resolveGitDir } from './source-control/resolve-git-dir'
 import { type RemoveWorktreeOptions, gitExecOptions } from './worktree-operation-options'
 
 /** A branch paused mid-rebase lists as detached, but the branch still holds its commits. */
-async function isRebasingABranch(
-  worktreePath: string,
-  options: RemoveWorktreeOptions
-): Promise<boolean> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+async function isRebasingABranch(worktreePath: string): Promise<boolean> {
+  const gitDir = await resolveGitDir(worktreePath)
   for (const dir of ['rebase-merge', 'rebase-apply']) {
     try {
       const ref = (await readFile(join(gitDir, dir, 'head-name'), 'utf8')).trim()
@@ -35,7 +32,7 @@ export async function readDetachedHeadBeforeRemoval(
   if (!listedHead) {
     return ''
   }
-  if (await isRebasingABranch(worktreePath, options).catch(() => false)) {
+  if (await isRebasingABranch(worktreePath).catch(() => false)) {
     return ''
   }
   try {

@@ -26,7 +26,7 @@ import {
   selectColdParkedTerminalTabs
 } from './terminal-hidden-view-parking'
 import type { ParkVerdictFlipRecord } from './terminal-park-verdict-flip-telemetry'
-import { haveSameTerminalTabIds, useTerminalParkVerdictPin } from './use-terminal-park-verdict-pin'
+import { useTerminalParkVerdictPin } from './use-terminal-park-verdict-pin'
 import { withholdUnparkableTerminalTabs } from './terminal-cold-park-withheld-tabs'
 import { getTerminalParkingPolicyOverrides } from './terminal-parking-e2e-overrides'
 import {
@@ -48,6 +48,7 @@ import {
   getTerminalPaneSplitMountLeaseTabIds,
   subscribeTerminalPaneSplitMountLeases
 } from './terminal-pane-split-request-routing'
+import { setsEqual } from '../../../../shared/set-membership'
 
 type TerminalOverlayTabAssignment = {
   groupId: string
@@ -227,7 +228,7 @@ export function useTerminalTabColdParking(args: {
     // so inside any commit cascade the no-op dispatch was what tripped React's
     // root-global nested-update counter — naming this hook in a #185 whose real
     // driver is elsewhere (see src/shared/react-update-depth-attribution.ts).
-    if (!haveSameTerminalTabIds(coldParkedTerminalTabIdsRef.current, parkedTabIds)) {
+    if (!setsEqual(coldParkedTerminalTabIdsRef.current, parkedTabIds)) {
       coldParkedTerminalTabIdsRef.current = parkedTabIds
       setColdParkedTerminalTabIds(parkedTabIds)
     }

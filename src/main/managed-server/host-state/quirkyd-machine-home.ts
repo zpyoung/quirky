@@ -139,8 +139,8 @@ export function parseQuirkydMachineHomeProbe(
   const [homeRaw, machineRaw, hostnameRaw, claimRaw, ownersRaw, homesRaw, installedRaw] = sections
   const filesystemType = host.os === 'darwin' ? '' : sections[7].trim()
   const dfSource = sections.at(-1)?.trim().split(/\s+/u)[0] ?? ''
-  const loginHome = normalizeRemoteHome(homeRaw, host)
-  if (!validateRemoteHome(loginHome, host)) {
+  const loginHome = normalizeRemoteHome(homeRaw)
+  if (!validateRemoteHome(loginHome)) {
     throw new Error(`Remote home is not a valid path: ${loginHome.slice(0, 100)}`)
   }
   return {
@@ -327,28 +327,14 @@ export function quirkydMachineOwnershipUnresolvedMessage(
   )
 }
 
-export function quirkydMachineHomeDir(
-  host: RemoteHostPlatform,
-  loginHome: string,
-  machineKey: string
-): string {
-  return joinRemotePath(
-    host,
-    loginHome,
-    RELAY_REMOTE_DIR,
-    QUIRKYD_MACHINE_HOMES_DIRNAME,
-    machineKey
-  )
+export function quirkydMachineHomeDir(loginHome: string, machineKey: string): string {
+  return joinRemotePath(loginHome, RELAY_REMOTE_DIR, QUIRKYD_MACHINE_HOMES_DIRNAME, machineKey)
 }
 
 /**
  * A sibling of `~/.quirky`, not inside the machine home: quirkyd binds its runtime socket in the data
  * root, and a deeper path would cross the Unix socket length limit on long cluster home paths.
  */
-export function quirkydMachineDataRoot(
-  host: RemoteHostPlatform,
-  loginHome: string,
-  machineKey: string
-): string {
-  return joinRemotePath(host, loginHome, `.quirky-${machineKey.slice(0, 8)}`)
+export function quirkydMachineDataRoot(loginHome: string, machineKey: string): string {
+  return joinRemotePath(loginHome, `.quirky-${machineKey.slice(0, 8)}`)
 }

@@ -3,7 +3,7 @@
 
 import type { RemoteInstallTransport } from './remote-install-transport'
 import type { SftpNamespacePathMapping } from '../../ssh/sftp-namespace-resolution'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import {
   uploadDirectoryViaExecStdin,
   writeStringViaExecStdin
@@ -30,7 +30,6 @@ export async function uploadRelayDirectory(
 ): Promise<void> {
   await transferWithExecStdinFallback(
     conn,
-    hostPlatform,
     shellRemoteDir,
     options?.signal,
     () => localTreeBytes(localRelayDir),
@@ -41,7 +40,7 @@ export async function uploadRelayDirectory(
         sftpNamespace: options?.sftpNamespace
       }),
     () =>
-      uploadDirectoryViaExecStdin(conn, localRelayDir, shellRemoteDir, hostPlatform, {
+      uploadDirectoryViaExecStdin(conn, localRelayDir, shellRemoteDir, {
         signal: options?.signal
       })
   )
@@ -56,7 +55,6 @@ export async function writeRelayFile(
 ): Promise<void> {
   await transferWithExecStdinFallback(
     conn,
-    hostPlatform,
     shellRemotePath,
     options?.signal,
     async () => Buffer.byteLength(contents),
@@ -100,11 +98,8 @@ export function classifySftpFailureForExecFallback(error: unknown): SftpExecFall
 }
 
 /** Exec stdin needs a POSIX shell; the system-SSH transport never used SFTP for these writes. */
-function canFallBackToExecStdin(
-  conn: RemoteInstallTransport,
-  hostPlatform: RemoteHostPlatform
-): boolean {
-  return !isWindowsRemoteHost(hostPlatform) && conn.usesSystemSshTransport?.() !== true
+function canFallBackToExecStdin(conn: RemoteInstallTransport): boolean {
+  return conn.usesSystemSshTransport?.() !== true
 }
 
 // Why per connect generation: a refused subsystem is a host verdict, but a reconnect may reach
@@ -117,7 +112,6 @@ function connectGeneration(conn: RemoteInstallTransport): number {
 
 async function transferWithExecStdinFallback(
   conn: RemoteInstallTransport,
-  hostPlatform: RemoteHostPlatform,
   remotePath: string,
   signal: AbortSignal | undefined,
   neededBytes: () => Promise<number>,
@@ -125,28 +119,20 @@ async function transferWithExecStdinFallback(
   execStdinTransfer: () => Promise<void>
 ): Promise<void> {
   try {
-    await transferOnce(conn, hostPlatform, remotePath, signal, sftpTransfer, execStdinTransfer)
+    await transferOnce(conn, remotePath, signal, sftpTransfer, execStdinTransfer)
   } catch (error) {
-    throw await explainRemoteInstallWriteFailure(
-      conn,
-      hostPlatform,
-      remotePath,
-      neededBytes,
-      error,
-      signal
-    )
+    throw await explainRemoteInstallWriteFailure(conn, remotePath, neededBytes, error, signal)
   }
 }
 
 async function transferOnce(
   conn: RemoteInstallTransport,
-  hostPlatform: RemoteHostPlatform,
   remotePath: string,
   signal: AbortSignal | undefined,
   sftpTransfer: () => Promise<void>,
   execStdinTransfer: () => Promise<void>
 ): Promise<void> {
-  const fallbackAllowed = canFallBackToExecStdin(conn, hostPlatform)
+  const fallbackAllowed = canFallBackToExecStdin(conn)
   if (fallbackAllowed && sftpUnavailableGeneration.get(conn) === connectGeneration(conn)) {
     await execStdinTransfer()
     return

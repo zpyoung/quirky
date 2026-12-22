@@ -14,8 +14,6 @@ let tempDirs: string[] = []
 let openDbs: Database.Database[] = []
 
 afterEach(() => {
-  // Why: Windows keeps the file locked while the handle is open, which would
-  // make rmSync below fail with EPERM.
   for (const db of openDbs) {
     db.close()
   }
@@ -361,7 +359,7 @@ describe('readOpenCodeTranscriptPage', () => {
     applySchema(db)
     // A file:// URL written on the READING machine's platform decodes back to
     // a local path; a foreign-platform one falls back to the opaque ref.
-    const localPath = process.platform === 'win32' ? 'C:\\Users\\u\\pic.jpg' : '/home/user/pic.jpg'
+    const localPath = '/home/user/pic.jpg'
     const fileUrl = pathToFileURL(localPath).href
     insertMessage(db, { id: 'msg-1', time: 1, role: 'user' })
     insertPart(db, {

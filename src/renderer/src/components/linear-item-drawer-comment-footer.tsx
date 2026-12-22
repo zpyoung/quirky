@@ -21,13 +21,11 @@ export function LinearIssueCommentFooter({
   issueId,
   workspaceId,
   onCommentAdded,
-  variant = 'compact',
   sourceContext
 }: {
   issueId: string
   workspaceId?: string | null
   onCommentAdded: (comment: LinearLocalComment) => void
-  variant?: 'compact' | 'linear-page'
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
@@ -119,56 +117,10 @@ export function LinearIssueCommentFooter({
     [handleSubmit]
   )
 
-  if (variant === 'linear-page') {
-    return (
-      <div
-        ref={handleFooterRef}
-        className="rounded-xl border border-border/70 bg-background shadow-xs"
-      >
-        <ImeTextarea
-          ref={textareaRef}
-          value={body}
-          onChange={(e) => {
-            setBody(e.target.value)
-            autoGrow()
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder={translate(
-            'auto.components.LinearItemDrawer.2820f0f0f0',
-            'Leave a comment...'
-          )}
-          rows={3}
-          className="scrollbar-sleek min-h-24 max-h-40 w-full resize-none overflow-y-auto rounded-t-xl bg-transparent px-5 py-4 text-sm placeholder:text-muted-foreground focus-visible:outline-none"
-        />
-        <div className="flex items-center justify-between px-4 pb-3">
-          <span className="text-[11px] text-muted-foreground">
-            {submitShortcutLabel !== 'Unassigned'
-              ? translate('auto.components.LinearItemDrawer.fda549766e', '{{value0}} to comment', {
-                  value0: submitShortcutLabel
-                })
-              : ''}
-          </span>
-          <Button
-            size="icon-sm"
-            onClick={handleSubmit}
-            disabled={!canSubmitComment || submitting}
-            aria-label={translate('auto.components.LinearItemDrawer.d369841269', 'Send comment')}
-          >
-            {submitting ? (
-              <LoaderCircle className="size-3.5 animate-spin" />
-            ) : (
-              <Send className="size-3.5" />
-            )}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div
       ref={handleFooterRef}
-      className="flex items-end gap-2 border-t border-border/60 bg-background/40 px-4 py-3"
+      className="rounded-xl border border-border/70 bg-background shadow-xs"
     >
       <ImeTextarea
         ref={textareaRef}
@@ -178,23 +130,31 @@ export function LinearIssueCommentFooter({
           autoGrow()
         }}
         onKeyDown={handleKeyDown}
-        placeholder={translate('auto.components.LinearItemDrawer.2fcff829a8', 'Add a comment…')}
-        rows={1}
-        className="scrollbar-sleek min-h-[32px] max-h-[96px] flex-1 resize-none overflow-y-auto rounded-md border border-input bg-transparent px-3 py-2 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        placeholder={translate('auto.components.LinearItemDrawer.2820f0f0f0', 'Leave a comment...')}
+        rows={3}
+        className="scrollbar-sleek min-h-24 max-h-40 w-full resize-none overflow-y-auto rounded-t-xl bg-transparent px-5 py-4 text-sm placeholder:text-muted-foreground focus-visible:outline-none"
       />
-      <Button
-        size="icon"
-        onClick={handleSubmit}
-        disabled={!canSubmitComment || submitting}
-        className="size-8 shrink-0"
-        aria-label={translate('auto.components.LinearItemDrawer.d369841269', 'Send comment')}
-      >
-        {submitting ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <Send className="size-3.5" />
-        )}
-      </Button>
+      <div className="flex items-center justify-between px-4 pb-3">
+        <span className="text-[11px] text-muted-foreground">
+          {submitShortcutLabel !== 'Unassigned'
+            ? translate('auto.components.LinearItemDrawer.fda549766e', '{{value0}} to comment', {
+                value0: submitShortcutLabel
+              })
+            : ''}
+        </span>
+        <Button
+          size="icon-sm"
+          onClick={handleSubmit}
+          disabled={!canSubmitComment || submitting}
+          aria-label={translate('auto.components.LinearItemDrawer.d369841269', 'Send comment')}
+        >
+          {submitting ? (
+            <LoaderCircle className="size-3.5 animate-spin" />
+          ) : (
+            <Send className="size-3.5" />
+          )}
+        </Button>
+      </div>
     </div>
   )
 }

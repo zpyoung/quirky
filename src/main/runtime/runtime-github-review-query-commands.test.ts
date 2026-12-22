@@ -38,7 +38,7 @@ describe('handling-host check detail query command', () => {
         expect(selector).toBe('id:registered-folder')
         return repo
       })
-      const localOptions = { ghAccount: repo.ghAccount, wslDistro: 'Ubuntu-fixture' }
+      const localOptions = { ghAccount: repo.ghAccount }
       const query = new RuntimeGitHubReviewQueryCommands({
         resolveRepo,
         getLocalGitArgs: () => [localOptions]

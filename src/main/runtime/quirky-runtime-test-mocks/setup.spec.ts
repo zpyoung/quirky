@@ -322,13 +322,11 @@ vi.mock('../../hooks', () => ({
 }))
 
 vi.mock('../../setup-runner-script-text', () => ({
-  buildPosixRunnerScript: (script: string) => `#!/usr/bin/env bash\nset -e\n${script}\n`,
-  buildWindowsRunnerScript: (script: string) => `@echo off\r\n${script}\r\n`
+  buildPosixRunnerScript: (script: string) => `#!/usr/bin/env bash\nset -e\n${script}\n`
 }))
 
 vi.mock('../../worktree-runner-script', () => ({
-  createSetupRunnerScript: vi.fn(),
-  resolveSetupRunnerShell: vi.fn().mockReturnValue(undefined)
+  createSetupRunnerScript: vi.fn()
 }))
 
 vi.mock('../../setup-hook-env-vars', () => ({
@@ -498,25 +496,13 @@ vi.mock('../../github/issues', async (importOriginal) => {
 // Why: CLI worktree creation resolves a default against fabricated repo paths, so keep the async resolver deterministic.
 vi.mock('../../git/repo', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>
-  const actualGetBaseRefDefault = actual.getBaseRefDefault as (
-    path: string,
-    options?: { wslDistro?: string }
-  ) => Promise<string | null>
   return {
     ...actual,
     // Why: fabricated local test repos need a deterministic default, while WSL coverage must still exercise the real async Git-options path.
-    getBaseRefDefault: vi
-      .fn()
-      .mockImplementation((path: string, options?: { wslDistro?: string }) =>
-        options?.wslDistro ? actualGetBaseRefDefault(path, options) : Promise.resolve('origin/main')
-      ),
+    getBaseRefDefault: vi.fn().mockImplementation(() => Promise.resolve('origin/main')),
     resolveDefaultBaseRefWithLocalGit: vi
       .fn()
-      .mockImplementation((options: { cwd: string; wslDistro?: string }) =>
-        options.wslDistro
-          ? actualGetBaseRefDefault(options.cwd, options)
-          : Promise.resolve('origin/main')
-      ),
+      .mockImplementation(() => Promise.resolve('origin/main')),
     getBranchConflictKind: vi.fn().mockResolvedValue(null)
   }
 })

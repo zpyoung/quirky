@@ -1,81 +1,34 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { callMock, loggedJson, reply, rpcFailure, run, stderr, useCli } from './cli-main-fixture'
 
-const {
-  callMock,
-  runtimeClientConstructorMock,
-  serveQuirkyAppMock,
-  getDefaultUserDataPathMock,
-  addEnvironmentFromPairingCodeMock,
-  listEnvironmentsMock,
-  spawnMock
-} = vi.hoisted(() => ({
-  callMock: vi.fn(),
-  runtimeClientConstructorMock: vi.fn(),
-  serveQuirkyAppMock: vi.fn(),
-  getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
-  addEnvironmentFromPairingCodeMock: vi.fn(),
-  listEnvironmentsMock: vi.fn(),
-  spawnMock: vi.fn()
-}))
+const gesture = (points: unknown) => [
+  'emulator',
+  'gesture',
+  JSON.stringify(points),
+  '--worktree',
+  'id:wt-1',
+  '--json'
+]
 
-vi.mock('./runtime-client', async () => {
-  const { createRuntimeClientModuleMock } = await import('./index-test-harness.js')
-  return createRuntimeClientModuleMock({
-    callMock,
-    runtimeClientConstructorMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock
-  })
-})
-
-vi.mock('./runtime/environments', () => ({
-  addEnvironmentFromPairingCode: addEnvironmentFromPairingCodeMock,
-  listEnvironments: listEnvironmentsMock,
-  removeEnvironment: vi.fn(),
-  resolveEnvironment: vi.fn()
-}))
-
-vi.mock('child_process', async () => {
-  const { createChildProcessModuleMock } = await import('./index-test-harness.js')
-  return createChildProcessModuleMock(spawnMock)
-})
-
-import { main } from './index'
-import { okFixture, queueFixtures } from './test-fixtures'
-import { useWorktreeAwarenessEnvironment } from './index-test-harness'
-
-describe('quirky cli worktree awareness', () => {
-  useWorktreeAwarenessEnvironment({
-    callMock,
-    serveQuirkyAppMock,
-    getDefaultUserDataPathMock,
-    addEnvironmentFromPairingCodeMock,
-    listEnvironmentsMock,
-    spawnMock
-  })
+describe('quirky cli device commands', () => {
+  useCli()
 
   it('does not resolve implicit remote browser targets from client cwd', async () => {
-    queueFixtures(
-      callMock,
-      okFixture('req_tab_current', {
-        tab: {
-          browserPageId: 'page-1',
-          index: 0,
-          url: 'https://example.com',
-          title: 'Example',
-          active: true,
-          worktreeId: 'repo-1::/srv/quirky/feature'
-        }
-      })
-    )
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({
+      tab: {
+        browserPageId: 'page-1',
+        index: 0,
+        url: 'https://example.com',
+        title: 'Example',
+        active: true,
+        worktreeId: 'repo-1::/srv/quirky/feature'
+      }
+    })
 
-    await main(['tab', 'current', '--pairing-code', 'remote-runtime', '--json'], '/tmp/client/src')
+    await run('tab current --pairing-code remote-runtime --json', '/tmp/client/src')
 
     expect(callMock).toHaveBeenCalledTimes(1)
-    expect(callMock).toHaveBeenCalledWith('browser.tabCurrent', {
-      worktree: undefined
-    })
+    expect(callMock).toHaveBeenCalledWith('browser.tabCurrent', { worktree: undefined })
   })
 
   it('passes emulator gesture points through to the runtime', async () => {
@@ -84,13 +37,9 @@ describe('quirky cli worktree awareness', () => {
       { type: 'move', x: 0.5, y: 0.4, edge: 3 },
       { type: 'end', x: 0.5, y: 0.2, edge: 3 }
     ]
-    queueFixtures(callMock, okFixture('req_emulator_gesture', { ok: true }))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+    reply({ ok: true })
 
-    await main(
-      ['emulator', 'gesture', JSON.stringify(points), '--worktree', 'id:wt-1', '--json'],
-      '/tmp/repo'
-    )
+    await run(gesture(points))
 
     expect(callMock).toHaveBeenCalledWith('emulator.gesture', {
       points,
@@ -100,66 +49,82 @@ describe('quirky cli worktree awareness', () => {
     })
   })
 
-  it('rejects emulator gesture points outside normalized coordinates', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
-
-    await main(
+  it.each([
+    [
+      'outside normalized coordinates',
       [
-        'emulator',
-        'gesture',
-        JSON.stringify([
-          { type: 'begin', x: 1.2, y: 0.8 },
-          { type: 'end', x: 0.5, y: 0.2 }
-        ]),
-        '--worktree',
-        'id:wt-1',
-        '--json'
+        { type: 'begin', x: 1.2, y: 0.8 },
+        { type: 'end', x: 0.5, y: 0.2 }
       ],
-      '/tmp/repo'
-    )
+      '--points[0].x must be between 0 and 1'
+    ],
+    [
+      'with invalid edge markers',
+      [
+        { type: 'begin', x: 0.5, y: 0.98, edge: 8 },
+        { type: 'end', x: 0.5, y: 0.2, edge: 8 }
+      ],
+      'gesture point 0 edge must be an integer between 0 and 4'
+    ]
+  ])('rejects emulator gesture points %s', async (_name, points, message) => {
+    await run(gesture(points))
 
     expect(callMock).not.toHaveBeenCalled()
-    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
+    expect(loggedJson()).toMatchObject({
       ok: false,
-      error: {
-        code: 'invalid_argument',
-        message: '--points[0].x must be between 0 and 1'
-      }
+      error: { code: 'invalid_argument', message }
     })
     expect(process.exitCode).toBe(2)
+  })
+})
 
-    process.exitCode = priorExitCode
+describe('file commands on a server with no app window', () => {
+  useCli()
+
+  // What a headless server (`quirky serve`, quirkyd) answers today: the bare token, flattened (#29822).
+  const headlessRefusal = () =>
+    rpcFailure({ code: 'runtime_error', message: 'renderer_unavailable' })
+  const OPEN = 'file open src/App.tsx --worktree id:wt-1'
+
+  it('explains the refusal instead of printing the raw token', async () => {
+    callMock.mockRejectedValueOnce(headlessRefusal())
+
+    await run(OPEN)
+
+    expect(stderr()).toContain('This Quirky server has no app window')
+    expect(stderr()).toContain('Next step: Open the file from the file explorer')
+    expect(stderr().split('\n')[0]).not.toBe('renderer_unavailable')
+    expect(process.exitCode).toBe(6)
   })
 
-  it('rejects emulator gesture points with invalid edge markers', async () => {
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const priorExitCode = process.exitCode
+  it('keeps a stable code and recovery in --json output', async () => {
+    callMock.mockRejectedValueOnce(headlessRefusal())
 
-    await main(
-      [
-        'emulator',
-        'gesture',
-        JSON.stringify([
-          { type: 'begin', x: 0.5, y: 0.98, edge: 8 },
-          { type: 'end', x: 0.5, y: 0.2, edge: 8 }
-        ]),
-        '--worktree',
-        'id:wt-1',
-        '--json'
-      ],
-      '/tmp/repo'
+    await run('file diff src/App.tsx --worktree id:wt-1 --focus --json')
+
+    const output = loggedJson()
+    expect(output.ok).toBe(false)
+    expect(output.error.code).toBe('renderer_unavailable')
+    expect(output.error.message).toContain('no app window')
+    expect(output.error.data.nextSteps).toHaveLength(2)
+  })
+
+  it('stops open-changed at the first refusal with the same explanation', async () => {
+    reply({ entries: [{ path: 'a.ts', status: 'modified', area: 'unstaged' }] })
+    callMock.mockRejectedValueOnce(headlessRefusal())
+
+    await run('file open-changed --worktree id:wt-1')
+
+    expect(stderr()).toContain('This Quirky server has no app window')
+  })
+
+  it('leaves other runtime errors untouched', async () => {
+    callMock.mockRejectedValueOnce(
+      rpcFailure({ code: 'runtime_error', message: 'chat_scratch_not_openable' })
     )
 
-    expect(callMock).not.toHaveBeenCalled()
-    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
-      ok: false,
-      error: {
-        code: 'invalid_argument',
-        message: 'gesture point 0 edge must be an integer between 0 and 4'
-      }
-    })
+    await run(OPEN)
 
-    process.exitCode = priorExitCode
+    expect(stderr()).toBe('chat_scratch_not_openable')
   })
 })

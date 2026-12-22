@@ -93,7 +93,3 @@ export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTar
   })
   return true
 }
-
-export function isHtmlFilePath(filePath: string): boolean {
-  return /\.html?$/i.test(filePath)
-}

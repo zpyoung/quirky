@@ -107,18 +107,9 @@ describe('buildWorkspaceViewSettingsUpdate', () => {
         apply({ hideSleepingWorkspaces: true })
       )
     ).toEqual({ hideSleepingWorkspaces: true })
-    expect(
-      buildWorkspaceViewSettingsUpdate(
-        { groupBy: 'workspace-status' },
-        { ...base, groupBy: 'workspace-status' }
-      )
-    ).toEqual({ groupBy: 'workspace-status' })
-    expect(
-      buildWorkspaceViewSettingsUpdate(
-        { collapsedGroups: ['g1'] },
-        { ...base, collapsedGroups: ['g1'] }
-      )
-    ).toEqual({ collapsedGroups: ['g1'] })
+    for (const patch of [{ groupBy: 'workspace-status' as const }, { collapsedGroups: ['g1'] }]) {
+      expect(buildWorkspaceViewSettingsUpdate(patch, { ...base, ...patch })).toEqual(patch)
+    }
   })
 
   it('writes each filter under its desktop name, the host scope included', () => {

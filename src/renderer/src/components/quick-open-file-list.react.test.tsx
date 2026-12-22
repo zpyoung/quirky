@@ -44,39 +44,6 @@ it('keeps the pure file list functions available through the hook module', () =>
 })
 
 describe('useRuntimeFileListForWorktree', () => {
-  it('settles a Windows folder listing failure and recovers after reopening', async () => {
-    const workspaceKey = folderWorkspaceKey('folder-workspace-1')
-    useAppStore.setState({
-      folderWorkspaces: [makeFolderWorkspace({ folderPath: 'C:\\fixture', connectionId: null })],
-      projectGroups: [makeProjectGroup({ parentPath: 'C:\\fixture', connectionId: null })],
-      repos: [],
-      worktreesByRepo: {}
-    })
-    listRuntimeFilesMock.mockRejectedValueOnce(new Error('fixture launcher failed'))
-    const states: RuntimeFileListState[] = []
-    const args = {
-      enabled: true,
-      worktreeId: workspaceKey,
-      states
-    }
-    const root = await renderProbe(args)
-    await waitForListRuntimeFilesCall()
-    await flushEffects()
-    expect(states.at(-1)?.loading).toBe(false)
-    expect(states.at(-1)?.loadError).toBe('fixture launcher failed')
-    await act(async () => {
-      root.render(createElement(HookProbe, { ...args, enabled: false }))
-    })
-    listRuntimeFilesMock.mockResolvedValueOnce(['example.txt'])
-    await act(async () => {
-      root.render(createElement(HookProbe, args))
-    })
-    await flushEffects()
-    expect(states.at(-1)?.loading).toBe(false)
-    expect(states.at(-1)?.loadError).toBeNull()
-    expect(states.at(-1)?.files).toEqual(['example.txt'])
-  })
-
   it('lists a repo-less SSH folder workspace after folder metadata hydrates', async () => {
     const states: RuntimeFileListState[] = []
     const workspaceKey = folderWorkspaceKey('folder-workspace-1')

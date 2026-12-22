@@ -61,12 +61,6 @@ const SSH_DEPLOYMENT: QuirkydDeploymentLink = {
   localPort: 9999,
   remotePort: 7777
 }
-const WSL_DEPLOYMENT: QuirkydDeploymentLink = {
-  kind: 'wsl',
-  distro: 'Ubuntu',
-  localPort: 9999,
-  remotePort: 7777
-}
 
 function pairedEnvironment(
   id: string,
@@ -288,12 +282,10 @@ describe('client host authority connection identity', () => {
 })
 
 describe('client host identity for a server Quirky re-pairs in place', () => {
-  it.each([
-    ['managed SSH', SSH_DEPLOYMENT],
-    ['WSL', WSL_DEPLOYMENT]
-  ])('%s keeps one identity across re-pairs and still separates keys', async (_, deployment) => {
+  it('managed SSH keeps one identity across re-pairs and still separates keys', async () => {
+    const deployment = SSH_DEPLOYMENT
     configurePairedRuntimeBrowserClientHostsForQuirkyProfile({ quirkyProfileId: 'profile-a' })
-    const id = `environment-${deployment.kind ?? 'ssh'}`
+    const id = 'environment-ssh'
     const before = await connectionIdentity(
       pairedEnvironment(id, { quirkydDeployment: deployment, pairedDeviceId: 'device-a' }),
       'runtime-a'
@@ -329,51 +321,46 @@ describe('client host identity for a server Quirky re-pairs in place', () => {
     expect(identity.current).toBe(identity.pairing)
   })
 
-  it.each([
-    ['managed SSH', SSH_DEPLOYMENT],
-    ['WSL', WSL_DEPLOYMENT]
-  ])(
-    '%s keeps the jar an older build filled through re-pairs and a downgrade',
-    async (_, deployment) => {
-      configurePairedRuntimeBrowserClientHostsForQuirkyProfile({ quirkyProfileId: 'profile-a' })
-      const filePath = bindingStorePath()
-      const id = `environment-jar-${deployment.kind ?? 'ssh'}`
-      const atRevisionOne = await routeIdentity(
-        pairedEnvironment(id, { quirkydDeployment: deployment, pairedDeviceId: 'device-a' }),
-        'runtime-a'
-      )
-      const atRevisionTwo = await routeIdentity(
-        pairedEnvironment(id, {
-          quirkydDeployment: deployment,
-          pairingRevision: 2,
-          pairedDeviceId: 'device-b',
-          deviceToken: 'token-b'
-        }),
-        'runtime-b'
-      )
-      const withNewKey = await routeIdentity(
-        pairedEnvironment(id, {
-          quirkydDeployment: deployment,
-          pairingRevision: 3,
-          publicKeyB64: 'key-b'
-        }),
-        'runtime-c'
-      )
-      const olderJar = seedOlderBuildJar(filePath, atRevisionOne)
+  it('managed SSH keeps the jar an older build filled through re-pairs and a downgrade', async () => {
+    const deployment = SSH_DEPLOYMENT
+    configurePairedRuntimeBrowserClientHostsForQuirkyProfile({ quirkyProfileId: 'profile-a' })
+    const filePath = bindingStorePath()
+    const id = 'environment-jar-ssh'
+    const atRevisionOne = await routeIdentity(
+      pairedEnvironment(id, { quirkydDeployment: deployment, pairedDeviceId: 'device-a' }),
+      'runtime-a'
+    )
+    const atRevisionTwo = await routeIdentity(
+      pairedEnvironment(id, {
+        quirkydDeployment: deployment,
+        pairingRevision: 2,
+        pairedDeviceId: 'device-b',
+        deviceToken: 'token-b'
+      }),
+      'runtime-b'
+    )
+    const withNewKey = await routeIdentity(
+      pairedEnvironment(id, {
+        quirkydDeployment: deployment,
+        pairingRevision: 3,
+        publicKeyB64: 'key-b'
+      }),
+      'runtime-c'
+    )
+    const olderJar = seedOlderBuildJar(filePath, atRevisionOne)
 
-      expect(resolvePartition(filePath, atRevisionOne)).toBe(olderJar)
-      // Why: a downgraded build reads only `fingerprint`, so it must reopen the same jar.
-      expect(resolvePartitionAsOlderBuild(filePath, atRevisionOne)).toBe(olderJar)
-      expect(resolvePartition(filePath, atRevisionTwo)).toBe(olderJar)
-      // The fingerprint follows the pairing, so a downgrade after the re-pair still finds it.
-      expect(resolvePartitionAsOlderBuild(filePath, atRevisionTwo)).toBe(olderJar)
-      // An older build's rewrite drops the alias; the next upgrade re-adopts at that pairing.
-      rewriteAsOlderBuild(filePath)
-      expect(resolvePartition(filePath, atRevisionTwo)).toBe(olderJar)
-      // Why: a different server key is a different server, which never inherits the jar.
-      expect(resolvePartition(filePath, withNewKey)).not.toBe(olderJar)
-    }
-  )
+    expect(resolvePartition(filePath, atRevisionOne)).toBe(olderJar)
+    // Why: a downgraded build reads only `fingerprint`, so it must reopen the same jar.
+    expect(resolvePartitionAsOlderBuild(filePath, atRevisionOne)).toBe(olderJar)
+    expect(resolvePartition(filePath, atRevisionTwo)).toBe(olderJar)
+    // The fingerprint follows the pairing, so a downgrade after the re-pair still finds it.
+    expect(resolvePartitionAsOlderBuild(filePath, atRevisionTwo)).toBe(olderJar)
+    // An older build's rewrite drops the alias; the next upgrade re-adopts at that pairing.
+    rewriteAsOlderBuild(filePath)
+    expect(resolvePartition(filePath, atRevisionTwo)).toBe(olderJar)
+    // Why: a different server key is a different server, which never inherits the jar.
+    expect(resolvePartition(filePath, withNewKey)).not.toBe(olderJar)
+  })
 
   it('mints a fresh jar an older build can open at every pairing', async () => {
     configurePairedRuntimeBrowserClientHostsForQuirkyProfile({ quirkyProfileId: 'profile-a' })

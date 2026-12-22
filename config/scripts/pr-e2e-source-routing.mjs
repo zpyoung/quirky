@@ -26,7 +26,7 @@ export const MANUAL_ONLY_E2E_SPECS = ['tests/e2e/ssh-quirkyd-phone-feed-list.spe
 
 // Shared fixtures and workflow changes must exercise every managed-SSH consumer.
 const MANAGED_SSH_HARNESS =
-  /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|quirkyd-upgrade-(?:profile|retained-state)|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture|windows-host-quirkyd-processes)\.ts$/
+  /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|saved-ssh-host-seed|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture)\.ts$/
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
@@ -107,38 +107,12 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    id: 'clipboard.windows-copy-file',
-    specs: ['tests/e2e/file-explorer-copy-file-windows.spec.ts'],
-    matches: (file) =>
-      isProductSource(file) &&
-      /^src\/(?:main\/window\/clipboard-(?:file-copy|ipc-handlers)|renderer\/src\/components\/right-sidebar\/file-explorer-row-file-transfer)\.ts$/.test(
-        file
-      )
-  },
-  {
-    id: 'ssh.quirkyd-auto-convert',
-    specs: ['tests/e2e/ssh-quirkyd-auto-convert.spec.ts'],
+    id: 'ssh.quirkyd-first-connect',
+    specs: ['tests/e2e/ssh-quirkyd-first-connect.spec.ts'],
     matches: (file) =>
       MANAGED_SSH_HARNESS.test(file) ||
       (isProductSource(file) &&
-        /^src\/main\/(?:ipc\/(?:ssh\/)?ssh-host-server-|(?:ssh|managed-server\/[a-z-]+)\/(?:ssh-host-server-|quirkyd-runtime-conversion|quirkyd-migration-|quirkyd-retained-source|quirkyd-runtime-deployment))/.test(
-          file
-        ))
-  },
-  // COMPAT(legacy-relay-bridge): revisit 2027-01-15 with src/main/ssh/legacy-relay/.
-  {
-    id: 'ssh.quirkyd-legacy-relay-bridge',
-    specs: [
-      'tests/e2e/ssh-quirkyd-legacy-relay-bridge.spec.ts',
-      'tests/e2e/ssh-quirkyd-relay-tab-only-shell.spec.ts'
-    ],
-    matches: (file) =>
-      MANAGED_SSH_HARNESS.test(file) ||
-      /^tests\/e2e\/(?:helpers\/(?:legacy-relay-docker-host|build-released-relay-bundle)|cross-version-wire\/released-relay-(?:daemon|transport))\.m?ts$/.test(
-        file
-      ) ||
-      (isProductSource(file) &&
-        /(?:legacy-relay(?:-bridge|\/)|quirkyd-migration-terminal-gate|ssh-host-relay-terminals-on-connect|quirkyd-source-dependency-census)/.test(
+        /^src\/main\/(?:ipc\/(?:ssh\/)?ssh-host-server-|(?:ssh|managed-server\/[a-z-]+)\/(?:ssh-host-server-|quirkyd-migration-|quirkyd-retained-source|quirkyd-runtime-deployment|ssh-target-quirkyd-))/.test(
           file
         ))
   },
@@ -249,26 +223,13 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    // Unsaved drafts stay on the desktop and are renamed to the server when a move commits.
-    id: 'ssh.quirkyd-editor-drafts-migration',
-    specs: ['tests/e2e/ssh-quirkyd-editor-drafts-migration.spec.ts'],
-    matches: (file) =>
-      MANAGED_SSH_HARNESS.test(file) ||
-      (isProductSource(file) &&
-        /^src\/main\/(?:persistence\/migrating-quirkyd-catalog\/quirkyd-source-(?:draft-rename|workspace-session|session-copy-resolution|export)|ssh\/quirkyd-migration-source-retention|ipc\/ssh\/ssh)\.ts$/.test(
-          file
-        ))
-  },
-  {
     // Why: hand-kept routes missed #30130 and #30120; scoped to managed-host code to bound lane cost.
     id: 'ssh.quirkyd-remote-sources',
     specs: [
       'tests/e2e/ssh-quirkyd-pairing-repair.spec.ts',
-      'tests/e2e/ssh-quirkyd-retained-upgrade-state.spec.ts',
       'tests/e2e/ssh-quirkyd-shared-home-machines.spec.ts',
-      'tests/e2e/ssh-quirkyd-shared-login-migration.spec.ts',
-      'tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts',
-      'tests/e2e/ssh-quirkyd-windows-cli-matrix.spec.ts'
+      'tests/e2e/ssh-quirkyd-shared-login-join.spec.ts',
+      'tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts'
     ],
     matches: (file) =>
       isProductSource(file) &&
@@ -288,14 +249,11 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    id: 'terminal.windows-wsl-launch-and-paste',
-    specs: [
-      'tests/e2e/golden-tab-bar-agent-launch.spec.ts',
-      'tests/e2e/terminal-windows-shell-paste-ownership.spec.ts'
-    ],
+    id: 'terminal.agent-launch-and-paste',
+    specs: ['tests/e2e/golden-tab-bar-agent-launch.spec.ts'],
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:config\/scripts\/verify-playwright-participation\.mjs$|src\/main\/(?:wsl[/-]|pty\/.*wsl|providers\/wsl)|src\/shared\/(?:wsl-|windows-terminal-shell|shell-argument-quoting)|src\/renderer\/src\/.*(?:terminal-paste|pty-paste)|tests\/e2e\/(?:golden-tab-bar-agent-launch\.spec|terminal-windows-shell-paste-ownership\.spec|terminal-inline-images-windows\.spec|helpers\/golden-stub-agent)|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))/.test(
+      /^(?:config\/scripts\/verify-playwright-participation\.mjs$|src\/shared\/shell-argument-quoting|src\/renderer\/src\/.*(?:terminal-paste|pty-paste)|tests\/e2e\/(?:golden-tab-bar-agent-launch\.spec|helpers\/golden-stub-agent))/.test(
         file
       )
   },
@@ -516,13 +474,6 @@ export function shouldRunReusablePrE2e(changedPaths, options = {}) {
   )
 }
 
-export function hasWslSourceChange(changedPaths) {
-  const route = PR_E2E_SOURCE_ROUTES.find(
-    (candidate) => candidate.id === 'terminal.windows-wsl-launch-and-paste'
-  )
-  return changedPaths.some(route.matches)
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let input = ''
   process.stdin.setEncoding('utf8')
@@ -535,8 +486,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   if (process.argv.includes('--reusable-workflow')) {
     process.stdout.write(`${shouldRunReusablePrE2e(changedPaths, options)}\n`)
-  } else if (process.argv.includes('--wsl-source')) {
-    process.stdout.write(`${hasWslSourceChange(changedPaths)}\n`)
   } else if (process.argv.includes('--native-ime-source')) {
     process.stdout.write(`${hasNativeImeSourceChange(changedPaths)}\n`)
   } else {

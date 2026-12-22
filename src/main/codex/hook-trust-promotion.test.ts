@@ -39,10 +39,7 @@ vi.mock('os', async (importOriginal) => {
   }
 })
 
-import {
-  restoreCodexTrustSessionsForTests,
-  stubCodexTrustSessionsForTests
-} from './hook-service-test-harness'
+import { restoreCodexTrustSessionsForTests } from './hook-service-test-harness'
 import { CodexHookService } from './hook-service'
 
 let tmpHome: string
@@ -54,7 +51,6 @@ beforeEach(() => {
   userDataDir = mkdtempSync(join(tmpdir(), 'quirky-codex-user-data-'))
   previousUserDataPath = process.env.QUIRKY_USER_DATA_PATH
   process.env.QUIRKY_USER_DATA_PATH = userDataDir
-  stubCodexTrustSessionsForTests()
   homedirMock.mockReturnValue(tmpHome)
   getPathMock.mockImplementation((name: string) => {
     if (name === 'userData') {
@@ -139,7 +135,7 @@ describe('codex hook trust write-back promotion', () => {
   it('mirrors default-home trust when the .codex directory is a symlink', async () => {
     const targetHome = join(tmpHome, 'dotfiles-codex')
     mkdirSync(targetHome)
-    symlinkSync(targetHome, systemCodexDir(), process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(targetHome, systemCodexDir(), 'dir')
     writeSystemUserHook()
     const systemEntry = systemUserStopEntry()
     writeFileSync(

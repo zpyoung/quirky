@@ -187,7 +187,6 @@ function mountTerminalPane(
     startupCwd: preparation.startupCwd,
     worktreePath: preparation.worktreePath,
     terminalHomePath: preparation.terminalHomePath,
-    wslDistro: preparation.wslDistro,
     linkDeps: preparation.linkDeps,
     fileOpenLinkHint: preparation.fileOpenLinkHint,
     getPaneLinkCwd: preparation.getPaneLinkCwd,
@@ -204,8 +203,7 @@ function mountTerminalPane(
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
     releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
-    shouldPersistLayout: () => shouldPersistLayout,
-    osc7UncHost: preparation.osc7UncHost
+    shouldPersistLayout: () => shouldPersistLayout
   }
   const manager = new PaneManager(container, createTerminalPaneManagerOptions(managerContext))
   deps.managerRef.current = manager

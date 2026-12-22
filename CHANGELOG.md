@@ -12,6 +12,26 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1222.0] - 2026-12-22
+
+### Added
+
+- **Plugins can add chat agents.** A plugin's agent works like the built-in ones: it appears in the agent picker on desktop and phone, works on paired computers and survives restarts. A plugin can also bring its own view for that agent's chats. The first is Pi-Bolt, a compiled fork of Pi, in `plugins/pi-bolt`.
+- **You approve a plugin agent before anything runs.** Quirky shows the exact command and the file it runs, and asks again if either changes. A plugin's view runs as app code without a sandbox, so it needs its own approval. If a view crashes, fails to load or stalls for 10 seconds, the chat switches to the built-in view and keeps your unsent message and the running turn.
+- **Run any Quirky feature from local source.** Quirky now plans each save across attached worktrees and refreshes compatible edits in place. A change that would reset a component, replace a privileged service, reload a window or need an isolated build waits for your approval while the last good version keeps running. The CLI gained `quirky dev explain`, `plan` and `apply`, and Settings shows each activation plan.
+
+### Changed
+
+- **Chats explain more.** A turn Pi starts by itself now shows as its own labeled turn, and a message an agent refuses shows the reason under it. Pi also accepts a message that picks a model without an effort level.
+- **The top bar's New agent menu closes** once you've started something.
+- **Windows-only startup repairs were removed.** Nothing changes on macOS or on Linux servers.
+- **Release and pull request builds are faster**, with packaging checks split into parallel jobs and unchanged native helpers reused after they're verified.
+
+### Fixed
+
+- **Finished remote workers are released again** when auto-release is on. A worker that's rejected for good is no longer closed automatically while it may still be running.
+- **Loop prechecks over system SSH close stdin**, so a precheck that reads it no longer hangs until it times out.
+
 ## [2026.1221.0] - 2026-12-21
 
 ### Added

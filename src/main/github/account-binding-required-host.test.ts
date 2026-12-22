@@ -17,11 +17,7 @@ describe('resolveGhAccountRequiredHost', () => {
   it('keeps a github.com remote filtered to github.com', async () => {
     const resolveAlias = vi.fn()
     await expect(
-      resolveGhAccountRequiredHost(
-        repoFor('git@github.com:example/sample-app.git'),
-        {},
-        resolveAlias
-      )
+      resolveGhAccountRequiredHost(repoFor('git@github.com:example/sample-app.git'), resolveAlias)
     ).resolves.toBe('github.com')
     expect(resolveAlias).not.toHaveBeenCalled()
   })
@@ -37,7 +33,6 @@ describe('resolveGhAccountRequiredHost', () => {
       await expect(
         resolveGhAccountRequiredHost(
           repoFor('git@ghe.example.com:example/sample-app.git'),
-          {},
           resolveAlias
         )
       ).resolves.toBe('ghe.example.com')
@@ -49,7 +44,6 @@ describe('resolveGhAccountRequiredHost', () => {
     await expect(
       resolveGhAccountRequiredHost(
         repoFor('https://ghe.example.com/example/sample-app.git'),
-        {},
         resolveAlias
       )
     ).resolves.toBe('ghe.example.com')
@@ -61,7 +55,6 @@ describe('resolveGhAccountRequiredHost', () => {
     await expect(
       resolveGhAccountRequiredHost(
         repoFor('git@work.github.com:example/sample-app.git'),
-        {},
         resolveAlias
       )
     ).resolves.toBe('github.com')
@@ -76,7 +69,6 @@ describe('resolveGhAccountRequiredHost', () => {
     await expect(
       resolveGhAccountRequiredHost(
         repoFor('git@github-personal:example/sample-app.git'),
-        {},
         resolveAlias
       )
     ).resolves.toBe('github.com')
@@ -91,7 +83,6 @@ describe('resolveGhAccountRequiredHost', () => {
       await expect(
         resolveGhAccountRequiredHost(
           repoFor('git@github-work:example/sample-app.git'),
-          {},
           async () => ({ hostname })
         )
       ).resolves.toBe('github.com')
@@ -100,40 +91,21 @@ describe('resolveGhAccountRequiredHost', () => {
 
   it('keeps the exact resolved enterprise hostname, including a www prefix', async () => {
     await expect(
-      resolveGhAccountRequiredHost(
-        repoFor('git@github-work:example/sample-app.git'),
-        {},
-        async () => ({ hostname: 'GHE.Example.com' })
-      )
+      resolveGhAccountRequiredHost(repoFor('git@github-work:example/sample-app.git'), async () => ({
+        hostname: 'GHE.Example.com'
+      }))
     ).resolves.toBe('ghe.example.com')
     await expect(
-      resolveGhAccountRequiredHost(
-        repoFor('git@github-work:example/sample-app.git'),
-        {},
-        async () => ({ hostname: 'www.ghe.example.com' })
-      )
+      resolveGhAccountRequiredHost(repoFor('git@github-work:example/sample-app.git'), async () => ({
+        hostname: 'www.ghe.example.com'
+      }))
     ).resolves.toBe('www.ghe.example.com')
-  })
-
-  it('resolves the alias in the WSL distro that runs gh', async () => {
-    const resolveAlias = vi.fn(async () => ({ hostname: 'github.com' }))
-    await resolveGhAccountRequiredHost(
-      repoFor('git@github-personal:example/sample-app.git'),
-      { wslDistro: 'Ubuntu' },
-      resolveAlias
-    )
-    expect(resolveAlias).toHaveBeenCalledWith('github-personal', {
-      repoPath: '/repos/sample-app',
-      connectionId: null,
-      wslDistro: 'Ubuntu'
-    })
   })
 
   it('resolves the alias with its original case', async () => {
     const resolveAlias = vi.fn(async () => ({ hostname: 'github.com' }))
     await resolveGhAccountRequiredHost(
       repoFor('git@GitHub-Work:example/sample-app.git'),
-      {},
       resolveAlias
     )
     expect(resolveAlias).toHaveBeenCalledWith('GitHub-Work', expect.anything())
@@ -142,7 +114,7 @@ describe('resolveGhAccountRequiredHost', () => {
   it('keeps a dotless HTTPS host literal without consulting ssh config', async () => {
     const resolveAlias = vi.fn(async () => ({ hostname: 'elsewhere.example.com' }))
     await expect(
-      resolveGhAccountRequiredHost(repoFor('https://ghe/example/sample-app.git'), {}, resolveAlias)
+      resolveGhAccountRequiredHost(repoFor('https://ghe/example/sample-app.git'), resolveAlias)
     ).resolves.toBe('ghe')
     expect(resolveAlias).not.toHaveBeenCalled()
   })
@@ -158,7 +130,6 @@ describe('resolveGhAccountRequiredHost', () => {
       await expect(
         resolveGhAccountRequiredHost(
           repoFor('git@github-personal:example/sample-app.git'),
-          {},
           resolveAlias
         )
       ).resolves.toBeUndefined()

@@ -1,5 +1,5 @@
 import type { WorktreeSetupLaunch } from '../../../shared/worktree/launch-types'
-import { buildSetupRunnerCommand } from './setup-runner'
+import { buildSetupRunnerCommand } from '../../../shared/setup-runner-command'
 import type {
   InitialTerminalOptions,
   WorktreeActivationStore
@@ -23,9 +23,7 @@ export function queueSetupAndIssueCommands(
   if (setup) {
     const setupCommand = {
       command:
-        wrappedSetupCommandStr ??
-        setup.command ??
-        buildSetupRunnerCommand(setup.runnerScriptPath, setup.shell),
+        wrappedSetupCommandStr ?? setup.command ?? buildSetupRunnerCommand(setup.runnerScriptPath),
       env: setup.envVars
     }
     const setupTab = store.createTab(worktreeId, undefined, undefined, {
@@ -47,7 +45,7 @@ export function queueSetupAndIssueCommands(
     const queuedIssueCommand =
       'runnerScriptPath' in issueCommand
         ? {
-            command: buildSetupRunnerCommand(issueCommand.runnerScriptPath, issueCommand.shell),
+            command: buildSetupRunnerCommand(issueCommand.runnerScriptPath),
             env: issueCommand.envVars
           }
         : { command: issueCommand.command, env: issueCommand.env }

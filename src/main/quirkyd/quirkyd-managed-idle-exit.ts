@@ -47,7 +47,6 @@ export type QuirkydManagedIdleExitPorts = {
   hasDaemon: () => boolean
   agentStates: () => readonly { state: string }[]
   hasChatProviders: () => boolean
-  hasStagedMigration: () => boolean
   /** An enabled schedule or an unsettled run; nothing would fire either once the host exits. */
   automationsBusy: () => boolean
   /** Exists while a client holds the host's activation fence (update, rollback, decommission). */
@@ -86,7 +85,6 @@ export function createQuirkydIdleProbes(
       read: () => verdict(ports.agentStates().some((entry) => entry.state === 'working'))
     },
     { name: 'chat-providers', read: () => verdict(ports.hasChatProviders()) },
-    { name: 'migration', read: () => verdict(ports.hasStagedMigration()) },
     { name: 'automations', read: () => verdict(ports.automationsBusy()) },
     {
       name: 'activation',

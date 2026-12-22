@@ -17,7 +17,7 @@ describe('resolveLocalGitlabAvailable', () => {
       resolveLocalGitlabAvailable({
         preflightStatusCurrent: true,
         glabInstalled: true,
-        contextKey: 'wsl:Ubuntu',
+        contextKey: 'ssh:box-a',
         lastKnown
       })
     ).toBe(true)
@@ -39,7 +39,7 @@ describe('resolveLocalGitlabAvailable', () => {
       resolveLocalGitlabAvailable({
         preflightStatusCurrent: false,
         glabInstalled: undefined,
-        contextKey: 'wsl:Debian',
+        contextKey: 'ssh:box-b',
         lastKnown
       })
     ).toBe(false)

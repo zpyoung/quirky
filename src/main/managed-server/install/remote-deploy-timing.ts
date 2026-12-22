@@ -1,5 +1,4 @@
-// npm install on a cold Windows cache plus antivirus scanning can exceed the
-// default 30s exec timeout.
+// npm install on a cold cache can exceed the default 30s exec timeout.
 export const NATIVE_DEPS_COMMAND_TIMEOUT_MS = 240_000
 
 // Why: a missing binding can require both install and rebuild while the same

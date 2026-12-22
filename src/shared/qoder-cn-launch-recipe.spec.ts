@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan, buildAgentResumeStartupPlan } from './tui-agent-startup'
 
 describe('Qoder China launch recipe identity', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'preserves the official China executable on %s',
     (platform) => {
       const plan = buildAgentStartupPlan({
@@ -24,7 +24,7 @@ describe('Qoder China launch recipe identity', () => {
     }
   )
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'preserves an explicitly configured shared-binary --cn recipe on %s',
     (platform) => {
       const cmdOverrides = { 'qoder-cn': 'qodercli --cn' }

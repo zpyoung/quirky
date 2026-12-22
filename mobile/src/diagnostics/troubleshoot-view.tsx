@@ -2,7 +2,6 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  ChevronLeft,
   ChevronDown,
   ChevronUp,
   Activity,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react-native'
 import { colors, spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { SettingsScreenHeader } from '../settings/SettingsScreenHeader'
 import { troubleshootCommonIssues } from './troubleshoot-common-issues'
 import { troubleshootScreenStyles as styles } from './troubleshoot-screen-styles'
 export type DiagnosticStatus = 'idle' | 'running' | 'done'
@@ -62,17 +62,7 @@ export function TroubleshootView({
   )
   return (
     <View ref={rootRef} style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <View style={styles.topRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={styles.backButton}
-          onPress={onBack}
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={styles.heading}>Troubleshooting</Text>
-      </View>
+      <SettingsScreenHeader title="Troubleshooting" onBack={onBack} spacing="tight" />
 
       <ScrollView
         style={styles.scroll}

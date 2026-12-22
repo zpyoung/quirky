@@ -1,4 +1,4 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { scanNestedRepos } from './nested-repo-discovery'
 
@@ -41,11 +41,8 @@ function fixture(paths: typeof posix, onRead: (count: number) => void = () => {}
   }
 }
 
-it.each([
-  ['local Windows paths', win32],
-  ['SSH POSIX paths', posix]
-] as const)('preserves broad BFS order and inherited ignores with %s', async (_label, paths) => {
-  const f = fixture(paths)
+it('preserves broad BFS order and inherited ignores', async () => {
+  const f = fixture(posix)
   const result = await scanNestedRepos({
     path: f.root,
     options: { maxRepos: 500 },

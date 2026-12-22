@@ -1,21 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
 } from '../codex/codex-config-mirror'
 import { readCodexTopLevelModelProvider } from '../codex/codex-model-provider-config'
 import type { Store } from '../persistence'
-import { toWindowsWslPath } from '../wsl'
 
 export type CanonicalCodexConfig = {
   contents: string
-  /** Host-readable source home; the mirror resolves WSL UNC paths to their Linux spelling. */
   sourceHomePath: string
-  /** Preserve Linux path semantics when WSL $HOME is under /mnt/<drive>. */
-  sourceConfigDir?: string
 }
 
 export class CodexConfigMirror {
@@ -47,37 +42,6 @@ export class CodexConfigMirror {
     }
   }
 
-  readForManagedHome(managedHomePath: string): CanonicalCodexConfig | null {
-    const wslInfo = parseWslUncPath(managedHomePath)
-    if (!wslInfo) {
-      return this.readHostConfig()
-    }
-
-    const managedRootMarker = '/.local/share/quirky/codex-accounts/'
-    const markerIndex = wslInfo.linuxPath.indexOf(managedRootMarker)
-    if (markerIndex === -1) {
-      return null
-    }
-    const wslHome = wslInfo.linuxPath.slice(0, markerIndex)
-    const configPath = toWindowsWslPath(`${wslHome}/.codex/config.toml`, wslInfo.distro)
-    if (!existsSync(configPath)) {
-      return null
-    }
-
-    try {
-      // Why: the config is read over UNC but consumed by Codex inside WSL, so
-      // path rewrites must anchor to the Linux-side ~/.codex, not the UNC path.
-      return {
-        contents: readFileSync(configPath, 'utf-8'),
-        sourceHomePath: toWindowsWslPath(`${wslHome}/.codex`, wslInfo.distro),
-        sourceConfigDir: `${wslHome}/.codex`
-      }
-    } catch (error) {
-      console.warn('[codex-accounts] Failed to read WSL canonical config:', error)
-      return null
-    }
-  }
-
   assertOAuthAccountAddAllowed(canonicalConfig: CanonicalCodexConfig | null): void {
     const modelProvider = canonicalConfig
       ? readCodexTopLevelModelProvider(canonicalConfig.contents)
@@ -105,28 +69,23 @@ export class CodexConfigMirror {
 
   private syncIntoManagedHome(
     managedHomePath: string,
-    canonicalConfig = this.readForManagedHome(managedHomePath),
+    canonicalConfig = this.readHostConfig(),
     expectedAccountId?: string
   ): void {
     if (canonicalConfig === null) {
-      // Why: with no ~/.codex/config.toml there is nothing to mirror, but Codex still cannot start in a long home without the daemon guard.
-      // WSL homes are skipped: their ownership check is a blocking wsl.exe call (startup, account switch), and WSL launch prep guards the home it launches.
-      if (!parseWslUncPath(managedHomePath)) {
-        ensureCodexDaemonSocketGuard(this.assertManagedHomePath(managedHomePath, expectedAccountId))
-      }
+      ensureCodexDaemonSocketGuard(this.assertManagedHomePath(managedHomePath, expectedAccountId))
       return
     }
     const trustedManagedHomePath = this.assertManagedHomePath(managedHomePath, expectedAccountId)
     // Why: every account home is Codex's own CODEX_HOME. Preserve trust Codex
-    // granted there while refreshing ordinary settings from the lane's source.
+    // granted there while refreshing ordinary settings from the canonical source.
     syncSystemConfigIntoManagedCodexHome({
       runtimeHomePath: trustedManagedHomePath,
-      systemHomePath: canonicalConfig.sourceHomePath,
-      systemConfigDir: canonicalConfig.sourceConfigDir
+      systemHomePath: canonicalConfig.sourceHomePath
     })
   }
 
-  private readHostConfig(): CanonicalCodexConfig | null {
+  readHostConfig(): CanonicalCodexConfig | null {
     const sourceHomePath = join(homedir(), '.codex')
     const primaryConfigPath = join(sourceHomePath, 'config.toml')
     if (!existsSync(primaryConfigPath)) {

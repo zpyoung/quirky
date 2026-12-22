@@ -67,9 +67,7 @@ export function getLegacyActiveHostCodexHomePath(): string {
 }
 
 export function normalizeLinkTarget(linkTarget: string): string {
-  return process.platform === 'win32'
-    ? linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-    : linkTarget
+  return linkTarget
 }
 
 export function expectResourceLinkedOrCopied(targetPath: string, sourcePath: string): void {

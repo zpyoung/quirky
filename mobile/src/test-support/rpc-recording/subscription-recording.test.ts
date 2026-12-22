@@ -1,27 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { RpcClientStreamRegistry } from '../../transport/rpc-client-stream-registry'
-import { ScriptedRpcTransport } from './scripted-rpc-transport'
+import { withScriptedTransport } from './scripted-rpc-transport'
 import { vitestRecordingScheduler } from './vitest-recording-scheduler'
 import { driveReplyMatrix, replyMatrixGoldenId, replyMatrixSites } from './reply-matrix'
 import { replyMatrixNormalResult } from './reply-matrix-normal-result'
 import { runRecording } from './run-recording'
 import type { RpcClient } from '../../transport/rpc-client'
-import type { RecordingScenario } from './recording-scenario'
+import { syntheticScenario, type RecordingScenario } from './recording-scenario'
 import type { RecordedValue } from './recording-values'
 
 describe('subscription recordings', () => {
   it('delivers each frame through the session that published its subscribe', async () => {
-    const clock = vitestRecordingScheduler()
-    await clock.start()
-    const transport = new ScriptedRpcTransport(clock.elapsed)
     const events: unknown[] = []
-    try {
+    await withScriptedTransport(async (transport, clock) => {
       const dispose = transport.client.subscribe(CLIENT_EVENTS, null, (result) =>
         events.push(result)
       )
-      // Cut over before the stream is ready. The retiring registry keeps the cancelled subscribe
-      // precisely so it can unsubscribe once the id arrives, which is the behaviour a transport
-      // that routed every frame through the current session would drop on the floor.
+      // Cut over before ready: the retiring registry must unsubscribe once the id arrives.
       await transport.cutover()
       await clock.flush()
       transport.frame(`${CLIENT_EVENTS}#1`, null, readyFrame('sub-1'))
@@ -43,20 +38,13 @@ describe('subscription recordings', () => {
       ])
       // Only the live generation reaches the listener; the retiring one is fenced by the client.
       expect(events).toEqual([readyFrame('sub-2').result])
-    } finally {
-      transport.dispose()
-      await clock.flush()
-      clock.stop()
-    }
+    })
   })
 
   it('routes a whole host response at a stream id, and asserts the subscribe params', async () => {
-    const clock = vitestRecordingScheduler()
-    await clock.start()
-    const transport = new ScriptedRpcTransport(clock.elapsed)
     const events: unknown[] = []
     const changed = { ok: true, streaming: true, result: { type: 'worktreesChanged' } }
-    try {
+    await withScriptedTransport(async (transport) => {
       const dispose = transport.client.subscribe(CLIENT_EVENTS, null, (result) =>
         events.push(result)
       )
@@ -68,8 +56,7 @@ describe('subscription recordings', () => {
       expect(() => transport.frame(`${CLIENT_EVENTS}#2`, null, changed)).toThrow(
         'Missing subscription payload'
       )
-      // The host's streamed `end` closes the stream, so a later reply for the id reaches nothing
-      // and the disposer below has no subscription left to unsubscribe.
+      // A streamed `end` closes the stream, so nothing is left to unsubscribe.
       transport.frame(`${CLIENT_EVENTS}#1`, null, {
         ok: true,
         streaming: true,
@@ -87,11 +74,7 @@ describe('subscription recordings', () => {
       dispose()
       expect(transport.payloads.map((payload) => payload.name)).toEqual([`${CLIENT_EVENTS}#1`])
       expect(events).toEqual([readyFrame('sub-1').result, changed.result, { type: 'end' }])
-    } finally {
-      transport.dispose()
-      await clock.flush()
-      clock.stop()
-    }
+    })
   })
 
   it('separates a stream listener that dies from a registry that dies before it', async () => {
@@ -104,14 +87,11 @@ describe('subscription recordings', () => {
       })
       return { action: () => {}, state: () => ({}), dispose }
     }
-    const scenario = (reply: unknown): RecordingScenario => ({
-      id: 'stream-crash',
-      operation: 'op',
-      family: 'op',
-      sites: [],
-      schedules: [],
-      steps: [{ frame: `${CLIENT_EVENTS}#1`, params: null, reply }, { checkpoint: 'delivered' }]
-    })
+    const scenario = (reply: unknown): RecordingScenario =>
+      syntheticScenario('stream-crash', [
+        { frame: `${CLIENT_EVENTS}#1`, params: null, reply },
+        { checkpoint: 'delivered' }
+      ])
     const recording = await runRecording(
       scenario({ ok: true, streaming: true, result: null }),
       ({ client }) => mount(client),
@@ -122,8 +102,7 @@ describe('subscription recordings', () => {
     ])
     expect(listened).toEqual([null])
 
-    // A reply the registry cannot read at all: it throws reaching for `error.message` on its way to
-    // the listener, so nothing was delivered and there is no recording to keep.
+    // The registry throws before the listener, so there is no recording to keep.
     listened.length = 0
     await expect(
       runRecording(
@@ -136,8 +115,7 @@ describe('subscription recordings', () => {
   })
 
   it('aborts when the registry throws with nothing stashed, including a thrown undefined', async () => {
-    // `throw undefined` is the one registry failure that cannot be told from an empty stash by
-    // value alone, so the compare has to ask whether a listener crashed at all.
+    // `throw undefined` looks like an empty stash, so ask whether a listener crashed.
     const handleResponse = RpcClientStreamRegistry.prototype.handleResponse
     RpcClientStreamRegistry.prototype.handleResponse = () => {
       throw undefined
@@ -145,17 +123,10 @@ describe('subscription recordings', () => {
     try {
       await expect(
         runRecording(
-          {
-            id: 'registry-throws-undefined',
-            operation: 'op',
-            family: 'op',
-            sites: [],
-            schedules: [],
-            steps: [
-              { frame: `${CLIENT_EVENTS}#1`, params: null, reply: { ok: true, streaming: true } },
-              { checkpoint: 'delivered' }
-            ]
-          },
+          syntheticScenario('registry-throws-undefined', [
+            { frame: `${CLIENT_EVENTS}#1`, params: null, reply: { ok: true, streaming: true } },
+            { checkpoint: 'delivered' }
+          ]),
           ({ client }) => ({
             action: () => {},
             state: () => ({}),
@@ -170,15 +141,11 @@ describe('subscription recordings', () => {
   })
 
   it('files only a subscribe as an open stream, not the unsubscribe it publishes later', async () => {
-    const clock = vitestRecordingScheduler()
-    await clock.start()
-    const transport = new ScriptedRpcTransport(clock.elapsed)
-    try {
+    await withScriptedTransport(async (transport) => {
       const dispose = transport.client.subscribe(CLIENT_EVENTS, null, () => {})
       transport.frame(`${CLIENT_EVENTS}#1`, null, readyFrame('sub-1'))
       dispose()
-      // The unsubscribe is a published payload but never a stream. Filed as one, a frame aimed at it
-      // routed at its wire id, matched nothing, recorded nothing and reported success.
+      // Filed as a stream, a frame aimed at an unsubscribe recorded nothing and passed.
       expect(transport.payloads.map((payload) => payload.name)).toEqual([
         `${CLIENT_EVENTS}#1`,
         'runtime.clientEvents.unsubscribe#1'
@@ -186,27 +153,16 @@ describe('subscription recordings', () => {
       expect(() =>
         transport.frame('runtime.clientEvents.unsubscribe#1', null, readyFrame('sub-1'))
       ).toThrow('Missing subscription payload')
-    } finally {
-      transport.dispose()
-      await clock.flush()
-      clock.stop()
-    }
+    })
   })
   it('observes a stream the product left registered at teardown, and nothing when it closes', async () => {
     const drive = async (close: 'never' | 'sync' | 'timer'): Promise<RecordedValue> => {
       const recording = await runRecording(
-        {
-          id: 'teardown-streams',
-          operation: 'op',
-          family: 'op',
-          sites: [],
-          schedules: [],
-          steps: [
-            { action: 'mount', id: 'mount' },
-            { frame: `${CLIENT_EVENTS}#1`, params: null, reply: readyFrame('sub-1') },
-            { checkpoint: 'settled' }
-          ]
-        },
+        syntheticScenario('teardown-streams', [
+          { action: 'mount', id: 'mount' },
+          { frame: `${CLIENT_EVENTS}#1`, params: null, reply: readyFrame('sub-1') },
+          { checkpoint: 'settled' }
+        ]),
         ({ client }) => {
           let unsubscribe = (): void => {}
           return {
@@ -236,27 +192,19 @@ describe('subscription recordings', () => {
       }
     ])
     expect(await drive('sync')).toEqual([])
-    // A close deferred to a due 0ms timer is a cleanup that ran. Read before the teardown drain it
-    // was byte-identical to the stream above, which is the one thing `cancelled: false` may not mean.
+    // A close on a due 0ms timer is a cleanup that ran.
     expect(await drive('timer')).toEqual([])
   })
 
   it('drives the reply matrix over frames, and matrixes a family that only subscribes', () => {
     const changed = { ok: true, streaming: true, result: { type: 'worktreesChanged' } }
-    const base: RecordingScenario = {
-      id: 'stream',
-      operation: 'op',
-      family: 'op',
-      sites: [],
-      schedules: [],
-      steps: [
-        { action: 'mount', id: 'mount' },
-        { frame: `${CLIENT_EVENTS}#1`, params: null, reply: readyFrame('sub-1') },
-        { checkpoint: 'ready' },
-        { frame: `${CLIENT_EVENTS}#1`, params: null, reply: changed },
-        { checkpoint: 'changed' }
-      ]
-    }
+    const base: RecordingScenario = syntheticScenario('stream', [
+      { action: 'mount', id: 'mount' },
+      { frame: `${CLIENT_EVENTS}#1`, params: null, reply: readyFrame('sub-1') },
+      { checkpoint: 'ready' },
+      { frame: `${CLIENT_EVENTS}#1`, params: null, reply: changed },
+      { checkpoint: 'changed' }
+    ])
     // While the matrix read only completions this family threw its own named failure instead.
     expect(replyMatrixSites(base)).toEqual([`${CLIENT_EVENTS}#1@1`, `${CLIENT_EVENTS}#1@2`])
     expect(replyMatrixGoldenId('op', `${CLIENT_EVENTS}#1@2`)).toBe(
@@ -288,8 +236,7 @@ describe('subscription recordings', () => {
     expect(replies.get('stream.outer-refused')).toMatchObject({
       reply: { ok: false, error: { code: 'refused' } }
     })
-    // No `optional` on a downstream frame: the registry routes a streaming response to the id that
-    // opened the stream whatever the divergence did, so every scripted frame still lands.
+    // Streaming responses always land, so downstream frames are not `optional`.
     expect(variants[0]!.steps[3]).toEqual(base.steps[3])
   })
 })

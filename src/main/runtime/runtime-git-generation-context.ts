@@ -10,11 +10,7 @@ import type { SourceControlAiOperation } from '../../shared/source-control-ai-ty
 import type { CommitMessageAgentRuntimeTarget } from '../text-generation/commit-message-agent-environment'
 import type { CommitMessageGenerationTarget } from '../text-generation/commit-message-text-generation'
 import type { PullRequestLinkedIssueMeta } from '../source-control/pull-request-linked-issue'
-import {
-  localGitOptionsForTarget,
-  type RuntimeGitCommandHost,
-  type RuntimeGitTarget
-} from './runtime-git-command-target'
+import type { RuntimeGitCommandHost, RuntimeGitTarget } from './runtime-git-command-target'
 
 type PullRequestDraftGitExec = Parameters<typeof getPullRequestDraftContext>[0]
 
@@ -23,7 +19,6 @@ export function pullRequestDraftGitExec(target: RuntimeGitTarget): PullRequestDr
   return (argv, options) =>
     gitExecFileAsync(argv, {
       cwd: target.worktree.path,
-      ...localGitOptionsForTarget(target),
       ...(options?.maxBuffer === undefined ? {} : { maxBuffer: options.maxBuffer }),
       ...(options?.timeoutMs === undefined && options?.timeout === undefined
         ? {}
@@ -61,22 +56,17 @@ export function getRuntimeGitGenerationSettings(
   return mergedSettings
 }
 
-export function localAgentRuntimeTargetForTarget(
-  target: RuntimeGitTarget
-): CommitMessageAgentRuntimeTarget {
-  const wslDistro = localGitOptionsForTarget(target).wslDistro
-  return wslDistro ? { runtime: 'wsl', wslDistro } : { runtime: 'host' }
+export function localAgentRuntimeTargetForTarget(): CommitMessageAgentRuntimeTarget {
+  return { runtime: 'host' }
 }
 
 export function localTextGenerationTargetForTarget(
   target: RuntimeGitTarget,
   env?: NodeJS.ProcessEnv
 ): Extract<CommitMessageGenerationTarget, { kind: 'local' }> {
-  const wslDistro = localGitOptionsForTarget(target).wslDistro
   return {
     kind: 'local',
     cwd: target.worktree.path,
-    ...(wslDistro ? { wslDistro } : {}),
     ...(env ? { env } : {})
   }
 }

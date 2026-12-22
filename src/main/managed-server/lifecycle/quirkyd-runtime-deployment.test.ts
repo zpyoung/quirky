@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { getAppEnvironment } from '../../../shared/app-environment'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../../shared/pairing'
 import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
-import { writeQuirkydMigrationSourceCutover } from '../../ssh/quirkyd-migration-cutover-journal'
-import { quirkydMigrationCutoverFixture } from '../../ssh/quirkyd-migration-cutover-fixture'
 import {
   getEnvironmentStorePath,
   listEnvironments,
@@ -108,7 +106,6 @@ function readiness(endpoint = 'ws://127.0.0.1:6768') {
     runtimeId: 'runtime-1',
     boundEndpoint: endpoint,
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: {
       available: true,
       url: encodePairingOffer({
@@ -366,56 +363,9 @@ describe('createManagedQuirkydEnvironment', () => {
       }
     )
 
-    it('pairs a relay migration with the running build too, under its journaled fence', async () => {
-      target = { ...target, quirkydFence: { environmentId: 'env-m' }, generation: 9 }
-      writeQuirkydMigrationSourceCutover(
-        userDataPath,
-        quirkydMigrationCutoverFixture('m-1', 'ssh-1', { generation: 9, environmentId: 'env-m' })
-      )
-      const result = await createManagedQuirkydEnvironment(userDataPath, {
-        name: 'Managed',
-        sshTargetId: 'ssh-1',
-        migration: true
-      })
-
-      // Its own deploy would wait on a terminal count only the paired server can give.
-      expect(mocks.deploy).not.toHaveBeenCalled()
-      expect(result).toMatchObject({ outcome: 'already-current', activeVersion: OTHER })
-      expect(listEnvironments(userDataPath).map((entry) => entry.id)).toEqual(['env-m'])
-      expect(target.quirkydProvisioning).toBeUndefined()
-    })
-
-    it('a relay migration onto a rebooted host starts the stopped build and pairs (#28833)', async () => {
-      target = { ...target, quirkydFence: { environmentId: 'env-m' }, generation: 9 }
-      writeQuirkydMigrationSourceCutover(
-        userDataPath,
-        quirkydMigrationCutoverFixture('m-1', 'ssh-1', { generation: 9, environmentId: 'env-m' })
-      )
-      mocks.wake.mockResolvedValueOnce({ outcome: 'started', readiness: readiness() })
-      await expect(
-        createManagedQuirkydEnvironment(userDataPath, {
-          name: 'Managed',
-          sshTargetId: 'ssh-1',
-          migration: true
-        })
-      ).resolves.toMatchObject({ outcome: 'already-current', activeVersion: OTHER })
-      expect(mocks.deploy).not.toHaveBeenCalled()
-    })
-
-    it('starts nothing for a migration whose running build is unverifiable', async () => {
-      target = { ...target, quirkydFence: { environmentId: 'env-m' }, generation: 9 }
-      writeQuirkydMigrationSourceCutover(
-        userDataPath,
-        quirkydMigrationCutoverFixture('m-1', 'ssh-1', { generation: 9, environmentId: 'env-m' })
-      )
+    it('starts nothing when the running build is unverifiable', async () => {
       mocks.wake.mockResolvedValueOnce({ outcome: 'unverifiable' })
-      await expect(
-        createManagedQuirkydEnvironment(userDataPath, {
-          name: 'Managed',
-          sshTargetId: 'ssh-1',
-          migration: true
-        })
-      ).rejects.toThrow('process state is unverifiable')
+      await expect(deploy()).rejects.toThrow('process state is unverifiable')
       expect(mocks.deploy).not.toHaveBeenCalled()
       expect(listEnvironments(userDataPath)).toEqual([])
     })
@@ -542,12 +492,12 @@ describe('createManagedQuirkydEnvironment', () => {
 
   it('refuses a host with direct SSH projects before claiming or connecting', async () => {
     setupStore({ repos: [{ connectionId: 'ssh-1' }] })
-    await expect(deploy()).rejects.toThrow('repositories or folder workspaces')
+    await expect(deploy()).rejects.toThrow('projects for this host itself')
     expect(target.quirkydFence).toBeUndefined()
     expect(mocks.connect).not.toHaveBeenCalled()
   })
 
-  it('refuses a host that saved state still references, naming it, before claiming', async () => {
+  it('sets a server up on a host an old terminal lease still names', async () => {
     const leases = [{ ptyId: 'pty-1', state: 'expired' }]
     const store = {
       ...emptyDependentStateStore({
@@ -567,9 +517,8 @@ describe('createManagedQuirkydEnvironment', () => {
       getTarget: () => target,
       getQuirkydRuntimeClaims: () => new SshTargetQuirkydClaims(store)
     }
-    await expect(deploy()).rejects.toThrow('terminal-lease ×1 (pty-1 (expired))')
-    expect(target.quirkydFence).toBeUndefined()
-    expect(mocks.connect).not.toHaveBeenCalled()
+    await expect(deploy()).resolves.toMatchObject({ outcome: 'created' })
+    expect(target.quirkydFence).toBeDefined()
   })
 
   it('refuses a taken server name', async () => {
@@ -660,37 +609,6 @@ describe('createManagedQuirkydEnvironment', () => {
   })
 })
 
-describe('createManagedQuirkydEnvironment for a migration', () => {
-  it('deploys into its own journaled fence without leaving a provisioning intent', async () => {
-    target = { ...target, quirkydFence: { environmentId: 'env-m' }, generation: 9 }
-    writeQuirkydMigrationSourceCutover(
-      userDataPath,
-      quirkydMigrationCutoverFixture('m-1', 'ssh-1', { generation: 9, environmentId: 'env-m' })
-    )
-    await expect(
-      createManagedQuirkydEnvironment(userDataPath, {
-        name: 'Managed',
-        sshTargetId: 'ssh-1',
-        migration: true
-      })
-    ).resolves.toMatchObject({ outcome: 'created' })
-    expect(listEnvironments(userDataPath).map((entry) => entry.id)).toEqual(['env-m'])
-    expect(target.quirkydProvisioning).toBeUndefined()
-  })
-
-  it('refuses a migration deploy whose fence has no journal, before connecting', async () => {
-    target = { ...target, quirkydFence: { environmentId: 'env-m' }, generation: 9 }
-    await expect(
-      createManagedQuirkydEnvironment(userDataPath, {
-        name: 'Managed',
-        sshTargetId: 'ssh-1',
-        migration: true
-      })
-    ).rejects.toThrow('quirkyd_migration_fence_required')
-    expect(mocks.connect).not.toHaveBeenCalled()
-  })
-})
-
 describe('getManagedQuirkydRuntimeStatus', () => {
   it('reports the activation record and an interrupted transaction without repairing it', async () => {
     await deploy()
@@ -723,7 +641,6 @@ describe('getManagedQuirkydRuntimeStatus', () => {
         startedAt: 'then'
       },
       terminals: { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 39 },
-      migration: null,
       deferredUpdate: null,
       availableUpdate: null
     })
@@ -740,28 +657,6 @@ describe('getManagedQuirkydRuntimeStatus', () => {
     })
     await expect(getManagedQuirkydRuntimeStatus(userDataPath, 'Managed')).resolves.toMatchObject({
       recovery: { operation: 'decommission', phase: 'stop-dispatched', version: VERSION }
-    })
-  })
-
-  it('reports an unfinished migration into the server', async () => {
-    await deploy()
-    const [environment] = listEnvironments(userDataPath)
-    writeQuirkydMigrationSourceCutover(userDataPath, {
-      ...quirkydMigrationCutoverFixture('m-2', 'ssh-1', {
-        generation: 9,
-        environmentId: environment!.id
-      }),
-      phase: 'destination-staged'
-    })
-    mocks.resolveContext.mockImplementation(async (claimed: SshTarget) => ({
-      activationRecord: { ...emptyRecord, active: VERSION },
-      connection: {},
-      host: getRemoteHostPlatform('linux-x64'),
-      remoteHome: '/home/dev',
-      target: claimed
-    }))
-    await expect(getManagedQuirkydRuntimeStatus(userDataPath, 'Managed')).resolves.toMatchObject({
-      migration: { migrationId: 'm-2', phase: 'destination-staged' }
     })
   })
 

@@ -7,9 +7,8 @@ import {
   type GitLineStats
 } from '../../../shared/git-uncommitted-line-stats'
 import type { GitRuntimeOptions } from '../git-runtime-options'
-import { gitReadOptionsForWorktree } from '../git-runtime-options'
+import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../runner'
-import { resolveWorktreeFilesystemPath } from './worktree-filesystem-path'
 import { settledNumstatCache } from './git-read-cache-invalidation'
 import { readStampedGitConfig, type StampedGitConfig } from './stamped-git-config'
 import { addGitattributesStampPaths } from './gitattributes-stamp-paths'
@@ -35,7 +34,7 @@ async function runNumstat(
         detectRenames ? '-M' : '--no-renames'
       ],
       {
-        ...gitReadOptionsForWorktree(worktreePath, options),
+        ...gitOptionsForWorktree(worktreePath, options),
         env: gitOptionalLocksDisabledEnv()
       }
     )
@@ -101,7 +100,7 @@ async function readNumstatThroughSettledCache(
   if (!stampPaths || !config) {
     return runNumstat(worktreePath, cached, detectRenames, options)
   }
-  const stamp = await readWorktreePathsDiffStamp(worktreePath, stampPaths, options, [
+  const stamp = await readWorktreePathsDiffStamp(worktreePath, stampPaths, [
     ...config.files,
     ...config.attributeFiles
   ])
@@ -157,11 +156,7 @@ export async function attachLineStats(
         )
       : Promise.resolve(emptyStats),
     // Why: git took the guest path, but this read goes straight through Node's own namespace.
-    collectUntrackedAdditions(
-      resolveWorktreeFilesystemPath(worktreePath, options),
-      untrackedPaths,
-      options.signal
-    )
+    collectUntrackedAdditions(worktreePath, untrackedPaths, options.signal)
   ])
   for (const entry of entries) {
     const area = entry.area

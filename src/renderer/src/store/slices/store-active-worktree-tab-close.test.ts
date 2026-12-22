@@ -1,39 +1,70 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status'
-import {
-  createTestStore,
-  makeOpenFile,
-  makeTab,
-  makeTabGroup,
-  makeUnifiedTab,
-  makeWorktree,
-  seedStore
-} from './store-test-helpers'
+import './store-toast-and-agent-title-mocks-fixture'
+import './store-pty-dispatcher-mock-fixture'
 import { createStoreCascadesMockApi } from './store-cascades-test-harness'
+import { createTestStore, makeOpenFile } from './store-test-helpers'
+import {
+  WT1,
+  WT2,
+  browserRow,
+  seedWorktrees,
+  singleGroup,
+  terminalRows,
+  viewOf
+} from './store-workspace-scenario-fixture'
+import type { AppState } from '../types'
 
-const mockUnregisterPtyDataHandlers = vi.hoisted(() => vi.fn<() => unknown[]>(() => []))
-const mockRestorePtyDataHandlersAfterFailedShutdown = vi.hoisted(() => vi.fn())
+const mockApi = createStoreCascadesMockApi()
 
-// Mock sonner (imported by repos.ts)
-vi.mock('sonner', () => ({
-  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn() }
-}))
+function seedWorkspace(state: Partial<AppState> = {}, worktreeIds = [WT1]) {
+  const store = createTestStore()
+  seedWorktrees(store, worktreeIds, state)
+  return store
+}
 
-vi.mock('@/components/terminal-pane/pty-dispatcher', () => ({
-  restorePtyDataHandlersAfterFailedShutdown: mockRestorePtyDataHandlersAfterFailedShutdown,
-  unregisterPtyDataHandlers: mockUnregisterPtyDataHandlers
-}))
+/** `WT1` with one browser row and it remembered as the active browser tab. */
+const oneBrowserTab = () => ({
+  browserTabsByWorktree: { [WT1]: [browserRow('browser-1', WT1)] },
+  activeBrowserTabIdByWorktree: { [WT1]: 'browser-1' },
+  activeTabTypeByWorktree: { [WT1]: 'browser' as const }
+})
 
-// Mock agent-status (imported by terminal-helpers)
-vi.mock('@/lib/agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return {
-    ...actual,
-    detectAgentStatusFromTitle: vi.fn().mockReturnValue(null)
+const terminalPerWorktree = () => ({
+  activeWorktreeId: WT1,
+  activeTabType: 'terminal' as const,
+  tabsByWorktree: {
+    [WT1]: terminalRows(WT1, 'terminal-1'),
+    [WT2]: terminalRows(WT2, 'terminal-2')
   }
 })
 
-const mockApi = createStoreCascadesMockApi()
+const oneTerminalShowing = () => ({
+  activeWorktreeId: WT1,
+  activeTabType: 'terminal' as const,
+  tabsByWorktree: { [WT1]: terminalRows(WT1, 'terminal-1') }
+})
+
+type Store = ReturnType<typeof createTestStore>
+
+const openBrowser = (store: Store, url: string, worktreeId = WT1, activate?: boolean) =>
+  store
+    .getState()
+    .createBrowserTab(worktreeId, url, activate === undefined ? undefined : { activate })
+
+const terminalViewOf = (store: Store, tabId: string) =>
+  store
+    .getState()
+    .unifiedTabsByWorktree[WT1]?.find(
+      (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
+    )
+
+/** A new terminal renamed by a live agent. */
+function renamedByAgent() {
+  const store = seedWorkspace()
+  const first = store.getState().createTab(WT1)
+  store.getState().updateTabTitle(first.id, 'Claude Code')
+  return { store, first }
+}
 
 describe('setActiveWorktree', () => {
   beforeEach(() => {
@@ -43,179 +74,75 @@ describe('setActiveWorktree', () => {
 
   // Why: a stale unread flag on a closed tab renders a bell the user can never dismiss, since the tab is gone.
   it('drops unreadTerminalTabs for a closed tab', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      }
-    })
-
-    const closing = store.getState().createTab(wt)
-    const surviving = store.getState().createTab(wt)
-
+    const store = seedWorkspace()
+    const closing = store.getState().createTab(WT1)
+    const surviving = store.getState().createTab(WT1)
     // Seed directly: mark actions refuse the active tab, but this test targets closeTab's cleanup, not the guards.
-    store.setState({
-      unreadTerminalTabs: {
-        [closing.id]: true as const,
-        [surviving.id]: true as const
-      }
-    })
+    store.setState({ unreadTerminalTabs: { [closing.id]: true, [surviving.id]: true } })
 
     store.getState().closeTab(closing.id)
 
-    const s = store.getState()
-    expect(s.unreadTerminalTabs[closing.id]).toBeUndefined()
-    // Siblings untouched.
-    expect(s.unreadTerminalTabs[surviving.id]).toBe(true)
+    expect(store.getState().unreadTerminalTabs[closing.id]).toBeUndefined()
+    expect(store.getState().unreadTerminalTabs[surviving.id]).toBe(true)
   })
 
   // Why: focus events that normally clear unread never arrive for dead PTYs, so the shutdown path must drop the flags itself.
   it('drops unread flags for every tab in a shutdown worktree', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
+    const store = seedWorkspace()
+    const tabA = store.getState().createTab(WT1)
+    const tabB = store.getState().createTab(WT1)
+    store.setState({ unreadTerminalTabs: { [tabA.id]: true, [tabB.id]: true } })
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      }
-    })
+    await store.getState().shutdownWorktreeTerminals(WT1)
 
-    const tabA = store.getState().createTab(wt)
-    const tabB = store.getState().createTab(wt)
-
-    // Seed flags directly (see closeTab test for why).
-    store.setState({
-      unreadTerminalTabs: {
-        [tabA.id]: true as const,
-        [tabB.id]: true as const
-      }
-    })
-
-    await store.getState().shutdownWorktreeTerminals(wt)
-
-    const s = store.getState()
-    expect(s.unreadTerminalTabs[tabA.id]).toBeUndefined()
-    expect(s.unreadTerminalTabs[tabB.id]).toBeUndefined()
+    expect(store.getState().unreadTerminalTabs[tabA.id]).toBeUndefined()
+    expect(store.getState().unreadTerminalTabs[tabB.id]).toBeUndefined()
   })
 
   // Why: browser-state mutations belong to shutdownWorktreeBrowsers only (design §1.3); reintroducing them here races both thunks.
   it('leaves browser state untouched when shutting down terminals', async () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt,
-      activeBrowserTabId: 'workspace-1',
+    const store = seedWorkspace({
+      activeWorktreeId: WT1,
+      activeBrowserTabId: 'browser-1',
       activeTabType: 'browser',
-      browserTabsByWorktree: {
-        [wt]: [
-          {
-            id: 'workspace-1',
-            worktreeId: wt,
-            label: 'ws1',
-            sessionProfileId: null,
-            pageIds: [],
-            activePageId: null,
-            url: 'about:blank',
-            title: 'ws1',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 1
-          }
-        ]
-      } as never,
-      activeBrowserTabIdByWorktree: { [wt]: 'workspace-1' }
+      ...oneBrowserTab()
     })
 
-    await store.getState().shutdownWorktreeTerminals(wt)
+    await store.getState().shutdownWorktreeTerminals(WT1)
 
     const s = store.getState()
-    expect(s.browserTabsByWorktree[wt]).toBeDefined()
-    expect(s.activeBrowserTabIdByWorktree[wt]).toBe('workspace-1')
-    expect(s.activeBrowserTabId).toBe('workspace-1')
+    expect(s.browserTabsByWorktree[WT1]).toBeDefined()
+    expect(s.activeBrowserTabIdByWorktree[WT1]).toBe('browser-1')
+    expect(s.activeBrowserTabId).toBe('browser-1')
     expect(s.activeTabType).toBe('browser')
   })
 
   it('returns to the landing state when closing the last terminal tab in the active worktree', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const groupId = 'group-1'
-    const tabId = 'tab-1'
-    const unifiedTabId = 'unified-tab-1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt,
-      activeTabId: tabId,
+    const store = seedWorkspace({
+      activeWorktreeId: WT1,
+      activeTabId: 'tab-1',
       activeTabType: 'terminal',
-      activeTabIdByWorktree: { [wt]: tabId },
-      activeTabTypeByWorktree: { [wt]: 'terminal' },
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: tabId, worktreeId: wt })]
-      },
-      unifiedTabsByWorktree: {
-        [wt]: [
-          makeUnifiedTab({
-            id: unifiedTabId,
-            entityId: tabId,
-            worktreeId: wt,
-            groupId,
-            contentType: 'terminal',
-            label: 'Terminal 1'
-          })
-        ]
-      },
-      groupsByWorktree: {
-        [wt]: [
-          makeTabGroup({
-            id: groupId,
-            worktreeId: wt,
-            activeTabId: unifiedTabId,
-            tabOrder: [unifiedTabId]
-          })
-        ]
-      },
-      activeGroupIdByWorktree: { [wt]: groupId },
-      layoutByWorktree: {
-        [wt]: { type: 'leaf', groupId }
-      }
+      activeTabIdByWorktree: { [WT1]: 'tab-1' },
+      activeTabTypeByWorktree: { [WT1]: 'terminal' },
+      tabsByWorktree: { [WT1]: terminalRows(WT1, 'tab-1') },
+      ...singleGroup(WT1, [viewOf(WT1, 'group-1', 'unified-tab-1', 'tab-1')])
     })
 
-    store.getState().closeTab(tabId)
+    store.getState().closeTab('tab-1')
 
     const s = store.getState()
     expect(s.activeWorktreeId).toBeNull()
     expect(s.activeTabId).toBeNull()
-    expect(s.tabsByWorktree[wt]).toEqual([])
-    expect(s.unifiedTabsByWorktree[wt]).toEqual([])
+    expect(s.tabsByWorktree[WT1]).toEqual([])
+    expect(s.unifiedTabsByWorktree[WT1]).toEqual([])
   })
 
   it('keeps terminal numbering stable when a live agent renames an existing tab', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
+    const { store, first } = renamedByAgent()
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      }
-    })
+    const second = store.getState().createTab(WT1)
 
-    const first = store.getState().createTab(wt)
-    store.getState().updateTabTitle(first.id, 'Claude Code')
-
-    const second = store.getState().createTab(wt)
-
-    expect(store.getState().tabsByWorktree[wt]?.[0]).toMatchObject({
+    expect(store.getState().tabsByWorktree[WT1]?.[0]).toMatchObject({
       id: first.id,
       title: 'Claude Code',
       defaultTitle: 'Terminal 1'
@@ -225,50 +152,21 @@ describe('setActiveWorktree', () => {
   })
 
   it('falls back to the stable terminal label when a live title clears', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
+    const { store, first } = renamedByAgent()
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      }
-    })
-
-    const first = store.getState().createTab(wt)
-    store.getState().updateTabTitle(first.id, 'Claude Code')
     store.getState().updateTabTitle(first.id, '')
 
-    expect(store.getState().tabsByWorktree[wt]?.[0]).toMatchObject({
+    expect(store.getState().tabsByWorktree[WT1]?.[0]).toMatchObject({
       id: first.id,
       title: 'Terminal 1',
       defaultTitle: 'Terminal 1'
     })
-    expect(
-      store
-        .getState()
-        .unifiedTabsByWorktree[wt]?.find(
-          (tab) => tab.contentType === 'terminal' && tab.entityId === first.id
-        )
-    ).toMatchObject({
-      label: 'Terminal 1'
-    })
+    expect(terminalViewOf(store, first.id)).toMatchObject({ label: 'Terminal 1' })
   })
 
   it('preserves terminal and unified tab map references when a live title repeats', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      }
-    })
-
-    const first = store.getState().createTab(wt)
-    store.getState().updateTabTitle(first.id, 'Claude Code')
-    const tabsByWorktree = store.getState().tabsByWorktree
-    const unifiedTabsByWorktree = store.getState().unifiedTabsByWorktree
-    const sortEpoch = store.getState().sortEpoch
+    const { store, first } = renamedByAgent()
+    const { tabsByWorktree, unifiedTabsByWorktree, sortEpoch } = store.getState()
 
     store.getState().updateTabTitle(first.id, 'Claude Code')
 
@@ -278,22 +176,12 @@ describe('setActiveWorktree', () => {
   })
 
   it('repairs a stale unified tab label when a live title repeats', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      }
-    })
-
-    const first = store.getState().createTab(wt)
-    store.getState().updateTabTitle(first.id, 'Claude Code')
+    const { store, first } = renamedByAgent()
     const tabsByWorktree = store.getState().tabsByWorktree
     store.setState((state) => ({
       unifiedTabsByWorktree: {
         ...state.unifiedTabsByWorktree,
-        [wt]: state.unifiedTabsByWorktree[wt].map((tab) =>
+        [WT1]: state.unifiedTabsByWorktree[WT1].map((tab) =>
           tab.contentType === 'terminal' && tab.entityId === first.id
             ? { ...tab, label: 'stale' }
             : tab
@@ -304,163 +192,72 @@ describe('setActiveWorktree', () => {
     store.getState().updateTabTitle(first.id, 'Claude Code')
 
     expect(store.getState().tabsByWorktree).toBe(tabsByWorktree)
-    expect(
-      store
-        .getState()
-        .unifiedTabsByWorktree[wt]?.find(
-          (tab) => tab.contentType === 'terminal' && tab.entityId === first.id
-        )?.label
-    ).toBe('Claude Code')
+    expect(terminalViewOf(store, first.id)?.label).toBe('Claude Code')
   })
 
   it('clears stale background browser tab type when closing the last browser tab', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
+    const store = seedWorkspace({
       activeWorktreeId: null,
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'terminal-1', worktreeId: wt })]
-      },
-      browserTabsByWorktree: {
-        [wt]: [
-          {
-            id: 'browser-1',
-            worktreeId: wt,
-            url: 'https://example.com',
-            title: 'Example',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 0
-          }
-        ]
-      },
-      activeBrowserTabIdByWorktree: { [wt]: 'browser-1' },
-      activeTabTypeByWorktree: { [wt]: 'browser' }
+      tabsByWorktree: { [WT1]: terminalRows(WT1, 'terminal-1') },
+      ...oneBrowserTab()
     })
 
     store.getState().closeBrowserTab('browser-1')
 
-    expect(store.getState().activeTabTypeByWorktree[wt]).toBe('terminal')
-    expect(store.getState().activeBrowserTabIdByWorktree[wt]).toBeNull()
+    expect(store.getState().activeTabTypeByWorktree[WT1]).toBe('terminal')
+    expect(store.getState().activeBrowserTabIdByWorktree[WT1]).toBeNull()
   })
 
   it('falls back to editor globally when closing the last active browser tab in a worktree with files', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
     const fileId = '/path/wt1/src/index.ts'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt,
+    const store = seedWorkspace({
+      activeWorktreeId: WT1,
       activeTabType: 'browser',
-      openFiles: [makeOpenFile({ id: fileId, worktreeId: wt, filePath: fileId })],
+      openFiles: [makeOpenFile({ id: fileId, worktreeId: WT1, filePath: fileId })],
       activeFileId: fileId,
-      activeFileIdByWorktree: { [wt]: fileId },
-      activeTabTypeByWorktree: { [wt]: 'browser' },
-      browserTabsByWorktree: {
-        [wt]: [
-          {
-            id: 'browser-1',
-            worktreeId: wt,
-            url: 'https://example.com',
-            title: 'Example',
-            loading: false,
-            faviconUrl: null,
-            canGoBack: false,
-            canGoForward: false,
-            loadError: null,
-            createdAt: 0
-          }
-        ]
-      },
+      activeFileIdByWorktree: { [WT1]: fileId },
       activeBrowserTabId: 'browser-1',
-      activeBrowserTabIdByWorktree: { [wt]: 'browser-1' }
+      ...oneBrowserTab()
     })
 
     store.getState().closeBrowserTab('browser-1')
 
     const s = store.getState()
     expect(s.activeTabType).toBe('editor')
-    expect(s.activeTabTypeByWorktree[wt]).toBe('editor')
+    expect(s.activeTabTypeByWorktree[WT1]).toBe('editor')
     expect(s.activeFileId).toBe(fileId)
   })
 
   it('does not switch the global surface when creating a browser tab for a background worktree', () => {
-    const store = createTestStore()
-    const activeWt = 'repo1::/path/wt1'
-    const backgroundWt = 'repo1::/path/wt2'
+    const store = seedWorkspace(terminalPerWorktree(), [WT1, WT2])
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({ id: activeWt, repoId: 'repo1', path: '/path/wt1' }),
-          makeWorktree({ id: backgroundWt, repoId: 'repo1', path: '/path/wt2' })
-        ]
-      },
-      activeWorktreeId: activeWt,
-      activeTabType: 'terminal',
-      tabsByWorktree: {
-        [activeWt]: [makeTab({ id: 'terminal-1', worktreeId: activeWt })],
-        [backgroundWt]: [makeTab({ id: 'terminal-2', worktreeId: backgroundWt })]
-      }
-    })
-
-    const browserTab = store
-      .getState()
-      .createBrowserTab(backgroundWt, 'https://example.com', { activate: true })
+    const browserTab = openBrowser(store, 'https://example.com', WT2, true)
 
     const s = store.getState()
     expect(s.activeTabType).toBe('terminal')
-    expect(s.activeTabTypeByWorktree[backgroundWt]).toBe('browser')
-    expect(s.activeBrowserTabIdByWorktree[backgroundWt]).toBe(browserTab.id)
+    expect(s.activeTabTypeByWorktree[WT2]).toBe('browser')
+    expect(s.activeBrowserTabIdByWorktree[WT2]).toBe(browserTab.id)
   })
 
   it('uses unified MRU selection when closing an active browser tab', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
-    })
-
-    const previous = store.getState().createBrowserTab(wt, 'https://previous.example.com')
-    store.getState().createBrowserTab(wt, 'https://neighbor.example.com')
-    const closing = store.getState().createBrowserTab(wt, 'https://closing.example.com')
+    const store = seedWorkspace({ activeWorktreeId: WT1 })
+    const previous = openBrowser(store, 'https://previous.example.com')
+    openBrowser(store, 'https://neighbor.example.com')
+    const closing = openBrowser(store, 'https://closing.example.com')
     store.getState().setActiveBrowserTab(previous.id)
     store.getState().setActiveBrowserTab(closing.id)
 
     store.getState().closeBrowserTab(closing.id)
 
     expect(store.getState().activeBrowserTabId).toBe(previous.id)
-    expect(store.getState().activeBrowserTabIdByWorktree[wt]).toBe(previous.id)
+    expect(store.getState().activeBrowserTabIdByWorktree[WT1]).toBe(previous.id)
   })
 
   it('keeps the unified MRU target when closing the last browser tab', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
-    })
-
-    store.getState().createTab(wt)
-    const previous = store.getState().createTab(wt)
-    const closing = store.getState().createBrowserTab(wt, 'https://closing.example.com')
+    const store = seedWorkspace({ activeWorktreeId: WT1 })
+    store.getState().createTab(WT1)
+    const previous = store.getState().createTab(WT1)
+    const closing = openBrowser(store, 'https://closing.example.com')
 
     store.getState().closeBrowserTab(closing.id)
 
@@ -469,56 +266,24 @@ describe('setActiveWorktree', () => {
   })
 
   it('keeps a valid browser target for an inactive worktree after close', () => {
-    const store = createTestStore()
-    const activeWt = 'repo1::/path/active'
-    const backgroundWt = 'repo1::/path/background'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({ id: activeWt, repoId: 'repo1', path: '/path/active' }),
-          makeWorktree({ id: backgroundWt, repoId: 'repo1', path: '/path/background' })
-        ]
-      },
-      activeWorktreeId: activeWt
-    })
-
-    const previous = store
-      .getState()
-      .createBrowserTab(backgroundWt, 'https://previous.example.com', {
-        activate: false
-      })
-    const closing = store.getState().createBrowserTab(backgroundWt, 'https://closing.example.com', {
-      activate: false
-    })
-    store.setState({ activeBrowserTabIdByWorktree: { [backgroundWt]: closing.id } })
+    const store = seedWorkspace({ activeWorktreeId: WT1 }, [WT1, WT2])
+    const previous = openBrowser(store, 'https://previous.example.com', WT2, false)
+    const closing = openBrowser(store, 'https://closing.example.com', WT2, false)
+    store.setState({ activeBrowserTabIdByWorktree: { [WT2]: closing.id } })
 
     store.getState().closeBrowserTab(closing.id)
 
-    expect(store.getState().activeBrowserTabIdByWorktree[backgroundWt]).toBe(previous.id)
+    expect(store.getState().activeBrowserTabIdByWorktree[WT2]).toBe(previous.id)
   })
 
   it('keeps the global browser target when closing a legacy tab without a unified wrapper', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt
-    })
-
-    const previous = store.getState().createBrowserTab(wt, 'https://previous.example.com', {
-      activate: false
-    })
-    const closing = store.getState().createBrowserTab(wt, 'https://closing.example.com', {
-      activate: false
-    })
+    const store = seedWorkspace({ activeWorktreeId: WT1 })
+    const previous = openBrowser(store, 'https://previous.example.com', WT1, false)
+    const closing = openBrowser(store, 'https://closing.example.com', WT1, false)
     store.setState({
       unifiedTabsByWorktree: {},
       activeBrowserTabId: closing.id,
-      activeBrowserTabIdByWorktree: { [wt]: closing.id }
+      activeBrowserTabIdByWorktree: { [WT1]: closing.id }
     })
 
     store.getState().closeBrowserTab(closing.id)
@@ -527,21 +292,9 @@ describe('setActiveWorktree', () => {
   })
 
   it('queues and consumes a one-shot address-bar focus request for a fresh blank browser tab', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
+    const store = seedWorkspace(oneTerminalShowing())
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt,
-      activeTabType: 'terminal',
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'terminal-1', worktreeId: wt })]
-      }
-    })
-
-    const browserTab = store.getState().createBrowserTab(wt, 'about:blank', { activate: true })
+    const browserTab = openBrowser(store, 'about:blank', WT1, true)
 
     expect(store.getState().pendingAddressBarFocusByTabId[browserTab.id]).toBe(true)
     expect(store.getState().consumeAddressBarFocusRequest(browserTab.id)).toBe(true)
@@ -549,86 +302,22 @@ describe('setActiveWorktree', () => {
   })
 
   it('does not queue address-bar focus for background or already-navigated browser tabs', () => {
-    const store = createTestStore()
-    const activeWt = 'repo1::/path/wt1'
-    const backgroundWt = 'repo1::/path/wt2'
+    const store = seedWorkspace(terminalPerWorktree(), [WT1, WT2])
 
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({ id: activeWt, repoId: 'repo1', path: '/path/wt1' }),
-          makeWorktree({ id: backgroundWt, repoId: 'repo1', path: '/path/wt2' })
-        ]
-      },
-      activeWorktreeId: activeWt,
-      activeTabType: 'terminal',
-      tabsByWorktree: {
-        [activeWt]: [makeTab({ id: 'terminal-1', worktreeId: activeWt })],
-        [backgroundWt]: [makeTab({ id: 'terminal-2', worktreeId: backgroundWt })]
-      }
-    })
+    const background = openBrowser(store, 'about:blank', WT2, true)
+    const navigated = openBrowser(store, 'https://example.com', WT1, true)
 
-    const backgroundBlankTab = store
-      .getState()
-      .createBrowserTab(backgroundWt, 'about:blank', { activate: true })
-    const activeNavigatedTab = store
-      .getState()
-      .createBrowserTab(activeWt, 'https://example.com', { activate: true })
-
-    expect(store.getState().pendingAddressBarFocusByTabId[backgroundBlankTab.id]).toBeUndefined()
-    expect(store.getState().pendingAddressBarFocusByTabId[activeNavigatedTab.id]).toBeUndefined()
+    expect(store.getState().pendingAddressBarFocusByTabId[background.id]).toBeUndefined()
+    expect(store.getState().pendingAddressBarFocusByTabId[navigated.id]).toBeUndefined()
   })
 
   it('drops a pending address-bar focus request when the new browser tab closes before mount', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: wt,
-      activeTabType: 'terminal',
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'terminal-1', worktreeId: wt })]
-      }
-    })
-
-    const browserTab = store.getState().createBrowserTab(wt, 'about:blank', { activate: true })
+    const store = seedWorkspace(oneTerminalShowing())
+    const browserTab = openBrowser(store, 'about:blank', WT1, true)
     expect(store.getState().pendingAddressBarFocusByTabId[browserTab.id]).toBe(true)
 
     store.getState().closeBrowserTab(browserTab.id)
 
     expect(store.getState().pendingAddressBarFocusByTabId[browserTab.id]).toBeUndefined()
-  })
-
-  it('restores terminal surface when switching to a worktree that was last on a terminal tab with open files', () => {
-    const store = createTestStore()
-    const wt = 'repo1::/path/wt1'
-    const fileId = '/path/wt1/src/index.ts'
-
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: wt, repoId: 'repo1', path: '/path/wt1' })]
-      },
-      activeWorktreeId: null,
-      tabsByWorktree: {
-        [wt]: [makeTab({ id: 'terminal-1', worktreeId: wt })]
-      },
-      openFiles: [makeOpenFile({ id: fileId, worktreeId: wt, filePath: fileId })],
-      activeFileIdByWorktree: { [wt]: fileId },
-      // User was on the terminal, not the editor
-      activeTabTypeByWorktree: { [wt]: 'terminal' },
-      refreshGitHubForWorktree: vi.fn(),
-      refreshGitHubForWorktreeIfStale: vi.fn()
-    })
-
-    store.getState().setActiveWorktree(wt)
-
-    const s = store.getState()
-    expect(s.activeWorktreeId).toBe(wt)
-    expect(s.activeTabType).toBe('terminal')
-    // File ID should still be tracked for background state
-    expect(s.activeFileId).toBe(fileId)
   })
 })

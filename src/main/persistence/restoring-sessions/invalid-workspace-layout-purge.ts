@@ -65,15 +65,10 @@ function dropInvalidWorkspaces(
 
 /**
  * At load no listing has run, so only an unregistered repo is invalid. Repos a paired host still
- * names, and a staged migration's repos, count as registered, exactly as the load sweep keeps them.
+ * names count as registered, exactly as the load sweep keeps them.
  */
 export function dropInvalidWorkspaceLayoutsAtLoad(store: PurgeStore, state: PersistedState): void {
   const repoIds = new Set(store.getRepos().map((repo) => repo.id))
-  for (const staged of state.quirkydMigrationStagedCatalogs ?? []) {
-    for (const repo of staged.manifest.payload.repositories) {
-      repoIds.add(repo.id)
-    }
-  }
   for (const [worktreeId, meta] of Object.entries(state.worktreeMeta)) {
     if (ownedByPairedHost(meta.hostId)) {
       repoIds.add(getRepoIdFromWorktreeId(worktreeId))

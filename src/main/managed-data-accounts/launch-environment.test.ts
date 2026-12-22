@@ -61,7 +61,7 @@ describe('managed account inherited environment', () => {
   it.each([
     { launchAgent: 'opencode' as const },
     { launchAgent: 'claude' as const },
-    { launchAgent: 'opencode' as const, isWsl: true }
+    { launchAgent: 'opencode' as const }
   ])('restores user defaults before eligibility and system selection: %o', (options) => {
     const env = inheritedProfile()
     for (const [key, value] of Object.entries(env)) {

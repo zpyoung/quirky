@@ -7,8 +7,7 @@ import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithCommands
 } from '../created-worktree-setup-trust'
-import { createSetupRunnerScript, resolveSetupRunnerShell } from '../worktree-runner-script'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
+import { createSetupRunnerScript } from '../worktree-runner-script'
 import type { RuntimeStore } from './runtime-store-contract'
 import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
 
@@ -40,14 +39,7 @@ export async function runApprovedCreatedWorktreeSetup(
   }
   const setupScript = getEffectiveHooksFromConfig(repo, yamlHooks)?.scripts.setup
   const setup = setupScript
-    ? createSetupRunnerScript(
-        repo,
-        worktree.path,
-        setupScript,
-        getLocalProjectWorktreeGitOptions(store, repo),
-        resolveSetupRunnerShell(store.getSettings()),
-        yamlHooks?.setupAgentStartupPolicy
-      )
+    ? createSetupRunnerScript(repo, worktree.path, setupScript, yamlHooks?.setupAgentStartupPolicy)
     : undefined
   // The create already opened the command-less default tabs.
   const defaultTabs = defaultTabsWithCommands(getDefaultTabsLaunch(yamlHooks, repo, 'run'))
@@ -60,8 +52,7 @@ export async function runApprovedCreatedWorktreeSetup(
     worktreePath: worktree.path,
     ...(setup ? { setup } : {}),
     ...(defaultTabs ? { defaultTabs } : {}),
-    hasStartupTerminal: true,
-    setupCommandPlatform: 'posix'
+    hasStartupTerminal: true
   })
   return { status: 'started' }
 }

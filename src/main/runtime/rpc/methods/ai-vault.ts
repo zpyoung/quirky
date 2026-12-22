@@ -15,7 +15,6 @@ import { restampAiVaultListResult } from '../../../ai-vault/session-list-results
 import { copyStructuredChatConversation } from '../../../ai-vault/structured-chat-conversation-copy'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../../shared/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
 import { describeAiVaultScanError } from '../../../../shared/ai-vault-scan-error-message'
 import {
   assertLegacyAiVaultResumeAllowed,
@@ -162,13 +161,11 @@ export const AI_VAULT_METHODS = [
         // client-provided runtime/SSH stamp escape that host boundary.
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
-      if (!isWslUncPath(args.filePath)) {
-        const ensureHost = () => runtime.ensureStructuredAgentSessionHost()
-        await (args.codexHome === null && !args.fork
-          ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
-          : ensureStructuredAgentSessionHostUnlessRefused(ensureHost))
-        assertLegacyAiVaultResumeAllowed(args)
-      }
+      const ensureHost = () => runtime.ensureStructuredAgentSessionHost()
+      await (args.codexHome === null && !args.fork
+        ? tryEnsureStructuredAgentSessionHostForResume(ensureHost)
+        : ensureStructuredAgentSessionHostUnlessRefused(ensureHost))
+      assertLegacyAiVaultResumeAllowed(args)
       return (
         (await copyStructuredChatConversation(args)) ?? runtime.prepareAiVaultSessionResume(args)
       )

@@ -3,7 +3,7 @@ name: quirky-emulator-android
 description: >-
   Android device and emulator control from inside Quirky over adb, with the live
   device view in Quirky's emulator pane. Use when driving an adb-connected emulator
-  or phone on Windows, Linux, or macOS: booting AVDs, taps, swipes, typing,
+  or phone on Linux or macOS: booting AVDs, taps, swipes, typing,
   hardware buttons, rotation, app install and launch, runtime permissions, the
   accessibility tree, and logcat. For an iOS simulator use the iOS emulator
   skill; build the APK with Gradle first.
@@ -17,7 +17,7 @@ license: Apache-2.0
 ## Command surface
 
 The Android backend shells out to `adb`, plus the SDK `emulator` for AVDs, so it runs on
-Windows, Linux, and macOS. Input uses
+Linux and macOS. Input uses
 `adb shell input`, with no extra streaming server.
 
 `QUIRKY emulator --help` lists the wrapped verbs. Anything else goes through

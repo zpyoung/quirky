@@ -32,7 +32,7 @@ function registerStructuredWorker(): string {
     deps: {
       store: {
         getRecord: () => ({
-          location: { executionHostId: 'local', wslDistro: null },
+          location: { executionHostId: 'local' },
           lease: { runtimeKind: 'native', claimStatus: 'live', runtimeFence: 1 }
         })
       }

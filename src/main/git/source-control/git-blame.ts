@@ -2,7 +2,7 @@ import { parseGitBlameIncremental } from '../../../shared/git-blame-incremental-
 import type { GitBlameResult } from '../../../shared/git-blame-types'
 import { readGitCommandFailureStderr } from '../../../shared/git-command-failure-text'
 import { InFlightPromiseDedupe } from '../../../shared/in-flight-promise-dedupe'
-import { gitReadOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
+import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
 import { isMaxBufferOverflowError } from '../max-buffer-overflow'
 import { gitExecFileAsync } from '../runner'
 import { readRawGitBlobAtOidPath } from './git-blob-read'
@@ -23,7 +23,7 @@ export async function getGitBlame(
   options: GitRuntimeOptions,
   knownHeadOid?: string
 ): Promise<GitBlameResult> {
-  const readOptions = gitReadOptionsForWorktree(worktreePath, {
+  const readOptions = gitOptionsForWorktree(worktreePath, {
     ...options,
     admissionTier: 'background'
   })

@@ -32,7 +32,6 @@ type FileLinkHitTestDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
-  wslDistro?: string | null
   terminalHandle?: string | null
   pathExistsCache?: TerminalPathExistsCache
   openWithSystemDefault?: boolean

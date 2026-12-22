@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { RpcResponse } from '../transport/types'
+import { describe, expect, it } from 'vitest'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import {
   fetchAddIssueComment,
   fetchAddPRReviewCommentReply,
@@ -10,134 +10,92 @@ import {
   fetchUpdatePRTitle
 } from './github-pr-mutations'
 
-function okResponse(result: unknown): RpcResponse {
-  return { id: 'x', ok: true, result, _meta: { runtimeId: 'r' } }
-}
-
-function errResponse(message: string): RpcResponse {
-  return { id: 'x', ok: false, error: { code: 'failed', message }, _meta: { runtimeId: 'r' } }
-}
-
-function clientReturning(response: RpcResponse) {
-  return { sendRequest: vi.fn(async () => response) }
-}
-
-function clientRejecting(message: string) {
-  return {
-    sendRequest: vi.fn(async () => {
-      throw new Error(message)
-    })
-  }
-}
-
 const WORKTREE_ID = 'repo-42::/path/to/wt'
 const ENTERPRISE_PR_REPO = { owner: 'o', repo: 'r', host: 'github.acme.test' }
+const SLUG_COMMENT = { owner: 'o', repo: 'r', commentId: 5 }
+
+const replying = (result: unknown) => rpcTestClient([rpcOk(result)])
+
+const rejecting = (message: string) =>
+  rpcTestClient(() => {
+    throw new Error(message)
+  })
+
+type Client = ReturnType<typeof rpcTestClient>
+
+const resolveThread = (client: Client, resolve = true) =>
+  fetchResolveReviewThread(client, WORKTREE_ID, { threadId: 't', resolve })
+
+const updateTitle = (client: Client) =>
+  fetchUpdatePRTitle(client, WORKTREE_ID, { prNumber: 1, title: 'New' })
+
+const merge = (client: Client) => fetchMergePR(client, WORKTREE_ID, { prNumber: 1 })
 
 describe('fetchResolveReviewThread / fetchUpdatePRTitle — bare-boolean host result', () => {
   it('treats an explicit true as success', async () => {
-    const resolve = await fetchResolveReviewThread(clientReturning(okResponse(true)), WORKTREE_ID, {
-      threadId: 't',
-      resolve: true
-    })
-    expect(resolve).toEqual({ ok: true })
-    const title = await fetchUpdatePRTitle(clientReturning(okResponse(true)), WORKTREE_ID, {
-      prNumber: 1,
-      title: 'New'
-    })
-    expect(title).toEqual({ ok: true })
+    await expect(resolveThread(replying(true))).resolves.toEqual({ ok: true })
+    await expect(updateTitle(replying(true))).resolves.toEqual({ ok: true })
   })
 
   it('treats a missing/undefined result as failure (not success)', async () => {
-    const resolve = await fetchResolveReviewThread(
-      clientReturning(okResponse(undefined)),
-      WORKTREE_ID,
-      { threadId: 't', resolve: true }
-    )
-    expect(resolve.ok).toBe(false)
-    const title = await fetchUpdatePRTitle(clientReturning(okResponse(undefined)), WORKTREE_ID, {
-      prNumber: 1,
-      title: 'New'
-    })
-    expect(title.ok).toBe(false)
+    await expect(resolveThread(replying(undefined))).resolves.toMatchObject({ ok: false })
+    await expect(updateTitle(replying(undefined))).resolves.toMatchObject({ ok: false })
   })
 
   it('treats false as failure', async () => {
-    const resolve = await fetchResolveReviewThread(
-      clientReturning(okResponse(false)),
-      WORKTREE_ID,
-      {
-        threadId: 't',
-        resolve: false
-      }
-    )
-    expect(resolve.ok).toBe(false)
+    await expect(resolveThread(replying(false), false)).resolves.toMatchObject({ ok: false })
   })
 })
 
 describe('mutation transport rejection normalization', () => {
   it('normalizes a thrown sendRequest into { ok:false, error } (envelope mutations)', async () => {
-    const out = await fetchMergePR(clientRejecting('socket hung up'), WORKTREE_ID, { prNumber: 1 })
-    expect(out).toEqual({ ok: false, error: 'socket hung up' })
+    await expect(merge(rejecting('socket hung up'))).resolves.toEqual({
+      ok: false,
+      error: 'socket hung up'
+    })
   })
 
   it('normalizes a thrown sendRequest for bare-boolean mutations', async () => {
-    const resolve = await fetchResolveReviewThread(
-      clientRejecting('connection dropped'),
-      WORKTREE_ID,
-      {
-        threadId: 't',
-        resolve: true
-      }
-    )
-    expect(resolve).toEqual({ ok: false, error: 'connection dropped' })
-    const title = await fetchUpdatePRTitle(clientRejecting('connection dropped'), WORKTREE_ID, {
-      prNumber: 1,
-      title: 'New'
-    })
-    expect(title).toEqual({ ok: false, error: 'connection dropped' })
+    const dropped = { ok: false, error: 'connection dropped' }
+    await expect(resolveThread(rejecting('connection dropped'))).resolves.toEqual(dropped)
+    await expect(updateTitle(rejecting('connection dropped'))).resolves.toEqual(dropped)
   })
 
   it('surfaces a transport error message on a failed response', async () => {
-    const out = await fetchMergePR(clientReturning(errResponse('permission denied')), WORKTREE_ID, {
-      prNumber: 1
-    })
-    expect(out).toEqual({ ok: false, error: 'permission denied' })
+    const client = rpcTestClient([rpcFail('permission denied', 'failed')])
+    await expect(merge(client)).resolves.toEqual({ ok: false, error: 'permission denied' })
   })
 })
 
 describe('Enterprise PR repo forwarding', () => {
-  it('forwards the host through title, root-comment, and review-reply RPCs', async () => {
-    const titleClient = clientReturning(okResponse(true))
-    await fetchUpdatePRTitle(titleClient, WORKTREE_ID, {
-      prNumber: 7,
-      title: 'New title',
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    expect(titleClient.sendRequest).toHaveBeenCalledWith(
+  const target = { prNumber: 7, prRepo: ENTERPRISE_PR_REPO }
+
+  it.each<[string, unknown, (client: Client) => Promise<unknown>]>([
+    [
       'github.updatePRTitle',
-      expect.objectContaining({ prRepo: ENTERPRISE_PR_REPO })
-    )
-
-    const rootClient = clientReturning(okResponse({ ok: true }))
-    await fetchAddIssueComment(rootClient, WORKTREE_ID, {
-      prNumber: 7,
-      body: 'Root comment',
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    expect(rootClient.sendRequest).toHaveBeenCalledWith(
+      true,
+      (client) => fetchUpdatePRTitle(client, WORKTREE_ID, { ...target, title: 'New title' })
+    ],
+    [
       'github.addIssueComment',
-      expect.objectContaining({ prRepo: ENTERPRISE_PR_REPO })
-    )
-
-    const replyClient = clientReturning(okResponse({ ok: true }))
-    await fetchAddPRReviewCommentReply(replyClient, WORKTREE_ID, {
-      prNumber: 7,
-      commentId: 42,
-      body: 'Reply',
-      prRepo: ENTERPRISE_PR_REPO
-    })
-    expect(replyClient.sendRequest).toHaveBeenCalledWith(
+      { ok: true },
+      (client) => fetchAddIssueComment(client, WORKTREE_ID, { ...target, body: 'Root comment' })
+    ],
+    [
       'github.addPRReviewCommentReply',
+      { ok: true },
+      (client) =>
+        fetchAddPRReviewCommentReply(client, WORKTREE_ID, {
+          ...target,
+          commentId: 42,
+          body: 'Reply'
+        })
+    ]
+  ])('forwards the host through %s', async (method, result, send) => {
+    const client = replying(result)
+    await send(client)
+    expect(client.sendRequest).toHaveBeenCalledWith(
+      method,
       expect.objectContaining({ prRepo: ENTERPRISE_PR_REPO })
     )
   })
@@ -145,55 +103,36 @@ describe('Enterprise PR repo forwarding', () => {
 
 describe('fetchUpdateIssueComment / fetchDeleteIssueComment — slug-addressed envelope', () => {
   it('sends owner/repo/commentId(+body) and reads the { ok } envelope', async () => {
-    const editClient = clientReturning(okResponse({ ok: true }))
-    const edit = await fetchUpdateIssueComment(editClient, {
-      owner: 'o',
-      repo: 'r',
-      host: 'github.acme.test',
-      commentId: 5,
-      body: 'edited'
-    })
-    expect(edit).toEqual({ ok: true })
+    const comment = { ...SLUG_COMMENT, host: 'github.acme.test' }
+    const editClient = replying({ ok: true })
+    await expect(
+      fetchUpdateIssueComment(editClient, { ...comment, body: 'edited' })
+    ).resolves.toEqual({ ok: true })
     expect(editClient.sendRequest).toHaveBeenCalledWith('github.project.updateIssueCommentBySlug', {
-      owner: 'o',
-      repo: 'r',
-      host: 'github.acme.test',
-      commentId: 5,
+      ...comment,
       body: 'edited'
     })
 
-    const delClient = clientReturning(okResponse({ ok: true }))
-    const del = await fetchDeleteIssueComment(delClient, {
-      owner: 'o',
-      repo: 'r',
-      host: 'github.acme.test',
-      commentId: 5
-    })
-    expect(del).toEqual({ ok: true })
-    expect(delClient.sendRequest).toHaveBeenCalledWith('github.project.deleteIssueCommentBySlug', {
-      owner: 'o',
-      repo: 'r',
-      host: 'github.acme.test',
-      commentId: 5
-    })
+    const deleteClient = replying({ ok: true })
+    await expect(fetchDeleteIssueComment(deleteClient, comment)).resolves.toEqual({ ok: true })
+    expect(deleteClient.sendRequest).toHaveBeenCalledWith(
+      'github.project.deleteIssueCommentBySlug',
+      comment
+    )
   })
 
   it('surfaces a host object error { type, message } as failure', async () => {
-    const out = await fetchUpdateIssueComment(
-      clientReturning(
-        okResponse({ ok: false, error: { type: 'permission', message: 'not authorized' } })
-      ),
-      { owner: 'o', repo: 'r', commentId: 5, body: 'x' }
-    )
-    expect(out).toEqual({ ok: false, error: 'not authorized' })
+    const client = replying({ ok: false, error: { type: 'permission', message: 'not authorized' } })
+    await expect(fetchUpdateIssueComment(client, { ...SLUG_COMMENT, body: 'x' })).resolves.toEqual({
+      ok: false,
+      error: 'not authorized'
+    })
   })
 
   it('normalizes a transport rejection', async () => {
-    const out = await fetchDeleteIssueComment(clientRejecting('offline'), {
-      owner: 'o',
-      repo: 'r',
-      commentId: 5
+    await expect(fetchDeleteIssueComment(rejecting('offline'), SLUG_COMMENT)).resolves.toEqual({
+      ok: false,
+      error: 'offline'
     })
-    expect(out).toEqual({ ok: false, error: 'offline' })
   })
 })

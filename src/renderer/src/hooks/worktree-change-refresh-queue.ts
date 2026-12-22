@@ -114,7 +114,7 @@ export function createWorktreeChangeRefreshQueue(
         })
       } else {
         const lastQueued = state.queue.at(-1)
-        // Why: Windows/OneDrive can emit a burst for one checkout change. Keep a
+        // Why: a file system can emit a burst for one checkout change. Keep a
         // trailing refresh, but do not fan out adjacent identical repo scans.
         // A differing forceLocalOwner is not identical — keep it as its own scan
         // so a local-pinned refresh is never coalesced into a runtime-routed one.

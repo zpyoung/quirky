@@ -21,7 +21,8 @@ export function isSameGitHubRepository(
   return a === b || (a?.owner === b?.owner && a?.repo === b?.repo && a?.host === b?.host)
 }
 
-export function getCheckRunTabIdentity(check: PRCheckDetail): string {
+/** The provider's stable id for a check, or null when only its name is known. */
+export function getProviderCheckIdentity(check: PRCheckDetail): string | null {
   if (check.checkRunId) {
     return `check-run:${check.checkRunId}`
   }
@@ -29,14 +30,18 @@ export function getCheckRunTabIdentity(check: PRCheckDetail): string {
     return `workflow-run:${check.workflowRunId}`
   }
   // Why: GitLab jobs reuse `stage: name` across pipeline runs and can lack a web_url,
-  // so the numeric job id is the only stable per-job tab identity.
+  // so the numeric job id is the only stable per-job identity.
   if (check.gitlabJobId) {
     return `gitlab-job:${check.gitlabJobId}`
   }
   if (check.url) {
     return `url:${check.url}`
   }
-  return `name:${check.name}`
+  return null
+}
+
+export function getCheckRunTabIdentity(check: PRCheckDetail): string {
+  return getProviderCheckIdentity(check) ?? `name:${check.name}`
 }
 
 export function buildCheckRunDetailsTabId(worktreeId: string, check: PRCheckDetail): string {

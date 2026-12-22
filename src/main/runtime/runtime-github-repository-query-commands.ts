@@ -185,9 +185,8 @@ export class RuntimeGitHubRepositoryQueryCommands {
     options?: { refreshCapability?: boolean }
   ): Promise<Awaited<ReturnType<typeof listGhAccountBindingInventory>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
-    const requiredHost = await resolveGhAccountRequiredHost(repo, localGitOptions)
-    return listGhAccountBindingInventory(localGitOptions, {
+    const requiredHost = await resolveGhAccountRequiredHost(repo)
+    return listGhAccountBindingInventory({
       refreshCapability: options?.refreshCapability === true,
       ...(requiredHost ? { requiredHost } : {})
     })
@@ -198,8 +197,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     binding: { host: string; user: string }
   ): Promise<Awaited<ReturnType<typeof validateGhAccountBinding>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
-    const requiredHost = await resolveGhAccountRequiredHost(repo, localGitOptions)
-    return validateGhAccountBinding(binding, localGitOptions, requiredHost ? { requiredHost } : {})
+    const requiredHost = await resolveGhAccountRequiredHost(repo)
+    return validateGhAccountBinding(binding, requiredHost ? { requiredHost } : {})
   }
 }

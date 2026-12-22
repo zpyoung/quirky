@@ -4,7 +4,7 @@ import { gitOptionsForWorktree } from '../git-runtime-options'
 import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../runner'
 import { gitRuntimeOptionsKey } from './git-runtime-options-cache-key'
 import { iterateNulDelimitedFields } from '../../../shared/nul-delimited-fields'
-import { bulkPathspecCommands, gitReportedPath } from './git-pathspec'
+import { bulkPathspecCommands } from './git-pathspec'
 
 const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000
 export const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
@@ -27,7 +27,6 @@ export function getSubmodulePathsCacheCountForTests(): number {
 }
 
 function getSubmodulePathsCacheKey(worktreePath: string, options: GitRuntimeOptions): string {
-  // Why: the same path can map to different WSL-distro filesystems, so key the cache by runtime routing.
   return [worktreePath, ...gitRuntimeOptionsKey(options)].join('\0')
 }
 
@@ -141,9 +140,7 @@ export async function withoutPathsInsideSubmodules(
   relativePaths: readonly string[],
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
-  const gitPaths = relativePaths.map((relativePath) =>
-    gitReportedPath(relativePath, options).replace(/\/+$/, '')
-  )
+  const gitPaths = relativePaths.map((relativePath) => relativePath.replace(/\/+$/, ''))
   const parentDirectories = new Set<string>()
   for (const gitPath of gitPaths) {
     for (let slash = gitPath.indexOf('/'); slash > 0; slash = gitPath.indexOf('/', slash + 1)) {
@@ -157,8 +154,6 @@ export async function withoutPathsInsideSubmodules(
   for (const args of bulkPathspecCommands(
     ['ls-files', '--stage', '-z', '--'],
     [...parentDirectories],
-    worktreePath,
-    options,
     directoryEntryPathspec
   )) {
     const { stdout } = await gitExecFileAsync(args, {

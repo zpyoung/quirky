@@ -53,14 +53,6 @@
       "match": "legacyOrcaSource"
     },
     {
-      "path": "src/main/ssh/legacy-relay/ssh-relay-sentinel.ts",
-      "match": "ORCA-RELAY v"
-    },
-    {
-      "path": "tests/e2e/cross-version-wire/released-relay-transport.ts",
-      "match": "ORCA-RELAY v0.1.0 READY"
-    },
-    {
       "path": "src/shared/pairing.ts",
       "match": "orca://"
     },

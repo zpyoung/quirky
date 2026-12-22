@@ -72,7 +72,6 @@ async function stopWithReturningClient(
   await beginQuirkydIdleExit('test-profile').start({
     rpc: { readClientActivity: () => activity },
     agentStates: () => [],
-    hasStagedMigration: () => false,
     automationsBusy: () => automationsBusy,
     registerCleanup: () => {}
   })

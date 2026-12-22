@@ -1,14 +1,10 @@
-import type { PtyChildProcessVerdict } from '../../shared/terminal-process-inspection'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
-
-export type ChildProcessVerdictRead = PtyChildProcessVerdict | Promise<PtyChildProcessVerdict>
 
 export type SubprocessHandle = {
   pid: number
   processNameIsSpawnFile?: boolean
   /** The job-control shell is the root's only child (macOS login(1) wrapper), not the root itself. */
   shellIsRootChild?: boolean
-  inspectChildProcesses?(fresh?: boolean, ignoreDetached?: boolean): ChildProcessVerdictRead
   /** Live foreground process name of the PTY (node-pty's `.process`), e.g.
    *  'claude' / 'codex' / 'zsh'. Null once the child has exited. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
@@ -16,15 +12,13 @@ export type SubprocessHandle = {
   confirmForegroundProcess?(): Promise<string | null>
   /** Proves a fresh post-boundary PTY process tree contains only the shell. */
   confirmShellForeground?(): Promise<boolean>
-  /** True when shell launch args already delivered the startup command, so the host skips its stdin fallback write. */
-  startupCommandDeliveredInShellArgs?: boolean
   /** Shell the subprocess actually spawned, after fallbacks. The host reconciles the caller's shell-ready
    *  assumption against it so a fallback shell without a ready marker never gates startup commands. */
   shellPath?: string
   shellCwd?: string
   shellPathEnv?: string
   /** Slave device path, so the shell-readiness probe can read the line discipline.
-   *  Absent on handles with no POSIX slave to read (ConPTY, tests). */
+   *  Absent on handles with no POSIX slave to read (tests). */
   slavePath?: string
   write(data: string): void
   /** True once writes can no longer reach the PTY while the child may still be running. */
@@ -36,9 +30,6 @@ export type SubprocessHandle = {
    *  handles that cannot pause omit it and flow control degrades to a no-op. */
   pause?(): void
   resume?(): void
-  /** Resync the native PTY's screen state after a frontend clear. No-op except on Windows/ConPTY,
-   *  where a stale cursor row makes the next prompt repaint below a blank gap. */
-  clear?(): void
   kill(): void
   /** Settles once signals are sent; a rejection means the kernel refused them. */
   forceKill(): void | Promise<void>

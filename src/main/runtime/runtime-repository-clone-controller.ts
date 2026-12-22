@@ -11,11 +11,7 @@ import {
   deriveValidatedClonePath,
   getClonePathComparisonKey
 } from '../git/repo-clone-path'
-import {
-  gitExecFileAsync,
-  gitSpawnAfterWindowsEnvironmentReady,
-  promptGuardGitEnv
-} from '../git/runner'
+import { gitExecFileAsync, gitSpawnWithNetworkPolicy, promptGuardGitEnv } from '../git/runner'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { reuseSavedCloneTarget } from '../git/saved-clone-target'
 import { runWithGitReadCacheInvalidation } from '../git/status'
@@ -147,9 +143,9 @@ export class RuntimeRepositoryCloneController {
       }
       cancellation.seal()
     } else {
-      let proc: Awaited<ReturnType<typeof gitSpawnAfterWindowsEnvironmentReady>>
+      let proc: Awaited<ReturnType<typeof gitSpawnWithNetworkPolicy>>
       try {
-        proc = await gitSpawnAfterWindowsEnvironmentReady(
+        proc = await gitSpawnWithNetworkPolicy(
           ['clone', '--progress', '--', trimmedUrl, clonePath],
           {
             cwd: trimmedDestination,

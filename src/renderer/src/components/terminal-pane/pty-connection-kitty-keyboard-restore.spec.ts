@@ -93,7 +93,7 @@ export function registerPtyConnectionKittyKeyboardRestoreTests(): void {
       expect(mirror?.flags).toBe(31)
     })
 
-    // Why: xterm ignores CSI u while the protocol is withheld (ConPTY), so its mirror must too.
+    // Why: xterm ignores CSI u while the protocol is withheld, so its mirror must too.
     it('keeps a withheld-protocol pane at 0 in both records despite host flags', async () => {
       const { pane, mirror } = await reattachWithSnapshotFlags(false)
 

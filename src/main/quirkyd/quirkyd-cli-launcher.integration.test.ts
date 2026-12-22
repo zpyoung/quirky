@@ -40,7 +40,7 @@ it.skipIf(skip)(
       LOCALAPPDATA: home,
       SystemRoot: process.env.SystemRoot,
       ComSpec: process.env.ComSpec,
-      PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin',
+      PATH: '/usr/bin:/bin',
       TEMP: root,
       TMP: root,
       TMPDIR: root,
@@ -87,12 +87,7 @@ it.skipIf(skip)(
           reject(new Error(`server exited ${String(code)}: ${stderr.slice(-2000)}`))
         })
       })
-      const launcher = join(
-        userData,
-        'cli',
-        'bin',
-        process.platform === 'win32' ? 'quirky.exe' : 'quirky'
-      )
+      const launcher = join(userData, 'cli', 'bin', 'quirky')
       expect(existsSync(launcher)).toBe(true)
       installFakeAppEnvironment({
         getPath: () => userData,

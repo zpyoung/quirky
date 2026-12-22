@@ -26,12 +26,7 @@ describe('requested terminal write settlement', () => {
           })
         : WRITE_ACCEPTED
     })
-    const writer = new RuntimeTerminalWriter(
-      raw,
-      () => 'linux',
-      () => null,
-      settled
-    )
+    const writer = new RuntimeTerminalWriter(raw, () => null, settled)
     const text = 'x'.repeat(TERMINAL_INPUT_CHUNK_MAX_BYTES + 1)
     const pending = writer.writeAction('pty', { text, enter: true }, `${text}\r`, {
       inputKind: 'driving',
@@ -53,12 +48,7 @@ describe('requested terminal write settlement', () => {
   ])('preserves first-write $outcome and never sends a suffix', async (verdict) => {
     const raw = vi.fn((_id: string, _data: string) => true)
     const settled = vi.fn(() => verdict)
-    const writer = new RuntimeTerminalWriter(
-      raw,
-      () => 'linux',
-      () => null,
-      settled
-    )
+    const writer = new RuntimeTerminalWriter(raw, () => null, settled)
     await expect(
       writer.writeAction('pty', { text: 'body', enter: true }, 'body\r', {
         inputKind: 'driving',
@@ -76,7 +66,6 @@ describe('requested terminal write settlement', () => {
       .mockReturnValueOnce(writeRefused('transport_queue_full'))
     const writer = new RuntimeTerminalWriter(
       () => true,
-      () => 'linux',
       () => null,
       settled
     )
@@ -102,7 +91,6 @@ describe('requested terminal write settlement', () => {
       let calls = 0
       const writer = new RuntimeTerminalWriter(
         () => true,
-        () => 'linux',
         () => null,
         settled
       )
@@ -145,12 +133,7 @@ describe('requested terminal write settlement', () => {
     vi.useFakeTimers()
     const raw = vi.fn((_id: string, _data: string) => true)
     const settled = vi.fn(() => WRITE_ACCEPTED)
-    const writer = new RuntimeTerminalWriter(
-      raw,
-      () => 'linux',
-      () => null,
-      settled
-    )
+    const writer = new RuntimeTerminalWriter(raw, () => null, settled)
     const pending = writer.writeAction('pty', { text: 'body', enter: true }, 'body\r', {
       inputKind: 'driving'
     })
@@ -185,7 +168,6 @@ describe('submit settle before Enter', () => {
         }
         return true
       },
-      () => 'linux',
       () => null,
       undefined,
       proof.claim
@@ -230,7 +212,6 @@ describe('submit settle before Enter', () => {
         writes.push(data)
         return true
       },
-      () => 'linux',
       () => null,
       undefined,
       proof.claim

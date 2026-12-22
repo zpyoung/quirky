@@ -21,7 +21,7 @@ vi.mock('node:os', async (importOriginal) => ({
 
 const CREDS = { access_token: 'access', refresh_token: 'refresh', expiry_date: 1 }
 
-describe.skipIf(process.platform === 'win32')('saveGeminiCredentials', () => {
+describe.skipIf(false)('saveGeminiCredentials', () => {
   let previousUmask = 0
 
   beforeAll(() => {

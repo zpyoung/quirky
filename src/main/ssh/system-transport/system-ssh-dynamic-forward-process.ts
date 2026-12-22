@@ -37,8 +37,7 @@ export async function startSystemSshDynamicForwardProcess(
   const dynamicArgs = ['-N', '-o', 'ExitOnForwardFailure=no', '-D', `127.0.0.1:${localPort}`]
   args.splice(destinationIndex === -1 ? 0 : destinationIndex, 0, ...dynamicArgs)
   const process = spawn(sshPath, args, {
-    stdio: ['ignore', 'ignore', 'pipe'],
-    windowsHide: true
+    stdio: ['ignore', 'ignore', 'pipe']
   })
   // The -D listener is an unauthenticated SOCKS proxy into the SSH target's network.
   const releaseTunnelReservation = reserveBrowserTunnelQuirkyListenerPort(localPort)

@@ -16,7 +16,9 @@ export const ownerApprovalSubmitParams = z.strictObject({
   question: z.string().min(1).max(2000),
   options: z.array(ownerApprovalOption).max(12).optional(),
   floor: z.enum(['scope-change', 'irreversible']).optional(),
-  batchWindowMs: z.number().int().min(0).max(600_000).optional()
+  batchWindowMs: z.number().int().min(0).max(600_000).optional(),
+  /** A notice that waits on nobody; requires ownerApprovals.updates@1. */
+  informational: z.literal(true).optional()
 })
 
 export const ownerApprovalSubmitResult = z.strictObject({

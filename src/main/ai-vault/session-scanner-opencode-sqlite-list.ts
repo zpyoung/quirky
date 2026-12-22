@@ -51,8 +51,7 @@ function buildSessionListQuery(db: SyncDatabase, limited: boolean, scoped: boole
 function readSessionRows(
   db: SyncDatabase,
   limit: number,
-  scopePaths: readonly string[] | undefined,
-  dbPath: string
+  scopePaths: readonly string[] | undefined
 ): SessionRow[] {
   if (!canReadOpenCodeSessions(db)) {
     return []
@@ -64,9 +63,7 @@ function readSessionRows(
   const rows = (
     limited ? statement.all(limit) : scoped ? statement.iterate() : statement.all()
   ) as Iterable<SessionRow>
-  return scoped && scopePaths
-    ? scopedSessionRows(rows, scopePaths, limit, dbPath)
-    : Array.from(rows)
+  return scoped && scopePaths ? scopedSessionRows(rows, scopePaths, limit) : Array.from(rows)
 }
 
 function rowToCandidate(
@@ -134,7 +131,7 @@ export async function listOpenCodeSqliteSessions(args: {
     try {
       const rows = readOpenCodeDatabase({
         dbPath,
-        read: (db) => readSessionRows(db, args.limit, args.scopePaths, dbPath)
+        read: (db) => readSessionRows(db, args.limit, args.scopePaths)
       })
       for (const row of rows) {
         candidates.push(rowToCandidate(row, dbPath, agent))

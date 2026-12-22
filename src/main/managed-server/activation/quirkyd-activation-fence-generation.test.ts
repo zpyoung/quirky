@@ -49,7 +49,7 @@ afterEach(() => {
 
 // Astra pass 8: a holder suspended past the stale window resumed, kept acting, and its release
 // deleted the successor's fence and recovery journal mid-update.
-describe.skipIf(process.platform === 'win32')('a superseded activation fence holder', () => {
+describe.skipIf(false)('a superseded activation fence holder', () => {
   it('can neither act nor release once a successor took its fence over', async () => {
     const home = mkdtempSync(join(tmpdir(), 'quirkyd-fence-gen-'))
     homes.push(home)
@@ -187,10 +187,7 @@ describe.skipIf(process.platform === 'win32')('a superseded activation fence hol
     const options = { conn, host: getRemoteHostPlatform('linux-x64'), remoteHome: home }
     await expect(
       runWithQuirkydFence({ lockDir, token: 'stale' }, () =>
-        execQuirkydStateMutation(
-          options,
-          clearQuirkydStateSnapshotMembersCommand(options.host, root, base)
-        )
+        execQuirkydStateMutation(options, clearQuirkydStateSnapshotMembersCommand(root, base))
       )
     ).rejects.toBeInstanceOf(QuirkydFenceLostError)
     expect(readFileSync(join(root, 'profiles', 'state.json'), 'utf8')).toBe('successor-state')

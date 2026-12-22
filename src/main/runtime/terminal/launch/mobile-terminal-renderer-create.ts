@@ -93,7 +93,7 @@ export abstract class QuirkyRuntimeWithRunCreateMobileSessionTerminal extends Qu
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector)
     const worktreeId = workspace.id
     const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
-    assertMobileTerminalShellSupported(this.store, workspace, opts.shellOverride, cwd)
+    assertMobileTerminalShellSupported(workspace, opts.shellOverride, cwd)
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     // Older mobile clients append their optimistic tab, so make the host append too until the
     // client advertises the grouped placement contract.

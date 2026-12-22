@@ -34,7 +34,7 @@ async function collectFiles(
 ): Promise<string | null> {
   const entries = await readdir(dir, { withFileTypes: true })
   // Why: localeCompare ordering varies with host locale/ICU data; content
-  // addresses must sort identically on macOS, Linux, and Windows.
+  // addresses must sort identically on macOS and Linux.
   entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
   for (const entry of entries) {
     if (dir === root && entry.name === '.git') {
@@ -113,8 +113,7 @@ export async function hashPluginTree(
       if (totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
         return { ok: false, error: `plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit` }
       }
-      // Normalize separators so the same tree hashes identically on Windows.
-      const rel = relative(root, file.path).replaceAll('\\', '/')
+      const rel = relative(root, file.path)
       hashLength(hash, Buffer.byteLength(rel, 'utf8'))
       hash.update(rel, 'utf8')
       hashLength(hash, file.size)

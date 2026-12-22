@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProviderCheckSummary } from '../../../src/shared/github/pull-request-types'
 import type { GitLabWorkItem } from './mobile-tasks-provider-detail-types'
 import {
@@ -19,18 +19,6 @@ vi.mock('./mobile-tasks-dependencies', async () => {
 
 vi.mock('./mobile-tasks-legacy-foundation', async () => import('./mobile-tasks-item-mapping'))
 
-const mounts: Awaited<ReturnType<typeof mountDetail>>[] = []
-async function mount(...args: Parameters<typeof mountDetail>) {
-  const fixture = await mountDetail(...args)
-  mounts.push(fixture)
-  return fixture
-}
-afterEach(async () => {
-  for (const fixture of mounts.splice(0)) {
-    await fixture.dispose()
-  }
-})
-
 const summaryChanges: { field: keyof ProviderCheckSummary; summary: ProviderCheckSummary }[] = [
   { field: 'state', summary: { ...SUCCESS_CHECKS, state: 'failure' } },
   { field: 'total', summary: { ...SUCCESS_CHECKS, total: 9 } },
@@ -47,7 +35,7 @@ const statusChanges: { field: string; source: Partial<GitLabWorkItem> }[] = [
 
 describe('GitLab task detail hydration', () => {
   it('settles repeated identical replies and keeps the loaded sheet readable', async () => {
-    const fixture = await mount()
+    const fixture = await mountDetail()
     for (let round = 0; round < 6; round += 1) {
       await fixture.transport.answer()
     }
@@ -64,7 +52,7 @@ describe('GitLab task detail hydration', () => {
     const initial = hydratedItem()
     const other = gitlabItem({ id: 'mr:99', number: 99 })
     const items = [initial, other]
-    const fixture = await mount(initial, items)
+    const fixture = await mountDetail(initial, items)
     await fixture.rerender()
     expect(fixture.transport.requests).toHaveLength(1)
     await fixture.transport.answer()
@@ -84,7 +72,7 @@ describe('GitLab task detail hydration', () => {
     async ({ summary }) => {
       const initial = hydratedItem({ checksSummary: summary })
       const other = gitlabItem({ id: 'mr:99' })
-      const fixture = await mount(initial, [initial, other])
+      const fixture = await mountDetail(initial, [initial, other])
       await fixture.transport.answer()
       expect(fixture.state().actionItem?.source).toMatchObject({ checksSummary: SUCCESS_CHECKS })
       expect(fixture.state().items[0]?.source).toMatchObject({ checksSummary: SUCCESS_CHECKS })
@@ -100,7 +88,7 @@ describe('GitLab task detail hydration', () => {
   )
 
   it.each(statusChanges)('hydrates provided $field before settling', async ({ source }) => {
-    const fixture = await mount(hydratedItem(source))
+    const fixture = await mountDetail(hydratedItem(source))
     await fixture.transport.answer()
     expect(fixture.state().actionItem?.source).toMatchObject({
       mergeable: 'MERGEABLE',
@@ -118,7 +106,7 @@ describe('GitLab task detail hydration', () => {
       reviewDecision: 'review_required',
       reviewerCount: 9
     })
-    const fixture = await mount(initial)
+    const fixture = await mountDetail(initial)
     const reply = success({ body: 'No status fields', comments: [], pipelineJobs: [] })
     await fixture.transport.answer(reply)
     expect(fixture.state().actionItem?.source).toMatchObject({
@@ -133,7 +121,7 @@ describe('GitLab task detail hydration', () => {
   })
 
   it('still reads explicit refreshes and changed details', async () => {
-    const fixture = await mount(hydratedItem())
+    const fixture = await mountDetail(hydratedItem())
     await fixture.transport.answer()
     await fixture.refresh()
     await fixture.transport.answer(success({ ...GITLAB_DETAILS, body: 'Updated body' }))

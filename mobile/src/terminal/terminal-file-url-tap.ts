@@ -41,9 +41,6 @@ function terminalFileUriToPathText(url: URL): string | null {
   if (url.hostname && !isLocalFileUriHostname(url.hostname)) {
     return `//${url.hostname}${decodedPath}`
   }
-  if (/^\/[A-Za-z]:\//.test(decodedPath)) {
-    return decodedPath.slice(1)
-  }
   return decodedPath || null
 }
 
@@ -58,11 +55,7 @@ function isLocalFileUriHostname(hostname: string): boolean {
 }
 
 function parseOscPathLikeTarget(value: string): TappedFilePath | null {
-  if (
-    !/^(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/]|(?=[A-Za-z0-9._-]*\.[A-Za-z0-9]))/.test(
-      value
-    )
-  ) {
+  if (!/^(?:~\/|\/|\.{1,2}\/|[A-Za-z0-9._-]+\/|(?=[A-Za-z0-9._-]*\.[A-Za-z0-9]))/.test(value)) {
     return null
   }
   return parsePathWithOptionalLineColumn(value)
@@ -83,7 +76,7 @@ function parseFileUrlLineHash(hash: string): { line: number; column: number | nu
 
 function parseFilePathTrailingLineTarget(filePath: string): TappedFilePath | null {
   const match = /^(.*?)(?::(\d+))(?::(\d+))?$/.exec(filePath)
-  if (!match || !match[1] || match[1].endsWith('/') || match[1].endsWith('\\')) {
+  if (!match || !match[1] || match[1].endsWith('/')) {
     return null
   }
   const line = Number.parseInt(match[2]!, 10)

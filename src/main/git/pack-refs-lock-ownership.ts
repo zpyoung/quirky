@@ -1,6 +1,5 @@
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
+import { posix } from 'node:path'
 import {
   PACK_REFS_TIMEOUT_MS,
   PACKED_REFS_LOCK_POLL_MS
@@ -33,7 +32,7 @@ export class PackRefsLockOwnership {
   private readonly markerPath: string
 
   constructor(gitCommonDir: string) {
-    const path = isWindowsAbsolutePathLike(gitCommonDir) ? win32 : posix
+    const path = posix
     this.lockPath = path.join(gitCommonDir, 'packed-refs.lock')
     this.markerPath = path.join(gitCommonDir, 'packed-refs.quirky-owner')
   }

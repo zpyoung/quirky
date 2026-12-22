@@ -113,10 +113,8 @@ export abstract class QuirkyRuntimeWithCreateManagedRemoteWorktree extends Quirk
       selector: worktreeSelector,
       store: this.store ? this.requireStore() : null,
       resolveWorktree: (selector) => this.resolveWorktreeSelector(selector),
-      resolveRemoteTrackingBase: (repoPath, base, options) =>
-        this.resolveRemoteTrackingBase(repoPath, base, options),
-      fetchRemote: (repoPath, remote, options) =>
-        this.fetchRemoteWithCache(repoPath, remote, options)
+      resolveRemoteTrackingBase: (repoPath, base) => this.resolveRemoteTrackingBase(repoPath, base),
+      fetchRemote: (repoPath, remote) => this.fetchRemoteWithCache(repoPath, remote)
     })
   }
 

@@ -14,7 +14,6 @@ import type { DirEntry, FsChangeEvent } from '../../../../shared/filesystem-entr
 import { sortDirEntries } from '../../../../shared/file-name-sort'
 import { resolveAuthorizedPath } from '../../../ipc/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
-import { watchWindowsRuntimeFileExplorer } from './windows-file-watch'
 import { beginWatcherInstall } from '../../../ipc/watcher-removal-gate'
 import {
   closeFileExplorerWatcherInWatcherProcess,
@@ -62,10 +61,6 @@ export class RuntimeFileWatches {
         const rootStats = await stat(rootPath)
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
-        }
-        if (process.platform === 'win32') {
-          const close = watchWindowsRuntimeFileExplorer(rootPath, callback, onTerminalError)
-          return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // Why: the forked watcher keeps the blocking crawl and native faults out of the main/`serve` process (issues #5308, #8212).
         const dispose = await watchFileExplorerInWatcherProcess(

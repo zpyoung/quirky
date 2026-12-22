@@ -1,20 +1,17 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deferredPromise } from '../test-support/deferred-promise'
+import { mountHookAsync, type MountedHook } from '../test-support/mounted-react'
+import { rpcFail, rpcOk } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
 import { useMobileNativeChatFileSearch } from './use-mobile-native-chat-file-search'
 import * as autocomplete from './mobile-native-chat-autocomplete'
 
-type SearchState = ReturnType<typeof useMobileNativeChatFileSearch>
-
-function rpcSuccess(files: string[]): Awaited<ReturnType<RpcClient['sendRequest']>> {
-  return {
-    id: 'files',
-    ok: true,
-    result: { files: files.map((relativePath) => ({ relativePath })) },
-    _meta: { runtimeId: 'runtime-1' }
-  }
+function found(files: string[]) {
+  return rpcOk({ files: files.map((relativePath) => ({ relativePath })) })
 }
+
+const UNKNOWN_METHOD = rpcFail('Unknown method', 'method_not_found')
 
 /** The hook reaches only the two members each case supplies, so the rest of the client is a fake. */
 type FileSearchClientParts = { sendRequest: unknown; getGeneration?: () => number }
@@ -25,81 +22,66 @@ function fakeClient(parts: FileSearchClientParts): RpcClient {
 }
 
 describe('useMobileNativeChatFileSearch', () => {
-  let renderer: ReactTestRenderer | null = null
-  let state: SearchState | null = null
+  let hook: MountedHook<void, ReturnType<typeof useMobileNativeChatFileSearch>>
 
   async function mount(client: RpcClient): Promise<void> {
-    function Harness(): null {
-      state = useMobileNativeChatFileSearch({ client, worktreeId: 'wt-1' })
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
+    hook = await mountHookAsync<void, ReturnType<typeof useMobileNativeChatFileSearch>>(
+      () => useMobileNativeChatFileSearch({ client, worktreeId: 'wt-1' }),
+      undefined
+    )
   }
+  const load = (query: string) => act(() => hook.current.loadNativeChatFiles(query))
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  const search = async (query: string) => {
+    load(query)
+    await advance(120)
+  }
+  const paths = () => hook.current.nativeChatFilePaths
 
   beforeEach(() => {
     vi.useFakeTimers()
-    state = null
   })
 
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
   it('coalesces rapid queries and retains only the bounded host result', async () => {
-    const sendRequest = vi.fn().mockResolvedValue(rpcSuccess(['src/app.ts', 'src/app.test.ts']))
+    const sendRequest = vi.fn().mockResolvedValue(found(['src/app.ts', 'src/app.test.ts']))
     await mount(fakeClient({ sendRequest }))
 
     act(() => {
-      state?.loadNativeChatFiles('a')
-      state?.loadNativeChatFiles('app')
+      hook.current.loadNativeChatFiles('a')
+      hook.current.loadNativeChatFiles('app')
     })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(119)
-    })
+    await advance(119)
     expect(sendRequest).not.toHaveBeenCalled()
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1)
-    })
+    await advance(1)
     expect(sendRequest).toHaveBeenCalledTimes(1)
     expect(sendRequest).toHaveBeenCalledWith('files.searchPaths', {
       worktree: 'id:wt-1',
       query: 'app',
       limit: 16
     })
-    expect(state?.nativeChatFilePaths).toEqual(['src/app.ts', 'src/app.test.ts'])
+    expect(paths()).toEqual(['src/app.ts', 'src/app.test.ts'])
   })
 
   it('loads the legacy inventory once when an older host lacks searchPaths', async () => {
-    const sendRequest = vi.fn(async (method: string) => {
-      if (method === 'files.searchPaths') {
-        return {
-          id: 'missing',
-          ok: false as const,
-          error: { code: 'method_not_found', message: 'Unknown method' },
-          _meta: { runtimeId: 'runtime-1' }
-        }
-      }
-      return rpcSuccess(['src/apple.ts', 'docs/readme.md'])
-    })
+    const sendRequest = vi.fn(async (method: string) =>
+      method === 'files.searchPaths' ? UNKNOWN_METHOD : found(['src/apple.ts', 'docs/readme.md'])
+    )
     await mount(fakeClient({ sendRequest }))
 
-    act(() => state?.loadNativeChatFiles('apple'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
-    expect(state?.nativeChatFilePaths).toEqual(['src/apple.ts'])
+    await search('apple')
+    expect(paths()).toEqual(['src/apple.ts'])
 
-    act(() => state?.loadNativeChatFiles('readme'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
-    expect(state?.nativeChatFilePaths).toEqual(['docs/readme.md'])
+    await search('readme')
+    expect(paths()).toEqual(['docs/readme.md'])
     expect(sendRequest.mock.calls.map(([method]) => method)).toEqual([
       'files.searchPaths',
       'files.list'
@@ -108,29 +90,22 @@ describe('useMobileNativeChatFileSearch', () => {
 
   it('cancels an in-flight query on a cache hit so a stale result cannot clobber it', async () => {
     const sendRequest = vi.fn(async (_method: string, params: { query: string }) =>
-      rpcSuccess(params.query === 'app' ? ['src/app.ts'] : ['src/beta.ts'])
+      found(params.query === 'app' ? ['src/app.ts'] : ['src/beta.ts'])
     )
     await mount(fakeClient({ sendRequest }))
 
-    // Populate the cache for 'app'.
-    act(() => state?.loadNativeChatFiles('app'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
-    expect(state?.nativeChatFilePaths).toEqual(['src/app.ts'])
+    await search('app')
+    expect(paths()).toEqual(['src/app.ts'])
 
     // Schedule 'beta' (debounced, unresolved), then hit the cache for 'app'.
     act(() => {
-      state?.loadNativeChatFiles('beta')
-      state?.loadNativeChatFiles('app')
+      hook.current.loadNativeChatFiles('beta')
+      hook.current.loadNativeChatFiles('app')
     })
-    expect(state?.nativeChatFilePaths).toEqual(['src/app.ts'])
+    expect(paths()).toEqual(['src/app.ts'])
 
-    // The cancelled 'beta' request must never fire and overwrite the cached result.
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
-    expect(state?.nativeChatFilePaths).toEqual(['src/app.ts'])
+    await advance(120)
+    expect(paths()).toEqual(['src/app.ts'])
     expect(
       sendRequest.mock.calls.filter(([, params]) => (params as { query: string }).query === 'beta')
     ).toHaveLength(0)
@@ -139,94 +114,55 @@ describe('useMobileNativeChatFileSearch', () => {
   it('reloads the legacy inventory when the logical authority epoch advances', async () => {
     let generation = 1
     const inventories = [['src/apple.ts', 'docs/readme.md'], ['docs/guide.md']]
-    const sendRequest = vi.fn(async (method: string) => {
-      if (method === 'files.searchPaths') {
-        return {
-          id: 'missing',
-          ok: false as const,
-          error: { code: 'method_not_found', message: 'Unknown method' },
-          _meta: { runtimeId: 'runtime-1' }
-        }
-      }
-      return rpcSuccess(inventories.shift() ?? [])
-    })
+    const sendRequest = vi.fn(async (method: string) =>
+      method === 'files.searchPaths' ? UNKNOWN_METHOD : found(inventories.shift() ?? [])
+    )
     await mount(fakeClient({ sendRequest, getGeneration: () => generation }))
-
     const listCalls = (): number =>
       sendRequest.mock.calls.filter(([method]) => method === 'files.list').length
-    act(() => state?.loadNativeChatFiles('apple'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
-    expect(state?.nativeChatFilePaths).toEqual(['src/apple.ts'])
+
+    await search('apple')
+    expect(paths()).toEqual(['src/apple.ts'])
     expect(listCalls()).toBe(1)
 
     // Control: a fresh query under the same epoch is answered from the inventory already held.
-    act(() => state?.loadNativeChatFiles('readme'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
+    await search('readme')
     expect(listCalls()).toBe(1)
 
-    // `migrateTo` advanced the logical authority epoch. The client is the same object and the
-    // workspace did not change, so the epoch in the scope is the only thing that can retire the
-    // inventory the host under the old authority gave us.
+    // Same client and workspace, so only the epoch can retire the old authority's inventory.
     generation = 2
-    act(() => state?.loadNativeChatFiles('guide'))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(120)
-    })
+    await search('guide')
     expect(listCalls()).toBe(2)
-    expect(state?.nativeChatFilePaths).toEqual(['docs/guide.md'])
+    expect(paths()).toEqual(['docs/guide.md'])
   })
 
   it('coalesces overlapping legacy inventory requests on a slow host', async () => {
-    let resolveList: (value: Awaited<ReturnType<RpcClient['sendRequest']>>) => void = () => {}
-    const listResponse = new Promise<Awaited<ReturnType<RpcClient['sendRequest']>>>((resolve) => {
-      resolveList = resolve
-    })
-    const sendRequest = vi.fn((method: string) => {
-      if (method === 'files.searchPaths') {
-        return Promise.resolve({
-          id: 'missing',
-          ok: false as const,
-          error: { code: 'method_not_found', message: 'Unknown method' },
-          _meta: { runtimeId: 'runtime-1' }
-        })
-      }
-      return listResponse
-    })
+    const list = deferredPromise<Awaited<ReturnType<RpcClient['sendRequest']>>>()
+    const sendRequest = vi.fn((method: string) =>
+      method === 'files.searchPaths' ? Promise.resolve(UNKNOWN_METHOD) : list.promise
+    )
     const rank = vi.spyOn(autocomplete, 'rankSuggestions')
     await mount(fakeClient({ sendRequest }))
 
     for (const query of ['apple', 'app', 'docs', 'readme']) {
-      act(() => state?.loadNativeChatFiles(query))
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(120)
-      })
+      await search(query)
     }
     expect(sendRequest.mock.calls.filter(([method]) => method === 'files.list')).toHaveLength(1)
 
     await act(async () => {
-      resolveList(rpcSuccess(['src/apple.ts', 'docs/readme.md']))
+      list.resolve(found(['src/apple.ts', 'docs/readme.md']))
       await Promise.resolve()
       await Promise.resolve()
     })
-    expect(state?.nativeChatFilePaths).toEqual(['docs/readme.md'])
+    expect(paths()).toEqual(['docs/readme.md'])
     expect(rank).toHaveBeenCalledTimes(1)
   })
 
   it('evicts the oldest queries even when the empty query is the oldest entry', async () => {
     const sendRequest = vi.fn(async (_method: string, params: { query: string }) =>
-      rpcSuccess([`${params.query || 'empty'}.ts`])
+      found([`${params.query || 'empty'}.ts`])
     )
     await mount(fakeClient({ sendRequest }))
-    async function search(query: string): Promise<void> {
-      act(() => state?.loadNativeChatFiles(query))
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(120)
-      })
-    }
 
     for (const query of ['', ...Array.from({ length: 21 }, (_, index) => `file-${index}`)]) {
       await search(query)
@@ -236,6 +172,6 @@ describe('useMobileNativeChatFileSearch', () => {
     const queries = sendRequest.mock.calls.map(([, params]) => params.query)
     expect(queries.filter((query) => query === 'file-0')).toHaveLength(2)
     expect(queries.filter((query) => query === '')).toHaveLength(2)
-    expect(state?.nativeChatFilePaths).toEqual(['empty.ts'])
+    expect(paths()).toEqual(['empty.ts'])
   })
 })

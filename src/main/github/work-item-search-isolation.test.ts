@@ -16,26 +16,6 @@ it('coalesces matching searches and batches independent queries in one execution
   expect(api.calls.every((call) => call.cwd === undefined)).toBe(true)
 })
 
-it('isolates native cwd, WSL distro, host, admission context and inherited credentials', async () => {
-  const search = 'repo:fixture/repo is:issue'
-  const options = [
-    { cwd: 'folder-a' },
-    { cwd: 'folder-b' },
-    { wslDistro: 'Ubuntu' },
-    { wslDistro: 'Debian' },
-    { host: 'github.example.com' },
-    { admissionTier: 'interactive' as const }
-  ]
-  await Promise.all(options.map((option) => searchWorkItemCount(search, option)))
-  expect(api.graphqlCalls).toBe(options.length)
-  await searchWorkItemCount(search, { cwd: 'folder-a' })
-  expect(api.graphqlCalls).toBe(options.length)
-  vi.stubEnv('GH_TOKEN', 'fixture-rotated-credential')
-  await searchWorkItemCount(search, { cwd: 'folder-a' })
-  expect(api.graphqlCalls).toBe(options.length + 1)
-  expect(api.calls.some((call) => call.args.includes('github.example.com'))).toBe(true)
-})
-
 it('keeps SSH GitHub execution client-side without passing remote cwd', async () => {
   const results = await Promise.all(
     Array.from({ length: 8 }, (_, i) =>
@@ -105,7 +85,7 @@ it('keeps count/list search usable when REST Search is exhausted and reports bot
   ).rejects.toThrow(/rate limit exceeded/)
 })
 
-it('splits long search predicates within Windows command-line headroom', async () => {
+it('splits long search predicates within command-line headroom', async () => {
   const queries = Array.from(
     { length: 4 },
     (_, index) => `repo:fixture/repo-${index} is:issue ${'word '.repeat(1400)}`

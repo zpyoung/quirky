@@ -17,8 +17,14 @@ import {
   time,
   code
 } from './controls.js'
+import { confirmed } from './editor/confirm'
+
+export { runDetail } from './editor/run-view'
 
 const article = (...children) => element('article', {}, ...children)
+// What the owner is asked to approve must be visible before they approve it.
+const shown = (label, ...content) =>
+  element('details', { open: true }, element('summary', {}, label), ...content)
 const actions = (...children) => group('actions', ...children)
 const changes = (items) =>
   items.map((item) =>
@@ -158,7 +164,10 @@ export async function runs({ call, go }, history) {
             { open: history.notices.length > 0 },
             element('summary', {}, t('Notifications')),
             notices.items.map((event) =>
-              article(meta(time(event.created), event.kind), code(JSON.parse(event.payload)))
+              article(
+                meta(time(event.created), event.kind),
+                details(t('Details'), code(JSON.parse(event.payload)))
+              )
             ),
             pageControls(history.notices, notices.before, refresh)
           )
@@ -188,62 +197,6 @@ export async function runs({ call, go }, history) {
       changes(data.recent),
       pageControls(history.events, data.beforeEventId, refresh)
     )
-  ]
-}
-
-export async function runDetail({ call, id, owner, reviewer, save, go, open }) {
-  const { run } = await call('workflow.runs.get', { runId: id })
-  const command = (label, action, params = { runId: id }) =>
-    button(label, () => save(`workflow.runs.${action}`, params))
-  const body = [
-    actions(
-      button(t('Back to history'), () => go('Runs')),
-      button(run.issueId, () => open(run.issueId))
-    ),
-    title(run.workflowName),
-    meta(
-      words(run.state),
-      words(run.origin),
-      run.stateReason,
-      t('Revision {rev}', { rev: run.workflowRev })
-    ),
-    note(run.issueTitle)
-  ]
-  if (run.holds.length) {
-    body.push(heading(t('Holds')), code(run.holds))
-  }
-  if (run.offer) {
-    body.push(heading(t('Offer')), code(run.offer))
-    if (reviewer && run.offer.status === 'open') {
-      body.push(
-        actions(
-          command(t('Approve'), 'approve', { offerId: run.offer.id }),
-          command(t('Dismiss'), 'dismiss', { runId: id, offerId: run.offer.id })
-        )
-      )
-    }
-  }
-  if (owner) {
-    body.push(
-      actions(
-        run.state === 'failed' && command(t('Retry'), 'retry'),
-        run.state === 'waiting' &&
-          run.cursorStepId &&
-          command(t('Continue'), 'continue', { runId: id, stepId: run.cursorStepId }),
-        run.state === 'held' && command(t('Release now'), 'release', { runId: id, mode: 'now' }),
-        run.state === 'held' &&
-          command(t('Release against base'), 'release', { runId: id, mode: 'against-base' }),
-        ['held', 'pending', 'active', 'waiting', 'queued'].includes(run.state) &&
-          command(t('Cancel run'), 'cancel')
-      )
-    )
-  }
-  return [
-    ...body,
-    heading(t('Steps')),
-    ...run.steps.map((step) => details(`${step.stepId} · ${words(step.state)}`, code(step))),
-    heading(t('Events')),
-    ...changes(run.events)
   ]
 }
 
@@ -282,6 +235,16 @@ function heldWork({ go, save, open }, item) {
   )
 }
 
+// an agent start can answer with a notice the reader would lose in a plain save
+const approveStart = ({ call, perform, render, message }, digest) =>
+  perform(async () => {
+    const result = await call('start.approve', { digest })
+    await render('Reviews')
+    if (result.notice) {
+      message(result.notice)
+    }
+  })
+
 export async function approvalQueue(ctx) {
   const { call, save, perform } = ctx
   const [requests, starts, recovery] = await Promise.all([
@@ -318,7 +281,7 @@ export async function approvalQueue(ctx) {
           t('Revision {rev}', { rev: entry.revision }),
           t('Expires {time}', { time: time(entry.expiresAt) })
         ),
-        code(entry.payload),
+        shown(t('Details'), code(entry.payload)),
         actions(
           button(
             t('Approve'),
@@ -335,13 +298,20 @@ export async function approvalQueue(ctx) {
       article(
         heading(t('Start work')),
         meta(item.request.tracker.id, words(item.status), time(item.expiresAt)),
-        code(item.request),
+        shown(t('Details'), code(item.request)),
         actions(
           button(item.status === 'uncertain' ? t('Check outcome') : t('Approve start'), () =>
-            save('start.approve', { digest: item.digest })
+            approveStart(ctx, item.digest)
           ),
           item.status === 'pending' &&
-            button(t('Cancel start'), () => save('start.cancel', { digest: item.digest }))
+            button(t('Cancel start'), () => save('start.cancel', { digest: item.digest })),
+          item.status === 'uncertain' &&
+            item.request.provider === 'agent' &&
+            confirmed(
+              t('No agent is running, release the issue'),
+              t('Check that no agent is working on this before you release it.'),
+              () => save('start.cancel', { digest: item.digest })
+            )
         )
       )
     ),

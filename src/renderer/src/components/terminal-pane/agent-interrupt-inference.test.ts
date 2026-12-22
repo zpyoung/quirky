@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
 import {
   createAgentInterruptInference,
+  type AgentInterruptInference,
   isCtrlCKeyEvent,
   isPlainEscapeKeyEvent
 } from './agent-interrupt-inference'
@@ -35,253 +36,179 @@ function keyEvent(overrides: Partial<KeyboardEvent>): KeyboardEvent {
 }
 
 describe('agent interrupt inference', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it.each([['ctrl-c', 'custom-agent']] as const)(
-    'emits a strict baseline request for %s from %s after the settle window',
-    (intent, agentType) => {
-      vi.useFakeTimers()
-      let entry: AgentStatusEntry | undefined = makeEntry({ agentType })
-      const inferInterrupt = vi.fn()
-      const tracker = createAgentInterruptInference({
-        paneKey: PANE_KEY,
-        getStatusEntry: () => entry,
-        inferInterrupt,
-        now: () => 1_100
-      })
-
-      tracker.observeInputIntent(intent)
-      vi.advanceTimersByTime(499)
-      expect(inferInterrupt).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(1)
-
-      expect(inferInterrupt).toHaveBeenCalledWith({
-        paneKey: PANE_KEY,
-        baselineUpdatedAt: 1_000,
-        baselineStateStartedAt: 900,
-        baselinePrompt: 'write tests',
-        baselineAgentType: agentType,
-        intent
-      })
-      tracker.dispose()
-      entry = undefined
-    }
-  )
-
-  it.each([
-    ['plain-escape', 'gemini'],
-    ['ctrl-c', 'gemini']
-  ] as const)('emits a strict baseline request for %s from %s immediately', (intent, agentType) => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType })
-    const inferInterrupt = vi.fn()
+  function createRig(overrides: Partial<AgentStatusEntry> = {}, inferInterrupt = vi.fn()) {
+    const row: { entry: AgentStatusEntry | undefined } = { entry: makeEntry(overrides) }
     const tracker = createAgentInterruptInference({
       paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
+      getStatusEntry: () => row.entry,
       inferInterrupt,
       now: () => 1_100
     })
+    return { tracker, inferInterrupt, row }
+  }
 
-    tracker.observeInputIntent(intent)
-
-    expect(inferInterrupt).toHaveBeenCalledWith({
+  function requestFor(
+    intent: string,
+    agentType: AgentStatusEntry['agentType'],
+    extra: Record<string, unknown> = {}
+  ) {
+    return {
       paneKey: PANE_KEY,
       baselineUpdatedAt: 1_000,
       baselineStateStartedAt: 900,
       baselinePrompt: 'write tests',
       baselineAgentType: agentType,
-      intent
-    })
-    tracker.dispose()
-    entry = undefined
-  })
+      intent,
+      ...extra
+    }
+  }
 
-  it('reports Escape while Claude is waiting on AskUserQuestion', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () =>
-        makeEntry({ state: 'waiting', agentType: 'claude', toolName: 'AskUserQuestion' }),
-      inferInterrupt,
-      now: () => 1_100
-    })
+  it.each([
+    {
+      title: 'emits a strict baseline request for ctrl-c from custom-agent after the settle window',
+      entry: {},
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'reports Escape while Claude is waiting on AskUserQuestion',
+      entry: { state: 'waiting' as const, agentType: 'claude', toolName: 'AskUserQuestion' },
+      intent: 'plain-escape' as const
+    },
+    {
+      title: 'emits when the working row has no agent type',
+      entry: { agentType: undefined },
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'still infers Ctrl+C for OpenCode',
+      entry: { agentType: 'opencode' },
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'still forwards Ctrl+C for claude',
+      entry: { agentType: 'claude', toolName: 'Bash' },
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'still forwards Ctrl+C for omp',
+      entry: { agentType: 'omp', toolName: 'Bash' },
+      intent: 'ctrl-c' as const
+    }
+  ])('$title', ({ entry, intent }) => {
+    const { tracker, inferInterrupt, row } = createRig(entry)
 
-    tracker.observeInputIntent('plain-escape')
-    vi.advanceTimersByTime(500)
+    tracker.observeInputIntent(intent)
+    vi.advanceTimersByTime(499)
+    expect(inferInterrupt).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
 
-    expect(inferInterrupt).toHaveBeenCalledWith({
-      paneKey: PANE_KEY,
-      baselineUpdatedAt: 1_000,
-      baselineStateStartedAt: 900,
-      baselinePrompt: 'write tests',
-      baselineAgentType: 'claude',
-      intent: 'plain-escape'
-    })
-    tracker.dispose()
+    expect(inferInterrupt).toHaveBeenCalledExactlyOnceWith(requestFor(intent, row.entry?.agentType))
   })
 
   it.each([
-    ['ctrl-c', 'AskUserQuestion'],
-    ['plain-escape', 'Bash']
-  ] as const)('does not dismiss a Claude wait from %s on %s', (intent, toolName) => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => makeEntry({ state: 'waiting', agentType: 'claude', toolName }),
-      inferInterrupt,
-      now: () => 1_100
-    })
+    ['plain-escape', 'gemini'],
+    ['ctrl-c', 'gemini']
+  ] as const)('emits a strict baseline request for %s from %s immediately', (intent, agentType) => {
+    const { tracker, inferInterrupt } = createRig({ agentType })
+
+    tracker.observeInputIntent(intent)
+
+    expect(inferInterrupt).toHaveBeenCalledExactlyOnceWith(requestFor(intent, agentType))
+  })
+
+  it.each([
+    {
+      title: 'does not dismiss a Claude wait from ctrl-c on AskUserQuestion',
+      entry: { state: 'waiting' as const, agentType: 'claude', toolName: 'AskUserQuestion' },
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'does not dismiss a Claude wait from plain-escape on Bash',
+      entry: { state: 'waiting' as const, agentType: 'claude', toolName: 'Bash' },
+      intent: 'plain-escape' as const
+    },
+    {
+      title: 'does not infer Ctrl+C for codex',
+      entry: { agentType: 'codex' },
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'does not infer Ctrl+C for droid',
+      entry: { agentType: 'droid' },
+      intent: 'ctrl-c' as const
+    },
+    {
+      title: 'does not emit for non-working states',
+      entry: { state: 'waiting' as const, agentType: 'codex' },
+      intent: 'plain-escape' as const
+    }
+  ])('$title', ({ entry, intent }) => {
+    const { tracker, inferInterrupt } = createRig(entry)
 
     tracker.observeInputIntent(intent)
     vi.advanceTimersByTime(500)
+    vi.runOnlyPendingTimers()
 
     expect(inferInterrupt).not.toHaveBeenCalled()
-    tracker.dispose()
-  })
-
-  it('emits when the working row has no agent type', () => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType: undefined })
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('ctrl-c')
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).toHaveBeenCalledWith({
-      paneKey: PANE_KEY,
-      baselineUpdatedAt: 1_000,
-      baselineStateStartedAt: 900,
-      baselinePrompt: 'write tests',
-      baselineAgentType: undefined,
-      intent: 'ctrl-c'
-    })
-    tracker.dispose()
-    entry = undefined
-  })
-
-  it.each(['codex', 'droid'] as const)('does not infer Ctrl+C for %s', (agentType) => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType })
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('ctrl-c')
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).not.toHaveBeenCalled()
-    tracker.dispose()
-    entry = undefined
   })
 
   it.each(['opencode', 'opencode2', 'copilot'] as const)(
     'infers immediately on double Escape for %s',
     (agentType) => {
-      vi.useFakeTimers()
-      let entry: AgentStatusEntry | undefined = makeEntry({ agentType })
-      const inferInterrupt = vi.fn()
-      const tracker = createAgentInterruptInference({
-        paneKey: PANE_KEY,
-        getStatusEntry: () => entry,
-        inferInterrupt,
-        now: () => 1_100
-      })
+      const { tracker, inferInterrupt, row } = createRig({ agentType })
 
-      tracker.observeInputIntent('plain-escape', entry, 1)
+      tracker.observeInputIntent('plain-escape', row.entry, 1)
       expect(inferInterrupt).not.toHaveBeenCalled()
 
-      tracker.observeInputIntent('plain-escape', entry, 1)
+      tracker.observeInputIntent('plain-escape', row.entry, 1)
 
-      expect(inferInterrupt).toHaveBeenCalledWith({
-        paneKey: PANE_KEY,
-        baselineUpdatedAt: 1_000,
-        baselineStateStartedAt: 900,
-        baselinePrompt: 'write tests',
-        baselineAgentType: agentType,
-        intent: 'plain-escape',
-        inputCount: 2
-      })
-      tracker.dispose()
-      entry = undefined
+      expect(inferInterrupt).toHaveBeenCalledExactlyOnceWith(
+        requestFor('plain-escape', agentType, { inputCount: 2 })
+      )
     }
   )
 
   it('does not count an OpenCode Escape across a new turn', () => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType: 'opencode' })
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
+    const { tracker, inferInterrupt, row } = createRig({ agentType: 'opencode' })
 
     tracker.observeInputIntent('plain-escape')
-    entry = makeEntry({ agentType: 'opencode', prompt: 'second task', stateStartedAt: 1_050 })
+    row.entry = makeEntry({ agentType: 'opencode', prompt: 'second task', stateStartedAt: 1_050 })
     tracker.observeInputIntent('plain-escape')
     vi.runOnlyPendingTimers()
 
     expect(inferInterrupt).not.toHaveBeenCalled()
-    tracker.dispose()
-    entry = undefined
   })
 
-  it.each(['opencode'] as const)(
-    'does not count a %s Escape after the double-Escape window expires',
-    (agentType) => {
-      vi.useFakeTimers()
-      let entry: AgentStatusEntry | undefined = makeEntry({ agentType })
-      const inferInterrupt = vi.fn()
-      const tracker = createAgentInterruptInference({
-        paneKey: PANE_KEY,
-        getStatusEntry: () => entry,
-        inferInterrupt,
-        now: () => 1_100
-      })
+  it('does not count a opencode Escape after the double-Escape window expires', () => {
+    const { tracker, inferInterrupt } = createRig({ agentType: 'opencode' })
 
-      tracker.observeInputIntent('plain-escape')
-      vi.advanceTimersByTime(500)
-      tracker.observeInputIntent('plain-escape')
-      vi.runOnlyPendingTimers()
+    tracker.observeInputIntent('plain-escape')
+    vi.advanceTimersByTime(500)
+    tracker.observeInputIntent('plain-escape')
+    vi.runOnlyPendingTimers()
 
-      expect(inferInterrupt).not.toHaveBeenCalled()
-      tracker.dispose()
-      entry = undefined
-    }
-  )
+    expect(inferInterrupt).not.toHaveBeenCalled()
+  })
 
   it('does not emit again for a third OpenCode Escape after the row is already done', () => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType: 'opencode' })
-    const inferInterrupt = vi.fn((request) => {
-      entry = makeEntry({
+    const inferInterrupt = vi.fn()
+    const { tracker, row } = createRig({ agentType: 'opencode' }, inferInterrupt)
+    inferInterrupt.mockImplementation((request) => {
+      row.entry = makeEntry({
         state: 'done',
         agentType: request.baselineAgentType,
         prompt: request.baselinePrompt,
         updatedAt: 1_500,
         stateStartedAt: 1_500
       })
-    })
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
     })
 
     tracker.observeInputIntent('plain-escape')
@@ -290,34 +217,6 @@ describe('agent interrupt inference', () => {
     vi.runOnlyPendingTimers()
 
     expect(inferInterrupt).toHaveBeenCalledTimes(1)
-    tracker.dispose()
-    entry = undefined
-  })
-
-  it('still infers Ctrl+C for OpenCode', () => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType: 'opencode' })
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('ctrl-c')
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).toHaveBeenCalledWith({
-      paneKey: PANE_KEY,
-      baselineUpdatedAt: 1_000,
-      baselineStateStartedAt: 900,
-      baselinePrompt: 'write tests',
-      baselineAgentType: 'opencode',
-      intent: 'ctrl-c'
-    })
-    tracker.dispose()
-    entry = undefined
   })
 
   it.each([['claude'], ['codex'], ['omp'], ['pi'], ['prime-agent']] as const)(
@@ -325,15 +224,7 @@ describe('agent interrupt inference', () => {
     (agentType) => {
       // Why: Escape is ambiguous at the source for these TUIs, so the renderer does not spend a
       // round-trip on it. main re-checks the same rule for requests that never came from here.
-      vi.useFakeTimers()
-      let entry: AgentStatusEntry | undefined = makeEntry({ agentType, toolName: 'Bash' })
-      const inferInterrupt = vi.fn()
-      const tracker = createAgentInterruptInference({
-        paneKey: PANE_KEY,
-        getStatusEntry: () => entry,
-        inferInterrupt,
-        now: () => 1_100
-      })
+      const { tracker, inferInterrupt } = createRig({ agentType, toolName: 'Bash' })
 
       tracker.observeInputIntent('plain-escape')
       tracker.observeInputIntent('plain-escape')
@@ -341,210 +232,94 @@ describe('agent interrupt inference', () => {
       expect(tracker.flushPending()).toBe(false)
 
       expect(inferInterrupt).not.toHaveBeenCalled()
-      tracker.dispose()
-      entry = undefined
     }
   )
-
-  it.each([['claude'], ['omp']] as const)('still forwards Ctrl+C for %s', (agentType) => {
-    vi.useFakeTimers()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType, toolName: 'Bash' })
-    const inferInterrupt = vi.fn().mockReturnValue(true)
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('ctrl-c')
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).toHaveBeenCalledWith({
-      paneKey: PANE_KEY,
-      baselineUpdatedAt: 1_000,
-      baselineStateStartedAt: 900,
-      baselinePrompt: 'write tests',
-      baselineAgentType: agentType,
-      intent: 'ctrl-c'
-    })
-    tracker.dispose()
-    entry = undefined
-  })
 
   it.each([['claude'], ['omp'], ['pi'], ['prime-agent']] as const)(
     'keeps a pending Ctrl+C for %s when a navigation Escape lands before it settles',
     (agentType) => {
       // Why: Escape is not a retraction. The user asked to interrupt; dismissing an overlay
       // while that request is still settling must not silently cancel it.
-      vi.useFakeTimers()
-      let entry: AgentStatusEntry | undefined = makeEntry({ agentType, toolName: 'Bash' })
-      const inferInterrupt = vi.fn().mockReturnValue(true)
-      const tracker = createAgentInterruptInference({
-        paneKey: PANE_KEY,
-        getStatusEntry: () => entry,
-        inferInterrupt,
-        now: () => 1_100
-      })
+      const { tracker, inferInterrupt } = createRig(
+        { agentType, toolName: 'Bash' },
+        vi.fn().mockReturnValue(true)
+      )
 
       tracker.observeInputIntent('ctrl-c')
       tracker.observeInputIntent('plain-escape')
       vi.advanceTimersByTime(500)
 
-      expect(inferInterrupt).toHaveBeenCalledTimes(1)
-      expect(inferInterrupt).toHaveBeenCalledWith(
+      expect(inferInterrupt).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ paneKey: PANE_KEY, intent: 'ctrl-c' })
       )
-      tracker.dispose()
-      entry = undefined
     }
   )
 
   it('reports main refusing an inference instead of assuming it applied', () => {
-    vi.useFakeTimers()
     // Why: an agent with no navigation-Escape rule, so the request actually reaches main.
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType: 'custom-agent' })
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt: () => false,
-      now: () => 1_100
-    })
+    const { tracker } = createRig({}, vi.fn().mockReturnValue(false))
 
     tracker.observeInputIntent('plain-escape')
 
     expect(tracker.flushPending()).toBe(false)
-    tracker.dispose()
-    entry = undefined
   })
 
-  it('does not emit for non-working states', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    let entry: AgentStatusEntry | undefined = makeEntry({ state: 'waiting', agentType: 'codex' })
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
+  it.each([
+    {
+      title: 'cancels when a newer hook update arrives during the settle window',
+      intent: 'plain-escape' as const,
+      next: { updatedAt: 1_001 }
+    },
+    {
+      title: 'cancels when a normal done hook arrives during the settle window',
+      intent: 'ctrl-c' as const,
+      next: { state: 'done' as const, updatedAt: 1_050, stateStartedAt: 1_050 }
+    }
+  ])('$title', ({ intent, next }) => {
+    const { tracker, inferInterrupt, row } = createRig()
 
-    tracker.observeInputIntent('plain-escape')
-    vi.runOnlyPendingTimers()
-
-    expect(inferInterrupt).not.toHaveBeenCalled()
-    tracker.dispose()
-  })
-
-  it('cancels when a newer hook update arrives during the settle window', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    let entry: AgentStatusEntry | undefined = makeEntry({ agentType: 'custom-agent' })
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('plain-escape')
-    entry = makeEntry({ updatedAt: 1_001 })
+    tracker.observeInputIntent(intent)
+    row.entry = makeEntry(next)
     vi.advanceTimersByTime(500)
 
     expect(inferInterrupt).not.toHaveBeenCalled()
-    tracker.dispose()
-  })
-
-  it('cancels when a normal done hook arrives during the settle window', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    let entry: AgentStatusEntry | undefined = makeEntry()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('ctrl-c')
-    entry = makeEntry({ state: 'done', updatedAt: 1_050, stateStartedAt: 1_050 })
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).not.toHaveBeenCalled()
-    tracker.dispose()
   })
 
   it('emits the captured baseline when the renderer status disappears during the settle window', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    let entry: AgentStatusEntry | undefined = makeEntry()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => entry,
-      inferInterrupt,
-      now: () => 1_100
-    })
+    const { tracker, inferInterrupt, row } = createRig({ agentType: 'custom-agent' })
 
     tracker.observeInputIntent('plain-escape')
-    entry = undefined
+    row.entry = undefined
     vi.advanceTimersByTime(500)
 
-    expect(inferInterrupt).toHaveBeenCalledWith({
-      paneKey: PANE_KEY,
-      baselineUpdatedAt: 1_000,
-      baselineStateStartedAt: 900,
-      baselinePrompt: 'write tests',
-      baselineAgentType: 'custom-agent',
-      intent: 'plain-escape'
-    })
-    tracker.dispose()
+    expect(inferInterrupt).toHaveBeenCalledExactlyOnceWith(
+      requestFor('plain-escape', 'custom-agent')
+    )
   })
 
-  it('dispose cancels a pending inference timer', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => makeEntry(),
-      inferInterrupt,
-      now: () => 1_100
-    })
+  it.each([
+    {
+      title: 'dispose cancels a pending inference timer',
+      act: (tracker: AgentInterruptInference) => {
+        tracker.observeInputIntent('ctrl-c')
+        tracker.dispose()
+      }
+    },
+    {
+      title: 'does not rearm after disposal',
+      act: (tracker: AgentInterruptInference) => {
+        tracker.dispose()
+        tracker.observeInputIntent('plain-escape')
+      }
+    },
+    {
+      title: 'does not infer against a status created after the input baseline',
+      act: (tracker: AgentInterruptInference) => tracker.observeInputIntent('plain-escape', null)
+    }
+  ])('$title', ({ act }) => {
+    const { tracker, inferInterrupt } = createRig()
 
-    tracker.observeInputIntent('ctrl-c')
-    tracker.dispose()
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).not.toHaveBeenCalled()
-  })
-
-  it('does not rearm after disposal', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => makeEntry(),
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.dispose()
-    tracker.observeInputIntent('plain-escape')
-    vi.advanceTimersByTime(500)
-
-    expect(inferInterrupt).not.toHaveBeenCalled()
-  })
-
-  it('does not infer against a status created after the input baseline', () => {
-    vi.useFakeTimers()
-    const inferInterrupt = vi.fn()
-    const tracker = createAgentInterruptInference({
-      paneKey: PANE_KEY,
-      getStatusEntry: () => makeEntry(),
-      inferInterrupt,
-      now: () => 1_100
-    })
-
-    tracker.observeInputIntent('plain-escape', null)
+    act(tracker)
     vi.advanceTimersByTime(500)
 
     expect(inferInterrupt).not.toHaveBeenCalled()
@@ -556,12 +331,8 @@ describe('agent interrupt inference', () => {
   ] as const)(
     'does not let a delayed acknowledgment for %s cancel a newer turn after cleanup',
     (_label, olderEntry) => {
-      vi.useFakeTimers()
-      const newerEntry = makeEntry({
-        prompt: 'newer task',
-        updatedAt: 2_000,
-        stateStartedAt: 1_900
-      })
+      const newer = { prompt: 'newer task', updatedAt: 2_000, stateStartedAt: 1_900 }
+      const newerEntry = makeEntry(newer)
       let currentEntry: AgentStatusEntry | undefined = newerEntry
       const inferInterrupt = vi.fn()
       const tracker = createAgentInterruptInference({
@@ -576,14 +347,13 @@ describe('agent interrupt inference', () => {
       tracker.observeInputIntent('plain-escape', olderEntry, 1)
       vi.advanceTimersByTime(500)
 
-      expect(inferInterrupt).toHaveBeenCalledWith({
-        paneKey: PANE_KEY,
-        baselineUpdatedAt: 2_000,
-        baselineStateStartedAt: 1_900,
-        baselinePrompt: 'newer task',
-        baselineAgentType: 'custom-agent',
-        intent: 'plain-escape'
-      })
+      expect(inferInterrupt).toHaveBeenCalledExactlyOnceWith(
+        requestFor('plain-escape', 'custom-agent', {
+          baselineUpdatedAt: 2_000,
+          baselineStateStartedAt: 1_900,
+          baselinePrompt: 'newer task'
+        })
+      )
     }
   )
 

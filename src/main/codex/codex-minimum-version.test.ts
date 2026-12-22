@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createFakePipedChild } from '../../shared/__fixtures__/fake-spawned-child'
 import { codexCliInstallation } from '../../shared/codex-cli-installation'
 import { agentSessionRecordFixture } from '../../shared/agent-session-record.test-fixture'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
@@ -24,7 +23,6 @@ import {
 } from '../runtime/structured-agent-launch-composition.test-support'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { identityFor } from './codex-structured-session-adapter-fixture'
-import { openCodexAppServerConnection } from './codex-app-server-connection'
 
 vi.mock('../preflight/codex-cli-installation', () => ({ readCodexCliInstallation: vi.fn() }))
 beforeEach(() => {
@@ -80,32 +78,6 @@ describe('Codex structured launch version admission', () => {
   it('leaves a missing Codex to the existing spawn refusal', async () => {
     vi.mocked(readCodexCliInstallation).mockResolvedValue(codexCliInstallation(false, null))
     await expect(requireSupportedCodexCli({ program: 'codex' })).resolves.toBeUndefined()
-  })
-
-  it('reports Windows ENOENT through the existing not-found failure with one explanation', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.mocked(readCodexCliInstallation).mockResolvedValue(codexCliInstallation(false, null))
-    await requireSupportedCodexCli({ program: 'codex.exe' })
-    const child = createFakePipedChild()
-    Object.assign(child, { pid: undefined })
-    const opening = openCodexAppServerConnection(
-      { command: 'codex.exe', args: ['app-server'] },
-      {},
-      () => child
-    ).catch((error: unknown) => error)
-    child.emit(
-      'error',
-      Object.assign(new Error('spawn codex.exe ENOENT'), { code: 'ENOENT', path: 'codex.exe' })
-    )
-    child.emit('close', -2, null)
-    const failure = structuredAgentSessionStartFailure(
-      { error: await opening },
-      { agentName: 'Codex' }
-    )
-    expect(failure.rejection.kind).toBe('cliMissing')
-    expect(failure.reason).toBe(
-      "Codex wasn't found on the computer running this chat. Install it, or check its Command in Settings → Agents."
-    )
   })
 
   it('allows an unknown version with a log line', async () => {
@@ -198,23 +170,20 @@ describe('Codex structured launch version admission', () => {
     }
   )
 
-  it.each(['posix', 'powershell', 'cmd'] as const)(
-    'leaves terminal Codex launch unchanged in %s',
-    (shell) => {
-      vi.mocked(readCodexCliInstallation).mockResolvedValue(codexCliInstallation(true, '0.135.0'))
-      expect(
-        resolveAgentLaunchCommand({
-          agent: 'codex',
-          cmdOverrides: {},
-          platform: shell === 'posix' ? 'linux' : 'win32',
-          shell,
-          agentArgs: '--model chosen'
-        })
-      ).toMatchObject({
-        ok: true,
-        command: shell === 'cmd' ? 'codex "--model" "chosen"' : "codex '--model' 'chosen'"
+  it('leaves terminal Codex launch unchanged', () => {
+    vi.mocked(readCodexCliInstallation).mockResolvedValue(codexCliInstallation(true, '0.135.0'))
+    expect(
+      resolveAgentLaunchCommand({
+        agent: 'codex',
+        cmdOverrides: {},
+        platform: 'linux',
+        shell: 'posix',
+        agentArgs: '--model chosen'
       })
-      expect(readCodexCliInstallation).not.toHaveBeenCalled()
-    }
-  )
+    ).toMatchObject({
+      ok: true,
+      command: "codex '--model' 'chosen'"
+    })
+    expect(readCodexCliInstallation).not.toHaveBeenCalled()
+  })
 })

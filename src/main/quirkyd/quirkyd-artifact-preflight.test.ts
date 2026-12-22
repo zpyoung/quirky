@@ -68,7 +68,8 @@ describe('installed artifact admission', () => {
     'node_modules/@parcel/watcher/watcher.node',
     '.runtime-node',
     'node_modules/node-pty/build/Release/pty.node',
-    'out/mobile-web/index.html'
+    'out/mobile-web/index.html',
+    'quirkyd-bundled-plugins.json'
   ])('refuses a missing %s as configuration before any profile probe', async (filename) => {
     await rm(join(fixture.directory, filename))
     const error = await runQuirkydProfilePreflight(randomUUID()).catch(

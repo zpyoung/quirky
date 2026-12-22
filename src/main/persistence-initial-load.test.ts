@@ -21,11 +21,6 @@ import { closeTerminalTabInWorkspaceSession } from '../shared/workspace-session-
 import { TEST_LEAF_1 } from './persistence-session-fixtures'
 import { ProfileStateSqliteAuthority } from './persistence/profile-state/profile-state-sqlite-authority'
 
-import {
-  getLocalWorktreeScanGeneration,
-  isLocalWorktreeScanGenerationCurrent
-} from './local-worktree-scan-generation'
-
 // Stub the ~/.ssh/config parser so the SSH-import test drives the real Store with deterministic hosts, not the operator's actual ~/.ssh/config.
 const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
   loadUserSshConfigMock: vi.fn(),
@@ -303,41 +298,6 @@ describe('Store', () => {
     expect(persisted.projectHostSetups).toContainEqual(independentSetup)
   })
 
-  it('updates and persists a project Windows runtime preference', async () => {
-    const project = makeProject({
-      id: 'repo:r1',
-      sourceRepoIds: ['r1'],
-      localWindowsRuntimePreference: { kind: 'inherit-global' }
-    })
-    writeDataFile({
-      ...getDefaultPersistedState(testState.dir),
-      repos: [makeRepo({ id: 'r1' })],
-      projects: [project],
-      projectHostSetups: [
-        makeProjectHostSetup({
-          id: 'setup-1',
-          projectId: project.id,
-          repoId: ''
-        })
-      ]
-    })
-    const store = await createStore()
-    const scanGeneration = getLocalWorktreeScanGeneration('r1')
-
-    const updated = store.updateProject(project.id, {
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-    })
-
-    expect(updated?.localWindowsRuntimePreference).toEqual({ kind: 'wsl', distro: 'Ubuntu' })
-    expect(isLocalWorktreeScanGenerationCurrent('r1', scanGeneration)).toBe(false)
-    store.flush()
-    const reloaded = await createStore()
-    expect(reloaded.getProjects()[0]?.localWindowsRuntimePreference).toEqual({
-      kind: 'wsl',
-      distro: 'Ubuntu'
-    })
-  })
-
   it('carries project state and independent setups across a repo remote identity change', async () => {
     const originProjectId = 'git:git.example.com/acme/app'
     writeDataFile({
@@ -357,8 +317,7 @@ describe('Store', () => {
       projects: [
         makeProject({
           id: originProjectId,
-          sourceRepoIds: ['r1'],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+          sourceRepoIds: ['r1']
         })
       ],
       projectHostSetups: [
@@ -388,37 +347,9 @@ describe('Store', () => {
 
     const upstreamProjectId = 'git:git.example.com/acme/app-upstream'
     expect(store.getProjects().map((project) => project.id)).toEqual([upstreamProjectId])
-    expect(store.getProjects()[0]?.localWindowsRuntimePreference).toEqual({
-      kind: 'wsl',
-      distro: 'Ubuntu'
-    })
     expect(
       store.getProjectHostSetups().find((setup) => setup.id === 'app::gpu-vm')?.projectId
     ).toBe(upstreamProjectId)
-  })
-
-  it('migrates legacy WSL agent settings into the global Windows runtime default', async () => {
-    writeDataFile({
-      schemaVersion: 1,
-      repos: [],
-      worktreeMeta: {},
-      settings: {
-        localAgentRuntime: 'wsl',
-        localAgentWslDistro: 'Ubuntu'
-      }
-    })
-
-    const store = await createStore()
-
-    expect(store.getSettings().localWindowsRuntimeDefault).toEqual({
-      kind: 'wsl',
-      distro: 'Ubuntu'
-    })
-    store.flush()
-    expect((readDataFile() as PersistedState).settings.localWindowsRuntimeDefault).toEqual({
-      kind: 'wsl',
-      distro: 'Ubuntu'
-    })
   })
 
   it('migrates the legacy host account-runtime default to auto once', async () => {
@@ -439,23 +370,6 @@ describe('Store', () => {
     const persisted = (readDataFile() as PersistedState).settings
     expect(persisted.localAccountRuntime).toBe('auto')
     expect(persisted.localAccountRuntimeDefaultedToAutoForAllUsers).toBe(true)
-  })
-
-  it('preserves an explicit WSL account-runtime pin through the migration', async () => {
-    writeDataFile({
-      schemaVersion: 1,
-      repos: [],
-      worktreeMeta: {},
-      settings: {
-        localAccountRuntime: 'wsl',
-        localAccountWslDistro: 'Ubuntu'
-      }
-    })
-
-    const store = await createStore()
-
-    expect(store.getSettings().localAccountRuntime).toBe('wsl')
-    expect(store.getSettings().localAccountRuntimeDefaultedToAutoForAllUsers).toBe(true)
   })
 
   it('does not re-flip an explicit host pin chosen after migration', async () => {

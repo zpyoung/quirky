@@ -16,7 +16,6 @@ async function readOriginStandInRemoteName(
     const { stdout } = await gitExecFileAsync(['remote', '-v'], {
       cwd: repoPath,
       timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
     return deriveOriginStandInRemoteName(stdout)

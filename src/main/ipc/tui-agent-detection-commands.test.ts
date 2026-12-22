@@ -6,24 +6,18 @@ import {
 } from '../../shared/tui-agent-detection-commands'
 
 describe('tui agent detection commands', () => {
-  it.each(['darwin', 'linux', 'win32', 'wsl'] as const)(
-    'detects modern and legacy Qoder once on %s',
-    (runtime) => {
-      const commands = KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter(
-        (command) => command.id === 'qoder'
-      )
-      for (const found of [
-        new Set(['qoder']),
-        new Set(['qodercli']),
-        new Set(['qoder', 'qodercli'])
-      ]) {
-        expect(resolveDetectedTuiAgentIds(commands, found, runtime)).toEqual(['qoder'])
-      }
-      expect(resolveDetectedTuiAgentIds(commands, new Set(['qoder-unrelated']), runtime)).toEqual(
-        []
-      )
+  it('detects modern and legacy Qoder once', () => {
+    const commands = KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter((command) => command.id === 'qoder')
+    for (const found of [
+      new Set(['qoder']),
+      new Set(['qodercli']),
+      new Set(['qoder', 'qodercli'])
+    ]) {
+      expect(resolveDetectedTuiAgentIds(commands, found)).toEqual(['qoder'])
     }
-  )
+    expect(resolveDetectedTuiAgentIds(commands, new Set(['qoder-unrelated']))).toEqual([])
+  })
+
   it('requires Claude before reporting Claude Agent Teams', () => {
     const commands = KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter(
       (command) => command.id === 'claude-agent-teams'
@@ -33,37 +27,28 @@ describe('tui agent detection commands', () => {
       {
         id: 'claude-agent-teams',
         cmd: 'quirky',
-        requiredCommands: ['claude'],
-        unsupportedRuntimes: ['win32', 'wsl']
+        requiredCommands: ['claude']
       },
       {
         id: 'claude-agent-teams',
         cmd: 'quirky-dev',
-        requiredCommands: ['claude'],
-        unsupportedRuntimes: ['win32', 'wsl']
+        requiredCommands: ['claude']
       },
       {
         id: 'claude-agent-teams',
         cmd: 'quirky-ide',
-        requiredCommands: ['claude'],
-        unsupportedRuntimes: ['win32', 'wsl']
+        requiredCommands: ['claude']
       }
     ])
-    expect(getTuiAgentDetectionProbeCommands(commands, 'linux')).toEqual([
+    expect(getTuiAgentDetectionProbeCommands(commands)).toEqual([
       'quirky',
       'claude',
       'quirky-dev',
       'quirky-ide'
     ])
-    expect(resolveDetectedTuiAgentIds(commands, new Set(['quirky']), 'linux')).toEqual([])
-    expect(resolveDetectedTuiAgentIds(commands, new Set(['quirky', 'claude']), 'linux')).toEqual([
+    expect(resolveDetectedTuiAgentIds(commands, new Set(['quirky']))).toEqual([])
+    expect(resolveDetectedTuiAgentIds(commands, new Set(['quirky', 'claude']))).toEqual([
       'claude-agent-teams'
     ])
-    expect(getTuiAgentDetectionProbeCommands(commands, 'win32')).toEqual([])
-    expect(resolveDetectedTuiAgentIds(commands, new Set(['quirky', 'claude']), 'win32')).toEqual([])
-    expect(getTuiAgentDetectionProbeCommands(commands, 'wsl')).toEqual([])
-    expect(resolveDetectedTuiAgentIds(commands, new Set(['quirky-ide', 'claude']), 'wsl')).toEqual(
-      []
-    )
   })
 })

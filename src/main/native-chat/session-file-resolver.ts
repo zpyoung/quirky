@@ -5,7 +5,6 @@ import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
 } from '../../shared/native-chat-agent-support'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { walkSessionFiles } from '../ai-vault/session-scanner-discovery'
 import { resolveOmpSessionsDir } from '../ai-vault/omp-session-root'
 import {
@@ -19,14 +18,10 @@ import { findGrokAgentHostTranscriptBySessionId } from '../../shared/grok-agent-
 import { resolveGrokSessionTiers } from './session-file-resolver-grok-tiers'
 import {
   hostAdditionalCodexHomePaths,
-  needsWslHostResolution,
-  toHostReadableTranscriptPath,
-  wslAgentSessionsDirs
+  toHostReadableTranscriptPath
 } from './host-readable-transcript-path'
 import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
-import { findWslSessionPath } from './wsl-session-path-scan'
 import { parseSshTranscriptPath } from './ssh-transcript-path'
-import { wslTranscriptFsRefusal, type WslTranscriptFsError } from './wsl-transcript-fs-gate'
 
 // Why: roots come from the shared table AI Vault discovery reads, computed per
 // call so they track the live home. An earlier root wins: that is what keeps one
@@ -37,20 +32,19 @@ function claudeProjectsDirs(): string[] {
 
 // Why: Quirky launches Codex with its own managed CODEX_HOME, so Quirky-started rollouts
 // land there; search it first, then CODEX_HOME/~/.codex for non-Quirky sessions.
-// WSL roots are a separate lazy tier — see resolveCodexSessionFile.
 // resolveQuirkyManagedCodexHomePath avoids the getter's mkdirSync; creating the
 // runtime home belongs to launch, not this resolve poll.
 function codexSessionsDirs(): string[] {
   return uniqueDirs([join(resolveQuirkyManagedCodexHomePath(), 'sessions'), codexHomeSessionsDir()])
 }
 
-// Why a tier after a miss: per-account homes (and, on a WSL host, the ones the desktop made)
+// Why a tier after a miss: per-account homes
 // are listed by a lookup that touches the disk, which the common hit should not pay.
 function codexAccountSessionsDirs(): string[] {
   try {
     return hostAdditionalCodexHomePaths().map((home) => join(home, 'sessions'))
   } catch (error) {
-    // Why: a lookup that cannot list them still owes the caller its WSL tier.
+    // Why: an unlistable account home must not turn a plain miss into a failed lookup.
     console.warn('[session-file-resolver] could not list Codex account homes:', error)
     return []
   }
@@ -73,8 +67,6 @@ export type ResolveSessionFileOptions = {
    *  directly — recent Claude Code names the transcript with a UUID that differs
    *  from the hook session_id, so the id-based glob below would miss it. */
   transcriptPath?: string
-  /** Attested WSL provider-session distro. Restricts exact-path resolution to that guest. */
-  wslDistro?: string
 }
 
 /**
@@ -99,57 +91,21 @@ export async function resolveSessionFilePath(
     return null
   }
   // Why: the hook's transcript_path is the exact file the agent is writing, so it
-  // beats reconstructing a path from the session id. Route it through the host
-  // readability check so a WSL guest path becomes an openable UNC on Windows;
-  // stale/missing paths fall through to the id-based search.
-  let unavailable: WslTranscriptFsError | undefined
+  // beats reconstructing a path from the session id; stale/missing paths fall
+  // through to the id-based search.
   const hookPath = options.transcriptPath?.trim()
   // An SSH host's transcript is read only where its hook said; never search this machine for it.
   if (hookPath && parseSshTranscriptPath(hookPath)) {
     return extname(hookPath) === '.jsonl' ? hookPath : null
   }
   if (hookPath && extname(hookPath) === '.jsonl') {
-    try {
-      const hostReadable = await toHostReadableTranscriptPath(hookPath, {
-        signal,
-        wslDistro: options.wslDistro
-      })
-      if (hostReadable) {
-        return hostReadable
-      }
-    } catch (error) {
-      // A caller abort that races the refusal stays authoritative.
-      signal?.throwIfAborted()
-      // Why: the id-based search may still hit; surface the refusal only when
-      // it does not, so a stalled distro reads as unavailable, never "missing".
-      unavailable = wslTranscriptFsRefusal(error)
+    const hostReadable = await toHostReadableTranscriptPath(hookPath, signal)
+    if (hostReadable) {
+      return hostReadable
     }
   }
 
-  // A guest/UNC hook path is authoritative even when the provider did not
-  // attest a distro. Never let its session id resolve to a host or other guest
-  // transcript after that exact path misses.
-  if (hookPath && needsWslHostResolution(hookPath)) {
-    if (unavailable) {
-      throw unavailable
-    }
-    return null
-  }
-
-  // A WSL worker may fall back to terminal evidence, but never to an id match on
-  // the host or another distro after its attested exact path misses.
-  if (options.wslDistro?.trim()) {
-    if (unavailable) {
-      throw unavailable
-    }
-    return null
-  }
-
-  const resolved = await resolveSessionFileById(transcriptAgent, sessionId, options, signal)
-  if (!resolved && unavailable) {
-    throw unavailable
-  }
-  return resolved
+  return resolveSessionFileById(transcriptAgent, sessionId, options, signal)
 }
 
 async function resolveSessionFileById(
@@ -167,12 +123,10 @@ async function resolveSessionFileById(
   }
 
   // An explicit root is the caller naming the exact tree its session pinned; adding
-  // a fallback there (another root or a distro) could resolve a different account's
-  // transcript, so overrides get no WSL tier.
+  // a fallback there could resolve a different account's transcript.
   if (transcriptAgent === 'claude') {
     const override = options.claudeProjectsDir
     return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
-      wslTier: !override,
       signal,
       strictErrors: options.strictErrors
     })
@@ -180,7 +134,6 @@ async function resolveSessionFileById(
   if (transcriptAgent === 'codex') {
     const override = options.codexSessionsDirs
     return resolveTiered('codex', trimmedId, override ?? codexSessionsDirs(), {
-      wslTier: !override,
       ...(override ? {} : { accountDirs: codexAccountSessionsDirs }),
       signal,
       strictErrors: options.strictErrors
@@ -190,7 +143,6 @@ async function resolveSessionFileById(
     return resolveGrokSessionTiers(
       (agent, hostDirs) =>
         resolveTiered(agent, trimmedId, hostDirs, {
-          wslTier: false,
           signal,
           strictErrors: options.strictErrors
         }),
@@ -201,7 +153,6 @@ async function resolveSessionFileById(
     const override = options.ompSessionsDir
     const root = resolveOmpSessionsDir({ sessionsDir: override })
     return resolveTiered('omp', trimmedId, root ? [root] : [], {
-      wslTier: override === undefined,
       signal,
       strictErrors: options.strictErrors
     })
@@ -215,14 +166,13 @@ async function resolveSessionFileById(
 
 /**
  * Search this host's roots in order (an earlier root wins), then — only on a miss —
- * its per-account roots, then each running WSL distro's roots for the same agent.
+ * its per-account roots.
  */
 async function resolveTiered(
   agent: SessionIdLookupAgent,
   sessionId: string,
   hostDirs: readonly string[],
   options: {
-    wslTier: boolean
     accountDirs?: () => readonly string[]
     signal?: AbortSignal
     strictErrors?: boolean
@@ -234,22 +184,7 @@ async function resolveTiered(
     return hit
   }
   const accountDirs = (options.accountDirs?.() ?? []).filter((dir) => !hostDirs.includes(dir))
-  const accountHit = await findFirstInDirs(
-    agent,
-    sessionId,
-    accountDirs,
-    signal,
-    options.strictErrors
-  )
-  if (accountHit || !options.wslTier) {
-    return accountHit
-  }
-  signal?.throwIfAborted()
-  // Why: enumerating WSL homes spawns wsl.exe per distro, which boots ones the
-  // user left stopped. Only pay that after this host's own roots miss (#10326, #13789).
-  const wslDirs = (await wslAgentSessionsDirs(agent)).filter((dir) => !hostDirs.includes(dir))
-  signal?.throwIfAborted()
-  return findFirstInDirs(agent, sessionId, wslDirs, signal, options.strictErrors)
+  return findFirstInDirs(agent, sessionId, accountDirs, signal, options.strictErrors)
 }
 
 async function findFirstInDirs(
@@ -259,28 +194,11 @@ async function findFirstInDirs(
   signal?: AbortSignal,
   strictErrors?: boolean
 ): Promise<string | null> {
-  let unavailable: WslTranscriptFsError | undefined
   for (const dir of dirs) {
-    try {
-      const hit = isWslUncPath(dir)
-        ? await findWslSessionPath(agent, dir, sessionId, signal)
-        : await findHostSessionFile(agent, dir, sessionId, signal, strictErrors)
-      if (hit) {
-        return hit
-      }
-    } catch (error) {
-      // A caller abort that races the refusal stays authoritative.
-      signal?.throwIfAborted()
-      if (strictErrors) {
-        throw error
-      }
-      // Why: one stalled distro must not hide another root's hit.
-      unavailable = wslTranscriptFsRefusal(error)
+    const hit = await findHostSessionFile(agent, dir, sessionId, signal, strictErrors)
+    if (hit) {
+      return hit
     }
-  }
-  // No hit and at least one root never scanned: "couldn't look", not "missing".
-  if (unavailable) {
-    throw unavailable
   }
   return null
 }

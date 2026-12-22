@@ -1,14 +1,11 @@
-/**
- * The connect that converts a relay-era SSH host, and the source's retention across reconnects,
- * shared by the runtime relay-era cell and the upgraded-profile cell.
- */
+/** Connecting a managed SSH host and calling its server, shared by the managed-host specs. */
 import type { Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
 import { expect } from './quirky-app'
-import { readPersistedProfileState } from './persisted-profile-state'
-import { findQuirkydMigrationSourceCutoverForTarget } from '../../../src/main/ssh/quirkyd-migration-cutover-journal'
-import { RuntimeClient } from '../../../src/cli/runtime/client'
 
-const CONVERT_TIMEOUT_MS = 8 * 60_000
+const CONNECT_TIMEOUT_MS = 8 * 60_000
+
+export const MANAGED_FOLDER_NAME = 'managed E2E folder'
 
 const RECONNECT_STEP_TIMEOUT_MS = 6 * 60_000
 
@@ -72,29 +69,13 @@ function isManaged(server: unknown): boolean {
   )
 }
 
-/** The relay-era catalog rows this profile still holds for the host. */
-function sourceRows(
-  userData: string,
-  targetId: string
-): { repos: number; folderWorkspaces: number } {
-  const state = readPersistedProfileState(userData)
-  const count = (rows: unknown): number =>
-    (Array.isArray(rows) ? rows : []).filter((row) => row?.connectionId === targetId).length
-  return { repos: count(state.repos), folderWorkspaces: count(state.folderWorkspaces) }
-}
-
-function targetLeases(userData: string, targetId: string): { state?: unknown }[] {
-  const leases = readPersistedProfileState(userData).sshRemotePtyLeases
-  return (Array.isArray(leases) ? leases : []).filter((lease) => lease?.targetId === targetId)
-}
-
 export async function serverCall(
   page: Page,
   selector: string,
   method: string,
   params?: unknown
 ): Promise<string> {
-  // Why a long budget: a fresh server's first session inventory restores every migrated tab.
+  // Why a long budget: a fresh server's first call can wait on its session inventory.
   const response = await page.evaluate((args) => window.api.runtimeEnvironments.call(args), {
     selector,
     method,
@@ -108,131 +89,116 @@ export async function serverCall(
   return text
 }
 
-/** A path as it appears inside a JSON response: Windows backslashes arrive escaped. */
-function jsonText(value: string): string {
-  return JSON.stringify(value).slice(1, -1)
+async function serverResult<T>(
+  page: Page,
+  environmentId: string,
+  method: string,
+  params: unknown,
+  schema: z.ZodType<T>
+): Promise<T> {
+  const text = await serverCall(page, environmentId, method, params)
+  return z.object({ result: schema }).parse(JSON.parse(text)).result
 }
 
-export type ConvertedHost = {
+export type ManagedHostProjects = {
   targetId: string
+  environmentId: string
+  repoId: string
   worktreeId: string
   repoPath: string
+  folderId: string
   folderPath: string
+  /** Open in the host's editor tab once the projects are added. */
   sessionFilePath: string
 }
 
-/** Connects with the template in place, then proves conversion and retention. */
-export async function convertAndRetain(
-  page: Page,
-  userData: string,
-  host: ConvertedHost
-): Promise<void> {
-  const connected = await reconnect(page, host.targetId)
-  // Polls the whole state so a timeout reports why the host stayed on the relay.
+/** Connects a saved host, which sets its server up when it has none; returns that server's id. */
+export async function connectManagedHost(page: Page, targetId: string): Promise<string> {
+  const connected = await reconnect(page, targetId)
+  // Polls the whole state so a timeout reports why the host is not served.
   await expect
     .poll(
       async () => {
-        const server = await managedServer(page, host.targetId)
-        if (isManaged(server)) {
-          return 'managed'
-        }
-        const leases = targetLeases(userData, host.targetId)
-        const journal = findQuirkydMigrationSourceCutoverForTarget(userData, host.targetId)
-        const mainState = await page.evaluate(
-          async (id) => (await window.api.ssh.getState({ targetId: id }))?.managedServer ?? null,
-          host.targetId
-        )
-        return JSON.stringify({
-          server,
-          mainState,
-          connected,
-          leases,
-          journal: journal && { phase: journal.phase, updatedAt: journal.updatedAt }
-        })
+        const server = await managedServer(page, targetId)
+        return isManaged(server) ? 'managed' : JSON.stringify({ server, connected })
       },
-      { timeout: CONVERT_TIMEOUT_MS }
+      { timeout: CONNECT_TIMEOUT_MS }
     )
     .toBe('managed')
   const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
   const environment = environments.find((entry) => {
     const deployment = entry.quirkydDeployment
-    return deployment && deployment.kind !== 'wsl' && deployment.sshTargetId === host.targetId
+    return deployment && deployment.sshTargetId === targetId
   })
-  expect(environment, 'a managed server registered for the host').toBeTruthy()
-  expect(await serverCall(page, environment!.id, 'repo.list')).toContain(jsonText(host.repoPath))
-  expect(await serverCall(page, environment!.id, 'folderWorkspace.list')).toContain(
-    jsonText(host.folderPath)
+  if (!environment) {
+    throw new Error(`No managed server registered for ${targetId}`)
+  }
+  return environment.id
+}
+
+/** Connects a saved host, then adds a repository, a folder and an open README to its server. */
+export async function connectAndAddProjects(
+  page: Page,
+  host: { targetId: string; repoPath: string; folderPath: string; folderName?: string }
+): Promise<ManagedHostProjects> {
+  const environmentId = await connectManagedHost(page, host.targetId)
+  const { repo } = await serverResult(
+    page,
+    environmentId,
+    'repo.add',
+    { path: host.repoPath, kind: 'git' },
+    z.object({ repo: z.object({ id: z.string(), path: z.string() }) })
   )
-  // The relay-era editor tab moved with the session; the server lists it for every client.
+  const { group } = await serverResult(
+    page,
+    environmentId,
+    'projectGroup.create',
+    { name: 'managed E2E folders', parentPath: host.folderPath },
+    z.object({ group: z.object({ id: z.string() }) })
+  )
+  const { folderWorkspace } = await serverResult(
+    page,
+    environmentId,
+    'folderWorkspace.create',
+    {
+      projectGroupId: group.id,
+      name: host.folderName ?? MANAGED_FOLDER_NAME,
+      folderPath: host.folderPath
+    },
+    z.object({ folderWorkspace: z.object({ id: z.string() }) })
+  )
+  const worktreeId = `${repo.id}::${repo.path}`
+  await serverCall(page, environmentId, 'files.open', {
+    worktree: `id:${worktreeId}`,
+    relativePath: 'README.md'
+  })
+  // The server's change notice reaches the desktop on its own time.
   await expect
     .poll(
-      async () =>
-        await serverCall(page, environment!.id, 'session.tabs.list', {
-          worktree: `id:${host.worktreeId}`
-        }),
-      { timeout: 30_000 }
+      () =>
+        page.evaluate(
+          ({ worktreeId, folderId }) => {
+            const state = window.__store!.getState()
+            return (
+              Object.values(state.worktreesByRepo)
+                .flat()
+                .some((worktree) => worktree.id === worktreeId) &&
+              state.folderWorkspaces.some((folder) => folder.id === folderId)
+            )
+          },
+          { worktreeId, folderId: folderWorkspace.id }
+        ),
+      { timeout: 60_000, message: 'the added projects never reached the desktop' }
     )
-    .toContain(jsonText(host.sessionFilePath))
-  // A fresh managed server answers the whole inventory too, instead of waiting on a renderer.
-  expect(await serverCall(page, environment!.id, 'session.tabs.listAll', {})).toContain(
-    jsonText(host.sessionFilePath)
-  )
-
-  // 3. Source retained for a downgrade: kept and hidden, and still so after another connect.
-  const expectRetained = async (): Promise<void> => {
-    expect(findQuirkydMigrationSourceCutoverForTarget(userData, host.targetId)).toMatchObject({
-      phase: 'destination-committed',
-      sourceRetainedAt: expect.any(String)
-    })
-    expect(sourceRows(userData, host.targetId)).toEqual({ repos: 1, folderWorkspaces: 1 })
-    const listed = await page.evaluate(async (id) => {
-      const repos = await window.api.repos.list()
-      return repos.filter((repo) => repo.connectionId === id).length
-    }, host.targetId)
-    expect(listed, 'retained source rows stay hidden').toBe(0)
-    // The CLI, the phone and paired clients list through this desktop's runtime, not the renderer.
-    const persisted = readPersistedProfileState(userData).repos
-    const sourceRepoIds = new Set(
-      (Array.isArray(persisted) ? persisted : [])
-        .filter((repo) => repo?.connectionId === host.targetId)
-        .map((repo) => repo.id)
-    )
-    const runtime = new RuntimeClient(userData, 30_000, null, null)
-    const repos = (await runtime.call<{ repos: { id: string }[] }>('repo.list')).result.repos
-    const folders = (
-      await runtime.call<{ folderWorkspaces: { connectionId?: string | null }[] }>(
-        'folderWorkspace.list'
-      )
-    ).result.folderWorkspaces
-    const ps = (
-      await runtime.call<{
-        worktrees: { repoId: string }[]
-        hostScope?: { hostIds: string[]; omittedHostIds: string[] }
-      }>('worktree.ps')
-    ).result
-    const worktrees = ps.worktrees
-    // The old code named the converted host as "not covered", sending a user to a hidden host.
-    expect(ps.hostScope, 'runtime worktree.ps reports its host scope').toBeTruthy()
-    expect(
-      [...ps.hostScope!.hostIds, ...ps.hostScope!.omittedHostIds],
-      'runtime worktree.ps never names the converted host'
-    ).not.toContain(`ssh:${encodeURIComponent(host.targetId)}`)
-    expect(
-      repos.filter((repo) => sourceRepoIds.has(repo.id)),
-      'runtime repo.list'
-    ).toEqual([])
-    expect(
-      folders.filter((folder) => folder.connectionId === host.targetId),
-      'runtime folderWorkspace.list'
-    ).toEqual([])
-    expect(
-      worktrees.filter((worktree) => sourceRepoIds.has(worktree.repoId)),
-      'runtime worktree.ps'
-    ).toEqual([])
+    .toBe(true)
+  return {
+    targetId: host.targetId,
+    environmentId,
+    repoId: repo.id,
+    worktreeId,
+    repoPath: repo.path,
+    folderId: folderWorkspace.id,
+    folderPath: host.folderPath,
+    sessionFilePath: `${repo.path}/README.md`
   }
-  await expectRetained()
-  await reconnect(page, host.targetId)
-  await expect.poll(() => managedServer(page, host.targetId).then(isManaged)).toBe(true)
-  await expectRetained()
-  expect(await serverCall(page, environment!.id, 'repo.list')).toContain(jsonText(host.repoPath))
 }

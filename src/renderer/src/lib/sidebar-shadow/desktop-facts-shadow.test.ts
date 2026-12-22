@@ -29,10 +29,7 @@ describe('readWindowDesktopSidebarFacts', () => {
       repos: [server, ssh, local],
       workspaceHostOrder: ['ssh:box', 'local'],
       sshTargetLabels: new Map([['box', 'Build box']]),
-      sshConnectionStates: new Map([['box', sshState('auth-failed')]]),
-      wslHostStatuses: {
-        'env-2': { environmentId: 'env-2', distro: 'Ubuntu', state: 'ready', detail: null }
-      }
+      sshConnectionStates: new Map([['box', sshState('auth-failed')]])
     })
     expect(facts).toEqual({
       desktopActive: { hostId: 'local', worktreeId: 'repo-1::/a' },
@@ -44,7 +41,7 @@ describe('readWindowDesktopSidebarFacts', () => {
       ],
       workspaceHostOrder: ['ssh:box', 'local'],
       sshHosts: { 'ssh:box': { label: 'Build box', status: 'auth-failed' } },
-      wslHosts: { 'runtime:env-2': { distro: 'Ubuntu', state: 'ready' } }
+      wslHosts: {}
     })
   })
 })

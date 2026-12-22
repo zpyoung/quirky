@@ -53,8 +53,8 @@ export function captureQuirkydLaunchSshSessionCommand(): string {
   )
 }
 
-function recordPath(host: RemoteHostPlatform, userDataDir: string): string {
-  return quotePosixShell(joinRemotePath(host, userDataDir, QUIRKYD_LAUNCH_SSH_SESSION_FILENAME))
+function recordPath(userDataDir: string): string {
+  return quotePosixShell(joinRemotePath(userDataDir, QUIRKYD_LAUNCH_SSH_SESSION_FILENAME))
 }
 
 /**
@@ -63,8 +63,8 @@ function recordPath(host: RemoteHostPlatform, userDataDir: string): string {
  * counts only when its command line is this root's daemon: a stale PID file after a reboot can
  * name an unrelated process.
  */
-function liveDaemonShellFunction(host: RemoteHostPlatform, userDataDir: string): string {
-  const daemonDir = quotePosixShell(joinRemotePath(host, userDataDir, 'daemon'))
+function liveDaemonShellFunction(userDataDir: string): string {
+  const daemonDir = quotePosixShell(joinRemotePath(userDataDir, 'daemon'))
   return (
     `quirkyd_daemon_live() { quirkyd_ddir=${daemonDir}; for quirkyd_df in "$quirkyd_ddir"/daemon-v*.pid; do ` +
     '[ -f "$quirkyd_df" ] || continue; ' +
@@ -81,15 +81,12 @@ function liveDaemonShellFunction(host: RemoteHostPlatform, userDataDir: string):
  * Runs after `$!` is recorded. With a live daemon, the earlier record's session carries over
  * (or none, when unknown); otherwise this launch's own session is recorded.
  */
-export function writeQuirkydLaunchSshSessionCommand(
-  host: RemoteHostPlatform,
-  userDataDir: string
-): string {
-  const file = recordPath(host, userDataDir)
+export function writeQuirkydLaunchSshSessionCommand(userDataDir: string): string {
+  const file = recordPath(userDataDir)
   return (
     // Why mkdir: on a first deploy the detached server may not have created its data root yet.
     `{ quirkyd_bg=$!; ( umask 077; mkdir -p ${quotePosixShell(userDataDir)} ); ` +
-    `${liveDaemonShellFunction(host, userDataDir)} ` +
+    `${liveDaemonShellFunction(userDataDir)} ` +
     'quirkyd_daemon_live; quirkyd_dl=$?; ' +
     'if [ "$quirkyd_dl" = 0 ]; then ' +
     `quirkyd_prev=$(cat ${file}); rm -f ${file}; set -- $quirkyd_prev; ` +
@@ -103,12 +100,11 @@ export function writeQuirkydLaunchSshSessionCommand(
 
 /** Answers LIVE, EXITED, UNVERIFIABLE, NOT_RECORDED or NOT_APPLICABLE. */
 export function quirkydLaunchSshSessionProbeCommand(
-  host: RemoteHostPlatform,
   remoteInstallDir: string,
   userDataDir: string
 ): string {
-  const file = recordPath(host, userDataDir)
-  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, QUIRKYD_PID_FILENAME))
+  const file = recordPath(userDataDir)
+  const pidFile = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_PID_FILENAME))
   return [
     'quirkyd_mac=$(sw_vers -productVersion 2>/dev/null) || { echo NOT_APPLICABLE; exit 0; };',
     'quirkyd_major=${quirkyd_mac%%.*};',

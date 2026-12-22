@@ -3,6 +3,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   digest,
   initialize,
@@ -19,12 +21,16 @@ import {
   version,
   withSetupLease
 } from '../profile.mjs'
+import { adoptLateRecords } from './late-records.mjs'
+import { clearFailure, recordFailure } from './refusal.mjs'
 import { fingerprint, withSnapshot, yamlFiles } from './snapshot.mjs'
 import { sealedChecksum } from './validation.mjs'
 import { stage } from './stage.mjs'
 
 const migration = 'native-to-plugin-v1'
 const defaultQuota = 4 * 1024 ** 3
+// Stays under the host's ten minute limit for the whole run.
+const leasePatience = 9 * 60_000
 
 export function storageDirectory(profile) {
   return join(profile, 'plugin-data', 'quirky.issues')
@@ -77,10 +83,17 @@ function verifyPublication(path, report, result, quota) {
   }
 }
 
-function createEmpty(path, profile) {
+function createEmpty(path, profile, declined) {
   const db = new DatabaseSync(path)
   try {
-    const result = { profile, migration: 'empty', targetVersion: version, completedAt: Date.now() }
+    const result = {
+      profile,
+      migration: 'empty',
+      targetVersion: version,
+      completedAt: Date.now(),
+      // an owner who chose to start empty declined the old records, later ones included
+      ...(declined ? { declined } : {})
+    }
     transaction(db, () => {
       initialize(db)
       db.prepare('INSERT INTO setup VALUES (1,?)').run(JSON.stringify(result))
@@ -88,6 +101,44 @@ function createEmpty(path, profile) {
     return result
   } finally {
     db.close()
+  }
+}
+
+// Only a source that was never there may start empty, which permanently declines import.
+function hasLegacyTracker(profile) {
+  const source = join(profile, 'issues')
+  const root = lstatSync(source, { throwIfNoEntry: false })
+  if (!root) {
+    return false
+  }
+  if (!root.isDirectory()) {
+    throw new Error('Invalid source')
+  }
+  const names = readdirSync(source)
+  if (names.includes('issues.db')) {
+    return true
+  }
+  if (names.some((name) => name.startsWith('issues.db')) || yamlFiles(source).files.length) {
+    throw new Error('Source database missing')
+  }
+  return false
+}
+
+async function waitForLease(directory, work, patience) {
+  const deadline = Date.now() + patience
+  for (;;) {
+    let entered = false
+    try {
+      return await withSetupLease(directory, () => {
+        entered = true
+        return work()
+      })
+    } catch (error) {
+      if (entered || error.errcode !== 5 || Date.now() >= deadline) {
+        throw error
+      }
+      await delay(100)
+    }
   }
 }
 
@@ -110,7 +161,9 @@ export async function setup({
   if (!lstatSync(parent).isDirectory()) {
     throw new Error('Invalid destination')
   }
-  return withSetupLease(directory, async () => {
+  const pending = join(directory, '.staging.db')
+
+  async function perform(action, approval, automatic = false) {
     const current = receipt(directory)
     if (current) {
       if (
@@ -122,7 +175,6 @@ export async function setup({
       }
       throw new Error('Destination already active')
     }
-    const pending = join(directory, '.staging.db')
     if (action === 'status') {
       return { profile: profileId, staged: existsSync(pending) }
     }
@@ -139,7 +191,7 @@ export async function setup({
           throw new Error('Discard staging first')
         }
         const path = join(scratch, 'empty.db')
-        const result = createEmpty(path, profileId)
+        const result = createEmpty(path, profileId, !automatic)
         publish(directory, path)
         return result
       }
@@ -196,5 +248,52 @@ export async function setup({
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
-  })
+  }
+
+  async function importOnce() {
+    const current = receipt(directory)
+    if (current) {
+      const late = current.declined ? null : adoptLateRecords(owner, directory)
+      if (late && Object.values(late).some(Boolean)) {
+        console.error(JSON.stringify({ lateImport: late }))
+      }
+      return current
+    }
+    const names = readdirSync(directory)
+    for (const name of names.filter((entry) => entry.startsWith('.inspection-'))) {
+      rmSync(join(directory, name), { recursive: true, force: true })
+    }
+    if (!hasLegacyTracker(owner)) {
+      if (existsSync(pending) || names.some((name) => name.startsWith('backup-'))) {
+        throw new Error('Source missing after an import attempt')
+      }
+      return perform('empty', undefined, true)
+    }
+    const preview = await perform('preview')
+    try {
+      return await perform('apply', preview.approval)
+    } catch (error) {
+      if (!existsSync(pending)) {
+        throw error
+      }
+      // Staging is inert, so one rebuild covers a changed snapshot or an unusable leftover.
+      await perform('discard')
+      return perform('apply', preview.approval)
+    }
+  }
+
+  async function importReportingFailure() {
+    try {
+      const result = await importOnce()
+      clearFailure(directory)
+      return result
+    } catch (error) {
+      recordFailure(directory, error)
+      throw error
+    }
+  }
+
+  return action === 'auto'
+    ? waitForLease(directory, importReportingFailure, leasePatience)
+    : withSetupLease(directory, () => perform(action, approval))
 }

@@ -38,8 +38,7 @@ function selectedHomeFingerprint(path: string): string {
   return agentModelCatalogFingerprint({
     agent: 'codex',
     accountHomeVariable: 'CODEX_HOME',
-    accountHomePath: path,
-    wslDistro: null
+    accountHomePath: path
   })
 }
 
@@ -536,14 +535,11 @@ describe('agent model catalog service', () => {
     })
     const PROFILE_A = '0b0c6f5e-4f51-4c4a-9d3e-1a2b3c4d5e6f'
     const PROFILE_B = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f'
-    const openCodeRecord = (
-      home: AgentSessionAccountHome,
-      wslDistro: string | null = null
-    ): AgentSessionRecord => ({
+    const openCodeRecord = (home: AgentSessionAccountHome): AgentSessionRecord => ({
       ...record('/unused'),
       provider: 'opencode',
       accountHome: home,
-      location: { ...record('/unused').location, wslDistro }
+      location: { ...record('/unused').location }
     })
 
     it('probes under the account the chat pinned, and keeps each account’s listing apart', async () => {
@@ -566,21 +562,6 @@ describe('agent model catalog service', () => {
       const selected = await service.read({ agent: 'opencode' })
       expect(pinned.origin !== 'unknown' && pinned.models[0]!.id).toContain(PROFILE_A)
       expect(selected.origin !== 'unknown' && selected.models[0]!.id).toContain(PROFILE_B)
-    })
-
-    it('starts no host-side probe for a chat pinned inside WSL', async () => {
-      const probe = vi.fn(async () => listing('never'))
-      const service = createAgentModelCatalogService({
-        store: new AgentModelCatalogStore(),
-        getRecord: () => openCodeRecord(managed(PROFILE_A), 'Ubuntu'),
-        drivesRecord: () => true,
-        resolveAccountHome: async () => managed(PROFILE_B),
-        probes: { opencode: probe }
-      })
-      expect(await service.read({ agent: 'opencode', sessionId: 'session-1' })).toEqual({
-        origin: 'unknown'
-      })
-      expect(probe).not.toHaveBeenCalled()
     })
   })
 })

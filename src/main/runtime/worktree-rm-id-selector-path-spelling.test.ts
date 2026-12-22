@@ -37,18 +37,15 @@ const WORKTREE_PATH = '/srv/projects/workspaces/plugin-host'
 const CANONICAL_ID = `${REPO_ID}::${WORKTREE_PATH}`
 
 /** One directory, other spellings a stored id can legitimately carry. */
-const ID_SPELLINGS: [label: string, worktreePath: string, repoPath?: string][] = [
+const ID_SPELLINGS: [label: string, worktreePath: string][] = [
   ['a trailing slash', `${WORKTREE_PATH}/`],
   ['a doubled separator', '/srv/projects//workspaces/plugin-host'],
-  ['an NFD workspace name', '/srv/projects/workspaces/café-plugin'.normalize('NFD')],
-  // #15598/#15616: a Windows registration records backslashes; git reports forward slashes.
-  ['a backslash Windows spelling', 'D:\\Agentic\\game2\\battle-core', 'D:/Agentic/game2']
+  ['an NFD workspace name', '/srv/projects/workspaces/café-plugin'.normalize('NFD')]
 ]
 
 /** What a scan reports for a stored id: the same directory, canonically spelled. */
 function scannedSpellingOf(storedPath: string): string {
-  const slashed = /^[A-Za-z]:[\\/]/.test(storedPath) ? storedPath.replace(/\\/g, '/') : storedPath
-  return slashed.normalize('NFC').replace(/\/+/g, '/').replace(/\/$/, '')
+  return storedPath.normalize('NFC').replace(/\/+/g, '/').replace(/\/$/, '')
 }
 
 /** One registered repo whose worktree meta is writable, so a delete's `forgetLocal` is observable. */
@@ -105,9 +102,9 @@ beforeEach(() => {
 describe('worktree id selectors vs. the path spelling git reports (#16243)', () => {
   it.each(ID_SPELLINGS)(
     'resolves through the fleet path what `path:` resolves when the id carries %s',
-    async (_label, storedPath, repoPath) => {
-      scanReports(scannedSpellingOf(storedPath), repoPath)
-      const runtime = new QuirkyRuntimeService(makeStore(repoPath) as never)
+    async (_label, storedPath) => {
+      scanReports(scannedSpellingOf(storedPath))
+      const runtime = new QuirkyRuntimeService(makeStore() as never)
 
       // The CLI's shape, and the live data point: `path:` already resolves it.
       const byPath = await runtime.showManagedWorktree(`path:${storedPath}`)
@@ -120,9 +117,9 @@ describe('worktree id selectors vs. the path spelling git reports (#16243)', () 
 
   it.each(ID_SPELLINGS)(
     'resolves a host-qualified removal target when the id carries %s',
-    async (_label, storedPath, repoPath) => {
-      scanReports(scannedSpellingOf(storedPath), repoPath)
-      const runtime = new QuirkyRuntimeService(makeStore(repoPath) as never)
+    async (_label, storedPath) => {
+      scanReports(scannedSpellingOf(storedPath))
+      const runtime = new QuirkyRuntimeService(makeStore() as never)
       const internals = runtime as unknown as RemovalInternals
 
       // The scoped path the UI's delete takes must agree with the fleet path above.
@@ -177,39 +174,23 @@ describe('worktree id selectors vs. the path spelling git reports (#16243)', () 
     )
   })
 
-  // #15598/#15616: on Windows one checkout is recorded under both spellings, and git reports the
-  // forward-slash one. The backslash id itself rides the ID_SPELLINGS rows above; these pin the
-  // folding limits around it.
-  describe('Windows drive-letter spellings', () => {
-    const WINDOWS_REPO = 'D:/Agentic/game2'
-    const WINDOWS_WORKTREE = 'D:/Agentic/game2/battle-core'
+  // Folding case here would merge distinct directories for a delete.
+  it('never folds case in a path', async () => {
+    scanReports(WORKTREE_PATH)
+    const runtime = new QuirkyRuntimeService(makeStore() as never)
 
-    it('folds drive-letter case only for Windows paths, never for a POSIX path', async () => {
-      scanReports(WINDOWS_WORKTREE, WINDOWS_REPO)
-      const windowsRuntime = new QuirkyRuntimeService(makeStore(WINDOWS_REPO) as never)
+    await expect(
+      runtime.showManagedWorktree(`id:${REPO_ID}::/SRV/projects/workspaces/plugin-host`)
+    ).rejects.toThrow('selector_not_found')
+  })
 
-      // A Windows root is case-insensitive, as `path:` already treats it.
-      await expect(
-        windowsRuntime.showManagedWorktree(`id:${REPO_ID}::d:/agentic/game2/battle-core`)
-      ).resolves.toMatchObject({ path: WINDOWS_WORKTREE })
+  it('does not fold a backslash inside a path, where it is a valid filename character', async () => {
+    scanReports(WORKTREE_PATH)
+    const runtime = new QuirkyRuntimeService(makeStore() as never)
 
-      // A POSIX root is not: folding case there would merge distinct directories for a delete.
-      scanReports(WORKTREE_PATH)
-      const posixRuntime = new QuirkyRuntimeService(makeStore() as never)
-
-      await expect(
-        posixRuntime.showManagedWorktree(`id:${REPO_ID}::/SRV/projects/workspaces/plugin-host`)
-      ).rejects.toThrow('selector_not_found')
-    })
-
-    it('does not fold a backslash inside a POSIX path, where it is a valid filename character', async () => {
-      scanReports(WORKTREE_PATH)
-      const runtime = new QuirkyRuntimeService(makeStore() as never)
-
-      await expect(
-        runtime.showManagedWorktree(`id:${REPO_ID}::/srv/projects\\workspaces\\plugin-host`)
-      ).rejects.toThrow('selector_not_found')
-    })
+    await expect(
+      runtime.showManagedWorktree(`id:${REPO_ID}::/srv/projects\\workspaces\\plugin-host`)
+    ).rejects.toThrow('selector_not_found')
   })
 
   // The fail-closed guard on a delete-capable resolver: two rows spelling one directory must not

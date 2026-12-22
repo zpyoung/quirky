@@ -28,6 +28,20 @@ function frameKey(json: string): string {
   return json.replace(/"id":"[^"]+"/, '"id":"_"')
 }
 
+const onData = (): void => undefined
+
+async function servedPair() {
+  const pair = createFakeBridgePortPair()
+  await pair.flush()
+  return pair
+}
+
+/** A caller that widened the type, which the page's own check exists for. */
+function widened(value: unknown): Record<string, null> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliberately ill-typed input.
+  return value as Record<string, null>
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
 })
@@ -41,8 +55,8 @@ describe('bridge rpc envelope: page side', () => {
     const page = grantedPage()
     void page.client.sendRequest('worktree.ps', { a: 1 }, { timeoutMs: 50 })
     void page.client.sendRequest('worktree.ps', { a: 1 }, { timeoutMs: 50, envelope: {} })
-    page.client.subscribe('terminal.subscribe', { terminal: 't' }, () => undefined)
-    page.client.subscribe('terminal.subscribe', { terminal: 't' }, () => undefined, {
+    page.client.subscribe('terminal.subscribe', { terminal: 't' }, onData)
+    page.client.subscribe('terminal.subscribe', { terminal: 't' }, onData, {
       envelope: {}
     })
     const [, request, emptyRequest, subscribe, emptySubscribe] = page.sent.map(frameKey)
@@ -72,7 +86,7 @@ describe('bridge rpc envelope: page side', () => {
   it('carries a granted envelope beside params, out of options', () => {
     const page = grantedPage()
     void page.client.sendRequest('worktree.ps', undefined, { timeoutMs: 50, envelope: ENVELOPE })
-    page.client.subscribe('terminal.subscribe', { terminal: 't' }, () => undefined, {
+    page.client.subscribe('terminal.subscribe', { terminal: 't' }, onData, {
       envelope: ENVELOPE
     })
     const [, request, subscribe] = page.frames()
@@ -91,43 +105,32 @@ describe('bridge rpc envelope: page side', () => {
     expect(refusal).toBeInstanceOf(BridgeRpcEnvelopeUngrantedError)
     expect(refusal).toMatchObject({ code: 'bridge_rpc_envelope_ungranted' })
     expect(() =>
-      page.client.subscribe('terminal.subscribe', {}, () => undefined, { envelope: ENVELOPE })
+      page.client.subscribe('terminal.subscribe', {}, onData, { envelope: ENVELOPE })
     ).toThrow(BridgeRpcEnvelopeUngrantedError)
     expect(page.sent).toHaveLength(posted)
   })
 
-  it('refuses an envelope the shell reader would drop, instead of leaving the call pending', async () => {
-    const page = grantedPage()
-    const posted = page.sent.length
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a caller that widened the type, which the check exists for.
-    const notJson = { when: new Date(0), skip: undefined } as unknown as Record<string, null>
-    const refusal = await page.client
-      .sendRequest('worktree.ps', {}, { envelope: notJson })
-      .catch(readError)
-    expect(refusal).toBeInstanceOf(BridgeRpcEnvelopeInvalidError)
-    expect(refusal).toMatchObject({ code: 'bridge_rpc_envelope_invalid' })
-    expect(page.sent).toHaveLength(posted)
-  })
-
   it.each([
+    ['a value the shell reader would drop', { when: new Date(0), skip: undefined }],
     ['null', null],
     ['an array', []],
     ['a Date', new Date(0)]
   ])(
     'refuses %s as an envelope with a rejection, never a throw or a silent drop',
-    async (_, value) => {
+    async (_name, value) => {
       const page = grantedPage()
       const posted = page.sent.length
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a caller that widened the type, which the check exists for.
-      const envelope = value as unknown as Record<string, null>
+      const envelope = widened(value)
       let answer: Promise<unknown> | undefined
       expect(() => {
         answer = page.client.sendRequest('worktree.ps', {}, { envelope })
       }).not.toThrow()
-      expect(await answer?.catch(readError)).toBeInstanceOf(BridgeRpcEnvelopeInvalidError)
-      expect(() =>
-        page.client.subscribe('terminal.subscribe', {}, () => undefined, { envelope })
-      ).toThrow(BridgeRpcEnvelopeInvalidError)
+      const refusal = await answer?.catch(readError)
+      expect(refusal).toBeInstanceOf(BridgeRpcEnvelopeInvalidError)
+      expect(refusal).toMatchObject({ code: 'bridge_rpc_envelope_invalid' })
+      expect(() => page.client.subscribe('terminal.subscribe', {}, onData, { envelope })).toThrow(
+        BridgeRpcEnvelopeInvalidError
+      )
       expect(page.sent).toHaveLength(posted)
     }
   )
@@ -135,17 +138,15 @@ describe('bridge rpc envelope: page side', () => {
 
 describe('bridge rpc envelope: shell side', () => {
   it('grants every session the envelope', async () => {
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
+    const pair = await servedPair()
     expect(pair.client.getShellSession()?.grants.native).toContain(BRIDGE_RPC_ENVELOPE_GRANT)
   })
 
   it('hands a request and a subscribe envelope to the native client options', async () => {
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
+    const pair = await servedPair()
     void pair.client.sendRequest('worktree.ps', { a: 1 }, { timeoutMs: 50, envelope: ENVELOPE })
     void pair.client.sendRequest('worktree.ps', undefined, { envelope: ENVELOPE })
-    pair.client.subscribe('terminal.subscribe', { terminal: 't' }, () => undefined, {
+    pair.client.subscribe('terminal.subscribe', { terminal: 't' }, onData, {
       envelope: ENVELOPE
     })
     await pair.flush()
@@ -157,12 +158,11 @@ describe('bridge rpc envelope: shell side', () => {
   })
 
   it('calls the native client exactly as before when no envelope crossed', async () => {
-    const pair = createFakeBridgePortPair()
-    await pair.flush()
+    const pair = await servedPair()
     void pair.client.sendRequest('worktree.ps')
     void pair.client.sendRequest('worktree.ps', { a: 1 })
     void pair.client.sendRequest('worktree.ps', { a: 1 }, { timeoutMs: 50 })
-    pair.client.subscribe('terminal.subscribe', { terminal: 't' }, () => undefined)
+    pair.client.subscribe('terminal.subscribe', { terminal: 't' }, onData)
     await pair.flush()
     expect(pair.rpc.requests.map((request) => request.args)).toEqual([
       ['worktree.ps'],
@@ -203,7 +203,6 @@ describe('bridge rpc envelope: mixed versions', () => {
   })
 
   it('a shell drops a frame key it does not declare and still serves the frame', () => {
-    // The rule an older shell applies to `envelope`: unknown keys are stripped, never refused.
     const frame = {
       v: BRIDGE_PROTOCOL_VERSION,
       type: 'request',

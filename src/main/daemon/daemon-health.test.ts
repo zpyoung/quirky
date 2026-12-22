@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { createServer, connect, type Server } from 'node:net'
 import { DaemonServer } from './daemon-server'
 import { selectDaemonEndpoint } from './daemon-endpoint-generation'
@@ -82,9 +82,7 @@ function canConnect(socketPath: string): Promise<boolean> {
 }
 
 function daemonTestSocketPath(dir: string): string {
-  return process.platform === 'win32'
-    ? `\\\\.\\pipe\\${basename(dir)}-daemon.sock`
-    : join(dir, 'daemon.sock')
+  return join(dir, 'daemon.sock')
 }
 
 describe('daemon health', () => {
@@ -117,56 +115,11 @@ describe('daemon health', () => {
       await expect(healthCheckDaemon(socketPath, tokenPath)).resolves.toBe(true)
       await expect(checkDaemonHealthWithCoverage(socketPath, tokenPath)).resolves.toEqual({
         verdict: 'healthy',
-        coverage: process.platform === 'win32' ? 'handshake' : 'pty-spawn'
+        coverage: 'pty-spawn'
       })
       expect(ptySpawnHealthCheck).toHaveBeenCalledTimes(3)
     } finally {
       await server.shutdown()
-    }
-  })
-
-  it('treats missing coverage from a legacy Windows daemon as handshake-only', async () => {
-    writeFileSync(tokenPath, 'legacy-token')
-    const server = createServer((socket) => {
-      let pending = ''
-      socket.on('data', (chunk) => {
-        pending += chunk.toString()
-        for (;;) {
-          const newline = pending.indexOf('\n')
-          if (newline === -1) {
-            return
-          }
-          const message: unknown = JSON.parse(pending.slice(0, newline))
-          const type =
-            typeof message === 'object' && message !== null && 'type' in message
-              ? message.type
-              : undefined
-          pending = pending.slice(newline + 1)
-          if (type === 'hello') {
-            socket.write(`${JSON.stringify({ type: 'hello', ok: true })}\n`)
-          } else if (type === 'ptySpawnHealth') {
-            socket.write(
-              `${JSON.stringify({ id: 'health-1', ok: true, payload: { healthy: true } })}\n`
-            )
-          }
-        }
-      })
-    })
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(socketPath, resolve)
-    })
-
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      await expect(checkDaemonHealthWithCoverage(socketPath, tokenPath)).resolves.toEqual({
-        verdict: 'healthy',
-        coverage: 'handshake'
-      })
-    } finally {
-      Object.defineProperty(process, 'platform', platform)
-      await closeServer(server)
     }
   })
 
@@ -465,22 +418,12 @@ describe('startTimeMatches', () => {
   })
 
   it('returns true when actual start time cannot be read (fail-open)', () => {
-    if (process.platform === 'win32') {
-      // Windows always returns null from getProcessStartedAtMs, which is the
-      // fail-open case we want.
-      expect(startTimeMatches(process.pid, 1_700_000_000_000)).toBe(true)
-      return
-    }
     // Pid 0 is the kernel scheduler — ps -p 0 / /proc/0 both fail, so
     // getProcessStartedAtMs returns null and the check fails open.
     expect(startTimeMatches(0, 1_700_000_000_000)).toBe(true)
   })
 
   it('returns true for matching start time within tolerance', () => {
-    if (process.platform === 'win32') {
-      // Skip on Windows — getProcessStartedAtMs always returns null.
-      return
-    }
     const actual = getProcessStartedAtMs(process.pid)
     if (actual === null) {
       // Platform can't probe — skip
@@ -665,7 +608,7 @@ describe('killStaleDaemon ownership decisions', () => {
     expect(existsSync(getDaemonPidPath(dir))).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     "leaves a replacement's pid record after killing the recorded owner",
     async () => {
       const child = spawn(

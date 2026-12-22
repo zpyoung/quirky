@@ -1,7 +1,8 @@
 import { ArrowUpFromLine, X } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
-import { colors, radii, spacing } from '../theme/mobile-theme'
+import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
+import { hostCardFrameStyles } from '../components/mobile-host-card-frame-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** Home's update notice, drawn in the host card's frame so it reads as part of that list. */
@@ -36,7 +37,7 @@ export function AppUpdateCard(props: {
         accessibilityRole="button"
         accessibilityLabel={`Dismiss Quirky ${props.version} update`}
         hitSlop={8}
-        style={({ pressed }) => [styles.dismissButton, pressed && styles.dismissPressed]}
+        style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
         onPress={props.onDismiss}
       >
         <X size={16} color={colors.textSecondary} />
@@ -45,45 +46,8 @@ export function AppUpdateCard(props: {
   )
 }
 
-// Same frame, icon well and spacing as MobileHostCard.
 const styles = themedStyleSheet(() => ({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.card,
-    backgroundColor: colors.bgPanel,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    overflow: 'hidden'
-  },
-  cardMain: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: spacing.md,
-    paddingVertical: 12
-  },
-  cardPressed: { backgroundColor: colors.bgRaised },
-  icon: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    marginRight: 14
-  },
-  main: { flex: 1, minWidth: 0, marginRight: spacing.sm },
+  ...hostCardFrameStyles(),
   title: { color: colors.textPrimary, fontSize: 15, fontWeight: '600', lineHeight: 20 },
-  subtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 },
-  dismissButton: {
-    width: 40,
-    height: 40,
-    marginHorizontal: spacing.xs,
-    borderRadius: radii.row,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  dismissPressed: { backgroundColor: colors.bgRaised }
+  subtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 }
 }))

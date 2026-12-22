@@ -16,18 +16,9 @@ import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { SkillsDiscoverParams } from '../../../../shared/rpc-contract/skills-params'
 
 /** Exported so the delete plan's root rebuild resolves its target exactly the
- *  way `skills.discover` resolved the scan's — including WSL. */
-export function resolveDiscoveryTarget(
-  params: z.infer<typeof SkillDiscoveryTargetSchema>,
-  runtime: Pick<QuirkyRuntimeService, 'resolveProjectRuntimeForWorktree'>
-) {
-  const target = params.projectRuntime
-    ? params
-    : {
-        ...params,
-        projectRuntime: runtime.resolveProjectRuntimeForWorktree(params.worktreeId)
-      }
-  return resolveSkillDiscoveryTarget(target)
+ *  way `skills.discover` resolved the scan's. */
+export function resolveDiscoveryTarget(params: z.infer<typeof SkillDiscoveryTargetSchema>) {
+  return resolveSkillDiscoveryTarget(params)
 }
 
 function skillDeleteDependencies(
@@ -35,7 +26,7 @@ function skillDeleteDependencies(
 ): SkillDeleteRequestDependencies {
   return {
     repos: () => runtime.listRepos(),
-    resolveProviderRootOverrides: (target) => runtime.resolveSkillDiscoveryProviderRoots(target),
+    resolveProviderRootOverrides: () => runtime.resolveSkillDiscoveryProviderRoots(),
     userDataPath: getAppEnvironment().getPath('userData')
   }
 }
@@ -46,12 +37,9 @@ export const SKILL_METHODS = [
     permission: 'workspace',
     params: SkillsDiscoverParams,
     handler: async (params, { runtime }) => {
-      // Why: the executing runtime owns WSL project preferences. Remote callers
-      // send worktree identity only; trusting their projectRuntime absence
-      // would scan this host's native filesystem for a WSL-configured project.
-      const resolvedTarget = resolveDiscoveryTarget(params, runtime)
+      const resolvedTarget = resolveDiscoveryTarget(params)
       return discoverSkillsOnTarget(resolvedTarget, runtime.listRepos(), {
-        providerRootOverrides: await runtime.resolveSkillDiscoveryProviderRoots(resolvedTarget),
+        providerRootOverrides: await runtime.resolveSkillDiscoveryProviderRoots(),
         refresh: params.refresh === true
       })
     }
@@ -63,7 +51,7 @@ export const SKILL_METHODS = [
     handler: async (params, { runtime }) =>
       previewSkillDeleteRequest(
         params,
-        resolveDiscoveryTarget(params.target ?? {}, runtime),
+        resolveDiscoveryTarget(params.target ?? {}),
         skillDeleteDependencies(runtime)
       )
   }),
@@ -74,7 +62,7 @@ export const SKILL_METHODS = [
     handler: async (params, { runtime }) =>
       runSkillDeleteRequest(
         params,
-        resolveDiscoveryTarget(params.target ?? {}, runtime),
+        resolveDiscoveryTarget(params.target ?? {}),
         skillDeleteDependencies(runtime)
       )
   })

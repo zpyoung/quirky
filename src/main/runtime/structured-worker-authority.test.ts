@@ -21,8 +21,7 @@ function installRecordProvider(provider: string | null): void {
   hostRef.current = {
     deps: {
       store: {
-        getRecord: () =>
-          provider ? { provider, location: { executionHostId: 'local', wslDistro: null } } : null
+        getRecord: () => (provider ? { provider, location: { executionHostId: 'local' } } : null)
       }
     }
   }

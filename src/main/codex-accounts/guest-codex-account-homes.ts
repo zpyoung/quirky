@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { getSystemCodexHomePath } from '../codex/codex-home-paths'
 import { resolveHostCodexManagedHomeVerdict } from './host-codex-managed-home-ownership'
 
-// Where the desktop creates a managed Codex account's home inside a guest (a WSL distro):
+// Where a managed Codex account's home sits on a guest host:
 // `$HOME/<root>/<accountId>/home`, owned by an `.quirky-managed-home` marker holding the id.
 export const GUEST_CODEX_ACCOUNTS_ROOT_SEGMENTS = ['.local', 'share', 'quirky', 'codex-accounts']
 

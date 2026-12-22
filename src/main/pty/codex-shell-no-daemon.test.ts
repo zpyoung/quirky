@@ -17,17 +17,11 @@ import {
   getPosixCodexShellLaunchPreflight
 } from '../../shared/codex-shell-function'
 import { resolveFishBinary } from '../../shared/fish-binary-requirement'
-import { getPowerShellAgentWrappers } from '../../shared/powershell-agent-wrappers'
 import {
   CODEX_REMOTE_VIEWER_SSH_CONNECTION,
   REMOTE_VIEWER_CLIPBOARD_ENV
 } from '../../shared/remote-viewer-clipboard-env'
-
-const isWindows = process.platform === 'win32'
 const fishLookup = resolveFishBinary()
-const canRun = (command: string): boolean =>
-  spawnSync(command, ['-NoLogo', '-NoProfile', '-Command', 'exit 0']).status === 0
-const pwshAvailable = canRun('pwsh')
 
 const HELP_WITH_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-daemon  Run in-process\n'
 const HELP_WITHOUT_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-alt-screen\n'
@@ -36,7 +30,6 @@ const HELP_WITHOUT_FLAG = 'Usage: codex [OPTIONS] [PROMPT]\n      --no-alt-scree
 const ADDED: string[][] = [
   [],
   ['fix the bug'],
-  // Why: Windows PowerShell and pwsh's .cmd passing drop embedded quotes unless the wrapper escapes them.
   ['say "hi" to "bob"'],
   ['exec the plan'],
   ['-m', 'gpt-5', '--yolo', 'x'],
@@ -75,8 +68,7 @@ const UNCHANGED: string[][] = [
 ]
 const ALL = [...ADDED, ...UNCHANGED]
 
-type Shell = 'bash' | 'zsh' | 'fish' | 'pwsh' | 'powershell'
-const isPowerShell = (shell: Shell): boolean => shell === 'pwsh' || shell === 'powershell'
+type Shell = 'bash' | 'zsh' | 'fish'
 const roots: string[] = []
 
 afterEach(() => {
@@ -102,28 +94,6 @@ function makeSandbox(help: string): Sandbox {
   const helpLog = join(root, 'help.log')
   writeFileSync(helpFile, help)
   writeFileSync(helpLog, '')
-  if (isWindows) {
-    // Why a .cmd shim over node: the shape npm installs, and what Get-Command resolves.
-    writeFileSync(
-      join(bin, 'fake.js'),
-      `const fs = require('fs')
-const a = process.argv.slice(2)
-if (a.length === 1 && a[0] === '--help') {
-  fs.appendFileSync(${JSON.stringify(helpLog)}, 'help\\n')
-  process.stdout.write(fs.readFileSync(${JSON.stringify(helpFile)}, 'utf8'))
-  process.exit(0)
-}
-let out = ['ARGV', ...a].join('|')
-if (process.env.FAKE_CODEX_READ_CLIPBOARD_ENV === '1') out += '|ssh=' + (process.env.SSH_CONNECTION ?? '<unset>')
-if (process.env.FAKE_CODEX_READ_STDIN === '1') out += '|stdin=' + fs.readFileSync(0, 'utf8').trim()
-console.log(out)
-process.exit(Number(process.env.FAKE_CODEX_EXIT || 0))
-`
-    )
-    const codex = join(bin, 'codex.cmd')
-    writeFileSync(codex, '@node "%~dp0fake.js" %*\r\n')
-    return { bin, codex, helpFile, helpLog }
-  }
   const codex = join(bin, 'codex')
   writeExecutable(
     codex,
@@ -145,9 +115,6 @@ function helpProbes(sandbox: Sandbox): number {
 }
 
 function quote(shell: Shell, word: string): string {
-  if (isPowerShell(shell)) {
-    return `'${word.replace(/'/g, "''")}'`
-  }
   if (shell === 'fish') {
     return `'${word.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
   }
@@ -166,15 +133,10 @@ function run(
   preamble = ''
 ): { status: number | null; stdout: string; stderr: string } {
   const template =
-    shell === 'fish'
-      ? getFishCodexShellLaunchPreflight()
-      : isPowerShell(shell)
-        ? getPowerShellAgentWrappers()
-        : getPosixCodexShellLaunchPreflight()
+    shell === 'fish' ? getFishCodexShellLaunchPreflight() : getPosixCodexShellLaunchPreflight()
   // Why the guard: rows include `login`, which a real codex would run against the host's account.
-  const guard = isPowerShell(shell)
-    ? `if ((Get-Command codex -CommandType Application | Select-Object -First 1).Source -ne ${quote(shell, sandbox.codex)}) { exit 97 }`
-    : shell === 'fish'
+  const guard =
+    shell === 'fish'
       ? `test (command -s codex) = ${quote(shell, sandbox.codex)}; or exit 97`
       : `[ "$(command -v codex)" = ${quote(shell, sandbox.codex)} ] || exit 97`
   const body = `${guard}\n${preamble}\n${template}\n${script}`
@@ -186,9 +148,7 @@ function run(
       ? ['/bin/bash', ['--noprofile', '--norc', scriptFile]]
       : shell === 'zsh'
         ? ['/bin/zsh', ['-f', scriptFile]]
-        : shell === 'fish'
-          ? [String(fishLookup.path), ['--no-config', '-c', body]]
-          : [shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', body]]
+        : [String(fishLookup.path), ['--no-config', '-c', body]]
   const result = spawnSync(command, args, {
     encoding: 'utf-8',
     env: {
@@ -215,22 +175,15 @@ function expectedLine(argv: string[], added: boolean): string {
 }
 
 const shells: [Shell, boolean][] = [
-  ['bash', !isWindows && existsSync('/bin/bash')],
-  ['zsh', !isWindows && existsSync('/bin/zsh')],
-  ['fish', fishLookup.available],
-  ['pwsh', pwshAvailable],
-  // Why: Windows PowerShell 5.1 turns redirected native stderr into errors, unlike pwsh.
-  ['powershell', isWindows && canRun('powershell')]
+  ['bash', existsSync('/bin/bash')],
+  ['zsh', existsSync('/bin/zsh')],
+  ['fish', fishLookup.available]
 ]
 
 describe('codex wrapper --no-daemon rule', () => {
-  it('has pwsh when CI demanded it', () => {
-    expect(process.env.QUIRKY_REQUIRE_PWSH !== '1' || pwshAvailable).toBe(true)
-  })
-
   for (const [shell, available] of shells) {
     describe.skipIf(!available)(shell, () => {
-      it.skipIf(isPowerShell(shell)).each([
+      it.each([
         ['1', undefined, undefined, CODEX_REMOTE_VIEWER_SSH_CONNECTION, '0'],
         ['1', undefined, undefined, CODEX_REMOTE_VIEWER_SSH_CONNECTION, '3'],
         ['0', undefined, undefined, '<unset>', '0'],
@@ -279,11 +232,9 @@ describe('codex wrapper --no-daemon rule', () => {
       it('adds nothing with QUIRKY_CODEX_ISOLATE=0, read on every call', () => {
         const sandbox = makeSandbox(HELP_WITH_FLAG)
         const setIsolate = (value: string): string =>
-          isPowerShell(shell)
-            ? `$env:QUIRKY_CODEX_ISOLATE = '${value}'`
-            : shell === 'fish'
-              ? `set -gx QUIRKY_CODEX_ISOLATE ${value}`
-              : `export QUIRKY_CODEX_ISOLATE=${value}`
+          shell === 'fish'
+            ? `set -gx QUIRKY_CODEX_ISOLATE ${value}`
+            : `export QUIRKY_CODEX_ISOLATE=${value}`
         const result = run(
           shell,
           ['codex a', setIsolate('1'), 'codex b', setIsolate('0'), 'codex c'].join('\n'),
@@ -297,9 +248,7 @@ describe('codex wrapper --no-daemon rule', () => {
       it('re-probes --help when Codex changes version mid-shell', () => {
         const sandbox = makeSandbox(HELP_WITH_FLAG)
         const swap = (help: string): string =>
-          isPowerShell(shell)
-            ? `Set-Content -NoNewline -LiteralPath ${quote(shell, sandbox.helpFile)} -Value ${quote(shell, help)}`
-            : `printf '%s' ${quote(shell, help)} > ${quote(shell, sandbox.helpFile)}`
+          `printf '%s' ${quote(shell, help)} > ${quote(shell, sandbox.helpFile)}`
         const result = run(
           shell,
           ['codex a', swap(HELP_WITHOUT_FLAG), 'codex b', swap(HELP_WITH_FLAG), 'codex c'].join(
@@ -313,9 +262,8 @@ describe('codex wrapper --no-daemon rule', () => {
 
       it("keeps piped stdin for Codex and returns Codex's exit status", () => {
         const sandbox = makeSandbox(HELP_WITH_FLAG)
-        const script = isPowerShell(shell)
-          ? `'piped' | codex exec -\n"status=$LASTEXITCODE"`
-          : shell === 'fish'
+        const script =
+          shell === 'fish'
             ? `printf piped | codex exec -\necho status=$status`
             : `printf piped | codex exec -\necho status=$?`
         const result = run(shell, script, sandbox, {
@@ -416,7 +364,7 @@ describe('codex wrapper --no-daemon rule', () => {
     ['bash', 'shopt -s expand_aliases'],
     ['zsh', 'setopt aliases']
   ] as const) {
-    it.skipIf(isWindows || !existsSync(`/bin/${shell}`))(
+    it.skipIf(!existsSync(`/bin/${shell}`))(
       `applies a user alias named codex defined before the wrapper in ${shell}`,
       () => {
         const sandbox = makeSandbox(HELP_WITH_FLAG)
@@ -434,44 +382,11 @@ describe('codex wrapper --no-daemon rule', () => {
     )
   }
 
-  it.skipIf(isWindows || !existsSync('/bin/zsh'))(
-    'creates no globals under warn_create_global',
-    () => {
-      const sandbox = makeSandbox(HELP_WITH_FLAG)
-      const result = run('zsh', 'setopt warn_create_global no_unset\ncodex x', sandbox)
+  it.skipIf(!existsSync('/bin/zsh'))('creates no globals under warn_create_global', () => {
+    const sandbox = makeSandbox(HELP_WITH_FLAG)
+    const result = run('zsh', 'setopt warn_create_global no_unset\ncodex x', sandbox)
 
-      expect(result.stderr).toBe('')
-      expect(result.stdout.trim()).toBe('ARGV|--no-daemon|x')
-    }
-  )
-
-  for (const [shell, available] of shells.filter(([name]) => isPowerShell(name))) {
-    it.skipIf(!available)(
-      `${shell} runs under StrictMode and Stop with a failing, noisy hook prep`,
-      () => {
-        const sandbox = makeSandbox(HELP_WITH_FLAG)
-        const prep = join(sandbox.bin, isWindows ? 'quirky-prep.cmd' : 'quirky-prep')
-        writeExecutable(
-          prep,
-          isWindows
-            ? '@echo prep-noise 1>&2\r\n@exit /b 7\r\n'
-            : '#!/bin/sh\necho prep-noise >&2\nexit 7\n'
-        )
-        const result = run(
-          shell,
-          'codex x\n"status=$LASTEXITCODE"',
-          sandbox,
-          { QUIRKY_CODEX_LAUNCH_PREFLIGHT: prep },
-          [
-            'Set-StrictMode -Version Latest',
-            '$ErrorActionPreference = "Stop"',
-            '$PSNativeCommandUseErrorActionPreference = $true'
-          ].join('\n')
-        )
-
-        expect(result.status, result.stderr).toBe(0)
-        expect(lines(result.stdout)).toEqual(['ARGV|--no-daemon|x', 'status=0'])
-      }
-    )
-  }
+    expect(result.stderr).toBe('')
+    expect(result.stdout.trim()).toBe('ARGV|--no-daemon|x')
+  })
 })

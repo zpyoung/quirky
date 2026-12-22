@@ -26,7 +26,6 @@ import {
   resolveAgentLaunchRuntime,
   resolveStartupAgentLaunchRuntime
 } from '../agent-launch-scope-runtime'
-import type { TuiAgent } from '../../../shared/tui-agent'
 import type { AgentLaunchRuntime } from '../../../shared/agent-launch-runtime'
 import type { TerminalWorkspaceLaunchScope } from '../runtime-legacy-worker-terminal-recovery-types'
 import { parseAppSshPtyId } from '../../../shared/ssh-pty-id'
@@ -286,7 +285,7 @@ export abstract class QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce ext
   }
 
   protected getLocalGitExecutionOptionArgs(repo: Repo): [] | [LocalProjectGhExecOptions] {
-    const localGitOptions = getLocalProjectGhExecOptions(this.requireStore(), repo)
+    const localGitOptions = getLocalProjectGhExecOptions(repo)
     return Object.keys(localGitOptions).length > 0 ? [localGitOptions] : []
   }
 
@@ -295,33 +294,19 @@ export abstract class QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce ext
       connectionId?: string | null
     }
   ): NodeJS.Platform {
-    // Orchestration passes a repo-only scope; the platform never reads its id or folder.
-    return agentLaunchPlatformForScope(this.requireStore(), {
-      id: '',
-      folderWorkspace: null,
-      ...scope,
-      connectionId: scope.connectionId ?? null
-    })
+    return agentLaunchPlatformForScope({ connectionId: scope.connectionId ?? null })
   }
 
-  protected resolveAgentLaunchRuntime(
-    scope: TerminalWorkspaceLaunchScope,
-    agent: TuiAgent | undefined
-  ): AgentLaunchRuntime {
-    return resolveAgentLaunchRuntime(this.requireStore(), scope, undefined, agent)
+  protected resolveAgentLaunchRuntime(scope: TerminalWorkspaceLaunchScope): AgentLaunchRuntime {
+    return resolveAgentLaunchRuntime(this.requireStore(), scope, undefined)
   }
 
   /** A startup's fact: the workspace it starts in, else the new worktree a create is making. */
   protected resolveStartupAgentLaunchRuntime(
     repo: Repo,
-    agent: TuiAgent,
     scope?: TerminalWorkspaceLaunchScope
   ): ReturnType<typeof resolveStartupAgentLaunchRuntime> {
     const store = this.requireStore()
-    return resolveStartupAgentLaunchRuntime(
-      store,
-      scope ?? newWorktreeLaunchScope(repo, store.getSettings()),
-      agent
-    )
+    return resolveStartupAgentLaunchRuntime(store, scope ?? newWorktreeLaunchScope(repo))
   }
 }

@@ -71,7 +71,7 @@ export function RuntimeEnvironmentsPane({
     mountedRef,
     loadEnvironments
   } = useRuntimeEnvironmentCatalog()
-  const managedCatalog = useManagedServerCatalog(environments, () => void loadEnvironments())
+  const managedCatalog = useManagedServerCatalog(environments)
 
   const getEnvironmentLabel = (value: string): string => {
     if (value === LOCAL_RUNTIME_VALUE) {
@@ -83,7 +83,7 @@ export function RuntimeEnvironmentsPane({
         'No server connected'
       )
     }
-    // Why the store: the default may be a WSL host, which the listed servers leave out.
+    // Why the store: the default may be a server the listed rows leave out.
     return (
       useAppStore.getState().runtimeEnvironments.find((environment) => environment.id === value)
         ?.name ?? 'remote server'

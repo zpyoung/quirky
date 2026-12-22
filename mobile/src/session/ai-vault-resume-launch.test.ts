@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AiVaultSession } from '../../../src/shared/ai-vault-types'
 import { buildAgentResumeStartupPlan } from '../../../src/shared/tui-agent-startup'
 import {
@@ -6,12 +6,12 @@ import {
   buildMobileAiVaultResumeCommand,
   createMobileAiVaultResumeMutationRegistry,
   readMobileAiVaultResumeHost,
-  readMobileRuntimeTerminalWindowsShell,
   resolveMobileAiVaultResumePlatform,
   resumeAiVaultSessionInTerminal
 } from './ai-vault-resume-launch'
 import { readMobileRuntimeHostPlatform } from '../transport/mobile-runtime-host-platform'
 import { RESUME_RPC_TIMEOUT_MS } from './ai-vault-resume-preparation'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 
 function session(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
   return {
@@ -40,93 +40,59 @@ function session(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
 }
 
 describe('buildMobileAiVaultResumeCommand', () => {
-  it('delegates POSIX command construction to the shared AI Vault builder', () => {
-    expect(buildMobileAiVaultResumeCommand({ session: session(), hostPlatform: 'darwin' })).toBe(
+  it.each<
+    [
+      string,
+      Partial<AiVaultSession>,
+      Omit<Parameters<typeof buildMobileAiVaultResumeCommand>[0], 'session'>,
+      string
+    ]
+  >([
+    [
+      'delegates POSIX command construction to the shared AI Vault builder',
+      {},
+      { hostPlatform: 'darwin' },
       "cd '/Users/ada/repo' 2>/dev/null; claude --resume 'session 1'"
-    )
-  })
-
-  it('uses PowerShell-safe queued command construction for default local Windows terminals', () => {
-    expect(
-      buildMobileAiVaultResumeCommand({
-        session: session({
-          agent: 'codex',
-          sessionId: 'codex-1',
-          cwd: 'C:\\repo app',
-          codexHome: 'C:\\Users\\Ada\\.codex'
-        }),
-        hostPlatform: 'win32'
-      })
-    ).toBe(
-      "Set-Location -LiteralPath 'C:\\repo app' -ErrorAction SilentlyContinue; $env:CODEX_HOME='C:\\Users\\Ada\\.codex'; codex resume 'codex-1'"
-    )
-  })
-
-  it('resumes OMP sessions by absolute transcript path like desktop', () => {
-    // Regression: custom OMP_CODING_AGENT_DIR / WSL-store sessions miss on an
-    // id lookup, so the forwarded filePath must win over the session id.
-    expect(
-      buildMobileAiVaultResumeCommand({
-        session: session({
-          agent: 'omp',
-          sessionId: '019f27cd-4268-7000-96e7-62f42a55c144',
-          filePath: '/Users/ada/.omp/agent/sessions/repo/sess.jsonl',
-          cwd: '/Users/ada/repo'
-        }),
-        hostPlatform: 'darwin'
-      })
-    ).toBe(
+    ],
+    // Custom OMP stores miss on an id lookup, so the transcript path must win over the id.
+    [
+      'resumes OMP sessions by absolute transcript path like desktop',
+      {
+        agent: 'omp',
+        sessionId: '019f27cd-4268-7000-96e7-62f42a55c144',
+        filePath: '/Users/ada/.omp/agent/sessions/repo/sess.jsonl',
+        cwd: '/Users/ada/repo'
+      },
+      { hostPlatform: 'darwin' },
       "cd '/Users/ada/repo' 2>/dev/null; omp --resume '/Users/ada/.omp/agent/sessions/repo/sess.jsonl'"
-    )
-  })
-
-  it('uses direct cmd syntax when the host Windows terminal is already cmd', () => {
-    // Why: resume text is typed into the live host tab. Nested `cmd /d /s /c`
-    // wrappers break interactive cmd quoting (see buildAiVaultResumeShellCommand).
-    const command = buildMobileAiVaultResumeCommand({
-      session: session({
+    ],
+    [
+      'prefixes the session Codex home on Linux targets',
+      {
         agent: 'codex',
         sessionId: 'codex-1',
-        cwd: 'C:\\repo app',
-        codexHome: 'C:\\Users\\Ada\\.codex'
-      }),
-      hostPlatform: 'win32',
-      hostTerminalWindowsShell: 'cmd.exe'
-    })
-    expect(command).toBe(
-      'cd /d "C:\\repo app" && set "CODEX_HOME=C:\\Users\\Ada\\.codex" && codex resume "codex-1"'
+        cwd: '/home/ada/repo',
+        codexHome: '/home/ada/.codex'
+      },
+      { hostPlatform: 'linux' },
+      "cd '/home/ada/repo' 2>/dev/null; CODEX_HOME='/home/ada/.codex' codex resume 'codex-1'"
+    ],
+    [
+      'passes command overrides through to the shared builder',
+      { sessionId: 'abc' },
+      { hostPlatform: 'linux', commandOverride: 'claude-dev' },
+      "cd '/Users/ada/repo' 2>/dev/null; claude-dev --resume 'abc'"
+    ]
+  ])('%s', (_name, overrides, options, command) => {
+    expect(buildMobileAiVaultResumeCommand({ session: session(overrides), ...options })).toBe(
+      command
     )
-  })
-
-  it('uses POSIX command construction and converts Codex home for WSL targets', () => {
-    expect(
-      buildMobileAiVaultResumeCommand({
-        session: session({
-          agent: 'codex',
-          sessionId: 'codex-1',
-          cwd: '/home/ada/repo',
-          codexHome: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex'
-        }),
-        hostPlatform: 'linux'
-      })
-    ).toBe("cd '/home/ada/repo' 2>/dev/null; CODEX_HOME='/home/ada/.codex' codex resume 'codex-1'")
-  })
-
-  it('passes command overrides through to the shared builder', () => {
-    expect(
-      buildMobileAiVaultResumeCommand({
-        session: session({ sessionId: 'abc' }),
-        hostPlatform: 'linux',
-        commandOverride: 'claude-dev'
-      })
-    ).toBe("cd '/Users/ada/repo' 2>/dev/null; claude-dev --resume 'abc'")
   })
 })
 
 describe('buildMobileAiVaultResumeLaunch', () => {
   it('routes Kimi through the resumable-agent startup plan', () => {
-    // Why: kimi joining RESUMABLE_TUI_AGENTS moves it off the plain command fallback, so the
-    // cd prefix Kimi needs (sessions are work-dir-scoped) must survive the new branch.
+    // Kimi sessions are work-dir-scoped, so the cd prefix must survive the startup-plan branch.
     const launch = buildMobileAiVaultResumeLaunch({
       session: session({
         agent: 'kimi',
@@ -216,9 +182,7 @@ describe('buildMobileAiVaultResumeLaunch', () => {
   })
 
   it('deletes inherited Codex homes when resuming a real-home session like desktop', () => {
-    // Regression: a user agentDefaultEnv CODEX_HOME (or a stale daemon-
-    // inherited home) must not reroute a bare real-home resume typed into the
-    // created pane; desktop already strips the pair at pane spawn.
+    // A configured or daemon-inherited CODEX_HOME must not reroute a real-home resume.
     const launch = buildMobileAiVaultResumeLaunch({
       session: session({ agent: 'codex', sessionId: 'codex-1', codexHome: null }),
       hostPlatform: 'darwin',
@@ -257,35 +221,35 @@ describe('buildMobileAiVaultResumeLaunch', () => {
   })
 })
 
+const createdTab = rpcOk({
+  tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1', title: 'Terminal' }
+})
+const inputSent = rpcOk({ send: { accepted: true } })
+const timeout = { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+
 describe('resumeAiVaultSessionInTerminal', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'lets the %s execution host select the Qoder resume command at creation',
     async (hostPlatform) => {
       const launch = buildMobileAiVaultResumeLaunch({
         session: session({ agent: 'qoder', sessionId: 'same-qoder-session' }),
         hostPlatform
       })
-      const sendRequest = vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1', title: 'Terminal' } }
-        })
-        .mockResolvedValueOnce({ ok: true, result: { send: { accepted: true } } })
-      await resumeAiVaultSessionInTerminal({ sendRequest }, 'worktree-1', {
+      const client = rpcTestClient([createdTab, inputSent])
+      await resumeAiVaultSessionInTerminal(client, 'worktree-1', {
         ...launch,
         clientMutationId: 'qoder-resume',
         hostCapabilities: ['session.tabs.qoderOwnedCreate.v1']
       })
-      expect(sendRequest).toHaveBeenCalledTimes(1)
-      expect(sendRequest).toHaveBeenCalledWith(
+      expect(client.sendRequest).toHaveBeenCalledTimes(1)
+      expect(client.sendRequest).toHaveBeenCalledWith(
         'session.tabs.createTerminal',
         expect.objectContaining({
           command: launch.command,
           launchAgent: 'qoder',
           launchConfig: launch.launchConfig
         }),
-        { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+        timeout
       )
       expect(launch.command).toContain('same-qoder-session')
     }
@@ -293,7 +257,7 @@ describe('resumeAiVaultSessionInTerminal', () => {
 
   it.each(
     [undefined, [], ['aiVault.v1']].flatMap((hostCapabilities) =>
-      (['darwin', 'linux', 'win32'] as const).map((hostPlatform) => ({
+      (['darwin', 'linux'] as const).map((hostPlatform) => ({
         hostCapabilities,
         hostPlatform
       }))
@@ -305,157 +269,99 @@ describe('resumeAiVaultSessionInTerminal', () => {
         session: session({ agent: 'qoder', sessionId: 'legacy-session' }),
         hostPlatform
       })
-      const sendRequest = vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1', title: 'Terminal' } }
-        })
-        .mockResolvedValueOnce({ ok: true, result: { send: { accepted: true } } })
-      await resumeAiVaultSessionInTerminal({ sendRequest }, 'worktree-1', {
+      const client = rpcTestClient([createdTab, inputSent])
+      await resumeAiVaultSessionInTerminal(client, 'worktree-1', {
         ...launch,
         hostCapabilities,
         clientMutationId: 'same-legacy-resume'
       })
-      expect(sendRequest).toHaveBeenCalledTimes(2)
-      expect(sendRequest.mock.calls[0]?.[1]).not.toHaveProperty('command')
-      expect(sendRequest.mock.calls[1]).toEqual([
+      expect(client.sendRequest).toHaveBeenCalledTimes(2)
+      expect(client.sendRequest.mock.calls[0]?.[1]).not.toHaveProperty('command')
+      expect(client.sendRequest.mock.calls[1]).toEqual([
         'terminal.send',
         { terminal: 'pty-1', text: launch.command, enter: true },
-        { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+        timeout
       ])
     }
   )
 
   it('creates a fresh terminal and sends the command with Enter', async () => {
-    const sendRequest = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1', title: 'Terminal' } }
-      })
-      .mockResolvedValueOnce({ ok: true, result: { send: { accepted: true } } })
+    const client = rpcTestClient([createdTab, inputSent])
+    const created = {
+      env: { ANTHROPIC_BASE_URL: 'http://localhost:3000' },
+      envToDelete: ['CODEX_HOME', 'QUIRKY_CODEX_HOME'],
+      launchConfig: {
+        agentCommand: 'claude',
+        agentArgs: '',
+        agentEnv: { ANTHROPIC_BASE_URL: 'http://localhost:3000' }
+      },
+      launchAgent: 'claude' as const,
+      clientMutationId: 'resume-1',
+      activate: false,
+      select: true,
+      navigation: 'caller' as const
+    }
 
     await expect(
-      resumeAiVaultSessionInTerminal({ sendRequest }, 'worktree-1', {
+      resumeAiVaultSessionInTerminal(client, 'worktree-1', {
         command: 'claude --resume abc',
-        env: { ANTHROPIC_BASE_URL: 'http://localhost:3000' },
-        envToDelete: ['CODEX_HOME', 'QUIRKY_CODEX_HOME'],
-        launchConfig: {
-          agentCommand: 'claude',
-          agentArgs: '',
-          agentEnv: { ANTHROPIC_BASE_URL: 'http://localhost:3000' }
-        },
-        launchAgent: 'claude',
-        clientMutationId: 'resume-1',
-        activate: false,
-        select: true,
-        navigation: 'caller'
+        ...created
       })
     ).resolves.toMatchObject({ id: 'tab-1', terminal: 'pty-1' })
-    expect(sendRequest).toHaveBeenNthCalledWith(
+    // The timeout rejects a mid-resume socket drop instead of parking on the reconnect waiter.
+    expect(client.sendRequest).toHaveBeenNthCalledWith(
       1,
       'session.tabs.createTerminal',
-      {
-        worktree: 'id:worktree-1',
-        env: { ANTHROPIC_BASE_URL: 'http://localhost:3000' },
-        envToDelete: ['CODEX_HOME', 'QUIRKY_CODEX_HOME'],
-        launchConfig: {
-          agentCommand: 'claude',
-          agentArgs: '',
-          agentEnv: { ANTHROPIC_BASE_URL: 'http://localhost:3000' }
-        },
-        launchAgent: 'claude',
-        clientMutationId: 'resume-1',
-        activate: false,
-        select: true,
-        navigation: 'caller'
-      },
-      // Why: a socket drop mid-resume must reject within the request timeout
-      // instead of parking on the reconnect waiter with the spinner pinned.
-      { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+      { worktree: 'id:worktree-1', ...created },
+      timeout
     )
-    expect(sendRequest).toHaveBeenNthCalledWith(
+    expect(client.sendRequest).toHaveBeenNthCalledWith(
       2,
       'terminal.send',
-      {
-        terminal: 'pty-1',
-        text: 'claude --resume abc',
-        enter: true
-      },
-      { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+      { terminal: 'pty-1', text: 'claude --resume abc', enter: true },
+      timeout
     )
   })
 
   it('tells the host which conversation the created pane resumes', async () => {
-    const sendRequest = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1', title: 'Terminal' } }
-      })
-      .mockResolvedValueOnce({ ok: true, result: { send: { accepted: true } } })
+    const client = rpcTestClient([createdTab, inputSent])
     const launch = buildMobileAiVaultResumeLaunch({
       session: session({ agent: 'codex', sessionId: 'codex-1' }),
       hostPlatform: 'darwin'
     })
 
-    await resumeAiVaultSessionInTerminal({ sendRequest }, 'worktree-1', launch)
+    await resumeAiVaultSessionInTerminal(client, 'worktree-1', launch)
 
-    expect(sendRequest).toHaveBeenNthCalledWith(
+    expect(client.sendRequest).toHaveBeenNthCalledWith(
       1,
       'session.tabs.createTerminal',
       expect.objectContaining({
         launchAgent: 'codex',
         resumeProviderSession: { key: 'session_id', id: 'codex-1' }
       }),
-      { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+      timeout
     )
   })
 
-  it('throws when terminal creation fails', async () => {
-    const sendRequest = vi.fn().mockResolvedValueOnce({
-      ok: false,
-      error: { message: 'no terminal' }
-    })
-    await expect(
-      resumeAiVaultSessionInTerminal({ sendRequest }, 'worktree-1', { command: 'command' })
-    ).rejects.toThrow('no terminal')
-  })
+  const untitledTab = rpcOk({ tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1' } })
 
-  it('throws when the created terminal response is malformed', async () => {
-    const sendRequest = vi.fn().mockResolvedValueOnce({ ok: true, result: { tab: { id: 'x' } } })
+  it.each([
+    ['terminal creation fails', [rpcFail('no terminal')], 'no terminal'],
+    [
+      'the created terminal response is malformed',
+      [rpcOk({ tab: { id: 'x' } })],
+      'The host sent a reply this app could not read (session.tabs.createTerminal)'
+    ],
+    ['terminal send fails', [untitledTab, rpcFail('send failed')], 'send failed'],
+    [
+      'terminal send is locked',
+      [untitledTab, rpcOk({ send: { accepted: false } })],
+      'Terminal input is locked'
+    ]
+  ])('throws when %s', async (_name, replies, message) => {
     await expect(
-      resumeAiVaultSessionInTerminal({ sendRequest }, 'worktree-1', { command: 'command' })
-    ).rejects.toThrow('The host sent a reply this app could not read (session.tabs.createTerminal)')
-  })
-
-  it('throws when terminal send fails or is locked', async () => {
-    const failedSend = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1' } }
-      })
-      .mockResolvedValueOnce({ ok: false, error: { message: 'send failed' } })
-    await expect(
-      resumeAiVaultSessionInTerminal({ sendRequest: failedSend }, 'worktree-1', {
-        command: 'command'
-      })
-    ).rejects.toThrow('send failed')
-
-    const lockedSend = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        result: { tab: { type: 'terminal', id: 'tab-1', terminal: 'pty-1' } }
-      })
-      .mockResolvedValueOnce({ ok: true, result: { send: { accepted: false } } })
-    await expect(
-      resumeAiVaultSessionInTerminal({ sendRequest: lockedSend }, 'worktree-1', {
-        command: 'command'
-      })
-    ).rejects.toThrow('Terminal input is locked')
+      resumeAiVaultSessionInTerminal(rpcTestClient(replies), 'worktree-1', { command: 'command' })
+    ).rejects.toThrow(message)
   })
 })
 
@@ -487,28 +393,14 @@ describe('createMobileAiVaultResumeMutationRegistry', () => {
 
 describe('resume platform helpers', () => {
   it('reads a valid host platform from status.get', () => {
-    expect(readMobileRuntimeHostPlatform({ hostPlatform: 'win32' })).toBe('win32')
+    expect(readMobileRuntimeHostPlatform({ hostPlatform: 'linux' })).toBe('linux')
     expect(readMobileRuntimeHostPlatform({ hostPlatform: 'not-a-platform' })).toBeNull()
   })
 
-  it('reads the host Windows terminal shell from status.get', () => {
-    expect(readMobileRuntimeTerminalWindowsShell({ terminalWindowsShell: 'wsl.exe' })).toBe(
-      'wsl.exe'
-    )
-    expect(readMobileRuntimeTerminalWindowsShell({ terminalWindowsShell: '' })).toBeNull()
-  })
-
   it('uses Linux/POSIX construction for SSH targets and host platform for local targets', () => {
-    expect(resolveMobileAiVaultResumePlatform('ssh', 'win32')).toBe('linux')
+    expect(resolveMobileAiVaultResumePlatform('ssh', 'darwin')).toBe('linux')
     expect(resolveMobileAiVaultResumePlatform('local', 'darwin')).toBe('darwin')
-    expect(
-      resolveMobileAiVaultResumePlatform(
-        'local',
-        'win32',
-        '\\\\wsl.localhost\\Ubuntu\\home\\ada\\repo'
-      )
-    ).toBe('linux')
-    expect(resolveMobileAiVaultResumePlatform('local', 'win32', 'C:\\repo', 'linux')).toBe('linux')
+    expect(resolveMobileAiVaultResumePlatform('local', 'linux')).toBe('linux')
     expect(resolveMobileAiVaultResumePlatform('runtime', 'linux')).toBeNull()
   })
 })
@@ -523,8 +415,8 @@ it.each([null, {}, { capabilities: 'session.tabs.qoderOwnedCreate.v1' }, { capab
 it('reads the execution platform and advertised safe-create capability together', () => {
   expect(
     readMobileAiVaultResumeHost({
-      hostPlatform: 'win32',
+      hostPlatform: 'linux',
       capabilities: ['session.tabs.qoderOwnedCreate.v1']
     })
-  ).toEqual({ platform: 'win32', capabilities: ['session.tabs.qoderOwnedCreate.v1'] })
+  ).toEqual({ platform: 'linux', capabilities: ['session.tabs.qoderOwnedCreate.v1'] })
 })

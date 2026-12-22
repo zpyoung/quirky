@@ -35,7 +35,7 @@ export function registerSkillsHandlers(store: Store, ipc?: IpcHandleRegistrar): 
   const handle = (channel: string, listener: IpcHandleListener): void =>
     handleMainWindowSkillIpc(channel, listener, ipc)
   const scanInventory = (): Promise<SkillFreshnessInventory> =>
-    // Why: the update command targets this machine's global homes. WSL and SSH
+    // Why: the update command targets this machine's global homes. SSH
     // inventories stay out until their installer rail has an equivalent proof.
     inventorySkillFreshness({ repos: store.getRepos() })
   let guardedUpdateInFlight = false

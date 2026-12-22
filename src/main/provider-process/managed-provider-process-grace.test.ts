@@ -46,27 +46,24 @@ describe('managed provider supervisor grace', () => {
     }
   )
 
-  it.each(['linux', 'win32'] as const)(
-    'accepts the floor on POSIX and the shorter Windows grace (%s)',
-    (platform) => {
-      const { child, spawn } = fixture()
-      const managed = spawnManagedProviderProcess(
-        { command: 'fixture-provider', args: [] },
-        {
-          spawnImpl: spawn,
-          platform,
-          site: 'fixture',
-          policy: (supervised) => ({
-            gracefulExitMs: supervised ? PROVIDER_SUPERVISOR_MAX_STOP_MS : 100,
-            forcedExitMs: 50
-          }),
-          acceptClose: (result) => result.root === 'exited'
-        }
-      )
-      expect(spawn).toHaveBeenCalledOnce()
-      expect(managed.rootVerdict).toBe('live')
-      child.emit('exit', 0, null)
-      expect(managed.rootVerdict).toBe('exited')
-    }
-  )
+  it.each(['linux', 'darwin'] as const)('accepts the graceful exit floor (%s)', (platform) => {
+    const { child, spawn } = fixture()
+    const managed = spawnManagedProviderProcess(
+      { command: 'fixture-provider', args: [] },
+      {
+        spawnImpl: spawn,
+        platform,
+        site: 'fixture',
+        policy: (supervised) => ({
+          gracefulExitMs: supervised ? PROVIDER_SUPERVISOR_MAX_STOP_MS : 100,
+          forcedExitMs: 50
+        }),
+        acceptClose: (result) => result.root === 'exited'
+      }
+    )
+    expect(spawn).toHaveBeenCalledOnce()
+    expect(managed.rootVerdict).toBe('live')
+    child.emit('exit', 0, null)
+    expect(managed.rootVerdict).toBe('exited')
+  })
 })

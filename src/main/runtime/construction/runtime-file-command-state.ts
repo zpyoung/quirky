@@ -28,7 +28,6 @@ import {
 import type { RuntimeStore } from '../runtime-store-contract'
 import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
 import type { Repo } from '../../../shared/repo-types'
-import { isWslMoveWorktreeBlocked } from '../../persistence/moving-wsl-projects/wsl-move-background-backoff'
 import { worktreeRowTarget } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeRepoSelector } from '../runtime-repo-selector'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -61,9 +60,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
-    localGitOptions?: {
-      wslDistro?: string
-    }
+    localGitOptions?: {}
   }>
   protected abstract resolveHostedReviewTarget(args: {
     repoSelector: RuntimeRepoSelector
@@ -189,8 +186,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
     persistMaterializedPushTarget: (worktree, pushTarget) => {
       const store = this.store
       const target = store ? worktreeRowTarget(store, worktree) : undefined
-      // Bookkeeping incidental to the push: a project a WSL move is taking skips it, not the push.
-      if (!store || !target || isWslMoveWorktreeBlocked(target.id, target.hostId)) {
+      if (!store || !target) {
         return
       }
       store.setWorktreeMeta(target, { pushTarget })
@@ -286,7 +282,6 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
 
   protected readonly repositoryIssueCommand = new RuntimeRepositoryIssueCommand({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
     getStore: () => this.store
   })
 

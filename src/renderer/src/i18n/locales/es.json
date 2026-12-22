@@ -346,12 +346,7 @@
       },
       "menuBarIcon": {
         "title": "Mostrar icono en la barra de menús",
-        "description": "Mantén un acceso directo de Quirky e indicador de actividad en la barra de menús de macOS.",
-        "keyword": {
-          "menuBar": "barra de menús",
-          "statusItem": "elemento de estado",
-          "activity": "actividad"
-        }
+        "description": "Mantén un acceso directo de Quirky e indicador de actividad en la barra de menús de macOS."
       },
       "chat": {
         "title": "Chat",
@@ -536,9 +531,6 @@
   "tray": {
     "openQuirky": "Abrir Quirky",
     "quit": "Salir",
-    "minimizeNotice": {
-      "body": "Quirky sigue ejecutándose en la bandeja del sistema"
-    },
     "activityWaiting": "Quirky: actividad en espera",
     "activityWaitingSuffix": "activity waiting"
   },
@@ -847,8 +839,6 @@
           "2dcd706774": "El proyecto también existe en otro perfil",
           "presenceProfileOverflow": "{{names}} +{{count}} más",
           "removeProjectFailed": "No se ha podido eliminar el proyecto ",
-          "wslFilesystemBoundaryTitle": "Este proyecto se almacena en una unidad de Windows",
-          "wslFilesystemBoundaryDescription": "Git para este proyecto se ejecuta en {{distro}}, que llega a las unidades de Windows a través del puente del sistema de archivos WSL. Espera que git sea aproximadamente 20 veces más lento de lo que sería en una copia almacenada dentro de {{distro}}.",
           "moveToGroupOtherHost": "No se pudo mover el proyecto al grupo",
           "moveToGroupOtherHostDesc": "El equipo donde se ejecuta este proyecto no tiene este grupo. Un proyecto solo puede unirse a grupos guardados en su propio equipo.",
           "pendingRemovalRefused": "El servidor conservó un proyecto que eliminaste mientras estaba sin conexión",
@@ -1240,12 +1230,6 @@
           }
         }
       },
-      "projectSkillRuntime": {
-        "wslUnavailable": "El entorno del proyecto necesita WSL antes de instalar esta skill.",
-        "distroRequired": "Selecciona una distro WSL para este proyecto antes de instalar esta skill.",
-        "distroMissing": "La distro WSL seleccionada no está disponible. Elige una disponible o cambia este proyecto a Windows.",
-        "wslDefault": "WSL predeterminado"
-      },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "Error al activar el espacio de trabajo VM efímera"
       },
@@ -1594,18 +1578,9 @@
       },
       "GitHubItemDialog": {
         "3ab6ac0fc8": "Previsualiza y edita el issue o pull request de GitHub seleccionado.",
-        "3cd5ae5b7b": "No se cambiaron archivos.",
-        "filesUnavailable": "No se pudieron cargar los archivos modificados.",
-        "filesRetry": "Reintentar",
-        "999b5ad7d9": "Archivos",
-        "4bd1f5b055": "Checks",
-        "e30a5470c9": "Conversación",
         "474c59b4b3": "Cerrar · Esc",
         "45af57999b": "Cerrar vista previa",
         "3fdf777817": "Abrir en GitHub",
-        "c43fe79ee0": "Copiar enlace de GitHub",
-        "0caac1a18f": "Iniciar espacio de trabajo desde PR",
-        "8223320f8d": "actualizado",
         "10ef1afb8e": "· actualizado",
         "55962099bc": "abrió este issue",
         "0ab4664a8b": "Iniciar espacio de trabajo desde issue",
@@ -1613,17 +1588,6 @@
         "fe6ff12dc2": "Más acciones del espacio de trabajo de issue",
         "726db41722": "Abrir espacio de trabajo",
         "84855fedd0": "Abrir espacio de trabajo adjunto al issue",
-        "b7bf31b8de": "No se pudo sincronizar el estado visto con GitHub.",
-        "c0253318d6": "No se puede sincronizar el estado visto de este pull request.",
-        "5fea151559": "No se pudo copiar el enlace de GitHub",
-        "2e77dc2053": "Enlace de GitHub copiado",
-        "2ef631437e": "No se puede abrir el espacio de trabajo adjunto a este issue.",
-        "bf43425540": "Comentario",
-        "0a73f59e85": "Enviar comentario",
-        "c5c117270e": "Añade un comentario…",
-        "082515176a": "No se pudo agregar el comentario",
-        "c6f37a563d": "+ Asignado",
-        "f41ec96c13": "+ Etiqueta",
         "ab050dffec": "Cerrado",
         "dc1ca081a8": "Abierto",
         "2e4d806c92": "Espacio de trabajo",
@@ -1635,63 +1599,8 @@
         "83ac703dda": "Asignados",
         "00ccdf9b5a": "Estado",
         "2aa9acdf34": "Editar etiquetas en GitHub",
-        "e52bed9264": "Aún no se reportaron checks",
-        "90020cc1f3": "Este pull request aún no tiene checks reportados.",
-        "ecffebc251": "No se encontraron checks",
-        "checkOpenInBrowser": "Abrir en el navegador",
-        "744197c84d": "No hay output inline disponible para este check.",
-        "08d072664d": "Jobs",
-        "96d8f36798": "Anotaciones",
-        "485609c4f2": "check #",
-        "0f478f5efa": "Completado",
-        "4812814bc8": "Iniciado",
-        "9c3ba11a05": "Estado:",
-        "934d87ab96": "Cargando detalles del check...",
-        "71c11aff84": "Volver a ejecutar todos los checks",
-        "e31651a224": "Volver a ejecutar checks fallidos",
-        "1b56e28faa": "Volver a ejecutar",
-        "f4b1292569": "Iniciar el agente de IA predeterminado en estos checks",
-        "9a1004fc76": "Actualizar checks",
-        "03e542fcfe": "No se pudo iniciar un agente de IA para los checks fallidos: {{value0}}",
-        "28986b3747": "Se inició un agente de IA para los checks fallidos.",
-        "1690fd7f4a": "No hay checks fallidos que arreglar.",
-        "9e7c221b8d": "No se pudieron volver a ejecutar los checks",
-        "e463ec935f": "Se solicitó volver a ejecutar los checks",
-        "ddafe851e1": "Se solicitó volver a ejecutar el check",
-        "0bbdc673c1": "No se pudieron actualizar los checks",
-        "e7007aa1d8": "No se pueden actualizar los checks sin una ruta al repositorio.",
-        "675bc0d638": "Cancelar",
         "a18f669c7a": "{{value0}} {{value1}} reacción{{value2}}",
-        "53fe19aefc": "Abrir el cuadro de merge de GitHub",
-        "a2495e4784": "Pull request",
-        "ce360fc318": "No se pudo deshabilitar auto-merge",
-        "825a8fb8cd": "No se pudo habilitar auto-merge",
-        "4b390bd50d": "Auto-merge deshabilitado",
-        "a35ea5a0f6": "Auto-merge habilitado",
-        "aba792c8b3": "No se pudo hacer merge del pull request",
-        "dbe5e2448e": "Pull request mergeado",
-        "a27ee5ca1a": "Esto actualizará el pull request en GitHub.",
-        "03d7216d62": "{{value0}} PR #{{value1}}?",
         "e9b7cb7d17": "No se pudo {{value0}} PR",
-        "bd3b4492a0": "Pull request reabierto",
-        "9f88657c4e": "Pull request cerrado",
-        "b6f1b7adbd": "Esto reabrirá el pull request en GitHub.",
-        "de45fedf7b": "Esto cerrará el pull request en GitHub.",
-        "5a94f3d0e9": "Aún no hay comentarios.",
-        "1506916c09": "Comentarios",
-        "9b9cb55994": "No se proporcionó descripción.",
-        "52b20b56f7": "Descripción",
-        "4d555d3796": "Editar descripción",
-        "9df4e74bdf": "Guardar",
-        "0ae387d8ca": "por",
-        "228e2f59d3": "Resuelto",
-        "a154ec5224": "Abrir comentario en GitHub",
-        "bca8eb39ac": "Responder al comentario",
-        "68cb993d61": "resuelto",
-        "10f4ff5be8": "Respuesta publicada.",
-        "745c9089ec": "No se puede responder sin una ruta al repositorio.",
-        "58c73cb0d8": "No se pudo actualizar la descripción.",
-        "5221548274": "Descripción actualizada.",
         "06c06e58ba": "Mostrar más líneas abajo",
         "307c98e8e3": "Mostrar {{value0}} más líneas arriba",
         "5664681624": "Mostrar más líneas arriba",
@@ -1699,74 +1608,22 @@
         "d43736d09c": "Controles de contexto de código",
         "bd7be7b1fd": "comentario L",
         "db61d76cd5": "Cargando contexto de código...",
-        "f2d02cdf8c": "archivos vistos",
-        "1257d1435d": "Mostrar árbol de archivos",
-        "a341343303": "Se agregó el comentario de revisión.",
-        "d1fa2cf888": "No se puede comentar sin el SHA del head del PR.",
-        "829674460a": "El diff no está disponible porque faltan los SHA de commits del PR.",
         "af924014f8": "Visto",
         "2d89a38d9d": "Cambiar estado de visto de {{value1}} ({{value0}})",
-        "70e84e3d0b": "No hay revisores que coincidan.",
-        "1ffce94a8b": "Todos los demás",
-        "c2b21818e1": "Sugerencias",
-        "a98433e73d": "Cargando...",
         "b0b7344684": "Solicita hasta 15 revisores",
-        "934add88b6": "Revisor",
-        "bb42774171": "Escribe o elige un usuario",
-        "36f9ac4a47": "No se solicitaron revisores.",
-        "8b15a5e91c": "Eliminar revisor {{value0}}",
-        "6a45771d47": "Cargando revisores",
-        "dc8a092c57": "Revisores",
-        "e3243d9376": "Editó estos archivos recientemente",
-        "8c45901789": "Solicitar revisor {{value0}}",
-        "fedc09eeb9": "Cancelar solicitud de revisor {{value0}}",
-        "73487fb975": "No se pudo eliminar al revisor",
-        "2e69540652": "Revisores eliminados",
-        "69515bff81": "Revisor eliminado",
-        "b4af16bf43": "No hay contexto de repositorio disponible para este pull request.",
-        "c42d942b75": "No se pudo solicitar el revisor",
-        "c016e4bac3": "Revisores solicitados",
-        "ea985e657f": "Revisor solicitado",
-        "12e761610e": "Puedes solicitar hasta 15 revisores",
-        "94ab23a9f9": "Ingresa un revisor",
         "3853476a97": "elemento de GitHub",
         "68796dafa0": "PR",
         "b1157c78ff": "hoja",
-        "038b3d39b1": "copiado",
         "04539beb48": "issue",
         "773ff70035": "desconocido",
-        "3e544d966d": "Issue",
         "88fd82474d": "página",
         "e517b4d641": "cerrado",
         "d0a05e73f5": "compacto",
-        "7d42606f66": "Anotación",
-        "2511f44bb7": "Arreglar checks fallidos",
-        "9157d48ddb": "Arreglar checks",
-        "06482d6190": "No se pudo crear automáticamente un espacio de trabajo de reparación.",
-        "f64dd90102": "Responder",
-        "5752c25aff": "Publicando…",
-        "ec5c4b3ab2": "Reabrir PR",
-        "21860b58d0": "Cerrar pull request",
-        "5932578f51": "El merge requiere un repositorio local registrado",
         "ce8a85d209": "por defecto",
         "924c2fe05e": "destructivo",
-        "e2bf3e41a9": "comentario",
-        "28d0d3374f": "hilo",
-        "080d071d48": "Responder a @{{value0}}",
-        "86f809e2ce": "Responder en este hilo de revisión",
-        "136542c9ba": ":L{{value0}}",
-        "283699bc82": "No se pudo publicar la respuesta.",
         "d1c0dad471": "-L{{value0}}",
-        "31770bef03": "Lado a lado",
-        "6e43a16435": "En línea",
-        "d00a0a7f8f": "Contraer todo",
-        "3c19ec3069": "Expandir todo",
-        "b0b09778c8": "No se pudo agregar el comentario de revisión.",
         "16c1abe76c": "Marcar visto",
         "ba8e329d92": "Desmarcar visto",
-        "3f79ffc8b7": "Abre los detalles del PR para ver los revisores actuales.",
-        "5c1c973855": "Eliminar revisor",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
         "timeline": {
           "completed": "como completado",
           "notPlanned": "como no planificado",
@@ -1783,17 +1640,6 @@
           "activity": "Actividad",
           "noActivity": "Sin actividad aún."
         },
-        "checkActionRequiredHint": "Esta verificación necesita una acción manual en GitHub (por ejemplo, aprobar la ejecución del workflow) antes de que se desbloquee la fusión.",
-        "e15a8b77ef": "No hay detalles en línea disponibles para esta verificación.",
-        "e45324fbed": "No se pudieron cargar los detalles de la verificación.",
-        "dcb3c546fe": "Reintentar",
-        "85a2b66f54": "Abrir archivos en GitHub",
-        "86d84a17ca": "Añadir un comentario de revisión",
-        "d9fa90b625": "No se pudo cargar el diff.",
-        "4aecf121e7": "Cerrar",
-        "8812225174": "Reabrir",
-        "09d67a0f9b": "No se pudo cerrar la PR",
-        "88809e79db": "No se pudo reabrir la PR",
         "00f55cc17b": "El acceso al repositorio no está disponible para esta PR."
       },
       "GitLabItemDialog": {
@@ -1992,14 +1838,7 @@
         "noWorkspaceYet": "Ninguno todavía"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Iniciar espacio de trabajo desde el issue",
-        "a4fcc57522": "Aún no hay comentarios.",
-        "fde849b2b6": "Comentarios",
-        "9dc54172db": "Cerrar · Esc",
-        "0190b760c1": "Abrir en Linear",
-        "04a442f796": "Previsualiza y edita el issue de Linear seleccionado.",
         "d369841269": "Enviar comentario",
-        "2fcff829a8": "Añade un comentario…",
         "2820f0f0f0": "Deja un comentario...",
         "6ab35eafd5": "No se pudo agregar el comentario",
         "367f828482": "No se encontraron etiquetas",
@@ -2016,16 +1855,8 @@
         "64bfffc4dd": "Etiquetas",
         "dd304de85a": "Propiedades",
         "0be31fef8e": "La estimación debe ser un número entero no negativo",
-        "48e17e8cbd": "Desconocido",
-        "858d0630da": "Cerrar vista previa",
-        "39883467f4": "Issue de Linear",
         "fda549766e": "{{value0}} para comentar",
-        "d71cd3003e": "+ Asignado",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
-        "openAttachedWorkspace": "Abrir el espacio de trabajo vinculado al issue",
-        "openWorkspace": "Abrir espacio de trabajo",
-        "moreWorkspaceActions": "Más acciones del espacio de trabajo del issue",
-        "startNewWorkspace": "Iniciar un espacio de trabajo nuevo"
+        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura."
       },
       "NewWorkspaceComposerCard": {
         "cbb47ee0dc": "Solo disponible para proyectos Git locales.",
@@ -2135,15 +1966,9 @@
         "996a1897d2": "No se puede sincronizar el estado visto de este pull request.",
         "e0b15c793f": "No se pudo copiar el enlace de GitHub",
         "992e799227": "Enlace de GitHub copiado",
-        "61bfc81ada": "No se puede abrir el espacio de trabajo adjunto a este pull request.",
         "161d91ef02": "Enviar comentario",
         "d2030fc8cd": "Añade un comentario…",
         "1208347ac0": "No se pudo agregar el comentario",
-        "61452f2143": "Iniciar espacio de trabajo desde el issue",
-        "14c9fc70ed": "+ Asignado",
-        "bc215fea4d": "+ Etiqueta",
-        "b936cc51a4": "Cerrado",
-        "7b8f6bf6d8": "Abierto",
         "a18d01cda3": "Aún no se reportaron checks",
         "3912daf310": "Este pull request aún no tiene checks reportados.",
         "45877f5089": "No se encontraron checks",
@@ -2729,11 +2554,6 @@
         "d5253b54af": "error",
         "7ffc08506e": "check",
         "522df222b9": "spinner",
-        "e944c2de43": "Verificación de actualización bloqueada",
-        "5b309b19f3": "La actualización no se instaló",
-        "092f09fc14": "El editor del instalador no coincide con Quirky, así que detuvimos la actualización. No instales esta descarga; consulta las versiones oficiales para una versión corregida.",
-        "c9ff9b9ec2": "Verificar versiones oficiales",
-        "a05992a26b": "La verificación de firma no pudo ejecutarse — generalmente porque el software antivirus la bloqueó. Reintenta la descarga u obtén el instalador de nuestras versiones oficiales.",
         "5194358929": "Ocultar detalles",
         "8bc9e17d8f": "Mostrar detalles",
         "8cf17b10af": "Error de compilación local",
@@ -2841,9 +2661,7 @@
             "8a7f6bf5dc": "No se pudo copiar",
             "224c9d0ae8": "Copiado al portapapeles",
             "891a7d4616": "Unset para este shell",
-            "fd17b3019f": "Unset (PowerShell, persistente)",
-            "ae43542893": "Encontrar dónde está configurado",
-            "df636f5886": "Comprobar si está configurado (PowerShell)"
+            "ae43542893": "Encontrar dónde está configurado"
           },
           "ProjectCell": {
             "4b5b871da8": "No hay etiquetas en este repositorio.",
@@ -3577,8 +3395,6 @@
             "ownerHostMismatch": "La sesión guardada de este terminal pertenece a otra conexión de host, así que Quirky no puede reconectarlo aquí. Abre un terminal nuevo para continuar."
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "Se alcanzó el límite de consolas de Git Bash",
-            "capacityDetail": "Git Bash alcanzó su límite de 128 consolas. Cierra las terminales de Git Bash que no uses y reinicia esta terminal.",
             "failedTitle": "La terminal se cerró",
             "failedDetail": "El proceso del shell terminó con el código de salida {{code}}. Se conservó su salida.",
             "close": "Cerrar",
@@ -3788,9 +3604,6 @@
             "title": "En suspensión — haz clic para reanudar",
             "resume": "Reanudar",
             "resumeAutomaticRestores": "Reanudar las restauraciones automáticas"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "Activar"
           }
         }
       },
@@ -3914,10 +3727,7 @@
             "b426bb2615": "Ir al emulador móvil",
             "4833fb2cbe": "Nueva pestaña de navegador",
             "d364f3c8d4": "Nuevo terminal",
-            "7c1313d237": "Nuevo terminal:",
-            "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMD Prompt",
             "2148f65e04": "PowerShell",
             "ab589350e5": "No se pudo generar el comando de inicio para {{value0}}.",
             "7a9b4af2af": "Desplazar pestañas a la izquierda",
@@ -3965,8 +3775,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "Git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "Git"
             }
           },
           "tab": {
@@ -4181,7 +3990,6 @@
             "75ded02687": "Administrar cuentas…",
             "ff0fbe9311": "Activo",
             "7657e3db9c": "Cuenta del Codex",
-            "38b5647724": "Uso de Codex",
             "ba55303942": "Abrir detalles de Codex y cambiar de cuenta",
             "4dff061aab": "·",
             "2483c60695": "···",
@@ -4191,10 +3999,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5h",
             "a79c64f87e": "Fable",
-            "c98ea88392": "Ninguna otra cuenta",
             "9332ba8684": "Cambiar a",
             "d450654fa2": "Cuenta de Claude",
-            "11e2354daf": "Uso de Claude",
             "3dd7ddfae1": "Abrir detalles de Claude y cambiar de cuenta",
             "59c6e7b4e0": "Las sesiones visibles se reinician ahora. Las demás se reinician cuando su worktree se activa.",
             "c676918adc": "Predeterminado del sistema",
@@ -6077,7 +5883,6 @@
           "pathLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
           "pathNotFound": "No se encontró el archivo o la carpeta. Puede que se haya movido o eliminado.",
           "pathInvalid": "La ruta no es una ruta local válida.",
-          "wsl": "WSL",
           "remoteEditorHint": "Sólo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH."
         },
         "WorktreeTitleInlineRename": {
@@ -6228,9 +6033,7 @@
               "740e8d0d46": "Usa Agregar proyecto para rutas de host",
               "e344666fb8": "Servidor activo",
               "d0f8943f8b": "Preparando el flujo para agregar proyecto",
-              "18d3cf40e9": "Comprobando carpeta",
-              "wslFolder": "Suelta una carpeta de WSL para agregar un proyecto",
-              "wslFolderDescription": "Carpetas en \\\\wsl.localhost"
+              "18d3cf40e9": "Comprobando carpeta"
             }
           }
         },
@@ -6271,9 +6074,7 @@
           "451a4638db": "Suelta una carpeta para agregarla como proyecto.",
           "5ccb56c7be": "Usa Agregar proyecto para introducir una ruta del host.",
           "849ef13dc0": "No se pueden soltar carpetas locales en runtimes de servidor.",
-          "c0315153d1": "Suelta una carpeta a la vez.",
-          "windowsDriveOnWslHost": "Las carpetas de una unidad de Windows se quedan en este equipo, no en {{value0}}.",
-          "windowsDriveOnWslHostDescription": "Git en WSL es lento en las unidades de Windows. Cambia el host a este equipo para agregarla, o suelta una carpeta desde \\\\wsl.localhost\\{{value0}}."
+          "c0315153d1": "Suelta una carpeta a la vez."
         },
         "workspace": {
           "status": {
@@ -6355,16 +6156,12 @@
           "terminalAria": "Terminal de instalación del skill de Linear para Agents",
           "successTitle": "El acceso a issues de Linear está listo",
           "successDescription": "Los Agents ya pueden leer y actualizar issues de Linear enlazados desde este espacio de trabajo.",
-          "successDescriptionWsl": "Los Agents de WSL ya pueden usar issues de Linear enlazados desde este espacio de trabajo.",
           "successDescriptionRemote": "Los Agents del host ya pueden usar issues de Linear enlazados. Los entornos de Agents remotos aún pueden necesitar setup propio.",
           "successStatus": "Acceso a issues de Linear listo",
           "done": "Listo",
-          "wslCopy": "Instálalo para handoffs de Agents en WSL desde trabajo de Linear enlazado.",
-          "wslLabel": "WSL predeterminado",
           "toastMissingSkill": "Falta el skill de Linear",
           "toastInstallSkillDescription": "Instala el skill de Linear para permitir que tus Agents lean y editen tareas de Linear a través de la CLI de Quirky.",
-          "toastRemoteDescription": "{{value0}} Los entornos de Agents remotos pueden necesitar setup propio.",
-          "toastWslDescription": "{{value0}} Este setup se ejecuta en el entorno de Agent WSL seleccionado."
+          "toastRemoteDescription": "{{value0}} Los entornos de Agents remotos pueden necesitar setup propio."
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "No se pudo conectar al proyecto.",
@@ -6394,11 +6191,7 @@
           "addRemoteHostTooltip": "Elige SSH para una máquina donde puedas iniciar sesión, o servidor remoto para un servidor de Quirky.",
           "addSshHostDetail": "Usa una máquina existente mediante SSH.",
           "addRemoteServerDetail": "Empareja con Quirky ejecutándose en otro equipo.",
-          "addRemoteHostDetail": "Host SSH o servidor Quirky",
-          "addWslHost": "Agregar distro WSL",
-          "addWslHostDetail": "Ejecuta un servidor Quirky dentro de una distro WSL 2. Experimental.",
-          "addRemoteHostDetailWithWsl": "Host SSH, servidor Quirky o distro WSL",
-          "turnOnWslHosts": "Activar"
+          "addRemoteHostDetail": "Host SSH o servidor Quirky"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Todos los hosts",
@@ -6505,8 +6298,7 @@
           "3b7e4a1c96": "Ocultar worktrees externos"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "La conexión SSH falló.",
-          "wslConnectionFailed": "No se pudo iniciar el host WSL."
+          "connectionFailed": "La conexión SSH falló."
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "Se requiere un host o alias de configuración SSH.",
@@ -6731,19 +6523,6 @@
           "add": "Agregar host",
           "refresh": "Actualizar"
         },
-        "wslHostRowStatus": {
-          "connecting": "Iniciando",
-          "reconnecting": "Reconectando",
-          "distroStopped": "Distro detenida",
-          "unverifiable": "No se puede verificar",
-          "idle": "Inactivo",
-          "failed": "No se pudo iniciar",
-          "kind": "Distro WSL",
-          "turnedOff": "Los hosts WSL están desactivados en Ajustes → Experimental",
-          "turnedOffShort": "Desactivado en Ajustes → Experimental",
-          "serverFilesMissing": "Esta versión de Quirky no puede ejecutar hosts WSL (faltan archivos del servidor).",
-          "serverFilesMissingShort": "Esta versión no puede ejecutar hosts WSL"
-        },
         "wslHostRemoval": {
           "partial": "Se quitó el host, pero algo en la distro sigue en ejecución: {{value0}}"
         },
@@ -6853,7 +6632,7 @@
           "dbdb0b0bd8": "Override de Workspace ID",
           "d70a5287a4": "Override opcional de Workspace ID si falla la búsqueda automática.",
           "02cb127710": "Workspace ID de OpenCode Go",
-          "7ce0e1907c": "). Encuéntralo en DevTools → Network → cualquier request de opencode.ai → encabezado Cookie. La autenticación de OpenCode Go está basada en web y se comparte entre terminales Windows y WSL.",
+          "7ce0e1907c": "). Encuéntralo en DevTools → Network → cualquier request de opencode.ai → encabezado Cookie. La autenticación de OpenCode Go está basada en web y se comparte entre terminales.",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": ") o el encabezado completo de la cookie (p. ej.",
           "922b51e02d": "Fe26.2**…",
@@ -6896,14 +6675,6 @@
           "f921d32606": "Cuenta Claude actualizada.",
           "5bf8764953": "Error al actualizar la cuenta del Codex.",
           "9baf45d071": "Este dispositivo",
-          "2358ac71d2": "WSL predeterminado",
-          "ad47a33f72": "Cargando WSL",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "Ubicación de la cuenta",
-          "0b4591ff93": "Elige qué entorno local inspeccionar y dónde se agregan nuevas cuentas gestionadas de Claude y Codex.",
-          "0c67a2a1aa": "WSL no está disponible en esta máquina.",
-          "2cd197025c": "Elige si las cuentas de proveedor se inspeccionan y agregan en {{value0}} o WSL.",
-          "f54b4fbd71": "Ubicación de la cuenta",
           "9107406589": "No se pudieron cargar las cuentas de Claude.",
           "b8c2905c2b": "No se pudieron cargar las cuentas del Codex.",
           "fd62f37c24": "Codex informó que este login de {{value0}} está desactualizado.",
@@ -6977,7 +6748,7 @@
               "help": "Se usa para mostrar el uso de OpenCode Go en la barra de estado. La cookie de sesión de abajo solo es necesaria para cuentas antiguas de consola (OpenCode Black)."
             }
           },
-          "d5267cce63": "). La cookie de autenticación todavía cubre el descubrimiento del espacio de trabajo; La autenticación por sí sola no es suficiente para su uso. La autenticación OpenCode Go está basada en la web y se comparte entre terminales Windows y WSL.",
+          "d5267cce63": "). La cookie de autenticación todavía cubre el descubrimiento del espacio de trabajo; La autenticación por sí sola no es suficiente para su uso. La autenticación OpenCode Go está basada en la web y se comparte entre terminales.",
           "62ab430f94": "Pegue el encabezado completo de la cookie desde DevTools → Red → cualquier solicitud de opencode.ai, incluida __Host-console_session (p. ej.",
           "37b4b4a3f7": "autenticación=…; __Host-console_session=…",
           "0335bd31d5": "Pegue el encabezado completo de la cookie opencode.ai, incluido __Host-console_session, para recuperar el límite de velocidad.",
@@ -7144,8 +6915,6 @@
           },
           "workspaceCardLayoutGuidance": "Gestionado desde la barra lateral del espacio de trabajo.",
           "872af9556e": "Bandeja del sistema",
-          "2edf606c46": "Minimizar a la bandeja al cerrar",
-          "b707773a0d": "Cuando está activado, cerrar la ventana mantiene Quirky en ejecución en la bandeja del sistema en lugar de salir.",
           "interfaceDefaultFont": "Fuente predeterminada",
           "terminalDefaultFont": "Fuente predeterminada",
           "interfaceTitle": "Interfaz",
@@ -7154,11 +6923,7 @@
           "windowSidebarSummary": "Barra lateral, barra de estado y explorador de archivos",
           "statusBarCount": "{{value0}} indicadores visibles.",
           "gitIgnoredGlossary": "Archivos que coinciden con .gitignore.",
-          "statusBarDescription": "Elige qué indicadores aparecen en la barra de estado.",
-          "showPinnedWorktreesInGroups": {
-            "title": "Mostrar también los worktrees fijados en sus listas originales",
-            "description": "Los worktrees fijados permanecen en Fijados y también aparecen en Todos, Proyecto, Estado y PR."
-          }
+          "statusBarDescription": "Elige qué indicadores aparecen en la barra de estado."
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -7333,7 +7098,6 @@
           "8a9b784c60": "desactualizado",
           "d363e5929b": "Comprobando registro de CLI...",
           "6f894ef9c2": "Mostrar en Finder",
-          "cbe55e4d48": "Mostrar en el Explorador",
           "9fd4023db0": "Mostrar en el administrador de archivos",
           "installFailureUnknownReason": "Quirky no pudo completar el registro de CLI y no reportó ninguna razón.",
           "installFailureConflictRemedy": "Elimina {{value0}} y regístrate nuevamente si ya no es necesario.",
@@ -7345,7 +7109,6 @@
           "0ed08febc5": "No se pudo registrar el comando de shell de WSL.",
           "3728a94fb6": "El comando de shell de WSL necesita atención",
           "775a4cfbb8": "El registro del comando de shell de WSL no está disponible",
-          "c47127f222": "WSL predeterminado",
           "0c9f3cf9da": "Elige dónde Quirky comprueba e instala agent skills globales.",
           "f00d6aa9b5": "WSL no está disponible en esta máquina.",
           "7c776ff9d8": "wsl",
@@ -9286,14 +9049,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "Cambio de cuenta opcional para Claude preservando el contexto de chat compartido.",
             "75682e1b62": "Cuentas de Claude",
-            "e02c136ad0": "autenticación",
-            "9f70aa706c": "proveedor",
-            "488a7e9206": "Linux",
-            "0b4d948eb5": "WSL",
-            "bdbd1e668e": "Windows",
-            "593720c17f": "ubicación",
-            "b84a5b0c8a": "Elija si las cuentas de proveedor se inspeccionan y agregan en este dispositivo o en WSL.",
-            "d09fb5ca92": "Ubicación de cuentas",
             "733f9e2a93": "Uso de MiniMax",
             "f8374c3151": "Pega tu cookie de sesión de platform.minimax.io para obtener límites de uso locales.",
             "f4a8c2e1b7": "Uso de Grok (xAI)",
@@ -9357,13 +9112,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "instalado",
-            "719f53350c": "ruta",
-            "839e82c81f": "detectar",
             "f622b8eb2a": "Linux",
-            "d608654c03": "WSL",
-            "77c02fa3c3": "Windows",
-            "d2952dfd74": "ubicación",
             "96ba2373b6": "agente",
             "cbdd7f3b9e": "Elige si los agentes instalados se detectan en este dispositivo o en WSL.",
             "ef804b7337": "Ubicación del agente",
@@ -9411,16 +9160,11 @@
             "a79d266f71": "sesión",
             "afbf35be68": "sesión estable",
             "agentPermissions": "Permisos de agentes",
-            "agentRuntime": "Runtime del agente",
-            "agentRuntimeDescription": "Elige si los agentes se detectan y ejecutan en Windows o en WSL de forma predeterminada.",
             "7e15b89f6e": "servidor",
             "ff457e1e7b": "demonio",
             "9f3becc4e8": "compartido",
             "34337ed5c7": "aislar",
             "9a84e65118": "descripción general de los agentes",
-            "runtime": "tiempo de ejecución",
-            "agentLocation": "ubicación del agente",
-            "installedAgentsWsl": "agentes instalados en wsl",
             "permission": "permiso",
             "permissions": "permisos",
             "yolo": "yolo",
@@ -9561,8 +9305,6 @@
               "workspaceOptions": "opciones de espacios de trabajo",
               "detailed": "detallado"
             },
-            "9a115966d3": "Minimizar a la bandeja al cerrar",
-            "4d5b9427b5": "Cuando está activado, cerrar la ventana mantiene Quirky en ejecución en la bandeja del sistema en lugar de salir.",
             "showPinnedWorktreesInGroups": {
               "title": "Mostrar también los worktrees fijados en sus listas originales",
               "description": "Los worktrees fijados permanecen en Fijados y también aparecen en Todos, Proyecto, Estado y PR.",
@@ -9595,15 +9337,7 @@
             "zcodeUsageDescription": "Muestre el uso de cuota del plan de codificación ZCode en la barra de estado.",
             "zcode": "código z",
             "zai": "zai",
-            "glm": "glm",
-            "tray": {
-              "tray": "bandeja",
-              "system": "bandeja del sistema",
-              "minimize": "minimizar",
-              "close": "cerca",
-              "notification": "área de notificaciones",
-              "background": "fondo"
-            }
+            "glm": "glm"
           }
         },
         "auto": {
@@ -10089,8 +9823,6 @@
             "4c95d08fa2": "Directorio de espacio de trabajo",
             "161a86a9da": "Confirmar antes de cerrar pestañas fijadas",
             "8e593f04fc": "Muestra un diálogo de confirmación antes de cerrar una pestaña fijada.",
-            "defaultProjectRuntime": "Runtime de proyecto predeterminado",
-            "defaultProjectRuntimeDescription": "Elige el runtime que heredarán los proyectos locales de Windows.",
             "d2d2d929c0": "Corrector ortográfico de Rich Markdown",
             "4497e2e2bb": "Muestra subrayados y sugerencias ortográficas del navegador al editar Rich Markdown.",
             "e61157e926": "Ajuste de línea en el editor",
@@ -10116,17 +9848,11 @@
             "a51d23f4a1": "corrector ortográfico",
             "641358460a": "ortografía",
             "d755962089": "subrayado rojo",
-            "projectRuntime": "tiempo de ejecución del proyecto",
-            "runtime": "tiempo de ejecución",
-            "wsl": "wsl",
             "867dddea41": "fijado",
             "afa37a34e1": "cerca",
             "terminal": "Terminal",
             "agent": "agente",
             "close": "cerca",
-            "windowsHost": "anfitrión de ventanas",
-            "distro": "distribución",
-            "execution": "ejecución",
             "externalKeyword": "externo",
             "visibility": "visibilidad",
             "sidebar": "barra lateral",
@@ -10596,7 +10322,6 @@
             "keepForkUpToDate": "Mantener el fork actualizado",
             "keepForkUpToDateDescription": "Avanza este fork de forma segura desde upstream con fast-forward.",
             "projectRuntime": "Runtime del proyecto",
-            "projectRuntimeDescription": "Elige si este proyecto se ejecuta en Windows o WSL.",
             "githubAccount": "Cuenta de GitHub",
             "githubAccountDescription": "Vincula un inicio de sesión de gh del llavero para las llamadas a la API de GitHub de este proyecto.",
             "githubAccountKeyword": "cuenta de github",
@@ -10608,8 +10333,6 @@
             "copy": "copy",
             "clone": "clone",
             "apfs": "apfs",
-            "runtime": "tiempo de ejecución",
-            "wsl": "wsl",
             "waitForSetupBeforeAgent": "espere la configuración antes de iniciar el agente",
             "external": "externo",
             "visibility": "visibilidad",
@@ -10620,12 +10343,7 @@
             "fastForward": "avance rápido",
             "behindUpstream": "detrás aguas arriba",
             "origin": "origen",
-            "defaultBranch": "rama predeterminada",
-            "execution": "ejecución",
-            "windowsHost": "anfitrión de ventanas",
-            "distro": "distribución",
-            "agentRuntime": "tiempo de ejecución del agente",
-            "skillRuntime": "tiempo de ejecución de habilidades"
+            "defaultBranch": "rama predeterminada"
           }
         },
         "runtime": {
@@ -10743,9 +10461,7 @@
               "664789b73a": "auto",
               "c38c18be15": "selección",
               "797fdfe4ca": "seleccionar",
-              "3bdc84f059": "Copiar al seleccionar",
-              "zellij": "zellij",
-              "grok": "asimilar"
+              "3bdc84f059": "Copiar al seleccionar"
             }
           },
           "search": {
@@ -11104,9 +10820,7 @@
           "modeTitle": "Mantener la computadora activa",
           "modeDescriptionMac": "Elige Activado, Agente o Desactivado. El modo Agente evita la suspensión por inactividad mientras los agentes trabajan, para que las tareas largas terminen con la tapa abierta. Cerrar la tapa sigue poniendo este Mac en suspensión.",
           "lidNoteMac": "Evita la suspensión por inactividad con la tapa abierta; cerrar la tapa sigue poniendo este Mac en suspensión.",
-          "modeDescriptionWindows": "Elija Activado, Agente o Desactivado. El modo agente permanece activo mientras los agentes están trabajando; El comportamiento de cierre de la tapa sigue la configuración de energía de este dispositivo.",
           "modeDescriptionDefault": "Elija Activado, Agente o Desactivado. El modo de agente permanece activo mientras los agentes están trabajando. Quirky también le pide a este dispositivo que permanezca despierto cuando la tapa está cerrada, sujeto a su política de energía.",
-          "lidNoteWindows": "El comportamiento de cierre de la tapa sigue la configuración de energía de este dispositivo.",
           "lidNoteDefault": "Quirky también le pide a este dispositivo que permanezca despierto cuando la tapa está cerrada, sujeto a su política de energía."
         },
         "AgentAwakeSetting": {
@@ -11362,9 +11076,6 @@
           "wsl": "WSL",
           "selectDistro": "Seleccionar distro",
           "runtimeChangeHelp": "Los cambios de runtime se aplican a nuevas terminales, checks de agentes y descubrimiento de skill para este proyecto. Las terminales existentes conservan su runtime actual.",
-          "wslUnavailable": "WSL no está disponible. Cambia este proyecto a Windows o repara WSL.",
-          "distroMissing": "{{value0}} no está instalado en WSL. Elige una distro instalada o cambia este proyecto a Windows.",
-          "distroRequired": "Elige una distro de WSL o cambia este proyecto a Windows.",
           "inheritedWsl": "Sin anulación del proyecto. La configuración general selecciona {{value0}} mediante WSL.",
           "projectWsl": "Este proyecto se ejecuta en {{value0}} mediante WSL.",
           "inheritedWindows": "Sin anulación del proyecto. La configuración general selecciona Windows.",
@@ -11412,16 +11123,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "Etiquetas de worktree para localhost",
           "1db3c8b983": "Abre los puertos del workspace como URLs localhost de Quirky específicas por worktree para que las pestañas del navegador sean más fáciles de distinguir."
-        },
-        "AgentRuntimeSetting": {
-          "label": "Runtime de agentes",
-          "wsl": "WSL",
-          "loadingWsl": "Cargando WSL",
-          "selectDistro": "Seleccionar distro",
-          "windowsDescription": "Detecta y lanza agentes en Windows para proyectos que no anulan su runtime.",
-          "wslUnavailable": "WSL no está disponible en esta máquina.",
-          "distroRequired": "Elige una distro de WSL antes de que los proyectos puedan heredar WSL.",
-          "wslDescription": "Detecta y lanza agentes en {{value0}} mediante WSL para proyectos que no anulan su runtime."
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "SDK de emulador",
@@ -11967,7 +11668,11 @@
           "remove": "Eliminar",
           "disableLabel": "Desactivar {{value0}}",
           "enableLabel": "Activar {{value0}}",
-          "invalidPluginError": "El manifiesto o los archivos instalados del plugin no son válidos. Corrige el plugin y actualiza."
+          "invalidPluginError": "El manifiesto o los archivos instalados del plugin no son válidos. Corrige el plugin y actualiza.",
+          "needsProjects": "Necesita proyectos",
+          "chooseProjects": "Elegir proyectos",
+          "changeProjects": "Cambiar proyectos",
+          "projectsFixed": "El entorno de este host fija el acceso a proyectos."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Crear",
@@ -12332,7 +12037,6 @@
           "row": {
             "notRunning": "No está en ejecución",
             "refresh": "Actualizar estado",
-            "migration": "Migración: {{phase}}",
             "update": "Actualizar",
             "updateAnyway": "Actualizar de todos modos",
             "notNow": "Ahora no",
@@ -12365,9 +12069,6 @@
             "submit": "Desplegar servidor",
             "running": "Desplegando…"
           },
-          "pending": {
-            "resume": "Reanudar"
-          },
           "access": {
             "title": "Acceso SSH para servidores emparejados",
             "linked": "{{name}} por SSH",
@@ -12389,12 +12090,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "servidores gestionados"
           },
-          "phase": {
-            "fenced": "Host bloqueado",
-            "staged": "Copia preparada",
-            "committed": "Copia confirmada",
-            "retired": "Finalizado"
-          },
           "recovery": {
             "activate": "Se interrumpió una actualización",
             "rollback": "Se interrumpió una reversión",
@@ -12404,36 +12099,12 @@
             "unknown": "Terminales en ejecución: desconocido",
             "count": "Terminales en ejecución: {{count}}"
           },
-          "blocker": {
-            "notFound": "El host SSH ya no existe.",
-            "owned": "Quirky ya se ejecuta en este host SSH.",
-            "catalog": "Los proyectos de este host aún no se pueden mover.",
-            "terminals": "Los terminales de este host siguen en ejecución ({{count}}). Ciérralos primero.",
-            "portForwards": "Los reenvíos de puertos guardados se quedan con el host SSH.",
-            "dependents": "Estado que aún no se puede mover: {{kinds}}.",
-            "unverifiable": "Quirky no pudo leer la información guardada sobre {{sources}}, así que no puede determinar qué se movería."
-          },
-          "kind": {
-            "portForward": "reenvíos de puertos",
-            "terminalLease": "terminales",
-            "terminalRecovery": "registros de recuperación de terminales",
-            "workspaceSession": "pestañas abiertas y diseño",
-            "worktreeMetadata": "detalles del worktree",
-            "worktreeLineage": "historial de worktrees",
-            "workspaceLineage": "historial de espacios de trabajo",
-            "sparsePreset": "presets de sparse checkout",
-            "retiredWorktreeName": "nombres de worktrees retirados",
-            "automation": "automatizaciones",
-            "automationRun": "ejecuciones de automatización",
-            "mobileTabSelection": "selecciones de pestañas móviles",
-            "uiRouting": "ajustes de barra lateral y filtros"
-          },
           "loadFailed": "Quirky no pudo cargar los hosts SSH ni los movimientos sin terminar. Vuelve a abrir Ajustes e inténtalo de nuevo.",
           "outcome": {
             "activeServer": "No se hizo: este servidor es el host predeterminado para proyectos nuevos. Elige otro en Avanzado antes de detenerlo.",
             "live": "No se hizo: los terminales de este servidor siguen en ejecución. Ciérralos e inténtalo de nuevo.",
             "unverifiable": "No se hizo: Quirky no pudo confirmar qué se ejecuta en este servidor. Inténtalo de nuevo cuando el host esté disponible.",
-            "migration": "No se hizo: un movimiento a este servidor quedó sin terminar. Reanúdalo primero.",
+            "movedProjects": "No se ha hecho: una versión anterior de Quirky trasladó proyectos a este servidor y revertir podría perderlos.",
             "deferred": "Aún no se hizo: el servidor no está listo para esto. Inténtalo más tarde.",
             "stopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no inició la actualización. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
             "rollbackStopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no revirtió. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
@@ -12468,8 +12139,6 @@
           "updateFailedPrevious": "Ejecuta el servidor de Quirky en su versión anterior; no se pudo actualizar.",
           "refusedBlocked": "Quirky aún no está configurado en este host: algo en el host impide el traslado.",
           "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}",
-          "refusedLeaveBehind": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky: {{items}}. «Mover de todos modos» conecta el host y los conserva en este equipo.",
-          "refusedLeaveBehindUnnamed": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky. «Mover de todos modos» conecta el host y los conserva en este equipo.",
           "unsupported": "Esta versión de Quirky no admite este host ({{reason}}). Para seguir usándolo, instala una versión anterior de Quirky.",
           "unsupportedUnknown": "Esta versión de Quirky no admite este host. Para seguir usándolo, instala una versión anterior de Quirky.",
           "tunnelUnsupported": "Esta versión de Quirky no admite este host: su servidor SSH no permite el reenvío de puertos y Quirky tampoco pudo llegar a su servidor a través de la sesión SSH. Para seguir usándolo, instala una versión anterior de Quirky.",
@@ -12478,7 +12147,6 @@
           "setupStopUnmanagedRuntime": "Un servidor de Quirky que esta app no inició parece seguir usando los datos de Quirky de este host. Deténlo en el host y vuelve a conectarte. Los Detalles de este host, en Ajustes > Hosts SSH, indican su proceso.",
           "setupSeeDetails": "Quirky no pudo iniciar su servidor en este host. La causa está en los Detalles de este host, en Ajustes > Hosts SSH.",
           "moveHeld": "Quirky pausó el traslado de los proyectos de este host al servidor de Quirky del host porque no pudo confirmar la copia del servidor. No se pierde nada: el host conserva sus proyectos y queda bloqueado hasta que termine el traslado. Conéctate de nuevo para reanudarlo. Si el servidor no puede volver, detenlo u olvídalo en Ajustes > Quirky en tus hosts SSH.",
-          "olderTerminalsBridged": "Quirky aún no está configurado en este host: los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en los proyectos de este host. Siguen funcionando aquí. Ciérralos o termínalos en el host y vuelve a conectarte.",
           "olderTerminalsUncounted": "Los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en este host y no se detienen solos. Ciérralos en esa versión de Quirky o termínalos en el host y vuelve a conectarte.",
           "olderTerminalsUnverifiable": "Quirky no pudo confirmar que los terminales iniciados por una versión anterior de Quirky hayan terminado. Vuelve a conectarte para intentarlo de nuevo.",
           "olderTerminals_one": "{{count}} terminal iniciado por una versión anterior de Quirky sigue ejecutándose en este host y no se detiene solo. Ciérralo en esa versión de Quirky o termínalo en el host y vuelve a conectarte.",
@@ -12497,35 +12165,6 @@
           "behindNoTemplate": "Ejecuta una versión del servidor de Quirky que esta app no puede actualizar; esta compilación no incluye un servidor para este host.",
           "behindMigrating": "Ejecuta el servidor de Quirky, que se actualizará cuando termine el traslado de sus proyectos.",
           "behindCheckFailed": "Ejecuta el servidor de Quirky; Quirky no pudo comprobar si está por detrás de esta app."
-        },
-        "deltaMove": {
-          "action": "Mover los proyectos nuevos…",
-          "title": "Mover los proyectos nuevos",
-          "description": "Una versión anterior de Quirky modificó este host después de que sus proyectos pasaran al servidor de Quirky del host. Esto agrega al servidor lo que creó; nunca sobrescribe lo que el servidor ya tiene.",
-          "added": "Agregado al servidor",
-          "nothingNew": "No hay nada nuevo que agregar.",
-          "notReflected": "Modificado o eliminado en la versión anterior; el servidor conserva su propia copia",
-          "cancel": "Cancelar",
-          "confirm": "Mover los proyectos nuevos",
-          "kind": {
-            "repository": "Repositorio {{name}}",
-            "folder": "Carpeta {{name}}",
-            "group": "Grupo de proyectos {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "Conservar la versión del servidor…",
-          "title": "Conservar la versión del servidor",
-          "description": "Este host sigue usando su servidor de Quirky tal como está. Lo que la versión anterior de Quirky agregó o cambió aquí no se mueve; permanece solo en los ajustes guardados de esta computadora hasta que se limpien.",
-          "cancel": "Cancelar",
-          "confirm": "Conservar la versión del servidor"
-        },
-        "moveAnyway": {
-          "action": "Mover de todos modos…",
-          "title": "Mover este host de todos modos",
-          "description": "Quirky se instala en {{host}} sin los elementos guardados que aparecen abajo. Se quedan en este equipo y no aparecen en {{host}}. Las ediciones sin guardar se conservan; nunca se eliminan.",
-          "cancel": "Cancelar",
-          "confirm": "Mover de todos modos"
         },
         "ZcodeCliSetupSection": {
           "title": "Usar GLM con ZCode",
@@ -12728,7 +12367,6 @@
           "pasteAccessLink": "Pegar enlace de acceso",
           "checkForUpdates": "Buscar actualizaciones",
           "emptyDescription": "Empareja un equipo de desarrollo, una máquina en la nube o un escritorio en casa. Sus sesiones siguen ejecutándose allí cuando este equipo entra en reposo.",
-          "movePaused": "Traslado en pausa",
           "shareTitle": "Compartir este equipo",
           "done": "Listo",
           "unreachableLead": "Quirky no pudo acceder a este servidor.",
@@ -12785,6 +12423,17 @@
           "noMatches": "Sin resultados.",
           "searchLanguages": "Buscar idiomas…"
         },
+        "PluginProjectGrantDialog": {
+          "title": "Elegir proyectos",
+          "description": "{{value0}} solo puede usar los proyectos y espacios de trabajo de carpeta que selecciones.",
+          "selectAll": "Seleccionar todo",
+          "folder": "Espacio de trabajo de carpeta",
+          "empty": "Añade primero un proyecto o un espacio de trabajo de carpeta.",
+          "loadFailed": "No se pudieron cargar los proyectos.",
+          "saveFailed": "No se pudo guardar el acceso a proyectos.",
+          "cancel": "Cancelar",
+          "save": "Guardar"
+          },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}} quiere ejecutar otro comando",
           "agentRow": "Agente: {{value0}}",
@@ -14519,9 +14168,7 @@
           "a5e5da02f7": "integraciones",
           "35bbaf5ae0": "notificaciones",
           "984338477a": "tema",
-          "c47e1bd149": "agente",
-          "windowsTerminalTitle": "Configura los valores predeterminados de la terminal de Windows",
-          "windowsTerminalSubtitle": "Elige la Shell predeterminada para los paneles nuevos y cómo se comporta el clic derecho en la terminal."
+          "c47e1bd149": "agente"
         },
         "OnboardingFooter": {
           "ba58547306": "Atrás",
@@ -14743,7 +14390,6 @@
           "qrRenderFailed": "No se pudo generar el código QR; copia el código de abajo",
           "qrGeneratePrompt": "Genera un código de emparejamiento para continuar",
           "pairThisMac": "Empareja este Mac.",
-          "pairThisPc": "Empareja este PC.",
           "pairThisComputer": "Empareja este equipo.",
           "androidHelp": {
             "guide": "Guía de instalación"
@@ -16485,14 +16131,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "Cerca",
-            "5c0c02ae76": "Próximo partido",
-            "ca7aebbd7f": "Partido anterior",
-            "636a69cd66": "Buscar en la página...",
-            "7baca7b1b8": "No hay coincidencias",
-            "fc63f336aa": "{{value0}} de {{value1}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "Ocultar pista",
             "77351d22f5": "Configuración del navegador",
@@ -17839,8 +17477,7 @@
             "hostOnly": "Los detalles del inicio de sesión de Cursor solo se pueden leer en el equipo donde se ejecuta Quirky."
           },
           "accounts": {
-            "signInHostOnly": "Agregar una cuenta o volver a iniciar sesión en ella solo está disponible en la app de escritorio del equipo que ejecuta Quirky.",
-            "claudeWslDefaultUnavailable": "Volver a cambiar una cuenta WSL al predeterminado del sistema solo está disponible en la app de escritorio."
+            "signInHostOnly": "Agregar una cuenta o volver a iniciar sesión en ella solo está disponible en la app de escritorio del equipo que ejecuta Quirky."
           }
         }
       },
@@ -19482,7 +19119,6 @@
           "days": "días",
           "delete": "eliminar",
           "diskSpace": "espacio en disco",
-          "envFile": ".env",
           "history": "historial",
           "inactiveDescription": "Sin actividad durante un número de días.",
           "manual": "manual",
@@ -19936,7 +19572,6 @@
         "stepTooltip": {
           "agent": "Agente predeterminado",
           "theme": "Apariencia",
-          "windowsTerminal": "Terminal de Windows",
           "notifications": "Notificaciones",
           "integrations": "Integraciones"
         }
@@ -20745,7 +20380,7 @@
       "description": "Los agentes allí usan las cuentas predeterminadas de Claude y Codex de la distribución hasta que se actualice Quirky en WSL."
     },
     "managedData": {
-      "description": "Añade cuentas ejecutando este comando en una terminal del host de Quirky. La selección se aplica a nuevos inicios del agente en ese host; las conexiones SSH directas y WSL alojado en Windows usan sus propias credenciales.",
+      "description": "Añade cuentas ejecutando este comando en una terminal del host de Quirky. La selección se aplica a nuevos inicios del agente en ese host; las conexiones SSH directas usan sus propias credenciales.",
       "copied": "Copiado",
       "add": "Copiar comando para añadir cuenta",
       "refresh": "Actualizar cuentas",
@@ -20870,9 +20505,6 @@
     "title": "Quirky sigue sin poder cargarse",
     "stalledMessage": "La ventana de la app dejó de responder mientras se recargaba tras un fallo.",
     "crashLoopMessage": "La ventana de la app falló repetidamente y dejó de recargarse automáticamente.",
-    "lowCommitMessage": "Windows se quedó sin memoria.",
-    "lowCommitDetail": "Windows solo tiene {{availableMB}} MB de memoria disponible para las apps, así que la ventana se quedó sin memoria otra vez tras recargar.",
-    "lowCommitAdvice": "Libera memoria cerrando apps que no uses o espacios de trabajo de Quirky, o aumenta el tamaño del archivo de paginación de Windows, luego haz clic en Recargar.",
     "tryAgain": "Reintentar",
     "launchFailedMessage": "Quirky no pudo iniciar el proceso que dibuja su ventana.",
     "launchFailedDetail": "Quirky reintentó {{recoveryCount}} veces sin éxito.",
@@ -21007,10 +20639,6 @@
       "title": "No se pudo guardar la sesión del terminal",
       "capacity": "El dispositivo que guarda este terminal informó de almacenamiento lleno o de una cuota de almacenamiento superada. Libera espacio en ese dispositivo y reintenta.",
       "unknown": "Quirky no pudo guardar el estado del terminal. Reintenta. Si continúa, comparte los registros de Quirky con soporte para que podamos identificar la causa."
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Codex en Quirky ahora usa ~/.codex",
-      "description": "Codex puede volver a pedir que confíes en carpetas o apruebes comandos. Vuelve a agregar los servidores MCP que agregaste solo en Quirky."
     },
     "paneMove": {
       "failed": "No se pudo mover el panel a una pestaña nueva."
@@ -21531,475 +21159,5 @@
       "updateNotice": "El dictado más rápido está listo para instalarse"
     },
     "update": "Actualizar"
-  },
-  "issues": {
-    "workflows": {
-      "editor": {
-        "name": "Nombre del flujo de trabajo",
-        "rev": "rev. {{rev}}",
-        "testMode": "Modo de prueba · no se inicia nada",
-        "view": "Vista del editor",
-        "visual": "Visual",
-        "yaml": "YAML",
-        "alsoRuns": "También se ejecuta",
-        "exitTest": "Salir de la prueba",
-        "test": "Probar flujo de trabajo…",
-        "discard": "Descartar cambios",
-        "cancel": "Cancelar",
-        "saving": "Guardando…",
-        "save": "Guardar",
-        "newName": "Nuevo flujo de trabajo",
-        "addStep": "Paso",
-        "yamlHint": "Es el mismo archivo que la vista Visual. Las ediciones aquí o a mano en el archivo se mantienen sincronizadas.",
-        "unreadable": "El archivo tiene problemas que impiden dibujar el lienzo.",
-        "editInYaml": "Editar en la vista YAML",
-        "closed": "Esta vista de Issues se cerró.",
-        "loading": "Cargando el flujo de trabajo…",
-        "review": "Revisar",
-        "oneProblem": "1 problema.",
-        "manyProblems": "{{total}} problemas.",
-        "problemLine": "Línea {{line}}: {{message}}",
-        "problemsNote": "Guardar permanece desactivado hasta que se corrijan.",
-        "showDiff": "Mostrar diferencias",
-        "restoreRev": "Restaurar rev. {{rev}}",
-        "fileInvalidNoRev": "{{file}} se editó fuera de Quirky y tiene problemas.",
-        "fileInvalid": "{{file}} se editó fuera de Quirky y tiene problemas. La rev. {{rev}} sigue en ejecución hasta que se corrija.",
-        "proposalWaiting": "La rev. {{rev}} espera tu revisión.",
-        "savedAsProposal": "Guardado como rev. {{rev}}, una propuesta. Se activa cuando la aceptes.",
-        "alsoRunsNote": "Quita el paso que inicia trabajo o desactiva «También se ejecuta»."
-      },
-      "step": {
-        "optionalOutputHint": "Déjalo sin definir para terminar la ejecución cuando ocurra.",
-        "endsRun": "Termina la ejecución",
-        "condition": "Cuando el issue coincide",
-        "ariaLabel": "Ajustes del paso",
-        "id": "ID del paso",
-        "delete": "Eliminar paso",
-        "tabSettings": "Ajustes",
-        "tabOutputs": "Salidas",
-        "tabs": "Secciones del paso",
-        "approvalDefault": "Usar el valor del flujo de trabajo",
-        "actionType": "Acción",
-        "pipeline": "Pipeline",
-        "pipelinePlaceholder": "Predeterminado según el tipo del issue",
-        "repo": "Repositorio",
-        "repoPlaceholder": "El único repositorio del proyecto",
-        "repoChoose": "Elige un repositorio",
-        "base": "Base",
-        "basePlaceholder": "La rama predeterminada del repositorio",
-        "baseDefaultNamed": "La rama predeterminada del repositorio ({{ref}})",
-        "baseOther": "Otra rama…",
-        "orchestrator": "Orquestador",
-        "orchestratorPlaceholder": "Predeterminado del proyecto",
-        "workstream": "Workstream",
-        "bot": "Bot",
-        "feedAlwaysAsks": "Alimentar un workstream siempre pregunta primero, sea cual sea el valor predeterminado del flujo de trabajo.",
-        "approval": "Aprobación",
-        "waitDaysOption": "Pasan días",
-        "waitFor": "Esperar a que",
-        "waitDays": "Días de espera",
-        "timeout": "Rendirse tras",
-        "timeoutHint": "Un número entero de días u horas, como 7d o 12h. Al agotarse el tiempo se usa la salida No cumplido.",
-        "noChange": "Sin cambios",
-        "relationDuplicateOf": "Duplicado de",
-        "relationRelated": "Relacionado con",
-        "relationBlocks": "Bloquea a",
-        "tokensHint": "Marcadores que puedes usar: {{tokens}}",
-        "comment": "Comentario",
-        "setFields": "Modificar el issue",
-        "setStatus": "Estado",
-        "setPriority": "Prioridad",
-        "setKind": "Tipo",
-        "addLabels": "Añadir etiquetas",
-        "removeLabels": "Quitar etiquetas",
-        "fileIssue": "Crear un issue nuevo",
-        "fileKind": "Tipo",
-        "fileTitle": "Título",
-        "filePriority": "Prioridad",
-        "relate": "Relacionarlo con este issue",
-        "relation": "Relación",
-        "notifyDesktop": "Escritorio",
-        "notifyMobile": "Móvil",
-        "notifyTo": "Avisarme en",
-        "notifyText": "Mensaje"
-      },
-      "inspector": {
-        "close": "Cerrar",
-        "tabHasError": "tiene un error"
-      },
-      "output": {
-        "failed": "Fallido",
-        "met": "Cumplido",
-        "notMet": "No cumplido",
-        "done": "Hecho",
-        "yes": "Sí",
-        "no": "No",
-        "start": "Inicio",
-        "next": "Siguiente"
-      },
-      "test": {
-        "winner": "Este flujo de trabajo gana: es el n.º {{position}} de la lista, y coinciden {{matching}} en total.",
-        "noWinner": "Ningún flujo de trabajo tomaría este issue.",
-        "alsoRuns": "También se ejecutan en paralelo: {{names}}.",
-        "asksFirst": "Pregunta primero. La tarjeta diría: {{summary}}",
-        "startsAuto": "Se inicia automáticamente: {{summary}}",
-        "issue": "Probar con",
-        "pickIssue": "Elige un issue",
-        "searchIssues": "Buscar un issue",
-        "noIssues": "No hay issues abiertos",
-        "failed": "No se pudo ejecutar la prueba.",
-        "ariaLabel": "Probar flujo de trabajo",
-        "title": "Probar flujo de trabajo",
-        "tab": "Qué pasaría",
-        "tabs": "Secciones de la prueba",
-        "exit": "Salir de la prueba",
-        "assume": "Suponer resultados",
-        "whatWouldHappen": "Qué pasaría",
-        "running": "Calculando…",
-        "empty": "Elige un issue para ver qué haría el flujo de trabajo.",
-        "rerun": "Probar el borrador de nuevo"
-      },
-      "review": {
-        "loadingDiff": "Cargando la comparación…",
-        "back": "Volver a los flujos de trabajo",
-        "header": "Rev. {{rev}} de {{name}} propuesta por {{author}} · {{age}}",
-        "turnsOn": "También activa este flujo de trabajo",
-        "title": "Revisar un cambio propuesto",
-        "reject": "Rechazar",
-        "accepting": "Aceptando…",
-        "accept": "Aceptar",
-        "changed": "Esta propuesta cambió mientras la revisabas. Revisa la nueva.",
-        "loading": "Cargando la propuesta…",
-        "nothing": "No hay nada pendiente de revisión."
-      },
-      "archivedView": {
-        "back": "Volver a los flujos de trabajo",
-        "readOnly": "Archivado, solo lectura",
-        "sections": "Secciones archivadas",
-        "tabRuns": "Ejecuciones",
-        "tabRevisions": "Revisiones",
-        "revisions": "Revisiones",
-        "rev": "Rev. {{rev}}",
-        "revRejected": "Rev. {{rev}} (rechazada)",
-        "loading": "Cargando el flujo de trabajo…",
-        "noRevisions": "Este flujo de trabajo no tiene revisiones guardadas."
-      },
-      "criteria": {
-        "kind": "Tipo",
-        "priority": "Prioridad",
-        "status": "Estado",
-        "labelsAny": "Tiene alguna etiqueta",
-        "labelsAll": "Tiene todas las etiquetas",
-        "labelsNone": "No tiene ninguna de las etiquetas",
-        "filedBy": "Creado por",
-        "location": "Ubicación",
-        "filedByHuman": "Una persona",
-        "filedByAgent": "Un agente",
-        "labelsPlaceholder": "needs-design, flaky",
-        "locationPlaceholder": "src/main/**",
-        "remove": "Quitar criterio",
-        "add": "Añadir criterio"
-      },
-      "palette": {
-        "groupConditions": "Condiciones",
-        "groupStartWork": "Iniciar trabajo",
-        "groupWaits": "Esperas",
-        "groupIssueActions": "Acciones sobre el issue",
-        "groupNotify": "Notificar",
-        "alsoRunsBlocked": "Los flujos de trabajo que se ejecutan en paralelo no pueden iniciar trabajo"
-      },
-      "kind": {
-        "trigger": "Disparador",
-        "condition": "Condición",
-        "worktreeRun": "Ejecución en worktree",
-        "newWorkstream": "Nuevo workstream",
-        "feedWorkstream": "Alimentar workstream",
-        "handToBot": "Pasar a un bot",
-        "wait": "Espera",
-        "issueAction": "Acción sobre el issue",
-        "notify": "Notificar",
-        "end": "Fin",
-        "missing": "Paso desconocido"
-      },
-      "summary": {
-        "anyIssue": "Cualquier issue",
-        "waitPrMerged": "Se fusiona el PR",
-        "waitBranchMerged": "Se fusiona la rama",
-        "waitApproval": "Aprobación",
-        "waitDays": "{{days}} días",
-        "fileIssue": "Crear {{kind}}",
-        "comment": "Comentario",
-        "setFields": "Establecer campos",
-        "defaultPipeline": "Pipeline predeterminado",
-        "waitKindLine": "Espera · {{timeout}}"
-      },
-      "trigger": {
-        "approvalAuto": "Iniciar automáticamente",
-        "approvalAsk": "Preguntar primero",
-        "days": "días",
-        "untouchedFor": "Sin tocar durante",
-        "inStatusFor": "En el estado desde hace",
-        "addUntouched": "Sin tocar durante N días",
-        "addInStatus": "En el estado durante N días",
-        "ariaLabel": "Ajustes del disparador",
-        "tabMatch": "Coincidencia",
-        "tabStart": "Iniciar trabajo",
-        "tabs": "Secciones del disparador",
-        "criteria": "Criterios",
-        "guard": "Protección integrada",
-        "guardHint": "Los issues que un agente crea desde una rama sin fusionar esperan hasta que esa rama se fusione. Siempre activa.",
-        "acceptAutomation": "Issues creados por automatización",
-        "acceptAutomationHint": "Coincidir con issues creados por flujos de trabajo, hasta 3 saltos desde el issue original.",
-        "approval": "Iniciar trabajo",
-        "approvalHint": "El valor predeterminado del flujo de trabajo. Un paso de inicio de trabajo puede reemplazarlo.",
-        "maxActive": "Máximo de trabajo activo",
-        "maxActiveHint": "Las esperas no cuentan.",
-        "maxActiveHostHint": "Las esperas no cuentan. Máximo global: {{max}}."
-      },
-      "canvas": {
-        "unknownStep": "No hay un paso «{{step}}»",
-        "branchGuard": "Espera ramas sin fusionar",
-        "triggerSummary": "El issue empieza a coincidir",
-        "insertStep": "Insertar un paso aquí",
-        "ariaLabel": "Pasos del flujo de trabajo de izquierda a derecha; cada salida lleva al siguiente paso o al final.",
-        "hint": "Arrastra para desplazar · haz clic en un nodo para editarlo · + inserta un paso en una línea"
-      },
-      "match": {
-        "unsaved": "Guarda el flujo de trabajo para ver qué issues coinciden.",
-        "loading": "Comprobando coincidencias…",
-        "failed": "No se pudieron comprobar las coincidencias.",
-        "one": "Hoy coincide 1 issue.",
-        "many": "Hoy coinciden {{total}} issues.",
-        "wontStart": "No se iniciarán a menos que lo pidas.",
-        "runOnThese": "Ejecutar en estos…"
-      },
-      "errors": {
-        "unavailable": "Flujos de trabajo no disponibles",
-        "actionFailed": "No funcionó.",
-        "alreadyApproved": "Ya aprobado",
-        "alreadyEnded": "Esta ejecución ya terminó.",
-        "issueClaimed": "Otro flujo de trabajo o un inicio manual retiene ahora este issue.",
-        "notFailed": "Esta ejecución no ha fallado.",
-        "offerEnded": "Esta aprobación ya no está abierta.",
-        "offerSuperseded": "Esto cambió desde que lo abriste. Revisa lo nuevo."
-      },
-      "archive": {
-        "body": "Deja de coincidir con issues y sale de la lista. Las ejecuciones en curso terminarán. Puedes restaurarlo después; vuelve desactivado.",
-        "confirm": "Archivar",
-        "keep": "Conservarlo",
-        "title": "¿Archivar {{name}}?"
-      },
-      "automation": {
-        "activeOnHost": "{{count}} activas",
-        "approvalWait": "Esperando tu aprobación para continuar",
-        "archived": "Archivados",
-        "branchAbandoned": "Rama abandonada",
-        "held": "Retenido",
-        "hostMax": "Máx. de ejecuciones activas, todos los proyectos",
-        "loading": "Cargando la automatización…",
-        "needsAttention": "Requiere atención",
-        "newWorkflow": "Nuevo flujo de trabajo",
-        "noActive": "No hay ejecuciones en curso.",
-        "noHeld": "No hay coincidencias retenidas.",
-        "noPending": "Nada espera aprobación.",
-        "noQueued": "Nada espera en la cola.",
-        "noRecent": "Nada ha terminado recientemente.",
-        "orderHint": "Los flujos de trabajo se ejecutan de arriba abajo. El primero que coincide se queda con el issue; los marcados como «También se ejecuta» corren en paralelo.",
-        "outcomeCanceled": "Cancelado",
-        "outcomeDismissed": "Descartado",
-        "outcomeDone": "Hecho",
-        "outcomeDropped": "Omitido",
-        "outcomeFailed": "Falló",
-        "outcomeSkipped": "Omitido",
-        "pause": "Pausar la automatización de issues",
-        "pausedNotice": "La automatización de issues está en pausa. Las {{active}} ejecuciones ya activas continúan. {{held}} coincidencias nuevas quedan retenidas hasta que reanudes.",
-        "planChanged": "el plan cambió",
-        "queuePosition": "n.º {{position}} en la cola",
-        "queued": "En cola",
-        "restore": "Restaurar",
-        "resumeDismiss": "Reanudar y descartarlas",
-        "resumeStart": "Reanudar e iniciar las coincidencias retenidas",
-        "runsAndRevisions": "Ejecuciones y revisiones",
-        "step": "{{name}} · paso {{index}} de {{count}}",
-        "tabActive": "Activas",
-        "tabHeld": "Retenidas",
-        "tabPending": "Pendientes",
-        "tabQueued": "En cola",
-        "tabRecent": "Recientes",
-        "tabWorkflows": "Flujos de trabajo",
-        "tabs": "Secciones de la automatización",
-        "title": "Automatización",
-        "waiting": "en espera",
-        "workflowAge": "{{name}} · coincidió {{age}}",
-        "workflowCap": "{{active}} de {{max}} plazas en uso"
-      },
-      "banner": {
-        "abandoned": "La rama desde la que se creó se cerró sin fusionarse.",
-        "abandonedDetail": "{{branch}} se cerró. Puede que el issue no se aplique a la rama base.",
-        "active": "Flujo de trabajo {{name}}, paso {{index}} de {{count}}: en ejecución.",
-        "alsoRunning": "También se ejecutan en este issue: {{count}}",
-        "approve": "Aprobar",
-        "attentionDetail": "Flujo de trabajo {{name}}.",
-        "dismiss": "Descartar",
-        "dropped": "No se inició: {{reason}}",
-        "droppedDetail": "El flujo de trabajo {{name}} lo volvió a comprobar antes de lanzar. Los flujos se activan una vez por issue; inícialo a mano si aún lo quieres.",
-        "editWorkflow": "Editar flujo de trabajo",
-        "failed": "No se pudo iniciar: {{reason}}",
-        "failedDetail": "Flujo de trabajo {{name}}, {{age}}.",
-        "heldBranch": "Esperando a que la rama {{branch}} se fusione.",
-        "heldBranchDetail": "Un agente creó esto desde esa rama, así que el código que describe puede no estar aún en la rama base. El flujo de trabajo {{name}} lo inicia cuando la rama se fusione.",
-        "heldDetail": "El flujo de trabajo {{name}} retiene esta coincidencia.",
-        "launchUncertain": "Quirky no puede saber si esto se inició.",
-        "matched": "Coincidió {{age}}.",
-        "openRun": "Abrir la ejecución del flujo",
-        "pending": "El flujo de trabajo {{name}} quiere iniciar: {{plan}}",
-        "pendingWait": "El flujo de trabajo {{name}} espera tu aprobación para continuar.",
-        "planChanged": "El plan cambió desde el que viste por última vez. Coincidió {{age}}.",
-        "queued": "En cola: n.º {{position}} para {{name}}.",
-        "queuedDetail": "Empieza cuando se libere una plaza, si el issue aún coincide.",
-        "release": "Liberar ahora",
-        "releaseAgainstBase": "Ejecutar sobre la base",
-        "releaseAgainstMain": "Ejecutar sobre main",
-        "remove": "Quitar de la cola",
-        "retry": "Reintentar",
-        "starting": "Flujo de trabajo {{name}}, paso {{index}} de {{count}}: iniciando.",
-        "stuckPipeline": "{{label}} requiere atención: una etapa espera por ti.",
-        "waiting": "Flujo de trabajo {{name}}, paso {{index}} de {{count}}: en espera."
-      },
-      "cancel": {
-        "close": "Cerrar",
-        "confirm": "Cancelar ejecución",
-        "continuing": "Esto sigue ejecutándose y conserva su plaza hasta que termine:",
-        "doneTitle": "Ejecución cancelada",
-        "keep": "Mantener ejecución",
-        "nothingRunning": "Nada de lo que lanzó esta ejecución sigue en marcha.",
-        "open": "Abrirlo",
-        "stop": "Detenerlo",
-        "title": "¿Cancelar esta ejecución?"
-      },
-      "capSummary": {
-        "held": "{{count}} retenidas hasta que se fusione su rama",
-        "selected": "{{selected}} seleccionadas.",
-        "slots": "Plazas del flujo de trabajo: {{workflowActive}} de {{workflowMax}} en uso. Este host: {{hostActive}} de {{hostMax}} en uso.",
-        "split": "{{startNow}} empiezan ahora, {{waiting}} esperan en cola"
-      },
-      "hold": {
-        "branch": "Esperando a que la rama {{branch}} se fusione",
-        "branchAbandoned": "La rama {{branch}} se cerró sin fusionarse",
-        "chainDepth": "Creado por una ejecución automática, así que espera por ti",
-        "paused": "La automatización está en pausa",
-        "workflowPaused": "Este flujo de trabajo se pausó tras fallos repetidos"
-      },
-      "row": {
-        "alsoRuns": "También se ejecuta",
-        "archive": "Archivar",
-        "ask": "Pregunta primero",
-        "auto": "Se inicia automáticamente",
-        "cap": "{{active}} de {{max}} activas",
-        "fileInvalid": "El archivo tiene problemas",
-        "menu": "Más acciones para {{name}}",
-        "pausedFailures": "Pausado tras 3 fallos",
-        "reorder": "Reordenar {{name}}",
-        "review": "Cambio a la espera de tu revisión",
-        "toggle": "Activar o desactivar {{name}}"
-      },
-      "run": {
-        "back": "Volver a la automatización",
-        "cancel": "Cancelar ejecución",
-        "canvas": "Lienzo",
-        "failure": "Falló en {{step}}: {{reason}}",
-        "loading": "Cargando la ejecución…",
-        "openIssue": "Abrir issue",
-        "openWorkflow": "Abrir flujo de trabajo",
-        "pinned": "rev. {{rev}}, fijada al iniciar",
-        "retry": "Reintentar",
-        "timeline": "Cronología",
-        "view": "Vista de la ejecución"
-      },
-      "runStep": {
-        "ariaLabel": "Detalles del paso",
-        "attempt": "Intento {{number}}",
-        "attemptStarted": "Inició {{age}}",
-        "attention": "Requiere atención",
-        "continue": "Continuar sin esperar…",
-        "continueBody": "La ejecución sigue como si la espera se hubiera cumplido. Queda registrado como tu anulación manual, no como el evento.",
-        "continueConfirm": "Continuar",
-        "continueTitle": "¿Continuar sin esperar?",
-        "error": "Error",
-        "filed": "Issue creado",
-        "keepWaiting": "Seguir esperando",
-        "launchUncertain": "Quirky no puede saber si esto se inició. La plaza sigue retenida hasta que se aclare.",
-        "noAttempts": "Este paso no ha empezado.",
-        "output": "Salida",
-        "overrideNote": "Queda registrado como anulación manual tuya, no como el evento.",
-        "plan": "Plan",
-        "pr": "Pull request",
-        "resource": "Iniciado",
-        "retry": "Reintentar desde este paso",
-        "state": "Estado",
-        "stateActive": "En ejecución",
-        "stateApproval": "Esperando aprobación",
-        "stateDone": "Hecho",
-        "stateFailed": "Falló",
-        "stateLaunching": "Iniciando",
-        "stateQueued": "En cola",
-        "stateReconciling": "Comprobando si se inició",
-        "stateWaiting": "En espera",
-        "stuckPipeline": "Una etapa espera por ti. La plaza sigue retenida hasta que termine.",
-        "tabAttempts": "Intentos",
-        "tabDetails": "Detalles",
-        "tabs": "Secciones del paso",
-        "timesOut": "Caduca"
-      },
-      "runWorkflow": {
-        "button": "Ejecutar flujo de trabajo…",
-        "none": "No hay flujos de trabajo para ejecutar.",
-        "off": "Desactivado",
-        "running": "Ya se ejecuta para este issue",
-        "search": "Buscar un flujo de trabajo…"
-      },
-      "scope": {
-        "each": "Por cada issue seleccionado apruebas:",
-        "later": "Los pasos de inicio de trabajo posteriores siguen su propio ajuste de aprobación.",
-        "one": "Apruebas:"
-      },
-      "startRuns": {
-        "back": "Atrás",
-        "description": "Iniciar una ejecución aprueba el plan que se muestra abajo, tal como se previsualizó.",
-        "empty": "Ningún issue coincide ahora.",
-        "heldBranch": "Creado desde la rama sin fusionar {{branch}}, así que quedará retenido.",
-        "loading": "Comprobando qué se iniciaría…",
-        "stale": "Esto cambió desde que lo abriste. Revisa el plan nuevo antes de iniciar.",
-        "startMany": "Iniciar {{count}} ejecuciones",
-        "startOne": "Iniciar ejecución",
-        "tick": "Iniciar {{issue}}",
-        "titleMany": "Ejecutar {{name}} en las coincidencias existentes",
-        "titleOne": "Ejecutar {{name}} en {{issue}}"
-      },
-      "startWork": {
-        "startInProgress": "Alguien ya está iniciando trabajo en este issue",
-        "workflowRunning": "El flujo de trabajo {{name}} ya está trabajando en este issue",
-        "workflowRunningUnnamed": "Un flujo de trabajo ya está trabajando en este issue"
-      },
-      "starters": {
-        "body": "Un flujo de trabajo se ejecuta cuando un issue empieza a coincidir con su disparador. Puede iniciar trabajo, esperar, comentar, crear seguimientos y avisarte. Empieza con uno de estos o desde cero.",
-        "scratch": "Empezar desde cero",
-        "title": "Aún no hay flujos de trabajo"
-      },
-      "time": {
-        "daysHours": "{{days}} d {{hours}} h",
-        "hoursMinutes": "{{hours}} h {{minutes}} min",
-        "left": "Quedan {{span}}",
-        "minutes": "{{minutes}} min",
-        "underMinute": "menos de un minuto"
-      },
-      "timeline": {
-        "empty": "Todavía no ha pasado nada en esta ejecución.",
-        "label": "Historial de la ejecución"
-      }
-    },
-    "views": {
-      "automation": "Automatización"
-    }
   }
 }

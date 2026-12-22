@@ -6,9 +6,7 @@ import type { AgentStartupShell } from './tui-agent-startup-shell'
 const providerSession = { key: 'session_id', id: 'ses_resume' } as const
 const hosts: { platform: NodeJS.Platform; shell: AgentStartupShell; resumeArgs: string }[] = [
   { platform: 'darwin', shell: 'posix', resumeArgs: "'--session' 'ses_resume'" },
-  { platform: 'linux', shell: 'posix', resumeArgs: "'--session' 'ses_resume'" },
-  { platform: 'win32', shell: 'powershell', resumeArgs: "'--session' 'ses_resume'" },
-  { platform: 'win32', shell: 'cmd', resumeArgs: '"--session" "ses_resume"' }
+  { platform: 'linux', shell: 'posix', resumeArgs: "'--session' 'ses_resume'" }
 ]
 
 describe('OpenCode 2 restored terminal launch mode', () => {
@@ -85,11 +83,7 @@ describe('OpenCode 2 session-history launch mode', () => {
         cwd: null,
         ...host
       })
-    ).toBe(
-      host.shell === 'cmd'
-        ? 'opencode2 --standalone --session "ses_resume"'
-        : "opencode2 --standalone --session 'ses_resume'"
-    )
+    ).toBe("opencode2 --standalone --session 'ses_resume'")
   })
 
   it.each(hosts)('honors an override without standalone on $platform/$shell', (host) => {
@@ -101,26 +95,7 @@ describe('OpenCode 2 session-history launch mode', () => {
         commandOverride: 'team-opencode --port 4321',
         ...host
       })
-    ).toBe(
-      host.shell === 'cmd'
-        ? 'team-opencode --port 4321 --session "ses_resume"'
-        : "team-opencode --port 4321 --session 'ses_resume'"
-    )
-  })
-
-  it('preserves a standalone override and Windows command quoting in a folder workspace', () => {
-    expect(
-      buildAiVaultResumeCommand({
-        agent: 'opencode2',
-        sessionId: 'session & one',
-        cwd: 'C:\\Ada Lovelace\\folder',
-        commandOverride: '"C:\\Agent Tools\\opencode2.cmd" --standalone',
-        platform: 'win32',
-        shell: 'cmd'
-      })
-    ).toBe(
-      'cd /d "C:\\Ada Lovelace\\folder" && "C:\\Agent Tools\\opencode2.cmd" --standalone --session "session & one"'
-    )
+    ).toBe("team-opencode --port 4321 --session 'ses_resume'")
   })
 
   it('leaves OpenCode 1 history commands unchanged', () => {

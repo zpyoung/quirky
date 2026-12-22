@@ -1,114 +1,33 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserClientHostPlacementPreference } from '../../../shared/browser-client-host-placement'
 import {
-  BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY,
+  CLIENT_HOSTING_CAPABILITIES,
+  advertiseCapabilities,
+  createBrowser,
+  pageReply,
+  repliesByMethod,
+  sessionMocks as mocks,
+  useBrowserCreateEnvironment
+} from './web-runtime-session-module-mocks-fixture'
+import { describe, expect, it, vi } from 'vitest'
+import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/protocol-version'
-import { createWebRuntimeSessionBrowserTab } from './web-runtime-browser-creation'
+import type { BrowserClientHostPlacementPreference } from '../../../shared/browser-client-host-placement'
 import {
-  ENVIRONMENT_ID,
-  WORKTREE_ID,
-  makeSnapshot,
-  resetBrowserTabCreateEnvironment,
-  stubBrowserTabCreateEnvironment
-} from './web-runtime-session-test-harness'
+  restageWebRuntimeBrowserTabHostingIntent,
+  type StagedWebRuntimeBrowserTab
+} from './web-runtime-browser-tab-staging'
+import { ENVIRONMENT_ID, WORKTREE_ID } from './web-runtime-session-test-harness'
 import { stubRuntimeEnvironmentBridge } from './runtime-environment-bridge-fixture'
-
-const mocks = vi.hoisted(() => ({
-  getState: vi.fn(),
-  setState: vi.fn(),
-  subscribe: vi.fn(),
-  setActiveWorktree: vi.fn(),
-  createBrowserTab: vi.fn(),
-  closeEmptyGroup: vi.fn(),
-  moveUnifiedTabToGroup: vi.fn(),
-  setRemoteBrowserPageHandle: vi.fn(),
-  focusBrowserTabInWorktree: vi.fn(),
-  applyWebSessionTabsSnapshot: vi.fn(),
-  decideWebSessionTabsSnapshot: vi.fn(() => ({ apply: true, settlesHostMirror: true })),
-  getWebSessionTabsTrackingGeneration: vi.fn(() => 0),
-  acceptReplayedWebSessionTabsSnapshot: vi.fn(),
-  resolveHostSessionTabIdForWebSessionTab: vi.fn(),
-  trackTerminalPaneSplit: vi.fn(),
-  deliverLaunchPromptToAgentTab: vi.fn(),
-  seedNativeChatLaunchDraftForAgentTab: vi.fn(),
-  hasMaterializedWebRuntimeBrowserPage: vi.fn()
-}))
-
-vi.mock('../store', () => ({
-  useAppStore: {
-    getState: mocks.getState,
-    setState: mocks.setState,
-    subscribe: mocks.subscribe
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-lifecycle', () => ({
-  acceptReplayedWebSessionTabsSnapshot: mocks.acceptReplayedWebSessionTabsSnapshot,
-  getWebSessionTabsTrackingGeneration: mocks.getWebSessionTabsTrackingGeneration
-}))
-vi.mock('./web-session-tabs-sync/snapshot-api', () => ({
-  applyWebSessionTabsSnapshot: mocks.applyWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/tracking-decisions', () => ({
-  decideWebSessionTabsSnapshot: mocks.decideWebSessionTabsSnapshot
-}))
-vi.mock('./web-session-tabs-sync/store-patch', () => ({
-  applyWebSessionTabsStorePatch: (buildPatch: (state: unknown) => unknown) => {
-    mocks.setState(buildPatch)
-    // The production caller invokes the returned settle receipt.
-    return () => {}
-  }
-}))
-vi.mock('./web-session-tabs-sync/tracking-mappings', () => ({
-  resolveHostSessionTabIdForWebSessionTab: mocks.resolveHostSessionTabIdForWebSessionTab
-}))
-vi.mock('@/lib/agent-launch-prompt-delivery', () => ({
-  deliverLaunchPromptToAgentTab: mocks.deliverLaunchPromptToAgentTab,
-  seedNativeChatLaunchDraftForAgentTab: mocks.seedNativeChatLaunchDraftForAgentTab
-}))
-vi.mock('./web-runtime-browser-materialization', () => ({
-  hasMaterializedWebRuntimeBrowserPage: mocks.hasMaterializedWebRuntimeBrowserPage
-}))
 
 const CREATE_GROUP_ID = 'client-group-create'
 const SPLIT_GROUP_ID = 'client-group-split'
 const STAGED_WORKSPACE_ID = 'staged-workspace-1'
 
-const CLIENT_HOSTING_CAPABILITIES = [
-  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
-  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY
-]
+const without = (excluded: string): string[] =>
+  CLIENT_HOSTING_CAPABILITIES.filter((capability) => capability !== excluded)
 
 type HarnessState = Record<string, unknown>
-
-/** The runtime status the create reads its capabilities and device scope from. */
-function statusMap(options: {
-  capabilities: string[]
-  deviceScope?: string
-}): Map<string, unknown> {
-  return new Map([
-    [
-      ENVIRONMENT_ID,
-      {
-        status: {
-          capabilities: options.capabilities,
-          ...(options.deviceScope !== undefined ? { deviceScope: options.deviceScope } : {})
-        },
-        checkedAt: 1
-      }
-    ]
-  ])
-}
 
 /**
  * Runs a create to completion against a client-hosting-capable runtime, letting each case bend one
@@ -123,47 +42,35 @@ async function stageHandleFor(
     onCreateCall?: (state: HarnessState) => void
   } = {}
 ): Promise<Record<string, unknown>> {
-  const state = mocks.getState() as HarnessState
-  state.runtimeStatusByEnvironmentId = statusMap({
-    capabilities: options.capabilities ?? CLIENT_HOSTING_CAPABILITIES,
-    ...(options.deviceScope !== undefined ? { deviceScope: options.deviceScope } : {})
-  })
-  state.settings = {
-    ...(state.settings as Record<string, unknown>),
-    ...(options.clientHostedSetting !== undefined
-      ? { browserClientHostedRemoteEnabled: options.clientHostedSetting }
-      : {})
-  }
+  const state = mocks.getState()
+  advertiseCapabilities(options.capabilities ?? CLIENT_HOSTING_CAPABILITIES)
+  state.runtimeStatusByEnvironmentId.get(ENVIRONMENT_ID).status.deviceScope = options.deviceScope
+  state.settings.browserClientHostedRemoteEnabled = options.clientHostedSetting
 
-  const runtimeCall = vi.fn().mockImplementation(async (request: { method: string }) => {
-    if (request.method === 'browser.tabCreate') {
-      options.onCreateCall?.(state)
-      return { id: 'create', ok: true, result: { browserPageId: 'remote-browser-page-1' } }
-    }
-    return { id: 'list', ok: true, result: makeSnapshot() }
-  })
   stubRuntimeEnvironmentBridge({
     prepareBrowserClientHostPlacement: vi
       .fn()
       .mockResolvedValue({ kind: 'client', browserHostClientId: 'browser-client-a' }),
-    call: runtimeCall
+    call: repliesByMethod({
+      'browser.tabCreate': () => {
+        options.onCreateCall?.(state)
+        return pageReply()
+      }
+    })
   })
 
-  await createWebRuntimeSessionBrowserTab({
-    worktreeId: WORKTREE_ID,
-    environmentId: ENVIRONMENT_ID,
+  await createBrowser({
     clientTargetGroupId: CREATE_GROUP_ID,
     ...(options.placementPreference !== undefined
       ? { placementPreference: options.placementPreference }
       : {})
   })
 
-  return mocks.setRemoteBrowserPageHandle.mock.calls[0]?.[1] as Record<string, unknown>
+  return mocks.setRemoteBrowserPageHandle.mock.calls[0]?.[1]
 }
 
 describe('staged client-hosting intent', () => {
-  beforeEach(() => stubBrowserTabCreateEnvironment(mocks))
-  afterEach(() => resetBrowserTabCreateEnvironment())
+  useBrowserCreateEnvironment()
 
   it('marks the staged handle client-hosted when the create will be', async () => {
     // Without this flag the staged frame mounts the streamed pane and adoption swaps components —
@@ -175,9 +82,7 @@ describe('staged client-hosting intent', () => {
   // rewrites the handle. A rewrite that forgets the mark drops the pane back to streamed mid-create.
   it('keeps the client-hosted mark when the create rehomes onto a host-minted id', async () => {
     await stageHandleFor({
-      capabilities: CLIENT_HOSTING_CAPABILITIES.filter(
-        (capability) => capability !== BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
-      )
+      capabilities: without(BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY)
     })
 
     expect(mocks.setRemoteBrowserPageHandle.mock.calls.at(-1)?.[1]).toMatchObject({
@@ -194,11 +99,7 @@ describe('staged client-hosting intent', () => {
     },
     {
       name: 'the host does not advertise client hosting',
-      options: {
-        capabilities: CLIENT_HOSTING_CAPABILITIES.filter(
-          (capability) => capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY
-        )
-      }
+      options: { capabilities: without(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY) }
     },
     { name: 'the user turned client hosting off', options: { clientHostedSetting: false } },
     { name: 'the runtime is a mobile device', options: { deviceScope: 'mobile' } }
@@ -211,8 +112,7 @@ describe('staged client-hosting intent', () => {
 })
 
 describe('materialization wait group', () => {
-  beforeEach(() => stubBrowserTabCreateEnvironment(mocks))
-  afterEach(() => resetBrowserTabCreateEnvironment())
+  useBrowserCreateEnvironment()
 
   /** Group ids the create asked `hasMaterializedWebRuntimeBrowserPage` about. */
   function waitedGroupIds(): unknown[] {
@@ -246,5 +146,67 @@ describe('materialization wait group', () => {
     await stageHandleFor()
 
     expect(waitedGroupIds()).toContain(CREATE_GROUP_ID)
+  })
+})
+
+describe('restageWebRuntimeBrowserTabHostingIntent', () => {
+  useBrowserCreateEnvironment()
+
+  const REMOTE_PAGE_ID = 'remote-page-1'
+  const STAGED: StagedWebRuntimeBrowserTab = {
+    workspaceId: 'workspace-1',
+    pageId: 'page-1',
+    clientHosted: false
+  }
+  const HANDLE = { environmentId: ENVIRONMENT_ID, remotePageId: REMOTE_PAGE_ID }
+
+  function restage(
+    handle: Record<string, unknown>,
+    staged: StagedWebRuntimeBrowserTab,
+    clientHosted: boolean
+  ): StagedWebRuntimeBrowserTab {
+    mocks.getState().remoteBrowserPageHandlesByPageId[STAGED.pageId] = handle
+    return restageWebRuntimeBrowserTabHostingIntent(staged, { ...HANDLE, clientHosted })
+  }
+
+  it('marks the handle client-hosted when the live placement disagrees with the prediction', () => {
+    const next = restage({ ...HANDLE, staged: true }, STAGED, true)
+
+    expect(next).toEqual({ ...STAGED, clientHosted: true })
+    expect(mocks.setRemoteBrowserPageHandle).toHaveBeenCalledWith(STAGED.pageId, {
+      ...HANDLE,
+      staged: true,
+      stagedClientHosted: true
+    })
+  })
+
+  it('drops the client-hosted mark when the live placement went the other way', () => {
+    const next = restage(
+      { ...HANDLE, staged: true, stagedClientHosted: true },
+      { ...STAGED, clientHosted: true },
+      false
+    )
+
+    expect(next).toEqual({ ...STAGED, clientHosted: false })
+    expect(mocks.setRemoteBrowserPageHandle).toHaveBeenCalledWith(STAGED.pageId, {
+      ...HANDLE,
+      staged: true
+    })
+  })
+
+  it.each([
+    {
+      name: 'an agreeing prediction alone rather than rewriting its handle',
+      handle: { ...HANDLE, staged: true },
+      clientHosted: false
+    },
+    {
+      name: 'an adopted handle alone — the snapshot owns those rows now',
+      handle: HANDLE,
+      clientHosted: true
+    }
+  ])('leaves $name', ({ handle, clientHosted }) => {
+    expect(restage(handle, STAGED, clientHosted)).toBe(STAGED)
+    expect(mocks.setRemoteBrowserPageHandle).not.toHaveBeenCalled()
   })
 })

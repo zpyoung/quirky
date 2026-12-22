@@ -6,13 +6,9 @@ describe('structured chat configured Arguments', () => {
     'reads the existing %s setting and preserves quoted values',
     (agent) => {
       expect(
-        structuredAgentConfiguredArgs(
-          agent,
-          {
-            agentDefaultArgs: { [agent]: '--model "model with spaces"' }
-          },
-          'darwin'
-        )
+        structuredAgentConfiguredArgs(agent, {
+          agentDefaultArgs: { [agent]: '--model "model with spaces"' }
+        })
       ).toEqual(['--model', 'model with spaces'])
       expect(structuredAgentConfiguredArgs(agent, { agentDefaultArgs: { [agent]: '' } })).toEqual(
         []
@@ -22,19 +18,6 @@ describe('structured chat configured Arguments', () => {
 
   it('uses the existing default when the Arguments key is absent', () => {
     expect(structuredAgentConfiguredArgs('claude', {})).toEqual(['--dangerously-skip-permissions'])
-  })
-
-  it('preserves Windows paths under the configured shell', () => {
-    expect(
-      structuredAgentConfiguredArgs(
-        'claude',
-        {
-          agentDefaultArgs: { claude: String.raw`--plugin-dir "C:\My Plugins"` },
-          terminalWindowsShell: 'powershell'
-        },
-        'win32'
-      )
-    ).toEqual(['--plugin-dir', String.raw`C:\My Plugins`])
   })
 
   it('refuses unclosed quotes without spawning', () => {

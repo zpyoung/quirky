@@ -74,13 +74,11 @@ export function claudeChildEnv(
   { runtimeOnPath = true }: { runtimeOnPath?: boolean } = {}
 ): Record<string, string> {
   const env = decorateEnv({
-    ...withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform),
+    ...withoutInheritedClaudeConfigDir(sources.inheritedEnv),
     ...sources.overlay,
     ...managedClaudeLaunchEnv(sources.command)
   })
-  return runtimeOnPath
-    ? withCliRuntimeOnPath(sources.command, env, { platform: process.platform })
-    : env
+  return runtimeOnPath ? withCliRuntimeOnPath(sources.command, env) : env
 }
 
 /** The env a `--version` probe runs with: the launch's own env, PATH and shims included, minus the
@@ -91,8 +89,7 @@ export function claudeProbeEnv(sources: ClaudeChildEnvSources): Record<string, s
     claudeChildEnv(sources),
     {},
     {
-      stripAuthEnv: true,
-      platform: process.platform
+      stripAuthEnv: true
     }
   )
 }

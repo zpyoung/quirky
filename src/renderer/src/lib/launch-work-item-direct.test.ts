@@ -72,7 +72,7 @@ vi.mock('@/runtime/runtime-hooks-client', () => ({
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: hostMocks.callRuntimeRpc }))
 
 vi.mock('@/lib/new-workspace', () => ({
-  CLIENT_PLATFORM: 'win32',
+  CLIENT_PLATFORM: 'darwin',
   getWorkspaceIntentName: (args: {
     workItem?: { type: 'issue' | 'pr' | 'mr'; number: number; title: string } | null
   }) =>
@@ -416,8 +416,7 @@ describe('launchWorkItemDirect', () => {
       cmdOverrides: {},
       agentArgs: '--dangerously-skip-permissions',
       agentEnv: {},
-      platform: 'win32',
-      shell: 'powershell',
+      platform: 'darwin',
       isRemote: false
     })
     expect(buildAgentStartupPlan).not.toHaveBeenCalledWith(

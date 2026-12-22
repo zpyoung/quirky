@@ -1,4 +1,6 @@
 /** What a change in an SSH host's server means for the rest of the app. */
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type {
   SshConnectionState,
   SshManagedServerLinkedProject
@@ -13,7 +15,6 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../shared/execution-host'
-import { toastSshHostMoveRefused } from './ssh-managed-server-refusal-toast'
 import { useAppStore } from '../../store'
 import { withoutConvertedSshHostRows } from '../../store/repos/converted-ssh-host-rows'
 import { rekeyWorktreeVisitHost } from '@/lib/worktree-visit-recency'
@@ -40,7 +41,6 @@ export function applySshManagedServerTransition(
   if (next?.kind === 'relay') {
     catalogLoadByTarget.delete(targetId)
   }
-  remountBridgedTabsOnce(targetId, next)
   if (
     next?.kind === 'relay' &&
     next.reason === 'refused' &&
@@ -50,33 +50,13 @@ export function applySshManagedServerTransition(
       previous.detail === next.detail
     )
   ) {
-    toastSshHostMoveRefused(targetId, next)
+    toast.error(
+      translate(
+        'auto.hooks.ipcEvents.sshManagedServer.refusedBlocked',
+        'Quirky couldn’t set itself up on this SSH host. SSH Hosts in Settings shows why.'
+      )
+    )
   }
-}
-
-// Why not `previous`: a connect reply can write the bridged status into the store before its push.
-const bridgedTargetsRemounted = new Set<string>()
-
-/** COMPAT(legacy-relay-bridge): panes that mounted inert before the connect now reattach. */
-function remountBridgedTabsOnce(targetId: string, next: ManagedServerStatus): void {
-  if (!(next?.kind === 'relay' && next.bridged)) {
-    bridgedTargetsRemounted.delete(targetId)
-    return
-  }
-  if (bridgedTargetsRemounted.has(targetId)) {
-    return
-  }
-  bridgedTargetsRemounted.add(targetId)
-  // Why lazy: the panes module subscribes to the bridge when loaded; importing it here would do so
-  // for every importer of this file.
-  void import('../../components/terminal-pane/legacy-relay-bridge-panes').then(
-    ({ legacyRelayBridgedTabIds }) => {
-      const store = useAppStore.getState()
-      for (const tabId of legacyRelayBridgedTabIds(targetId)) {
-        store.remountTerminalTabForRecovery(tabId)
-      }
-    }
-  )
 }
 
 type CatalogLoad = {

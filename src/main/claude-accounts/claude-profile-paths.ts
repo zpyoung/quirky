@@ -1,5 +1,4 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
-import * as hostPath from 'node:path'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -11,9 +10,7 @@ import { writeFileAtomically } from '../codex-accounts/fs-utils'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
 
 /** `executionHostId` routes calls to the host; it is the caller's view, so it is never persisted. */
-export type ClaudeProfileTarget =
-  | { executionHostId: ExecutionHostId; runtime: 'host' }
-  | { executionHostId: ExecutionHostId; runtime: 'wsl'; distro: string }
+export type ClaudeProfileTarget = { executionHostId: ExecutionHostId; runtime: 'host' }
 
 export type ClaudeProfileDescriptor = {
   version: 1
@@ -44,7 +41,7 @@ export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<
 }
 
 /**
- * dataRoot belongs to the execution host: for WSL it is the guest's Linux data root. `home` is the
+ * dataRoot belongs to the execution host. `home` is the
  * one spelling (absolute, normalized, no trailing separator) sign-in and launch must pass as
  * CLAUDE_CONFIG_DIR: Claude names the profile's Keychain entry from that exact text.
  */
@@ -53,29 +50,23 @@ export function describeClaudeProfile(
   accountId: string,
   target: ClaudeProfileTarget
 ): ClaudeProfileDescriptor {
-  const path = target.runtime === 'wsl' ? hostPath.posix : hostPath
-  if (!path.isAbsolute(dataRoot) || !/^[a-zA-Z0-9_-]+$/.test(accountId)) {
+  if (!isAbsolute(dataRoot) || !/^[a-zA-Z0-9_-]+$/.test(accountId)) {
     throw new Error('Invalid Claude profile location')
   }
-  if (!target.executionHostId || (target.runtime === 'wsl' && !target.distro)) {
+  if (!target.executionHostId) {
     throw new Error('Claude profile requires an execution target')
   }
   return {
     version: 1,
     accountId,
     target,
-    home: path.join(dataRoot, 'claude-profiles', accountId, 'home')
+    home: join(dataRoot, 'claude-profiles', accountId, 'home')
   }
 }
 
 // Host-local facts only, in a fixed key order: the marker sits on the execution host's own disk.
-function ownershipRecord(
-  version: unknown,
-  accountId: unknown,
-  runtime: unknown,
-  distro: unknown
-): string {
-  return JSON.stringify({ version, accountId, runtime, distro })
+function ownershipRecord(version: unknown, accountId: unknown, runtime: unknown): string {
+  return JSON.stringify({ version, accountId, runtime })
 }
 
 function readOwnershipMarker(file: string): string | null {
@@ -93,14 +84,13 @@ function readOwnershipMarker(file: string): string | null {
   if (marker.kind !== 'present') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Claude profile marker is unreadable')
   }
-  const { version, accountId, runtime, distro } = marker.value
-  return ownershipRecord(version, accountId, runtime, distro)
+  const { version, accountId, runtime } = marker.value
+  return ownershipRecord(version, accountId, runtime)
 }
 
 // Written when a first setup finishes, so its absence means no setup has finished here yet.
 export function claudeProfileMarkerPath(profile: ClaudeProfileDescriptor): string {
-  const path = profile.target.runtime === 'wsl' ? hostPath.posix : hostPath
-  return path.join(path.dirname(profile.home), 'profile.json')
+  return join(dirname(profile.home), 'profile.json')
 }
 
 /**
@@ -129,8 +119,7 @@ export function prepareClaudeProfileDirectory(
   assertClaudeProfileDescendant(dataRoot, profile.home)
   assertOutsideDefaultClaudeHomes(profile.home, userHome, userConfigDir)
   const markerPath = claudeProfileMarkerPath(profile)
-  const distro = profile.target.runtime === 'wsl' ? profile.target.distro : undefined
-  const record = ownershipRecord(profile.version, profile.accountId, profile.target.runtime, distro)
+  const record = ownershipRecord(profile.version, profile.accountId, profile.target.runtime)
   const marker = readOwnershipMarker(markerPath)
   if (marker !== null && marker !== record) {
     throw new ClaudeProfileSurfaceError(

@@ -24,9 +24,6 @@ vi.mock('@/lib/native-chat-transcript-readability', () =>
 vi.mock('@/lib/client-creation-action-policy', () => tabBarRuntimeModelStubs().creationPolicy())
 vi.mock('./tab-agent-types-by-tab-id', () => tabBarRuntimeModelStubs().agentProjections())
 vi.mock('@/lib/local-preflight-context', () => tabBarRuntimeModelStubs().localPreflight())
-vi.mock('@/lib/windows-terminal-capabilities', () =>
-  tabBarRuntimeModelStubs().windowsCapabilities()
-)
 // The real surface needs the full menu model; this one only renders the strip root it is handed.
 vi.mock('./tab-bar-surface', () => ({
   renderTabBarSurface: ({ surfaceRef }: { surfaceRef?: (node: HTMLDivElement | null) => void }) => (

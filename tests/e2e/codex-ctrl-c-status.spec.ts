@@ -1,11 +1,7 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  buildShellCommandFromArgv,
-  resolveStartupShell
-} from '../../src/shared/tui-agent-startup-shell'
-import { resolveLocalWindowsAgentStartupShell } from '../../src/shared/windows-terminal-shell'
+import { buildShellCommandFromArgv } from '../../src/shared/tui-agent-startup-shell'
 import { test, expect } from './helpers/quirky-app'
 import { emitCodexHookStatus, readHookEndpoint } from './helpers/agent-hook-endpoint'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
@@ -61,22 +57,11 @@ process.stdin.on('data', (chunk) => {
 process.stdout.write('QUIRKY_CODEX_INPUT_READY\\n')
 `
       )
-      const terminalWindowsShell = await quirkyPage.evaluate(
-        () => window.__store?.getState().settings.terminalWindowsShell
-      )
-      const shell = resolveStartupShell(
-        process.platform,
-        resolveLocalWindowsAgentStartupShell({
-          platform: process.platform,
-          isRemote: false,
-          terminalWindowsShell
-        })
-      )
       const ptyId = await waitForActivePanePtyId(quirkyPage)
       await execInTerminal(
         quirkyPage,
         ptyId,
-        buildShellCommandFromArgv([process.execPath, inputScript], shell)
+        buildShellCommandFromArgv([process.execPath, inputScript])
       )
       await waitForTerminalOutput(quirkyPage, 'QUIRKY_CODEX_INPUT_READY')
       await emitCodexHookStatus(endpoint, {

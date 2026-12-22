@@ -15,7 +15,7 @@ import type { SessionSearchStore } from './session-search-store'
  * I2. If no directory from the file's parent up to the configured root can be
  *     listed, nothing is proven and no row is dropped. ENOENT/ENOTDIR is walked
  *     up (the directory itself is a missing component of some ancestor);
- *     EACCES, EIO, a WSL gate refusal, anything else, is unverifiable at once.
+ *     EACCES, EIO, a timeout, anything else, is unverifiable at once.
  * I3. The rule is the same on the first pass after a process start and on every
  *     later pass. It needs no memory of what previous passes saw, because the
  *     walk is bounded at the configured root and never reasons about what is

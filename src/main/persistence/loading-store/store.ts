@@ -23,8 +23,6 @@ import {
   sweepPersistedUnattachedTerminalRows
 } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleSave } from './write-scheduling'
-import type { QuirkydMigrationSourceCutover } from '../../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
-import { setQuirkydMigrationSourceSchedulesEnabled } from '../migrating-quirkyd-catalog/quirkyd-source-automation-state'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
@@ -136,9 +134,6 @@ export class Store {
     this.runtime.state = this.state
     // Imported snapshots cannot own the live hook server or write their source file.
     if (!imported) {
-      // A committed migration whose blob install failed or was cut short is finished here; shell
-      // history waits for the runtime's post-attach pass, which can see live shells.
-      this.domains.quirkydMigrationBlobInstalls.installPendingQuirkydMigrationReceivedBlobs()
       for (const entry of initial?.unboundPaneAliases ?? []) {
         agentHookServer.registerPaneKeyAlias(
           entry.legacyPaneKey,
@@ -169,15 +164,6 @@ export class Store {
       ) {
         scheduleSave(this.domains.scheduling)
       }
-    }
-  }
-
-  setQuirkydMigrationSourceSchedulesEnabled(
-    cutover: QuirkydMigrationSourceCutover,
-    enabled: boolean
-  ): void {
-    if (setQuirkydMigrationSourceSchedulesEnabled(this.state, cutover, enabled)) {
-      scheduleSave(this.domains.scheduling, ['automations'])
     }
   }
 

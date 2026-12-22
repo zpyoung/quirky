@@ -10,7 +10,6 @@ import type {
   AgentLaunchTabViewerRule,
   AgentLaunchTabPublishRequest
 } from '../../shared/agent-launch-tab-publication'
-import type { IssuesChangedPayload } from '../../shared/rpc-contract/issues-params'
 import type { TerminalRevealIdentity } from '../../shared/terminal-reveal-identity'
 import type { TerminalPaneRevealTarget } from '../../shared/terminal-pane-reveal'
 import type { TuiAgent } from '../../shared/tui-agent'
@@ -40,7 +39,6 @@ export type RuntimeNotifier = {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'
   }): void
-  issuesChanged?(payload: IssuesChangedPayload): void
   mcpServersChanged?(): void
   gitHubWorkItemMutated?(
     payload: { repoPath: string; repoId: string; type: 'issue' | 'pr'; number: number },

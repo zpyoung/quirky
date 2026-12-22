@@ -25,7 +25,6 @@ function consume() {
 
 describe('prepared checkout tip refresh', () => {
   it('refreshes the existing checkout on its Git host without preparing another tree', async () => {
-    mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
     const entry = listPreparations()[0]!
     await prepareWorktreeCreateForRepo(store, repo, 'origin/main', beforeMaterialization)
@@ -35,7 +34,7 @@ describe('prepared checkout tip refresh', () => {
       entry.preparedPath,
       'refs/remotes/origin/main',
       entry.lockReason,
-      { wslDistro: 'Ubuntu', signal: expect.any(AbortSignal) }
+      { signal: expect.any(AbortSignal) }
     )
   })
 
@@ -237,8 +236,7 @@ describe('prepared checkout timing across a tip refresh', () => {
         repoPath: repo.path,
         workspaceRoot: '/workspace',
         baseBranch: 'origin/main',
-        canonicalBase: 'refs/remotes/origin/main',
-        options: {}
+        canonicalBase: 'refs/remotes/origin/main'
       },
       'automatic'
     )

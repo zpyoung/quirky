@@ -199,48 +199,11 @@ describe('nonInteractiveGitEnv credential-interactivity disable (STA-1292)', () 
   })
 })
 
-describe('guard-env WSLENV forwarding (#7652)', () => {
-  it('registers the guard vars in WSLENV on Windows so WSL-routed git imports them', () => {
-    const env = promptGuardGitEnv(
-      {
-        PATH: '/usr/bin',
-        GIT_CONFIG_COUNT: '1',
-        GIT_CONFIG_KEY_0: 'http.proxy',
-        GIT_CONFIG_VALUE_0: 'http://proxy.invalid'
-      },
-      'win32'
-    )
-    const keys = (env.WSLENV ?? '').split(':')
-    expect(keys).toContain('GIT_TERMINAL_PROMPT')
-    expect(keys).toContain('GCM_INTERACTIVE')
-    // A caller's indexed config is forwarded as a complete set.
-    expect(keys).toContain('GIT_CONFIG_COUNT')
-    expect(keys).toContain('GIT_CONFIG_KEY_0')
-    expect(keys).toContain('GIT_CONFIG_VALUE_0')
-    // Windows askpass paths are meaningless inside a distro.
-    expect(keys).not.toContain('GIT_ASKPASS')
-    expect(keys).not.toContain('SSH_ASKPASS')
-  })
-
-  it('preserves a caller-set WSLENV instead of clobbering it', () => {
-    const env = promptGuardGitEnv({ PATH: '/usr/bin', WSLENV: 'MY_VAR/p' }, 'win32')
-    const keys = (env.WSLENV ?? '').split(':')
-    expect(keys[0]).toBe('MY_VAR/p')
-    expect(keys).toContain('GIT_TERMINAL_PROMPT')
-  })
-
-  it('does not touch WSLENV on non-Windows hosts', () => {
-    const env = promptGuardGitEnv({ PATH: '/usr/bin' }, 'darwin')
-    expect(env.WSLENV).toBeUndefined()
-  })
-})
-
 describe('promptGuardShellEnv keeps the shell locale (#7652 x #7808)', () => {
   it('guards without pinning the locale — a terminal env is the whole shell, not just git', () => {
-    const env = promptGuardShellEnv({ PATH: '/usr/bin', LC_ALL: 'ja_JP.UTF-8' }, 'win32')
+    const env = promptGuardShellEnv({ PATH: '/usr/bin', LC_ALL: 'ja_JP.UTF-8' })
     expect(env.GIT_TERMINAL_PROMPT).toBe('0')
     expect(env.GCM_INTERACTIVE).toBe('never')
-    expect((env.WSLENV ?? '').split(':')).toContain('GIT_TERMINAL_PROMPT')
     // The user's locale survives; no pins appear where none existed.
     expect(env.LC_ALL).toBe('ja_JP.UTF-8')
     expect(env.LANG).toBeUndefined()

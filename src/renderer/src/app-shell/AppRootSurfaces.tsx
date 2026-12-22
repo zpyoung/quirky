@@ -16,6 +16,7 @@ import { ZoomOverlay } from '../components/ZoomOverlay'
 import { HistorySwipeIndicator } from './HistorySwipeIndicator'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import { useAppStore } from '../store'
+import { usePluginPanelDialogStore } from '../store/plugin-panel-dialog'
 import type { UpdateStatus } from '../../../shared/update-status-types'
 import { useLazyModalMounts } from './use-lazy-modal-mounts'
 import { usePreloadWorktreeJumpPalette, WorktreeJumpPalette } from './worktree-jump-palette-preload'
@@ -29,6 +30,7 @@ import { useImportOfferStatus } from '../components/import-from-orca/import-from
 import { AgentCliUpdateChecks } from './AgentCliUpdateChecks'
 import { useChatUnavailableDialogState } from '../components/chat-plugin/chat-unavailable-dialog-store'
 
+const PluginPanelDialog = lazy(() => import('../components/plugin-tab/PluginPanelDialog'))
 const QuickOpen = lazy(() => import('../components/QuickOpen'))
 const WorkspaceCleanupDialog = lazy(
   () => import('../components/workspace-cleanup/WorkspaceCleanupDialog')
@@ -158,6 +160,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const chatUnavailableOpen = useChatUnavailableDialogState() !== null
+  const pluginDialogId = usePluginPanelDialogStore((s) => s.request?.id)
 
   const shouldMountUpdateCard = shouldMountUpdateCardForStatus(updateStatus)
   const shouldMountDictationController = voiceEnabled || dictationState !== 'idle'
@@ -249,6 +252,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {chatUnavailableOpen ? (
           <ModalBoundary boundaryId="modal.chat-unavailable" resetKey>
             <ChatUnavailableDialog />
+          </ModalBoundary>
+        ) : null}
+        {pluginDialogId ? (
+          <ModalBoundary boundaryId="modal.plugin-panel" resetKey={pluginDialogId}>
+            <PluginPanelDialog key={pluginDialogId} />
           </ModalBoundary>
         ) : null}
         {/* Why: chat rows are virtualized, so the viewer must outlive the message that opened it. */}

@@ -117,11 +117,7 @@ it.each(['valid', 'corrupt', 'dark'])(
     const root = mkdtempSync(join(tmpdir(), 'qualified-template-restore-'))
     const output = join(root, 'output')
     try {
-      symlinkSync(
-        resolve('config'),
-        join(root, 'config'),
-        process.platform === 'win32' ? 'junction' : 'dir'
-      )
+      symlinkSync(resolve('config'), join(root, 'config'), 'dir')
       const template = await writeQuirkydTemplateTestFixture(join(root, 'out'))
       if (kind === 'corrupt') {
         writeFileSync(join(template, 'out/mobile-web/index.html'), 'mutated')

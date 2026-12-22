@@ -6,7 +6,6 @@ import type { WorktreeTerminalProvisioningHost } from '../../runtime-worktree-te
 import type { WorktreeStartupReadinessHost } from '../../runtime-worktree-startup-readiness'
 import { prefetchWorktreeCreateBase } from '../../../worktree-create-base-prefetch'
 import { prepareWorktreeCreateForRepo } from '../../../worktree-create-preparation'
-import { getWorktreeCreatePrefetchGitOptions } from '../../../project-runtime-git-options'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../runtime-layout-apply'
@@ -147,7 +146,6 @@ export abstract class QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost exten
       repo,
       baseBranch: args.baseBranch,
       runtime: this,
-      gitOptions: getWorktreeCreatePrefetchGitOptions(store, repo),
       prepareCheckout: (base, beforeMaterialization) =>
         prepareWorktreeCreateForRepo(store, repo, base, beforeMaterialization)
     })

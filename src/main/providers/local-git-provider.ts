@@ -30,7 +30,7 @@ import { getUpstreamStatus } from '../git/upstream'
 import { listWorktrees } from '../git/worktree'
 import type { IGitProvider } from './git-provider-contract'
 
-/** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
+/** Per-worktree execution options; build one provider per call and never cache it. */
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
   getSharedLinkPaths?: () => readonly string[]
@@ -100,7 +100,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     discardChanges: (worktreePath, filePath) => discardChanges(worktreePath, filePath, interactive),
     bulkDiscardChanges: (worktreePath, filePaths) =>
       bulkDiscardChanges(worktreePath, filePaths, interactive),
-    detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),
+    detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath),
     abortMerge: (worktreePath) => abortMerge(worktreePath, interactive),
     abortRebase: (worktreePath) => abortRebase(worktreePath, interactive),
     checkoutBranch: (worktreePath, branch) => checkoutBranch(worktreePath, branch, interactive),

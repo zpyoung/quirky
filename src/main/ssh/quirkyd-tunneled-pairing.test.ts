@@ -8,7 +8,6 @@ function readiness(endpoint = 'ws://[::1]:6768/runtime?mode=paired#fragment'): S
     runtimeId: 'runtime-1',
     boundEndpoint: 'ws://127.0.0.1:6768',
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: {
       available: true,
       url: encodePairingOffer({

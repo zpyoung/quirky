@@ -34,133 +34,6 @@ vi.mock('node:os', async () => {
 describe('CodexAccountService config sync', () => {
   registerCodexAccountsTestHomes()
 
-  it('isolates a WSL reset to the selected distro account and immutable managed home', async () => {
-    const managedHomePath = createManagedHome(testState.userDataDir, 'account-wsl')
-    const account = {
-      id: 'account-wsl',
-      email: 'wsl@example.com',
-      managedHomePath,
-      managedHomeRuntime: 'wsl' as const,
-      wslDistro: 'Ubuntu',
-      createdAt: 1,
-      updatedAt: 1,
-      lastAuthenticatedAt: 1
-    }
-    const settings = createSettings({
-      codexManagedAccounts: [account],
-      activeCodexManagedAccountIdsByRuntime: {
-        host: null,
-        wsl: { Ubuntu: account.id }
-      }
-    })
-    const limits = createResetCreditLimits()
-    const target = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
-    const state = createResetRateLimitState(limits, target)
-    const consume = vi.fn().mockResolvedValue({ outcome: 'reset', state })
-    const rateLimits = {
-      ...createRateLimits(),
-      getState: vi.fn(() => state),
-      consumeCodexRateLimitResetCredit: consume
-    }
-    const expectedScope = buildCodexResetCreditExpectedScope({ target, account, limits })!
-    const { CodexAccountService } = await import('./service')
-    const service = new CodexAccountService(
-      createStore(settings) as never,
-      rateLimits as never,
-      createRuntimeHome() as never
-    )
-
-    await expect(
-      service.consumeRateLimitResetCredit('66666666-6666-4666-8666-666666666666', expectedScope)
-    ).resolves.toMatchObject({ scope: expectedScope })
-    expect(consume).toHaveBeenCalledWith({
-      idempotencyKey: '66666666-6666-4666-8666-666666666666',
-      target,
-      codexHomePath: managedHomePath
-    })
-  })
-
-  it('keeps a restarted pending WSL attempt isolated from another distro', async () => {
-    const ubuntuHome = createManagedHome(testState.userDataDir, 'account-ubuntu')
-    const debianHome = createManagedHome(testState.userDataDir, 'account-debian')
-    const ubuntu = {
-      id: 'account-ubuntu',
-      email: 'ubuntu@example.com',
-      managedHomePath: ubuntuHome,
-      managedHomeRuntime: 'wsl' as const,
-      wslDistro: 'Ubuntu',
-      createdAt: 1,
-      updatedAt: 1,
-      lastAuthenticatedAt: 1
-    }
-    const debian = {
-      ...ubuntu,
-      id: 'account-debian',
-      email: 'debian@example.com',
-      managedHomePath: debianHome,
-      wslDistro: 'Debian',
-      updatedAt: 2
-    }
-    const settings = createSettings({
-      codexManagedAccounts: [ubuntu, debian],
-      activeCodexManagedAccountIdsByRuntime: {
-        host: null,
-        wsl: { Ubuntu: ubuntu.id, Debian: debian.id }
-      }
-    })
-    const limits = createResetCreditLimits()
-    const ubuntuTarget = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
-    const debianTarget = { runtime: 'wsl' as const, wslDistro: 'Debian' }
-    const state = createResetRateLimitState(limits, ubuntuTarget)
-    const ubuntuScope = buildCodexResetCreditExpectedScope({
-      target: ubuntuTarget,
-      account: ubuntu,
-      limits
-    })!
-    const debianScope = buildCodexResetCreditExpectedScope({
-      target: debianTarget,
-      account: debian,
-      limits
-    })!
-    const store = createStore(settings)
-    const { CodexAccountService } = await import('./service')
-    const firstService = new CodexAccountService(
-      store as never,
-      {
-        ...createRateLimits(),
-        getState: vi.fn(() => state),
-        consumeCodexRateLimitResetCredit: vi
-          .fn()
-          .mockRejectedValue(new Error('Ubuntu response lost'))
-      } as never,
-      createRuntimeHome() as never
-    )
-    await expect(
-      firstService.consumeRateLimitResetCredit('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', ubuntuScope)
-    ).rejects.toThrow('Ubuntu response lost')
-
-    state.codexTarget = debianTarget
-    const debianConsume = vi.fn().mockResolvedValue({ outcome: 'reset', state })
-    const restarted = new CodexAccountService(
-      store as never,
-      {
-        ...createRateLimits(),
-        getState: vi.fn(() => state),
-        consumeCodexRateLimitResetCredit: debianConsume
-      } as never,
-      createRuntimeHome() as never
-    )
-
-    await expect(
-      restarted.consumeRateLimitResetCredit('ffffffff-ffff-4fff-8fff-ffffffffffff', debianScope)
-    ).resolves.toMatchObject({ outcome: 'reset', scope: debianScope })
-    expect(debianConsume).toHaveBeenCalledWith({
-      idempotencyKey: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
-      target: debianTarget,
-      codexHomePath: debianHome
-    })
-  })
-
   it('preserves desktop reset support for the system-default Codex account', async () => {
     const settings = createSettings()
     const state = createResetRateLimitState(createResetCreditLimits())
@@ -188,7 +61,6 @@ describe('CodexAccountService config sync', () => {
     })
     expect(consume).toHaveBeenCalledWith({
       idempotencyKey: expect.any(String),
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: null
     })
   })
@@ -200,7 +72,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -230,7 +101,6 @@ describe('CodexAccountService config sync', () => {
     })
     expect(consume).toHaveBeenCalledWith({
       idempotencyKey: expect.any(String),
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: managedHomePath
     })
     expect(store.getCodexResetCreditAttemptLedger().attempts).toMatchObject([
@@ -245,7 +115,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -300,7 +169,6 @@ describe('CodexAccountService config sync', () => {
     })
     expect(replayConsume).toHaveBeenCalledWith({
       idempotencyKey: pending?.idempotencyKey,
-      target: { runtime: 'host', wslDistro: null },
       codexHomePath: managedHomePath
     })
     expect(store.getCodexResetCreditAttemptLedger().attempts).toMatchObject([
@@ -315,7 +183,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -365,7 +232,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -424,7 +290,6 @@ describe('CodexAccountService config sync', () => {
       email: 'user@example.com',
       managedHomePath,
       managedHomeRuntime: 'host' as const,
-      wslDistro: null,
       createdAt: 1,
       updatedAt: 1,
       lastAuthenticatedAt: 1
@@ -475,41 +340,5 @@ describe('CodexAccountService config sync', () => {
     )
     await expect(service.consumeCurrentRateLimitResetCredit()).rejects.toThrow('unknown outcome')
     expect(consume).not.toHaveBeenCalled()
-  })
-
-  it('does not reset a different system-default target after waiting in the mutation queue', async () => {
-    const settings = createSettings()
-    const state = createResetRateLimitState(createResetCreditLimits())
-    let finishRefresh: (() => void) | undefined
-    const consume = vi.fn()
-    const rateLimits = {
-      ...createRateLimits(),
-      getState: vi.fn(() => state),
-      consumeCodexRateLimitResetCredit: consume,
-      refreshForCodexAccountChange: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            finishRefresh = resolve
-          })
-      )
-    }
-    const runtimeHome = createRuntimeHome()
-    const { CodexAccountService } = await import('./service')
-    const service = new CodexAccountService(
-      createStore(settings) as never,
-      rateLimits as never,
-      runtimeHome as never
-    )
-
-    const queueBlocker = service.selectAccount(null)
-    await vi.waitFor(() => expect(rateLimits.refreshForCodexAccountChange).toHaveBeenCalledOnce())
-    const resetting = service.consumeCurrentRateLimitResetCredit()
-    state.codexTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    finishRefresh?.()
-
-    await queueBlocker
-    await expect(resetting).rejects.toThrow('target changed')
-    expect(consume).not.toHaveBeenCalled()
-    expect(runtimeHome.prepareForRateLimitFetch).not.toHaveBeenCalled()
   })
 })

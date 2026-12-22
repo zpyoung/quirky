@@ -74,7 +74,6 @@ const status: QuirkydManagedRuntimeStatus = {
   rollbackAvailable: false,
   recovery: null,
   terminals: { liveSessions: null, startedSinceActivation: null, daemonProtocolVersion: null },
-  migration: { migrationId: 'm-1', phase: 'destination-staged', startedAt: 'now' },
   deferredUpdate: {
     outcome: 'deferred',
     candidateVersion: '1.3.0',
@@ -133,11 +132,10 @@ const button = (container: HTMLElement, label: string) =>
   [...container.querySelectorAll('button')].find((entry) => entry.textContent?.trim() === label)
 
 describe('managed server row', () => {
-  it('reports unknown terminals, the running migration and the deferred update', async () => {
+  it('reports unknown terminals and the deferred update', async () => {
     const { container } = await render()
     expect(container.textContent).toContain('Builder')
     expect(container.textContent).toContain('Running terminals: unknown')
-    expect(container.textContent).toContain('Migration: Copy staged')
     expect(container.textContent).toContain('Update to 1.3.0 deferred.')
     expect(container.textContent).toContain('couldn’t confirm what is running')
     expect(container.textContent).not.toContain('the daemon did not answer')
@@ -164,6 +162,21 @@ describe('managed server row', () => {
     expect(gone.container.textContent).toContain('without contacting its host')
     await act(async () => button(gone.container, 'Forget on this desktop')?.click())
     expect(gone.forget).toHaveBeenCalledWith({ selector: 'env-1' })
+  })
+
+  it('swaps every Update for Forget while a project move into the server is unfinished', async () => {
+    const stuck: QuirkydManagedRuntimeStatus = {
+      ...status,
+      unfinishedMove: true,
+      // A stale offer must not be enough to show the button.
+      availableUpdate: '0.1.0+b'
+    }
+    const { container, forget } = await render(stuck)
+    expect(button(container, 'Update')).toBeUndefined()
+    expect(button(container, 'Update Quirky on this host')).toBeUndefined()
+    await act(async () => button(container, 'Forget…')?.click())
+    await act(async () => button(container, 'Forget on this desktop')?.click())
+    expect(forget).toHaveBeenCalledWith({ selector: 'env-1' })
   })
 
   it('restores a snapshot over changed state only after the operator accepts it', async () => {
@@ -276,8 +289,8 @@ describe('managed server row', () => {
 
 describe('managedServerForgettable', () => {
   it('offers Forget for a replaced server even while its host still answers', () => {
-    expect(managedServerForgettable({ statusError: null }, true)).toBe(true)
-    expect(managedServerForgettable({ statusError: 'unreachable' }, false)).toBe(true)
-    expect(managedServerForgettable({ statusError: null }, false)).toBe(false)
+    expect(managedServerForgettable({ status: null, statusError: null }, true)).toBe(true)
+    expect(managedServerForgettable({ status: null, statusError: 'unreachable' }, false)).toBe(true)
+    expect(managedServerForgettable({ status: null, statusError: null }, false)).toBe(false)
   })
 })

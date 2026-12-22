@@ -77,7 +77,7 @@ describe('registerGitHubHandlers', () => {
         connectionId: 'ssh-stale',
         executionHostId: 'runtime:stale',
         connectionState: 'disconnected',
-        localGitOptions: { wslDistro: 'Stale' }
+        localGitOptions: {}
       },
       reason: 'active',
       priority: 80

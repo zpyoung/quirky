@@ -8,10 +8,3 @@ export function getTerminalLiveInputKeyboardType(
 ): TerminalKeyboardType {
   return 'default'
 }
-
-export function getTerminalCommandKeyboardType(
-  _platform: TerminalKeyboardPlatform,
-  _autocompleteEnabled: boolean
-): TerminalKeyboardType {
-  return 'default'
-}

@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { domainSchema, workflowSchema } from './schema.mjs'
+import { domainSchema, hostWorkSchema, workflowSchema } from './schema.mjs'
 
 export const version = 1
 
@@ -57,6 +57,7 @@ export function initialize(db) {
       PRIMARY KEY(category,identity)
     ) STRICT;
     ${holdSchema}
+    ${hostWorkSchema}
     CREATE TABLE event_cursor (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1), processed INTEGER NOT NULL
     ) STRICT;
@@ -93,6 +94,18 @@ export async function withSetupLease(directory, work) {
   }
 }
 
+function installOnce(db, table, install) {
+  const installed = () =>
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table)
+  if (!installed()) {
+    transaction(db, () => {
+      if (!installed()) {
+        install()
+      }
+    })
+  }
+}
+
 const livePath = (directory) => join(directory, 'records.db')
 
 export function openStore(directory, options = {}) {
@@ -109,16 +122,11 @@ export function openStore(directory, options = {}) {
       throw new Error('Unsupported store')
     }
     if (!options.readOnly) {
-      const installed = () =>
-        db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='import_holds'").get()
-      if (!installed()) {
-        transaction(db, () => {
-          if (!installed()) {
-            db.exec(holdSchema)
-            populateHolds(db)
-          }
-        })
-      }
+      installOnce(db, 'import_holds', () => {
+        db.exec(holdSchema)
+        populateHolds(db)
+      })
+      installOnce(db, 'agent_starts', () => db.exec(hostWorkSchema))
     }
     return db
   } catch (error) {

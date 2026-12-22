@@ -1,14 +1,6 @@
 import { consumeCodexRateLimitResetCredit } from '../codex-fetcher'
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
-import {
-  normalizeCodexAccountSelectionTarget,
-  normalizeClaudeAccountSelectionTarget,
-  type CodexAccountSelectionTarget,
-  type ClaudeAccountSelectionTarget,
-  type RateLimitRuntimeTarget,
-  type RateLimitState,
-  type CodexRateLimitResetResult
-} from './service-types'
+import type { RateLimitState, CodexRateLimitResetResult } from './service-types'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
   async refresh(): Promise<RateLimitState> {
@@ -60,22 +52,16 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     })
   }
 
-  async refreshForCodexAccountChange(
-    outgoingAccountId?: string | null,
-    target?: CodexAccountSelectionTarget
-  ): Promise<RateLimitState> {
-    const nextTarget = normalizeCodexAccountSelectionTarget(target)
+  async refreshForCodexAccountChange(outgoingAccountId?: string | null): Promise<RateLimitState> {
     // Keep the outgoing snapshot even on plans without a session window.
     if (
       outgoingAccountId &&
-      (this.state.codex?.session || this.state.codex?.weekly || this.state.codex?.monthly) &&
-      this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
+      (this.state.codex?.session || this.state.codex?.weekly || this.state.codex?.monthly)
     ) {
       this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
     }
-    this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
-    // Why: a new account/target starts with a clean retry schedule.
+    // Why: a new account starts with a clean retry schedule.
     this.activeFailureStreakByProvider.codex = 0
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
@@ -92,15 +78,12 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
-  async refreshCodexForTarget(target?: CodexAccountSelectionTarget): Promise<RateLimitState> {
-    const nextTarget = normalizeCodexAccountSelectionTarget(target)
-    const targetChanged = !this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
-    this.codexFetchTarget = nextTarget
+  async refreshCodexForTarget(): Promise<RateLimitState> {
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
     this.updateState({
       ...this.state,
-      codex: this.withFetchingStatus(targetChanged ? null : this.state.codex, 'codex')
+      codex: this.withFetchingStatus(this.state.codex, 'codex')
     })
     await this.fetchCodexOnly({ force: true })
     return this.getState()
@@ -108,46 +91,28 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
 
   async consumeCodexRateLimitResetCredit(options: {
     idempotencyKey: string
-    target: RateLimitRuntimeTarget
     codexHomePath: string | null
   }): Promise<CodexRateLimitResetResult> {
-    const codexTarget = normalizeCodexAccountSelectionTarget(options.target)
     const codexHomePath = options.codexHomePath
     const scopedStateBeforeReset = this.getState()
-    const missingWslCodexHome = codexHomePath
-      ? null
-      : this.getMissingWslCodexHomeResult(codexTarget)
-    if (missingWslCodexHome) {
-      if (this.isSameCodexTarget(this.codexFetchTarget, codexTarget)) {
-        await this.fetchCodexOnly({ force: true })
-      }
-      throw new Error(missingWslCodexHome.error ?? 'Codex home unavailable')
-    }
     try {
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
         idempotencyKey: options.idempotencyKey
       })
       const state = await this.fetchCodexResetResultState(
-        codexTarget,
         codexHomePath,
         scopedStateBeforeReset,
         outcome
       )
       return { outcome, state }
     } catch (error) {
-      if (this.isSameCodexTarget(this.codexFetchTarget, codexTarget)) {
-        await this.fetchCodexOnly({ force: true })
-      }
+      await this.fetchCodexOnly({ force: true })
       throw error
     }
   }
 
-  async refreshForClaudeAccountChange(
-    outgoingAccountId?: string | null,
-    target?: ClaudeAccountSelectionTarget
-  ): Promise<RateLimitState> {
-    const nextTarget = normalizeClaudeAccountSelectionTarget(target)
+  async refreshForClaudeAccountChange(outgoingAccountId?: string | null): Promise<RateLimitState> {
     // Why: snapshot the outgoing account's usage before clearing so the switcher's inline bars can show last-known data immediately.
     if (
       this.claudeOAuthUsageEnabled &&
@@ -155,16 +120,14 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       (this.state.claude?.session ||
         this.state.claude?.weekly ||
         this.state.claude?.fableWeekly ||
-        this.state.claude?.monthly) &&
-      this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
+        this.state.claude?.monthly)
     ) {
       this.inactiveClaudeCache.set(outgoingAccountId, this.state.claude)
     }
-    this.claudeFetchTarget = nextTarget
     this.inactiveClaudeAccountsGeneration += 1
     this.pruneInactiveClaudeState()
     this.claudeFetchGeneration += 1
-    // Why: a new account/target starts with a clean retry schedule.
+    // Why: a new account starts with a clean retry schedule.
     this.activeFailureStreakByProvider.claude = 0
     // Why: statusline posts from the outgoing account's sessions must not land on the incoming account's bar mid-switch.
     this.lastClaudeAuthSnapshot = null
@@ -179,20 +142,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
-  async refreshClaudeForTarget(target?: ClaudeAccountSelectionTarget): Promise<RateLimitState> {
-    const nextTarget = normalizeClaudeAccountSelectionTarget(target)
-    const targetChanged = !this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
-    this.claudeFetchTarget = nextTarget
+  async refreshClaudeForTarget(): Promise<RateLimitState> {
     this.claudeFetchGeneration += 1
     this.activeFailureStreakByProvider.claude = 0
-    if (targetChanged) {
-      // Why: statusline posts from the outgoing target's sessions must not land on the incoming target's bar mid-switch.
-      this.lastClaudeAuthSnapshot = null
-    }
     this.updateState({
       ...this.state,
       claude: this.claudeOAuthUsageEnabled
-        ? this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
+        ? this.withFetchingStatus(this.state.claude, 'claude')
         : this.claudeUsageWithoutOAuth()
     })
     await this.fetchClaudeOnly({ force: true })

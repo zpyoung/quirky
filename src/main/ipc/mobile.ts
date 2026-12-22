@@ -1,11 +1,10 @@
-import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { RuntimeAccessGrant } from '../../shared/runtime-access-grants'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { DeviceEntry } from '../runtime/device-registry'
 import {
   getPairingNetworkInterfaces,
-  type DefaultRouteInterfaceLookup,
   type NetworkInterface
 } from '../runtime/pairing-network-interfaces'
 import {
@@ -20,13 +19,6 @@ import {
   RUNTIME_PAIRING_OFFER_TTL_MS
 } from '../runtime/pairing-offer-expiry'
 import { encodeMobilePairingQr, type MobilePairingQrResult } from '../runtime/mobile-pairing-qr'
-import { getWindowsDefaultRouteInterfaceNames } from '../runtime/windows-default-route-interfaces'
-import {
-  getWebSocketPort,
-  inspectWindowsMobileFirewall,
-  repairWindowsMobileFirewall,
-  type WindowsMobileFirewallEnvironment
-} from '../runtime/windows-mobile-firewall'
 
 function toRuntimeAccessGrant(
   device: DeviceEntry,
@@ -47,33 +39,19 @@ function toRuntimeAccessGrant(
 // QuirkyRuntimeRpcServer because it owns the device registry and TLS state.
 
 export type MobileHandlerDependencies = {
-  firewallEnvironment?: WindowsMobileFirewallEnvironment
-  openWindowsNetworkSettings?: () => Promise<void>
   consumePendingUnpairedDeviceAuthFailure?: (webContentsId: number) => boolean
   consumePendingPairingNotifications?: (webContentsId: number) => DesktopPairingNotification[]
   encodePairingQr?: (pairingUrl: string) => Promise<MobilePairingQrResult>
-  getDefaultRouteInterfaceNames?: DefaultRouteInterfaceLookup
 }
 
 export function registerMobileHandlers(
   rpcServer: QuirkyRuntimeRpcServer,
   dependencies: MobileHandlerDependencies = {}
 ): void {
-  const firewallEnvironment = dependencies.firewallEnvironment ?? {
-    platform: process.platform,
-    isPackaged: app.isPackaged,
-    executablePath: process.execPath,
-    systemRoot: process.env.SystemRoot
-  }
-  const getDefaultRouteInterfaceNames =
-    dependencies.getDefaultRouteInterfaceNames ?? getWindowsDefaultRouteInterfaceNames
   ipcMain.handle(
     'mobile:listNetworkInterfaces',
     async (): Promise<{ interfaces: NetworkInterface[] }> => ({
-      interfaces: await getPairingNetworkInterfaces(
-        rpcServer.getNetworkExposureBindHost(),
-        getDefaultRouteInterfaceNames
-      )
+      interfaces: await getPairingNetworkInterfaces(rpcServer.getNetworkExposureBindHost())
     })
   )
 
@@ -89,15 +67,11 @@ export function registerMobileHandlers(
       // Why: coalesce repeated QR regenerations onto a single never-scanned pending token so the
       // copy-button flow doesn't accumulate orphaned device credentials; `rotate: true` is the explicit
       // "Regenerate" intent (the prior token may have been exposed) and mints a fresh credential.
-      const offer = await requestMobilePairingOffer(
-        rpcServer,
-        {
-          address: args?.address,
-          rotate: args?.rotate,
-          offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
-        },
-        getDefaultRouteInterfaceNames
-      )
+      const offer = await requestMobilePairingOffer(rpcServer, {
+        address: args?.address,
+        rotate: args?.rotate,
+        offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
+      })
       if (!offer.available) {
         return {
           available: false as const,
@@ -124,16 +98,12 @@ export function registerMobileHandlers(
   ipcMain.handle(
     'mobile:getRuntimePairingUrl',
     async (_event, args?: { address?: string; rotate?: boolean; reach?: RuntimePairingReach }) => {
-      const offer = await requestRuntimePairingOffer(
-        rpcServer,
-        {
-          address: args?.address,
-          rotate: args?.rotate,
-          reach: args?.reach,
-          offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
-        },
-        getDefaultRouteInterfaceNames
-      )
+      const offer = await requestRuntimePairingOffer(rpcServer, {
+        address: args?.address,
+        rotate: args?.rotate,
+        reach: args?.reach,
+        offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
+      })
       if (!offer.available) {
         // Why: STA-2370 — carry the specific reason/guidance for a widen failure so it stays distinguishable from a missing address.
         return offer.reason === 'network_exposure_failed'
@@ -222,31 +192,6 @@ export function registerMobileHandlers(
       ready: rpcServer.getWebSocketEndpoint() !== null,
       endpoint: rpcServer.getWebSocketEndpoint()
     }
-  })
-
-  ipcMain.handle('mobile:getWindowsFirewallStatus', (_event, args?: { address?: string }) => {
-    const port = getWebSocketPort(rpcServer.getWebSocketEndpoint())
-    return inspectWindowsMobileFirewall(port, args?.address, firewallEnvironment)
-  })
-
-  ipcMain.handle('mobile:repairWindowsFirewall', (event: IpcMainInvokeEvent) => {
-    if (!isWindowRenderer(event)) {
-      return { ok: false as const, reason: 'unsupported' as const }
-    }
-    // Why: elevated inputs come from the running runtime, never the renderer.
-    const port = getWebSocketPort(rpcServer.getWebSocketEndpoint())
-    return repairWindowsMobileFirewall(port, firewallEnvironment)
-  })
-
-  ipcMain.handle('mobile:openWindowsNetworkSettings', async (event: IpcMainInvokeEvent) => {
-    if (!isWindowRenderer(event) || firewallEnvironment.platform !== 'win32') {
-      return false
-    }
-    const openSettings =
-      dependencies.openWindowsNetworkSettings ??
-      (() => shell.openExternal('ms-settings:network-status'))
-    await openSettings()
-    return true
   })
 
   ipcMain.handle('mobile:consumePendingUnpairedDeviceAuthFailure', (event) => {

@@ -107,8 +107,7 @@ function commandsFor(repo: Repo) {
   return {
     hooks: new RuntimeRepositoryHooksCommands({ resolveRepo: async () => repo }),
     issue: new RuntimeRepositoryIssueCommand({
-      resolveRepo: async () => repo,
-      getLocalGitArgs: () => []
+      resolveRepo: async () => repo
     })
   }
 }

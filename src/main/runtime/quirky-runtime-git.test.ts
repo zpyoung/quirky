@@ -173,7 +173,7 @@ describe('RuntimeGitCommands', () => {
       resolveRuntimeGitTarget: async () => ({
         executionHostId: 'local',
         worktree: makeWorktree(worktreePath),
-        localGitOptions: { wslDistro: 'Ubuntu' }
+        localGitOptions: {}
       }),
       getRuntimeSettings: () => ({}) as GlobalSettings
     })
@@ -185,8 +185,7 @@ describe('RuntimeGitCommands', () => {
     })
 
     expect(mocks.checkoutBranch).toHaveBeenCalledWith(worktreePath, 'feature/x', {
-      admissionTier: 'interactive',
-      wslDistro: 'Ubuntu'
+      admissionTier: 'interactive'
     })
   })
 
@@ -204,12 +203,12 @@ describe('RuntimeGitCommands', () => {
     expect(mocks.listLocalBranches).toHaveBeenCalledWith(worktreePath, {})
   })
 
-  it('prioritizes a local single-file discard without losing WSL routing', async () => {
+  it('prioritizes a local single-file discard', async () => {
     const commands = new RuntimeGitCommands({
       resolveRuntimeGitTarget: async () => ({
         executionHostId: 'local',
         worktree: makeWorktree('/workspace/repo'),
-        localGitOptions: { wslDistro: 'Ubuntu' }
+        localGitOptions: {}
       }),
       getRuntimeSettings: () => ({}) as GlobalSettings
     })
@@ -217,8 +216,7 @@ describe('RuntimeGitCommands', () => {
     await commands.discardRuntimeGitPath('id:wt-1', 'src/app.ts')
 
     expect(mocks.discardChanges).toHaveBeenCalledWith('/workspace/repo', 'src/app.ts', {
-      admissionTier: 'interactive',
-      wslDistro: 'Ubuntu'
+      admissionTier: 'interactive'
     })
   })
 
@@ -282,63 +280,6 @@ describe('RuntimeGitCommands', () => {
         kind: 'local',
         cwd: worktreePath,
         env: expect.objectContaining({ CODEX_HOME: '/managed/codex-home' })
-      })
-    )
-  })
-
-  it('routes local WSL project runtime commit-message generation through the runtime target', async () => {
-    const worktreePath = mkdtempSync(join(tmpdir(), 'quirky-runtime-git-'))
-    tempDirs.push(worktreePath)
-    const context = {
-      branch: 'main',
-      stagedSummary: 'M\tREADME.md',
-      stagedPatch: '+hello'
-    }
-    const params = { agentId: 'codex', model: 'gpt-5.4-mini', thinkingLevel: 'low' }
-    const prepareForCodexLaunch = vi.fn(() => '\\\\wsl.localhost\\Ubuntu\\home\\tester\\.codex')
-    mocks.resolveCommitMessageSettings.mockReturnValue({ ok: true, params })
-    mocks.getStagedCommitContext.mockResolvedValue(context)
-    mocks.generateCommitMessageFromContext.mockResolvedValue({
-      success: true,
-      message: 'docs: update readme'
-    })
-    const commands = new RuntimeGitCommands({
-      resolveRuntimeGitTarget: async () => ({
-        executionHostId: 'local',
-        worktree: makeWorktree(worktreePath),
-        localGitOptions: { wslDistro: 'Ubuntu' }
-      }),
-      getRuntimeSettings: () =>
-        ({
-          commitMessageAi: { enabled: true, agentId: 'codex' },
-          agentCmdOverrides: {}
-        }) as GlobalSettings,
-      getCommitMessageAgentEnvironment: () => ({
-        prepareForCodexLaunch
-      })
-    })
-
-    await expect(commands.generateRuntimeCommitMessage('id:wt-1')).resolves.toEqual({
-      success: true,
-      message: 'docs: update readme'
-    })
-
-    expect(mocks.getStagedCommitContext).toHaveBeenCalledWith(worktreePath, {
-      admissionTier: 'interactive',
-      wslDistro: 'Ubuntu'
-    })
-    expect(prepareForCodexLaunch).toHaveBeenCalledWith({
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-    expect(mocks.generateCommitMessageFromContext).toHaveBeenCalledWith(
-      context,
-      params,
-      expect.objectContaining({
-        kind: 'local',
-        cwd: worktreePath,
-        wslDistro: 'Ubuntu',
-        env: expect.objectContaining({ CODEX_HOME: '/home/tester/.codex' })
       })
     )
   })

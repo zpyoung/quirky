@@ -114,6 +114,18 @@ describe('runtime project add with git worktrees', () => {
     expect(mockStore.addRepo).not.toHaveBeenCalled()
   })
 
+  it('matches the tracked main checkout across path separator differences', async () => {
+    mockStore.getRepos.mockReturnValue([
+      { ...trackedMainRepo(), path: '/Users/dev/projects/quirky/' } as Repo
+    ])
+    getLinkedWorktreeMainRepoRootMock.mockReturnValue(MAIN_CHECKOUT)
+
+    const result = await callAdd({ path: LINKED_WORKTREE })
+
+    expect(result).toEqual({ repo: expect.objectContaining({ id: 'main-repo-id' }) })
+    expect(mockStore.addRepo).not.toHaveBeenCalled()
+  })
+
   it('still adds a linked worktree whose main checkout is not tracked', async () => {
     mockStore.getRepos.mockReturnValue([])
     getLinkedWorktreeMainRepoRootMock.mockReturnValue(MAIN_CHECKOUT)

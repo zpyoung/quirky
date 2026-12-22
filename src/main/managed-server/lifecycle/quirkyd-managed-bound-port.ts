@@ -3,6 +3,7 @@
  * free one when another runtime (a desktop Quirky, `quirky serve`) holds it, so a tunnel that assumed
  * the preferred port would reach that other runtime instead. The slot's readiness says which.
  */
+import { readQuirkydReadinessCommand } from '../install/quirkyd-remote-launch'
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
@@ -12,10 +13,7 @@ import { parsePairingCode } from '../../../shared/pairing'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { managedQuirkydInstallDir } from './quirkyd-managed-runtime-context'
 import { resolveQuirkydRemoteContext } from '../install/quirkyd-remote-context'
-import {
-  parseQuirkydReadinessWaitOutput,
-  readQuirkydReadinessNowCommand
-} from '../install/quirkyd-remote-readiness-wait'
+import { parseQuirkydReadinessWaitOutput } from '../install/quirkyd-remote-readiness-wait'
 import {
   execQuirkydRemote,
   type QuirkydRemoteExecTarget
@@ -45,11 +43,7 @@ async function readManagedQuirkydSlotReadiness(
   target: QuirkydRemoteExecTarget & { remoteInstallDir: string }
 ): Promise<ServeReadiness | null> {
   const parsed = parseQuirkydReadinessWaitOutput(
-    target.host,
-    await execQuirkydRemote(
-      target,
-      readQuirkydReadinessNowCommand(target.host, target.remoteInstallDir)
-    )
+    await execQuirkydRemote(target, readQuirkydReadinessCommand(target.remoteInstallDir))
   )
   return parsed.state === 'ready' ? parsed.readiness : null
 }
@@ -81,7 +75,6 @@ export async function readActiveManagedQuirkydReadiness(
   return readManagedQuirkydSlotReadiness({
     conn: context.connection,
     host: context.host,
-    remoteHome: context.remoteHome,
     remoteInstallDir: managedQuirkydInstallDir(context, active)
   })
 }

@@ -4,7 +4,6 @@ import { FIND_QUERY_MAX_BYTES } from '@/lib/find-query-bounds'
 import {
   matchFileSearchShortcut,
   matchSearchNavigate,
-  resolveTerminalKeyboardShortcutAction,
   runTerminalSearchNavigation
 } from './terminal-keyboard-shortcut-matching'
 
@@ -76,12 +75,12 @@ describe('matchSearchNavigate', () => {
     expect(matchSearchNavigate(e, isMac, true, searchState)).toBeNull()
   })
 
-  it('returns "next" for Ctrl+G on Linux/Windows', () => {
+  it('returns "next" for Ctrl+G on Linux', () => {
     const e = makeKeyEvent({ ctrlKey: true })
     expect(matchSearchNavigate(e, false, true, searchState)).toBe('next')
   })
 
-  it('returns "previous" for Ctrl+Shift+G on Linux/Windows', () => {
+  it('returns "previous" for Ctrl+Shift+G on Linux', () => {
     const e = makeKeyEvent({ ctrlKey: true, shiftKey: true })
     expect(matchSearchNavigate(e, false, true, searchState)).toBe('previous')
   })
@@ -89,64 +88,6 @@ describe('matchSearchNavigate', () => {
   it('returns null for Ctrl+G on macOS (wrong modifier)', () => {
     const e = makeKeyEvent({ ctrlKey: true })
     expect(matchSearchNavigate(e, true, true, searchState)).toBeNull()
-  })
-})
-
-describe('resolveTerminalKeyboardShortcutAction', () => {
-  it('routes native Option dead keys to consume-only release tracking', () => {
-    expect(
-      resolveTerminalKeyboardShortcutAction(
-        makeKeyEvent({ key: 'Dead', altKey: true }),
-        true,
-        'false',
-        0,
-        false,
-        undefined,
-        undefined,
-        () => 2,
-        undefined,
-        () => 'alt-enter',
-        () => false
-      )
-    ).toEqual({ type: 'trackNativeOptionDeadKey' })
-  })
-
-  it('routes macOS Shift+Enter with the active Windows PTY host bytes', () => {
-    expect(
-      resolveTerminalKeyboardShortcutAction(
-        makeKeyEvent({ key: 'Enter', shiftKey: true }),
-        true,
-        'false',
-        0,
-        false,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        () => 'alt-enter',
-        () => true
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b\r' })
-  })
-
-  it('forwards trusted Ctrl+Enter authority to the shared policy', () => {
-    expect(
-      resolveTerminalKeyboardShortcutAction(
-        makeKeyEvent({ key: 'Enter', ctrlKey: true }),
-        false,
-        'false',
-        0,
-        true,
-        undefined,
-        () => true,
-        () => 0,
-        undefined,
-        () => 'alt-enter',
-        () => true,
-        'quirky-first',
-        () => true
-      )
-    ).toEqual({ type: 'sendInput', data: '\x1b[13;5u' })
   })
 })
 
@@ -197,7 +138,7 @@ describe('matchFileSearchShortcut', () => {
     ).toBe(true)
   })
 
-  it('matches Ctrl+Shift+F on Linux/Windows', () => {
+  it('matches Ctrl+Shift+F on Linux', () => {
     expect(
       matchFileSearchShortcut(makeKeyEvent({ key: 'F', ctrlKey: true, shiftKey: true }), 'linux')
     ).toBe(true)

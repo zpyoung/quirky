@@ -113,7 +113,12 @@ async function openMockedPaginatedGitHubTasks(
 
     store.setState({
       repos,
-      settings: { ...settings, defaultTaskViewPreset: 'issues' },
+      settings: {
+        ...settings,
+        defaultTaskSource: 'github',
+        defaultTaskViewPreset: 'issues',
+        visibleTaskProviders: ['github']
+      },
       taskResumeState: {
         ...taskResumeState,
         githubItemsPreset: 'issues',

@@ -7,7 +7,7 @@ import {
   parseQuirkydMachineClaim
 } from './quirkyd-machine-home'
 import { dfAvailableKb } from './remote-filesystem-space'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import { joinRemotePath } from '../../ssh/ssh-remote-platform'
 
 /** Under `~/.quirky-remote`: decides the claim when hard links cannot (see the claim command). */
 export const QUIRKYD_MACHINE_CLAIM_ARBITER_DIRNAME = 'quirkyd-machine.arbiter'
@@ -44,13 +44,9 @@ const NEARLY_FULL_KB = 1024
  * no half-taken lock. Every machine then republishes that same claim, so concurrent writes agree.
  * A failed step prints `CLAIM_FAILED <step> <error>` and exits 0, so the user reads why (#30491).
  */
-export function quirkydMachineClaimCommand(
-  host: RemoteHostPlatform,
-  loginHome: string,
-  machineKey: string
-): string {
+export function quirkydMachineClaimCommand(loginHome: string, machineKey: string): string {
   const remoteDir = (...parts: string[]): string =>
-    quotePosixShell(joinRemotePath(host, loginHome, RELAY_REMOTE_DIR, ...parts))
+    quotePosixShell(joinRemotePath(loginHome, RELAY_REMOTE_DIR, ...parts))
   const attempt = randomUUID()
   const base = remoteDir()
   const claim = remoteDir(QUIRKYD_MACHINE_CLAIM_FILENAME)

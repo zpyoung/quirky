@@ -181,10 +181,7 @@ export async function composeHangulSyllable(
 /**
  * Emits a bare `compositionupdate` with no `compositionstart` ahead of it.
  *
- * SYNTHESISED, not replayed, and the reason is worth stating: the recorded Windows/WSL Hangul
- * capture in `fixtures/windows-wsl-2set-hangul-dom-trace.json` does **not** contain this ordering
- * — every one of its 37 composition updates sits inside an open start/end pair. The shape is
- * nevertheless reachable by construction, because xterm adds `.active` to the overlay only in its
+ * SYNTHESISED: the shape is reachable by construction, because xterm adds `.active` to the overlay only in its
  * `compositionstart` handler and its `compositionupdate` handler writes `textContent` without
  * ever re-adding it. CDP cannot produce the ordering either: `Input.imeSetComposition` always
  * opens a session first. So this is dispatched directly.

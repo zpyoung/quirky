@@ -40,7 +40,6 @@ function mockClaudeChild(): { once: (event: string, cb: (...args: unknown[]) => 
 }
 
 describe('quirky claude-teams CLI handler', () => {
-  const isWindows = process.platform === 'win32'
   let previousRunAsNode: string | undefined
   let previousPaneKey: string | undefined
   let previousExitCode: typeof process.exitCode
@@ -91,47 +90,39 @@ describe('quirky claude-teams CLI handler', () => {
     process.exitCode = previousExitCode
   })
 
-  // Guarded to non-Windows: the handler early-returns unsupported_platform on
-  // win32, so the leak path never runs there.
-  it.skipIf(isWindows)(
-    'does not leak ELECTRON_RUN_AS_NODE into the spawned claude child',
-    async () => {
+  it('does not leak ELECTRON_RUN_AS_NODE into the spawned claude child', async () => {
+    await runClaudeTeams()
+
+    expect(spawnMock).toHaveBeenCalledWith('claude', expect.any(Array), expect.any(Object))
+    const spawnEnv = spawnMock.mock.calls.at(-1)?.[2].env as SpawnEnv
+    expect(spawnEnv.ELECTRON_RUN_AS_NODE).toBeUndefined()
+
+    // The prepareLaunch request env is built from the same helper, so it must
+    // be sanitized too.
+    const prepareLaunchEnv = (callMock.mock.calls[0][1] as { env: SpawnEnv }).env
+    expect(prepareLaunchEnv.ELECTRON_RUN_AS_NODE).toBeUndefined()
+  })
+
+  it('still forwards non-Electron parent env and prepareLaunch env to claude', async () => {
+    const previousMarker = process.env.QUIRKY_TEST_MARKER
+    process.env.QUIRKY_TEST_MARKER = 'keep-me'
+    try {
       await runClaudeTeams()
-
-      expect(spawnMock).toHaveBeenCalledWith('claude', expect.any(Array), expect.any(Object))
-      const spawnEnv = spawnMock.mock.calls.at(-1)?.[2].env as SpawnEnv
-      expect(spawnEnv.ELECTRON_RUN_AS_NODE).toBeUndefined()
-
-      // The prepareLaunch request env is built from the same helper, so it must
-      // be sanitized too.
-      const prepareLaunchEnv = (callMock.mock.calls[0][1] as { env: SpawnEnv }).env
-      expect(prepareLaunchEnv.ELECTRON_RUN_AS_NODE).toBeUndefined()
-    }
-  )
-
-  it.skipIf(isWindows)(
-    'still forwards non-Electron parent env and prepareLaunch env to claude',
-    async () => {
-      const previousMarker = process.env.QUIRKY_TEST_MARKER
-      process.env.QUIRKY_TEST_MARKER = 'keep-me'
-      try {
-        await runClaudeTeams()
-      } finally {
-        if (previousMarker === undefined) {
-          delete process.env.QUIRKY_TEST_MARKER
-        } else {
-          process.env.QUIRKY_TEST_MARKER = previousMarker
-        }
+    } finally {
+      if (previousMarker === undefined) {
+        delete process.env.QUIRKY_TEST_MARKER
+      } else {
+        process.env.QUIRKY_TEST_MARKER = previousMarker
       }
-
-      const spawnEnv = spawnMock.mock.calls.at(-1)?.[2].env as SpawnEnv
-      expect(spawnEnv.QUIRKY_TEST_MARKER).toBe('keep-me')
-      expect(spawnEnv.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS).toBe('1')
-      expect(spawnEnv.PATH).toBe('/shim:/usr/bin')
     }
-  )
 
-  it.skipIf(isWindows)('removes managed auth variables before spawning Claude', async () => {
+    const spawnEnv = spawnMock.mock.calls.at(-1)?.[2].env as SpawnEnv
+    expect(spawnEnv.QUIRKY_TEST_MARKER).toBe('keep-me')
+    expect(spawnEnv.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS).toBe('1')
+    expect(spawnEnv.PATH).toBe('/shim:/usr/bin')
+  })
+
+  it('removes managed auth variables before spawning Claude', async () => {
     const previousApiKey = process.env.ANTHROPIC_API_KEY
     process.env.ANTHROPIC_API_KEY = 'sk-ant-inherited'
     callMock.mockResolvedValueOnce({
@@ -160,7 +151,7 @@ describe('quirky claude-teams CLI handler', () => {
     expect(spawnEnv.CLAUDE_CONFIG_DIR).toBe('/managed/claude')
   })
 
-  it.skipIf(isWindows)('preserves API-key auth when no managed deletion is requested', async () => {
+  it('preserves API-key auth when no managed deletion is requested', async () => {
     const previousApiKey = process.env.ANTHROPIC_API_KEY
     process.env.ANTHROPIC_API_KEY = 'sk-ant-system'
     try {

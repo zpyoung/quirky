@@ -17,7 +17,6 @@ import {
   type WorktreeFileChangeEventDetail
 } from './worktree-file-change-event'
 import {
-  getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
@@ -44,7 +43,7 @@ function isTargetList(
 }
 
 // Why: macOS atomic writes split delete→create across payloads; debounce deletion so a same-path create cancels the tombstone before it paints.
-// Under sustained writes the halves land one batch interval apart plus stat jitter (WSL/9P, AV scans), so allow two intervals.
+// Under sustained writes the halves land one batch interval apart plus stat jitter (network mounts, AV scans), so allow two intervals.
 export const EXTERNAL_MUTATION_DEBOUNCE_MS = WATCH_BATCH_INTERVAL_MS * 2 + 50
 
 type PendingDelete = {
@@ -139,13 +138,12 @@ export function buildEditorExternalWatchEventHandler(
   }
 
   const reconcileTarget = (payload: FsChangedPayload, target: EditorExternalWatchTarget): void => {
-    // Why: one batch index keeps local WSL alias normalization out of event×tab loops.
+    // Why: one batch index keeps path normalization out of event×tab loops.
     const openFilesAtStart = useAppStore.getState().openFiles
     const batchPaths = indexEditorExternalWatchBatchPaths(payload, openFilesAtStart, {
       worktreeId: target.worktreeId,
       worktreePath: target.worktreePath,
-      runtimeEnvironmentId: target.runtimeEnvironmentId,
-      ...getLocalWindowsWslAliasOption(target)
+      runtimeEnvironmentId: target.runtimeEnvironmentId
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
     const createOrUpdatePaths = batchPaths.createOrUpdatePaths
@@ -256,8 +254,7 @@ export function buildEditorExternalWatchEventHandler(
         worktreeId: target.worktreeId,
         worktreePath: target.worktreePath,
         relativePath: change.relativePath,
-        runtimeEnvironmentId: target.runtimeEnvironmentId,
-        ...getLocalWindowsWslAliasOption(target)
+        runtimeEnvironmentId: target.runtimeEnvironmentId
       }
       Object.defineProperty(notification, 'indexedOpenFiles', {
         value: {

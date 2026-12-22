@@ -21,8 +21,6 @@ type AddRepoDialogStepContentProps = {
   nestedScanInProgress: boolean
   nestedScanId: string | null
   serverPath: string
-  /** The path came from Windows' picker or an Explorer drop, so the host's browser is skipped. */
-  serverPathPrefilled?: boolean
   isAddingServerPath: boolean
   cloneUrl: string
   cloneDestination: string
@@ -85,7 +83,6 @@ export function AddRepoDialogStepContent({
   nestedScanInProgress,
   nestedScanId,
   serverPath,
-  serverPathPrefilled = false,
   isAddingServerPath,
   cloneUrl,
   cloneDestination,
@@ -174,7 +171,7 @@ export function AddRepoDialogStepContent({
         isAddingServerPath={isAddingServerPath}
         addProjectBusyLabel={addProjectBusyLabel}
         hostSelector={hostSelector}
-        initialBrowsing={!(serverPathPrefilled && serverPath.trim())}
+        initialBrowsing
         onServerPathChange={onServerPathChange}
         onAddServerPath={onAddServerPath}
         onOpenCloneStep={onOpenCloneStep}

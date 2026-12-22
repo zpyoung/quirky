@@ -1,6 +1,7 @@
-import { createElement, useLayoutEffect, useState } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useLayoutEffect, useState } from 'react'
+import { act } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { mountHookAsync } from '../test-support/mounted-react'
 import { createFakeRpcClient, type SentRequest } from '../mobile-web-shell/bridge-host-test-fakes'
 import type { ConnectionState, RpcResponse } from '../transport/types'
 import type { TaskItem } from './mobile-tasks-project-workspace-types'
@@ -30,16 +31,6 @@ import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-load
 import { useMobileTasksTaskPaginationActions } from './use-mobile-tasks-task-pagination-actions'
 
 type Provider = 'github' | 'gitlab'
-const mounted = new Set<ReactTestRenderer>()
-afterEach(() => {
-  act(() => {
-    for (const renderer of mounted) {
-      renderer.unmount()
-    }
-  })
-  mounted.clear()
-})
-
 function reply(request: SentRequest): RpcResponse {
   if (request.method === 'github.countWorkItems') {
     return { id: 'count', ok: true, result: { count: 100 } }
@@ -112,8 +103,7 @@ async function mount(provider: Provider, repoCount = 30, counted = false) {
     jiraConnection: { connected: false },
     resetGitHubItemsState: vi.fn()
   }
-  let current: ReturnType<typeof useMobileTasksTaskPaginationActions> | undefined
-  function Harness() {
+  const useScreen = () => {
     const [items, setItems] = useState<TaskItem[]>([])
     const [githubPages, setGithubPages] = useState<Extract<TaskItem, { provider: 'github' }>[][]>(
       []
@@ -159,27 +149,20 @@ async function mount(provider: Provider, repoCount = 30, counted = false) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture above includes the list hook's runtime fields; the full app model also carries unrelated dialogs and mutations.
     const loaded = useMobileTasksTaskListLoading(provided as ProviderLoadActionsModel)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture above includes all page-navigation fields and never invokes account connection or retry mutations.
-    current = useMobileTasksTaskPaginationActions(loaded as TaskListLoadingModel)
-    return null
+    return useMobileTasksTaskPaginationActions(loaded as TaskListLoadingModel)
   }
-  let renderer: ReactTestRenderer
-  await act(async () => {
-    renderer = create(createElement(Harness))
-    mounted.add(renderer)
-  })
+  const hook = await mountHookAsync(useScreen, undefined)
   const answered = new Set<SentRequest>()
   const pending = () => client.requests.filter((request) => !answered.has(request))
   return {
     client,
     scope,
-    model: () => current!,
-    async render() {
-      await act(async () => renderer.update(createElement(Harness)))
-    },
+    model: () => hook.current,
+    render: () => hook.rerenderAsync(undefined),
     async load(options?: { silent?: boolean; appendGitLab?: boolean }) {
       let request: Promise<void> | undefined
       await act(async () => {
-        request = current!.loadTasks(options)
+        request = hook.current.loadTasks(options)
       })
       return { request: request! }
     },
@@ -198,10 +181,7 @@ async function mount(provider: Provider, repoCount = 30, counted = false) {
       }
       expect(pending()).toHaveLength(0)
     },
-    unmount() {
-      act(() => renderer.unmount())
-      mounted.delete(renderer)
-    }
+    unmount: () => hook.unmount()
   }
 }
 

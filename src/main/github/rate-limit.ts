@@ -15,7 +15,6 @@ import type {
 } from '../../shared/github/rate-limit-types'
 import { isDefaultGitHubHost } from '../../shared/github/repository-identity-key'
 import { PrioritySemaphore } from '../../shared/priority-semaphore'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { ghExecFileAsync } from '../git/runner'
 import {
   clearGhRateLimitBlock,
@@ -38,10 +37,7 @@ const probeLimiter = new PrioritySemaphore(2)
 const NATIVE_PROBE_PRIORITY = 0
 const SCOPE_PROBE_PRIORITY = 1
 
-async function runRateLimitProbe(
-  priority: number,
-  options: { host: string; wslDistro?: string }
-): Promise<string> {
+async function runRateLimitProbe(priority: number, options: { host: string }): Promise<string> {
   const releaseProbe = await probeLimiter.acquire(priority)
   try {
     const { stdout } = await ghExecFileAsync(['api', 'rate_limit'], {
@@ -153,37 +149,26 @@ export function noteRateLimitSpend(bucket: RateLimitBucketKind, cost = 1): void 
   }
 }
 
-// Why: this snapshot covers native github.com only; GHES and WSL use quotas protected by the runner's scoped breaker.
+// Why: this snapshot covers native github.com only; GHES uses quotas protected by the runner's scoped breaker.
 export function spendsSharedGitHubComQuota(
-  repository: { host?: string } | null | undefined,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  repository: { host?: string } | null | undefined
 ): boolean {
-  if (!isDefaultGitHubHost(repository?.host) || executionOptions?.wslDistro) {
-    return false
-  }
-  // Why: a \\wsl.localhost\... (or \\wsl$\...) cwd makes the runner spawn gh
-  // inside WSL, so it spends that distro's quota. The UNC shape is
-  // platform-unambiguous, so no win32 gate is needed.
-  return !(executionOptions?.cwd && isWslUncPath(executionOptions.cwd))
+  return isDefaultGitHubHost(repository?.host)
 }
 
 export function repositoryRateLimitGuard(
   repository: { host?: string } | null | undefined,
-  bucket: RateLimitBucketKind,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  bucket: RateLimitBucketKind
 ): ReturnType<typeof rateLimitGuard> {
-  return spendsSharedGitHubComQuota(repository, executionOptions)
-    ? rateLimitGuard(bucket)
-    : { blocked: false }
+  return spendsSharedGitHubComQuota(repository) ? rateLimitGuard(bucket) : { blocked: false }
 }
 
 export function noteRepositoryRateLimitSpend(
   repository: { host?: string } | null | undefined,
   bucket: RateLimitBucketKind,
-  cost = 1,
-  executionOptions?: { wslDistro?: string; cwd?: string }
+  cost = 1
 ): void {
-  if (spendsSharedGitHubComQuota(repository, executionOptions)) {
+  if (spendsSharedGitHubComQuota(repository)) {
     noteRateLimitSpend(bucket, cost)
   }
 }
@@ -216,10 +201,8 @@ function refineBreakerFromSnapshot(): void {
 }
 
 const DEFAULT_BREAKER_SCOPE = ghRateLimitScopeKey('native', 'github.com')
-// Why: non-default scopes (GHES hosts, WSL runtimes) have their own quota and
-// their own probe lifecycle — single-flight and failure negative-cache are
-// keyed per scope so a GHES 403 storm can't starve a WSL refinement (or vice
-// versa).
+// Why: non-default scopes (GHES hosts) have their own quota and probe lifecycle — single-flight
+// and failure negative-cache are keyed per scope so one host's 403 storm can't starve another's.
 const scopeRefinementInFlight = new Map<string, Promise<void>>()
 const scopeProbeFailureAtMs = new Map<string, number>()
 const SCOPE_PROBE_FAILURE_MAX_ENTRIES = 512
@@ -260,10 +243,9 @@ function refineBreakerForScope(scope: string): void {
   }
   const probe = (async () => {
     try {
-      // Why: run the probe on the tripping scope's runtime/host so it describes that account's buckets, not the native github.com ones.
+      // Why: run the probe on the tripping scope's host so it describes that account's buckets, not the native github.com ones.
       const stdout = await runRateLimitProbe(SCOPE_PROBE_PRIORITY, {
-        host: parts.host,
-        ...(parts.runtime === 'wsl' ? { wslDistro: parts.wslDistro } : {})
+        host: parts.host
       })
       const parsed = JSON.parse(stdout) as GhRateLimitPayload
       scopeProbeFailureAtMs.delete(scope)

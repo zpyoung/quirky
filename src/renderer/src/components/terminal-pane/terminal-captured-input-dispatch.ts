@@ -1,4 +1,3 @@
-import type { IDisposable } from '@xterm/xterm'
 import type { PtyTransport } from './pty-transport-types'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 
@@ -12,7 +11,6 @@ type CapturedTerminalInputDispatch = {
 }
 
 export type TerminalCapturedInputBinding = {
-  requestWindowsShiftEnterReconfirmation?: () => void
   markShortcutTerminalInputSent?: () => void
 }
 
@@ -41,14 +39,4 @@ export function sendCapturedTerminalInput({
     onAccepted?.()
   }
   return sent
-}
-
-/** currentBinding arrives as the pane's raw xterm binding; only its identity is read. */
-export function requestCapturedTerminalReconfirmation(
-  currentBinding: IDisposable | TerminalCapturedInputBinding | undefined,
-  capturedBinding: TerminalCapturedInputBinding | undefined
-): void {
-  if (currentBinding === capturedBinding) {
-    capturedBinding?.requestWindowsShiftEnterReconfirmation?.()
-  }
 }

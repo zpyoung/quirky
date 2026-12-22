@@ -29,7 +29,6 @@ import type { RuntimeSyncedLeaf } from '../../../shared/runtime-session-contract
 import type { readOrchestrationFleetAgentStatusSnapshot } from '../orchestration-fleet-agent-status-snapshot'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { Repo } from '../../../shared/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import type { RuntimeWorktreeScanResult } from '../repo-worktree-resolution-scan'
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../runtime-terminal-agent-presence'
@@ -95,7 +94,6 @@ export abstract class RuntimeConstructionServices {
   ): void
   protected abstract ptysById: Map<string, RuntimePtyWorktreeRecord>
   protected abstract repointPendingMessagesForHandle(handle: string): void
-  protected abstract getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform
   protected abstract getPtyAgent(ptyId: string): TerminalAgent | null
   protected abstract getAdoptedPtyExplicitIdleStatus(
     pty: RuntimePtyWorktreeRecord
@@ -189,10 +187,7 @@ export abstract class RuntimeConstructionServices {
   }
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   protected abstract selectReposBySelector(selector: string): Repo[]
-  protected abstract listRepoWorktreesForListing(
-    repo: Repo,
-    projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>
-  ): Promise<RuntimeWorktreeScanResult>
+  protected abstract listRepoWorktreesForListing(repo: Repo): Promise<RuntimeWorktreeScanResult>
   protected abstract listKnownExecutionHostIds(
     additionalHostIds?: Iterable<ExecutionHostId>,
     includeConfiguredHosts?: boolean
@@ -203,7 +198,6 @@ export abstract class RuntimeConstructionServices {
       immediate?: boolean
     }
   ): void
-  protected abstract wslDistroByPtyId: Map<string, string>
   protected abstract runAfterPendingTerminalSideEffectFacts(ptyId: string, run: () => void): void
   protected abstract emitTerminalAgentStatusEvents(
     ptyId: string,

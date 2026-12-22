@@ -5,7 +5,14 @@ import type {
 import { isTerminalLeafId, type TerminalLeafId } from '../../../../shared/stable-pane-id'
 import { mintStablePaneId } from '@/lib/pane-manager/mint-stable-pane-id'
 import { normalizeTerminalLayoutPtyOwnership } from '../../../../shared/terminal-layout-pty-ownership'
-import { resolveRootlessTerminalLayoutLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
+import {
+  collectLayoutLeafCounts,
+  collectLayoutLeafIdsInOrder,
+  firstLayoutLeafId,
+  resolveRootlessTerminalLayoutLeafId
+} from '../../../../shared/workspace-layout/terminal-pane-tree'
+
+export { collectLayoutLeafIdsInOrder as collectLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-pane-tree'
 
 const EMPTY_TERMINAL_LAYOUT: TerminalLayoutSnapshot = {
   root: null,
@@ -53,26 +60,6 @@ function remapLeafRecord(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-function collectLeafCounts(
-  node: TerminalPaneLayoutNode,
-  counts = new Map<string, number>()
-): Map<string, number> {
-  if (node.type === 'leaf') {
-    counts.set(node.leafId, (counts.get(node.leafId) ?? 0) + 1)
-    return counts
-  }
-  collectLeafCounts(node.first, counts)
-  collectLeafCounts(node.second, counts)
-  return counts
-}
-
-function firstLeafId(node: TerminalPaneLayoutNode | null): string | null {
-  if (!node) {
-    return null
-  }
-  return node.type === 'leaf' ? node.leafId : firstLeafId(node.first)
-}
-
 function hasLeafPtyBinding(
   ptyIdsByLeafId: Record<string, string> | undefined,
   leafId: string
@@ -85,7 +72,7 @@ export function resolveTerminalLayoutActiveLeafId(opts: {
   activeLeafId: string | null | undefined
   ptyIdsByLeafId?: Record<string, string>
 }): string | null {
-  const leafIds = collectLeafIdsInOrder(opts.root)
+  const leafIds = collectLayoutLeafIdsInOrder(opts.root)
   if (leafIds.length === 0) {
     return null
   }
@@ -134,7 +121,7 @@ function normalizeTerminalLayoutLeafIds(snapshot: TerminalLayoutSnapshot | null 
       changed: activeLeafId !== nextSnapshot.activeLeafId
     }
   }
-  const counts = collectLeafCounts(snapshot.root)
+  const counts = collectLayoutLeafCounts(snapshot.root)
   const duplicatedInputLeafIds = new Set(
     Array.from(counts.entries())
       .filter(([, count]) => count > 1)
@@ -171,7 +158,7 @@ function normalizeTerminalLayoutLeafIds(snapshot: TerminalLayoutSnapshot | null 
   const root = changed ? cloneLayoutWithLeafRewrite(snapshot.root, rewrite) : snapshot.root
   // Why: split panes can be restored after a leaf was closed elsewhere; stale
   // selection ids must not strand focus on a missing pane.
-  const remappedActiveLeafId = getRemappedLeafId(activeLeafId, rewrite) ?? firstLeafId(root)
+  const remappedActiveLeafId = getRemappedLeafId(activeLeafId, rewrite) ?? firstLayoutLeafId(root)
   const remappedExpandedLeafId = getRemappedLeafId(expandedLeafId, rewrite)
   const remappedChatLeafId = getRemappedLeafId(snapshot.chatLeafId, rewrite)
   const ptyIdsByLeafId = remapLeafRecord(snapshot.ptyIdsByLeafId, rewrite)
@@ -224,16 +211,6 @@ export function normalizeTerminalLayoutSnapshot(
   }
 }
 
-export function collectLeafIdsInOrder(node: TerminalPaneLayoutNode | null | undefined): string[] {
-  if (!node) {
-    return []
-  }
-  if (node.type === 'leaf') {
-    return [node.leafId]
-  }
-  return [...collectLeafIdsInOrder(node.first), ...collectLeafIdsInOrder(node.second)]
-}
-
 export function resolvePtyBoundActiveLeafId(args: {
   root: TerminalPaneLayoutNode | null | undefined
   activeLeafId: string | null | undefined
@@ -251,34 +228,4 @@ export function resolvePtyBoundActiveLeafId(args: {
 
 export function getLeftmostLeafId(node: TerminalPaneLayoutNode): string {
   return node.type === 'leaf' ? node.leafId : getLeftmostLeafId(node.first)
-}
-
-function collectReplayCreatedPaneLeafIds(
-  node: Extract<TerminalPaneLayoutNode, { type: 'split' }>,
-  leafIdsInReplayCreationOrder: string[]
-): void {
-  // Why: replayTerminalLayout() creates one new pane per split and assigns it
-  // to the split's second subtree before recursing, so the new pane maps to
-  // the leftmost leaf reachable within that second subtree.
-  leafIdsInReplayCreationOrder.push(getLeftmostLeafId(node.second))
-
-  if (node.first.type === 'split') {
-    collectReplayCreatedPaneLeafIds(node.first, leafIdsInReplayCreationOrder)
-  }
-  if (node.second.type === 'split') {
-    collectReplayCreatedPaneLeafIds(node.second, leafIdsInReplayCreationOrder)
-  }
-}
-
-export function collectLeafIdsInReplayCreationOrder(
-  node: TerminalPaneLayoutNode | null | undefined
-): string[] {
-  if (!node) {
-    return []
-  }
-  const leafIdsInReplayCreationOrder = [getLeftmostLeafId(node)]
-  if (node.type === 'split') {
-    collectReplayCreatedPaneLeafIds(node, leafIdsInReplayCreationOrder)
-  }
-  return leafIdsInReplayCreationOrder
 }

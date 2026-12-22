@@ -60,9 +60,7 @@ describe('legacy shared Codex auth migration', () => {
 
     const accountAuthPath = join(account.managedHomePath, 'auth.json')
     expect(readFileSync(accountAuthPath, 'utf-8')).toBe(fresh)
-    if (process.platform !== 'win32') {
-      expect(statSync(accountAuthPath).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(accountAuthPath).mode & 0o777).toBe(0o600)
     expect(readFileSync(fixture.systemAuthPath, 'utf-8')).toBe(fixture.systemSentinel)
     expect(fixture.marker()).toMatchObject({ outcome: 'migrated', accountId: account.id })
 
@@ -197,9 +195,7 @@ describe('legacy shared Codex MCP credentials migration (#8440)', () => {
 
     const credentialsPath = fixture.accountCredentialsPath(account)
     expect(readFileSync(credentialsPath, 'utf-8')).toBe(mcpStore)
-    if (process.platform !== 'win32') {
-      expect(statSync(credentialsPath).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(credentialsPath).mode & 0o777).toBe(0o600)
     expect(fixture.marker()).toMatchObject({ outcome: 'migrated', accountId: account.id })
   })
 

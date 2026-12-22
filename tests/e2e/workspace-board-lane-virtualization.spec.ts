@@ -4,6 +4,7 @@ import { test, expect } from './helpers/quirky-app'
 import {
   waitForActiveWorktree,
   waitForSessionReady,
+  waitForSettledWorktreeRecords,
   waitForStartupWorktreeRefresh
 } from './helpers/store'
 
@@ -43,7 +44,7 @@ test.describe('Workspace board lane virtualization', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
-    await waitForStartupWorktreeRefresh(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
     await holdWorktreeRefetches(quirkyPage)
   })
 

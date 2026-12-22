@@ -15,7 +15,7 @@ export const MUSE_MANAGED_HOOK_ENV_VARS = [
   'QUIRKY_TAB_ID',
   'QUIRKY_WORKTREE_ID',
   'QUIRKY_AGENT_LAUNCH_TOKEN',
-  // Why: Windows cmd AutoRun scripts commonly live under %USERPROFILE%; without it every hook exits 1.
+  // installed settings list it, so removal has to keep recognising it
   'USERPROFILE'
 ] as const
 

@@ -777,7 +777,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       expect(result.coldRestore).toBeUndefined()
     })
 
-    it('stores history under an encoded directory key for Windows-safe session ids', async () => {
+    it('stores history under an encoded directory key for filesystem-safe session ids', async () => {
       const sessionId = 'repo1::/path/wt1@@abcd'
       historyAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
 

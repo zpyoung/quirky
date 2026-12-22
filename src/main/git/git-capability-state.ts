@@ -1,29 +1,14 @@
 import { GitCapabilityCache } from '../../shared/git-capability-cache'
-import { parseWslUncPath } from '../../shared/wsl-paths'
-import {
-  isWslLinkedWorktreeGitRoutingCandidate,
-  prepareWslLinkedWorktreeGitRouting
-} from './wsl-linked-worktree-git-routing'
-
-type LocalGitCapabilityTarget = {
-  cwd?: string
-  wslDistro?: string
-  signal?: AbortSignal
-}
 
 const localCapabilitiesByExecutionHost = new Map<string, GitCapabilityCache>()
 const MAX_LOCAL_GIT_CAPABILITY_HOSTS = 128
 
-function getLocalGitExecutionHostKey(target: LocalGitCapabilityTarget): string {
-  const wslDistro =
-    target.wslDistro ?? (target.cwd ? parseWslUncPath(target.cwd)?.distro : undefined)
-  return wslDistro ? `wsl:${wslDistro}` : 'local'
+function getLocalGitExecutionHostKey(): string {
+  return 'local'
 }
 
-export function getLocalGitCapabilityCache(
-  target: LocalGitCapabilityTarget = {}
-): GitCapabilityCache {
-  const executionHost = getLocalGitExecutionHostKey(target)
+export function getLocalGitCapabilityCache(): GitCapabilityCache {
+  const executionHost = getLocalGitExecutionHostKey()
   let cache = localCapabilitiesByExecutionHost.get(executionHost)
   if (!cache) {
     cache = new GitCapabilityCache()
@@ -41,25 +26,13 @@ export function getLocalGitCapabilityCache(
 }
 
 export function withLocalGitCapabilityCacheForExecution<T>(
-  target: LocalGitCapabilityTarget,
   run: (capabilities: GitCapabilityCache) => Promise<T>
 ): Promise<T> {
-  if (!target.cwd || !isWslLinkedWorktreeGitRoutingCandidate(target.cwd, target.wslDistro)) {
-    try {
-      return run(getLocalGitCapabilityCache(target))
-    } catch (error) {
-      return Promise.reject(error)
-    }
+  try {
+    return run(getLocalGitCapabilityCache())
+  } catch (error) {
+    return Promise.reject(error)
   }
-  return prepareWslLinkedWorktreeGitRouting(target.cwd, target.wslDistro, {
-    signal: target.signal
-  }).then((usesHostGit) =>
-    run(
-      getLocalGitCapabilityCache(
-        usesHostGit ? { cwd: target.cwd } : { cwd: target.cwd, wslDistro: target.wslDistro }
-      )
-    )
-  )
 }
 
 export function clearGitCapabilityStateForTests(): void {

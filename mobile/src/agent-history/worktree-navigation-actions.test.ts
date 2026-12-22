@@ -8,18 +8,24 @@ vi.mock('react-native-svg', () => ({ default: vi.fn(), Path: vi.fn() }))
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
 import { buildWorktreeNavigationActions } from './worktree-navigation-actions'
 
-/** Every target these actions build, in the order they offer them. */
-function targetsFor(hostId: string, worktreeId = 'wt-1'): string[] {
-  const targets: string[] = []
-  const actions = buildWorktreeNavigationActions({
+function actionsFor(
+  navigate: (target: string) => void,
+  { hostId = 'host-a', worktreeId = 'wt-1', hostCapabilities = [MOBILE_AI_VAULT_CAPABILITY] } = {}
+) {
+  return buildWorktreeNavigationActions({
     hostId,
     worktreeId,
     worktreeName: 'my worktree',
-    hostCapabilities: [MOBILE_AI_VAULT_CAPABILITY],
-    navigate: (target) => targets.push(target),
+    hostCapabilities,
+    navigate,
     onDone: () => {}
   })
-  for (const action of actions) {
+}
+
+/** Every target these actions build, in the order they offer them. */
+function targetsFor(hostId: string, worktreeId?: string): string[] {
+  const targets: string[] = []
+  for (const action of actionsFor((target) => targets.push(target), { hostId, worktreeId })) {
     action.onPress()
   }
   return targets
@@ -34,25 +40,11 @@ describe('the worktree row action sheet', () => {
   })
 
   it('offers only source control on a host that does not', () => {
-    const actions = buildWorktreeNavigationActions({
-      hostId: 'host-a',
-      worktreeId: 'wt-1',
-      worktreeName: 'my worktree',
-      hostCapabilities: [],
-      navigate: () => {},
-      onDone: () => {}
-    })
+    const actions = actionsFor(() => {}, { hostCapabilities: [] })
     expect(actions.map((action) => action.label)).toEqual(['Source Control'])
   })
 
-  /**
-   * The C1.2 class, at the last two sites that still had it.
-   *
-   * A host id is a deep link's to choose, and `useLocalSearchParams` answers the decoded value, so
-   * one carrying `?`, `#` or whitespace stops being a single segment when it is interpolated raw.
-   * Once `agent-history/[worktreeId]` is a page route the target is matched against
-   * `matchesRoutePattern` before it is opened, and the id is the segment the pattern is reading.
-   */
+  // A deep link chooses the host id, so `?`, `#` or whitespace must not split the route segment.
   it('encodes a host id that would otherwise stop being one segment', () => {
     expect(targetsFor('host a?b#c')).toEqual([
       '/h/host%20a%3Fb%23c/source-control/wt-1?name=my+worktree&origin=host',

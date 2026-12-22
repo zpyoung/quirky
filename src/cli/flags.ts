@@ -79,7 +79,7 @@ export function rejectValuelessFlag(value: string | boolean | undefined, name: s
 
 /**
  * A JSON-valued flag, rejected up front when a native argv boundary stripped its quotes so the
- * error names the shell instead of the user's value (#16706). The value itself is still parsed
+ * error says why instead of only calling the value invalid. The value itself is still parsed
  * downstream; this only catches the damaged shape.
  */
 export function getOptionalJsonFlag(

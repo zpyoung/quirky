@@ -17,7 +17,6 @@ export type RuntimeClientEvent =
   | { type: 'reposChanged' }
   /** A host's cleanup run ended; old clients drop the unknown type. */
   | { type: 'workspaceCleanupRunFinished'; run: Omit<WorkspaceCleanupRun, 'rows'> }
-  | { type: 'issuesChanged'; projectKeys: string[]; revision: number }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
   | { type: 'workspaceViewChanged' }
   | { type: 'worktreeRowsChanged' }

@@ -25,7 +25,7 @@ const LINK_SCAN_CHAR_LIMIT = 12_000
 
 function canonicalFileIdentity(value: string): string {
   const normalized = path.resolve(value).replaceAll('\\', '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
 async function locateLink(page: Page, needle: string): Promise<LinkProbe | null> {
@@ -125,8 +125,7 @@ test('opens a terminal file link and observes an external edit @golden', async (
   }, worktreeId)
   const filePath = path.join(worktreePath, 'package.json')
   const original = readFileSync(filePath, 'utf8')
-  const resolvedDestination =
-    process.platform === 'win32' ? filePath.replaceAll('\\', '/') : filePath
+  const resolvedDestination = filePath
   // Why: Mac/Windows tmp paths soft-wrap across xterm rows; locateLink only
   // indexOf's each physical row, so print a cwd-relative path that stays on one.
   const printedPath = './package.json'
@@ -269,7 +268,7 @@ test('opens a terminal file link a sibling workspace holds in the clicked worksp
     .toBeGreaterThan(120)
   const ptyId = await waitForActivePanePtyId(quirkyPage, 30_000)
   await waitForPtyShellEcho(quirkyPage, ptyId, 15_000)
-  const printedPath = process.platform === 'win32' ? filePath.replaceAll('\\', '/') : filePath
+  const printedPath = filePath
   const command = nodeTerminalCommand(['-e', `console.log(${JSON.stringify(printedPath)})`])
   await sendToTerminal(quirkyPage, ptyId, `${command}\r`)
   await expect

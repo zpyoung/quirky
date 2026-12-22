@@ -103,9 +103,6 @@ export abstract class QuirkyRuntimeWithSplitPtyBackedTerminal extends QuirkyRunt
     }
     const result = await spawnInAdmittedPane(this.store, this.ptyController, splitArgs)
     this.registerPreAllocatedHandleForPty(result.id, preAllocatedHandle)
-    if (result.wslDistro) {
-      this.preparePtyExecutionContext(result.id, result.wslDistro)
-    }
     this.registerPty(result.id, workspace.id, workspace.connectionId)
     const createdPty = this.getOrCreatePtyWorktreeRecord(result.id)
     if (createdPty) {

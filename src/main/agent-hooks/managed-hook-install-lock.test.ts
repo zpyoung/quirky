@@ -89,7 +89,7 @@ afterEach(async () => {
   await Promise.all(tempHomes.splice(0).map((home) => rm(home, { recursive: true, force: true })))
 })
 
-describe.skipIf(process.platform === 'win32')('withManagedHookInstallLock', () => {
+describe.skipIf(false)('withManagedHookInstallLock', () => {
   it('enforces the deadline when publication contention observes a missing lock', async () => {
     const home = await createTempHome()
     const controller = new AbortController()

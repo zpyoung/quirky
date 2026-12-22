@@ -83,25 +83,22 @@ describe('MimoCodeHookService buildPtyEnv', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    "never writes the Quirky plugin through a user's linked plugins folder",
-    () => {
-      const linkedPlugins = mkdtempSync(join(tmpdir(), 'quirky-mimocode-linked-plugins-'))
-      writeFileSync(join(linkedPlugins, 'user-plugin.js'), 'export default () => {}')
-      rmSync(join(userConfigDir, 'plugins'), { recursive: true })
-      symlinkSync(linkedPlugins, join(userConfigDir, 'plugins'))
-      try {
-        const env = new MimoCodeHookService().buildPtyEnv('pty-1', userConfigDir)
+  it.skipIf(false)("never writes the Quirky plugin through a user's linked plugins folder", () => {
+    const linkedPlugins = mkdtempSync(join(tmpdir(), 'quirky-mimocode-linked-plugins-'))
+    writeFileSync(join(linkedPlugins, 'user-plugin.js'), 'export default () => {}')
+    rmSync(join(userConfigDir, 'plugins'), { recursive: true })
+    symlinkSync(linkedPlugins, join(userConfigDir, 'plugins'))
+    try {
+      const env = new MimoCodeHookService().buildPtyEnv('pty-1', userConfigDir)
 
-        expect(existsSync(join(env.MIMOCODE_CONFIG_DIR ?? '', 'plugins', 'user-plugin.js'))).toBe(
-          true
-        )
-        expect(readdirSync(linkedPlugins)).toEqual(['user-plugin.js'])
-      } finally {
-        rmSync(linkedPlugins, { recursive: true, force: true })
-      }
+      expect(existsSync(join(env.MIMOCODE_CONFIG_DIR ?? '', 'plugins', 'user-plugin.js'))).toBe(
+        true
+      )
+      expect(readdirSync(linkedPlugins)).toEqual(['user-plugin.js'])
+    } finally {
+      rmSync(linkedPlugins, { recursive: true, force: true })
     }
-  )
+  })
 
   it('carries a login made under the old Quirky MIMOCODE_HOME over once, owner-only', () => {
     const legacyData = join(userDataDir, 'mimocode-hooks', 'shared', 'data')
@@ -113,9 +110,7 @@ describe('MimoCodeHookService buildPtyEnv', () => {
     service.carryOverLegacyAuth({ XDG_DATA_HOME: xdgData })
     const auth = join(xdgData, 'mimocode', 'auth.json')
     expect(readFileSync(auth, 'utf8')).toBe('{"legacy":true}')
-    if (process.platform !== 'win32') {
-      expect(statSync(auth).mode & 0o777).toBe(0o600)
-    }
+    expect(statSync(auth).mode & 0o777).toBe(0o600)
 
     expect(existsSync(join(legacyData, 'auth.json'))).toBe(false)
     expect(existsSync(join(legacyData, 'auth.json.migrated'))).toBe(true)

@@ -9,7 +9,7 @@ import { terminalQuickCommandMatchesWorkspaceProject } from './terminal-quick-co
 type ScopeSetup = Pick<ProjectHostSetup, 'hostId' | 'projectId' | 'repoId'>
 
 const LOCAL_REPO_ID = '32a0226d-9f33-42e8-8b7b-24867dea06d4'
-const WINDOWS_REPO_ID = 'a0a2b4a4-1bff-494c-b005-d77918abc6a7'
+const SERVER_REPO_ID = 'a0a2b4a4-1bff-494c-b005-d77918abc6a7'
 
 function command(repoId: string): TerminalQuickCommand {
   return {
@@ -31,20 +31,17 @@ function setup(
 }
 
 describe('terminalQuickCommandMatchesWorkspaceProject', () => {
-  it.each<ExecutionHostId>(['runtime:windows-2', 'ssh:windows-2'])(
+  it.each<ExecutionHostId>(['runtime:server-2', 'ssh:server-2'])(
     'shows a local repo command in the same project on %s',
     (targetHostId) => {
-      const projectHostSetups = [
-        setup('local', LOCAL_REPO_ID),
-        setup(targetHostId, WINDOWS_REPO_ID)
-      ]
+      const projectHostSetups = [setup('local', LOCAL_REPO_ID), setup(targetHostId, SERVER_REPO_ID)]
 
       expect(
         terminalQuickCommandMatchesWorkspaceProject(command(LOCAL_REPO_ID), {
           commandHostId: 'local',
           projectHostSetups,
           targetHostId,
-          targetRepoId: WINDOWS_REPO_ID
+          targetRepoId: SERVER_REPO_ID
         })
       ).toBe(true)
     }
@@ -67,15 +64,15 @@ describe('terminalQuickCommandMatchesWorkspaceProject', () => {
     })
     const projectHostSetups = projectHostSetupProjectionFromRepos([
       repo(LOCAL_REPO_ID, '/Users/alice/quirky'),
-      repo(WINDOWS_REPO_ID, 'C:\\Users\\alice\\quirky', 'runtime:windows-2')
+      repo(SERVER_REPO_ID, '/home/alice/quirky', 'runtime:server-2')
     ]).setups
 
     expect(
       terminalQuickCommandMatchesWorkspaceProject(command(LOCAL_REPO_ID), {
         commandHostId: 'local',
         projectHostSetups,
-        targetHostId: 'runtime:windows-2',
-        targetRepoId: WINDOWS_REPO_ID
+        targetHostId: 'runtime:server-2',
+        targetRepoId: SERVER_REPO_ID
       })
     ).toBe(true)
   })
@@ -83,15 +80,15 @@ describe('terminalQuickCommandMatchesWorkspaceProject', () => {
   it('does not show a repo command for a different known project', () => {
     const projectHostSetups = [
       setup('local', LOCAL_REPO_ID),
-      setup('runtime:windows-2', WINDOWS_REPO_ID, 'github:stablyai/other')
+      setup('runtime:server-2', SERVER_REPO_ID, 'github:stablyai/other')
     ]
 
     expect(
       terminalQuickCommandMatchesWorkspaceProject(command(LOCAL_REPO_ID), {
         commandHostId: 'local',
         projectHostSetups,
-        targetHostId: 'runtime:windows-2',
-        targetRepoId: WINDOWS_REPO_ID
+        targetHostId: 'runtime:server-2',
+        targetRepoId: SERVER_REPO_ID
       })
     ).toBe(false)
   })
@@ -99,28 +96,28 @@ describe('terminalQuickCommandMatchesWorkspaceProject', () => {
   it('does not trust colliding cross-host repo ids when both projects are known', () => {
     const projectHostSetups = [
       setup('local', LOCAL_REPO_ID),
-      setup('runtime:windows-2', LOCAL_REPO_ID, 'github:stablyai/other')
+      setup('runtime:server-2', LOCAL_REPO_ID, 'github:stablyai/other')
     ]
 
     expect(
       terminalQuickCommandMatchesWorkspaceProject(command(LOCAL_REPO_ID), {
         commandHostId: 'local',
         projectHostSetups,
-        targetHostId: 'runtime:windows-2',
+        targetHostId: 'runtime:server-2',
         targetRepoId: LOCAL_REPO_ID
       })
     ).toBe(false)
   })
 
   it('does not infer a missing target setup from another host repo id', () => {
-    const projectHostSetups = [setup('local', LOCAL_REPO_ID), setup('ssh:builder', WINDOWS_REPO_ID)]
+    const projectHostSetups = [setup('local', LOCAL_REPO_ID), setup('ssh:builder', SERVER_REPO_ID)]
 
     expect(
       terminalQuickCommandMatchesWorkspaceProject(command(LOCAL_REPO_ID), {
         commandHostId: 'local',
         projectHostSetups,
-        targetHostId: 'runtime:windows-2',
-        targetRepoId: WINDOWS_REPO_ID
+        targetHostId: 'runtime:server-2',
+        targetRepoId: SERVER_REPO_ID
       })
     ).toBe(false)
   })
@@ -139,26 +136,26 @@ describe('terminalQuickCommandMatchesWorkspaceProject', () => {
   it('resolves a settings-owned command whose repo executes through SSH', () => {
     const projectHostSetups = [
       setup('ssh:builder', LOCAL_REPO_ID),
-      setup('runtime:windows-2', WINDOWS_REPO_ID)
+      setup('runtime:server-2', SERVER_REPO_ID)
     ]
 
     expect(
       terminalQuickCommandMatchesWorkspaceProject(command(LOCAL_REPO_ID), {
         commandHostId: 'local',
         projectHostSetups,
-        targetHostId: 'runtime:windows-2',
-        targetRepoId: WINDOWS_REPO_ID
+        targetHostId: 'runtime:server-2',
+        targetRepoId: SERVER_REPO_ID
       })
     ).toBe(true)
   })
 
   it('keeps a remote-host repo command visible on its own repo', () => {
     expect(
-      terminalQuickCommandMatchesWorkspaceProject(command(WINDOWS_REPO_ID), {
-        commandHostId: 'runtime:windows-2',
+      terminalQuickCommandMatchesWorkspaceProject(command(SERVER_REPO_ID), {
+        commandHostId: 'runtime:server-2',
         projectHostSetups: [],
-        targetHostId: 'runtime:windows-2',
-        targetRepoId: WINDOWS_REPO_ID
+        targetHostId: 'runtime:server-2',
+        targetRepoId: SERVER_REPO_ID
       })
     ).toBe(true)
   })

@@ -1,3 +1,4 @@
+import { PLUGIN_CHOICE_SOURCE_KIND } from '../avatar/avatar-hold-keys'
 import type { InboxItem, InboxItemKind, InboxItemState } from '../avatar/avatar-types'
 
 export const NEEDS_YOU_SURFACE_VALUES = ['desktop', 'phone', 'terminal', 'chat'] as const
@@ -87,8 +88,10 @@ export function needsYouAnswerShapeOf(
     case 'reopened':
       return 'options'
     case 'heimdall-approval':
-    case 'approval':
       return 'approve-reject'
+    case 'approval':
+      // older clients ignore this and show approve and reject, which the broker maps back
+      return item.source.kind === PLUGIN_CHOICE_SOURCE_KIND ? 'options' : 'approve-reject'
     case 'chat-prompt':
       if ((item.answerOptions?.length ?? 0) === 0) {
         return 'none'

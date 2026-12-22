@@ -23,7 +23,6 @@ import { dedupeTabOrder } from '../../../../shared/workspace-layout/tab-order'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../slices/tabs/tabs-group-actions'
 import { ownsGlobalSelection } from '../global-selection-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './terminal-state'
 import {
   recordCreatedTerminalTabInLayoutOwner,
@@ -32,8 +31,7 @@ import {
 } from './terminal-tab-create-through-layout-owner'
 import {
   getRemoteConnectionIdForWorktree,
-  resolveCreatedTabShellOverride,
-  worktreeUsesWslPath
+  resolveCreatedTabShellOverride
 } from './terminal-workspace-routing'
 type TabStartupCommand = TerminalSlice['pendingStartupByTabId'][string]
 
@@ -106,21 +104,10 @@ export function createTerminalTabCreationActions(
         const startupCwd = options?.startupCwd
         const remoteConnectionId = getRemoteConnectionIdForWorktree(s, worktreeId)
         const isRemoteWorktree = Boolean(remoteConnectionId)
-        const isWslWorktree = worktreeUsesWslPath(s, worktreeId)
         const createdShellOverride = resolveCreatedTabShellOverride(
           shellOverride,
-          s.settings?.terminalWindowsShell,
-          // Why: SSH PTYs ignore local Windows shell selection; a local shell icon would mislabel a remote terminal.
-          isRemoteWorktree,
-          remoteConnectionId
-            ? ((s.sshConnectionStates.get(remoteConnectionId)
-                ?.remotePlatform as NodeJS.Platform | null) ?? null)
-            : null,
-          // Why: new terminals enter the worktree's repo-scoped WSL distro even when the global Windows shell is PowerShell/cmd.exe.
-          isWslWorktree,
-          isRemoteWorktree || options?.forceHostRuntime
-            ? undefined
-            : getLocalProjectExecutionRuntimeContext(s, worktreeId)
+          // Why: SSH PTYs ignore local shell selection; a local shell icon would mislabel a remote terminal.
+          isRemoteWorktree
         )
         tab = {
           id,

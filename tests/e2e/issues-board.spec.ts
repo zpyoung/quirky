@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { paintHiddenWindow } from './helpers/hidden-window-paint'
 import { prepareIssueArchive, captureIssuePanel } from './helpers/issues-pilot'
 import { test, expect } from './helpers/quirky-app'
 
@@ -68,6 +69,7 @@ test('moves a board card, requires a cancellation reason and refuses stale chang
   await expect(column('todo')).toContainText('Review the archive')
   await expect(move.locator('option[value=triage]')).toHaveCount(0)
   const grip = column('todo').locator('.drag-grip')
+  await paintHiddenWindow(page)
   // the drag needs real input, which a hidden window's frame drops until it has composited
   await expect
     .poll(async () => {

@@ -41,20 +41,6 @@ describe('buildDocPreviewDocumentIdentity', () => {
     expect(identity.fileName).toBe('report.html')
   })
 
-  // Why: the path is copied and read as the owning machine spells it, so a Windows host's
-  // backslashes must survive rather than being normalised into a path that host would not accept.
-  it('keeps the owning machine separator on Windows paths', () => {
-    const identity = buildDocPreviewDocumentIdentity({
-      filePath: 'C:\\repo\\docs\\index.html',
-      worktreeRoot: 'C:\\repo',
-      hostLabel: 'Windows box'
-    })
-
-    expect(identity.fileName).toBe('index.html')
-    expect(identity.directoryPrefix.endsWith('/')).toBe(true)
-    expect(identity.absolutePath).toBe('C:\\repo\\docs\\index.html')
-  })
-
   it('carries an unknown owner through as null so the chip can drop the host pill', () => {
     expect(
       buildDocPreviewDocumentIdentity({

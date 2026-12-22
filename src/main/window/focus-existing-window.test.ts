@@ -87,7 +87,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('focusExistingMainWindow', () => {
-  it.each(['darwin', 'linux', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'never restores or activates a background window on %s',
     (platform) => {
       vi.stubEnv('QUIRKY_BACKGROUND_LAUNCH', '1')
@@ -109,35 +109,6 @@ describe('focusExistingMainWindow', () => {
       expect(timer.scheduledMs()).toEqual([])
     }
   )
-
-  it('aggressively foregrounds an existing Windows window on second launch', () => {
-    const app = makeFakeApp()
-    const window = makeFakeWindow()
-    const timer = makeTimer()
-
-    const result = focusExistingMainWindow({
-      app,
-      getWindow: () => window,
-      openWindow: vi.fn(),
-      platform: 'win32',
-      setTimeout: timer.setTimeout
-    })
-
-    expect(result).toBe('focused')
-    expect(app.focus).toHaveBeenCalledWith({ steal: true })
-    expect(window.calls.show).toHaveBeenCalledTimes(1)
-    expect(window.calls.focus).toHaveBeenCalledTimes(1)
-    expect(window.calls.moveTop).toHaveBeenCalledTimes(1)
-    expect(window.calls.setAlwaysOnTop).toHaveBeenCalledWith(true)
-    expect(timer.scheduledMs()).toEqual([250, 100])
-
-    timer.run(100)
-    expect(app.focus).toHaveBeenCalledTimes(2)
-    expect(window.calls.focus).toHaveBeenCalledTimes(2)
-
-    timer.run(250)
-    expect(window.calls.setAlwaysOnTop).toHaveBeenLastCalledWith(false)
-  })
 
   it('restores minimized windows before focusing them', () => {
     const window = makeFakeWindow({ minimized: true })
@@ -295,43 +266,6 @@ describe('focusExistingMainWindow', () => {
     expect(openWindow).toHaveBeenCalledTimes(1)
     expect(raceWindow.calls.show).toHaveBeenCalledTimes(1)
     expect(raceWindow.calls.focus).toHaveBeenCalledTimes(1)
-  })
-
-  it('reinforces win32 activation when a window is recovered on the retry path', () => {
-    const app = makeFakeApp()
-    const timer = makeTimer()
-    const openedWindow = makeFakeWindow()
-    const warn = vi.fn()
-    let attempts = 0
-    const openWindow = vi.fn(() => {
-      attempts += 1
-      if (attempts < 2) {
-        throw new Error('transient failure')
-      }
-      return openedWindow
-    })
-
-    focusExistingMainWindow({
-      app,
-      getWindow: () => null,
-      openWindow,
-      warn,
-      platform: 'win32',
-      setTimeout: timer.setTimeout
-    })
-
-    timer.run(300)
-    // Why: the retry callback must run the same win32 reinforcement + focus retry
-    // as the sync success path, not just show/focus.
-    expect(openedWindow.calls.moveTop).toHaveBeenCalledTimes(1)
-    expect(openedWindow.calls.setAlwaysOnTop).toHaveBeenCalledWith(true)
-
-    timer.run(100)
-    expect(app.focus).toHaveBeenCalledTimes(2)
-    expect(openedWindow.calls.focus).toHaveBeenCalledTimes(2)
-
-    timer.run(250)
-    expect(openedWindow.calls.setAlwaysOnTop).toHaveBeenLastCalledWith(false)
   })
 
   it('gives up after exhausting reopen retries', () => {

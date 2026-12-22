@@ -99,7 +99,7 @@ const quirkyGroup = (command: string = frozen()): HookDefinition => ({
 
 function olderBuildCommand(): string {
   const script = join(home, '.quirky', 'agent-hooks', 'codex-hook.sh')
-  return process.platform === 'win32' ? script : wrapPosixHookCommand(script)
+  return wrapPosixHookCommand(script)
 }
 
 function writeHooks(file: unknown): string {
@@ -572,23 +572,20 @@ describe('reconcileRealHomeCodexHookEntries', () => {
     expect(readHookTrustEntries(configPath()).size).toBe(0)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'updates a symlinked hooks.json in place, keeping its permissions',
-    async () => {
-      const target = join(home, 'dotfiles', 'hooks.json')
-      mkdirSync(join(home, 'dotfiles'), { recursive: true })
-      mkdirSync(join(home, '.codex'), { recursive: true })
-      writeFileSync(target, `${JSON.stringify({ hooks: { Stop: [USER_A] } }, null, 2)}\n`)
-      chmodSync(target, 0o600)
-      symlinkSync(target, hooksPath())
+  it('updates a symlinked hooks.json in place, keeping its permissions', async () => {
+    const target = join(home, 'dotfiles', 'hooks.json')
+    mkdirSync(join(home, 'dotfiles'), { recursive: true })
+    mkdirSync(join(home, '.codex'), { recursive: true })
+    writeFileSync(target, `${JSON.stringify({ hooks: { Stop: [USER_A] } }, null, 2)}\n`)
+    chmodSync(target, 0o600)
+    symlinkSync(target, hooksPath())
 
-      expect(await reconcile()).toBe('written')
+    expect(await reconcile()).toBe('written')
 
-      expect(lstatSync(hooksPath()).isSymbolicLink()).toBe(true)
-      expect(JSON.parse(readFileSync(target, 'utf-8')).hooks.Stop).toHaveLength(2)
-      expect(statSync(target).mode & 0o777).toBe(0o600)
-    }
-  )
+    expect(lstatSync(hooksPath()).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(target, 'utf-8')).hooks.Stop).toHaveLength(2)
+    expect(statSync(target).mode & 0o777).toBe(0o600)
+  })
 })
 
 describe('until Codex answers', () => {

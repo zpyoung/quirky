@@ -172,7 +172,7 @@ describe('runManagedQuirkydStaleLockReclaim', () => {
 
   // Runs the real command in a shell against a slot whose runtime records any invocation.
   // The fake runtime prints nothing, which a slot that runs the command reports as no answer.
-  it.skipIf(process.platform === 'win32').each([
+  it.skipIf(false).each([
     // A build with the reclaim but not the nonce pin must never be confirmed from here.
     [
       'never starts an quirkyd that has the reclaim but not the pin',

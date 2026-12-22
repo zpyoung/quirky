@@ -50,6 +50,7 @@ import {
 } from './use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from './ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from './ai-vault-search-hit-hosts'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 export default function AiVaultPanel({
   ref,
@@ -247,15 +248,7 @@ export default function AiVaultPanel({
   })
 
   const toggleGroup = useCallback((key: string) => {
-    setCollapsedGroups((current) => {
-      const next = new Set(current)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
+    setCollapsedGroups((current) => toggleSetMember(current, key))
   }, [])
 
   const requestDelete = useAiVaultSessionDeleteAction({

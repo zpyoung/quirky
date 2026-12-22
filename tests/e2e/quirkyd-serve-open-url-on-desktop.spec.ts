@@ -11,8 +11,6 @@
  */
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-
-import os from 'node:os'
 import path from 'node:path'
 import type { ElectronApplication } from '@stablyai/playwright-test'
 import { runProcess } from '@quirky/process-host'
@@ -40,9 +38,7 @@ test.beforeAll(() => {
     'pnpm build:quirkyd must produce a packaged slot in out/quirkyd'
   ).toBeTruthy()
   // Short root: macOS caps a unix socket path at 104 bytes, and the daemon's lives in userData.
-  scratch = mkdtempSync(
-    path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'quirky-ou-')
-  )
+  scratch = mkdtempSync(path.join('/tmp', 'quirky-ou-'))
 })
 
 test.afterAll(() => {

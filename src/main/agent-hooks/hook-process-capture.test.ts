@@ -9,7 +9,7 @@ import { readAgentProcessIdentity } from '../../shared/agent-process-presence'
 import { probeAgentProcessPresence } from '../../shared/agent-process-presence-probe'
 
 describe('Claude outer hook process capture', () => {
-  it.skipIf(process.platform === 'win32').each([undefined, 'Asia/Tokyo'])(
+  it.skipIf(false).each([undefined, 'Asia/Tokyo'])(
     'captures the parent before the managed script shell, under an empty environment (TZ=%s)',
     async (timeZone) => {
       const home = await mkdtemp(join(tmpdir(), 'quirky-presence-hook-'))

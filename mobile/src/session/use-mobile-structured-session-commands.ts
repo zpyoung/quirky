@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 
 type Reported = { sessionId: string; commands: readonly AgentSessionSlashCommand[] }
@@ -38,15 +38,11 @@ const sessionCommandsSchema = z.looseObject({
 
 /** The `/` menu a session reports. A host that predates the read refuses it: a skip, so the menu
  *  keeps the host's own commands. */
-const sessionCommandsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent-session.commands-or-skip',
-    method: 'agentSession.commands',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-session-commands', sessionCommandsSchema)
-  })
-)
+const sessionCommandsRead = rpcResultOrSkip({
+  name: 'agent-session.commands-or-skip',
+  method: 'agentSession.commands',
+  read: rpcResultVariant('agent-session-commands', sessionCommandsSchema)
+})
 
 /**
  * The `/` menu the running session reports: its commands and the skills it loaded.

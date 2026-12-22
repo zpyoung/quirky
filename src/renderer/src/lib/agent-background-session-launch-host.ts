@@ -17,8 +17,6 @@ export type AgentBackgroundLaunchHost = {
   /** Platform whose shell quoting and CLI naming the startup plan must target. */
   platform: NodeJS.Platform
   isRemote: boolean
-  /** Only a local host's shell is the one this client's terminal setting describes. */
-  isLocalHost: boolean
   /** Accepted status connection; undefined preserves unknown-owner behavior. */
   expectedConnectionId: string | null | undefined
 }
@@ -37,15 +35,13 @@ function resolveFolderWorkspaceConnectionIdForLaunch(
 // Why the worktree, not the repo: a per-worktree host (nested SSH) outranks the repo's default.
 function resolveLaunchHostFact(
   store: LaunchStore,
-  worktreeId: string,
-  worktreePath: string | undefined
-): Pick<AgentBackgroundLaunchHost, 'platform' | 'isLocalHost'> & { isRemoteHost: boolean } {
-  const fact = resolveWorktreeExecutionHostPlatform(store, worktreeId, worktreePath)
+  worktreeId: string
+): Pick<AgentBackgroundLaunchHost, 'platform'> & { isRemoteHost: boolean } {
+  const fact = resolveWorktreeExecutionHostPlatform(store, worktreeId)
   return {
     platform: requireExecutionHostPlatform(fact),
-    isLocalHost: fact.kind === 'known' && fact.hostKind === 'local',
     // Why: an SSH target (nested ones too) runs the relay shim as plain `quirky`.
-    isRemoteHost: fact.kind === 'known' && launchHostIsRemote(fact.hostKind, worktreePath)
+    isRemoteHost: fact.kind === 'known' && launchHostIsRemote(fact.hostKind)
   }
 }
 
@@ -53,16 +49,15 @@ function resolveLaunchHostFact(
 export function resolveAgentBackgroundLaunchHost(args: {
   store: LaunchStore
   worktreeId: string
-  worktreePath: string | undefined
   repo: LaunchRepo | null | undefined
 }): AgentBackgroundLaunchHost {
-  const { store, worktreeId, worktreePath, repo } = args
+  const { store, worktreeId, repo } = args
   if (repo) {
     // Why: SSH ownership has two spellings, so the raw field spawns an `executionHostId: 'ssh:*'`-only
     // repo on the client with a remote path. One resolution feeds the route, the trust write and the
     // launch shape, which must not disagree about the host.
     const sshConnectionId = getRepoSshConnectionId(repo)
-    const { isRemoteHost, ...hostFact } = resolveLaunchHostFact(store, worktreeId, worktreePath)
+    const { isRemoteHost, ...hostFact } = resolveLaunchHostFact(store, worktreeId)
     return {
       connectionId: sshConnectionId,
       ...hostFact,
@@ -75,7 +70,7 @@ export function resolveAgentBackgroundLaunchHost(args: {
   if (isFolderWorkspace && folderWorkspaceConnectionId === undefined) {
     throw new Error('The target folder workspace host is unavailable or ambiguous.')
   }
-  const { isRemoteHost, ...hostFact } = resolveLaunchHostFact(store, worktreeId, worktreePath)
+  const { isRemoteHost, ...hostFact } = resolveLaunchHostFact(store, worktreeId)
   return {
     connectionId: folderWorkspaceConnectionId ?? null,
     ...hostFact,

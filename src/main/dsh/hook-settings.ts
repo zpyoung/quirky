@@ -7,7 +7,6 @@ import {
   wrapPosixHookCommand,
   type HookDefinition
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import { readManagedHookEventsFromJson } from '../agent-hooks/managed-hooks-json-events'
 
 const DSH_SCRIPT_BASE = 'dsh-hook'
@@ -52,7 +51,7 @@ export function getDshRemoteConfigPath(remoteHome: string): string {
 }
 
 export function getDshManagedScriptFileName(): string {
-  return process.platform === 'win32' ? `${DSH_SCRIPT_BASE}.cmd` : `${DSH_SCRIPT_BASE}.sh`
+  return `${DSH_SCRIPT_BASE}.sh`
 }
 
 export function getDshManagedScriptPath(): string {
@@ -73,10 +72,7 @@ export function getDshRemoteManagedHooksPath(remoteHome: string): string {
 }
 
 export function getDshManagedCommand(scriptPath: string): string {
-  // Why: DSH runs hooks through `ctx.shell`: bash off Windows, PowerShell on it, which runs a bare .cmd too.
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
+  return wrapPosixHookCommand(scriptPath)
 }
 
 export function getDshRemoteManagedCommand(scriptPath: string): string {

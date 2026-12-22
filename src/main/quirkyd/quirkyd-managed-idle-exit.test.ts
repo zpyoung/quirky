@@ -24,7 +24,6 @@ function idlePorts(): QuirkydManagedIdleExitPorts {
     hasDaemon: () => true,
     agentStates: () => [{ state: 'done' }],
     hasChatProviders: () => false,
-    hasStagedMigration: () => false,
     automationsBusy: () => false,
     activationFenceExists: async () => false
   }
@@ -75,7 +74,6 @@ describe('createQuirkydIdleProbes', () => {
       terminals: 'idle',
       agents: 'idle',
       'chat-providers': 'idle',
-      migration: 'idle',
       automations: 'idle',
       activation: 'idle'
     })
@@ -100,7 +98,6 @@ describe('createQuirkydIdleProbes', () => {
     ['a live daemon session', { countDaemonSessions: async () => 2 }, 'terminals'],
     ['a working agent', { agentStates: () => [{ state: 'working' }] }, 'agents'],
     ['a loaded chat provider', { hasChatProviders: () => true }, 'chat-providers'],
-    ['a staged migration', { hasStagedMigration: () => true }, 'migration'],
     ['an enabled or running automation', { automationsBusy: () => true }, 'automations'],
     ['a held activation fence', { activationFenceExists: async () => true }, 'activation']
   ])('reads %s as busy', async (_label, override, probe) => {

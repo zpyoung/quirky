@@ -18,7 +18,7 @@
  *
  * The PATH prepend below makes bare `quirky` this app's CLI, the SAME function `buildPtyHostEnv`
  * applies, rather than a second, drifting copy of the rule. Quirky's Linux CLI installs as `quirky-ide`
- * so it never claims GNOME Quirky's /usr/bin/quirky (stablyai/orca#7904), and on packaged macOS/Windows
+ * so it never claims GNOME Quirky's /usr/bin/quirky (stablyai/orca#7904), and on packaged macOS
  * the bundled launcher is reachable only from the app's own resources dir.
  *
  * `QUIRKY_CLI_COMMAND` names that same launcher by absolute path, because a provider can run each
@@ -125,7 +125,7 @@ export function sealStructuredSessionChild(input: {
   const identity = childIdentity(input.sessionId, input.env)
   const named = new Set([...Object.keys(identity.commandEnv), QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV])
   const env = input.cliRuntimeCommand
-    ? withCliRuntimeOnPath(input.cliRuntimeCommand, identity.env, { platform: process.platform })
+    ? withCliRuntimeOnPath(input.cliRuntimeCommand, identity.env)
     : identity.env
   return {
     env: { ...env, [QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },

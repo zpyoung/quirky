@@ -2,13 +2,13 @@ import React from 'react'
 import { vi } from 'vitest'
 import type * as VirtualBindings from '@tanstack/react-virtual'
 import type { DiffSection } from './diff-section-types'
-import { PRFilesCombinedDiffViewer as PageViewer } from '../pull-request-page/files/combined-diff-viewer'
-import { PRFilesCombinedDiffViewer as DialogViewer } from '../github-item-dialog/inspect-pull-request/pr-files-combined-diff-viewer'
+import { PRFilesCombinedDiffViewer } from '../pull-request-page/files/combined-diff-viewer'
 
 export const reviewHostFixture: {
   configureViewport?: (node: HTMLDivElement) => void
 } = {}
-export const reviewHostComponents = { page: PageViewer, dialog: DialogViewer }
+/** Imported here, not in the test, so the mocks below are registered before it loads. */
+export const ReviewFilesViewer = PRFilesCombinedDiffViewer
 export const originalContent = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n')
 export const modifiedContent = originalContent.replace('line 10\n', 'changed\n')
 
@@ -60,9 +60,6 @@ vi.mock('./combined-diff/browse-files/combined-diff-file-tree', () => ({
   CombinedDiffFileTree: () => null
 }))
 vi.mock('../pull-request-page/files/toolbar', () => ({ PRFilesDiffToolbar: () => null }))
-vi.mock('../github-item-dialog/inspect-pull-request/pr-files-combined-diff-toolbar', () => ({
-  PRFilesCombinedDiffToolbar: () => null
-}))
 vi.mock('../pull-request-page/files/section-loader', () => ({
   usePRFileSectionLoader: ({ setSections }: { setSections: SectionSetter }) => ({
     loadSection: React.useCallback(
@@ -73,11 +70,4 @@ vi.mock('../pull-request-page/files/section-loader', () => ({
     toggleSection: () => {},
     setAllSectionsCollapsed: () => {}
   })
-}))
-vi.mock('../github-item-dialog/inspect-pull-request/pr-files-combined-diff-load', () => ({
-  loadPRFilesCombinedDiffSection: (args: Parameters<typeof loadSection>[0]) => loadSection(args),
-  retryPRFilesCombinedDiffSection: () => {},
-  togglePRFilesCombinedDiffSection: () => {},
-  setAllPRFilesCombinedDiffSectionsCollapsed: () => {},
-  addPRFilesCombinedDiffLineComment: () => Promise.resolve(false)
 }))

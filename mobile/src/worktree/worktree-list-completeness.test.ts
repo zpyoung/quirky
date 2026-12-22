@@ -7,41 +7,17 @@ import {
   INITIAL_MOBILE_VIEW,
   rowFiltersForView
 } from './workspace-view-settings'
+import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
-// Regression guard for "host page shows lots of worktrees, repo shows only a
-// few". The removed getHostScopedWorktrees filtered the list to worktrees whose
-// repoId appeared in the repo.list result — a map keyed by repo DISPLAY NAME.
-// Same-named repos on different hosts (a local "quirky" and a runtime "quirky")
-// collapsed to one id, so every worktree under the other id vanished. These
-// tests assert the user-visible outcome — every worktree from worktree.ps stays
-// in the list — regardless of repo.list contents or desktop host scope, so they
-// hold even if the plumbing is refactored, as long as workspaces stop vanishing.
+// Same-named repos on different hosts once collapsed to one id and hid every row under the other.
 
 function worktree(repoId: string, id: string, repo = repoId): Worktree {
-  return {
-    workspaceKind: 'git',
-    worktreeId: id,
-    repoId,
-    repo,
-    branch: `feature/${id}`,
-    displayName: id,
-    path: `/tmp/quirky/${repoId}/${id}`,
-    liveTerminalCount: 0,
-    hasAttachedPty: false,
-    preview: '',
-    unread: false,
-    isPinned: false,
-    linkedPR: null,
-    status: 'inactive',
-    agents: []
-  }
+  return mobileWorktree({ workspaceKind: 'git', worktreeId: id, repoId, repo, displayName: id })
 }
 
 const base: MobileViewState = { ...INITIAL_MOBILE_VIEW, sharesOtherClientFilter: true }
 
-// Reconstruct the list the host screen renders: apply the synced desktop
-// settings, then build sections exactly as the screen does. `catalogRepos` are
-// [displayName, id] rows of the repo.list catalog the screen groups by.
+// The list the host screen renders from the synced desktop settings; catalog rows are [name, id].
 function visibleWorktreeIds(
   worktrees: Worktree[],
   catalogRepos: readonly (readonly [string, string])[],

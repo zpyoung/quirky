@@ -9,7 +9,6 @@ import { TerminalPane } from './TerminalPane'
 
 const fake = vi.hoisted(() => ({
   query: '',
-  isWindows: false,
   isMac: false,
   listSessions: vi.fn(async () => ({ sessions: [] })),
   attribution: vi.fn(async () => ({ health: 'intact' })),
@@ -48,7 +47,7 @@ vi.mock('@/store', () => ({
 }))
 vi.mock('@/components/terminal-pane/pane-helpers', () => ({
   isMacUserAgent: () => fake.isMac,
-  isWindowsUserAgent: () => fake.isWindows
+  isWindowsUserAgent: () => false
 }))
 vi.mock('@/lib/keyboard-layout/use-effective-mac-option-as-alt', () => ({
   useDetectedOptionAsAlt: () => 'us'
@@ -99,7 +98,6 @@ vi.mock('@/lib/activate-tab-and-focus-pane', () => ({ activateTabAndFocusPane: v
 beforeEach(() => {
   vi.clearAllMocks()
   fake.query = ''
-  fake.isWindows = false
   fake.isMac = false
   Object.assign(window, {
     api: {
@@ -127,13 +125,12 @@ function paneProps() {
 }
 
 it.each([
-  { name: 'Unix client and host', isWindows: false, isMac: false, hostIsWindows: false },
-  { name: 'Windows client and host', isWindows: true, isMac: false, hostIsWindows: true },
-  { name: 'Mac client and Windows host', isWindows: false, isMac: true, hostIsWindows: true }
+  { name: 'Unix client and host', isMac: false, hostIsWindows: false },
+  { name: 'Windows client and host', isMac: false, hostIsWindows: true },
+  { name: 'Mac client and Windows host', isMac: true, hostIsWindows: true }
 ])('keeps retained session sections mounted on $name', async (platform) => {
-  fake.isWindows = platform.isWindows
   fake.isMac = platform.isMac
-  const props = { ...paneProps(), isWindowsTerminalHost: platform.hostIsWindows }
+  const props = { ...paneProps() }
   const view = render(<TerminalPane {...props} />)
   await act(async () => {})
   // The invariant is identity, not a magic number: the matched section keeps the same DOM

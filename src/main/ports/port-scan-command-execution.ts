@@ -73,7 +73,6 @@ export async function runPortScanCommandInProcess(
         {
           timeout: PORT_SCAN_COMMAND_TIMEOUT_MS,
           maxBuffer: 2 * 1024 * 1024,
-          windowsHide: true,
           env: portScanLocaleEnvironment()
         },
         (error, stdout, stderr) => {

@@ -1,4 +1,4 @@
-import { readTranscriptSlice, transcriptFileStat } from './wsl-transcript-fs-access'
+import { readTranscriptSlice, transcriptFileStat } from './transcript-fs-access'
 
 const BOUNDARY_FINGERPRINT_BYTES = 64
 
@@ -18,11 +18,8 @@ export type TranscriptFileVersion = {
   ctimeMs: number
 }
 
-export async function readTranscriptFileVersion(
-  filePath: string,
-  signal?: AbortSignal
-): Promise<TranscriptFileVersion> {
-  const value = await transcriptFileStat(filePath, 'exact', signal)
+export async function readTranscriptFileVersion(filePath: string): Promise<TranscriptFileVersion> {
+  const value = await transcriptFileStat(filePath)
   return {
     identity: `${value.dev}:${value.ino}`,
     size: value.size,
@@ -31,16 +28,12 @@ export async function readTranscriptFileVersion(
   }
 }
 
-export async function boundaryFingerprint(
-  filePath: string,
-  offset: number,
-  signal?: AbortSignal
-): Promise<string> {
+export async function boundaryFingerprint(filePath: string, offset: number): Promise<string> {
   if (offset <= 0) {
     return ''
   }
   const start = Math.max(0, offset - BOUNDARY_FINGERPRINT_BYTES)
-  const slice = await readTranscriptSlice(filePath, start, offset - start, 'exact', signal)
+  const slice = await readTranscriptSlice(filePath, start, offset - start)
   return slice.toString('base64')
 }
 

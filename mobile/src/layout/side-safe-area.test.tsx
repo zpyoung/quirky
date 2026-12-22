@@ -3,11 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import type { EdgeInsets, Rect } from 'react-native-safe-area-context'
 
-vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-  View: 'View',
-  StyleSheet: { create: <T,>(styles: T) => styles }
-}))
 // The library's hooks are plain reads of its two contexts, which is all this stands in for.
 vi.mock('react-native-safe-area-context', async () => {
   const { createContext, useContext } = await import('react')

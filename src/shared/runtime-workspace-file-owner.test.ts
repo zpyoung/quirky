@@ -52,23 +52,4 @@ describe('findRuntimeWorkspaceFileOwner', () => {
     })
     expect(findRuntimeWorkspaceFileOwner(roots, '/srv/repo-a/file.ts', 'runtime:host-b')).toBeNull()
   })
-
-  it('matches Windows roots without case-sensitive drive assumptions', () => {
-    expect(
-      findRuntimeWorkspaceFileOwner(
-        [
-          {
-            workspaceId: 'windows-repo',
-            rootPath: 'C:\\Work\\Repo',
-            executionHostId: 'runtime:windows'
-          }
-        ],
-        'c:\\work\\repo\\src\\index.ts',
-        'runtime:windows'
-      )
-    ).toMatchObject({
-      workspaceId: 'windows-repo',
-      relativePath: 'src/index.ts'
-    })
-  })
 })

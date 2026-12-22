@@ -21,7 +21,7 @@ export async function resolveQoderTerminalCommand<
   if (options.launchAgent !== 'qoder' || !options.command) {
     return options
   }
-  const parsed = tokenizeStartupCommand(options.command, host.shell)
+  const parsed = tokenizeStartupCommand(options.command)
   // Explicit paths and configured recipes remain owned by the caller.
   if (!parsed.ok) {
     return options

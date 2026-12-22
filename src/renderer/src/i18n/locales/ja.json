@@ -346,12 +346,7 @@
       },
       "menuBarIcon": {
         "title": "メニューバーアイコンを表示",
-        "description": "macOS メニューバーに Quirky のショートカットとアクティビティインジケーターを表示します。",
-        "keyword": {
-          "menuBar": "メニューバー",
-          "statusItem": "ステータスアイテム",
-          "activity": "活動"
-        }
+        "description": "macOS メニューバーに Quirky のショートカットとアクティビティインジケーターを表示します。"
       },
       "chat": {
         "title": "チャット",
@@ -536,9 +531,6 @@
   "tray": {
     "openQuirky": "Quirky を開く",
     "quit": "終了",
-    "minimizeNotice": {
-      "body": "Quirky はシステムトレイで実行中です"
-    },
     "activityWaiting": "Quirky - アクティビティ待機中",
     "activityWaitingSuffix": "件のアクティビティが待機中"
   },
@@ -848,8 +840,6 @@
           "2dcd706774": "プロジェクトは別のプロファイルにも存在します",
           "presenceProfileOverflow": "{{names}} 他 {{count}} 件",
           "removeProjectFailed": "プロジェクトの削除に失敗しました",
-          "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
-          "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
           "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
           "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残りました",
@@ -1241,12 +1231,6 @@
           }
         }
       },
-      "projectSkillRuntime": {
-        "wslUnavailable": "このスキルをインストールするには、プロジェクトランタイムに WSL が必要です。",
-        "distroRequired": "このスキルをインストールする前に、このプロジェクトの WSL ディストリビューションを選択してください。",
-        "distroMissing": "選択した WSL ディストリビューションは利用できません。利用可能なものを選ぶか、このプロジェクトを Windows に切り替えてください。",
-        "wslDefault": "WSL のデフォルト"
-      },
       "sidebarWorktreeActivation": {
         "wakeEphemeralVmFailed": "一時的なVMワークスペースの起動に失敗しました"
       },
@@ -1595,18 +1579,9 @@
       },
       "GitHubItemDialog": {
         "3ab6ac0fc8": "選択した GitHub Issue または PR をプレビュー・編集します。",
-        "3cd5ae5b7b": "ファイルは変更されませんでした。",
-        "filesUnavailable": "変更されたファイルを読み込めませんでした。",
-        "filesRetry": "再試行",
-        "999b5ad7d9": "ファイル",
-        "4bd1f5b055": "チェック",
-        "e30a5470c9": "会話",
         "474c59b4b3": "閉じる・Esc",
         "45af57999b": "プレビューを閉じる",
         "3fdf777817": "GitHub で開く",
-        "c43fe79ee0": "GitHub リンクをコピーする",
-        "0caac1a18f": "PR からワークスペースを開始する",
-        "8223320f8d": "更新されました",
         "10ef1afb8e": "· 更新されました",
         "55962099bc": "この Issue を作成しました",
         "0ab4664a8b": "Issue からワークスペースを開始",
@@ -1614,17 +1589,6 @@
         "fe6ff12dc2": "Issue ワークスペースのその他の操作",
         "726db41722": "ワークスペースを開く",
         "84855fedd0": "Issue にリンクされたワークスペースを開く",
-        "b7bf31b8de": "表示された状態を GitHub と同期できませんでした。",
-        "c0253318d6": "この PR の表示状態を同期できません。",
-        "5fea151559": "GitHub リンクのコピーに失敗しました",
-        "2e77dc2053": "GitHub リンクがコピーされました",
-        "2ef631437e": "この Issue にリンクされたワークスペースを開けませんでした。",
-        "bf43425540": "コメント",
-        "0a73f59e85": "コメントを送信",
-        "c5c117270e": "コメントを追加…",
-        "082515176a": "コメントの追加に失敗しました",
-        "c6f37a563d": "+ 担当者",
-        "f41ec96c13": "+ ラベル",
         "ab050dffec": "クローズ",
         "dc1ca081a8": "オープン",
         "2e4d806c92": "ワークスペース",
@@ -1636,63 +1600,8 @@
         "83ac703dda": "担当者",
         "00ccdf9b5a": "状態",
         "2aa9acdf34": "GitHub でラベルを編集",
-        "e52bed9264": "まだチェックは報告されていません",
-        "90020cc1f3": "この PR にはまだチェックが報告されていません。",
-        "ecffebc251": "チェックが見つかりませんでした",
-        "checkOpenInBrowser": "ブラウザで開く",
-        "744197c84d": "このチェックではインライン出力は使用できません。",
-        "08d072664d": "ジョブ",
-        "96d8f36798": "注釈",
-        "485609c4f2": "チェック #",
-        "0f478f5efa": "完了",
-        "4812814bc8": "開始済み",
-        "9c3ba11a05": "ステータス:",
-        "934d87ab96": "チェックの詳細を読み込んでいます…",
-        "71c11aff84": "すべてのチェックを再実行します",
-        "e31651a224": "失敗したチェックを再実行する",
-        "1b56e28faa": "再実行",
-        "f4b1292569": "これらのチェックでデフォルトの AI Agent を開始します",
-        "9a1004fc76": "チェックを更新",
-        "03e542fcfe": "失敗したチェックのため AI Agent を開始できませんでした: {{value0}}",
-        "28986b3747": "失敗したチェックに対して AI Agent を開始しました。",
-        "1690fd7f4a": "修正が必要なチェックはありません。",
-        "9e7c221b8d": "チェックの再実行に失敗しました",
-        "e463ec935f": "リクエストされた再実行をチェックする",
-        "ddafe851e1": "チェックの再実行が要求されました",
-        "0bbdc673c1": "チェックの更新に失敗しました",
-        "e7007aa1d8": "リポジトリパスがないとチェックを更新できません。",
-        "675bc0d638": "キャンセル",
         "a18f669c7a": "{{value0}} {{value1}} 反応{{value2}}",
-        "53fe19aefc": "GitHub マージボックスを開く",
-        "a2495e4784": "PR",
-        "ce360fc318": "自動マージを無効にできませんでした",
-        "825a8fb8cd": "自動マージを有効にできませんでした",
-        "4b390bd50d": "自動マージが無効になっています",
-        "a35ea5a0f6": "自動マージが有効になっています",
-        "aba792c8b3": "PR のマージに失敗しました",
-        "dbe5e2448e": "PR がマージされました",
-        "a27ee5ca1a": "これにより、GitHub 上の PR が更新されます。",
-        "03d7216d62": "{{value0}} PR #{{value1}}?",
         "e9b7cb7d17": "{{value0}} PR に失敗しました",
-        "bd3b4492a0": "PR が再オープンされました",
-        "9f88657c4e": "PR がクローズされました",
-        "b6f1b7adbd": "これにより、GitHub で PR が再開されます。",
-        "de45fedf7b": "これにより、GitHub 上の PR が閉じられます。",
-        "5a94f3d0e9": "コメントはまだありません。",
-        "1506916c09": "コメント",
-        "9b9cb55994": "説明はありません。",
-        "52b20b56f7": "説明",
-        "4d555d3796": "説明の編集",
-        "9df4e74bdf": "保存",
-        "0ae387d8ca": "による",
-        "228e2f59d3": "解決済み",
-        "a154ec5224": "GitHub でコメントを開く",
-        "bca8eb39ac": "コメントに返信",
-        "68cb993d61": "解決済み",
-        "10f4ff5be8": "返信が投稿されました。",
-        "745c9089ec": "リポジトリパスがないと返信できません。",
-        "58c73cb0d8": "説明の更新に失敗しました。",
-        "5221548274": "説明が更新されました。",
         "06c06e58ba": "以下の行をさらに表示",
         "307c98e8e3": "上に {{value0}} 行をさらに表示",
         "5664681624": "上の行をさらに表示",
@@ -1700,74 +1609,22 @@
         "d43736d09c": "コードコンテキストコントロール",
         "bd7be7b1fd": "コメントL",
         "db61d76cd5": "コードコンテキストを読み込み中…",
-        "f2d02cdf8c": "閲覧したファイル",
-        "1257d1435d": "ファイルツリーを表示",
-        "a341343303": "レビューコメントを追加しました。",
-        "d1fa2cf888": "PR ヘッドの SHA がないとコメントできません。",
-        "829674460a": "PR commit SHA が欠落しているため、差分は利用できません。",
         "af924014f8": "閲覧済み",
         "2d89a38d9d": "{{value0}} {{value1}} 表示",
-        "70e84e3d0b": "一致するレビュアーがいません。",
-        "1ffce94a8b": "他のみんな",
-        "c2b21818e1": "提案",
-        "a98433e73d": "読み込み中…",
         "b0b7344684": "最大 15 人のレビュアーをリクエストする",
-        "934add88b6": "レビュアー",
-        "bb42774171": "ユーザーを入力または選択します",
-        "36f9ac4a47": "レビュアーはリクエストされていません。",
-        "8b15a5e91c": "レビュアー {{value0}} を削除",
-        "6a45771d47": "レビュアーの読み込み中",
-        "dc8a092c57": "レビュアー",
-        "e3243d9376": "最近これらのファイルを編集しました",
-        "8c45901789": "レビュアーをリクエスト {{value0}}",
-        "fedc09eeb9": "レビュアーのリクエストを取り消す {{value0}}",
-        "73487fb975": "レビュアーを削除できませんでした",
-        "2e69540652": "レビュアーが削除されました",
-        "69515bff81": "レビュアーが削除されました",
-        "b4af16bf43": "この PR に使用できるリポジトリコンテキストがありません。",
-        "c42d942b75": "レビュアーのリクエストに失敗しました",
-        "c016e4bac3": "レビュアーからのリクエスト",
-        "ea985e657f": "レビュアーがリクエストしました",
-        "12e761610e": "最大 15 人のレビュアーをリクエストできます",
-        "94ab23a9f9": "レビュアーを入力",
         "3853476a97": "GitHub アイテム",
         "68796dafa0": "PR",
         "b1157c78ff": "シート",
-        "038b3d39b1": "コピーしました",
         "04539beb48": "Issue",
         "773ff70035": "不明",
-        "3e544d966d": "Issue",
         "88fd82474d": "ページ",
         "e517b4d641": "閉まっている",
         "d0a05e73f5": "コンパクト",
-        "7d42606f66": "注釈",
-        "2511f44bb7": "失敗したチェックを修正",
-        "9157d48ddb": "修正チェック",
-        "06482d6190": "修正ワークスペースを自動的に作成できません。",
-        "f64dd90102": "返事",
-        "5752c25aff": "投稿中…",
-        "ec5c4b3ab2": "PR 再開",
-        "21860b58d0": "PR を閉じる",
-        "5932578f51": "マージには登録済みのローカルリポジトリが必要です",
         "ce8a85d209": "デフォルト",
         "924c2fe05e": "破壊的な",
-        "e2bf3e41a9": "コメント",
-        "28d0d3374f": "スレッド",
-        "080d071d48": "@{{value0}} に返信",
-        "86f809e2ce": "このレビュースレッドに返信する",
-        "136542c9ba": ":L{{value0}}",
-        "283699bc82": "返信の投稿に失敗しました。",
         "d1c0dad471": "-L{{value0}}",
-        "31770bef03": "サイドバイサイド",
-        "6e43a16435": "インライン",
-        "d00a0a7f8f": "すべて折りたたむ",
-        "3c19ec3069": "すべて展開",
-        "b0b09778c8": "レビューコメントの追加に失敗しました。",
         "16c1abe76c": "閲覧済みとしてマークする",
         "ba8e329d92": "閲覧済みのマークを外す",
-        "3f79ffc8b7": "PR の詳細を開いて、現在のレビュアーを表示します。",
-        "5c1c973855": "レビュアーを削除",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
         "timeline": {
           "completed": "を完了として",
           "notPlanned": "未計画として",
@@ -1784,17 +1641,6 @@
           "activity": "アクティビティ",
           "noActivity": "まだアクティビティはありません。"
         },
-        "checkActionRequiredHint": "マージのブロックが解除されるまでに、このチェックには GitHub 上での手動操作（例: ワークフロー実行の承認）が必要です。",
-        "e15a8b77ef": "このチェックではインライン詳細は利用できません。",
-        "e45324fbed": "チェックの詳細をロードできませんでした。",
-        "dcb3c546fe": "再試行",
-        "85a2b66f54": "GitHub 上のファイルを開く",
-        "86d84a17ca": "レビューコメントを追加する",
-        "d9fa90b625": "差分の読み込みに失敗しました。",
-        "4aecf121e7": "閉じる",
-        "8812225174": "再度開く",
-        "09d67a0f9b": "PR をクローズできませんでした",
-        "88809e79db": "PR の再開に失敗しました",
         "00f55cc17b": "この PR ではリポジトリにアクセスできません。"
       },
       "GitLabItemDialog": {
@@ -1993,14 +1839,7 @@
         "noWorkspaceYet": "まだありません"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Issue からワークスペースを開始",
-        "a4fcc57522": "コメントはまだありません。",
-        "fde849b2b6": "コメント",
-        "9dc54172db": "閉じる・Esc",
-        "0190b760c1": "Linear で開く",
-        "04a442f796": "選択した Linear Issue をプレビューして編集します。",
         "d369841269": "コメントを送信",
-        "2fcff829a8": "コメントを追加…",
         "2820f0f0f0": "コメントを残してください…",
         "6ab35eafd5": "コメントの追加に失敗しました",
         "367f828482": "ラベルが見つかりません",
@@ -2017,16 +1856,8 @@
         "64bfffc4dd": "ラベル",
         "dd304de85a": "プロパティ",
         "0be31fef8e": "推定値は負でない整数でなければなりません",
-        "48e17e8cbd": "不明",
-        "858d0630da": "プレビューを閉じる",
-        "39883467f4": "Linear Issue",
         "fda549766e": "コメントするには{{value0}}",
-        "d71cd3003e": "+ 担当者",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
-        "openAttachedWorkspace": "Issue にリンクされたワークスペースを開く",
-        "openWorkspace": "ワークスペースを開く",
-        "moreWorkspaceActions": "Issue ワークスペースのその他の操作",
-        "startNewWorkspace": "新規ワークスペースを開始"
+        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
       },
       "NewWorkspaceComposerCard": {
         "cbb47ee0dc": "ローカル Git プロジェクトでのみ使用できます。",
@@ -2136,15 +1967,9 @@
         "996a1897d2": "この PR の表示状態を同期できません。",
         "e0b15c793f": "GitHub リンクのコピーに失敗しました",
         "992e799227": "GitHub リンクがコピーされました",
-        "61bfc81ada": "この PR に添付されたワークスペースを開けません。",
         "161d91ef02": "コメントを送信",
         "d2030fc8cd": "コメントを追加…",
         "1208347ac0": "コメントの追加に失敗しました",
-        "61452f2143": "Issue からワークスペースを開始",
-        "14c9fc70ed": "+ 担当者",
-        "bc215fea4d": "+ ラベル",
-        "b936cc51a4": "クローズ",
-        "7b8f6bf6d8": "オープン",
         "a18d01cda3": "まだチェックは報告されていません",
         "3912daf310": "この PR にはまだチェックが報告されていません。",
         "45877f5089": "チェックが見つかりませんでした",
@@ -2730,11 +2555,6 @@
         "d5253b54af": "エラー",
         "7ffc08506e": "チェック",
         "522df222b9": "スピナー",
-        "e944c2de43": "更新の確認がブロックされました",
-        "5b309b19f3": "更新がインストールされませんでした",
-        "092f09fc14": "インストーラーのパブリッシャーが Quirky と一致しないため、更新を停止しました。このダウンロードをインストールしないでください。修正版は公式リリースを確認してください。",
-        "c9ff9b9ec2": "公式リリースを確認",
-        "a05992a26b": "署名チェックを実行できませんでした。通常はウイルス対策ソフトウェアがブロックしたためです。ダウンロードを再試行するか、公式リリースからインストーラーを取得してください。",
         "5194358929": "詳細を非表示",
         "8bc9e17d8f": "詳細を表示",
         "8cf17b10af": "ローカルビルドエラー",
@@ -2842,9 +2662,7 @@
             "8a7f6bf5dc": "コピーに失敗しました",
             "224c9d0ae8": "クリップボードにコピーされました",
             "891a7d4616": "このシェルの設定を解除する",
-            "fd17b3019f": "設定解除 (PowerShell、永続的)",
-            "ae43542893": "設置場所を探す",
-            "df636f5886": "設定されているかどうかを確認する (PowerShell)"
+            "ae43542893": "設置場所を探す"
           },
           "ProjectCell": {
             "4b5b871da8": "このリポジトリにはラベルがありません。",
@@ -3582,8 +3400,6 @@
             "ownerHostMismatch": "このターミナルの保存済みセッションは別のホスト接続に属しているため、Quirky はここで再接続できません。続行するには、新規ターミナルを開いてください。"
           },
           "TerminalProcessExitOverlay": {
-            "capacityTitle": "Git Bash のコンソール上限に達しました",
-            "capacityDetail": "Git Bash が 128 個のコンソール上限に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
             "failedDetail": "シェルプロセスが終了コード {{code}} で終了しました。出力は保持されています。",
             "close": "閉じる",
@@ -3793,9 +3609,6 @@
             "title": "スリープ中 — クリックして再開",
             "resume": "再開",
             "resumeAutomaticRestores": "自動復元を再開"
-          },
-          "WslHostUnavailableBanner": {
-            "turnOn": "オンにする"
           }
         }
       },
@@ -3919,10 +3732,7 @@
             "b426bb2615": "モバイルエミュレータに移動",
             "4833fb2cbe": "新規ブラウザタブ",
             "d364f3c8d4": "新規ターミナル",
-            "7c1313d237": "新規ターミナル:",
-            "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
-            "1a8af49530": "CMDプロンプト",
             "2148f65e04": "PowerShell",
             "ab589350e5": "{{value0}} の起動コマンドを作成できませんでした。",
             "7a9b4af2af": "タブを左にスクロール",
@@ -3970,8 +3780,7 @@
           },
           "shell": {
             "icons": {
-              "d4ceaa227c": "Git",
-              "e9b2e70613": "WSL"
+              "d4ceaa227c": "Git"
             }
           },
           "tab": {
@@ -4186,7 +3995,6 @@
             "75ded02687": "アカウントを管理…",
             "ff0fbe9311": "アクティブ",
             "7657e3db9c": "Codex アカウント",
-            "38b5647724": "Codex 使用ランタイム",
             "ba55303942": "Codex の詳細とアカウント切り替えを開く",
             "4dff061aab": "·",
             "2483c60695": "・・・",
@@ -4196,10 +4004,8 @@
             "54e8d6bb2d": "Fable",
             "d79c3362c4": "5時間",
             "a79c64f87e": "Fable",
-            "c98ea88392": "他のアカウントはありません",
             "9332ba8684": "切り替え先",
             "d450654fa2": "Claude アカウント",
-            "11e2354daf": "Claude 使用ランタイム",
             "3dd7ddfae1": "Claude の詳細とアカウント切り替えを開く",
             "59c6e7b4e0": "表示されているセッションが再開されます。他のものは、ワークツリーがアクティブになると再起動します。",
             "c676918adc": "システムのデフォルト",
@@ -6063,7 +5869,6 @@
           "pathLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
           "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
           "pathInvalid": "パスは有効なローカルパスではありません。",
-          "wsl": "WSL",
           "remoteEditorHint": "SSH ホスト上のフォルダーを開くことができるのは VS Code、Cursor、Zed のみです。"
         },
         "WorktreeTitleInlineRename": {
@@ -6214,9 +6019,7 @@
               "740e8d0d46": "ホストパスには「プロジェクトの追加」を使用します",
               "e344666fb8": "サーバーランタイムがアクティブです",
               "d0f8943f8b": "プロジェクト追加フローの準備",
-              "18d3cf40e9": "フォルダーを確認中",
-              "wslFolder": "WSL フォルダーをドロップしてプロジェクトを追加",
-              "wslFolderDescription": "\\\\wsl.localhost 以下のフォルダー"
+              "18d3cf40e9": "フォルダーを確認中"
             }
           }
         },
@@ -6257,9 +6060,7 @@
           "451a4638db": "フォルダーをドロップしてプロジェクトとして追加します。",
           "5ccb56c7be": "[プロジェクトの追加] から、ホスト上のパスを入力します。",
           "849ef13dc0": "ローカルフォルダーのドロップはサーバーランタイムでは使用できません。",
-          "c0315153d1": "一度に 1 つのフォルダーをドロップします。",
-          "windowsDriveOnWslHost": "Windows ドライブ上のフォルダーは {{value0}} ではなく、このコンピュータに残ります。",
-          "windowsDriveOnWslHostDescription": "WSL の Git は Windows ドライブ上では低速です。追加するにはホストをこのコンピュータに切り替えるか、\\\\wsl.localhost\\{{value0}} からフォルダーをドロップしてください。"
+          "c0315153d1": "一度に 1 つのフォルダーをドロップします。"
         },
         "workspace": {
           "status": {
@@ -6360,16 +6161,12 @@
           "terminalAria": "Linear Agent スキルのインストールターミナル",
           "successTitle": "Linear チケットアクセスの準備ができました",
           "successDescription": "Agent はこのワークスペースからリンクされた Linear チケットを読み取り、更新できるようになりました。",
-          "successDescriptionWsl": "WSL Agent はこのワークスペースからリンクされた Linear チケットを使用できるようになりました。",
           "successDescriptionRemote": "ホスト Agent はリンクされた Linear チケットを使用できるようになりました。リモート Agent 環境ではまだ独自の設定が必要な場合があります。",
           "successStatus": "Linear チケットアクセス準備完了",
           "done": "完了",
-          "wslCopy": "リンクされた Linear 作業からの WSL Agent 引き継ぎ用にインストールします。",
-          "wslLabel": "WSL のデフォルト",
           "toastMissingSkill": "Linear スキルがありません",
           "toastInstallSkillDescription": "Linear スキルをインストールして、Agent が Quirky CLI を通じて Linear タスクを読み書きできるようにします。",
-          "toastRemoteDescription": "{{value0}} リモート Agent 環境では独自の設定が必要な場合があります。",
-          "toastWslDescription": "{{value0}} この設定は選択した WSL Agent ランタイムで実行されます。"
+          "toastRemoteDescription": "{{value0}} リモート Agent 環境では独自の設定が必要な場合があります。"
         },
         "FolderWorkspaceComposerDialog": {
           "connectFailed": "プロジェクトへの接続に失敗しました。",
@@ -6399,11 +6196,7 @@
           "addRemoteHostTooltip": "ログインできるマシンには SSH を選択し、Quirky サーバーにはリモートサーバーを選択します。",
           "addSshHostDetail": "SSH 経由で既存のマシンを使用します。",
           "addRemoteServerDetail": "別のコンピュータで実行されている Quirky とペアリングします。",
-          "addRemoteHostDetail": "SSH ホストまたは Quirky サーバー",
-          "addWslHost": "WSL ディストリビューションを追加",
-          "addWslHostDetail": "WSL 2 ディストリビューション内で Quirky サーバーを実行します。実験的機能。",
-          "addRemoteHostDetailWithWsl": "SSH ホスト、Quirky サーバー、または WSL ディストリビューション",
-          "turnOnWslHosts": "オンにする"
+          "addRemoteHostDetail": "SSH ホストまたは Quirky サーバー"
         },
         "sidebarHostOptions": {
           "3e102f111c": "すべてのホスト",
@@ -6510,8 +6303,7 @@
           "3b7e4a1c96": "外部ワークツリーを非表示"
         },
         "useAddRepoHostSelection": {
-          "connectionFailed": "SSH 接続に失敗しました。",
-          "wslConnectionFailed": "WSL ホストを開始できませんでした。"
+          "connectionFailed": "SSH 接続に失敗しました。"
         },
         "AddRemoteHostDialog": {
           "sshHostRequired": "ホストまたは SSH 構成エイリアスが必要です。",
@@ -6736,19 +6528,6 @@
           "add": "ホストを追加",
           "refresh": "更新"
         },
-        "wslHostRowStatus": {
-          "connecting": "起動中",
-          "reconnecting": "再接続中",
-          "distroStopped": "ディストリビューション停止中",
-          "unverifiable": "確認できません",
-          "idle": "アイドル",
-          "failed": "起動に失敗しました",
-          "kind": "WSL ディストリビューション",
-          "turnedOff": "WSL ホストは設定 → 実験的機能でオフになっています",
-          "turnedOffShort": "設定 → 実験的機能でオフ",
-          "serverFilesMissing": "このビルドの Quirky は WSL ホストを実行できません (サーバーファイルが見つかりません)。",
-          "serverFilesMissingShort": "このビルドは WSL ホストを実行できません"
-        },
         "wslHostRemoval": {
           "partial": "ホストは削除されましたが、ディストリビューション内でまだ実行中のものがあります: {{value0}}"
         },
@@ -6843,7 +6622,7 @@
           "dbdb0b0bd8": "ワークスペースIDのオーバーライド",
           "d70a5287a4": "自動検索が失敗した場合は、オプションのワークスペース ID をオーバーライドします。",
           "02cb127710": "OpenCode Go ワークスペース ID",
-          "7ce0e1907c": "）。ブラウザの DevTools → Network → opencode.ai request → Cookie ヘッダーで見つけます。 OpenCode Go 認証は Web ベースであり、Windows および WSL ターミナル間で共有されます。",
+          "7ce0e1907c": "）。ブラウザの DevTools → Network → opencode.ai request → Cookie ヘッダーで見つけます。 OpenCode Go 認証は Web ベースであり、ターミナル間で共有されます。",
           "8951c5309f": "auth=Fe26.2**…",
           "338820326a": ") または完全な Cookie ヘッダー (例:",
           "922b51e02d": "Fe26.2**…",
@@ -6886,14 +6665,6 @@
           "f921d32606": "Claude アカウントが更新されました。",
           "5bf8764953": "Codex アカウントの更新に失敗しました。",
           "9baf45d071": "このデバイス",
-          "2358ac71d2": "WSL のデフォルト",
-          "ad47a33f72": "WSL の読み込み中",
-          "8619f9afa9": "WSL",
-          "46cf7e7495": "アカウントの場所",
-          "0b4591ff93": "どのローカル環境を検査するか、および新規管理対象の Claude アカウントと Codex アカウントを追加する場所を選択します。",
-          "0c67a2a1aa": "このマシンでは WSL を利用できません。",
-          "2cd197025c": "プロバイダーアカウントを検査し、{{value0}} または WSL で追加するかどうかを選択します。",
-          "f54b4fbd71": "アカウントの場所",
           "9107406589": "Claude アカウントをロードできませんでした。",
           "b8c2905c2b": "Codex アカウントをロードできませんでした。",
           "fd62f37c24": "Codex は、この {{value0}} ログインが古いと報告しました。",
@@ -6958,7 +6729,7 @@
           "codexConfigSyncBlankSource": "{{value0}} が空のため、Codex は最後に同期した設定を使い続けています。同期フォルダーのダウンロードが完了するまでは正常な状態です。",
           "codexConfigSyncManagedHomeUnavailable": "Quirky は現在このアカウントの Codex ファイルを読み取れないため、設定が同期されていない可能性があります。ウイルス対策ソフトやバックアップツールによる一時的なロックが原因で、通常は自動的に解消されます。",
           "codexConfigSyncUnreadableSource": "{{value0}} を読み取れなかったため、Codex は最後に同期した設定を使い続けています。そのファイルの権限を確認してください。",
-          "d5267cce63": "）。認証 Cookie は引き続きワークスペースの検出をカバーします。認証だけでは使用するには不十分です。 OpenCode Go 認証は Web ベースであり、Windows および WSL ターミナル間で共有されます。",
+          "d5267cce63": "）。認証 Cookie は引き続きワークスペースの検出をカバーします。認証だけでは使用するには不十分です。 OpenCode Go 認証は Web ベースであり、ターミナル間で共有されます。",
           "62ab430f94": "ブラウザの DevTools → Network → __Host-console_session を含む任意の opencode.ai リクエストから完全な Cookie ヘッダーを貼り付けます (例:",
           "37b4b4a3f7": "認証=…; __ホストコンソール_セッション=…",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
@@ -7134,8 +6905,6 @@
           },
           "workspaceCardLayoutGuidance": "ワークスペースサイドバーで管理されます。",
           "872af9556e": "システムトレイ",
-          "2edf606c46": "閉じるときにトレイへ最小化",
-          "b707773a0d": "有効にすると、ウィンドウを閉じても Quirky は終了せず、システムトレイで実行を続けます。",
           "interfaceDefaultFont": "デフォルトフォント",
           "terminalDefaultFont": "デフォルトフォント",
           "interfaceTitle": "インターフェース",
@@ -7144,11 +6913,7 @@
           "windowSidebarSummary": "サイドバー、ステータスバー、ファイルエクスプローラー",
           "statusBarCount": "{{value0}} 個のインジケーターが表示中。",
           "gitIgnoredGlossary": ".gitignore に一致するファイル。",
-          "statusBarDescription": "ステータスバーに表示するインジケーターを選択します。",
-          "showPinnedWorktreesInGroups": {
-            "title": "ピン留めしたワークツリーを元のリストにも表示",
-            "description": "ピン留めしたワークツリーを Pinned に残したまま、すべて、プロジェクト、ステータス、PR にも表示します。"
-          }
+          "statusBarDescription": "ステータスバーに表示するインジケーターを選択します。"
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -7323,7 +7088,6 @@
           "8a9b784c60": "古い",
           "d363e5929b": "CLI の登録を確認しています…",
           "6f894ef9c2": "Finderで表示",
-          "cbe55e4d48": "エクスプローラーで表示",
           "9fd4023db0": "ファイルマネージャーで表示",
           "installFailureUnknownReason": "Quirky は CLI 登録を完了できず、理由を報告しませんでした。",
           "installFailureConflictRemedy": "{{value0}} を削除して、不要になった場合は再度登録してください。",
@@ -7335,7 +7099,6 @@
           "0ed08febc5": "WSL シェルコマンドの登録に失敗しました。",
           "3728a94fb6": "WSL シェルコマンドには注意が必要です",
           "775a4cfbb8": "WSL シェルコマンドの登録は利用できません",
-          "c47127f222": "WSL のデフォルト",
           "0c9f3cf9da": "Quirky がグローバル Agent スキルをチェックしてインストールする場所を選択します。",
           "f00d6aa9b5": "このマシンでは WSL を利用できません。",
           "7c776ff9d8": "wsl",
@@ -9313,14 +9076,6 @@
             "e14049e1a8": "claude",
             "dd75a73991": "共有チャットコンテキストを維持しながら、Claude のオプションのアカウント切り替え。",
             "75682e1b62": "Claude アカウント",
-            "e02c136ad0": "認証",
-            "9f70aa706c": "プロバイダー",
-            "488a7e9206": "リナックス",
-            "0b4d948eb5": "wsl",
-            "bdbd1e668e": "Windows",
-            "593720c17f": "場所",
-            "b84a5b0c8a": "プロバイダーアカウントをこのデバイスまたは WSL で検査および追加するかどうかを選択します。",
-            "d09fb5ca92": "アカウントの場所",
             "733f9e2a93": "MiniMax 使用量",
             "f8374c3151": "ローカルのレート制限取得用に platform.minimax.io のセッション Cookie を貼り付けます。",
             "f4a8c2e1b7": "Grok (xAI) の使用状況",
@@ -9384,13 +9139,7 @@
         },
         "agents": {
           "search": {
-            "2814401339": "インストール済み",
-            "719f53350c": "パス",
-            "839e82c81f": "検出",
             "f622b8eb2a": "リナックス",
-            "d608654c03": "wsl",
-            "77c02fa3c3": "Windows",
-            "d2952dfd74": "場所",
             "96ba2373b6": "Agent",
             "cbdd7f3b9e": "インストールされている Agent がこのデバイスまたは WSL で検出されるかどうかを選択します。",
             "ef804b7337": "Agent の場所",
@@ -9438,11 +9187,6 @@
             "a79d266f71": "セッション",
             "afbf35be68": "安定したセッション",
             "agentPermissions": "Agent の権限",
-            "agentRuntime": "Agent のランタイム",
-            "agentRuntimeDescription": "デフォルトで Agent を Windows または WSL のどちらで検出および起動するかを選択します。",
-            "runtime": "ランタイム",
-            "agentLocation": "Agent の場所",
-            "installedAgentsWsl": "WSL に Agent をインストール",
             "permission": "許可",
             "permissions": "権限",
             "yolo": "ヨロ",
@@ -9588,8 +9332,6 @@
               "workspaceOptions": "ワークスペースオプション",
               "detailed": "詳細"
             },
-            "9a115966d3": "閉じるときにトレイへ最小化",
-            "4d5b9427b5": "有効にすると、ウィンドウを閉じても Quirky は終了せず、システムトレイで実行を続けます。",
             "showPinnedWorktreesInGroups": {
               "title": "ピン留めしたワークツリーを元のリストにも表示",
               "description": "ピン留めしたワークツリーを Pinned に残したまま、すべて、プロジェクト、ステータス、PR にも表示します。",
@@ -9611,14 +9353,6 @@
             "c5b9f8d1e3": "xai",
             "usagePercentageDisplayTitle": "使用率",
             "usagePercentageDisplayDescription": "プロバイダーの制限を使用済みまたは残りの割合で表示するかを選択します。",
-            "tray": {
-              "tray": "トレイ",
-              "system": "システムトレイ",
-              "minimize": "最小化する",
-              "close": "近い",
-              "notification": "通知領域",
-              "background": "背景"
-            },
             "cursor": {
               "description": "このコンピュータの Cursor サインインから月間 Cursor プラン使用状況を表示します。",
               "kw": {
@@ -10116,8 +9850,6 @@
             "4c95d08fa2": "ワークスペースディレクトリ",
             "161a86a9da": "ピン留めしたタブを閉じる前に確認",
             "8e593f04fc": "ピン留めしたタブを閉じる前に確認ダイアログを表示します。",
-            "defaultProjectRuntime": "既定のプロジェクトランタイム",
-            "defaultProjectRuntimeDescription": "ローカル Windows プロジェクトが継承するランタイムを選択します。",
             "d2d2d929c0": "リッチ Markdown のスペルチェック",
             "4497e2e2bb": "リッチ Markdown の編集中に、ブラウザのスペルミス下線と修正候補を表示します。",
             "e61157e926": "エディターのワードラップ",
@@ -10143,12 +9875,6 @@
             "a51d23f4a1": "スペルチェック",
             "641358460a": "スペル",
             "d755962089": "赤い下線",
-            "projectRuntime": "プロジェクトのランタイム",
-            "runtime": "ランタイム",
-            "windowsHost": "ウィンドウズホスト",
-            "wsl": "wsl",
-            "distro": "ディストリビューション",
-            "execution": "実行",
             "externalKeyword": "外部の",
             "visibility": "可視性",
             "sidebar": "サイドバー",
@@ -10623,7 +10349,6 @@
             "keepForkUpToDate": "フォークを最新に保つ",
             "keepForkUpToDateDescription": "このフォークを upstream から安全に fast-forward します。",
             "projectRuntime": "プロジェクトのランタイム",
-            "projectRuntimeDescription": "このプロジェクトを Windows と WSL のどちらで実行するかを選択します。",
             "githubAccount": "GitHub アカウント",
             "githubAccountDescription": "このプロジェクトの GitHub API 呼び出し用のキーリング gh ログインをバインドします。",
             "githubAccountKeyword": "GitHub アカウント",
@@ -10645,14 +10370,7 @@
             "fastForward": "fast-forward",
             "behindUpstream": "upstream の後ろ",
             "origin": "origin",
-            "defaultBranch": "デフォルトブランチ",
-            "runtime": "ランタイム",
-            "execution": "実行",
-            "windowsHost": "ウィンドウズホスト",
-            "wsl": "wsl",
-            "distro": "ディストリビューション",
-            "agentRuntime": "Agent ランタイム",
-            "skillRuntime": "スキルランタイム"
+            "defaultBranch": "デフォルトブランチ"
           }
         },
         "runtime": {
@@ -10770,9 +10488,7 @@
               "664789b73a": "自動",
               "c38c18be15": "選択",
               "797fdfe4ca": "選択する",
-              "3bdc84f059": "選択時にコピー",
-              "zellij": "ゼリジ",
-              "grok": "グロク"
+              "3bdc84f059": "選択時にコピー"
             }
           },
           "search": {
@@ -11129,11 +10845,9 @@
           "95d3031db2": "Agent が作業している間、このコンピュータとディスプレイを起きたままにします。蓋を閉じたときの動作は、このデバイスの電源設定に従います。",
           "a42f6fbdd8": "Agent が作業している間、このコンピュータとディスプレイを起きたままにします。Quirky は電源ポリシーに従い、蓋が閉じているときもこのデバイスを起きたままにするよう要求します。",
           "modeTitle": "コンピュータをスリープさせない",
-          "modeDescriptionWindows": "[オン]、[Agent]、または [オフ] を選択します。Agent モードは、Agent が動作している間は起動したままになります。蓋を閉じる動作は、このデバイスの電源設定に従います。",
           "modeDescriptionMac": "[オン]、[Agent]、または [オフ] を選択します。Agent モードは Agent の作業中のアイドルスリープを防止するため、蓋を開けたまま長時間の実行を完了できます。蓋を閉じると、この Mac はスリープします。",
           "modeDescriptionDefault": "[オン]、[Agent]、または [オフ] を選択します。Agent が動作している間、Agent モードは起動したままになります。 Quirky はまた、電源ポリシーに従って、蓋が閉じられているときにこのデバイスが起動したままになるように要求します。",
           "lidNoteMac": "蓋を開けたままアイドルスリープを防止します。蓋を閉じると、この Mac はスリープします。",
-          "lidNoteWindows": "蓋を閉じる動作は、このデバイスの電源設定に従います。",
           "lidNoteDefault": "Quirky はまた、電源ポリシーに従って、蓋が閉じられているときにデバイスが起動したままになるようにこのデバイスに要求します。"
         },
         "AgentAwakeSetting": {
@@ -11367,9 +11081,6 @@
           "wsl": "WSL",
           "selectDistro": "ディストリビューションを選択",
           "runtimeChangeHelp": "ランタイムの変更は、このプロジェクトの新規ターミナル、Agent チェック、スキル検索に適用されます。既存のターミナルは現在のランタイムを維持します。",
-          "wslUnavailable": "WSL は利用できません。このプロジェクトをWindowsに切り替えるか、WSL を修復してください。",
-          "distroMissing": "{{value0}}は WSL にインストールされていません。インストールされたディストリビューションを選択するか、このプロジェクトをWindowsに切り替えてください。",
-          "distroRequired": "WSL ディストリビューションを選択するか、このプロジェクトをWindowsに切り替えてください。",
           "inheritedWsl": "プロジェクトオーバーライドなし。一般設定で WSL 経由で{{value0}}を選択しています。",
           "projectWsl": "このプロジェクトは WSL 経由で{{value0}}で実行されます。",
           "inheritedWindows": "プロジェクトオーバーライドなし。一般設定でWindowsを選択しています。",
@@ -11417,16 +11128,6 @@
         "BrowserLocalhostWorktreeLabelsSetting": {
           "8ac8c3ad19": "ローカルホストのワークツリーのラベル",
           "1db3c8b983": "ワークスペースポートをワークツリー固有の Quirky localhost URL として開くと、ブラウザのタブを区別しやすくなります。"
-        },
-        "AgentRuntimeSetting": {
-          "label": "Agent のランタイム",
-          "wsl": "WSL",
-          "loadingWsl": "WSL の読み込み中",
-          "selectDistro": "ディストリビューションを選択",
-          "windowsDescription": "ランタイムをオーバーライドしないプロジェクトの Agent を Windows 上で検出して起動します。",
-          "wslUnavailable": "このマシンでは WSL を利用できません。",
-          "distroRequired": "プロジェクトが WSL を継承できるようにするには、先に WSL ディストリビューションを選択してください。",
-          "wslDescription": "ランタイムをオーバーライドしないプロジェクトの WSL 経由で {{value0}} 内の Agent を検出して起動します。"
         },
         "MobileEmulatorSdkStatus": {
           "536026130e": "エミュレータ SDK",
@@ -11972,7 +11673,11 @@
           "remove": "削除",
           "disableLabel": "{{value0}}を無効にする",
           "enableLabel": "{{value0}}を有効にする",
-          "invalidPluginError": "プラグインマニフェストまたはインストールされたファイルが無効です。プラグインを修正してから更新してください。"
+          "invalidPluginError": "プラグインマニフェストまたはインストールされたファイルが無効です。プラグインを修正してから更新してください。",
+          "needsProjects": "プロジェクトが必要",
+          "chooseProjects": "プロジェクトを選択",
+          "changeProjects": "プロジェクトを変更",
+          "projectsFixed": "プロジェクトへのアクセスはこのホストの環境で固定されています。"
         },
         "PluginVmRecipeConsentPreview": {
           "create": "作成",
@@ -12337,7 +12042,6 @@
           "row": {
             "notRunning": "実行していません",
             "refresh": "ステータスを更新",
-            "migration": "移行: {{phase}}",
             "update": "更新",
             "updateAnyway": "それでも更新",
             "notNow": "今はしない",
@@ -12370,9 +12074,6 @@
             "submit": "サーバーをデプロイ",
             "running": "デプロイ中…"
           },
-          "pending": {
-            "resume": "再開"
-          },
           "access": {
             "title": "ペアリングされたサーバーの SSH アクセス",
             "linked": "{{name}}（SSH 経由）",
@@ -12394,12 +12095,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "管理対象サーバー"
           },
-          "phase": {
-            "fenced": "ホストのロック完了",
-            "staged": "コピーのステージング完了",
-            "committed": "コピーのコミット完了",
-            "retired": "完了"
-          },
           "recovery": {
             "activate": "更新が中断されました",
             "rollback": "ロールバックが中断されました",
@@ -12409,36 +12104,12 @@
             "unknown": "実行中のターミナル: 不明",
             "count": "実行中のターミナル: {{count}}"
           },
-          "blocker": {
-            "notFound": "SSH ホストが存在しません。",
-            "owned": "この SSH ホストではすでに Quirky が動作しています。",
-            "catalog": "このホスト上のプロジェクトはまだ移動できません。",
-            "terminals": "このホスト上のターミナルがまだ実行中です（{{count}}）。先に閉じてください。",
-            "portForwards": "保存済みのポート転送は SSH ホストに残ります。",
-            "dependents": "まだ移動できない状態: {{kinds}}。",
-            "unverifiable": "Quirky は保存済みの {{sources}} を読み取れなかったため、何が移動するかを判別できません。"
-          },
-          "kind": {
-            "portForward": "ポート転送",
-            "terminalLease": "ターミナル",
-            "terminalRecovery": "ターミナル回復記録",
-            "workspaceSession": "開いているタブとレイアウト",
-            "worktreeMetadata": "ワークツリーの詳細",
-            "worktreeLineage": "ワークツリーの履歴",
-            "workspaceLineage": "ワークスペースの履歴",
-            "sparsePreset": "スパースチェックアウトプリセット",
-            "retiredWorktreeName": "廃止されたワークツリー名",
-            "automation": "オートメーション",
-            "automationRun": "オートメーション実行",
-            "mobileTabSelection": "モバイルのタブ選択",
-            "uiRouting": "サイドバーとフィルターの設定"
-          },
           "loadFailed": "Quirky は SSH ホストと未完了の移動を読み込めませんでした。設定を開き直して、もう一度お試しください。",
           "outcome": {
             "activeServer": "実行されませんでした: このサーバーは新規プロジェクトの既定ホストです。停止する前に [詳細設定] で別のホストを選択してください。",
             "live": "未完了: このサーバー上のターミナルがまだ実行中です。閉じてから、もう一度お試しください。",
             "unverifiable": "未完了: Quirky はこのサーバーで何が実行中かを確認できませんでした。ホストに到達できるときに、もう一度お試しください。",
-            "migration": "未完了: このサーバーへの移動が終わっていません。先に再開してください。",
+            "movedProjects": "実行されませんでした。以前のバージョンの Quirky がこのサーバーにプロジェクトを移動しており、ロールバックすると失われる可能性があります。",
             "deferred": "まだ未完了です: サーバーはこの操作の準備ができていません。しばらくしてから、もう一度お試しください。",
             "stopIncomplete": "未完了です: 現在のサーバーが終了したことを Quirky が確認できなかったため、更新を開始しませんでした。再試行する前に、ホストの ~/.quirky-remote 配下にあるサーバーのインストールフォルダーの quirkyd.log を確認してください。",
             "rollbackStopIncomplete": "未完了です: 現在のサーバーが終了したことを Quirky が確認できなかったため、ロールバックを開始しませんでした。再試行する前に、ホストの ~/.quirky-remote 配下にあるサーバーのインストールフォルダーの quirkyd.log を確認してください。",
@@ -12473,8 +12144,6 @@
           "updateFailedPrevious": "Quirky サーバーを以前のバージョンで実行しています。更新に失敗しました。",
           "refusedBlocked": "このホストにはまだ Quirky がセットアップされていません: ホスト上の何かが移動を妨げています。",
           "refusedBlockedReason": "このホストにはまだ Quirky がセットアップされていません。{{reason}}",
-          "refusedLeaveBehind": "このホストの保存済み項目の一部は Quirky サーバーに移せません: {{items}}。「それでも移行」を選ぶとホストに接続し、これらはこのコンピューターに残ります。",
-          "refusedLeaveBehindUnnamed": "このホストの保存済み項目の一部は Quirky サーバーに移せません。「それでも移行」を選ぶとホストに接続し、これらはこのコンピューターに残ります。",
           "unsupported": "このバージョンの Quirky はこのホストをサポートしていません（{{reason}}）。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "unsupportedUnknown": "このバージョンの Quirky はこのホストをサポートしていません。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "tunnelUnsupported": "このバージョンの Quirky はこのホストをサポートしていません。ホストの SSH サーバーがポート転送を許可しておらず、SSH セッション経由でも Quirky のサーバーに接続できませんでした。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
@@ -12483,7 +12152,6 @@
           "setupStopUnmanagedRuntime": "このアプリが起動していない Quirky サーバーが、このホストの Quirky データをまだ使用しているようです。ホスト上で停止してから、もう一度接続してください。設定 > SSH ホストのこのホストの詳細に、そのプロセスが表示されます。",
           "setupSeeDetails": "Quirky はこのホストでサーバーを起動できませんでした。原因は、設定 > SSH ホストのこのホストの詳細に表示されます。",
           "moveHeld": "サーバー側のコピーを確認できなかったため、Quirky はこのホストのプロジェクトをホスト上の Quirky サーバーへ移動する処理を一時停止しました。データは失われていません。移動が完了するまで、ホストはプロジェクトを保持したままロックされます。再接続すると再開します。サーバーが復帰できない場合は、設定 > SSH ホスト上の Quirky で停止するか登録を解除してください。",
-          "olderTerminalsBridged": "このホストにはまだ Quirky がセットアップされていません。以前のバージョンの Quirky で開始されたターミナルがこのホストのプロジェクトでまだ実行中です。ターミナルはここで引き続き使えます。閉じるかホスト上で終了してから再接続してください。",
           "olderTerminalsUncounted": "以前のバージョンの Quirky で開始されたターミナルがこのホストでまだ実行中で、自動では終了しません。そのバージョンの Quirky で閉じるか、ホスト上で終了してから再接続してください。",
           "olderTerminalsUnverifiable": "以前のバージョンの Quirky で開始されたターミナルが終了したことを確認できませんでした。再接続してもう一度お試しください。",
           "olderTerminals_one": "以前のバージョンの Quirky で開始された {{count}} 個のターミナルがこのホストでまだ実行中で、自動では終了しません。そのバージョンの Quirky で閉じるか、ホスト上で終了してから再接続してください。",
@@ -12502,35 +12170,6 @@
           "behindNoTemplate": "このアプリでは更新できない Quirky サーバーを実行しています。このビルドにはこのホスト用のサーバーが含まれていません。",
           "behindMigrating": "Quirky サーバーを実行しています。プロジェクトの移動が完了した後に更新されます。",
           "behindCheckFailed": "Quirky サーバーを実行しています。Quirky はこのアプリより古いかどうかを確認できませんでした。"
-        },
-        "deltaMove": {
-          "action": "新規プロジェクトを移動…",
-          "title": "新規プロジェクトを移動",
-          "description": "このホストのプロジェクトがホスト上の Quirky サーバーに移動したあとに、古いバージョンの Quirky がこのホストを変更しました。これは作成されたものをサーバーに追加するもので、サーバーにすでにあるものをマージして上書きすることはありません。",
-          "added": "サーバーに追加されました",
-          "nothingNew": "新規に追加するものはありません。",
-          "notReflected": "古いバージョンで変更または削除されました。サーバーは自身のコピーを保持します",
-          "cancel": "キャンセル",
-          "confirm": "新規プロジェクトを移動",
-          "kind": {
-            "repository": "リポジトリ {{name}}",
-            "folder": "フォルダー {{name}}",
-            "group": "プロジェクトグループ {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "サーバーのバージョンを保持…",
-          "title": "サーバーのバージョンを保持",
-          "description": "このホストは現在の Quirky サーバーをそのまま使い続けます。古いバージョンの Quirky がここに追加または変更したものは移動されず、クリーンアップされるまでこのコンピュータの保存済み設定にのみ残ります。",
-          "cancel": "キャンセル",
-          "confirm": "サーバーのバージョンを保持"
-        },
-        "moveAnyway": {
-          "action": "それでも移行…",
-          "title": "このホストをそれでも移行",
-          "description": "Quirky は以下の保存済み項目を含めずに {{host}} に自身をセットアップします。これらはこのコンピューターに残り、{{host}} には表示されません。未保存の編集は保持され、削除されることはありません。",
-          "cancel": "キャンセル",
-          "confirm": "それでも移行"
         },
         "ZcodeCliSetupSection": {
           "title": "ZCode で GLM を使用する",
@@ -12733,7 +12372,6 @@
           "pasteAccessLink": "アクセスリンクを貼り付け",
           "checkForUpdates": "アップデートを確認",
           "emptyDescription": "開発マシン、クラウドマシン、自宅のデスクトップをペアリングします。このコンピューターがスリープしても、セッションはそこで動き続けます。",
-          "movePaused": "移行を一時停止中",
           "shareTitle": "このコンピューターを共有",
           "done": "完了",
           "unreachableLead": "Quirky はこのサーバーに接続できませんでした。",
@@ -12790,6 +12428,17 @@
           "noMatches": "一致する項目がありません。",
           "searchLanguages": "言語を検索…"
         },
+        "PluginProjectGrantDialog": {
+          "title": "プロジェクトを選択",
+          "description": "{{value0}} は選択したプロジェクトとフォルダーワークスペースのみを使用できます。",
+          "selectAll": "すべて選択",
+          "folder": "フォルダーワークスペース",
+          "empty": "先にプロジェクトまたはフォルダーワークスペースを追加してください。",
+          "loadFailed": "プロジェクトを読み込めませんでした。",
+          "saveFailed": "プロジェクトへのアクセス権を保存できませんでした。",
+          "cancel": "キャンセル",
+          "save": "保存"
+          },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}}が別のコマンドを実行しようとしています",
           "agentRow": "Agent: {{value0}}",
@@ -14524,9 +14173,7 @@
           "a5e5da02f7": "連携",
           "35bbaf5ae0": "通知",
           "984338477a": "テーマ",
-          "c47e1bd149": "Agent",
-          "windowsTerminalTitle": "Windows ターミナルの既定値を設定",
-          "windowsTerminalSubtitle": "新規ペインで使う既定のシェルと、ターミナルでの右クリックの動作を選びます。"
+          "c47e1bd149": "Agent"
         },
         "OnboardingFooter": {
           "ba58547306": "戻る",
@@ -14748,7 +14395,6 @@
           "qrGeneratePrompt": "続行するにはペアリングコードを生成してください",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "pairThisMac": "この Mac をペアリングします。",
-          "pairThisPc": "この PC をペアリングします。",
           "pairThisComputer": "このコンピュータをペアリングします。",
           "androidHelp": {
             "guide": "インストールガイド"
@@ -16490,14 +16136,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "閉じる",
-            "5c0c02ae76": "次の一致",
-            "ca7aebbd7f": "前の一致",
-            "636a69cd66": "ページ内で検索…",
-            "7baca7b1b8": "一致なし",
-            "fc63f336aa": "{{value0}}/{{value1}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "ヒントを隠す",
             "77351d22f5": "ブラウザの設定",
@@ -17899,8 +17537,7 @@
             "hostOnly": "Cursor のサインイン詳細は、Quirky を実行しているコンピュータでのみ読み取れます。"
           },
           "accounts": {
-            "signInHostOnly": "アカウントの追加や再サインインは、Quirky を実行しているコンピュータのデスクトップアプリでのみ利用できます。",
-            "claudeWslDefaultUnavailable": "WSL のアカウントをシステムのデフォルトに戻す操作は、デスクトップアプリでのみ利用できます。"
+            "signInHostOnly": "アカウントの追加や再サインインは、Quirky を実行しているコンピュータのデスクトップアプリでのみ利用できます。"
           }
         }
       },
@@ -18104,7 +17741,6 @@
         "stepTooltip": {
           "agent": "デフォルトの Agent",
           "theme": "外観",
-          "windowsTerminal": "Windows ターミナル",
           "notifications": "通知",
           "integrations": "連携"
         },
@@ -19536,7 +19172,6 @@
           "days": "日",
           "delete": "削除",
           "diskSpace": "ディスク容量",
-          "envFile": ".env",
           "history": "履歴",
           "inactiveDescription": "一定の日数アクティビティがありません。",
           "manual": "手動",
@@ -20714,10 +20349,7 @@
     "launchFailedMessage": "Quirky はウィンドウを描画するプロセスを起動できませんでした。",
     "launchFailedDetail": "Quirky は {{recoveryCount}} 回再試行しましたが、成功しませんでした。",
     "processLimitDetail": "ユーザーアカウントのプロセス数が上限に達したため、システムが新しいプロセスの作成を拒否しました。暴走したターミナル、開発サーバー、Agent が原因であることがよくあります。いくつか終了してから「再試行」をクリックしてください。",
-    "launchFailedGenericDetail": "システムが起動を拒否しました。メモリを空けるか他のアプリを終了してから「再試行」をクリックしてください。繰り返し発生する場合は Quirky を再インストールしてください。",
-    "lowCommitMessage": "Windows のメモリが不足しています。",
-    "lowCommitDetail": "Windows にはアプリ用に {{availableMB}} MB のメモリしか残っていないため、再ロード後にウィンドウが再びメモリ不足になりました。",
-    "lowCommitAdvice": "未使用のアプリまたは Quirky ワークスペースを閉じてメモリを解放するか、Windows ページファイルサイズを増やして、[再読み込み] をクリックします。"
+    "launchFailedGenericDetail": "システムが起動を拒否しました。メモリを空けるか他のアプリを終了してから「再試行」をクリックしてください。繰り返し発生する場合は Quirky を再インストールしてください。"
   },
   "sessionSearch": {
     "panel": {
@@ -20913,7 +20545,7 @@
       "description": "WSL 内の Quirky が更新されるまで、そこの Agent はディストリビューションの既定の Claude と Codex アカウントを使用します。"
     },
     "managedData": {
-      "description": "Quirky ホストのターミナルでこのコマンドを実行してアカウントを追加します。選択はそのホストでの新規 Agent 起動に適用されます。直接 SSH 接続とWindows上の WSL は独自の認証情報を使用します。",
+      "description": "Quirky ホストのターミナルでこのコマンドを実行してアカウントを追加します。選択はそのホストでの新規 Agent 起動に適用されます。直接 SSH 接続は独自の認証情報を使用します。",
       "copied": "コピーしました",
       "add": "アカウント追加コマンドをコピー",
       "refresh": "アカウントを更新",
@@ -21007,10 +20639,6 @@
       "title": "Quirky は共有サーバーなしで Codex を実行できるようになりました",
       "description": "これにより、Agent のステータスの信頼性が高まります。 [設定] で再度オンにできます。",
       "openSettings": "設定を開く"
-    },
-    "codexSharedSettingsNotice": {
-      "title": "Quirky の Codex は ~/.codex を使用するようになりました",
-      "description": "Codex は、フォルダーを信頼するか、コマンドを承認するかを再度要求する場合があります。 Quirky のみに追加した MCP サーバーを再度追加します。"
     },
     "codexSharedServerBanner": {
       "title": "この Codex は他の Codex タブとサーバーを共有しています",
@@ -21525,475 +21153,5 @@
       "updateNotice": "より高速な音声入力をインストールできます"
     },
     "update": "更新"
-  },
-  "issues": {
-    "workflows": {
-      "editor": {
-        "name": "ワークフロー名",
-        "rev": "リビジョン {{rev}}",
-        "testMode": "テストモード · 何も開始されません",
-        "view": "エディターの表示",
-        "visual": "ビジュアル",
-        "yaml": "YAML",
-        "alsoRuns": "併走する",
-        "exitTest": "テストを終了",
-        "test": "ワークフローをテスト…",
-        "discard": "変更を破棄する",
-        "cancel": "キャンセル",
-        "saving": "保存中…",
-        "save": "保存",
-        "newName": "新しいワークフロー",
-        "addStep": "ステップ",
-        "yamlHint": "ビジュアル表示と同じファイルです。ここでの編集も、ファイルの手動編集も同期されます。",
-        "unreadable": "ファイルに問題があるため、キャンバスを描画できません。",
-        "editInYaml": "YAML 表示で編集",
-        "closed": "この Issues ビューは閉じられました。",
-        "loading": "ワークフローを読み込み中…",
-        "review": "確認",
-        "oneProblem": "1 件の問題。",
-        "manyProblems": "{{total}} 件の問題。",
-        "problemLine": "{{line}} 行目: {{message}}",
-        "problemsNote": "これらを修正するまで保存できません。",
-        "showDiff": "差分を表示",
-        "restoreRev": "リビジョン {{rev}} を復元",
-        "fileInvalidNoRev": "{{file}} は Quirky の外で編集され、問題があります。",
-        "fileInvalid": "{{file}} は Quirky の外で編集され、問題があります。修正されるまで、リビジョン {{rev}} が引き続き実行されます。",
-        "proposalWaiting": "リビジョン {{rev}} が確認待ちです。",
-        "savedAsProposal": "リビジョン {{rev}} として提案を保存しました。承認すると有効になります。",
-        "alsoRunsNote": "作業を開始するステップを削除するか、「併走する」をオフにしてください。"
-      },
-      "step": {
-        "optionalOutputHint": "未設定のままにすると、この場合は実行が終了します。",
-        "endsRun": "実行を終了",
-        "condition": "Issue が一致するとき",
-        "ariaLabel": "ステップの設定",
-        "id": "ステップ ID",
-        "delete": "ステップを削除",
-        "tabSettings": "設定",
-        "tabOutputs": "出力",
-        "tabs": "ステップのセクション",
-        "approvalDefault": "ワークフローの既定値を使用",
-        "actionType": "操作",
-        "pipeline": "パイプライン",
-        "pipelinePlaceholder": "Issue の種類に応じた既定値",
-        "repo": "リポジトリ",
-        "repoPlaceholder": "プロジェクトの唯一のリポジトリ",
-        "repoChoose": "リポジトリを選択",
-        "base": "ベース",
-        "basePlaceholder": "リポジトリの既定ブランチ",
-        "baseDefaultNamed": "リポジトリの既定ブランチ（{{ref}}）",
-        "baseOther": "別のブランチ…",
-        "orchestrator": "オーケストレーター",
-        "orchestratorPlaceholder": "プロジェクトの既定",
-        "workstream": "ワークストリーム",
-        "bot": "ボット",
-        "feedAlwaysAsks": "ワークストリームへの追加は、ワークフローの既定値に関係なく、常に先に確認します。",
-        "approval": "承認",
-        "waitDaysOption": "日数が経過",
-        "waitFor": "待機する内容",
-        "waitDays": "待機日数",
-        "timeout": "待機の上限",
-        "timeoutHint": "7d や 12h のように、日数または時間数を整数で指定します。タイムアウトすると「満たされない」の出力に進みます。",
-        "noChange": "変更なし",
-        "relationDuplicateOf": "重複元",
-        "relationRelated": "関連",
-        "relationBlocks": "ブロックする",
-        "tokensHint": "使用できるプレースホルダー: {{tokens}}",
-        "comment": "コメント",
-        "setFields": "Issue を変更",
-        "setStatus": "状態",
-        "setPriority": "優先度",
-        "setKind": "種類",
-        "addLabels": "ラベルを追加",
-        "removeLabels": "ラベルを削除",
-        "fileIssue": "新しい Issue を作成",
-        "fileKind": "種類",
-        "fileTitle": "タイトル",
-        "filePriority": "優先度",
-        "relate": "この Issue に関連付ける",
-        "relation": "関係",
-        "notifyDesktop": "デスクトップ",
-        "notifyMobile": "モバイル",
-        "notifyTo": "通知先",
-        "notifyText": "メッセージ"
-      },
-      "inspector": {
-        "close": "閉じる",
-        "tabHasError": "エラーがあります"
-      },
-      "output": {
-        "failed": "失敗",
-        "met": "満たされた",
-        "notMet": "満たされない",
-        "done": "完了",
-        "yes": "はい",
-        "no": "いいえ",
-        "start": "開始",
-        "next": "次へ"
-      },
-      "test": {
-        "winner": "このワークフローが選ばれます。リストの {{position}} 番目で、一致するのは全部で {{matching}} 件です。",
-        "noWinner": "この Issue を引き受けるワークフローはありません。",
-        "alsoRuns": "並行して実行: {{names}}。",
-        "asksFirst": "先に確認します。カードには次のように表示されます: {{summary}}",
-        "startsAuto": "自動的に開始されます: {{summary}}",
-        "issue": "テスト対象",
-        "pickIssue": "Issue を選択",
-        "searchIssues": "Issue を検索",
-        "noIssues": "未完了の Issue はありません",
-        "failed": "テストを実行できませんでした。",
-        "ariaLabel": "ワークフローをテスト",
-        "title": "ワークフローをテスト",
-        "tab": "実行した場合の動作",
-        "tabs": "テストのセクション",
-        "exit": "テストを終了",
-        "assume": "結果を仮定",
-        "whatWouldHappen": "実行した場合の動作",
-        "running": "確認中…",
-        "empty": "Issue を選ぶと、ワークフローの動作を確認できます。",
-        "rerun": "下書きを再テスト"
-      },
-      "review": {
-        "loadingDiff": "比較を読み込み中…",
-        "back": "ワークフローに戻る",
-        "header": "{{name}} のリビジョン {{rev}}（提案者: {{author}}）· {{age}}",
-        "turnsOn": "このワークフローも有効にします",
-        "title": "提案された変更を確認",
-        "reject": "却下",
-        "accepting": "承認中…",
-        "accept": "承認",
-        "changed": "確認中にこの提案が変更されました。新しい提案を確認してください。",
-        "loading": "提案を読み込み中…",
-        "nothing": "確認待ちのものはありません。"
-      },
-      "archivedView": {
-        "back": "ワークフローに戻る",
-        "readOnly": "アーカイブ済み・読み取り専用",
-        "sections": "アーカイブのセクション",
-        "tabRuns": "実行",
-        "tabRevisions": "リビジョン",
-        "revisions": "リビジョン",
-        "rev": "リビジョン {{rev}}",
-        "revRejected": "リビジョン {{rev}}(却下)",
-        "loading": "ワークフローを読み込み中…",
-        "noRevisions": "このワークフローには保存されたリビジョンがありません。"
-      },
-      "criteria": {
-        "kind": "種類",
-        "priority": "優先度",
-        "status": "状態",
-        "labelsAny": "いずれかのラベルがある",
-        "labelsAll": "すべてのラベルがある",
-        "labelsNone": "どのラベルもない",
-        "filedBy": "作成者",
-        "location": "場所",
-        "filedByHuman": "人",
-        "filedByAgent": "Agent",
-        "labelsPlaceholder": "needs-design, flaky",
-        "locationPlaceholder": "src/main/**",
-        "remove": "条件を削除",
-        "add": "条件を追加"
-      },
-      "palette": {
-        "groupConditions": "条件",
-        "groupStartWork": "作業を開始",
-        "groupWaits": "待機",
-        "groupIssueActions": "Issue の操作",
-        "groupNotify": "通知",
-        "alsoRunsBlocked": "「併走する」ワークフローは作業を開始できません"
-      },
-      "kind": {
-        "trigger": "トリガー",
-        "condition": "条件",
-        "worktreeRun": "ワークツリーでの実行",
-        "newWorkstream": "新しいワークストリーム",
-        "feedWorkstream": "ワークストリームに追加",
-        "handToBot": "ボットに引き渡す",
-        "wait": "待機",
-        "issueAction": "Issue の操作",
-        "notify": "通知",
-        "end": "終了",
-        "missing": "不明なステップ"
-      },
-      "summary": {
-        "anyIssue": "すべての Issue",
-        "waitPrMerged": "PR がマージされる",
-        "waitBranchMerged": "ブランチがマージされる",
-        "waitApproval": "承認",
-        "waitDays": "{{days}} 日",
-        "fileIssue": "{{kind}} を作成",
-        "comment": "コメント",
-        "setFields": "フィールドを設定",
-        "defaultPipeline": "デフォルトのパイプライン",
-        "waitKindLine": "待機 · {{timeout}}"
-      },
-      "trigger": {
-        "approvalAuto": "自動的に開始",
-        "approvalAsk": "先に確認",
-        "days": "日",
-        "untouchedFor": "未更新の期間",
-        "inStatusFor": "現在の状態の期間",
-        "addUntouched": "N 日間未更新",
-        "addInStatus": "N 日間同じ状態",
-        "ariaLabel": "トリガーの設定",
-        "tabMatch": "一致",
-        "tabStart": "作業を開始",
-        "tabs": "トリガーのセクション",
-        "criteria": "条件",
-        "guard": "組み込みのガード",
-        "guardHint": "Agent が未マージのブランチから作成した Issue は、そのブランチがマージされるまで待機します。常に有効です。",
-        "acceptAutomation": "自動化が作成した Issue",
-        "acceptAutomationHint": "ワークフローが作成した Issue も対象にします。元の Issue から最大 3 段階までです。",
-        "approval": "作業を開始",
-        "approvalHint": "ワークフローの既定値です。作業開始ステップで上書きできます。",
-        "maxActive": "同時実行の上限",
-        "maxActiveHint": "待機は数えません。",
-        "maxActiveHostHint": "待機は数えません。全体の上限は {{max}} です。"
-      },
-      "canvas": {
-        "unknownStep": "ステップ「{{step}}」がありません",
-        "branchGuard": "未マージのブランチを待機",
-        "triggerSummary": "Issue が一致し始める",
-        "insertStep": "ここにステップを挿入",
-        "ariaLabel": "ワークフローのステップを左から右に表示します。各出力は次のステップまたは終了につながります。",
-        "hint": "ドラッグで移動 · ノードをクリックして編集 · + で線上にステップを挿入"
-      },
-      "match": {
-        "unsaved": "ワークフローを保存すると、一致する Issue を確認できます。",
-        "loading": "一致を確認中…",
-        "failed": "一致を確認できませんでした。",
-        "one": "今日、1 件の Issue が一致します。",
-        "many": "今日、{{total}} 件の Issue が一致します。",
-        "wontStart": "指示しない限り開始されません。",
-        "runOnThese": "これらで実行…"
-      },
-      "errors": {
-        "unavailable": "ワークフローを利用できません",
-        "actionFailed": "うまくいきませんでした。",
-        "alreadyApproved": "すでに承認済み",
-        "alreadyEnded": "この実行はすでに終了しています。",
-        "issueClaimed": "別のワークフローまたは手動開始がこの Issue を保持しています。",
-        "notFailed": "この実行は失敗していません。",
-        "offerEnded": "この承認はもう開いていません。",
-        "offerSuperseded": "開いてから内容が変更されました。新しいものを確認してください。"
-      },
-      "archive": {
-        "body": "Issue との照合が止まり、一覧から外れます。実行中のものは最後まで続きます。後で復元でき、復元時はオフの状態です。",
-        "confirm": "アーカイブ",
-        "keep": "残す",
-        "title": "{{name}} をアーカイブしますか?"
-      },
-      "automation": {
-        "activeOnHost": "{{count}} 件が実行中",
-        "approvalWait": "続行にはあなたの承認が必要です",
-        "archived": "アーカイブ済み",
-        "branchAbandoned": "ブランチは放棄されました",
-        "held": "保留中",
-        "hostMax": "同時実行の上限(全プロジェクト)",
-        "loading": "自動化を読み込み中…",
-        "needsAttention": "要確認",
-        "newWorkflow": "新しいワークフロー",
-        "noActive": "進行中の実行はありません。",
-        "noHeld": "保留中の一致はありません。",
-        "noPending": "承認待ちはありません。",
-        "noQueued": "キューで待っているものはありません。",
-        "noRecent": "最近終了したものはありません。",
-        "orderHint": "ワークフローは上から順に実行されます。最初に一致したものが Issue を担当し、「併走する」のものは並行して実行されます。",
-        "outcomeCanceled": "キャンセル済み",
-        "outcomeDismissed": "無視済み",
-        "outcomeDone": "完了",
-        "outcomeDropped": "破棄",
-        "outcomeFailed": "失敗",
-        "outcomeSkipped": "スキップ",
-        "pause": "Issue の自動化を一時停止",
-        "pausedNotice": "Issue の自動化は一時停止中です。すでに実行中の {{active}} 件は続行されます。新しい一致 {{held}} 件は再開するまで保留されます。",
-        "planChanged": "プランが変更されました",
-        "queuePosition": "キューの {{position}} 番目",
-        "queued": "キュー待ち",
-        "restore": "復元",
-        "resumeDismiss": "再開して無視する",
-        "resumeStart": "再開して保留中の一致を開始",
-        "runsAndRevisions": "実行とリビジョン",
-        "step": "{{name}} · ステップ {{index}} / {{count}}",
-        "tabActive": "実行中",
-        "tabHeld": "保留中",
-        "tabPending": "承認待ち",
-        "tabQueued": "キュー",
-        "tabRecent": "最近",
-        "tabWorkflows": "ワークフロー",
-        "tabs": "自動化のセクション",
-        "title": "自動化",
-        "waiting": "待機中",
-        "workflowAge": "{{name}} · {{age}} に一致",
-        "workflowCap": "{{max}} 枠中 {{active}} 枠を使用中"
-      },
-      "banner": {
-        "abandoned": "このIssueの元のブランチはマージされずに閉じられました。",
-        "abandonedDetail": "{{branch}} は閉じられました。この Issue はベースブランチには当てはまらない可能性があります。",
-        "active": "ワークフロー {{name}}、ステップ {{index}} / {{count}}: 実行中。",
-        "alsoRunning": "この Issue で併走中: {{count}} 件",
-        "approve": "承認",
-        "attentionDetail": "ワークフロー {{name}}。",
-        "dismiss": "無視",
-        "dropped": "開始されませんでした: {{reason}}",
-        "droppedDetail": "ワークフロー {{name}} は起動前に再確認しました。ワークフローは Issue ごとに一度だけ動作します。まだ必要なら手動で開始してください。",
-        "editWorkflow": "ワークフローを編集",
-        "failed": "開始できませんでした: {{reason}}",
-        "failedDetail": "ワークフロー {{name}}、{{age}}。",
-        "heldBranch": "ブランチ {{branch}} のマージを待っています。",
-        "heldBranchDetail": "Agent がそのブランチから作成したため、記載されたコードはまだベースブランチにない可能性があります。ブランチがマージされるとワークフロー {{name}} が開始します。",
-        "heldDetail": "ワークフロー {{name}} がこの一致を保留しています。",
-        "launchUncertain": "Quirky はこれが開始されたかどうか判断できません。",
-        "matched": "{{age}} に一致しました。",
-        "openRun": "ワークフローの実行を開く",
-        "pending": "ワークフロー {{name}} が開始を求めています: {{plan}}",
-        "pendingWait": "ワークフロー {{name}} は続行にあなたの承認を待っています。",
-        "planChanged": "最後に見たプランから変更されています。{{age}} に一致しました。",
-        "queued": "キュー待ち: {{name}} の {{position}} 番目。",
-        "queuedDetail": "枠が空くと、Issue がまだ一致していれば開始します。",
-        "release": "今すぐ解除",
-        "releaseAgainstBase": "ベースに対して実行",
-        "releaseAgainstMain": "main に対して実行",
-        "remove": "キューから外す",
-        "retry": "再試行",
-        "starting": "ワークフロー {{name}}、ステップ {{index}} / {{count}}: 開始中。",
-        "stuckPipeline": "{{label}} に対応が必要です: ステージがあなたを待っています。",
-        "waiting": "ワークフロー {{name}}、ステップ {{index}} / {{count}}: 待機中。"
-      },
-      "cancel": {
-        "close": "閉じる",
-        "confirm": "実行をキャンセル",
-        "continuing": "これは動作し続け、終了するまで枠を保持します:",
-        "doneTitle": "実行をキャンセルしました",
-        "keep": "実行を続ける",
-        "nothingRunning": "この実行が起動したもので動作中のものはありません。",
-        "open": "開く",
-        "stop": "停止する",
-        "title": "この実行をキャンセルしますか?"
-      },
-      "capSummary": {
-        "held": "{{count}} 件はブランチがマージされるまで保留",
-        "selected": "{{selected}} 件を選択中。",
-        "slots": "ワークフローの枠: {{workflowMax}} 中 {{workflowActive}} を使用中。このホスト: {{hostMax}} 中 {{hostActive}} を使用中。",
-        "split": "{{startNow}} 件はすぐ開始、{{waiting}} 件はキューで待機"
-      },
-      "hold": {
-        "branch": "ブランチ {{branch}} のマージを待機中",
-        "branchAbandoned": "ブランチ {{branch}} はマージされずに閉じられました",
-        "chainDepth": "自動実行によって作成されたため、あなたの判断を待っています",
-        "paused": "自動化は一時停止中です",
-        "workflowPaused": "このワークフローは失敗が続いたため自動的に一時停止しました"
-      },
-      "row": {
-        "alsoRuns": "併走する",
-        "archive": "アーカイブ",
-        "ask": "先に確認",
-        "auto": "自動で開始",
-        "cap": "{{max}} 件中 {{active}} 件が実行中",
-        "fileInvalid": "ファイルに問題があります",
-        "menu": "{{name}} のその他の操作",
-        "pausedFailures": "失敗が 3 回続いて一時停止",
-        "reorder": "{{name}} を並べ替え",
-        "review": "確認待ちの変更",
-        "toggle": "{{name}} をオン/オフ"
-      },
-      "run": {
-        "back": "自動化に戻る",
-        "cancel": "実行をキャンセル",
-        "canvas": "キャンバス",
-        "failure": "{{step}} で失敗: {{reason}}",
-        "loading": "実行を読み込み中…",
-        "openIssue": "Issue を開く",
-        "openWorkflow": "ワークフローを開く",
-        "pinned": "リビジョン {{rev}}、開始時に固定",
-        "retry": "再試行",
-        "timeline": "タイムライン",
-        "view": "実行の表示"
-      },
-      "runStep": {
-        "ariaLabel": "ステップの詳細",
-        "attempt": "{{number}} 回目の試行",
-        "attemptStarted": "{{age}} に開始",
-        "attention": "要確認",
-        "continue": "待たずに続行…",
-        "continueBody": "待機が満たされたものとして実行が進みます。イベントではなく、あなたの手動による上書きとして記録されます。",
-        "continueConfirm": "続行",
-        "continueTitle": "待たずに続行しますか?",
-        "error": "エラー",
-        "filed": "作成した Issue",
-        "keepWaiting": "待ち続ける",
-        "launchUncertain": "Quirky はこれが開始されたか判断できません。解決するまで枠は保持されます。",
-        "noAttempts": "このステップはまだ開始されていません。",
-        "output": "出力",
-        "overrideNote": "イベントではなく、あなたの手動による上書きとして記録されます。",
-        "plan": "プラン",
-        "pr": "プルリクエスト",
-        "resource": "開始したもの",
-        "retry": "このステップから再試行",
-        "state": "状態",
-        "stateActive": "実行中",
-        "stateApproval": "承認待ち",
-        "stateDone": "完了",
-        "stateFailed": "失敗",
-        "stateLaunching": "開始中",
-        "stateQueued": "キュー待ち",
-        "stateReconciling": "開始されたか確認中",
-        "stateWaiting": "待機中",
-        "stuckPipeline": "ステージがあなたを待っています。終了するまで枠は保持されます。",
-        "tabAttempts": "試行",
-        "tabDetails": "詳細",
-        "tabs": "ステップのセクション",
-        "timesOut": "タイムアウト"
-      },
-      "runWorkflow": {
-        "button": "ワークフローを実行…",
-        "none": "実行できるワークフローはありません。",
-        "off": "オフ",
-        "running": "この Issue ではすでに実行中",
-        "search": "ワークフローを検索…"
-      },
-      "scope": {
-        "each": "選択した各 Issue について、次を承認します:",
-        "later": "以降の作業開始ステップは、それぞれの承認設定に従います。",
-        "one": "承認する内容:"
-      },
-      "startRuns": {
-        "back": "戻る",
-        "description": "実行を開始すると、下に表示されたプランがプレビューどおりに承認されます。",
-        "empty": "現在一致する Issue はありません。",
-        "heldBranch": "未マージのブランチ {{branch}} から作成されたため、保留されます。",
-        "loading": "開始される内容を確認中…",
-        "stale": "開いてから内容が変更されました。開始する前に新しいプランを確認してください。",
-        "startMany": "{{count}} 件の実行を開始",
-        "startOne": "実行を開始",
-        "tick": "{{issue}} を開始",
-        "titleMany": "{{name}} を既存の一致に対して実行",
-        "titleOne": "{{name}} を {{issue}} に対して実行"
-      },
-      "startWork": {
-        "startInProgress": "他の誰かがすでにこの Issue の作業を開始しようとしています",
-        "workflowRunning": "ワークフロー {{name}} がすでにこの Issue に取り組んでいます",
-        "workflowRunningUnnamed": "ワークフローがすでにこの Issue に取り組んでいます"
-      },
-      "starters": {
-        "body": "ワークフローは、Issue がトリガーに一致し始めたときに実行されます。作業の開始、待機、コメント、フォローアップの作成、通知ができます。以下から選ぶか、ゼロから始めてください。",
-        "scratch": "ゼロから始める",
-        "title": "ワークフローはまだありません"
-      },
-      "time": {
-        "daysHours": "{{days}} 日 {{hours}} 時間",
-        "hoursMinutes": "{{hours}} 時間 {{minutes}} 分",
-        "left": "残り {{span}}",
-        "minutes": "{{minutes}} 分",
-        "underMinute": "1 分未満"
-      },
-      "timeline": {
-        "empty": "この実行ではまだ何も起きていません。",
-        "label": "実行の履歴"
-      }
-    },
-    "views": {
-      "automation": "自動化"
-    }
   }
 }

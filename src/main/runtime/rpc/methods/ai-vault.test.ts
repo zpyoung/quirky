@@ -674,7 +674,6 @@ describe('aiVault.listSessions handler + shared cache', () => {
     // Why: the codex-home is sourced from the runtime, not the window-only
     // registerCoreHandlers path, so it survives in serve mode.
     expect(options?.additionalCodexSessionsDirs).toContain('/runtime/codex/home/sessions')
-    expect(options?.wslHomeDirs).toEqual([])
   })
 
   it('forwards codex-home through the real QuirkyRuntimeService construction path', async () => {

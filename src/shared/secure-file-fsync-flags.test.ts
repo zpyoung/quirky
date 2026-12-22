@@ -1,5 +1,5 @@
+import { removeTreeSync } from './tree-removal'
 import { chmodSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
-import { removeTreeSync } from './windows-transient-lock-removal'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,20 +40,7 @@ afterEach(() => {
 })
 
 describe('secure file fsync flags', () => {
-  const windowsIt = process.platform === 'win32' ? it : it.skip
-  windowsIt('opens files read/write before fsync on Windows', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'quirky-file-fsync-'))
-    createdPaths.push(directory)
-    const path = join(directory, 'record.json')
-    writeFileSync(path, '{}')
-
-    fsyncFileSync(path)
-
-    expect(openedPaths).toMatchObject([{ path, flags: 'r+' }])
-  })
-
-  const posixIt = process.platform === 'win32' ? it.skip : it
-  posixIt('fsyncs files without owner-write permission', () => {
+  it('fsyncs files without owner-write permission', () => {
     const directory = mkdtempSync(join(tmpdir(), 'quirky-file-fsync-read-only-'))
     createdPaths.push(directory)
     const path = join(directory, 'record.json')
@@ -64,7 +51,7 @@ describe('secure file fsync flags', () => {
     expect(openedPaths).toEqual([{ path, flags: 'r', ownerWritable: false }])
   })
 
-  posixIt('durably writes when umask removes owner-write from the temporary file', () => {
+  it('durably writes when umask removes owner-write from the temporary file', () => {
     const directory = mkdtempSync(join(tmpdir(), 'quirky-durable-file-fsync-read-only-'))
     createdPaths.push(directory)
     const path = join(directory, 'record.json')
@@ -83,7 +70,7 @@ describe('secure file fsync flags', () => {
     expect(statSync(path).mode & 0o777).toBe(0o600)
   })
 
-  posixIt('opens directories read-only before fsync', () => {
+  it('opens directories read-only before fsync', () => {
     const directory = mkdtempSync(join(tmpdir(), 'quirky-directory-fsync-'))
     createdPaths.push(directory)
 

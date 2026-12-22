@@ -13,10 +13,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const {
-      claudeTarget,
       claudeGeneration,
       claudeProvenance,
-      codexTarget,
       previousState,
       codexFetchGated,
       codexStateBeforeFetch,
@@ -128,10 +126,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             status: 'error'
           } satisfies ProviderRateLimits)
 
-    const latestCodexHome = await this.resolveCodexHome(codexTarget)
+    const latestCodexHome = await this.resolveCodexHome()
     const latestClaudeAuthPreparation = claudeFetchGated
       ? undefined
-      : await this.claudeAuthPreparationResolver?.(claudeTarget)
+      : await this.claudeAuthPreparationResolver?.()
     if (signal.aborted) {
       return
     }
@@ -142,15 +140,14 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       !codexFetchGated &&
       !latestCodexHome.skip &&
       codexGeneration === this.codexFetchGeneration &&
-      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
+      codexProvenance === this.getCodexProvenance(latestCodexHome.homePath)
     const codexBecameUnavailable =
       !codexFetchGated && latestCodexHome.skip && codexGeneration === this.codexFetchGeneration
     // Why: a gated cycle made no Claude attempt; applying its passthrough result would grow the failure streak and reset stale-policy clocks for free.
     const shouldApplyClaude =
       !claudeFetchGated &&
       claudeGeneration === this.claudeFetchGeneration &&
-      claudeProvenance === latestClaudeProvenance &&
-      this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
+      claudeProvenance === latestClaudeProvenance
     const shouldApplyOpencode = opencodeGeneration === this.opencodeFetchGeneration
     const shouldApplyMiniMax = miniMaxGeneration === this.minimaxFetchGeneration
 

@@ -144,7 +144,7 @@ describe('large independent recovery copies under process death', () => {
       expect(snapshot(profile.databasePath)).toEqual({ json: selectedJson, revision: 3 })
       expect(readFileSync(profile.backupPath).equals(profile.backupBytes)).toBe(true)
     },
-    // Windows CI must copy and flush several 8 MiB databases alongside other persistence suites.
-    process.platform === 'win32' ? 120_000 : 30_000
+    // CI must copy and flush several 8 MiB databases alongside other persistence suites.
+    30_000
   )
 })

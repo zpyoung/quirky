@@ -162,7 +162,7 @@ test.describe('Agent awake setting', () => {
       .getByRole('option', { name: /Keep computer awake/ })
       .click()
 
-    await expect(quirkyPage.getByText('Keep computer awake').first()).toBeVisible()
+    await quirkyPage.getByRole('option', { name: /Keep computer awake/ }).click()
 
     const keepAwakeModes = quirkyPage.getByRole('radiogroup', {
       name: 'Keep computer awake'

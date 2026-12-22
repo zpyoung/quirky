@@ -4,7 +4,7 @@ import {
   stubHeadlessReact,
   stubShallowSelector,
   stubTooltip
-} from './tab-bar-windows-shell-launch-render-stubs'
+} from './tab-bar-headless-render-stubs'
 import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
 
 // Main's answer to the window's layout commands.
@@ -40,10 +40,7 @@ const useAppStoreMock = vi.fn(
       activeGroupIdByWorktree: Record<string, string>
       pinTab: typeof pinTabMock
       unpinTab: typeof unpinTabMock
-      settings: {
-        terminalWindowsShell: 'powershell.exe' | 'cmd.exe' | 'wsl.exe' | 'git-bash'
-        terminalWindowsPowerShellImplementation: 'auto' | 'powershell.exe' | 'pwsh.exe'
-      }
+      settings: {}
     }) => unknown
   ) =>
     selector({
@@ -56,10 +53,7 @@ const useAppStoreMock = vi.fn(
       activeGroupIdByWorktree: appStoreSnapshot.activeGroupIdByWorktree,
       pinTab: pinTabMock,
       unpinTab: unpinTabMock,
-      settings: {
-        terminalWindowsShell: 'powershell.exe',
-        terminalWindowsPowerShellImplementation: 'auto'
-      }
+      settings: {}
     })
 )
 
@@ -100,10 +94,7 @@ useAppStoreExport.getState = vi.fn(() => ({
   activeGroupIdByWorktree: appStoreSnapshot.activeGroupIdByWorktree,
   pinTab: pinTabMock,
   unpinTab: unpinTabMock,
-  settings: {
-    terminalWindowsShell: 'powershell.exe',
-    terminalWindowsPowerShellImplementation: 'auto'
-  }
+  settings: {}
 }))
 
 vi.mock('../../store', () => ({

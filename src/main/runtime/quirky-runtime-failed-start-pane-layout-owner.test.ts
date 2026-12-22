@@ -13,9 +13,9 @@ describe('a start main could not make keeps its pane, showing why', () => {
       runtime.createTerminal(`id:${WORKTREE_ID}`, {
         title: 'Setup',
         keepPaneOnStartFailure: true,
-        startFailure: new Error('agent runtime needs repair')
+        shellOverride: 'powershell.exe'
       })
-    ).rejects.toThrow('agent runtime needs repair')
+    ).rejects.toThrow('names a Windows shell')
 
     expect(spawn).not.toHaveBeenCalled()
     const [row] = session().tabsByWorktree[WORKTREE_ID] ?? []
@@ -23,7 +23,7 @@ describe('a start main could not make keeps its pane, showing why', () => {
     const [leafId] = collectLeafIds(session().terminalLayoutsByTabId[row!.id]?.root)
     expect(runtime.startStatusOf(`${row!.id}:${leafId}`)).toEqual({
       status: 'failed',
-      reason: 'agent runtime needs repair'
+      reason: expect.stringContaining('names a Windows shell')
     })
   })
 

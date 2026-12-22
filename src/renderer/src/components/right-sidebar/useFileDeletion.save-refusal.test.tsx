@@ -47,8 +47,7 @@ it('cancels the delete when saving a dirty tab is refused as stale', async () =>
       openFiles: [],
       closeFile: vi.fn(),
       refreshDir,
-      setSelectedPaths: vi.fn(),
-      isWindows: false
+      setSelectedPaths: vi.fn()
     })
   )
 

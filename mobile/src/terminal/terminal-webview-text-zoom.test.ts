@@ -9,13 +9,7 @@ function normalizeStatusDotChunks(chunks: string[]) {
   return chunks.map((chunk) => normalizeStatusDotPresentation(scope, chunk)).join('')
 }
 
-/**
- * The font the document picks for this navigator.
- *
- * `startTextScaling` is what assigns it, and it also reads the two scroll elements, so the markup
- * they live in is planted first. The navigator is stubbed rather than injected into an evaluation:
- * the module reads the real one, which is the whole point of the case.
- */
+// The module reads the real navigator and the scroll elements, so both are provided.
 function resolveTerminalFontFamily(navigatorValue: {
   userAgent: string
   platform: string
@@ -41,24 +35,24 @@ describe('TerminalWebView text zoom', () => {
     const emojiSelector = String.fromCharCode(0xfe0f)
     const textDot = dot + textSelector
 
-    expect(normalizeStatusDotChunks([dot])).toBe(textDot)
-    expect(normalizeStatusDotChunks([dot + emojiSelector])).toBe(textDot)
-    expect(normalizeStatusDotChunks([dot + textSelector])).toBe(textDot)
-    expect(normalizeStatusDotChunks([dot + textSelector + emojiSelector])).toBe(textDot)
-    expect(normalizeStatusDotChunks([dot, emojiSelector, ' ready'])).toBe(`${textDot} ready`)
-    expect(normalizeStatusDotChunks([dot, textSelector, ' ready'])).toBe(`${textDot} ready`)
-    expect(normalizeStatusDotChunks([dot, textSelector, emojiSelector, ' ready'])).toBe(
-      `${textDot} ready`
-    )
-    expect(normalizeStatusDotChunks([dot, emojiSelector, textSelector, ' ready'])).toBe(
-      `${textDot} ready`
-    )
-    expect(normalizeStatusDotChunks([dot + textSelector, emojiSelector, ' ready'])).toBe(
-      `${textDot} ready`
-    )
-    expect(normalizeStatusDotChunks([dot + emojiSelector, textSelector, ' ready'])).toBe(
-      `${textDot} ready`
-    )
+    for (const chunks of [
+      [dot],
+      [dot + emojiSelector],
+      [dot + textSelector],
+      [dot + textSelector + emojiSelector]
+    ]) {
+      expect(normalizeStatusDotChunks(chunks)).toBe(textDot)
+    }
+    for (const chunks of [
+      [dot, emojiSelector],
+      [dot, textSelector],
+      [dot, textSelector, emojiSelector],
+      [dot, emojiSelector, textSelector],
+      [dot + textSelector, emojiSelector],
+      [dot + emojiSelector, textSelector]
+    ]) {
+      expect(normalizeStatusDotChunks([...chunks, ' ready'])).toBe(`${textDot} ready`)
+    }
   })
 
   const IOS_IPHONE_NAVIGATOR = {

@@ -12,91 +12,58 @@ describe('terminal live special key decision', () => {
     })
   })
 
-  it('Given Backspace with any field text Then edits locally so the mirror diff handles the PTY erase', () => {
-    // Held syllable present
-    expect(
-      getTerminalLiveSpecialKeyDecision({ key: 'Backspace', heldText: '한', sentText: '' })
-    ).toEqual({ kind: 'local-edit' })
-    // Only mirrored text present — native edit fires onChangeText and the diff erases
-    expect(
-      getTerminalLiveSpecialKeyDecision({ key: 'Backspace', heldText: '', sentText: 'abc' })
-    ).toEqual({ kind: 'local-edit' })
+  // The native edit fires onChangeText and the mirror diff handles the PTY erase.
+  it.each([
+    ['a held syllable', '한', ''],
+    ['only mirrored text', '', 'abc']
+  ])('Given Backspace with %s Then edits locally', (_name, heldText, sentText) => {
+    expect(getTerminalLiveSpecialKeyDecision({ key: 'Backspace', heldText, sentText })).toEqual({
+      kind: 'local-edit'
+    })
   })
 
-  it('Given Backspace with an empty field Then sends terminal backspace bytes', () => {
-    const decision = getTerminalLiveSpecialKeyDecision({
-      key: 'Backspace',
-      heldText: '',
-      sentText: ''
-    })
-    expect(decision.kind).toBe('send-now')
-  })
-
-  it('Given a control key with a held syllable Then commits the held text before the bytes', () => {
-    const decision = getTerminalLiveSpecialKeyDecision({
-      key: 'Tab',
-      heldText: '글',
-      sentText: '한'
-    })
-    expect(decision.kind).toBe('commit-held-then-send')
-  })
-
-  it('Given a control key with no held syllable Then sends immediately', () => {
-    const decision = getTerminalLiveSpecialKeyDecision({
-      key: 'ArrowUp',
-      heldText: '',
-      sentText: 'ls'
-    })
-    expect(decision.kind).toBe('send-now')
+  it.each([
+    ['Backspace with an empty field', 'Backspace', '', '', 'send-now'],
+    ['a control key with a held syllable', 'Tab', '글', '한', 'commit-held-then-send'],
+    ['a control key with no held syllable', 'ArrowUp', '', 'ls', 'send-now']
+  ])('decides %s', (_name, key, heldText, sentText, kind) => {
+    expect(getTerminalLiveSpecialKeyDecision({ key, heldText, sentText }).kind).toBe(kind)
   })
 })
 
 describe('terminal live accessory bytes decision', () => {
-  it('Given a local-edit accessory key with field text Then edits locally', () => {
+  it.each([
+    ['a held syllable', '한', ''],
+    ['only mirrored text', '', 'abc']
+  ])('Given a local-edit accessory key with %s Then edits locally', (_name, heldText, sentText) => {
     expect(
       getTerminalLiveAccessoryBytesDecision({
         bytes: '\x7f',
         localEdit: 'backspace',
-        heldText: '한',
-        sentText: ''
-      })
-    ).toEqual({ kind: 'local-edit', localEdit: 'backspace' })
-    expect(
-      getTerminalLiveAccessoryBytesDecision({
-        bytes: '\x7f',
-        localEdit: 'backspace',
-        heldText: '',
-        sentText: 'abc'
+        heldText,
+        sentText
       })
     ).toEqual({ kind: 'local-edit', localEdit: 'backspace' })
   })
 
-  it('Given raw accessory bytes with a held syllable Then commits held text first', () => {
-    const decision = getTerminalLiveAccessoryBytesDecision({
-      bytes: '\x1b',
-      heldText: '한',
-      sentText: ''
-    })
-    expect(decision).toEqual({ kind: 'commit-held-then-send', bytes: '\x1b' })
-  })
-
-  it('Given raw accessory bytes with nothing held Then sends immediately', () => {
-    const decision = getTerminalLiveAccessoryBytesDecision({
-      bytes: '\x1b',
-      heldText: '',
-      sentText: 'abc'
-    })
-    expect(decision).toEqual({ kind: 'send-now', bytes: '\x1b' })
-  })
-
-  it('Given a local-edit accessory key with an empty field Then sends the raw bytes', () => {
-    const decision = getTerminalLiveAccessoryBytesDecision({
-      bytes: '\x7f',
-      localEdit: 'backspace',
-      heldText: '',
-      sentText: ''
-    })
-    expect(decision).toEqual({ kind: 'send-now', bytes: '\x7f' })
+  it.each([
+    {
+      name: 'raw accessory bytes with a held syllable commit the held text first',
+      input: { bytes: '\x1b', heldText: '한', sentText: '' },
+      kind: 'commit-held-then-send'
+    },
+    {
+      name: 'raw accessory bytes with nothing held send immediately',
+      input: { bytes: '\x1b', heldText: '', sentText: 'abc' },
+      kind: 'send-now'
+    },
+    {
+      name: 'a local-edit accessory key with an empty field sends the raw bytes',
+      input: { bytes: '\x7f', localEdit: 'backspace' as const, heldText: '', sentText: '' },
+      kind: 'send-now'
+    }
+  ])('$name', ({ input, kind }) => {
+    expect(getTerminalLiveAccessoryBytesDecision(input)).toEqual({ kind, bytes: input.bytes })
   })
 })
 
@@ -145,18 +112,11 @@ describe('terminal live accessory local edit text', () => {
     expect(visits).toBeLessThanOrEqual(2)
   })
 
-  it('Given backspace Then drops the last code point of the field text', () => {
-    expect(
-      getTerminalLiveAccessoryLocalEditText({ localEdit: 'backspace', fieldText: '한글' })
-    ).toBe('한')
-    expect(getTerminalLiveAccessoryLocalEditText({ localEdit: 'backspace', fieldText: '한' })).toBe(
-      ''
-    )
-  })
-
-  it('Given forward delete Then keeps the field text unchanged', () => {
-    expect(getTerminalLiveAccessoryLocalEditText({ localEdit: 'delete', fieldText: '한글' })).toBe(
-      '한글'
-    )
+  it.each([
+    ['backspace', '한글', '한'],
+    ['backspace', '한', ''],
+    ['delete', '한글', '한글']
+  ] as const)('Given %s on %s Then the field becomes %j', (localEdit, fieldText, expected) => {
+    expect(getTerminalLiveAccessoryLocalEditText({ localEdit, fieldText })).toBe(expected)
   })
 })

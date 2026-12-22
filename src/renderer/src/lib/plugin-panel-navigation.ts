@@ -5,7 +5,10 @@ export type PanelSlotTarget = {
   groupId?: string
   resourceId?: string
 }
-type Navigation = string | PanelSlotTarget | { command: string; selection: PanelSelection }
+type Navigation =
+  | string
+  | PanelSlotTarget
+  | { command: string; selection?: PanelSelection; presentation?: 'dialog' }
 type Destination = { tabId: string; generation: string }
 type Receiver = { generation: string; send: (command: Navigation) => void }
 const frames = new Map<string, Receiver>()

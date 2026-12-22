@@ -5,7 +5,6 @@ import {
   normalizeClaudeConfigDir,
   type ClaudeRuntimeAuthPreparation,
   type ClaudeStatusLineRateLimits,
-  type NormalizedClaudeAccountSelectionTarget,
   type ProviderRateLimits
 } from './service-types'
 import { ClaudeLiveUsageWindow, sameClaudeUsageWindow } from '../claude-live-usage-window'
@@ -110,14 +109,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
 
   protected rememberClaudeAuthSnapshot(
     authPreparation: ClaudeRuntimeAuthPreparation | undefined,
-    claudeGeneration: number,
-    claudeTarget: NormalizedClaudeAccountSelectionTarget
+    claudeGeneration: number
   ): void {
     // Why: an account switch during the resolver await already cleared the snapshot; restoring the outgoing account's configDir here would cross-attribute its live posts to the new bar.
-    if (
-      claudeGeneration !== this.claudeFetchGeneration ||
-      !this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
-    ) {
+    if (claudeGeneration !== this.claudeFetchGeneration) {
       return
     }
     const configDir = normalizeClaudeConfigDir(
