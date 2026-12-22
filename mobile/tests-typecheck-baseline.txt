@@ -90,10 +90,8 @@ src/transport/host-list-load-sharing.test.ts
 src/transport/host-removal-lifecycle.test.ts
 src/transport/host-status-gates.test.ts
 src/transport/host-store.test.ts
-src/transport/rpc-client-synthesized-close-diagnostics.test.ts
 src/transport/rpc-operation.test.ts
 src/transport/rpc-session-liveness-watchdog.test.ts
-src/transport/runtime-capability-probe.test.ts
 src/transport/settings-host-client-lifecycle.test.ts
 src/worktree/agent-row-display.test.ts
 src/worktree/agent-row-lineage.test.ts

@@ -1,65 +1,31 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connect } from './rpc-client'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MockWebSocket } from '../test-support/mock-web-socket'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
 import {
   createStableLogicalRpcClient,
   isLogicalClientCutoverError,
   LogicalClientCutoverError
 } from './stable-logical-rpc-client'
+import {
+  authenticate,
+  connectClient,
+  receiveUnauthorized,
+  sentRequest,
+  sentRequests,
+  settledError,
+  useMockSocketClock
+} from './rpc-client-socket.test-fixture'
 
 vi.mock('./direct-e2ee-framing-policy', () => import('./legacy-direct-framing-test-policy'))
+vi.mock('./e2ee', () => import('./prefixed-e2ee.test-fixture'))
+vi.mock(
+  './mobile-runtime-capability-negotiation',
+  () => import('./immediate-capability-negotiation.test-fixture')
+)
 
-vi.mock('./e2ee', () => ({
-  generateKeyPair: () => ({
-    publicKey: new Uint8Array(32),
-    secretKey: new Uint8Array(32)
-  }),
-  deriveSharedKey: () => new Uint8Array(32),
-  publicKeyFromBase64: () => new Uint8Array(32),
-  publicKeyToBase64: () => 'client-public-key',
-  encrypt: (plaintext: string) => `encrypted:${plaintext}`,
-  decrypt: (raw: string) => raw.replace(/^encrypted:/, ''),
-  decryptBytes: (bytes: Uint8Array) => bytes
-}))
-
-vi.mock('./mobile-runtime-capability-negotiation', () => ({
-  negotiateMobileRuntimeCapabilities: (args: { onReady: () => void }) => args.onReady()
-}))
-
-class MockWebSocket {
-  static CONNECTING = 0
-  static OPEN = 1
-  static CLOSED = 3
-
-  readonly CONNECTING = MockWebSocket.CONNECTING
-  readonly OPEN = MockWebSocket.OPEN
-  readonly CLOSED = MockWebSocket.CLOSED
-
-  readyState = MockWebSocket.CONNECTING
-  onopen: (() => void) | null = null
-  onclose: (() => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  sent: string[] = []
-  close = vi.fn(() => {
-    this.readyState = MockWebSocket.CLOSED
-  })
-
-  constructor(readonly endpoint: string) {
-    mockSockets.push(this)
-  }
-
-  send(payload: string): void {
-    this.sent.push(payload)
-  }
-
-  open(): void {
-    this.readyState = MockWebSocket.OPEN
-    this.onopen?.()
-  }
-
-  receive(payload: unknown): void {
-    this.onmessage?.({ data: payload })
-  }
+// close() alone reports nothing, as a wedged transport does; drop() is the close that arrives.
+class SilentCloseSocket extends MockWebSocket {
+  override emitCloseOnClose = false
 
   drop(): void {
     this.close()
@@ -67,56 +33,43 @@ class MockWebSocket {
   }
 }
 
-const mockSockets: MockWebSocket[] = []
-const originalWebSocket = globalThis.WebSocket
-
-function hasSentRequest(socket: MockWebSocket, method: string): boolean {
-  return socket.sent.some(
-    (payload) =>
-      (JSON.parse(payload.replace(/^encrypted:/, '')) as { method: string }).method === method
-  )
+function connectSilentAuthenticated() {
+  const { client, socket } = connectClient()
+  authenticate(socket)
+  return { client, socket: socket as SilentCloseSocket }
 }
 
-function connectAuthenticated(): { client: ReturnType<typeof connect>; socket: MockWebSocket } {
-  const client = connect('ws://desktop.invalid', 'token', 'server-key')
-  const socket = mockSockets[mockSockets.length - 1]!
-  socket.open()
-  socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
-  socket.receive('encrypted:{"type":"e2ee_authenticated"}')
-  return { client, socket }
+/** Sends a terminal keystroke and waits until its frame is on the wire. */
+async function sendWritten(
+  { client, socket }: ReturnType<typeof connectSilentAuthenticated>,
+  options?: { timeoutMs: number }
+) {
+  const error = settledError(client.sendRequest('terminal.send', { terminal: 't' }, options))
+  await Promise.resolve()
+  expect(sentRequests(socket, 'terminal.send')).toHaveLength(1)
+  return { error }
 }
 
 // Callers presenting send failures must be able to tell "the host never got the
 // frame" from "the frame was written and only the response is missing" — the
 // latter must not be reported to the user as a definite failure.
 describe('mobile rpc-client delivery ambiguity marking', () => {
+  useMockSocketClock()
   beforeEach(() => {
-    vi.useFakeTimers()
-    mockSockets.length = 0
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
-    globalThis.WebSocket = originalWebSocket
+    Object.assign(globalThis, { WebSocket: SilentCloseSocket })
   })
 
   it.each([true, false])(
     'preserves physical delivery evidence at the cutover caller (sent=%s)',
     async (sent) => {
-      const physical = sent
-        ? connectAuthenticated()
-        : {
-            client: connect('ws://desktop.invalid', 'token', 'server-key'),
-            socket: mockSockets[0]!
-          }
+      const physical = sent ? connectSilentAuthenticated() : connectClient()
       const client = createStableLogicalRpcClient(physical.client, 'lan')
-      const replacement = connectAuthenticated()
+      const replacement = connectSilentAuthenticated()
       const requestError = client
         .sendRequest('worktree.create', { name: 'new' })
         .catch((error: unknown) => error)
       await Promise.resolve()
-      expect(hasSentRequest(physical.socket, 'worktree.create')).toBe(sent)
+      expect(sentRequests(physical.socket, 'worktree.create')).toHaveLength(sent ? 1 : 0)
 
       await client.migrateTo(replacement.client, 'tailscale')
 
@@ -125,10 +78,8 @@ describe('mobile rpc-client delivery ambiguity marking', () => {
       expect(isRpcDeliveryUnknown(error)).toBe(sent)
       expect(error).toBeInstanceOf(LogicalClientCutoverError)
       expect(isRpcDeliveryUnknown(error instanceof Error ? error.cause : null)).toBe(sent)
-      expect(hasSentRequest(replacement.socket, 'worktree.create')).toBe(false)
-      expect(
-        physical.socket.sent.filter((payload) => payload.includes('worktree.create'))
-      ).toHaveLength(sent ? 1 : 0)
+      expect(sentRequests(replacement.socket, 'worktree.create')).toHaveLength(0)
+      expect(sentRequests(physical.socket, 'worktree.create')).toHaveLength(sent ? 1 : 0)
       client.close()
     }
   )
@@ -148,96 +99,57 @@ describe('mobile rpc-client delivery ambiguity marking', () => {
   })
 
   it('marks in-flight requests as delivery-unknown when the socket drops', async () => {
-    const { client, socket } = connectAuthenticated()
-    const requestError = client.sendRequest('terminal.send', { terminal: 't' }).then(
-      () => null,
-      (error: Error) => error
-    )
-    await Promise.resolve()
-    expect(hasSentRequest(socket, 'terminal.send')).toBe(true)
+    const connection = connectSilentAuthenticated()
+    const { error } = await sendWritten(connection)
 
-    socket.drop()
+    connection.socket.drop()
 
-    const error = await requestError
-    expect(error).toMatchObject({ message: 'Connection interrupted' })
-    expect(isRpcDeliveryUnknown(error)).toBe(true)
-    client.close()
+    await expect(error).resolves.toMatchObject({ message: 'Connection interrupted' })
+    expect(isRpcDeliveryUnknown(await error)).toBe(true)
+    connection.client.close()
   })
 
   it('marks an in-flight request when the client closes before its response arrives', async () => {
-    const { client, socket } = connectAuthenticated()
-    const requestError = client.sendRequest('terminal.send', { terminal: 't' }).then(
-      () => null,
-      (error: Error) => error
-    )
-    await Promise.resolve()
-    expect(hasSentRequest(socket, 'terminal.send')).toBe(true)
+    const connection = connectSilentAuthenticated()
+    const { error } = await sendWritten(connection)
 
-    client.close()
+    connection.client.close()
 
-    const error = await requestError
-    expect(error).toMatchObject({ message: 'Client closed' })
-    expect(isRpcDeliveryUnknown(error)).toBe(true)
+    await expect(error).resolves.toMatchObject({ message: 'Client closed' })
+    expect(isRpcDeliveryUnknown(await error)).toBe(true)
   })
 
   it('marks timed-out requests as delivery-unknown', async () => {
-    const { client, socket } = connectAuthenticated()
-    // Short override so the request times out before the activity probe
-    // declares the whole socket dead (which is the drop case above).
-    const requestError = client
-      .sendRequest('terminal.send', { terminal: 't' }, { timeoutMs: 1_000 })
-      .then(
-        () => null,
-        (error: Error) => error
-      )
-    await Promise.resolve()
-    expect(hasSentRequest(socket, 'terminal.send')).toBe(true)
+    const connection = connectSilentAuthenticated()
+    // Short override so it times out before the activity probe declares the socket dead.
+    const { error } = await sendWritten(connection, { timeoutMs: 1_000 })
 
     await vi.advanceTimersByTimeAsync(1_000)
 
-    const error = await requestError
-    expect(error).toMatchObject({ message: 'Request timed out: terminal.send' })
-    expect(isRpcDeliveryUnknown(error)).toBe(true)
-    client.close()
+    await expect(error).resolves.toMatchObject({ message: 'Request timed out: terminal.send' })
+    expect(isRpcDeliveryUnknown(await error)).toBe(true)
+    connection.client.close()
   })
 
   it('marks a written request unknown when another request triggers auth recovery', async () => {
-    const { client, socket } = connectAuthenticated()
-    const sendError = client.sendRequest('terminal.send', { terminal: 't' }).then(
-      () => null,
-      (error: Error) => error
-    )
+    const { client, socket } = connectSilentAuthenticated()
+    const sendError = settledError(client.sendRequest('terminal.send', { terminal: 't' }))
     const authProbe = client.sendRequest('status.get')
     await Promise.resolve()
-    const probe = socket.sent
-      .map(
-        (payload) =>
-          JSON.parse(payload.replace(/^encrypted:/, '')) as { id: string; method: string }
-      )
-      .find((request) => request.method === 'status.get')!
 
-    socket.receive(
-      `encrypted:${JSON.stringify({ id: probe.id, ok: false, error: { code: 'unauthorized', message: 'Unauthorized' } })}`
-    )
-    await expect(authProbe).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'unauthorized' }
-    })
+    receiveUnauthorized(socket, sentRequest(socket, 'status.get').id)
+    await expect(authProbe).resolves.toMatchObject({ ok: false, error: { code: 'unauthorized' } })
 
-    const error = await sendError
-    expect(isRpcDeliveryUnknown(error)).toBe(true)
+    expect(isRpcDeliveryUnknown(await sendError)).toBe(true)
     client.close()
   })
 
   it('does not mark requests whose frame never reached the wire', async () => {
-    const { client, socket } = connectAuthenticated()
+    const { client, socket } = connectSilentAuthenticated()
     // Simulate RN dropping onclose: the socket is dead but state is still 'connected'.
     socket.readyState = MockWebSocket.CLOSED
 
-    const error = await client.sendRequest('terminal.send', { terminal: 't' }).then(
-      () => null,
-      (caught: Error) => caught
-    )
+    const error = await settledError(client.sendRequest('terminal.send', { terminal: 't' }))
     expect(error).toMatchObject({ message: 'Connection interrupted' })
     expect(isRpcDeliveryUnknown(error)).toBe(false)
     client.close()

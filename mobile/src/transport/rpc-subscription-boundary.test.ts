@@ -8,31 +8,8 @@ import { readScenarios } from '../test-support/rpc-recording/scenario-input'
 import { READY_STREAM_RELEASE_METHODS } from './rpc-client-server-subscription'
 import { RPC_SUBSCRIPTION_SITES, type RpcSubscriptionSite } from './rpc-subscription-inventory'
 
-/**
- * Makes the subscription inventory bind.
- *
- * Five failures, all of which mean "edit the list":
- *   - a file opens a stream and is not listed,
- *   - a listed file no longer opens one (stale entry — how allow-lists rot),
- *   - a listed file opens a different method than its entry claims,
- *   - the `ready-id` entries and the transport's release table name different methods,
- *   - a `recorded` entry names a family the scenario manifest does not have.
- *
- * The last one is what separates this from prose. A comment saying a stream is covered stays true
- * forever; an entry that has to resolve against `pilot-scenarios.json` stops being true the moment
- * the family is renamed or deleted.
- *
- * What this does NOT catch, all accepted:
- *   - A method that is not a string literal at the call site. `client.subscribe(method, …)` with a
- *     variable is invisible here, the same gap the raw-port ratchet accepts for a computed
- *     `sendRequest`. Every product site today spells its method.
- *   - Whether a `recorded` family's golden actually drives that file. `sites` in the manifest says
- *     so and no check ties the two together; that is one indirection further than this list is for.
- *   - Whether a wall is still real. A wall is prose by construction — it says why a recording
- *     cannot exist, and the only proof of the opposite is the recording.
- *   - `transport/` and `test-support/`, which implement and script the port rather than consuming
- *     it. A registry that forwards `subscribe` is not a call site.
- */
+// Binds rpc-subscription-inventory.ts to the code: every failure here means "edit the list".
+// Blind to non-literal method names, and skips transport/ and test-support/, which implement the port.
 
 const mobileRoot = fileURLToPath(new URL('../..', import.meta.url))
 const repoRoot = resolve(mobileRoot, '..')
