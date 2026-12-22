@@ -133,8 +133,7 @@ if (workerFixture) {
             ['--expose-gc', import.meta.filename, bundleDirectory, file, arm],
             {
               encoding: 'utf8',
-              env: { ...process.env, QUIRKY_BACKGROUND_LAUNCH: '1' },
-              windowsHide: true
+              env: { ...process.env, QUIRKY_BACKGROUND_LAUNCH: '1' }
             }
           )
           assert.equal(child.status, 0, child.stderr)

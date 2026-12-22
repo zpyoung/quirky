@@ -211,22 +211,19 @@ describe('unit module cache contents', () => {
     await expect(inventoryModuleCache(options)).rejects.toThrow('not a regular file')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects symlinked modules, manifests and cache roots',
-    async () => {
-      const options = await fixture()
-      const outside = await fixture()
-      await symlink(join(outside.path, filename), join(options.path, 'c'.repeat(40)))
-      await expect(inventoryModuleCache(options)).rejects.toThrow('not a regular file')
-      await rm(join(options.path, 'c'.repeat(40)))
-      await symlink(join(outside.path, filename), join(options.path, MODULE_CACHE_MANIFEST))
-      await expect(sealModuleCache(options)).rejects.toThrow('not a regular file')
-      await symlink(options.path, join(outside.path, 'linked-root'))
-      await expect(
-        inventoryModuleCache({ ...options, path: join(outside.path, 'linked-root') })
-      ).rejects.toThrow('cache root')
-    }
-  )
+  it.skipIf(false)('rejects symlinked modules, manifests and cache roots', async () => {
+    const options = await fixture()
+    const outside = await fixture()
+    await symlink(join(outside.path, filename), join(options.path, 'c'.repeat(40)))
+    await expect(inventoryModuleCache(options)).rejects.toThrow('not a regular file')
+    await rm(join(options.path, 'c'.repeat(40)))
+    await symlink(join(outside.path, filename), join(options.path, MODULE_CACHE_MANIFEST))
+    await expect(sealModuleCache(options)).rejects.toThrow('not a regular file')
+    await symlink(options.path, join(outside.path, 'linked-root'))
+    await expect(
+      inventoryModuleCache({ ...options, path: join(outside.path, 'linked-root') })
+    ).rejects.toThrow('cache root')
+  })
 
   it('omits oversized producer transforms but rejects an oversized addition on restore', async () => {
     const options = await fixture()

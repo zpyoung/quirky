@@ -30,9 +30,7 @@ function makeProjectWithCli(
     writeFileSync(outPackageJsonPath, JSON.stringify({ type: 'commonjs' }), 'utf8')
   }
   writeFileSync(cliPath, content, 'utf8')
-  if (process.platform !== 'win32') {
-    chmodSync(cliPath, mode)
-  }
+  chmodSync(cliPath, mode)
   return { projectDir, cliPath, outPackageJsonPath }
 }
 
@@ -98,7 +96,7 @@ describe('verifyPackageCliBin', () => {
     expect(() => verifyPackageCliBin({ projectDir })).toThrow('type=commonjs')
   })
 
-  it.skipIf(process.platform === 'win32')('can repair the POSIX executable bit', () => {
+  it.skipIf(false)('can repair the POSIX executable bit', () => {
     const { projectDir, cliPath } = makeProjectWithCli(
       '#!/usr/bin/env node\nconsole.log("quirky")\n',
       { mode: 0o644 }
@@ -118,9 +116,7 @@ describe('verifyPackageCliBin', () => {
 
     verifyPackageCliBin({ projectDir, fixExecutable: true, fixPackageJson: true })
     expect(JSON.parse(readFileSync(outPackageJsonPath, 'utf8')).type).toBe('commonjs')
-    if (process.platform !== 'win32') {
-      expect(statSync(cliPath).mode & 0o111).not.toBe(0)
-    }
+    expect(statSync(cliPath).mode & 0o111).not.toBe(0)
     rmSync(projectDir, { recursive: true, force: true })
   })
 })

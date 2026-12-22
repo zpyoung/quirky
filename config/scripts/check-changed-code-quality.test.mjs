@@ -219,7 +219,7 @@ describe('moved-code exemption', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')('reads filenames containing newlines', () => {
+  it.skipIf(false)('reads filenames containing newlines', () => {
     const repo = mkdtempSync(path.join(tmpdir(), 'changed-code-quality-newline-'))
     try {
       const git = (...args) => {

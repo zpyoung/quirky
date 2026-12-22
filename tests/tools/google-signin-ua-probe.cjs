@@ -45,11 +45,7 @@ function cleanElectronUserAgent(userAgent) {
 
 function firefoxUserAgent() {
   const platform =
-    process.platform === 'darwin'
-      ? 'Macintosh; Intel Mac OS X 10.15'
-      : process.platform === 'win32'
-        ? 'Windows NT 10.0; Win64; x64'
-        : 'X11; Linux x86_64'
+    process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10.15' : 'X11; Linux x86_64'
   return `Mozilla/5.0 (${platform}; rv:140.0) Gecko/20100101 Firefox/140.0`
 }
 

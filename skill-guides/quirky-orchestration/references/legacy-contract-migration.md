@@ -43,14 +43,6 @@ across a manual contract-boundary retry. If an ask may already have been
 answered, run the exact non-consuming recovery check printed by Quirky before
 creating any new question. Never guess among identical question threads.
 
-On packaged Windows, a legacy ask uses a two-step commit/resume protocol. The
-initial command commits the question, prints its exact
-`ask --resume <message_id>` command, and exits with launcher status `75`. Run
-that exact resume after the launcher or update boundary. For an attested WSL
-launch, preserve the printed `quirky-ide` executable and distro route. Older WSL
-workers without launch proof remain lifecycle read-only even while their
-terminal and filesystem work continue.
-
 ## Read-only inspection and takeover
 
 Read-only inspection does not consume mail:

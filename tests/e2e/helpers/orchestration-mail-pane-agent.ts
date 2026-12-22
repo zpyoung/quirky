@@ -139,9 +139,7 @@ export function createMailPaneAgent(options: MailPaneAgentOptions = {}): MailPan
   writeFileSync(scriptPath, AGENT_SOURCE)
   writeFileSync(ledgerPath, '')
 
-  // Why forward slashes: valid for node on Windows and parsed identically by
-  // PowerShell, cmd, and POSIX shells, where raw backslashes would be eaten.
-  const quote = (value: string): string => `"${value.replaceAll('\\', '/')}"`
+  const quote = (value: string): string => `"${value}"`
 
   const readLedger = (): AgentLedgerEntry[] => {
     if (!existsSync(ledgerPath)) {

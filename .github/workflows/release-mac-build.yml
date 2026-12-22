@@ -80,7 +80,7 @@ jobs:
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
 
-      # Why: a relay-era ref (before #27215) needs the Windows relay addon this build no longer compiles.
+      # Why: a relay-era ref (before #27215) ships an SSH relay this build no longer produces.
       - name: Refuse a ref that still ships the SSH relay
         shell: bash
         run: |
@@ -270,7 +270,7 @@ jobs:
         if: ${{ !inputs.qualification_only }}
         # Why: re-draft immediately if electron-builder flipped the GitHub
         # release public, then fail. Checking without restoring leaves
-        # /releases/latest serving a missing Windows exe.
+        # /releases/latest serving an incomplete release.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

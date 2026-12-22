@@ -183,7 +183,6 @@ describe.skipIf(process.platform === 'win32')(
         const endpoint: LegacyRelayEndpoint = {
           endpoint: sockPath,
           connectCommand: releasedRelayConnectCommand(install, sockPath),
-          wrapCommand: true,
           host: getRemoteHostPlatform('linux-x64'),
           nodePath: process.execPath
         }

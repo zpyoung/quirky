@@ -26,7 +26,7 @@ export const MANUAL_ONLY_E2E_SPECS = ['tests/e2e/ssh-quirkyd-phone-feed-list.spe
 
 // Shared fixtures and workflow changes must exercise every managed-SSH consumer.
 const MANAGED_SSH_HARNESS =
-  /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|quirkyd-upgrade-(?:profile|retained-state)|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture|windows-host-quirkyd-processes)\.ts$/
+  /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|quirkyd-upgrade-(?:profile|retained-state)|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture)\.ts$/
 
 export const PR_E2E_SOURCE_ROUTES = [
   {
@@ -105,15 +105,6 @@ export const PR_E2E_SOURCE_ROUTES = [
         /^src\/(?:cli\/runtime\/(?:launch|serve-)|main\/quirkyd\/(?:main|quirkyd-entry|quirkyd-instance-lock|quirkyd-command-arguments|quirkyd-lifecycle)\.ts$|main\/startup\/desktop-profile-instance-lock\.ts$|main\/daemon\/daemon-(?:spawner|endpoint-adoption|init)|main\/server\/serve-)/.test(
           file
         ))
-  },
-  {
-    id: 'clipboard.windows-copy-file',
-    specs: ['tests/e2e/file-explorer-copy-file-windows.spec.ts'],
-    matches: (file) =>
-      isProductSource(file) &&
-      /^src\/(?:main\/window\/clipboard-(?:file-copy|ipc-handlers)|renderer\/src\/components\/right-sidebar\/file-explorer-row-file-transfer)\.ts$/.test(
-        file
-      )
   },
   {
     id: 'ssh.quirkyd-auto-convert',
@@ -267,8 +258,7 @@ export const PR_E2E_SOURCE_ROUTES = [
       'tests/e2e/ssh-quirkyd-retained-upgrade-state.spec.ts',
       'tests/e2e/ssh-quirkyd-shared-home-machines.spec.ts',
       'tests/e2e/ssh-quirkyd-shared-login-migration.spec.ts',
-      'tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts',
-      'tests/e2e/ssh-quirkyd-windows-cli-matrix.spec.ts'
+      'tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts'
     ],
     matches: (file) =>
       isProductSource(file) &&
@@ -288,14 +278,11 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    id: 'terminal.windows-wsl-launch-and-paste',
-    specs: [
-      'tests/e2e/golden-tab-bar-agent-launch.spec.ts',
-      'tests/e2e/terminal-windows-shell-paste-ownership.spec.ts'
-    ],
+    id: 'terminal.agent-launch-and-paste',
+    specs: ['tests/e2e/golden-tab-bar-agent-launch.spec.ts'],
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:config\/scripts\/verify-playwright-participation\.mjs$|src\/main\/(?:wsl[/-]|pty\/.*wsl|providers\/wsl)|src\/shared\/(?:wsl-|windows-terminal-shell|shell-argument-quoting)|src\/renderer\/src\/.*(?:terminal-paste|pty-paste)|tests\/e2e\/(?:golden-tab-bar-agent-launch\.spec|terminal-windows-shell-paste-ownership\.spec|terminal-inline-images-windows\.spec|helpers\/golden-stub-agent)|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))/.test(
+      /^(?:config\/scripts\/verify-playwright-participation\.mjs$|src\/shared\/shell-argument-quoting|src\/renderer\/src\/.*(?:terminal-paste|pty-paste)|tests\/e2e\/(?:golden-tab-bar-agent-launch\.spec|helpers\/golden-stub-agent))/.test(
         file
       )
   },
@@ -516,13 +503,6 @@ export function shouldRunReusablePrE2e(changedPaths, options = {}) {
   )
 }
 
-export function hasWslSourceChange(changedPaths) {
-  const route = PR_E2E_SOURCE_ROUTES.find(
-    (candidate) => candidate.id === 'terminal.windows-wsl-launch-and-paste'
-  )
-  return changedPaths.some(route.matches)
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let input = ''
   process.stdin.setEncoding('utf8')
@@ -535,8 +515,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   if (process.argv.includes('--reusable-workflow')) {
     process.stdout.write(`${shouldRunReusablePrE2e(changedPaths, options)}\n`)
-  } else if (process.argv.includes('--wsl-source')) {
-    process.stdout.write(`${hasWslSourceChange(changedPaths)}\n`)
   } else if (process.argv.includes('--native-ime-source')) {
     process.stdout.write(`${hasNativeImeSourceChange(changedPaths)}\n`)
   } else {

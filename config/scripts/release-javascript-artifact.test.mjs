@@ -305,17 +305,14 @@ describe('release JavaScript transfer', () => {
     )
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects symlinks instead of following files outside the build',
-    () => {
-      const options = fixture()
-      symlinkSync(
-        join(options.root, 'out', 'main', 'index.js'),
-        join(options.root, 'out', 'linked.js')
-      )
-      expect(() => packReleaseJavascript(options)).toThrow('contains a symlink')
-    }
-  )
+  it.skipIf(false)('rejects symlinks instead of following files outside the build', () => {
+    const options = fixture()
+    symlinkSync(
+      join(options.root, 'out', 'main', 'index.js'),
+      join(options.root, 'out', 'linked.js')
+    )
+    expect(() => packReleaseJavascript(options)).toThrow('contains a symlink')
+  })
 
   it.each([
     'preload/index.js',

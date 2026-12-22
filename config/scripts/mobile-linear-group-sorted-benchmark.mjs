@@ -39,15 +39,12 @@ async function load(file, contents) {
 const file = 'mobile/src/tasks/mobile-tasks-reviewer-linear.ts'
 const original = await load(
   file,
-  execFileSync('git', ['show', `${baseline}:${file}`], { encoding: 'utf8', windowsHide: true })
+  execFileSync('git', ['show', `${baseline}:${file}`], { encoding: 'utf8' })
 )
 const current = await load(file, readFileSync(file, 'utf8'))
 const sorterRef = process.argv[3]
 const sorter = sorterRef
-  ? await load(
-      file,
-      execFileSync('git', ['show', `${sorterRef}:${file}`], { encoding: 'utf8', windowsHide: true })
-    )
+  ? await load(file, execFileSync('git', ['show', `${sorterRef}:${file}`], { encoding: 'utf8' }))
   : original
 const results = []
 for (const count of [25, 200, 1000]) {

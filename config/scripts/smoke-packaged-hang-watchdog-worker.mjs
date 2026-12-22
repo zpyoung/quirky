@@ -26,9 +26,6 @@ function readAppDirArg(argv) {
   if (process.platform === 'darwin') {
     return 'dist/mac-arm64/Quirky.app'
   }
-  if (process.platform === 'win32') {
-    return 'dist/win-unpacked'
-  }
   return 'dist/linux-unpacked'
 }
 

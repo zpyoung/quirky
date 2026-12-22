@@ -1508,9 +1508,6 @@
   "auto.components.onboarding.OnboardingFlow.a5e5da02f7": {
     "ko": "연동"
   },
-  "auto.components.onboarding.OnboardingFlow.windowsTerminalSubtitle": {
-    "ko": "새 창에서 사용할 기본 셸과 terminal에서 오른쪽 클릭이 동작하는 방식을 선택하세요."
-  },
   "auto.components.onboarding.ThemeStep.7ee9234e54": {
     "ko": "Ghostty 설정을 찾았습니다."
   },
@@ -2339,12 +2336,6 @@
   "auto.components.settings.ProjectWindowsRuntimeSetting.defaultRuntime": {
     "ko": "기본값({{value0}})"
   },
-  "auto.components.settings.ProjectWindowsRuntimeSetting.distroMissing": {
-    "ko": "{{value0}}이(가) WSL에 설치되어 있지 않습니다. 설치된 배포판을 선택하거나 이 프로젝트를 Windows로 전환하세요."
-  },
-  "auto.components.settings.ProjectWindowsRuntimeSetting.distroRequired": {
-    "ko": "WSL 배포판을 선택하거나 이 프로젝트를 Windows로 전환하세요."
-  },
   "auto.components.settings.ProjectWindowsRuntimeSetting.inheritedWindows": {
     "ko": "프로젝트 재정의가 없습니다. 일반 설정에서 Windows를 선택합니다."
   },
@@ -2368,9 +2359,6 @@
   },
   "auto.components.settings.ProjectWindowsRuntimeSetting.selectDistro": {
     "ko": "배포판 선택"
-  },
-  "auto.components.settings.ProjectWindowsRuntimeSetting.wslUnavailable": {
-    "ko": "WSL을 사용할 수 없습니다. 이 프로젝트를 Windows로 전환하거나 WSL을 복구하세요."
   },
   "auto.components.settings.ProviderHostScopeControl.change_host": {
     "ko": "원격 서버 열기"
@@ -2945,9 +2933,6 @@
   "auto.components.settings.accounts.search.b7c2cee442": {
     "ko": "실험적"
   },
-  "auto.components.settings.accounts.search.bdbd1e668e": {
-    "ko": "Windows"
-  },
   "auto.components.settings.accounts.search.c759741d77": {
     "ko": "할당량"
   },
@@ -2959,9 +2944,6 @@
   },
   "auto.components.settings.advanced.search.e04e9db503": {
     "ko": "고급"
-  },
-  "auto.components.settings.agents.search.77c02fa3c3": {
-    "ko": "Windows"
   },
   "auto.components.settings.agents.search.agentPermissions": {
     "ko": "에이전트 권한"
@@ -3263,12 +3245,6 @@
   "auto.components.settings.general.search.c56cb6f1c2": {
     "ko": "네트워크"
   },
-  "auto.components.settings.general.search.defaultProjectRuntime": {
-    "ko": "기본 프로젝트 런타임"
-  },
-  "auto.components.settings.general.search.defaultProjectRuntimeDescription": {
-    "ko": "로컬 Windows 프로젝트가 상속할 런타임을 선택합니다."
-  },
   "auto.components.settings.general.search.e1ee631696": {
     "ko": "편집기"
   },
@@ -3535,9 +3511,6 @@
   },
   "auto.components.settings.repository.search.projectRuntime": {
     "ko": "프로젝트 런타임"
-  },
-  "auto.components.settings.repository.search.projectRuntimeDescription": {
-    "ko": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다."
   },
   "auto.components.settings.runtime.environments.search.09568ccc65": {
     "ko": "서버"
@@ -4841,18 +4814,6 @@
   "auto.lib.pr.comment.audience.empty.human": {
     "ko": "사람 댓글이 없습니다."
   },
-  "auto.lib.projectSkillRuntime.distroMissing": {
-    "ko": "선택한 WSL 배포판을 사용할 수 없습니다. 사용 가능한 배포판을 선택하거나 이 프로젝트를 Windows로 전환하세요."
-  },
-  "auto.lib.projectSkillRuntime.distroRequired": {
-    "ko": "이 스킬을 설치하기 전에 프로젝트의 WSL 배포판을 선택하세요."
-  },
-  "auto.lib.projectSkillRuntime.wslDefault": {
-    "ko": "WSL 기본값"
-  },
-  "auto.lib.projectSkillRuntime.wslUnavailable": {
-    "ko": "이 스킬을 설치하려면 프로젝트 런타임에 WSL이 필요합니다."
-  },
   "auto.lib.source.control.agent.action.plan.3f0ea9aa0d": {
     "ko": "agent 시작 명령을 만들 수 없습니다."
   },
@@ -5342,9 +5303,6 @@
   "auto.components.settings.general.search.foldKw": {
     "ko": "접기"
   },
-  "auto.components.settings.general.search.runtime": {
-    "ko": "런타임"
-  },
   "auto.components.settings.general.search.visibility": {
     "ko": "표시 여부"
   },
@@ -5774,23 +5732,11 @@
   "auto.components.settings.agents.search.01926b9d8c": {
     "ko": "AI 코딩 에이전트, 기본 에이전트 및 명령 재정의를 구성합니다."
   },
-  "auto.components.settings.agents.search.agentRuntime": {
-    "ko": "에이전트 런타임"
-  },
-  "auto.components.settings.agents.search.runtime": {
-    "ko": "런타임"
-  },
-  "auto.components.settings.agents.search.installedAgentsWsl": {
-    "ko": "WSL에 설치된 에이전트"
-  },
   "auto.components.settings.agents.search.ff457e1e7b": {
     "ko": "데몬"
   },
   "auto.components.settings.general.search.40c9585e43": {
     "ko": "프롬프트 캐시가 만료될 때까지의 시간을 표시하는 카운트다운 타이머(Claude 에이전트)"
-  },
-  "auto.components.settings.AgentRuntimeSetting.label": {
-    "ko": "에이전트 런타임"
   },
   "auto.components.settings.CliSkillRuntimeSetup.windowsPathUnknown": {
     "ko": "WSL 셸 명령의 PATH를 확인할 수 없습니다"
@@ -5914,9 +5860,6 @@
   },
   "auto.components.settings.repository.search.origin": {
     "ko": "origin"
-  },
-  "auto.components.settings.repository.search.runtime": {
-    "ko": "런타임"
   },
   "auto.components.settings.RepositoryForkSyncSection.syncedDescriptionPlural": {
     "ko": "{{branch}} 브랜치를 커밋 {{count}}개만큼 fast-forward 했습니다."

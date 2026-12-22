@@ -36,13 +36,13 @@ export type ElectronHomeIsolation = {
   realHome: string
 }
 
-function normalizeComparablePath(candidatePath: string, platform = process.platform): string {
+function normalizeComparablePath(candidatePath: string): string {
   const normalized = path.resolve(candidatePath)
-  return platform === 'win32' ? normalized.toLowerCase() : normalized
+  return normalized
 }
 
-export function areSameHomePath(left: string, right: string, platform = process.platform): boolean {
-  return normalizeComparablePath(left, platform) === normalizeComparablePath(right, platform)
+export function areSameHomePath(left: string, right: string): boolean {
+  return normalizeComparablePath(left) === normalizeComparablePath(right)
 }
 
 function assertOverlayDoesNotReplaceIsolation(
@@ -73,12 +73,7 @@ export function createElectronHomeIsolation({
   // short names). Git canonicalizes worktree paths, so a non-canonical HOME
   // makes freshly created worktrees invisible to Quirky's listing comparisons.
   const isolatedHome = realpathSync.native(requestedIsolatedHome)
-  // Why: Windows resolves roaming AppData under USERPROFILE, and Electron 43 crashes natively
-  // (0xFFFF7003) when that lookup fails before userData is pinned.
-  if (process.platform === 'win32') {
-    mkdirSync(path.join(isolatedHome, 'AppData', 'Roaming'), { recursive: true })
-    mkdirSync(path.join(isolatedHome, 'AppData', 'Local'), { recursive: true })
-  }
+
   // Why: a bad fixture path must fail before Electron can resolve a real Codex
   // home; userData isolation alone does not change app.getPath('home').
   if (areSameHomePath(isolatedHome, realHome)) {

@@ -50,9 +50,7 @@ function shellQuote(value: string): string {
 
 function fixtureCommand(): string {
   const command = [process.execPath, fixturePath]
-  return process.platform === 'win32'
-    ? command.map((value) => `"${value.replaceAll('"', '""')}"`).join(' ')
-    : command.map(shellQuote).join(' ')
+  return command.map(shellQuote).join(' ')
 }
 
 async function callRuntime<TResult>(page: Page, method: string, params: unknown): Promise<TResult> {

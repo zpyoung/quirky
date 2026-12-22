@@ -83,15 +83,4 @@ describe('checkNativeBuildDirArtifacts', () => {
       checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'darwin', arch: 'arm64' })
     ).toMatch(/spawn-helper is missing/)
   })
-
-  it('rejects a Windows addon built for another arch', () => {
-    const dir = makePackage()
-    mkdirSync(path.join(dir, 'conpty'))
-    for (const file of ['conpty.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe']) {
-      writeFileSync(path.join(dir, file), 'not-a-pe')
-    }
-    expect(
-      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'win32', arch: 'arm64' })
-    ).toMatch(/not arm64/)
-  })
 })

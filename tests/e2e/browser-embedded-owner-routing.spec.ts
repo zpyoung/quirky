@@ -11,24 +11,13 @@ import { ensureTerminalVisible, getActiveWorktreeId, waitForActiveWorktree } fro
 
 const execFileAsync = promisify(execFile)
 // Why: Unix-domain helper sockets can exceed platform path limits under macOS's long temp root.
-const shortTempRoot =
-  process.platform === 'win32' ? os.tmpdir() : path.join(path.parse(os.tmpdir()).root, 'tmp')
+const shortTempRoot = path.join(path.parse(os.tmpdir()).root, 'tmp')
 const helperSocketDir = mkdtempSync(path.join(shortTempRoot, 'ob-'))
-const blockedBrowserPath = path.join(
-  helperSocketDir,
-  process.platform === 'win32' ? 'blocked-browser.cmd' : 'blocked-browser'
-)
+const blockedBrowserPath = path.join(helperSocketDir, 'blocked-browser')
 const externalLaunchMarker = `${blockedBrowserPath}.attempted`
 
-writeFileSync(
-  blockedBrowserPath,
-  process.platform === 'win32'
-    ? '@echo off\r\ntype nul > "%~f0.attempted"\r\nexit /b 97\r\n'
-    : '#!/bin/sh\n: > "$0.attempted"\nexit 97\n'
-)
-if (process.platform !== 'win32') {
-  chmodSync(blockedBrowserPath, 0o755)
-}
+writeFileSync(blockedBrowserPath, '#!/bin/sh\n: > "$0.attempted"\nexit 97\n')
+chmodSync(blockedBrowserPath, 0o755)
 
 test.use({
   quirkyAppExtraEnv: {
@@ -140,7 +129,7 @@ async function readEmbeddedPage(
 }
 
 function agentBrowserBinary(): string {
-  const suffix = process.platform === 'win32' ? '.exe' : ''
+  const suffix = ''
   return path.join(
     process.cwd(),
     'node_modules',

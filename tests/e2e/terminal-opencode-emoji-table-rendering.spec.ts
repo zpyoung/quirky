@@ -65,9 +65,6 @@ async function writeStdout(chunk) {
   await new Promise((resolve) => {
     process.stdout.write(chunk, resolve)
   })
-  if (process.platform === 'win32') {
-    await new Promise((resolve) => setTimeout(resolve, 8))
-  }
 }
 await writeStdout('\\x1b[?2026h\\x1b[?25l\\x1b[2J\\x1b[H')
 for (const line of ${JSON.stringify(table.split('\r\n'))}) {

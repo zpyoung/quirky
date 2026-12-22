@@ -94,8 +94,7 @@ jobs:
           sha256="$(sha256sum "$apk" | cut -d ' ' -f 1)"
           # A sibling file in `sha256sum -c` format, so verifying a download is one command
           # and no retyped digest. The asset globs below match *.apk and skip it. The ` *`
-          # marker is binary mode: Git Bash's sha256sum reads text mode as a licence to
-          # translate line endings while hashing, which would fail on a valid APK.
+          # marker is binary mode, so no reader translates line endings while hashing.
           printf '%s *%s\n' "$sha256" "$(basename "$apk")" > "$apk.sha256"
 
           {

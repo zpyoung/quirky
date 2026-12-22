@@ -336,7 +336,7 @@ test.describe('Terminal hidden view parking', () => {
       // interrupt it and wait for the shell to take input back before probing.
       await sendToTerminal(quirkyPage, tabAPtyId, '\x03')
       // Why rethrow: the readiness failure reads as a dead shell, but the only new
-      // dependency here is Ctrl-C reaching the foreground TUI (ConPTY translates it).
+      // dependency here is Ctrl-C reaching the foreground TUI.
       await waitForPtyShellEcho(quirkyPage, tabAPtyId, 15_000).catch((error: unknown) => {
         throw new Error(
           `Ctrl-C did not hand the PTY back from the fixture TUI: ${error instanceof Error ? error.message : String(error)}`
@@ -347,7 +347,7 @@ test.describe('Terminal hidden view parking', () => {
       // proves the revealed terminal accepts input end-to-end, not just echo.
       const typedMarker = `PARKED_TYPED_OK_${runId}`
       const typedProbeScript = `console.log('PARKED_TYPED_OK_' + '${runId}')`
-      // Why: delivered via a temp file — `node -e` quoting is not PowerShell-safe (#8521).
+      // Why: delivered via a temp file, which sidesteps `node -e` shell quoting.
       await runNodeScriptInTerminal(quirkyPage, tabAPtyId, typedProbeScript, {
         prefix: 'quirky-parked-typed-probe'
       })
@@ -388,7 +388,7 @@ test.describe('Terminal hidden view parking', () => {
     // before the store assertion lands.
     const payload = `\x1b]0;${parkedTitle}\x07\x07${marker}\n`
     const sideEffectScript = `process.stdout.write(${JSON.stringify(payload)}); setTimeout(() => process.exit(0), 30000)`
-    // Why: delivered via a temp file — `node -e` quoting is not PowerShell-safe (#8521).
+    // Why: delivered via a temp file, which sidesteps `node -e` shell quoting.
     await runNodeScriptInTerminal(quirkyPage, tabAPtyId, sideEffectScript, {
       prefix: 'quirky-parked-side-effect'
     })

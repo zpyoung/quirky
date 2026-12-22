@@ -81,8 +81,7 @@ it('retains the folder instance and metadata through upgrade, listing, and Store
       listFolderWorkspaces: () => []
     },
     repo,
-    reloaded.getAllWorktreeMeta(),
-    new Map()
+    reloaded.getAllWorktreeMeta()
   )
   for (const rows of [detected, runtime]) {
     expect(rows[0]).toMatchObject({

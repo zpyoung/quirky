@@ -12,10 +12,7 @@ import {
 test('installed OMP renders the task draft without starting a turn', async ({
   quirkyPage
 }, testInfo) => {
-  test.skip(
-    !process.env.QUIRKY_OMP_PROOF_BINARY || process.platform === 'win32',
-    'Opt-in POSIX OMP runtime proof'
-  )
+  test.skip(!process.env.QUIRKY_OMP_PROOF_BINARY, 'Opt-in POSIX OMP runtime proof')
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
   await ensureTerminalVisible(quirkyPage)
@@ -43,21 +40,18 @@ export default function (api) {
   await execInTerminal(
     quirkyPage,
     ptyId,
-    buildShellCommandFromArgv(
-      [
-        'env',
-        `QUIRKY_OMP_PREFILL=${draft}`,
-        'QUIRKY_PI_STATUS_OWNED=',
-        process.env.QUIRKY_OMP_PROOF_BINARY ?? '',
-        '--no-session',
-        '--no-extensions',
-        '--extension',
-        sourcePath,
-        '--extension',
-        probePath
-      ],
-      'posix'
-    )
+    buildShellCommandFromArgv([
+      'env',
+      `QUIRKY_OMP_PREFILL=${draft}`,
+      'QUIRKY_PI_STATUS_OWNED=',
+      process.env.QUIRKY_OMP_PROOF_BINARY ?? '',
+      '--no-session',
+      '--no-extensions',
+      '--extension',
+      sourcePath,
+      '--extension',
+      probePath
+    ])
   )
   await expect
     .poll(

@@ -12,14 +12,13 @@ import { literalString, propertyName, unwrap } from './static-module-specifiers.
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 // Ratchet for synchronous child-process launches in Electron main and shared code: each one
-// freezes every window until the child exits, and on Windows antivirus makes every launch slow.
+// freezes every window until the child exits.
 // Per file it counts uses of the launch APIs and of the repo's synchronous wrappers around them.
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const BASELINE_PATH = 'config/main-sync-spawn-baseline.txt'
 const SCAN_DIRECTORIES = ['src/main', 'src/shared']
 const PROCESS_ADVICE = 'use runProcess or spawnProcess from @quirky/process-host'
-const SECURE_ADVICE = `rewrites a DACL on the calling thread, and a directory rewrite blocks on its whole subtree; use restrictWindowsDirectory for a directory, or raise this file's count in ${BASELINE_PATH} (or add a row)`
 // Gated modules (package names, or repo-relative paths without extension, re-exporters included)
 // and the advice for each gated function they export.
 const GATED_FAMILIES = [
@@ -29,24 +28,8 @@ const GATED_FAMILIES = [
   },
   { modules: ['@quirky/process-host'], advice: { runProcessSync: PROCESS_ADVICE } },
   {
-    modules: ['src/shared/secure-path-windows-acl'],
-    advice: { restrictWindowsPathSync: SECURE_ADVICE }
-  },
-  {
     modules: ['src/main/git/command-runner/git-exec-file', 'src/main/git/runner'],
     advice: { gitExecFileSync: 'use gitExecFileAsync' }
-  },
-  {
-    modules: ['src/main/wsl'],
-    advice: {
-      getWslHome: 'use getWslHomeAsync',
-      listWslDistros: 'use listWslDistrosAsync',
-      wslUncDirectoryExists: 'use wslUncDirectoryExistsAsync'
-    }
-  },
-  {
-    modules: ['src/main/wsl'],
-    advice: { isWslAvailable: 'use isWslAvailableAsync' }
   }
 ]
 const ADVICE = new Map(GATED_FAMILIES.flatMap((family) => Object.entries(family.advice)))
@@ -60,19 +43,14 @@ const FALLBACK_OPERATORS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.Synt
 const BASELINE_HEADER = [
   '# Synchronous child-process launches in production src/main and src/shared, per file: uses of',
   '# execFileSync/spawnSync/execSync, runProcessSync and the repo sync wrappers listed in',
-  '# config/scripts/check-main-sync-spawn-ratchet.mjs (synchronous ACL rewrites and grants, which',
-  '# can block on a whole directory subtree).',
+  '# config/scripts/check-main-sync-spawn-ratchet.mjs.',
   '# Some entries run in the daemon or quirkyd process, or are test harnesses outside the test-path',
   '# conventions. This is a RATCHET: counts may only go DOWN.',
   '# Prune after removing launches: pnpm check:main-sync-spawn-ratchet --prune'
 ]
 
-function normalized(file) {
-  return file.replaceAll('\\', '/')
-}
-
 function moduleKey(file) {
-  return normalized(file).replace(/\.[cm]?[jt]sx?$/, '')
+  return file.replace(/\.[cm]?[jt]sx?$/, '')
 }
 
 function symbolsOf(key) {
@@ -83,17 +61,12 @@ function symbolsOf(key) {
 }
 
 /** Gated functions a module specifier exports, or null when the module is not gated. */
-export function gatedSymbolsFor(file, specifier) {
-  const normalizedSpecifier = normalized(specifier)
-  if (!normalizedSpecifier.startsWith('.')) {
-    return symbolsOf(normalizedSpecifier)
+function gatedSymbolsFor(file, specifier) {
+  if (!specifier.startsWith('.')) {
+    return symbolsOf(specifier)
   }
   return symbolsOf(
-    moduleKey(
-      path.posix.normalize(
-        path.posix.join(path.posix.dirname(normalized(file)), normalizedSpecifier)
-      )
-    )
+    moduleKey(path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)))
   )
 }
 
@@ -342,7 +315,6 @@ export function collectSyncSpawnSources(root = ROOT) {
       SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}`),
       { cwd: root, exclude: ['**/node_modules/**'] }
     )
-      .map(normalized)
       .filter(isRatchetedSourcePath)
       .sort()
       .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])

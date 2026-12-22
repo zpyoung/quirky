@@ -11,7 +11,7 @@ import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-over
 import { chatComposer, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
-import { SUPPORTED, test, type ClaudeStub } from './helpers/structured-claude-stub'
+import { test, type ClaudeStub } from './helpers/structured-claude-stub'
 import {
   createStructuredAgentSessionId,
   structuredAgentSessionCreateParams
@@ -227,7 +227,6 @@ for (const disabled of projects.length ? [true] : [true, false]) {
     quirkyPage: page,
     claudeStub
   }) => {
-    test.skip(!SUPPORTED, 'POSIX provider fixture')
     test.setTimeout(120000)
     await waitForSessionReady(page)
     const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
@@ -319,7 +318,6 @@ for (const name of projects) {
     claudeStub,
     testRepoPath
   }, info) => {
-    test.skip(!SUPPORTED, 'Provider fixture needs a POSIX shell')
     test.setTimeout(300000)
     await waitForSessionReady(page)
     const worktreeId = await waitForActiveWorktree(page)
@@ -656,7 +654,6 @@ for (const name of projects) {
     quirkyPage: page,
     claudeStub
   }, info) => {
-    test.skip(!SUPPORTED, 'Provider fixture needs a POSIX shell')
     test.setTimeout(180000)
     await waitForSessionReady(page)
     const worktreeId = await waitForActiveWorktree(page)

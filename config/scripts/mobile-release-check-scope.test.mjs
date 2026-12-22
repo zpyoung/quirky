@@ -179,7 +179,7 @@ function fixture(detectorStep = detector) {
   return { directory, git, write, commit, detect }
 }
 
-describe.skipIf(process.platform === 'win32')('the Linux workflow detector command', () => {
+describe.skipIf(false)('the Linux workflow detector command', () => {
   it('skips Ruby after a source-only commit', () => {
     const repo = fixture()
     repo.write('mobile/src/view.tsx', 'export const view = 2\n')
@@ -218,7 +218,7 @@ describe.skipIf(process.platform === 'win32')('the Linux workflow detector comma
   })
 })
 
-describe.skipIf(process.platform === 'win32')('the mobile test detector command', () => {
+describe.skipIf(false)('the mobile test detector command', () => {
   const testDetector = steps.find((step) => step.id === 'test-scope')
   it('skips release-only changes while retaining source changes', () => {
     const repo = fixture(testDetector)

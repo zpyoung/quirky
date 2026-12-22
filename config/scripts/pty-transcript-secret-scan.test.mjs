@@ -10,7 +10,7 @@ import {
   redactTranscript,
   scanTranscriptForSecrets
 } from './pty-transcript-secret-scan.mjs'
-import { parseArgs, resolveSpawn } from './capture-agent-pty-transcript.mjs'
+import { parseArgs } from './capture-agent-pty-transcript.mjs'
 
 describe('pty transcript secret scan', () => {
   it('finds the account row of a ready screen', () => {
@@ -121,13 +121,5 @@ describe('capture argv', () => {
     const { options } = parseArgs(['--scan', 'a.txt', 'b.txt', '--redact'])
     expect(options.scan).toEqual(['a.txt', 'b.txt'])
     expect(options.redact).toBe(true)
-  })
-
-  it('routes a Windows shim through cmd.exe, which node-pty cannot spawn directly', () => {
-    expect(resolveSpawn(['agy.cmd', '--model', 'sonnet'])).toEqual(
-      process.platform === 'win32'
-        ? { file: 'cmd.exe', args: ['/c', '"agy.cmd"', '--model', 'sonnet'] }
-        : { file: 'agy.cmd', args: ['--model', 'sonnet'] }
-    )
   })
 })

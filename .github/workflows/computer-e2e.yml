@@ -25,7 +25,6 @@ on:
       - '!src/main/daemon/daemon-init-mock-types.ts'
       - '!src/main/daemon/serialize-grid-roundtrip.ts'
       - '!src/main/daemon/mock-descendant-sweep.ts'
-      - '!src/main/daemon/daemon-host-relocation.test-fixture.ts'
       - '!src/main/daemon/daemon-endpoint-reachability-test-harness.ts'
       - 'src/main/providers/local-pty-provider.ts'
       - 'native/computer-use-macos/**'

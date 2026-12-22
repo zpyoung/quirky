@@ -13,7 +13,7 @@
  *
  * Compiled against the pinned Node's hash-verified headers (src/shared/node-runtime-pin.ts)
  * at N-API 8, so the matrix varies only platform/arch/libc (design D2):
- *   linux-{x64,arm64}-{glibc,musl}, darwin-arm64, win32-{x64,arm64}
+ *   linux-{x64,arm64}-{glibc,musl}, darwin-arm64
  *
  * CI runs this once per slot, each on the runner or container that owns that libc/arch, and
  * merges the resulting `out/quirkyd-prebuilds` trees. `--slot=<name>` forces the label so
@@ -35,7 +35,7 @@ import process from 'node:process'
 import {
   DARWIN_SERVER_TARGET,
   NODE_RUNTIME_PIN,
-  QUIRKYD_TEMPLATE_TARGETS,
+  SERVER_TARGETS,
   isNodeRuntimeTarget
 } from '../../src/shared/node-runtime-pin.ts'
 import {
@@ -125,7 +125,7 @@ export function requestedSlots(argv = process.argv) {
   if (unsupported !== undefined) {
     throw new Error(`[quirkyd-prebuilds] unsupported slot: ${unsupported}`)
   }
-  return slots.length > 0 ? slots : QUIRKYD_TEMPLATE_TARGETS
+  return slots.length > 0 ? slots : SERVER_TARGETS
 }
 
 /**
@@ -219,11 +219,6 @@ async function compileNodePty(sourceDir, slot) {
   const ptySourcePath = join(stagedDir, 'src', 'unix', 'pty.cc')
   writeFileSync(ptySourcePath, ptySourceForLibc(readFileSync(ptySourcePath, 'utf8'), libc))
   stageNodeAddonApi(sourceDir, stagedDir)
-  if (process.platform === 'win32') {
-    require('./node-pty-job-ownership.cjs').assertNodePtySourceDeniesMsysBreakaway({
-      nodePtyDir: stagedDir
-    })
-  }
   const nodeDir = await preparePinnedNodeDir({ target: slot, workDir: join(workDir, 'nodedir') })
 
   console.log(
@@ -235,13 +230,6 @@ async function compileNodePty(sourceDir, slot) {
     nodeDir,
     staticCxxRuntime: isCompatSlot(slot)
   })
-  if (process.platform === 'win32') {
-    require('./node-pty-job-ownership.cjs').assertRebuiltConptyDeniesMsysBreakaway({
-      nodePtyDir: stagedDir,
-      rebuildArch: process.arch,
-      crossHost: false
-    })
-  }
   return { buildDir, nodeDir }
 }
 

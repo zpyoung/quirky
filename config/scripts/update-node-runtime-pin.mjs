@@ -25,9 +25,9 @@ import {
   nodeRuntimeReleaseUrl
 } from '../../src/shared/node-runtime-pin.ts'
 import { currentTarget } from './server-build-target.mjs'
-import { nodeDistArchiveName, windowsImportLibFile } from './node-dist-archive-name.mjs'
+import { nodeDistArchiveName } from './node-dist-archive-name.mjs'
 import { runProcessSync } from '@quirky/process-host'
-import { getTarProgram, getZipExtractorCommand } from './zip-extractor-command.mjs'
+import { getTarProgram } from './zip-extractor-command.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const PIN_FILE = join(root, 'src/shared/node-runtime-pin.ts')
@@ -35,22 +35,6 @@ const GENERATED_BEGIN = '// @generated-begin by config/scripts/update-node-runti
 const GENERATED_END = '// @generated-end'
 const RELEASE_KEYRING_URL =
   'https://raw.githubusercontent.com/nodejs/release-keys/HEAD/gpg/pubring.kbx'
-
-const WINDOWS_TARGETS = SERVER_TARGETS.filter((target) => target.startsWith('win32-'))
-
-/** SHASUMS256.txt is signature-verified before this runs, so its node.lib hashes are trusted as-is. */
-export function pinWindowsImportLibs(officialHashes) {
-  const libs = {}
-  for (const target of WINDOWS_TARGETS) {
-    const file = windowsImportLibFile(target)
-    const sha256 = officialHashes.get(file)
-    if (!sha256) {
-      throw new Error(`SHASUMS256.txt lists no ${file}`)
-    }
-    libs[target] = { file, sha256 }
-  }
-  return libs
-}
 
 export function parseShasums(text) {
   const hashes = new Map()
@@ -110,14 +94,6 @@ export function renderGeneratedBlock(pin, assets, compatAssets) {
     '  headers: {',
     `    file: '${pin.headers.file}',`,
     `    sha256: '${pin.headers.sha256}'`,
-    '  },',
-    '  windowsImportLibs: {',
-    ...WINDOWS_TARGETS.flatMap((target, index) => [
-      `    '${target}': {`,
-      `      file: '${pin.windowsImportLibs[target].file}',`,
-      `      sha256: '${pin.windowsImportLibs[target].sha256}'`,
-      index === WINDOWS_TARGETS.length - 1 ? '    }' : '    },'
-    ]),
     '  }',
     '}',
     '',
@@ -184,11 +160,6 @@ function run(program, args) {
 
 export function extract(archivePath, destination, member) {
   mkdirSync(destination, { recursive: true })
-  if (archivePath.endsWith('.zip')) {
-    const command = getZipExtractorCommand(archivePath, destination)
-    run(command.file, command.args)
-    return
-  }
   run(getTarProgram(), ['-xzf', archivePath, '-C', destination, member])
 }
 
@@ -259,7 +230,7 @@ async function pinTarget({ version, napi, target, workDir, officialHashes, unoff
   if (actual !== selected.archiveSha256) {
     throw new Error(`${archive} hash ${actual} does not match SHASUMS ${selected.archiveSha256}`)
   }
-  const member = nodeRuntimeExecutablePath(target, archive)
+  const member = nodeRuntimeExecutablePath(archive)
   const extracted = join(workDir, `extract-${target}`)
   extract(archivePath, extracted, member)
   const executablePath = join(extracted, member)
@@ -357,8 +328,7 @@ async function main() {
       version,
       electron: pinnedElectronVersion(),
       napi,
-      headers,
-      windowsImportLibs: pinWindowsImportLibs(officialHashes)
+      headers
     }
     const source = readFileSync(PIN_FILE, 'utf8')
     writeFileSync(

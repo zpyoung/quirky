@@ -3,38 +3,14 @@
 // Loads one native build dir in a fresh Node or Electron process: `<runtime> this.cjs <module> <dir>`.
 // Why a child: a failed addon load can poison the process that attempted it.
 
-const { accessSync, constants, existsSync } = require('node:fs')
+const { accessSync, constants } = require('node:fs')
 const { join } = require('node:path')
-const { assertNodePtyJobOwnership } = require('./node-pty-job-ownership.cjs')
-const { assertWindowsProcessTreeCreationTime } = require('./windows-process-tree-creation-time.cjs')
-const { nodePtyNativeModuleName } = require('./native-build-entry.cjs')
-
-const NODE_PTY_CONPTY_RUNTIME_FILES = ['conpty.dll', 'OpenConsole.exe']
-
 function probeNativeBuildDir(moduleName, dir) {
   if (moduleName === 'node-pty') {
-    const nativeName = nodePtyNativeModuleName()
-    const addonPath = join(dir, `${nativeName}.node`)
-    const native = { dir, module: require(addonPath) }
-    assertNodePtyJobOwnership({ nativeName, native, addonPath })
+    require(join(dir, 'pty.node'))
     if (process.platform === 'darwin') {
       accessSync(join(dir, 'spawn-helper'), constants.X_OK)
     }
-    if (nativeName === 'conpty') {
-      for (const filename of NODE_PTY_CONPTY_RUNTIME_FILES) {
-        if (!existsSync(join(dir, 'conpty', filename))) {
-          throw new Error(
-            `node-pty ConPTY runtime file is missing: ${join(dir, 'conpty', filename)}`
-          )
-        }
-      }
-    }
-    return
-  }
-  if (moduleName === '@vscode/windows-process-tree') {
-    assertWindowsProcessTreeCreationTime({
-      module: require(join(dir, 'windows_process_tree.node'))
-    })
     return
   }
   throw new Error(`no probe for ${moduleName}`)

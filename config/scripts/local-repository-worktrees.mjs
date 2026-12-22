@@ -19,10 +19,7 @@ async function git(repoRoot, args) {
 }
 
 export async function localRepositoryWorktrees(repoRoot) {
-  const common = (await git(repoRoot, ['rev-parse', '--git-common-dir'])).replace(
-    process.platform === 'win32' ? /\r?\n$/ : /\n$/,
-    ''
-  )
+  const common = (await git(repoRoot, ['rev-parse', '--git-common-dir'])).replace(/\n$/, '')
   if (!common || common.includes('\n')) {
     throw new Error('Unrecognised Git common directory')
   }

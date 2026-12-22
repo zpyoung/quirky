@@ -48,9 +48,6 @@ function argValue(name, fallback) {
 }
 
 function quoteShellArgument(value) {
-  if (process.platform === 'win32') {
-    return `"${value.replaceAll('"', '""')}"`
-  }
   return `'${value.replaceAll("'", `'\\''`)}'`
 }
 

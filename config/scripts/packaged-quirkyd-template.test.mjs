@@ -64,12 +64,12 @@ describe('packaged quirkyd template', () => {
     expect(findQuirkydTemplateMachOFiles(templateDir)).toEqual([`targets/darwin-arm64/${PTY}`])
   })
 
-  it('verifies without signing on Windows and Linux packages', async () => {
+  it('verifies without signing on Linux packages', async () => {
     quietly()
     const { resourcesDir } = await createResources()
     const signMacBinary = vi.fn()
 
-    for (const platform of ['win32', 'linux']) {
+    for (const platform of ['linux']) {
       await finalizePackagedQuirkydTemplate(resourcesDir, { platform, signMacBinary })
     }
     expect(signMacBinary).not.toHaveBeenCalled()
@@ -94,7 +94,7 @@ describe('packaged quirkyd template', () => {
     expect(() =>
       resealQuirkydTemplateManifest(templateDir, ['targets/darwin-arm64/unlisted.node'])
     ).toThrow('is not a template manifest entry')
-    expect(() => resealQuirkydTemplateManifest(templateDir, ['targets/win32-x64'])).toThrow(
+    expect(() => resealQuirkydTemplateManifest(templateDir, ['targets/freebsd-x64'])).toThrow(
       'is not a template manifest entry'
     )
   })

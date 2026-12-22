@@ -25,14 +25,12 @@ function writeReport(report) {
     : Promise.resolve()
 }
 
-if (process.platform === 'win32' || process.getuid?.() === 0) {
+if (process.getuid?.() === 0) {
   await writeReport({
     purpose: 'Real filesystem permission denial check.',
     skipped: true,
     reason:
-      process.platform === 'win32'
-        ? 'POSIX chmod does not deny Windows ACL access; mocked EACCES contracts cover Windows.'
-        : 'Root can read chmod-denied directories; mocked EACCES contracts cover privileged runs.',
+      'Root can read chmod-denied directories; mocked EACCES contracts cover privileged runs.',
     platform: process.platform
   })
 } else {

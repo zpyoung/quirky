@@ -172,7 +172,6 @@ async function run() {
   })
   const roots = {
     ...api.isolatedScanRoots(join(output, 'roots')),
-    wslHomeDirs: [],
     additionalCodexSessionsDirs: [],
     executionHostId: 'local'
   }
