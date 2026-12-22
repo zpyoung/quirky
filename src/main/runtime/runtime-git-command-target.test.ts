@@ -8,6 +8,7 @@ import { createLocalGitProvider } from '../providers/local-git-provider'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
   localGitOptionsForTarget,
+  normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider,
   runtimeGitRouteForTarget,
   type RuntimeGitTarget
@@ -74,5 +75,19 @@ describe('runtime Git target routing', () => {
     expect(
       localGitOptionsForTarget(target({ executionHostId: 'runtime:env-a', localGitOptions }))
     ).toEqual({})
+  })
+})
+
+describe('normalizeRuntimeGitRelativePath', () => {
+  it('keeps a backslash that is part of a file name, so git acts on that file', () => {
+    expect(normalizeRuntimeGitRelativePath('a\\b.txt', '/srv/app')).toBe('a\\b.txt')
+  })
+
+  it('still reads a backslash as a separator in a Windows worktree', () => {
+    expect(normalizeRuntimeGitRelativePath('a\\b.txt', 'C:\\app')).toBe('a/b.txt')
+  })
+
+  it('refuses a path that names the whole worktree', () => {
+    expect(() => normalizeRuntimeGitRelativePath('', '/srv/app')).toThrow('invalid_relative_path')
   })
 })

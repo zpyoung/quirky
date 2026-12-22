@@ -411,7 +411,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       await updateGitPausedOperation(
         path,
         'path' in request
-          ? { ...request, path: normalizeRuntimeGitRelativePath(request.path) }
+          ? { ...request, path: normalizeRuntimeGitRelativePath(request.path, path) }
           : request,
         { signal }
       )

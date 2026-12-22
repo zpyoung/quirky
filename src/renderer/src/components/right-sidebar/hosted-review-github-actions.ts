@@ -78,6 +78,26 @@ export async function setGitHubHostedReviewAutoMerge(args: {
   )
 }
 
+export async function updateGitHubHostedReviewTitle(args: {
+  repo: Repo
+  prNumber: number
+  title: string
+  prRepo?: GitHubPRRepo | null
+}): Promise<boolean> {
+  const target = getGitHubActionTarget(args.repo)
+  return callRuntimeRpc<boolean>(
+    target,
+    'github.updatePRTitle',
+    {
+      ...gitHubRepoParamsForRow(target, args.repo),
+      prNumber: args.prNumber,
+      title: args.title,
+      prRepo: args.prRepo ?? null
+    },
+    { timeoutMs: 30_000 }
+  )
+}
+
 export async function updateGitHubHostedReviewState(args: {
   repo: Repo
   prNumber: number

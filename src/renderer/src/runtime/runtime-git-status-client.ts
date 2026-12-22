@@ -4,6 +4,7 @@ import type {
   GitStagingArea,
   GitStatusResult
 } from '../../../shared/git-status-types'
+import { GIT_CHECK_IGNORED_MAX_PATHS } from '../../../shared/git-check-ignored-limit'
 import {
   callRuntimeGit,
   resolveLocalWorktreePath,
@@ -79,7 +80,14 @@ export async function getRuntimeGitIgnoredPaths(
   context: RuntimeGitContext,
   paths: string[]
 ): Promise<string[]> {
-  return paths.length === 0 ? [] : callRuntimeGit(context, 'git.checkIgnored', { paths }, TIMEOUT)
+  const ignored: string[] = []
+  for (let start = 0; start < paths.length; start += GIT_CHECK_IGNORED_MAX_PATHS) {
+    const chunk = paths.slice(start, start + GIT_CHECK_IGNORED_MAX_PATHS)
+    ignored.push(
+      ...(await callRuntimeGit<string[]>(context, 'git.checkIgnored', { paths: chunk }, TIMEOUT))
+    )
+  }
+  return ignored
 }
 
 export function getRuntimeGitHistory(

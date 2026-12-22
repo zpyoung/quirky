@@ -1,3 +1,4 @@
+import { GIT_CHECK_IGNORED_MAX_PATHS } from '../git-check-ignored-limit'
 import { z } from 'zod'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { OptionalTuiAgent } from './worktree-params'
@@ -52,7 +53,7 @@ export const GitStatusParams = WorktreeSelector.extend({
 })
 
 export const GitCheckIgnored = WorktreeSelector.extend({
-  paths: z.array(z.string().min(1, 'Missing path')).max(2000)
+  paths: z.array(z.string().min(1, 'Missing path')).max(GIT_CHECK_IGNORED_MAX_PATHS)
 })
 
 export const GitSubmoduleStatus = WorktreeSelector.extend({
