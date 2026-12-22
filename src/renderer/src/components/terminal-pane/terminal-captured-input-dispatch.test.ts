@@ -28,6 +28,22 @@ describe('sendCapturedTerminalInput', () => {
     expect(transport.sendInput).toHaveBeenCalledWith('\r', 'driving')
   })
 
+  it('sends a chord pressed while the pane connects into the held input', () => {
+    const transport = createTransport(null)
+    transport.isHoldingInput = () => true
+
+    expect(
+      sendCapturedTerminalInput({
+        targetPaneMounted: true,
+        currentTransport: transport,
+        capturedTransport: transport,
+        capturedPtyId: null,
+        data: '\x1b\r'
+      })
+    ).toBe(true)
+    expect(transport.sendInput).toHaveBeenCalledWith('\x1b\r', 'driving')
+  })
+
   it('runs the accepted callback only after a successful captured send', () => {
     const transport = createTransport('pty-original')
     const onAccepted = vi.fn()

@@ -24,13 +24,15 @@ export function sendCapturedTerminalInput({
   data,
   onAccepted
 }: CapturedTerminalInputDispatch): boolean {
-  if (
-    !targetPaneMounted ||
-    !capturedTransport ||
-    capturedPtyId === null ||
-    currentTransport !== capturedTransport ||
-    capturedTransport.getPtyId() !== capturedPtyId
-  ) {
+  if (!targetPaneMounted || !capturedTransport || currentTransport !== capturedTransport) {
+    return false
+  }
+  // a chord pressed while the pane still connects joins the keys its transport holds
+  const routeOpen =
+    capturedPtyId === null
+      ? capturedTransport.isHoldingInput?.() === true
+      : capturedTransport.getPtyId() === capturedPtyId
+  if (!routeOpen) {
     return false
   }
   const sent = capturedTransport.sendInput(data, 'driving')

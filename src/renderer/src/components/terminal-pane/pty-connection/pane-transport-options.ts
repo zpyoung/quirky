@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { shouldRetainDisposedPaneSpawn } from './disposed-spawn-retention'
+import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
@@ -8,17 +9,37 @@ export function isDeferredSplitInputHold(session: ConnectPanePtySession): boolea
   return Boolean(session.deps.cwdPromise || session.deps.preconnectInput?.length)
 }
 
+/**
+ * Deferred splits and plain shells hold keys typed before their PTY binds (a first spawn or a
+ * reveal's reattach is not instant).
+ * Why not panes with startup work: held keys would flush ahead of the startup command or an agent
+ * resume (sleeping record or live status entry), so a typed prompt would run as a shell command or
+ * corrupt the launch line. A pane main is starting is excluded too: its launch is unseen here.
+ */
+function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
+  if (isDeferredSplitInputHold(session)) {
+    return true
+  }
+  const state = useAppStore.getState()
+  return (
+    !session.paneStartup &&
+    !session.getSleepingRecordForPane(state) &&
+    !findColdRestoreResumeSource(session, state) &&
+    !state.terminalPaneStartsByPaneKey[session.cacheKey]
+  )
+}
+
 /** The spawn/attach options a pane hands its PTY transport. */
 export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPtyTransportOptions {
   return {
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
-    ...(isDeferredSplitInputHold(session)
+    ...(holdsInputUntilConnect(session)
       ? {
           bufferInputUntilConnect: true,
           // a resume source can land between mount and bind; keys must not flush ahead of it
-          releasePreconnectInput: () => isDeferredSplitInputHold(session)
+          releasePreconnectInput: () => holdsInputUntilConnect(session)
         }
       : {}),
     ...(session.deps.preconnectInput?.length
