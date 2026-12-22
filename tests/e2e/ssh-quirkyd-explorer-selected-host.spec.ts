@@ -7,6 +7,7 @@ import { mutateStoppedProfileState } from './helpers/persisted-profile-state'
 import { convertAndRetain, reconnect, serverCall } from './helpers/quirkyd-convert-flow'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './helpers/store'
 import { dismissTransientAnnouncement } from './helpers/ssh-config-host-picker'
+import { openFileExplorer } from './helpers/file-explorer'
 import { toRuntimeExecutionHostId } from '../../src/shared/execution-host'
 import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
 import { QUIRKYD_TEMPLATE, skipUnlessManagedDockerHost } from './helpers/quirkyd-managed-workspace'
@@ -154,6 +155,7 @@ for (const selectedHost of ['A', 'B'] as const) {
       await expect
         .poll(() => page.evaluate(() => window.__store?.getState().activeWorkspaceExecutionHostId))
         .toBe(toRuntimeExecutionHostId(environment.id))
+      await openFileExplorer(page)
       await expect(page.getByText(`INITIAL_${selectedHost}.txt`, { exact: true })).toBeVisible()
       await expect(
         page.getByText(`INITIAL_${selectedHost === 'A' ? 'B' : 'A'}.txt`, { exact: true })

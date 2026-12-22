@@ -161,6 +161,8 @@ test('managed tabs restore exactly once, and a tab closed while disconnected sta
     const closedTab = page.locator(`[data-testid="sortable-tab"][data-tab-id="${closed}"]`).first()
     await closedTab.hover()
     await closedTab.getByRole('button', { name: /^Close tab /i }).click()
+    // an unreachable host cannot prove the shell idle, so the close asks first
+    await page.getByRole('button', { name: 'Stop and Close', exact: true }).click()
     await expect(closedTab).toHaveCount(0, { timeout: 15_000 })
     await reconnect(page, seeded.targetId)
     const remaining = expected.filter((id) => id !== closed)

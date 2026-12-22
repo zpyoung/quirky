@@ -60,15 +60,23 @@ test('adopts a recipe-provisioned SSH root without creating a linked worktree', 
       timeout: 240_000
     })
 
+    // the listed root already carries the branch as its name, so wait for creation to finish
     const findAdopted = () =>
       quirkyPage.evaluate(
-        ({ sourceRepoId, workspaceName }) =>
-          Object.values(window.__store!.getState().worktreesByRepo)
-            .flat()
-            .find(
-              (worktree) =>
-                worktree.displayName === workspaceName && worktree.repoId !== sourceRepoId
-            ) ?? null,
+        ({ sourceRepoId, workspaceName }) => {
+          const state = window.__store!.getState()
+          if (Object.keys(state.pendingWorktreeCreations).length > 0) {
+            return null
+          }
+          return (
+            Object.values(state.worktreesByRepo)
+              .flat()
+              .find(
+                (worktree) =>
+                  worktree.displayName === workspaceName && worktree.repoId !== sourceRepoId
+              ) ?? null
+          )
+        },
         { sourceRepoId, workspaceName }
       )
     await expect
