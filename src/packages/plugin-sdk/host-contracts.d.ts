@@ -129,6 +129,8 @@ export type SessionsContext = {
         agent: string
         model: string | null
         startedAt: string
+        /** Set when the agent runs but never received its prompt. */
+        promptDelivered?: false
       }
     | { status: 'refused'; code: string; reason: string }
   >

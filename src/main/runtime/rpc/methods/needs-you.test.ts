@@ -149,12 +149,20 @@ function needsYouHost() {
     whenRun: (handler: typeof onRun) => {
       onRun = handler
     },
+    stores,
+    hold,
     idOf: (holdKey: string) => ledger.snapshot().find((item) => item.holdKey === holdKey)?.id ?? ''
   }
 }
 
 /** A host with one plugin approval open, submitted the way a plugin worker submits it. */
-async function pluginApproval(floor?: 'irreversible') {
+async function pluginApproval({
+  floor,
+  options = [
+    { id: 'approve', label: 'Force-push' },
+    { id: 'reject', label: 'Keep it' }
+  ]
+}: { floor?: 'irreversible'; options?: { id: string; label: string }[] } = {}) {
   const host = needsYouHost()
   const broker = new PluginOwnerApprovalBroker()
   bindNeedsYouPluginApprovals(host.runtime, broker)
@@ -165,10 +173,7 @@ async function pluginApproval(floor?: 'irreversible') {
       projectKey: 'project:p1',
       correlationId: 'corr-1',
       question: 'Force-push the branch?',
-      options: [
-        { id: 'approve', label: 'Force-push' },
-        { id: 'reject', label: 'Keep it' }
-      ],
+      options,
       ...(floor ? { floor } : {})
     },
     pluginApprovalAttention(host.runtime, broker)
@@ -392,7 +397,7 @@ describe('needsYou.* methods', () => {
   })
 
   it('leaves an approval with a floor to a person', async () => {
-    const { call, itemId, resolutions, ledger } = await pluginApproval('irreversible')
+    const { call, itemId, resolutions, ledger } = await pluginApproval({ floor: 'irreversible' })
     const answer = { itemId, optionId: 'approve', surface: 'desktop' }
 
     const paired = await call('needsYou.answer', answer, RUNTIME_PAIRED)
@@ -403,6 +408,47 @@ describe('needsYou.* methods', () => {
 
     await call('needsYou.answer', { ...answer, surface: 'phone' }, PAIRED_PHONE)
     expect(resolutions()).toMatchObject([{ actor: 'phone' }])
+  })
+
+  it('turns the approve and reject a released phone sends into the plugin’s own two options', async () => {
+    const { call, itemId, resolutions } = await pluginApproval({
+      options: [
+        { id: 'ship', label: 'Ship it' },
+        { id: 'wait', label: 'Wait' }
+      ]
+    })
+
+    await call('needsYou.answer', { itemId, optionId: 'reject', surface: 'phone' }, PAIRED_PHONE)
+
+    expect(resolutions()).toMatchObject([{ optionId: 'wait' }])
+  })
+
+  it('lets neither the avatar nor a rule settle a plugin approval', async () => {
+    const { itemId, resolutions, ledger, stores, hold } = await pluginApproval()
+    const rule = stores.rules.add(
+      {
+        text: 'Approve plugin requests',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'global', id: null },
+        coversKinds: ['approval']
+      },
+      'user'
+    )
+    const run = vi.fn()
+    const settlement = new AvatarSettlement({
+      stores,
+      hold,
+      rpc: { call: run, isPairedHost: () => false, pairedHostIds: () => [] }
+    })
+    const answer = { optionId: 'approve' }
+
+    await expect(settlement.settle({ itemId, ruleId: rule.id, answer })).rejects.toThrow()
+    await expect(settlement.answer({ itemId, ...answer }, run)).rejects.toThrow()
+
+    expect(run).not.toHaveBeenCalled()
+    expect(ledger.get(itemId)?.state).toBe('direct')
+    expect(resolutions()).toEqual([])
   })
 
   it('keeps the item open when the plugin has not resubmitted since the host started', async () => {

@@ -1,0 +1,263 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parsePluginManifest } from '../../shared/plugins/plugin-manifest'
+import { authorizeSource } from './plugin-source-identity'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
+import { dispatchScopedSessionOperation, type SessionOperationMethod } from './plugin-sessions'
+import { sessionsOwner } from './plugin-sessions-owner'
+import type { PluginSessionRuntime } from './plugin-session-runtime'
+
+const PLUGIN_KEY = 'quirky.probe'
+const WORKTREE_A = 'repo-a::/work/a'
+const WORKTREE_B = 'repo-b::/work/b'
+
+const tempDirs: string[] = []
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function profile(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'plugin-sessions-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+function plugin(directory = true): ValidDiscoveredPlugin {
+  const parsed = parsePluginManifest({
+    manifestVersion: 1,
+    pluginApi: 2,
+    publisher: 'quirky',
+    id: 'probe',
+    name: 'Probe',
+    version: '1.0.0',
+    engines: { quirky: '>=1.0.0' },
+    main: 'worker.mjs',
+    requires: {
+      commands: 1,
+      invocation: 1,
+      projects: 1,
+      sessions: 1,
+      ...(directory ? { 'sessions.directory': 1 } : {})
+    },
+    capabilities: [{ kind: 'projects:read' }, { kind: 'sessions:manage' }],
+    contributes: { commands: [{ id: 'probe.run', title: 'Probe' }] }
+  })
+  if (!parsed.ok) {
+    throw new Error(parsed.error)
+  }
+  const authorized = authorizeSource(
+    {
+      pluginKey: PLUGIN_KEY,
+      manifest: parsed.manifest,
+      rootDir: '/tmp/probe',
+      generation: 'gen-1',
+      contentHash: 'b'.repeat(64),
+      consentFingerprint: 'd'.repeat(64),
+      isDev: false
+    },
+    'installed',
+    { projectId: 'project:a', projectGrants: { [PLUGIN_KEY]: ['project:a', 'project:b'] } }
+  )
+  if ('error' in authorized) {
+    throw new Error(authorized.error)
+  }
+  return authorized
+}
+
+const catalog = async () => ({
+  projects: ['a', 'b'].map((id) => ({ id, displayName: id, sourceRepoIds: [`repo-${id}`] })),
+  groups: [],
+  folders: [],
+  worktrees: [
+    { id: WORKTREE_A, repoId: 'repo-a', projectId: 'a' },
+    { id: WORKTREE_B, repoId: 'repo-b', projectId: 'b' }
+  ],
+  repos: [
+    { id: 'repo-a', projectGroupId: null },
+    { id: 'repo-b', projectGroupId: null }
+  ]
+})
+
+function fakeHost() {
+  const call = vi.fn<PluginSessionRuntime['call']>(async (method) => {
+    if (method === 'agent.launchReplay') {
+      return {
+        ok: true,
+        result: {
+          outcome: { kind: 'structured', sessionId: 'chat-new', handle: 'tab-new' },
+          worktreeId: WORKTREE_A,
+          receipt: { mode: 'structured', preferred: 'structured', reason: 'requested', detail: '.' }
+        }
+      }
+    }
+    return method === 'terminal.list'
+      ? { ok: true, result: { terminals: [] } }
+      : { ok: false, code: 'unexpected', message: method }
+  })
+  const host: PluginSessionRuntime = {
+    call,
+    chats: async () => [
+      {
+        sessionId: 'chat-b',
+        workspaceId: WORKTREE_B,
+        agent: 'claude',
+        name: 'Other project',
+        open: true,
+        state: 'idle'
+      }
+    ],
+    unservedReason: async (key) => (key === WORKTREE_B ? 'On an SSH host.' : null),
+    paneHandle: () => null,
+    renameChat: async () => {},
+    stopChat: async () => {}
+  }
+  return { host, call }
+}
+
+// SAFETY: the owner reads only these store members on the paths under test.
+const store = {
+  getSettings: () => ({ disabledTuiAgents: [] }),
+  getFolderWorkspaces: () => [],
+  getAllWorktreeMeta: () => ({})
+} as never
+// SAFETY: the injected host replaces every runtime use.
+const runtime = {} as never
+
+function dispatch(
+  subject: ValidDiscoveredPlugin,
+  owner: ReturnType<typeof sessionsOwner>,
+  method: SessionOperationMethod,
+  input: unknown
+) {
+  return dispatchScopedSessionOperation(
+    subject,
+    method,
+    input,
+    catalog,
+    owner,
+    new PluginExecutionLeaseRegistry(),
+    () => {}
+  )
+}
+
+const launch = {
+  operationId: 'op-1',
+  projectKey: 'project:a',
+  workspaceId: WORKTREE_A,
+  agent: 'claude',
+  prompt: 'Fix it'
+}
+
+describe('plugin sessions', () => {
+  it('starts one agent per operation, across a restart', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    const first = sessionsOwner(store, runtime, directory, host)
+
+    const [one, two] = await Promise.all([
+      dispatch(plugin(), first, 'sessions.launch', launch),
+      dispatch(plugin(), first, 'sessions.launch', launch)
+    ])
+    const restarted = await dispatch(
+      plugin(),
+      sessionsOwner(store, runtime, directory, host),
+      'sessions.launch',
+      launch
+    )
+
+    expect(one).toMatchObject({ status: 'started', sessionId: 'chat-new', surface: 'chat' })
+    expect(two).toEqual(one)
+    expect(restarted).toEqual(one)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.objectContaining({
+        target: { kind: 'existing', worktree: `id:${WORKTREE_A}` },
+        prompt: { text: 'Fix it', delivery: 'submit' }
+      })
+    )
+  })
+
+  it('reuses the launch id after a lost reply', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    call.mockRejectedValueOnce(new Error('connection lost'))
+
+    await expect(
+      dispatch(plugin(), sessionsOwner(store, runtime, directory, host), 'sessions.launch', launch)
+    ).rejects.toThrow('connection lost')
+    await dispatch(
+      plugin(),
+      sessionsOwner(store, runtime, directory, host),
+      'sessions.launch',
+      launch
+    )
+
+    expect(call.mock.calls[1]?.[1]).toEqual(call.mock.calls[0]?.[1])
+  })
+
+  it('refuses to send into another project the plugin also holds', async () => {
+    const { host, call } = fakeHost()
+    const owner = sessionsOwner(store, runtime, profile(), host)
+
+    const sent = await dispatch(plugin(), owner, 'sessions.send', {
+      operationId: 'op-2',
+      projectKey: 'project:a',
+      sessionId: 'chat-b',
+      prompt: 'hello'
+    })
+
+    expect(sent).toMatchObject({ status: 'refused', code: 'not_found' })
+    expect(call.mock.calls.map(([method]) => method)).not.toContain('agent.send')
+  })
+
+  it('reports an agent that never got its prompt as started, also on replay', async () => {
+    const { host, call } = fakeHost()
+    call.mockResolvedValueOnce({
+      ok: true,
+      result: {
+        outcome: { kind: 'structured', sessionId: 'chat-new', handle: 'tab-new' },
+        worktreeId: WORKTREE_A,
+        receipt: { mode: 'structured', preferred: 'structured', reason: 'requested', detail: '.' },
+        prompt: { delivery: 'submit', outcome: 'not-delivered' }
+      }
+    })
+    const owner = sessionsOwner(store, runtime, profile(), host)
+
+    const first = await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+    expect(first).toMatchObject({ status: 'started', promptDelivered: false })
+    expect(await dispatch(plugin(), owner, 'sessions.launch', launch)).toEqual(first)
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses an SSH workspace before anything starts', async () => {
+    const { host, call } = fakeHost()
+    const owner = sessionsOwner(store, runtime, profile(), host)
+
+    const launched = await dispatch(plugin(), owner, 'sessions.launch', {
+      ...launch,
+      projectKey: 'project:b',
+      workspaceId: WORKTREE_B
+    })
+
+    expect(launched).toMatchObject({ status: 'refused', code: 'peer_offline' })
+    await expect(
+      dispatch(plugin(), owner, 'sessions.agents', { projectKey: 'project:b' })
+    ).rejects.toThrow('On an SSH host.')
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('refuses the directory without sessions.directory@1', async () => {
+    const owner = sessionsOwner(store, runtime, profile(), fakeHost().host)
+
+    await expect(
+      dispatch(plugin(false), owner, 'sessions.list', { projectKey: 'project:a' })
+    ).rejects.toThrow('unsupported_contract')
+  })
+})

@@ -162,17 +162,19 @@ function preparePluginApprovalAnswer(
   if (item.floor !== null && !hasUserTransportProvenance(context.caller, context.clientKind)) {
     throw needsYouError('caller_not_allowed', 'Only a person can decide this.')
   }
+  const broker = pluginApprovalBrokerFor(context.runtime)
   const options = item.answerOptions ?? []
+  const { optionId, text } = answer
   const fits =
-    options.length === 0
-      ? answer.optionId === undefined && answer.text !== undefined
-      : answer.optionId === undefined
-        ? item.answerShape === 'options'
-        : options.some((option) => option.id === answer.optionId)
-  if (!fits || (answer.text?.length ?? 0) > PLUGIN_ANSWER_TEXT_MAX) {
+    optionId === undefined
+      ? item.answerShape === 'options' && text !== undefined
+      : options.some((option) => option.id === optionId) || broker?.hasOption(key, optionId)
+  if (
+    (!fits && broker?.status(key) === 'pending') ||
+    (text?.length ?? 0) > PLUGIN_ANSWER_TEXT_MAX
+  ) {
     throw needsYouError('item_not_answerable', 'That answer does not fit this approval.')
   }
-  const broker = pluginApprovalBrokerFor(context.runtime)
   const status = broker?.status(key) ?? 'unknown'
   if (status === 'resolved') {
     getNeedsYouLedger()?.resolve(item.holdKey)

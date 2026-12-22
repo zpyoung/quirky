@@ -52,8 +52,12 @@ describe('plugin approvals in Needs you', () => {
     expect(after.approvalId).toBe(before.approvalId)
     expect(ledger.snapshot()).toMatchObject([
       {
+        kind: 'approval',
         answerShape: 'options',
-        answerOptions: ASK.options,
+        answerOptions: [
+          { id: 'approve', label: 'Ship it' },
+          { id: 'reject', label: 'Wait' }
+        ],
         title: 'Ship the release?',
         context: 'Two checks are still running.',
         counted: true
@@ -78,22 +82,37 @@ describe('plugin approvals in Needs you', () => {
     expect(ledger.snapshot()).toEqual([])
   })
 
-  it('expires and ends a plugin’s open items once it is no longer approved', async () => {
+  it('ends a plugin’s items when its owner disables it, not when its run merely stops', async () => {
     const { ledger, port } = host()
     const broker = new PluginOwnerApprovalBroker()
-    await broker.submit('lab.probe', ASK, port(broker))
+    const approvals = port(broker)
+    await broker.submit('lab.probe', ASK, approvals)
+    const disabled: string[] = []
     let changed = (): void => {}
-    const plugins: PluginApprovalOwners = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the follower reads only the key and consent fields.
+    const plugin = {
+      pluginKey: 'lab.probe',
+      consentFingerprint: 'f1',
+      manifest: {}
+    } as NonNullable<ReturnType<PluginApprovalOwners['findValidPlugin']>>
+    followPluginApprovalOwners(broker, {
       onChanged: (listener) => {
         changed = () => listener({ contentPacksChanged: true })
         return () => {}
       },
-      findValidPlugin: () => null,
-      activationState: () => 'disabled',
-      getDiscovered: () => []
-    }
-    followPluginApprovalOwners(broker, plugins)
+      findValidPlugin: () => plugin,
+      getDiscovered: () => [],
+      options: {
+        isPluginSystemEnabled: () => true,
+        getDisabledPlugins: () => disabled,
+        getPluginConsents: () => ({ 'lab.probe': 'f1' })
+      }
+    })
 
+    approvals.revokePlugin('lab.probe')
+    expect(ledger.snapshot()).toHaveLength(1)
+
+    disabled.push('lab.probe')
     changed()
 
     expect(ledger.snapshot()).toEqual([])

@@ -3,11 +3,25 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { runProcess } from '@quirky/process-host'
+import { z } from 'zod'
+import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { operationFile, operationKey } from './plugin-operation-file'
 import type { WorkspacesPort } from './plugin-workspaces'
+import type {
+  WorkspaceCreateWorktreeParams,
+  WorkspaceCreateWorktreeResult
+} from '../../shared/plugins/workspace-operations'
 
 const MAX_COPY_BYTES = 10 * 1024 * 1024
+
+/** Written before the create starts; `workspaceId` and `path` follow once it exists. */
+const worktreeRow = z.strictObject({
+  repoId: z.string(),
+  branch: z.string(),
+  created: z.strictObject({ workspaceId: z.string(), path: z.string() }).optional()
+})
 
 function sha256Hex(content: string | Buffer): string {
   return createHash('sha256').update(content).digest('hex')
@@ -46,6 +60,8 @@ export function workspacesOwner(
   profileDirectory: string
 ): WorkspacesPort {
   const ownedFolders = new Map<string, string>()
+  const worktrees = operationFile(join(profileDirectory, 'plugin-worktrees.json'), worktreeRow)
+  const creating = new Map<string, Promise<WorkspaceCreateWorktreeResult>>()
 
   const folderRoot = (pluginKey: string) => join(profileDirectory, 'plugin-workspaces', pluginKey)
 
@@ -87,48 +103,105 @@ export function workspacesOwner(
     return null
   }
 
+  const createWorktreeOnce = async (
+    key: string,
+    params: WorkspaceCreateWorktreeParams
+  ): Promise<WorkspaceCreateWorktreeResult> => {
+    const answer = (created: {
+      workspaceId: string
+      path: string
+    }): WorkspaceCreateWorktreeResult => ({
+      status: 'created',
+      workspaceId: created.workspaceId,
+      hostId: params.hostId ?? 'local',
+      branch: params.branch,
+      path: created.path
+    })
+    const recorded = await worktrees.get(key)
+    if (recorded && (recorded.repoId !== params.repoId || recorded.branch !== params.branch)) {
+      return {
+        status: 'refused',
+        code: 'creation_failed',
+        reason: 'This operation id was already used for another worktree.'
+      }
+    }
+    if (recorded?.created) {
+      return answer(recorded.created)
+    }
+    const repo = runtime.listRepos().find((r) => r.id === params.repoId)
+    if (!repo) {
+      return {
+        status: 'refused',
+        code: 'repo_not_found',
+        reason: `Repository ${params.repoId} was not found on this host.`
+      }
+    }
+    if (parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'local') {
+      return {
+        status: 'refused',
+        code: 'peer_offline',
+        reason: `${repo.displayName} is on another host, so worktrees cannot be created for it here.`
+      }
+    }
+    const intent = { repoId: params.repoId, branch: params.branch }
+    if (recorded) {
+      // The first attempt may have finished without being able to say so.
+      const existing = (await runtime.listPluginWorkspaceIdentities()).find(
+        (tree) =>
+          tree.repoId === repo.id && tree.branch?.replace(/^refs\/heads\//, '') === params.branch
+      )
+      if (existing) {
+        const created = {
+          workspaceId: existing.id,
+          path: existing.id.slice(existing.id.indexOf('::') + 2)
+        }
+        await worktrees.set(key, { ...intent, created })
+        return answer(created)
+      }
+    }
+    const existingRef = await runGit(repo.path, [
+      'show-ref',
+      '--verify',
+      `refs/heads/${params.branch}`
+    ])
+    if (existingRef.ok) {
+      return {
+        status: 'refused',
+        code: 'branch_exists',
+        reason: `Branch ${params.branch} already exists in ${repo.displayName}.`
+      }
+    }
+    await worktrees.set(key, intent)
+    try {
+      const result = await runtime.createManagedWorktree({
+        repoSelector: `id:${repo.id}`,
+        name: params.branch,
+        branchNameOverride: params.branch,
+        baseBranch: params.baseRef
+      })
+      const created = { workspaceId: result.worktree.id, path: result.worktree.path }
+      await worktrees.set(key, { ...intent, created })
+      return answer(created)
+    } catch (error) {
+      await worktrees.delete(key)
+      return {
+        status: 'refused',
+        code: 'creation_failed',
+        reason: error instanceof Error ? error.message : String(error)
+      }
+    }
+  }
+
   return {
-    async createWorktree(_pluginKey, params) {
-      const repo = runtime.listRepos().find((r) => r.id === params.repoId)
-      if (!repo) {
-        return {
-          status: 'refused',
-          code: 'repo_not_found',
-          reason: `Repository ${params.repoId} was not found on this host.`
-        }
+    createWorktree(pluginKey, params) {
+      const key = operationKey(pluginKey, params.projectKey, params.operationId)
+      const active = creating.get(key)
+      if (active) {
+        return active
       }
-      const existingRef = await runGit(repo.path, [
-        'show-ref',
-        '--verify',
-        `refs/heads/${params.branch}`
-      ])
-      if (existingRef.ok) {
-        return {
-          status: 'refused',
-          code: 'branch_exists',
-          reason: `Branch ${params.branch} already exists in ${repo.displayName}.`
-        }
-      }
-      try {
-        const created = await runtime.createManagedWorktree({
-          repoSelector: `id:${repo.id}`,
-          name: params.branch,
-          baseBranch: params.baseRef
-        })
-        return {
-          status: 'created',
-          workspaceId: created.worktree.id,
-          hostId: params.hostId ?? 'local',
-          branch: params.branch,
-          path: created.worktree.path
-        }
-      } catch (error) {
-        return {
-          status: 'refused',
-          code: 'creation_failed',
-          reason: error instanceof Error ? error.message : String(error)
-        }
-      }
+      const promise = createWorktreeOnce(key, params).finally(() => creating.delete(key))
+      creating.set(key, promise)
+      return promise
     },
 
     async removeWorktree(pluginKey, params) {

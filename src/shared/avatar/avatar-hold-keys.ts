@@ -26,8 +26,15 @@ export type ParsedHoldKey =
       correlationId: string
     }
 
-/** `InboxItemSource.kind` of an item a plugin submitted through `ownerApprovals`. */
+/** `InboxItemSource.kind` of a plugin's `ownerApprovals` question whose options are approve and reject. */
 export const PLUGIN_APPROVAL_SOURCE_KIND = 'plugin-approval'
+/** The same, asking anything else: answered with its own options, or free text. */
+export const PLUGIN_CHOICE_SOURCE_KIND = 'plugin-choice'
+
+/** Whether a plugin submitted the item, which only that plugin can withdraw. */
+export function isPluginApprovalSource(sourceKind: string): boolean {
+  return sourceKind === PLUGIN_APPROVAL_SOURCE_KIND || sourceKind === PLUGIN_CHOICE_SOURCE_KIND
+}
 
 function splitLast(text: string): [string, string] | null {
   const at = text.lastIndexOf(':')

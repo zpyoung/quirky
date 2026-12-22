@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type {
   OwnerApprovalChangesParams,
   OwnerApprovalChangesResult,
+  OwnerApprovalOption,
   OwnerApprovalResolution,
   OwnerApprovalSubmitParams,
   OwnerApprovalSubmitResult,
@@ -40,6 +41,27 @@ export type OwnerApprovalMethod =
 
 export const MAX_RETAINED_RESOLUTIONS_PER_PLUGIN = 500
 
+/**
+ * A two-option question's options in the order shown as approve, then reject; null otherwise.
+ * Every client version can answer such a question with those two ids.
+ */
+export function approveRejectSlots(
+  options: readonly OwnerApprovalOption[]
+): [OwnerApprovalOption, OwnerApprovalOption] | null {
+  const [first, second] = options
+  if (options.length !== 2 || !first || !second) {
+    return null
+  }
+  return first.id === 'reject' || second.id === 'approve' ? [second, first] : [first, second]
+}
+
+function optionIdFor(record: PendingApproval, optionId: string): string {
+  if (optionId !== 'approve' && optionId !== 'reject') {
+    return optionId
+  }
+  return record.slots?.[optionId === 'approve' ? 0 : 1].id ?? optionId
+}
+
 type ApprovalSubject = { pluginKey: string; projectKey: string; correlationId: string }
 
 type PendingApproval = ApprovalSubject & {
@@ -47,6 +69,7 @@ type PendingApproval = ApprovalSubject & {
   operationId: string
   informational: boolean
   resolved: boolean
+  slots: ReturnType<typeof approveRejectSlots>
 }
 
 type RetainedResolution = OwnerApprovalResolution & { pluginKey: string; seq: number }
@@ -104,7 +127,8 @@ export class PluginOwnerApprovalBroker {
       approvalId: approvalIdOf(subject),
       operationId: params.operationId,
       informational: params.informational === true,
-      resolved: false
+      resolved: false,
+      slots: approveRejectSlots(params.options ?? [])
     }
     this.byKey.set(corrKey(subject), record)
     this.byOp.set(opKey(pluginKey, params.projectKey, params.operationId), record)
@@ -155,6 +179,11 @@ export class PluginOwnerApprovalBroker {
     return record ? (record.resolved ? 'resolved' : 'pending') : 'unknown'
   }
 
+  /** Whether the submission itself named this option id. */
+  hasOption(subject: ApprovalSubject, optionId: string): boolean {
+    return this.byKey.get(corrKey(subject))?.slots?.some(({ id }) => id === optionId) ?? false
+  }
+
   /** Resolves a pending owner approval exactly once (from desktop, paired phone, or test). */
   resolve(input: {
     pluginKey: string
@@ -177,7 +206,7 @@ export class PluginOwnerApprovalBroker {
     const resolution = this.appendResolution(
       record,
       'answered',
-      input.optionId ?? null,
+      input.optionId ? optionIdFor(record, input.optionId) : null,
       input.text ?? null,
       input.actor
     )

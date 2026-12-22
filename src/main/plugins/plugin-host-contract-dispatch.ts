@@ -44,6 +44,9 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.stop':
     case 'sessions.inspect':
     case 'sessions.setTitle':
+    case 'sessions.agents':
+    case 'sessions.list':
+    case 'sessions.send':
       return method
     default:
       return null

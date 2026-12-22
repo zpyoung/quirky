@@ -27,7 +27,9 @@ export const sessionLaunchResult = z.discriminatedUnion('status', [
     surface: z.enum(['chat', 'terminal']),
     agent: z.string().min(1).max(64),
     model: z.string().nullable(),
-    startedAt: z.string().min(1)
+    startedAt: z.string().min(1),
+    /** The agent runs but never received its prompt. Absent when it was delivered. */
+    promptDelivered: z.literal(false).optional()
   }),
   z.strictObject({
     status: z.literal('refused'),

@@ -6,6 +6,7 @@ import { SecuritySurface } from '@/components/ui/security-surface'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
+import { PLUGIN_CHOICE_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import type { InboxItemAnswerOption } from '../../../../shared/avatar/avatar-types'
 import type { NeedsYouItem } from '../../../../shared/needs-you/needs-you-types'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
@@ -26,11 +27,12 @@ function acceptsNote(item: NeedsYouItem): boolean {
       return true
     case 'ask':
       return (item.answerOptions?.length ?? 0) === 0
+    case 'approval':
+      return item.source.kind === PLUGIN_CHOICE_SOURCE_KIND && !item.answerOptions?.length
     case 'loop-needs-you':
     case 'loop-paused':
     case 'loop-cap':
     case 'heimdall-approval':
-    case 'approval':
     case 'chat-prompt':
     case 'permission':
     case 'failed':
@@ -46,6 +48,21 @@ function acceptsNote(item: NeedsYouItem): boolean {
 /** Whether rejecting needs a reason the source reads back, as every floor item and a watcher approval do. */
 export function rejectNeedsReason(item: NeedsYouItem): boolean {
   return item.floor !== null || item.kind === 'heimdall-approval'
+}
+
+function approveLabelOf(item: NeedsYouItem): string {
+  return (
+    item.answerOptions?.find((option) => option.id === 'approve')?.label ??
+    translate('components.needsYou.approve', 'Approve')
+  )
+}
+
+/** The source's own word for rejecting, with the ellipsis that says a reason box follows. */
+function rejectLabelOf(item: NeedsYouItem): string {
+  const label = item.answerOptions?.find((option) => option.id === 'reject')?.label
+  return label === undefined
+    ? translate('components.needsYou.rejectEllipsis', 'Reject…')
+    : `${label}…`
 }
 
 const STRIP_OPTION_LIMIT = 3
@@ -258,10 +275,10 @@ export function NeedsYouStripControls({
                   )
                 }
               >
-                {translate('components.needsYou.approve', 'Approve')}
+                {approveLabelOf(item)}
               </Button>
               <Button type="button" size="xs" variant="secondary" onClick={onExpand}>
-                {translate('components.needsYou.rejectEllipsis', 'Reject…')}
+                {rejectLabelOf(item)}
               </Button>
             </div>
             <ErrorLine message={action.error} />
@@ -408,7 +425,7 @@ function ApproveOrReject({
               )
             }
           >
-            {translate('components.needsYou.approve', 'Approve')}
+            {approveLabelOf(item)}
           </Button>
           <Button
             type="button"
@@ -417,7 +434,7 @@ function ApproveOrReject({
             disabled={action.pending}
             onClick={() => setRejecting(true)}
           >
-            {translate('components.needsYou.rejectEllipsis', 'Reject…')}
+            {rejectLabelOf(item)}
           </Button>
           <Button type="button" size="xs" variant="ghost" onClick={onCollapse}>
             {translate('components.needsYou.collapse', 'Collapse')}

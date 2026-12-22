@@ -2,6 +2,7 @@ import {
   holdKeyOf,
   parseHoldKey,
   PLUGIN_APPROVAL_SOURCE_KIND,
+  PLUGIN_CHOICE_SOURCE_KIND,
   type ParsedHoldKey
 } from '../../../shared/avatar/avatar-hold-keys'
 import {
@@ -13,9 +14,14 @@ import {
 import type { OwnerApprovalSubmitParams } from '../../../shared/plugins/owner-approvals'
 import { AVATAR_LOCAL_HOST_ID } from '../../avatar/avatar-rpc-port'
 import { getActiveNotificationDeliveryService } from '../../notifications/notification-delivery-service'
-import type {
-  PluginOwnerApprovalBroker,
-  OwnerApprovalsPort
+import {
+  pluginActivationState,
+  snapshotPluginConsentLists
+} from '../../plugins/plugin-activation-policy'
+import {
+  approveRejectSlots,
+  type OwnerApprovalsPort,
+  type PluginOwnerApprovalBroker
 } from '../../plugins/plugin-owner-approvals'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { RuntimeConstructionServices } from '../../runtime/construction/runtime-construction-services'
@@ -29,11 +35,16 @@ type PluginApprovalRuntime = RuntimeConstructionServices &
 
 export type PluginApprovalOwners = Pick<
   PluginService,
-  'onChanged' | 'findValidPlugin' | 'activationState' | 'getDiscovered'
->
+  'onChanged' | 'findValidPlugin' | 'getDiscovered'
+> & {
+  options: Pick<
+    PluginService['options'],
+    'isPluginSystemEnabled' | 'getDisabledPlugins' | 'getPluginConsents'
+  >
+}
 
 const brokers = new WeakMap<RuntimeConstructionServices, PluginOwnerApprovalBroker>()
-const pluginNames = new WeakMap<PluginOwnerApprovalBroker, (pluginKey: string) => string | null>()
+const owners = new WeakMap<PluginOwnerApprovalBroker, PluginApprovalOwners>()
 
 /** The broker `needsYou.answer` resolves against on this runtime. */
 export function pluginApprovalBrokerFor(
@@ -75,6 +86,34 @@ export function bindNeedsYouPluginApprovals(
 }
 
 /**
+ * Whether the owner disabled, revoked or uninstalled the plugin. Read from discovery and consent,
+ * not from running state, so a reload, a new generation or a quit never ends an item.
+ */
+function isWithdrawnByOwner(plugins: PluginApprovalOwners, pluginKey: string): boolean {
+  const plugin = plugins.findValidPlugin(pluginKey)
+  return (
+    !plugin ||
+    pluginActivationState(
+      plugins.options.isPluginSystemEnabled(),
+      plugin,
+      snapshotPluginConsentLists(plugins.options)
+    ) !== 'approved'
+  )
+}
+
+function revokeIfWithdrawn(broker: PluginOwnerApprovalBroker, pluginKey: string): void {
+  const plugins = owners.get(broker)
+  if (!plugins || !isWithdrawnByOwner(plugins, pluginKey)) {
+    return
+  }
+  broker.expirePlugin(pluginKey)
+  getNeedsYouLedger()?.resolveWhere(
+    (holdKey) => pluginApprovalKeyOf(holdKey)?.pluginKey === pluginKey,
+    { by: 'source', reason: 'source-gone', at: Date.now() }
+  )
+}
+
+/**
  * Names each item's plugin, and ends the open items of a plugin that is disabled, revoked or
  * uninstalled. Subscribe before the plugin service initializes. Returns the unsubscribe.
  */
@@ -82,23 +121,13 @@ export function followPluginApprovalOwners(
   broker: PluginOwnerApprovalBroker,
   plugins: PluginApprovalOwners
 ): () => void {
-  pluginNames.set(broker, (pluginKey) => plugins.findValidPlugin(pluginKey)?.manifest.name ?? null)
+  owners.set(broker, plugins)
   const sweep = (): void => {
-    const ledger = getNeedsYouLedger()
-    const open = (ledger?.snapshot() ?? []).flatMap(
+    const open = (getNeedsYouLedger()?.snapshot() ?? []).flatMap(
       (item) => pluginApprovalKeyOf(item.holdKey)?.pluginKey ?? []
     )
     for (const pluginKey of new Set([...open, ...broker.pendingPluginKeys()])) {
-      const plugin = plugins.findValidPlugin(pluginKey)
-      if (plugin && plugins.activationState(plugin) === 'approved') {
-        continue
-      }
-      broker.expirePlugin(pluginKey)
-      ledger?.resolveWhere((holdKey) => pluginApprovalKeyOf(holdKey)?.pluginKey === pluginKey, {
-        by: 'source',
-        reason: 'source-gone',
-        at: Date.now()
-      })
+      revokeIfWithdrawn(broker, pluginKey)
     }
   }
   // an empty list before discovery would read as every plugin uninstalled
@@ -143,14 +172,20 @@ function itemOf(
   const [firstLine = question, ...rest] = question.split('\n')
   const context = firstLine.length > INBOX_ITEM_TITLE_MAX ? question : rest.join('\n').trim()
   const options = params.options ?? []
-  // every client version derives approve-reject from `approval` and sends exactly these two ids;
-  // `reopened` is the existing kind all of them answer with the item's own options or free text
-  const isApproveReject =
-    options.length === 2 &&
-    options.some((option) => option.id === 'approve') &&
-    options.some((option) => option.id === 'reject')
+  const slots = approveRejectSlots(options)
+  const isApproveReject = slots?.[0].id === 'approve' && slots[1].id === 'reject'
+  // two options carry the ids released phones send, under the plugin's own labels
+  const answerOptions = slots
+    ? [
+        { id: 'approve', label: slots[0].label },
+        { id: 'reject', label: slots[1].label }
+      ]
+    : options.map(({ id, label }) => ({ id, label }))
   const shared = {
-    source: { kind: PLUGIN_APPROVAL_SOURCE_KIND, id: holdKey },
+    source: {
+      kind: isApproveReject ? PLUGIN_APPROVAL_SOURCE_KIND : PLUGIN_CHOICE_SOURCE_KIND,
+      id: holdKey
+    },
     originalText: question.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
     holdKey,
     directNotice: null,
@@ -169,11 +204,11 @@ function itemOf(
   }
   return {
     ...shared,
-    kind: isApproveReject ? 'approval' : 'reopened',
+    kind: 'approval',
     floor: params.floor ?? null,
     blocked: true,
     informational: false,
-    answerOptions: options.map(({ id, label }) => ({ id, label }))
+    answerOptions
   }
 }
 
@@ -217,12 +252,13 @@ function requireLedger(): NeedsYouLedger {
 
 /**
  * Shows what a plugin asks its owner in Needs you. A resubmission of an item still open, as after
- * a host restart, updates it without alerting again.
+ * a host restart, updates it without alerting again. `revokePlugin` ends a plugin's items only if
+ * the owner withdrew it, so it is safe to call whenever its run stops.
  */
 export function pluginApprovalAttention(
   runtime: PluginApprovalRuntime,
   broker: PluginOwnerApprovalBroker
-): OwnerApprovalsPort {
+): OwnerApprovalsPort & { revokePlugin(pluginKey: string): void } {
   const holdKeyFor = (pluginKey: string, projectKey: string, correlationId: string): string =>
     holdKeyOf({
       kind: 'plugin-approval',
@@ -232,17 +268,21 @@ export function pluginApprovalAttention(
       correlationId
     })
   return {
+    revokePlugin: (pluginKey) => revokeIfWithdrawn(broker, pluginKey),
     onSubmit: (pluginKey, _approvalId, params) => {
       const ledger = requireLedger()
       const holdKey = holdKeyFor(pluginKey, params.projectKey, params.correlationId)
-      const pluginName = pluginNames.get(broker)?.(pluginKey) ?? pluginKey
+      const pluginName = owners.get(broker)?.findValidPlugin(pluginKey)?.manifest.name ?? pluginKey
       const input = itemOf(
         holdKey,
         params,
         originOf(pluginName, projectLabelOf(runtime, params.projectKey))
       )
       const open = ledger.openItemForHoldKey(holdKey)
-      const same = open?.kind === input.kind && open.floor === input.floor
+      const same =
+        open?.kind === input.kind &&
+        open.source.kind === input.source.kind &&
+        open.floor === input.floor
       // an update in place keeps the old kind and floor, so a changed question starts a new item
       if (open && !same) {
         ledger.resolve(holdKey, { by: 'source', reason: 'withdrawn', at: Date.now() })

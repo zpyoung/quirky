@@ -316,6 +316,8 @@ export async function startPluginWorker(
                   'workspaces.inspect',
                   'workspaces.readFile',
                   'sessions.inspect',
+                  'sessions.agents',
+                  'sessions.list',
                   'executionLeases.status',
                   'ownerApprovals.changes',
                   'projects.catalog',
