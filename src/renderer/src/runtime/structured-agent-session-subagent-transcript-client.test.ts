@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({ subscribe: vi.fn() }))
 vi.mock('./runtime-rpc-subscribe', () => ({ subscribeRuntimeRpc: mocks.subscribe }))
 
 import {
+  SUBAGENT_TRANSCRIPT_MAX_MESSAGES,
+  SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH,
   openStructuredSubagentTranscript,
   type StructuredSubagentTranscript
 } from './structured-agent-session-subagent-transcript-client'
@@ -62,6 +64,58 @@ describe('subagent transcript client', () => {
     })
     handlers.onEvent({ type: 'streaming', text: '' })
     expect(seen.at(-1)?.messages.map((message) => message.text)).toEqual(['look', 'Done.'])
+  })
+
+  const entries = (texts: string[], reset = false) =>
+    handlers.onEvent({
+      type: 'entries',
+      reset,
+      messages: texts.map((text) => ({ role: 'assistant', text }))
+    })
+
+  it('keeps the newest messages up to the count, the streaming one among them', () => {
+    const { seen } = open()
+    const count = SUBAGENT_TRANSCRIPT_MAX_MESSAGES
+    entries(
+      Array.from({ length: count }, (_, index) => `message ${index}`),
+      true
+    )
+    entries(['newer'])
+    expect(seen.at(-1)?.messages).toHaveLength(count)
+    expect(seen.at(-1)?.messages[0]?.text).toBe('message 1')
+
+    handlers.onEvent({ type: 'streaming', text: 'typing' })
+
+    expect(seen.at(-1)?.messages).toHaveLength(count)
+    expect(seen.at(-1)?.messages[0]?.text).toBe('message 2')
+    expect(seen.at(-1)?.messages.at(-1)?.text).toBe('typing')
+  })
+
+  it('drops the oldest messages once their text passes the size limit', () => {
+    const { seen } = open()
+    const half = SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH / 2
+    entries(['a'.repeat(half), 'b'.repeat(half)], true)
+    expect(seen.at(-1)?.messages).toHaveLength(2)
+
+    entries(['c'])
+
+    expect(seen.at(-1)?.messages.map(({ text }) => text[0])).toEqual(['b', 'c'])
+  })
+
+  it('keeps the end of a message longer than the size limit', () => {
+    const { seen } = open()
+    const long = `start${'x'.repeat(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)}end`
+    entries(['before', long], true)
+
+    const [only, ...rest] = seen.at(-1)?.messages ?? []
+
+    expect(rest).toEqual([])
+    expect(only?.text).toHaveLength(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)
+    expect(only?.text.endsWith('end')).toBe(true)
+
+    handlers.onEvent({ type: 'streaming', text: long })
+    expect(seen.at(-1)?.messages).toHaveLength(1)
+    expect(seen.at(-1)?.messages[0]?.text).toHaveLength(SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH)
   })
 
   it('ignores a frame it cannot read', () => {

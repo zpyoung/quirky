@@ -1,13 +1,39 @@
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../shared/agent-session-wire'
 import {
   AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHOD,
   subagentTranscriptFrameSchema
 } from '../../../shared/agent-session-subagent-transcript'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/surrogate-safe-text-slice'
 import { subscribeRuntimeRpc } from './runtime-rpc-subscribe'
+
+/** As many as the most rows one page of history hands the built-in subagent sheet. */
+export const SUBAGENT_TRANSCRIPT_MAX_MESSAGES = AGENT_SESSION_HISTORY_MAX_LIMIT
+/** In UTF-16 code units; the smallest frame a host fills, a phone's, is 640 KiB. */
+export const SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH = 512 * 1024
+
+type TranscriptMessage = { role: string; text: string }
 
 export type StructuredSubagentTranscript = {
   state: 'loading' | 'live' | 'ended' | 'unsupported'
-  messages: readonly { role: string; text: string }[]
+  messages: readonly TranscriptMessage[]
+}
+
+/** The newest messages within both limits; one longer than the size limit keeps its end. */
+function newestWithinLimits(messages: readonly TranscriptMessage[]): TranscriptMessage[] {
+  const kept: TranscriptMessage[] = []
+  let room = SUBAGENT_TRANSCRIPT_MAX_TEXT_LENGTH
+  for (const message of messages.slice(-SUBAGENT_TRANSCRIPT_MAX_MESSAGES).toReversed()) {
+    if (message.text.length > room) {
+      if (kept.length === 0) {
+        kept.push({ role: message.role, text: sliceTailAtCodeUnitLimit(message.text, room) })
+      }
+      break
+    }
+    kept.push(message)
+    room -= message.text.length
+  }
+  return kept.toReversed()
 }
 
 /** A host that predates the method, or an agent that streams none. */
@@ -30,7 +56,7 @@ export function openStructuredSubagentTranscript(args: {
   onChange: (transcript: StructuredSubagentTranscript) => void
 }): { close(): void } {
   const { target, sessionId, runId, onChange } = args
-  let settled: { role: string; text: string }[] = []
+  let settled: TranscriptMessage[] = []
   let streaming = ''
   let done = false
   let handle: { unsubscribe: () => void } | null = null
@@ -42,7 +68,9 @@ export function openStructuredSubagentTranscript(args: {
   const publish = (state: StructuredSubagentTranscript['state']): void => {
     onChange({
       state,
-      messages: streaming ? [...settled, { role: 'assistant', text: streaming }] : settled
+      messages: streaming
+        ? newestWithinLimits([...settled, { role: 'assistant', text: streaming }])
+        : settled
     })
   }
   const finish = (state: 'ended' | 'unsupported'): void => {
@@ -63,7 +91,7 @@ export function openStructuredSubagentTranscript(args: {
     }
     if (frame.type === 'entries') {
       const messages = frame.messages.map(({ role, text }) => ({ role, text }))
-      settled = frame.reset ? messages : [...settled, ...messages]
+      settled = newestWithinLimits(frame.reset ? messages : [...settled, ...messages])
     } else {
       streaming = frame.text
     }

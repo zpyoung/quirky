@@ -31,6 +31,7 @@ export function ChatViewComposer({ above, placeholder }: ChatComposerProps): Rea
             avatar || wiring.hostOutage ? null : wiring.controller.usageLimitContinuation
           }
           {...(placeholder === undefined ? {} : { placeholder })}
+          {...(session.consult ? { consult: session.consult } : {})}
           {...(reply ? { reply, dismissReply, revealReply } : {})}
         />
       </ChatEngineChoiceContext.Provider>

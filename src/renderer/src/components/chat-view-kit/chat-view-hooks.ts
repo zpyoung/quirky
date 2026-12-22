@@ -31,8 +31,10 @@ export function useChatSubagents(): {
   subagents: ChatViewKitState['subagents']
   openTranscript(id: string): ChatViewTranscript
 } {
-  const subagents = useChatViewKitSlice('subagents')
-  const openTranscript = useChatViewTranscripts(useChatViewKitSlice('chat'), subagents)
+  const held = useChatViewKitSlice('subagents')
+  const openTranscript = useChatViewTranscripts(useChatViewKitSlice('chat'), held)
+  // Copies, so a caller's edit never reaches the list a run is opened from.
+  const subagents = useMemo(() => held.map((subagent) => ({ ...subagent })), [held])
   return useMemo(() => ({ subagents, openTranscript }), [subagents, openTranscript])
 }
 

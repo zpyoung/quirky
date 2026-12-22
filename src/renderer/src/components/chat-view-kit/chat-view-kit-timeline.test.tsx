@@ -2,11 +2,15 @@
 
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
-import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
+  AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
+} from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import type { ChatTimelineProps } from '../../../../packages/plugin-sdk/chat-view'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/structured-agent-session-read-owner'
@@ -18,7 +22,13 @@ import {
   userRow
 } from '../native-chat/use-structured-agent-session-fake-host.test-support'
 import { ChatSession } from '../chat/session/ChatSession'
-import { ChatComposer, ChatTimeline } from './chat-view-kit'
+import {
+  ChatComposer,
+  ChatTimeline,
+  ChatTimelineItem,
+  useChatItems,
+  useChatOptions
+} from './chat-view-kit'
 import { ChatViewKitProvider } from './ChatViewKitProvider'
 
 vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => {
@@ -100,13 +110,14 @@ async function builtIn(): Promise<Drawn> {
 
 async function inView(
   props: ChatTimelineProps = {},
-  { composer = true }: { composer?: boolean } = {}
+  { composer = true, extra }: { composer?: boolean; extra?: ReactNode } = {}
 ): Promise<Drawn> {
   sessions += 1
   const View = () => (
     <>
       <ChatTimeline {...props} />
       {composer ? <ChatComposer /> : null}
+      {extra}
     </>
   )
   const { container } = render(
@@ -149,6 +160,57 @@ function footers(chat: Drawn): (string | null)[] {
     (turn) => turn.querySelector('[data-chat-row="turn-footer"]')?.textContent ?? null
   )
 }
+
+const SWITCHED: AgentJournalRenderItem[] = [
+  userRow('u1', 1, 'go'),
+  journalRow('sw', 2, {
+    kind: 'switch',
+    fromAgent: 'claude',
+    toAgent: 'codex',
+    fromSegmentId: 'from',
+    toSegmentId: 'to',
+    resumed: false,
+    permission: null,
+    handoff: { state: 'pending' },
+    origin: 'switch'
+  }),
+  userRow('u2', 3, 'again'),
+  replyRow('a1', 4, 'said on my own')
+]
+
+function startRewindable(items: AgentJournalRenderItem[]): void {
+  fakeHost.start({
+    items,
+    capabilities: [...FAKE_HOST_CAPABILITIES, AGENT_SESSION_REWIND_RECOVERY_CAPABILITY],
+    answer: (method) =>
+      method === 'agentSession.options'
+        ? {
+            models: [{ id: 'm', label: 'Model M', isDefault: true, efforts: [] }],
+            current: { model: 'm' },
+            rewind: { supported: true }
+          }
+        : undefined
+  })
+}
+
+async function turnActions(chat: Drawn): Promise<string[]> {
+  const names: string[] = []
+  for (const trigger of within(chat.log).getAllByRole('button', { name: 'Turn actions' })) {
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
+    const menu = await screen.findByRole('menu')
+    names.push(
+      ...within(menu)
+        .getAllByRole('menuitem')
+        .map((entry) => entry.textContent ?? '')
+    )
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  }
+  return names
+}
+
+const rewindButtons = (): HTMLElement[] =>
+  screen.queryAllByRole('button', { name: 'Rewind to here' })
 
 describe('ChatTimeline beside the built-in Chat', () => {
   afterEach(() => {
@@ -277,25 +339,82 @@ describe('ChatTimeline beside the built-in Chat', () => {
     expect(within(view.log).queryByRole('button', { name: 'Reply to message' })).toBeNull()
   })
 
+  it('offers rewind in Chat and nowhere in the kit’s timeline', async () => {
+    startRewindable(JOURNAL)
+    const chat = await builtIn()
+    await waitFor(() => expect(rewindButtons()).not.toHaveLength(0))
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+
+    function Ready(): React.JSX.Element {
+      return <span>{useChatOptions().model?.label}</span>
+    }
+    const view = await inView({}, { composer: false, extra: <Ready /> })
+    await within(view.root).findByText('Model M')
+
+    expect(chat.log).not.toBe(view.log)
+    expect(rewindButtons()).toEqual([])
+    // No empty action line stands where the button was.
+    for (const row of view.log.querySelectorAll('[data-chat-row="user"]')) {
+      expect(row.children).toHaveLength(1)
+    }
+  })
+
+  it('offers no rewind on a timeline item drawn alone', async () => {
+    startRewindable(JOURNAL)
+    function Alone(): React.JSX.Element {
+      const { items } = useChatItems()
+      const model = useChatOptions().model?.label
+      return (
+        <>
+          <span>{model}</span>
+          {items.map((item) => (
+            <ChatTimelineItem key={item.id} item={item} />
+          ))}
+        </>
+      )
+    }
+    sessions += 1
+    render(
+      <TooltipProvider>
+        <ConfirmationDialogProvider>
+          <ChatViewKitProvider
+            View={Alone}
+            tabId="tab-1"
+            sessionId={`timeline-${sessions}`}
+            target={{ kind: 'local' }}
+            agent="codex"
+            isVisible
+            isFocusedGroup
+          />
+        </ConfirmationDialogProvider>
+      </TooltipProvider>
+    )
+    await screen.findByText('Model M')
+    await screen.findByText('second question')
+
+    expect(rewindButtons()).toEqual([])
+  })
+
+  it('leaves rewind out of a turn’s menu', async () => {
+    startRewindable(SWITCHED)
+    const chat = await builtIn()
+    await waitFor(async () => expect((await turnActions(chat)).join()).toContain('Rewind here'))
+    cleanup()
+    resetStructuredAgentSessionReadOwnersForTests()
+
+    function Ready(): React.JSX.Element {
+      return <span>{useChatOptions().model?.label}</span>
+    }
+    const view = await inView({}, { extra: <Ready /> })
+    await within(view.root).findByText('Model M')
+
+    expect((await turnActions(view)).join()).not.toContain('Rewind')
+  })
+
   it('leaves fork out of a turn’s menu, where a view can’t open the fork', async () => {
-    const switched = [
-      userRow('u1', 1, 'go'),
-      journalRow('sw', 2, {
-        kind: 'switch',
-        fromAgent: 'claude',
-        toAgent: 'codex',
-        fromSegmentId: 'from',
-        toSegmentId: 'to',
-        resumed: false,
-        permission: null,
-        handoff: { state: 'pending' },
-        origin: 'switch'
-      }),
-      userRow('u2', 3, 'again'),
-      replyRow('a1', 4, 'said on my own')
-    ]
     fakeHost.start({
-      items: switched,
+      items: SWITCHED,
       capabilities: [...FAKE_HOST_CAPABILITIES, AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY]
     })
     const offered = async (chat: Drawn): Promise<string[]> => {
