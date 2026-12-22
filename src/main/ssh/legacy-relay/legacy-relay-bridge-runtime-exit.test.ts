@@ -41,7 +41,6 @@ vi.mock('./legacy-relay-endpoints', () => ({
       {
         endpoint: '/home/me/.quirky-remote/relay-x.sock',
         connectCommand: 'node relay.js --connect',
-        wrapCommand: true,
         host: getRemoteHostPlatform('linux-x64'),
         nodePath: 'node'
       }

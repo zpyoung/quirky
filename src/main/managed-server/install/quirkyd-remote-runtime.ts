@@ -9,7 +9,6 @@ import {
   QUIRKYD_RUNTIMES_DIRNAME,
   quirkydBunRuntimeFilename
 } from '../../../shared/quirkyd-artifacts'
-import { assertPosixQuirkydHost } from './quirkyd-remote-host-support'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
@@ -19,8 +18,7 @@ function assignQuirkydSlot(directory: string): string {
 }
 
 /** New slots start the server directly; rollback still accepts older single-entry slots. */
-export function selectQuirkydSlotEntryCommand(host: RemoteHostPlatform, directory: string): string {
-  assertPosixQuirkydHost(host)
+export function selectQuirkydSlotEntryCommand(directory: string): string {
   const server = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_SERVER_ENTRY_FILENAME)}`
   const launcher = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_LAUNCHER_FILENAME)}`
   return `${assignQuirkydSlot(directory)}if [ -f ${server} ]; then quirkyd_entry=${server}; else quirkyd_entry=${launcher}; fi`
@@ -31,7 +29,6 @@ export function selectQuirkydSlotEntryCommand(host: RemoteHostPlatform, director
  * Assumes the marker exists; callers decide what its absence means.
  */
 export function quirkydNodeSlotRuntimeCommand(host: RemoteHostPlatform, directory: string): string {
-  assertPosixQuirkydHost(host)
   return assignQuirkydSlot(directory) + selectNodeSlotRuntime(host)
 }
 
@@ -73,8 +70,7 @@ export function selectQuirkydSlotRuntimeCommand(
   directory: string,
   legacyNodePath: string
 ): string {
-  assertPosixQuirkydHost(host)
-  const runtime = `"$quirkyd_slot"/${quotePosixShell(quirkydBunRuntimeFilename(host.os))}`
+  const runtime = `"$quirkyd_slot"/${quotePosixShell(quirkydBunRuntimeFilename())}`
   const target = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_BUILD_TARGET_FILENAME)}`
   return (
     `{ ${assignQuirkydSlot(directory)}if [ -e ${nodeMarker} ]; then ${selectNodeSlotRuntime(host)}` +

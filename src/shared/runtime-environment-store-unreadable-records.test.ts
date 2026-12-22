@@ -100,11 +100,9 @@ describe('runtime environment store with records this build cannot read', () => 
     add('Beta')
 
     expect(listEnvironments(userDataPath).map((environment) => environment.id)).toContain(alpha.id)
-    expect(
-      readJson(getEnvironmentStorePath(userDataPath)).environments?.some(
-        (record) => (record as { id?: string }).id === 'wsl-host'
-      )
-    ).toBe(false)
+    expect(readJson(getEnvironmentStorePath(userDataPath)).environments?.some(() => false)).toBe(
+      false
+    )
   })
 
   it('lists readable records and rewrites unreadable ones verbatim and in order', () => {

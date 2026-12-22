@@ -9,11 +9,8 @@ import {
   tryStealInstallLockCommand
 } from './remote-install-lock-commands'
 import { removeRemoteTreeCommand } from '../../ssh/ssh-remote-commands'
-import { powerShellCommand } from '../../ssh/ssh-remote-powershell'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/powershell-native-argument'
 import {
   getRemoteHostPlatform,
-  isWindowsRemoteHost,
   joinRemotePath,
   type RemoteHostPlatform
 } from '../../ssh/ssh-remote-platform'
@@ -32,11 +29,10 @@ export function relayGcClaimPath(remoteRelayDir: string): string {
 export async function isRelayGcClaimed(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
   signal?: AbortSignal
 ): Promise<boolean> {
   const claimPath = relayGcClaimPath(remoteRelayDir)
-  const output = await execHostCommand(conn, host, probeInstallLockExistsCommand(host, claimPath), {
+  const output = await execHostCommand(conn, probeInstallLockExistsCommand(claimPath), {
     signal
   })
   const markers = new Set(
@@ -59,25 +55,21 @@ export async function tryAcquireRelayGcClaim(
 ): Promise<string | null> {
   const claimPath = relayGcClaimPath(remoteRelayDir)
   try {
-    const created = await execHostCommand(
-      conn,
-      host,
-      tryCreateInstallLockCommand(host, claimPath),
-      { signal }
-    )
+    const created = await execHostCommand(conn, tryCreateInstallLockCommand(host, claimPath), {
+      signal
+    })
     if (created.trim().endsWith('OK')) {
-      return writeRelayGcClaimOwner(conn, remoteRelayDir, host, signal)
+      return writeRelayGcClaimOwner(conn, remoteRelayDir, signal)
     }
     const stolen = await execHostCommand(
       conn,
-      host,
       tryStealInstallLockCommand(host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS),
       { signal }
     )
     if (!stolen.trim().endsWith('OK')) {
       return null
     }
-    return writeRelayGcClaimOwner(conn, remoteRelayDir, host, signal)
+    return writeRelayGcClaimOwner(conn, remoteRelayDir, signal)
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
@@ -90,19 +82,14 @@ export async function tryAcquireRelayGcClaim(
 async function writeRelayGcClaimOwner(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  host: RemoteHostPlatform,
   signal?: AbortSignal
 ): Promise<string | null> {
   const token = `${process.pid}-${Date.now()}-${randomUUID()}`
   const claimPath = relayGcClaimPath(remoteRelayDir)
-  const ownerPath = joinRemotePath(host, claimPath, RELAY_GC_OWNER_NAME)
-  const command = isWindowsRemoteHost(host)
-    ? powerShellCommand(
-        `Set-Content -LiteralPath ${powerShellLiteral(ownerPath)} -Value ${powerShellLiteral(token)} -NoNewline -ErrorAction Stop`
-      )
-    : `printf %s ${quotePosixShell(token)} > ${quotePosixShell(ownerPath)}`
+  const ownerPath = joinRemotePath(claimPath, RELAY_GC_OWNER_NAME)
+  const command = `printf %s ${quotePosixShell(token)} > ${quotePosixShell(ownerPath)}`
   try {
-    await execHostCommand(conn, host, command, { signal })
+    await execHostCommand(conn, command, { signal })
     return token
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
@@ -110,7 +97,7 @@ async function writeRelayGcClaimOwner(
     }
     // Why: the write may have succeeded remotely before SSH lost its reply.
     // A conditional release removes only the claim generation with our token.
-    await releaseRelayGcClaim(conn, remoteRelayDir, token, host)
+    await releaseRelayGcClaim(conn, remoteRelayDir, token)
     return null
   }
 }
@@ -118,16 +105,11 @@ async function writeRelayGcClaimOwner(
 export async function isRelayGcClaimOwned(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  token: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  token: string
 ): Promise<boolean> {
-  const ownerPath = joinRemotePath(host, relayGcClaimPath(remoteRelayDir), RELAY_GC_OWNER_NAME)
-  const command = isWindowsRemoteHost(host)
-    ? powerShellCommand(
-        `if ((Get-Content -LiteralPath ${powerShellLiteral(ownerPath)} -Raw -ErrorAction SilentlyContinue) -ceq ${powerShellLiteral(token)}) { 'OWNED' } else { 'LOST' }`
-      )
-    : `test "$(cat ${quotePosixShell(ownerPath)} 2>/dev/null)" = ${quotePosixShell(token)} && echo OWNED || echo LOST`
-  const output = await execHostCommand(conn, host, command).catch((error) => {
+  const ownerPath = joinRemotePath(relayGcClaimPath(remoteRelayDir), RELAY_GC_OWNER_NAME)
+  const command = `test "$(cat ${quotePosixShell(ownerPath)} 2>/dev/null)" = ${quotePosixShell(token)} && echo OWNED || echo LOST`
+  const output = await execHostCommand(conn, command).catch((error) => {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
@@ -141,26 +123,17 @@ export type RelayGcClaimReleaseResult = 'released' | 'lost' | 'unknown'
 export async function releaseRelayGcClaim(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  token: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  token: string
 ): Promise<RelayGcClaimReleaseResult> {
   const claimPath = relayGcClaimPath(remoteRelayDir)
-  const ownerPath = joinRemotePath(host, claimPath, RELAY_GC_OWNER_NAME)
-  const command = isWindowsRemoteHost(host)
-    ? powerShellCommand(
-        `$claim = ${powerShellLiteral(claimPath)}; ` +
-          `if (-not (Test-Path -LiteralPath $claim)) { 'RELEASED' } ` +
-          `elseif ((Get-Content -LiteralPath ${powerShellLiteral(ownerPath)} -Raw -ErrorAction SilentlyContinue) -cne ${powerShellLiteral(token)}) { 'LOST' } ` +
-          'else { try { Remove-Item -LiteralPath $claim -Recurse -Force -ErrorAction Stop } catch {}; ' +
-          "if (Test-Path -LiteralPath $claim) { 'UNKNOWN' } else { 'RELEASED' } }"
-      )
-    : [
-        `if ! test -e ${quotePosixShell(claimPath)}; then echo RELEASED;`,
-        `elif test "$(cat ${quotePosixShell(ownerPath)} 2>/dev/null)" != ${quotePosixShell(token)}; then echo LOST;`,
-        `else ${removeRemoteTreeCommand(host, claimPath)} 2>/dev/null;`,
-        `if test -e ${quotePosixShell(claimPath)}; then echo UNKNOWN; else echo RELEASED; fi; fi`
-      ].join(' ')
-  const output = await execHostCommand(conn, host, command).catch((error) => {
+  const ownerPath = joinRemotePath(claimPath, RELAY_GC_OWNER_NAME)
+  const command = [
+    `if ! test -e ${quotePosixShell(claimPath)}; then echo RELEASED;`,
+    `elif test "$(cat ${quotePosixShell(ownerPath)} 2>/dev/null)" != ${quotePosixShell(token)}; then echo LOST;`,
+    `else ${removeRemoteTreeCommand(claimPath)} 2>/dev/null;`,
+    `if test -e ${quotePosixShell(claimPath)}; then echo UNKNOWN; else echo RELEASED; fi; fi`
+  ].join(' ')
+  const output = await execHostCommand(conn, command).catch((error) => {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
@@ -179,12 +152,11 @@ export async function releaseRelayGcClaim(
 export async function releaseRelayGcClaimWithRetry(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
-  token: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST
+  token: string
 ): Promise<RelayGcClaimReleaseResult> {
   let result: RelayGcClaimReleaseResult = 'unknown'
   for (let attempt = 0; attempt < 3 && result === 'unknown'; attempt++) {
-    result = await releaseRelayGcClaim(conn, remoteRelayDir, token, host)
+    result = await releaseRelayGcClaim(conn, remoteRelayDir, token)
   }
   return result
 }
@@ -196,7 +168,7 @@ export async function waitForRelayGcClaimRelease(
   signal?: AbortSignal
 ): Promise<void> {
   while (true) {
-    const claimed = await isRelayGcClaimed(conn, remoteRelayDir, host, signal).catch((error) => {
+    const claimed = await isRelayGcClaimed(conn, remoteRelayDir, signal).catch((error) => {
       if (isUnconfirmedSshCommandTermination(error)) {
         throw error
       }
@@ -209,7 +181,6 @@ export async function waitForRelayGcClaimRelease(
     const claimPath = relayGcClaimPath(remoteRelayDir)
     const recovered = await execHostCommand(
       conn,
-      host,
       tryStealInstallLockCommand(host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS),
       { signal }
     ).catch((error) => {
@@ -220,9 +191,9 @@ export async function waitForRelayGcClaimRelease(
     })
     signal?.throwIfAborted()
     if (recovered.trim().endsWith('OK')) {
-      const token = await writeRelayGcClaimOwner(conn, remoteRelayDir, host, signal)
+      const token = await writeRelayGcClaimOwner(conn, remoteRelayDir, signal)
       if (token) {
-        const release = await releaseRelayGcClaim(conn, remoteRelayDir, token, host)
+        const release = await releaseRelayGcClaim(conn, remoteRelayDir, token)
         if (release === 'released') {
           return
         }

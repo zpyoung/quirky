@@ -47,12 +47,6 @@ export function assertPairingReplaceableByAdd(
       `${alreadyPaired} The cloud workspace's server reuses that server's identity, so it was not saved.`
     )
   }
-  if (environment.quirkydDeployment?.kind === 'wsl') {
-    throw new RuntimeEnvironmentStoreError(
-      'invalid_argument',
-      `${alreadyPaired} Quirky manages it as a WSL host, so its pairing cannot be replaced here.`
-    )
-  }
   try {
     assertNoIndependentSshAccess(environment)
   } catch (error) {

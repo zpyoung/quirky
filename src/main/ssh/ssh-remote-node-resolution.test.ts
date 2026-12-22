@@ -5,7 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from './connection/ssh-connection'
-import { getRemoteHostPlatform } from './ssh-remote-platform'
 
 const execCommandMock = vi.hoisted(() => vi.fn())
 
@@ -39,14 +38,6 @@ function loginShellProbe(shell: string, mode: string) {
   )
 }
 
-function decodePowerShellCommand(command: string): string {
-  const match = command.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)/)
-  if (!match) {
-    throw new Error(`No encoded PowerShell command found in: ${command}`)
-  }
-  return Buffer.from(match[1]!, 'base64').toString('utf16le')
-}
-
 describe('resolveRemoteNodePath', () => {
   beforeEach(() => {
     execCommandMock.mockReset()
@@ -78,7 +69,7 @@ describe('resolveRemoteNodePath', () => {
     )
   })
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'accepts npm elsewhere on PATH without probing another Node candidate',
     async () => {
       const root = mkdtempSync(path.join(os.tmpdir(), 'quirky-split-node-npm-'))
@@ -579,9 +570,9 @@ describe('resolveRemoteNodePath', () => {
     })
     execCommandMock.mockRejectedValueOnce(sessionLimitError)
 
-    await expect(
-      resolveRemoteNodePath(conn, undefined, { rethrowSessionLimitErrors: true })
-    ).rejects.toBe(sessionLimitError)
+    await expect(resolveRemoteNodePath(conn, { rethrowSessionLimitErrors: true })).rejects.toBe(
+      sessionLimitError
+    )
   })
 
   it('rethrows SSH session-limit errors from candidate version checks in strict mode', async () => {
@@ -592,9 +583,9 @@ describe('resolveRemoteNodePath', () => {
       .mockResolvedValueOnce('/usr/local/bin/node\n')
       .mockRejectedValueOnce(sessionLimitError)
 
-    await expect(
-      resolveRemoteNodePath(conn, undefined, { rethrowSessionLimitErrors: true })
-    ).rejects.toBe(sessionLimitError)
+    await expect(resolveRemoteNodePath(conn, { rethrowSessionLimitErrors: true })).rejects.toBe(
+      sessionLimitError
+    )
   })
 
   it('rethrows SSH session-limit errors from login-shell resolution in strict mode', async () => {
@@ -603,9 +594,9 @@ describe('resolveRemoteNodePath', () => {
     })
     execCommandMock.mockResolvedValueOnce('\n').mockRejectedValueOnce(sessionLimitError)
 
-    await expect(
-      resolveRemoteNodePath(conn, undefined, { rethrowSessionLimitErrors: true })
-    ).rejects.toBe(sessionLimitError)
+    await expect(resolveRemoteNodePath(conn, { rethrowSessionLimitErrors: true })).rejects.toBe(
+      sessionLimitError
+    )
   })
 
   it('rethrows SSH session-limit errors from package-manager hint probing in strict mode', async () => {
@@ -618,39 +609,10 @@ describe('resolveRemoteNodePath', () => {
       .mockResolvedValueOnce('\n')
       .mockRejectedValueOnce(sessionLimitError)
 
-    await expect(
-      resolveRemoteNodePath(conn, undefined, { rethrowSessionLimitErrors: true })
-    ).rejects.toBe(sessionLimitError)
+    await expect(resolveRemoteNodePath(conn, { rethrowSessionLimitErrors: true })).rejects.toBe(
+      sessionLimitError
+    )
   })
-
-  it('rethrows SSH session-limit errors from Windows node resolution in strict mode', async () => {
-    const sessionLimitError = Object.assign(new Error('(SSH) Channel open failure: open failed'), {
-      reason: 4
-    })
-    execCommandMock.mockRejectedValueOnce(sessionLimitError)
-
-    await expect(
-      resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'), {
-        rethrowSessionLimitErrors: true
-      })
-    ).rejects.toBe(sessionLimitError)
-  })
-
-  it('rethrows SSH session-limit errors from Windows version checks in strict mode', async () => {
-    const sessionLimitError = Object.assign(new Error('(SSH) Channel open failure: open failed'), {
-      reason: 4
-    })
-    execCommandMock
-      .mockResolvedValueOnce('C:\\Program Files\\nodejs\\node.exe\n')
-      .mockRejectedValueOnce(sessionLimitError)
-
-    await expect(
-      resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'), {
-        rethrowSessionLimitErrors: true
-      })
-    ).rejects.toBe(sessionLimitError)
-  })
-
   it('surfaces an AbortError instead of not-found when the shared signal is aborted', async () => {
     // Why: in concurrent bootstrap a sibling probe aborts this resolution via
     // the shared signal. Each strategy catch swallows the injected AbortError,
@@ -665,9 +627,9 @@ describe('resolveRemoteNodePath', () => {
       return Promise.reject(abortError)
     })
 
-    await expect(
-      resolveRemoteNodePath(conn, undefined, { signal: controller.signal })
-    ).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(resolveRemoteNodePath(conn, { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError'
+    })
   })
 
   it('throws when every candidate across both strategies is below the minimum', async () => {
@@ -682,69 +644,22 @@ describe('resolveRemoteNodePath', () => {
     await expect(resolveRemoteNodePath(conn)).rejects.toThrow(/sudo dnf install -y nodejs npm/)
   })
 
-  it('rejects a Windows node.exe below the minimum version', async () => {
-    execCommandMock
-      .mockResolvedValueOnce('C:\\Program Files\\nodejs\\node.exe\n') // Get-Command / common paths
-      .mockResolvedValueOnce('v16.20.2\n') // version check: too old
-
-    await expect(resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'))).rejects.toThrow(
-      /winget install OpenJS\.NodeJS\.LTS/
-    )
-  })
-
-  it('does not stop Windows node discovery after the first existing candidate', async () => {
-    execCommandMock
-      .mockResolvedValueOnce('C:\\old\\node.exe\nC:\\Program Files\\nodejs\\node.exe\n')
-      .mockResolvedValueOnce('v16.20.2\n')
-      .mockResolvedValueOnce('v20.11.0\n')
-
-    await expect(resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'))).resolves.toBe(
-      'C:/Program Files/nodejs/node.exe'
-    )
-
-    const discoveryScript = decodePowerShellCommand(execCommandMock.mock.calls[0]![1] as string)
-    expect(discoveryScript).not.toMatch(/Write-Output \$path\s+exit 0/)
-  })
-
   describe('strict resolution, which settles rung D only on an answered "no Node"', () => {
     const lostChannel = (): Error =>
       Object.assign(new Error('channel closed'), { sshChannelCloseConfirmed: false })
-
-    it('proves a Windows host has no Node when the discovery script answers none', async () => {
-      execCommandMock.mockRejectedValueOnce(
-        Object.assign(new Error('Node.js not found (exit 1)'), { exitCode: 1, stdout: '' })
-      )
-
-      await expect(
-        resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'), { strict: true })
-      ).rejects.toBeInstanceOf(RemoteNodeNotFoundError)
-    })
-
     it('rethrows a refused channel (MaxSessions) instead of calling it "no Node"', async () => {
       const refused = Object.assign(new Error('(SSH) Channel open failure: open failed'), {
         reason: 2
       })
       execCommandMock.mockRejectedValueOnce(refused)
 
-      await expect(
-        resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'), { strict: true })
-      ).rejects.toBe(refused)
+      await expect(resolveRemoteNodePath(conn, { strict: true })).rejects.toBe(refused)
     })
-
-    it('rethrows a Windows probe the host never answered', async () => {
-      const lost = lostChannel()
-      execCommandMock.mockRejectedValueOnce(lost)
-
-      await expect(
-        resolveRemoteNodePath(conn, getRemoteHostPlatform('win32-x64'), { strict: true })
-      ).rejects.toBe(lost)
-    })
-
     it('rethrows a lost POSIX version check rather than calling the candidate unusable', async () => {
       const lost = lostChannel()
       execCommandMock.mockResolvedValueOnce('/usr/local/bin/node\n').mockRejectedValueOnce(lost)
 
-      await expect(resolveRemoteNodePath(conn, undefined, { strict: true })).rejects.toBe(lost)
+      await expect(resolveRemoteNodePath(conn, { strict: true })).rejects.toBe(lost)
     })
 
     it('probes a Node the login shell names again only once', async () => {
@@ -755,7 +670,7 @@ describe('resolveRemoteNodePath', () => {
         .mockImplementationOnce(loginShellAnswer('/usr/local/bin/node\n')) // the same Node
         .mockResolvedValueOnce('') // package manager hint probe
 
-      await expect(resolveRemoteNodePath(conn, undefined, { strict: true })).rejects.toBeInstanceOf(
+      await expect(resolveRemoteNodePath(conn, { strict: true })).rejects.toBeInstanceOf(
         RemoteNodeNotFoundError
       )
       const npmProbes = execCommandMock.mock.calls.filter(([, command]) =>
@@ -771,7 +686,7 @@ describe('resolveRemoteNodePath', () => {
         .mockResolvedValueOnce('') // login shell: nothing
         .mockResolvedValueOnce('') // package manager hint probe
 
-      await expect(resolveRemoteNodePath(conn, undefined, { strict: true })).rejects.toBeInstanceOf(
+      await expect(resolveRemoteNodePath(conn, { strict: true })).rejects.toBeInstanceOf(
         RemoteNodeNotFoundError
       )
     })

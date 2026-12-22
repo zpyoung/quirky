@@ -16,7 +16,6 @@ import {
 } from '../../shared/pty-process-ceiling-state'
 import process from 'node:process'
 import { checkDaemonHealthWithCoverage, type DaemonHealth } from '../daemon/daemon-health'
-import { ptySpawnHealthPlatformCoverage } from '../daemon/daemon-health-identity'
 import {
   daemonOwnsFreshPersistentPtys,
   getDaemonEndpointFacts,
@@ -33,7 +32,7 @@ import type { QuirkydIdleStopRecord } from '../../shared/quirkyd-idle-exit'
  *
  * `pty-spawn` — the daemon spawned a real PTY inside its own process and it worked.
  * `handshake` — the daemon answered its protocol handshake, but its spawn probe is a no-op
- *   on this platform (win32: `checkPtySpawnHealth` returns without spawning). Reported
+ *   here (`checkPtySpawnHealth` returns without spawning). Reported
  *   separately rather than folded into `ok`, because claiming a PTY round trip we did not
  *   perform is the failure mode this surface exists to prevent.
  */
@@ -142,7 +141,7 @@ export async function runTerminalDaemonSelfTest(
   if (!facts) {
     return {
       ok: false,
-      coverage: ptySpawnHealthPlatformCoverage(),
+      coverage: 'pty-spawn',
       verdict: 'no-daemon',
       durationMs: now() - startedAt
     }

@@ -1,31 +1,3 @@
-/**
- * Which hosts the quirkyd launch/lifecycle path actually supports, declared rather than
- * discovered at runtime.
- *
- * The install transaction is host-agnostic — it is the relay's, and the relay runs on
- * Windows. Every managed-quirkyd operation runs on Windows through the host script
- * (`quirkyd-windows-host-script.ts`); the guard below remains only on POSIX command builders
- * that the Windows paths never call.
- */
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-
-export class QuirkydRemoteLaunchUnsupportedError extends Error {
-  readonly code = 'quirkyd_remote_launch_unsupported_host'
-  constructor(hostLabel: string) {
-    super(
-      `This quirkyd command does not run on a ${hostLabel} host. The install transaction is ` +
-        'host-agnostic, but this step is a POSIX command with a separate Windows path.'
-    )
-    this.name = 'QuirkydRemoteLaunchUnsupportedError'
-  }
-}
-
-export function assertPosixQuirkydHost(host: RemoteHostPlatform): void {
-  if (isWindowsRemoteHost(host)) {
-    throw new QuirkydRemoteLaunchUnsupportedError('Windows')
-  }
-}
-
 /** Stdout of the launched candidate: exactly one `quirky_server_ready` line, then nothing. */
 export const QUIRKYD_READINESS_FILENAME = '.quirkyd-readiness'
 /** Stderr, including the bind-exposure line and every supervision message. */
@@ -39,9 +11,6 @@ export const QUIRKYD_PID_FILENAME = '.quirkyd-pid'
 export const QUIRKYD_PID_MACHINE_FILENAME = `${QUIRKYD_PID_FILENAME}-machine`
 /** Prints that record, or nothing on a host with no boot id; a launch and a later wait compare it. */
 export const QUIRKYD_LAUNCH_MACHINE_COMMAND = 'cat /proc/sys/kernel/random/boot_id&&uname -n'
-
-/** Windows' `.quirkyd-pid`: `{"pid":N,"creationTimeMs":M|null}`, since a PID alone is no identity there. */
-export const QUIRKYD_WINDOWS_PROCESS_FILENAME = '.quirkyd-process.json'
 
 /** ESRCH text: bash, dash and BusyBox print "No such process"; zsh and ksh print it lowercase. */
 export const POSIX_NO_SUCH_PROCESS_CASE = '*[Nn]"o such process"*'

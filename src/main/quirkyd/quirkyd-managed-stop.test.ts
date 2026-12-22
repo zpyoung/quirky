@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as WindowsAcl from '../../shared/secure-path-windows-acl'
 import {
   QuirkydManagedStopCompletionSchema,
   type QuirkydManagedStopRequest
@@ -29,26 +28,8 @@ import {
   QUIRKYD_STOP_COMPLETION_POLL_MS
 } from './quirkyd-stop-deadlines'
 
-const hardening = vi.hoisted(() => ({ pending: new Set<Promise<void>>() }))
-
-vi.mock('../../shared/secure-path-windows-acl', async (importOriginal) => {
-  const acl = await importOriginal<typeof WindowsAcl>()
-  return {
-    ...acl,
-    restrictWindowsDirectory: (dirPath: string): Promise<boolean> => {
-      const restricted = acl.restrictWindowsDirectory(dirPath)
-      const pending = restricted.then(() => undefined)
-      hardening.pending.add(pending)
-      void pending.then(() => hardening.pending.delete(pending))
-      return restricted
-    }
-  }
-})
-
 const roots: string[] = []
-afterEach(async () => {
-  // ACL updates must finish before their temporary directories disappear.
-  await Promise.all(hardening.pending)
+afterEach(() => {
   vi.restoreAllMocks()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -136,7 +117,7 @@ describe('managed stop requests', () => {
     }
   })
 
-  it('accepts the same lock path spelled differently, as a Windows client sends it', () => {
+  it('accepts the same lock path spelled differently', () => {
     const { request } = running()
     const path = quirkydManagedStopRequestPath(request.instance)
     const { lockPath } = request.instance
@@ -180,12 +161,9 @@ describe('completing a managed stop', () => {
 
   it('treats a reused PID with a different stored creation time as proof of exit', async () => {
     const { request } = running()
-    expect(
-      await completeQuirkydManagedStop(
-        request,
-        options({ startedAtMs: () => 99_000, platform: 'win32' })
-      )
-    ).toBe('exited')
+    expect(await completeQuirkydManagedStop(request, options({ startedAtMs: () => 99_000 }))).toBe(
+      'exited'
+    )
   })
 
   it.each([

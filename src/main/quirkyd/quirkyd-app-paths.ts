@@ -36,9 +36,6 @@ function resolveAppDataPath(): string {
   if (process.platform === 'darwin') {
     return join(resolveRuntimeHome(), 'Library', 'Application Support')
   }
-  if (process.platform === 'win32') {
-    return env('APPDATA') ?? join(resolveRuntimeHome(), 'AppData', 'Roaming')
-  }
   return env('XDG_CONFIG_HOME') ?? join(resolveRuntimeHome(), '.config')
 }
 

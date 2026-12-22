@@ -1,10 +1,9 @@
-/** Everything a managed-quirkyd operation needs to know about one host (SSH or WSL) before it acts. */
+/** Everything a managed-quirkyd operation needs to know about one host before it acts. */
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime-pin'
 import type { SshTarget } from '../../../shared/ssh-types'
 import type { QuirkydActivationRecord } from '../activation/quirkyd-activation-record'
 import { readQuirkydActivationRecord } from '../activation/quirkyd-activation-record-store'
 import { resolveQuirkydRuntimeTarget } from '../lifecycle/quirkyd-runtime-target'
-import { prepareWindowsQuirkydHost } from '../host-state/quirkyd-windows-host-preparation'
 import type { QuirkydHostTarget, QuirkydHostTransport } from '../../ssh/quirkyd-host-transport'
 import {
   decideQuirkydMachineHome,
@@ -22,7 +21,6 @@ import { execQuirkydRemote, type QuirkydRemoteExecTarget } from './quirkyd-remot
 import { readRemoteHomeCommand } from '../../ssh/ssh-remote-commands'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import {
-  isWindowsRemoteHost,
   joinRemotePath,
   normalizeRemoteHome,
   validateRemoteHome,
@@ -68,16 +66,6 @@ export async function resolveQuirkydRemoteContext<Target extends QuirkydHostTarg
     signal
   })
   rememberSshHostPlatform(target.id, host, serverTarget)
-  if (isWindowsRemoteHost(host)) {
-    // Every Windows host op, the activation record read included, runs on the pinned node.exe.
-    await prepareWindowsQuirkydHost({
-      conn: connection,
-      host,
-      remoteHome,
-      serverTarget,
-      signal
-    })
-  }
   const activationRecord = await readQuirkydActivationRecord({
     ...remote,
     remoteHome
@@ -95,25 +83,22 @@ export async function resolveQuirkydRemoteContext<Target extends QuirkydHostTarg
 
 /**
  * The directory quirkyd's state hangs off on this machine: the login home, or this machine's own
- * home under it. Windows and WSL keep the login home: neither shares one across machines.
+ * home under it.
  */
 export async function resolveQuirkydMachineHome(
   remote: QuirkydRemoteExecTarget,
   keyByMachine: boolean
 ): Promise<{ loginHome: string; quirkydHome: string; userDataDir: string }> {
   const { host } = remote
-  if (!keyByMachine || isWindowsRemoteHost(host)) {
-    const loginHome = normalizeRemoteHome(
-      await execQuirkydRemote(remote, readRemoteHomeCommand(host)),
-      host
-    )
-    if (!validateRemoteHome(loginHome, host)) {
+  if (!keyByMachine) {
+    const loginHome = normalizeRemoteHome(await execQuirkydRemote(remote, readRemoteHomeCommand()))
+    if (!validateRemoteHome(loginHome)) {
       throw new Error(`Remote home is not a valid path: ${loginHome.slice(0, 100)}`)
     }
     return {
       loginHome,
       quirkydHome: loginHome,
-      userDataDir: joinRemotePath(host, loginHome, '.quirky')
+      userDataDir: joinRemotePath(loginHome, '.quirky')
     }
   }
   const probe = parseQuirkydMachineHomeProbe(
@@ -133,10 +118,7 @@ export async function resolveQuirkydMachineHome(
   }
   if (decision.kind === 'claim') {
     const won = readQuirkydMachineClaimAnswer(
-      await execQuirkydRemote(
-        remote,
-        quirkydMachineClaimCommand(host, loginHome, decision.machineKey)
-      )
+      await execQuirkydRemote(remote, quirkydMachineClaimCommand(loginHome, decision.machineKey))
     )
     if (won.state !== 'present') {
       throw new Error(won.message)
@@ -150,14 +132,14 @@ export async function resolveQuirkydMachineHome(
     return {
       loginHome,
       quirkydHome: loginHome,
-      userDataDir: joinRemotePath(host, loginHome, '.quirky')
+      userDataDir: joinRemotePath(loginHome, '.quirky')
     }
   }
-  const quirkydHome = quirkydMachineHomeDir(host, loginHome, decision.machineKey)
+  const quirkydHome = quirkydMachineHomeDir(loginHome, decision.machineKey)
   await execQuirkydRemote(remote, `umask 077; mkdir -p ${quotePosixShell(quirkydHome)}`)
   return {
     loginHome,
     quirkydHome,
-    userDataDir: quirkydMachineDataRoot(host, loginHome, decision.machineKey)
+    userDataDir: quirkydMachineDataRoot(loginHome, decision.machineKey)
   }
 }

@@ -55,8 +55,7 @@ import {
 } from './system-ssh-forward-process'
 import type { SshTarget } from '../../../shared/ssh-types'
 
-const SYSTEM_SSH_PATH =
-  process.platform === 'win32' ? 'C:\\Windows\\System32\\OpenSSH\\ssh.exe' : '/usr/bin/ssh'
+const SYSTEM_SSH_PATH = '/usr/bin/ssh'
 
 type FakeChildProcess = EventEmitter & {
   stderr: EventEmitter

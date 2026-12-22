@@ -24,21 +24,10 @@ import {
   quirkydGcPinnedDirNames,
   type QuirkydActivationRecord
 } from '../activation/quirkyd-activation-record'
-import {
-  QUIRKYD_NEVER_LAUNCHED,
-  quirkydLivenessAnswerBlocksGc,
-  quirkydLivenessProbeCommand
-} from './quirkyd-remote-launch'
+import { quirkydLivenessAnswerBlocksGc, quirkydLivenessProbeCommand } from './quirkyd-remote-launch'
 import { gcRemoteNodeRuntimeStore } from './remote-node-runtime-store-gc'
 import { readQuirkydGcTransactionPins } from '../../ssh/quirkyd-gc-transaction-pins'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
-import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
-import { quirkydWindowsHomeOpCommand } from './quirkyd-remote-windows-node'
-import { QUIRKYD_WINDOWS_LIVENESS_MANY_MARKER } from '../host-state/quirkyd-windows-host-script'
+import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 export type QuirkydGcOptions = {
   conn: QuirkydHostTransport
@@ -82,21 +71,13 @@ export async function gcOldQuirkydVersions(options: QuirkydGcOptions): Promise<v
         ...quirkydGcPinnedDirNames(options.record, options.liveDaemonVersion),
         ...transaction.dirNames
       ],
-      // Windows screens every candidate in one node.exe; the per-dir probe below rechecks only
-      // the few that screened dead, under the GC claim.
-      ...(isWindowsRemoteHost(options.host)
-        ? { resolveExtraPinnedDirNames: (candidates) => windowsLiveCandidates(options, candidates) }
-        : {}),
+
       isDirLive: async (dir) => {
         try {
-          const probe = await execCommand(
-            options.conn,
-            quirkydLivenessProbeCommand(options.host, dir),
-            {
-              wrapCommand: options.host.commandDialect !== 'powershell',
-              signal: options.signal
-            }
-          )
+          const probe = await execCommand(options.conn, quirkydLivenessProbeCommand(dir), {
+            wrapCommand: true,
+            signal: options.signal
+          })
           return quirkydLivenessAnswerBlocksGc(probe)
         } catch (error) {
           if (isUnconfirmedSshCommandTermination(error)) {
@@ -116,38 +97,4 @@ export async function gcOldQuirkydVersions(options: QuirkydGcOptions): Promise<v
       signal: options.signal
     })
   }
-}
-
-/** Candidates that are not proven dead, as pins; null (keep everything) when the host cannot say. */
-async function windowsLiveCandidates(
-  options: QuirkydGcOptions,
-  candidates: readonly string[]
-): Promise<readonly string[] | null> {
-  const dirs = candidates.map((name) =>
-    joinRemotePath(options.host, options.remoteHome, RELAY_REMOTE_DIR, name)
-  )
-  let output: string
-  try {
-    output = await execCommand(
-      options.conn,
-      quirkydWindowsHomeOpCommand(options.host, options.remoteHome, 'liveness-many', dirs),
-      { wrapCommand: false, signal: options.signal }
-    )
-  } catch (error) {
-    if (isUnconfirmedSshCommandTermination(error)) {
-      throw error
-    }
-    return null
-  }
-  const line = output
-    .split(/\r?\n/u)
-    .map((candidate) => candidate.trim())
-    .find((candidate) => candidate.startsWith(`${QUIRKYD_WINDOWS_LIVENESS_MANY_MARKER} `))
-  const states = line?.slice(QUIRKYD_WINDOWS_LIVENESS_MANY_MARKER.length + 1).split(',') ?? []
-  if (states.length !== candidates.length) {
-    return null
-  }
-  return candidates.filter(
-    (_name, index) => states[index] !== 'DEAD' && states[index] !== QUIRKYD_NEVER_LAUNCHED
-  )
 }

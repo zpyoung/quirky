@@ -147,17 +147,6 @@ describe('the host-side relay endpoint census', () => {
     await expect(census(async () => null)).resolves.toEqual({ verdict: 'unverifiable', count: 1 })
   })
 
-  it('cannot enumerate Windows named pipes', async () => {
-    await expect(
-      censusHostRelayEndpoints(conn, {
-        host: getRemoteHostPlatform('win32-x64'),
-        remoteHome: 'C:\\Users\\dev',
-        fallbackNodePath: async () => 'node.exe'
-      })
-    ).resolves.toEqual({ verdict: 'unenumerable', count: 0 })
-    expect(execCommand).not.toHaveBeenCalled()
-  })
-
   it('probes and asks each relay with its own pinned runtime on a host with no Node on PATH', async () => {
     const pinned = '/home/dev/.quirky-remote/node-runtimes/v24.21.0-linux-x64/bin/node'
     daemonArgv = `${pinned} relay.js --detached --grace-time 300 --sock-path ${sock(1)} --credential-file ${sock(1)}.credential\n`

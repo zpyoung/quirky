@@ -1,6 +1,5 @@
 import { posix as posixPath } from 'node:path'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../shared/powershell-native-argument'
 
 /** The host-Node floor for the npm path. */
 export const MIN_HOST_NODE_MAJOR = 18
@@ -18,22 +17,6 @@ export function buildPosixNodeToolchainProbe(nodePath: string): string {
     // colocated executable rejects valid split layouts (#9165).
     `PATH=${quotePosixShell(nodeBinDir)}:$PATH npm --version`
   ].join(' && ')
-}
-
-export function buildWindowsNodeToolchainProbe(nodePath: string): string {
-  const nodeBinDir = posixPath.dirname(nodePath)
-  const windowsNodeBinDir = nodeBinDir.replace(/\//g, '\\')
-  return [
-    // Why: mirror deploy's PATH-prepend + bare npm resolution so split
-    // Node/npm layouts are not rejected solely for lacking npm.cmd (#9165).
-    `$env:PATH = ${powerShellLiteral(windowsNodeBinDir)} + ';' + $env:PATH`,
-    `Write-Output ${powerShellLiteral(NODE_VERSION_MARKER)}`,
-    `& ${powerShellLiteral(nodePath)} --version`,
-    'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }',
-    `Write-Output ${powerShellLiteral(NPM_VERSION_MARKER)}`,
-    '& npm --version',
-    'exit $LASTEXITCODE'
-  ].join('; ')
 }
 
 export function nodeToolchainVersionsMeetRequirements(versionOutput: string): boolean {

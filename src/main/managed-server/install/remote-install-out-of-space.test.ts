@@ -18,7 +18,6 @@ vi.mock('../../ssh/remote-exec/remote-host-exec', () => ({
 }))
 
 const posix = getRemoteHostPlatform('linux-x64')
-const windows = getRemoteHostPlatform('win32-x64')
 // What ssh2 surfaces when OpenSSH's sftp-server hits ENOSPC: SSH_FX_FAILURE, no errno.
 const sftpFailure = (): Error => Object.assign(new Error('Failure'), { code: 4 })
 const dfLine = (availableKb: number): string =>
@@ -111,7 +110,7 @@ describe('a failed install write on a full host', () => {
     expect(execHostCommand).not.toHaveBeenCalled()
   })
 
-  it('never probes after unverifiable transport loss, an abort, or on Windows', async () => {
+  it('never probes after unverifiable transport loss, or an abort', async () => {
     const lost = Object.assign(new Error('SSH command timed out'), {
       code: 4,
       sshChannelCloseConfirmed: false
@@ -131,28 +130,16 @@ describe('a failed install write on a full host', () => {
         signal: controller.signal
       })
     ).rejects.toThrow()
-    const failure = sftpFailure()
-    await expect(
-      uploadRelayDirectory(
-        connection(() => failure),
-        localDir,
-        'C:/Users/u/r',
-        windows
-      )
-    ).rejects.toBe(failure)
     expect(execHostCommand).not.toHaveBeenCalled()
   })
 })
 
 describe('remoteFreeSpaceProbeCommand', () => {
-  it.skipIf(process.platform === 'win32')(
-    'reads free space from the nearest existing directory through a real /bin/sh',
-    () => {
-      const missing = join(localDir, "not yet's made", 'stage dir')
-      const out = execFileSync('/bin/sh', ['-c', remoteFreeSpaceProbeCommand(missing)], {
-        encoding: 'utf8'
-      })
-      expect(dfAvailableKb(out.trim())).toEqual(expect.any(Number))
-    }
-  )
+  it('reads free space from the nearest existing directory through a real /bin/sh', () => {
+    const missing = join(localDir, "not yet's made", 'stage dir')
+    const out = execFileSync('/bin/sh', ['-c', remoteFreeSpaceProbeCommand(missing)], {
+      encoding: 'utf8'
+    })
+    expect(dfAvailableKb(out.trim())).toEqual(expect.any(Number))
+  })
 })

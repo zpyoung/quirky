@@ -125,12 +125,6 @@ describe('resolveQuirkydPath', () => {
     setPlatform('darwin')
     expect(resolveQuirkydPath('appData')).toBe(join(homedir(), 'Library', 'Application Support'))
 
-    setPlatform('win32')
-    vi.stubEnv('APPDATA', join('C:', 'Users', 'quirky', 'AppData', 'Roaming'))
-    expect(resolveQuirkydPath('appData')).toBe(join('C:', 'Users', 'quirky', 'AppData', 'Roaming'))
-    vi.stubEnv('APPDATA', '')
-    expect(resolveQuirkydPath('appData')).toBe(join(homedir(), 'AppData', 'Roaming'))
-
     setPlatform('linux')
     vi.stubEnv('XDG_CONFIG_HOME', join(sep, 'xdg-config'))
     expect(resolveQuirkydPath('appData')).toBe(join(sep, 'xdg-config'))
@@ -161,7 +155,7 @@ describe('resolveQuirkydInstallRoot', () => {
   })
 
   // STA-5495: siblings such as the watcher entry ship beside the bundle, not beside the link.
-  it.skipIf(process.platform === 'win32')('follows a symlinked script to the real bundle', () => {
+  it.skipIf(false)('follows a symlinked script to the real bundle', () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'quirkyd-install-root-')))
     try {
       const bundle = join(root, 'slot')

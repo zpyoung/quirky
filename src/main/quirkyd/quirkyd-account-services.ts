@@ -21,7 +21,6 @@ import { createCodexSessionResumeLaunchPreparation } from '../codex/codex-sessio
 import { prepareCodexAiVaultSessionResume } from '../codex/codex-ai-vault-session-resume'
 import { resolveHostCodexSessionSourceHome } from '../codex/codex-session-source-home'
 import { resolveHostAgentBaseEnvironment } from '../runtime/structured-agent-shell-environment'
-import { isWslHostQuirkydProcess } from '../ipc/wsl-guest-windows-drive-path'
 import type { QuirkydRuntimeCleanup } from './quirkyd-runtime-lifetime'
 
 type StructuredLaunchInput = { launchEnv: NodeJS.ProcessEnv }
@@ -50,7 +49,6 @@ export type QuirkydAccountServices = {
   ) => void
 }
 
-/** Null on a WSL host, whose runtime must keep the desktop-pushed CODEX_HOME (no structured resolvers). */
 export function createQuirkydAccountServices(args: {
   store: Store
   setClaudeStatusLineListener: (
@@ -62,13 +60,7 @@ export function createQuirkydAccountServices(args: {
     selectLaunchHome: GetSelectedCodexHomePath
     readLaunchHome: (launchEnv?: NodeJS.ProcessEnv) => string | null
   }
-  isWslHost?: () => boolean
-}): QuirkydAccountServices | null {
-  // Why: the Windows desktop owns a WSL host's accounts and pushes them (accounts.setHostLaunchEnv),
-  // which a host with services of its own refuses.
-  if ((args.isWslHost ?? isWslHostQuirkydProcess)()) {
-    return null
-  }
+}): QuirkydAccountServices {
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
     setClaudeStatusLineListener: args.setClaudeStatusLineListener

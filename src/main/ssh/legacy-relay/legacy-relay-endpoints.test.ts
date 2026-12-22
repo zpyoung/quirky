@@ -2,8 +2,7 @@ import type * as ExecCommandModule from '../remote-exec/remote-exec-command'
 import { describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from '../connection/ssh-connection'
 import { relaySocketNameForInstanceId } from './ssh-relay-instance-id'
-import { windowsRelayPipePathsForSocketName } from './ssh-relay-endpoints'
-import { getRemoteHostPlatform, joinRemotePath } from '../ssh-remote-platform'
+import { getRemoteHostPlatform } from '../ssh-remote-platform'
 
 const { execCommand } = vi.hoisted(() => ({ execCommand: vi.fn() }))
 vi.mock('../remote-exec/remote-exec-command', async (importOriginal) => ({
@@ -11,25 +10,17 @@ vi.mock('../remote-exec/remote-exec-command', async (importOriginal) => ({
   execCommand
 }))
 vi.mock('../ssh-remote-platform-detection', () => ({
-  detectRemoteHostPlatform: async () => getRemoteHostPlatform('win32-x64')
+  detectRemoteHostPlatform: async () => getRemoteHostPlatform('linux-x64')
 }))
-vi.mock('./ssh-host-relay-windows-census', () => ({
-  windowsCensusNodePath: async () => 'C:\\node\\node.exe'
-}))
-vi.mock('./ssh-host-relay-windows-inventory', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  windowsRelayInventoryCommand: () => 'INVENTORY'
-}))
-vi.mock('./ssh-relay-windows-launch-command', () => ({
-  windowsRelayConnectCommand: (_h: unknown, _n: string, _d: string, pipe: string) =>
-    `BRIDGE ${pipe}`
-}))
+const { readRelayDaemonRuntimes } = vi.hoisted(() => ({ readRelayDaemonRuntimes: vi.fn() }))
+vi.mock('./ssh-relay-endpoint-runtime', () => ({ readRelayDaemonRuntimes }))
 
 import {
   legacyRelayEndpointListCommand,
   listLegacyRelayEndpoints,
   posixLegacyRelayConnectCommand
 } from './legacy-relay-endpoints'
+import { readRemoteHomeCommand } from '../ssh-remote-commands'
 
 const conn: SshConnection = Object.create(null)
 
@@ -74,44 +65,25 @@ describe('legacy relay endpoints', () => {
   })
 })
 
-describe('legacy relay endpoints on a Windows host', () => {
-  const host = getRemoteHostPlatform('win32-x64')
-  const version = 'relay-0.1.0+aaaaaaaaaaaa'
-  const dir = joinRemotePath(host, 'C:\\Users\\dev', '.quirky-remote', version)
-  const ours = relaySocketNameForInstanceId('desktop-a')
-  const theirs = relaySocketNameForInstanceId('desktop-b')
-  const [ourPipe] = windowsRelayPipePathsForSocketName(host, dir, ours)
-  const [theirPipe] = windowsRelayPipePathsForSocketName(host, dir, theirs)
-  const bare = (pipe: string): string => pipe.slice('\\\\.\\pipe\\'.length)
-  const inventory = (pipes: string[]) =>
-    JSON.stringify({
-      pipes: pipes.map(bare),
-      dirs: {
-        [version]: { credentials: [`${ours}.credential`, `${theirs}.credential`], markers: {} }
-      }
-    })
+describe('listing legacy relay endpoints', () => {
+  const version = '/home/me/.quirky-remote/relay-0.1.0+aaaaaaaaaaaa'
+  const socket = `${version}/${relaySocketNameForInstanceId('desktop-a')}`
 
-  it('bridges only this target’s pipe, through its relay’s own --connect', async () => {
+  it('bridges only this target’s socket, through its relay’s own --connect', async () => {
     execCommand.mockImplementation(async (_c: unknown, command: string) =>
-      command === 'INVENTORY' ? inventory([ourPipe, theirPipe]) : 'C:\\Users\\dev'
+      command === readRemoteHomeCommand() ? '/home/me' : `${socket}\n`
     )
+    readRelayDaemonRuntimes.mockResolvedValue(new Map([[socket, '/usr/bin/node']]))
+
     await expect(listLegacyRelayEndpoints(conn, 'desktop-a')).resolves.toMatchObject({
       kind: 'listed',
       exhaustive: true,
-      endpoints: [{ endpoint: ourPipe, connectCommand: `BRIDGE ${ourPipe}`, wrapCommand: false }]
-    })
-  })
-
-  it('never reads a pipe no directory accounts for as proof of absence', async () => {
-    execCommand.mockImplementation(async (_c: unknown, command: string) =>
-      command === 'INVENTORY'
-        ? JSON.stringify({ pipes: [bare(ourPipe), 'quirky-relay-ffffffffffffffffffff'], dirs: {} })
-        : 'C:\\Users\\dev'
-    )
-    await expect(listLegacyRelayEndpoints(conn, 'desktop-a')).resolves.toMatchObject({
-      kind: 'listed',
-      exhaustive: false,
-      endpoints: []
+      endpoints: [
+        {
+          endpoint: socket,
+          connectCommand: posixLegacyRelayConnectCommand('/home/me', '/usr/bin/node', socket)
+        }
+      ]
     })
   })
 })

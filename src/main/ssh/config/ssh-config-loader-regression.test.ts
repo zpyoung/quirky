@@ -1,6 +1,5 @@
 import type * as FsModule from 'node:fs'
 import type * as OsModule from 'node:os'
-import { win32 } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 afterEach(() => {
@@ -10,18 +9,12 @@ afterEach(() => {
   vi.doUnmock('os')
 })
 
-function normalizeWin(value: string): string {
-  return win32.normalize(value.replaceAll('/', '\\'))
-}
-
 function platformSshHome(): string {
-  return process.platform === 'win32' ? 'C:\\Users\\testuser' : '/home/testuser'
+  return '/home/testuser'
 }
 
 function platformSshPath(home: string, relativePath: string): string {
-  return process.platform === 'win32'
-    ? normalizeWin(`${home}/${relativePath}`)
-    : `${home}/${relativePath}`
+  return `${home}/${relativePath}`
 }
 
 async function mockOs(
@@ -47,108 +40,6 @@ async function loadUserSshConfig() {
 }
 
 describe('loadUserSshConfig regressions', () => {
-  it('supports Windows-style home paths and include separators', async () => {
-    const files = new Map<string, string>([
-      [
-        normalizeWin('C:/Users/Test User/.ssh/config'),
-        'Include .\\conf.d\\*.conf "C:\\Users\\Test User\\quoted configs\\team.conf" forward/slash.conf'
-      ],
-      [
-        normalizeWin('C:/Users/Test User/.ssh/conf.d/zeta.conf'),
-        'Host zeta\n  HostName zeta.example.com\n'
-      ],
-      [
-        normalizeWin('C:/Users/Test User/.ssh/conf.d/alpha.conf'),
-        'Host alpha\n  HostName alpha.example.com\n'
-      ],
-      [
-        normalizeWin('C:/Users/Test User/quoted configs/team.conf'),
-        'Host team\n  HostName team.example.com\n'
-      ],
-      [
-        normalizeWin('C:/Users/Test User/.ssh/forward/slash.conf'),
-        'Host forward\n  HostName forward.example.com\n'
-      ]
-    ])
-
-    await mockOs('C:\\Users\\Test User', 'TestUser', -1, 'winbox.example.com')
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) => files.has(normalizeWin(filePath)),
-        globSync: (pattern: string) =>
-          normalizeWin(pattern) === normalizeWin('C:/Users/Test User/.ssh/conf.d/*.conf')
-            ? [
-                normalizeWin('C:/Users/Test User/.ssh/conf.d/alpha.conf'),
-                normalizeWin('C:/Users/Test User/.ssh/conf.d/zeta.conf')
-              ]
-            : [],
-        readFileSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return content
-        },
-        realpathSync: Object.assign((filePath: string) => normalizeWin(filePath), {
-          native: (filePath: string) => normalizeWin(filePath)
-        }),
-        statSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return { isFile: () => true, size: content.length }
-        }
-      }
-    })
-
-    const hosts = await loadUserSshConfig()
-    expect(hosts.map((host) => host.host)).toEqual(['alpha', 'zeta', 'team', 'forward'])
-  })
-
-  it('preserves quoted Windows include paths with native backslashes and spaces', async () => {
-    const files = new Map<string, string>([
-      [
-        normalizeWin('C:/Users/Test User/.ssh/config'),
-        'Include "C:\\Users\\Test User\\quoted configs\\team.conf"'
-      ],
-      [
-        normalizeWin('C:/Users/Test User/quoted configs/team.conf'),
-        'Host team\n  HostName team.example.com\n'
-      ]
-    ])
-
-    await mockOs('C:\\Users\\Test User', 'TestUser', -1, 'winbox.example.com')
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) => files.has(normalizeWin(filePath)),
-        readFileSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return content
-        },
-        realpathSync: Object.assign((filePath: string) => normalizeWin(filePath), {
-          native: (filePath: string) => normalizeWin(filePath)
-        }),
-        statSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return { isFile: () => true, size: content.length }
-        }
-      }
-    })
-
-    expect(await loadUserSshConfig()).toEqual([{ host: 'team', hostname: 'team.example.com' }])
-  })
-
   it('skips non-regular include targets without reading them', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const home = platformSshHome()

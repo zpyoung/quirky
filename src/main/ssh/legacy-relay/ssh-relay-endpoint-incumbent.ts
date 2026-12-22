@@ -29,7 +29,6 @@ import {
   relayDaemonChildCensusShell
 } from '../relay-daemon-service-children'
 import { execCommand, isUnconfirmedSshCommandTermination } from '../remote-exec/remote-exec-command'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../ssh-remote-platform'
 import { filesystemTypeIsLocalDisk } from '../../quirkyd/quirkyd-data-root-locality'
 
 type RelayEndpointVerdict = 'live' | 'unverifiable' | 'exited'
@@ -268,16 +267,10 @@ function unverifiableEndpoint(sockPath: string): RelayEndpointIncumbent {
 
 export async function probeRelayEndpointIncumbent(
   conn: SshConnection,
-  hostPlatform: RemoteHostPlatform,
   nodePath: string,
   sockPath: string,
   options?: { signal?: AbortSignal }
 ): Promise<RelayEndpointIncumbent> {
-  // Windows relays are named pipes: there is no inode to unlink and no `lsof`, so the
-  // orphan-by-unlink mechanism this probe defends against cannot occur there.
-  if (isWindowsRemoteHost(hostPlatform)) {
-    return unverifiableEndpoint(sockPath)
-  }
   try {
     const output = await execCommand(conn, relayEndpointIncumbentProbeCommand(nodePath, sockPath), {
       wrapCommand: true,

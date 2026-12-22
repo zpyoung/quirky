@@ -6,6 +6,7 @@
  * ownerless; only recovery may take a retained fence over, and it waits out the install lock's
  * stale window only for a fence whose holder may still be working.
  */
+import { quirkydRemoteBaseDir } from '../install/quirkyd-remote-base-dir'
 import { randomUUID } from 'node:crypto'
 import {
   execQuirkydRemote,
@@ -26,15 +27,10 @@ import {
   type QuirkydFence
 } from './quirkyd-activation-fence-scope'
 import {
-  quirkydRemoteBaseDir,
-  quirkydWindowsHomeOpCommand
-} from '../install/quirkyd-remote-windows-node'
-import {
   forgetHeldQuirkydFence,
   rememberHeldQuirkydFence
 } from '../../ssh/quirkyd-held-fence-tokens'
 import { exitedOwnLockProof } from '../../ssh/quirkyd-exited-own-lock'
-import { isWindowsRemoteHost } from '../../ssh/ssh-remote-platform'
 import {
   quirkydActivationFenceLockDir,
   quirkydActivationTransactionPath,
@@ -89,7 +85,7 @@ export async function withQuirkydActivationLock<T>(
   held: () => T | Promise<T>,
   token: string = randomUUID()
 ): Promise<T> {
-  const lockRoot = quirkydActivationTransactionRoot(options.host, options.remoteHome)
+  const lockRoot = quirkydActivationTransactionRoot(options.remoteHome)
   rememberHeldQuirkydFence(token)
   try {
     await acquireInstallLock(options.conn, lockRoot, options.host, {
@@ -149,7 +145,7 @@ export async function withStaleQuirkydActivationRecoveryLock<T>(
   options: QuirkydActivationLockOptions,
   run: (control: Pick<QuirkydActivationLockControl, 'retain'>) => Promise<T>
 ): Promise<T> {
-  const lockRoot = quirkydActivationTransactionRoot(options.host, options.remoteHome)
+  const lockRoot = quirkydActivationTransactionRoot(options.remoteHome)
   const token = randomUUID()
   rememberHeldQuirkydFence(token)
   // The takeover writes this run's token, so the holder it replaced can no longer act or release.
@@ -160,7 +156,7 @@ export async function withStaleQuirkydActivationRecoveryLock<T>(
     waitTimeoutMs: 0,
     owner: { fileName: QUIRKYD_FENCE_OWNER_FILENAME, token },
     exitedOwner: exitedOwnLockProof(options, {
-      baseDir: quirkydRemoteBaseDir(options.host, options.remoteHome),
+      baseDir: quirkydRemoteBaseDir(options.remoteHome),
       guardsStateMutation: true
     })
   }).catch((error: unknown) => {
@@ -197,7 +193,7 @@ async function adoptInterruptedJournal(options: QuirkydActivationLockOptions): P
 }
 
 function activationFence(options: QuirkydActivationLockOptions, token: string): QuirkydFence {
-  return { lockDir: quirkydActivationFenceLockDir(options.host, options.remoteHome), token }
+  return { lockDir: quirkydActivationFenceLockDir(options.remoteHome), token }
 }
 
 /**
@@ -212,10 +208,7 @@ async function orphanRetainedFence(
 ): Promise<void> {
   try {
     await runWithQuirkydFence(fence, () =>
-      execQuirkydRemote(
-        withoutAbortSignal(options),
-        orphanInstallLockCommand(options.host, fence.lockDir)
-      )
+      execQuirkydRemote(withoutAbortSignal(options), orphanInstallLockCommand(fence.lockDir))
     )
     forgetHeldQuirkydFence(fence.token)
   } catch (error) {
@@ -230,10 +223,8 @@ async function orphanRetainedFence(
 export async function quirkydActivationFenceExists(
   options: QuirkydActivationLockOptions
 ): Promise<boolean> {
-  const lockDir = quirkydActivationFenceLockDir(options.host, options.remoteHome)
-  const answer = (
-    await execQuirkydRemote(options, probeInstallLockExistsCommand(options.host, lockDir))
-  ).trim()
+  const lockDir = quirkydActivationFenceLockDir(options.remoteHome)
+  const answer = (await execQuirkydRemote(options, probeInstallLockExistsCommand(lockDir))).trim()
   if (answer !== 'LOCKED' && answer !== 'OPEN') {
     throw new Error('The activation fence probe returned no verifiable answer.')
   }
@@ -256,17 +247,11 @@ async function releaseActivationFence(
   options: QuirkydActivationLockOptions,
   fence: QuirkydFence
 ): Promise<void> {
-  const lockRoot = quirkydActivationTransactionRoot(options.host, options.remoteHome)
-  const journal = quirkydActivationTransactionPath(options.host, options.remoteHome)
+  const lockRoot = quirkydActivationTransactionRoot(options.remoteHome)
+  const journal = quirkydActivationTransactionPath(options.remoteHome)
   // Why no signal: a cancelled run must still be able to drop a fence it proved unnecessary.
   const target = withoutAbortSignal(options)
-  const command = isWindowsRemoteHost(options.host)
-    ? quirkydWindowsHomeOpCommand(options.host, options.remoteHome, 'fence-release', [
-        fence.lockDir,
-        journal,
-        fence.token
-      ])
-    : posixReleaseFenceCommand(fence, journal, lockRoot)
+  const command = posixReleaseFenceCommand(fence, journal, lockRoot)
   const answer = (await execQuirkydRemote(target, command)).trim()
   forgetHeldQuirkydFence(fence.token)
   if (answer.endsWith('SUPERSEDED')) {

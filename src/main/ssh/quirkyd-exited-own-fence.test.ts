@@ -71,7 +71,7 @@ function hostWithFence(owner: string, held: ReturnType<typeof entry>[]) {
 }
 
 // BUG-23: a quit mid-update left this desktop's own fence, and the next launch waited 20 minutes.
-describe.skipIf(process.platform === 'win32')('a fence this desktop’s exited process left', () => {
+describe.skipIf(false)('a fence this desktop’s exited process left', () => {
   it('is cleared at once when quiet and no state mutation is live', async () => {
     const { fence, store, options } = hostWithFence('t-exited', [entry('t-exited', EXITED_PID)])
     await expect(quirkydActivationFenceRefusal(options, 'update')).resolves.toMatchObject({
@@ -163,7 +163,7 @@ describe.skipIf(process.platform === 'win32')('a fence this desktop’s exited p
   })
 })
 
-describe.skipIf(process.platform === 'win32')('the held fence token record', () => {
+describe.skipIf(false)('the held fence token record', () => {
   function held(store: string): string {
     return readFileSync(store, 'utf-8')
   }

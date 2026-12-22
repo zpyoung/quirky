@@ -1,5 +1,5 @@
 /**
- * V8 code cache for a managed slot's bundles. MEASURED on a low-spec WSL host: compiling
+ * V8 code cache for a managed slot's bundles. MEASURED on a low-spec Linux host: compiling
  * quirkyd-server.js took ~600 ms per start, twice (server and its profile preflight); cached ~290 ms.
  */
 import module from 'node:module'
@@ -14,7 +14,7 @@ type CompileCacheModule = {
 }
 
 /**
- * Only a client-managed slot (SSH or WSL), which slot GC deletes with its cache; never a packaged
+ * Only a client-managed slot (SSH), which slot GC deletes with its cache; never a packaged
  * app directory, where a new file would break the bundle's signature. Never throws: an unwritable
  * slot or a runtime without the API just compiles as before.
  */

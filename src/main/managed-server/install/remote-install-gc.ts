@@ -74,15 +74,11 @@ export async function gcOldRemoteInstallVersions(
   host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
   options: RemoteInstallGcOptions
 ): Promise<void> {
-  const baseDir = joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR)
-  const currentDirName = remoteBasename(currentDirAbsPath, host)
+  const baseDir = joinRemotePath(remoteHome, RELAY_REMOTE_DIR)
+  const currentDirName = remoteBasename(currentDirAbsPath)
   let listing: string
   try {
-    listing = await execHostCommand(
-      conn,
-      host,
-      listRemoteInstallBaseDirsCommand(host, baseDir, model)
-    )
+    listing = await execHostCommand(conn, listRemoteInstallBaseDirsCommand(baseDir, model))
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err
@@ -95,7 +91,7 @@ export async function gcOldRemoteInstallVersions(
     .filter(Boolean)
     .slice(0, MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES)
 
-  await cleanupRemoteInstallGcTombstones(conn, model, baseDir, entries, host)
+  await cleanupRemoteInstallGcTombstones(conn, model, baseDir, entries)
 
   const versionDirRegex = remoteInstallVersionDirRegex(model)
   const pinned = new Set([currentDirName, ...(options.pinnedDirNames ?? [])])
@@ -120,9 +116,9 @@ export async function gcOldRemoteInstallVersions(
   const removed: string[] = []
   const kept: string[] = []
   for (const name of survivors) {
-    const dir = joinRemotePath(host, baseDir, name)
+    const dir = joinRemotePath(baseDir, name)
     try {
-      const safe = await isCandidateSafeToRemove(conn, model, dir, host, options)
+      const safe = await isCandidateSafeToRemove(conn, model, dir, options)
       if (!safe) {
         kept.push(name)
         continue
@@ -137,24 +133,24 @@ export async function gcOldRemoteInstallVersions(
       let gcClaimReleaseNeeded = true
       try {
         // Recheck under the stable claim; installers probe it before and after creating their lock, closing both orders.
-        if (!(await isCandidateSafeToRemove(conn, model, dir, host, options))) {
+        if (!(await isCandidateSafeToRemove(conn, model, dir, options))) {
           kept.push(name)
           continue
         }
-        if (!(await isRelayGcClaimOwned(conn, dir, gcClaimToken, host))) {
+        if (!(await isRelayGcClaimOwned(conn, dir, gcClaimToken))) {
           kept.push(name)
           continue
         }
         const tombstone = `${dir}.gc-tombstone.${process.pid}.${Date.now()}`
-        const moved = await execHostCommand(conn, host, moveRemoteTreeCommand(host, dir, tombstone))
+        const moved = await execHostCommand(conn, moveRemoteTreeCommand(dir, tombstone))
         if (moved.trim() !== 'MOVED') {
           kept.push(name)
           continue
         }
         // Once renamed, a fresh install at the original path is isolated from the tombstone's deletion, so release the claim.
-        const release = await releaseRelayGcClaimWithRetry(conn, dir, gcClaimToken, host)
+        const release = await releaseRelayGcClaimWithRetry(conn, dir, gcClaimToken)
         gcClaimReleaseNeeded = release === 'unknown'
-        await execHostCommand(conn, host, removeRemoteTreeCommand(host, tombstone))
+        await execHostCommand(conn, removeRemoteTreeCommand(tombstone))
       } catch (err) {
         if (isUnconfirmedSshCommandTermination(err)) {
           preserveGcClaim = true
@@ -162,7 +158,7 @@ export async function gcOldRemoteInstallVersions(
         throw err
       } finally {
         if (!preserveGcClaim && gcClaimReleaseNeeded) {
-          await releaseRelayGcClaimWithRetry(conn, dir, gcClaimToken, host)
+          await releaseRelayGcClaimWithRetry(conn, dir, gcClaimToken)
         }
       }
       removed.push(name)
@@ -189,13 +185,12 @@ async function isCandidateSafeToRemove(
   conn: RemoteInstallTransport,
   model: RemoteInstallModel,
   dir: string,
-  host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
   options: RemoteInstallGcOptions
 ): Promise<boolean> {
-  const lockDir = joinRemotePath(host, dir, RELAY_INSTALL_LOCK_NAME)
+  const lockDir = joinRemotePath(dir, RELAY_INSTALL_LOCK_NAME)
   let lockProbe: string
   try {
-    lockProbe = await execHostCommand(conn, host, probeInstallLockExistsCommand(host, lockDir))
+    lockProbe = await execHostCommand(conn, probeInstallLockExistsCommand(lockDir))
   } catch (err) {
     if (isUnconfirmedSshCommandTermination(err)) {
       throw err
@@ -210,7 +205,7 @@ async function isCandidateSafeToRemove(
 
   if (locked) {
     // Why: stale lock = crashed installer; finalize can leave a dir .install-complete yet locked (lock-rm failed), so it's reclaimable.
-    if (!(await isRelayInstallLockStale(conn, lockDir, host))) {
+    if (!(await isRelayInstallLockStale(conn, lockDir))) {
       return false
     }
     process.stderr.write?.(
@@ -218,17 +213,15 @@ async function isCandidateSafeToRemove(
     )
   }
 
-  const completePath = joinRemotePath(host, dir, model.installCompleteFilename)
-  const completeProbe = await execHostCommand(
-    conn,
-    host,
-    probeFileExistsCommand(host, completePath)
-  ).catch((err) => {
-    if (isUnconfirmedSshCommandTermination(err)) {
-      throw err
+  const completePath = joinRemotePath(dir, model.installCompleteFilename)
+  const completeProbe = await execHostCommand(conn, probeFileExistsCommand(completePath)).catch(
+    (err) => {
+      if (isUnconfirmedSshCommandTermination(err)) {
+        throw err
+      }
+      return 'PARTIAL'
     }
-    return 'PARTIAL'
-  })
+  )
   if (completeProbe.trim() !== 'COMPLETE') {
     // Crashed-install partial; leave for the next deploy to recover.
     return false

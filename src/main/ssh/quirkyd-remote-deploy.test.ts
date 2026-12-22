@@ -90,7 +90,6 @@ function readyLine(overrides: {
     runtimeId: 'r1',
     boundEndpoint: 'ws://127.0.0.1:7777',
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: { available: false, reason: 'disabled_by_operator', guidance: 'n/a' },
     health: {
       buildHash: overrides.buildHash ?? 'abc123def4567890',
@@ -260,7 +259,7 @@ describe('quirkyd install lock ownership', () => {
     await install()
     expect(acquireInstallLock).toHaveBeenCalledOnce()
     expect(abandonInstall).toHaveBeenCalledOnce()
-    expect(abandonInstall).toHaveBeenCalledWith(expect.anything(), remoteDir, options().host)
+    expect(abandonInstall).toHaveBeenCalledWith(expect.anything(), remoteDir)
     expect(uploadRelayDirectory).not.toHaveBeenCalled()
     expect(finalizeInstall).not.toHaveBeenCalled()
   })
@@ -268,7 +267,7 @@ describe('quirkyd install lock ownership', () => {
   it('publishes a complete install before releasing its lock once', async () => {
     await install()
     expect(uploadRelayDirectory).toHaveBeenCalledOnce()
-    expect(finalizeInstall).toHaveBeenCalledWith(expect.anything(), remoteDir, options().host, {
+    expect(finalizeInstall).toHaveBeenCalledWith(expect.anything(), remoteDir, {
       signal: undefined,
       releaseLock: false
     })
@@ -295,7 +294,7 @@ describe('quirkyd install lock ownership', () => {
     })
     await expect(install(controller.signal)).rejects.toBe(error)
     expect(abandonInstall).toHaveBeenCalledOnce()
-    expect(abandonInstall).toHaveBeenCalledWith(expect.anything(), remoteDir, options().host)
+    expect(abandonInstall).toHaveBeenCalledWith(expect.anything(), remoteDir)
     expect(finalizeInstall).not.toHaveBeenCalled()
   })
 
@@ -451,27 +450,6 @@ describe('deployQuirkyd', () => {
       )
     }
   )
-
-  it('does not run chmod on a Windows remote', async () => {
-    scriptHost({ activationRecord: '', readiness: {}, log: [] })
-    await installQuirkydBundle(
-      {
-        conn: options().conn,
-        host: getRemoteHostPlatform('win32-x64'),
-        localQuirkydDir: '/local/out/quirkyd',
-        target: 'win32-x64',
-        nodeRuntimeArchive: async () => '/cache/node.zip'
-      },
-      NEW_VERSION,
-      `C:/Users/u/.quirky-remote/quirkyd-${NEW_VERSION}`
-    )
-    expect(uploadRelayDirectory).toHaveBeenCalledOnce()
-    expect(finalizeInstall).toHaveBeenCalledOnce()
-    expect(mockExec.mock.calls.some(([, command]) => String(command).startsWith('chmod '))).toBe(
-      false
-    )
-  })
-
   it.each([
     ['a fresh fence with no journal', false, false, 'quirkyd_activation_fence_busy'],
     ['a stale fence over a journal', true, true, 'quirkyd_activation_recovery_required'],
@@ -538,7 +516,7 @@ describe('deployQuirkyd', () => {
     expect(vi.mocked(finalizeInstall)).not.toHaveBeenCalled()
   })
 
-  it.skipIf(process.platform === 'win32').each([undefined, 'linux-x64', 'linux-musl-x64'])(
+  it.skipIf(false).each([undefined, 'linux-x64', 'linux-musl-x64'])(
     'restores uploaded executable modes with optional browser %s',
     async (browserTarget) => {
       const directory = mkdtempSync(join(tmpdir(), 'quirkyd-install-modes-'))

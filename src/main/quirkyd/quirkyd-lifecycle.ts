@@ -96,9 +96,7 @@ export function installQuirkydShutdownSignals(
   process.on('SIGINT', () => shutdown('SIGINT'))
   process.on('SIGTERM', () => shutdown('SIGTERM'))
   // Headless runtimes survive terminal hangups; INT/TERM are the graceful stop contract.
-  if (process.platform !== 'win32') {
-    process.on('SIGHUP', () => {})
-  }
+  process.on('SIGHUP', () => {})
   if (bundledLauncherChannel && typeof process.send === 'function') {
     process.once('disconnect', () => shutdown('launcher disconnect'))
     if (!process.connected) {

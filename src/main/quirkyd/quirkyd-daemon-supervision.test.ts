@@ -64,16 +64,6 @@ describe('startQuirkydDaemon', () => {
     })
   })
 
-  it('gives a cold Windows daemon a longer startup budget', async () => {
-    await startQuirkydDaemon('win32')
-    expect(initDaemonPtyProviderMock).toHaveBeenCalledWith(undefined, {
-      macosLoginSessionWatch: false,
-      recycleStaleDaemonOnEveryPlatform: true,
-      spawnAdmission: 'enforce',
-      startupTimeoutMs: 30_000
-    })
-  })
-
   it('retries the daemon spawn once before falling back to in-process terminals', async () => {
     initDaemonPtyProviderMock.mockRejectedValueOnce(new Error('Daemon startup timed out'))
     await expect(startQuirkydDaemon()).resolves.toEqual({ state: 'live', pid: 4242 })
@@ -101,14 +91,14 @@ describe('startQuirkydDaemon', () => {
   it('refuses to serve a supervised host whose terminals would die with it', async () => {
     initDaemonPtyProviderMock.mockRejectedValue(new Error('daemon health check rejected'))
     process.env[QUIRKY_SERVE_SUPERVISED_ENV] = '1'
-    const supervised = startQuirkydDaemon('linux')
+    const supervised = startQuirkydDaemon()
     await expect(supervised).rejects.toBeInstanceOf(QuirkydTerminalsNotDurableError)
     const error = await supervised.catch((caught: unknown) => caught)
     expect(resolveQuirkydExitCode(error)).toBe(QUIRKYD_EXIT_TERMINALS_NOT_DURABLE)
     expect(String(error)).toContain('daemon health check rejected')
     expect(process.env[QUIRKY_SERVE_SUPERVISED_ENV]).toBeUndefined()
 
-    await expect(startQuirkydDaemon('linux')).resolves.toMatchObject({ state: 'unavailable' })
+    await expect(startQuirkydDaemon()).resolves.toMatchObject({ state: 'unavailable' })
   })
 })
 

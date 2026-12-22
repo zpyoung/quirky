@@ -21,20 +21,12 @@ import {
   type QuirkydRemoteExecTarget
 } from '../managed-server/install/quirkyd-remote-runtime-control'
 import {
-  installQuirkydWindowsHostScript,
-  quirkydWindowsHostOpCommand
-} from '../managed-server/install/quirkyd-remote-windows-node'
-import {
   QUIRKYD_EXITED_OWN_LOCK_QUIET_SECONDS,
   QUIRKYD_STATE_MUTATION_LOCK_DIRNAME
 } from '../managed-server/host-state/quirkyd-state-snapshot-members'
-import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../shared/windows-command-line-budget'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import type { InstallLockExitedOwnerProof } from '../managed-server/install/remote-install-lock'
-import { isWindowsRemoteHost, joinRemotePath } from './ssh-remote-platform'
-
-// Keeps the Windows command line short; an older token left out only waits out the stale window.
-const MAX_WINDOWS_CANDIDATES = 16
+import { joinRemotePath } from './ssh-remote-platform'
 
 /** `baseDir` is `~/.quirky-remote`; `guardsStateMutation` means a live state mutation there keeps the lock. */
 export type ExitedOwnLockScope = { baseDir: string; guardsStateMutation: boolean }
@@ -47,7 +39,7 @@ export function exitedOwnLockProof(
     find: (lockDir) => findExitedOwnLockToken(target, lockDir, scope),
     reclaimed: forgetHeldQuirkydFence,
     quietSeconds: QUIRKYD_EXITED_OWN_LOCK_QUIET_SECONDS,
-    mutationLock: mutationLockOf(target, scope) ?? undefined
+    mutationLock: mutationLockOf(scope) ?? undefined
   }
 }
 
@@ -62,9 +54,7 @@ export async function findExitedOwnLockToken(
     return null
   }
   try {
-    const token = isWindowsRemoteHost(target.host)
-      ? await findOnWindows(target, lockDir, scope, exited.slice(-MAX_WINDOWS_CANDIDATES))
-      : await findOnPosix(target, lockDir, scope, exited)
+    const token = await findOnPosix(target, lockDir, scope, exited)
     return token !== null && exited.includes(token) ? token : null
   } catch {
     // Unanswered: the stale window still applies.
@@ -72,9 +62,9 @@ export async function findExitedOwnLockToken(
   }
 }
 
-function mutationLockOf(target: QuirkydRemoteExecTarget, scope: ExitedOwnLockScope): string | null {
+function mutationLockOf(scope: ExitedOwnLockScope): string | null {
   return scope.guardsStateMutation
-    ? joinRemotePath(target.host, scope.baseDir, QUIRKYD_STATE_MUTATION_LOCK_DIRNAME)
+    ? joinRemotePath(scope.baseDir, QUIRKYD_STATE_MUTATION_LOCK_DIRNAME)
     : null
 }
 
@@ -86,37 +76,15 @@ async function findOnPosix(
 ): Promise<string | null> {
   const owner = await readBoundedQuirkydRemoteRecord(
     target,
-    joinRemotePath(target.host, lockDir, QUIRKYD_FENCE_OWNER_FILENAME),
+    joinRemotePath(lockDir, QUIRKYD_FENCE_OWNER_FILENAME),
     64
   )
   const token = owner.state === 'present' ? owner.raw.trim() : ''
   if (!exited.includes(token)) {
     return null
   }
-  const command = exitedOwnLockCheckCommand({ lockDir, token }, mutationLockOf(target, scope))
+  const command = exitedOwnLockCheckCommand({ lockDir, token }, mutationLockOf(scope))
   return (await execQuirkydRemote(target, command)).trim() === 'EXITED_OWNER' ? token : null
-}
-
-/** The host script reads the owner itself, so one node.exe answers with the token it found. */
-async function findOnWindows(
-  target: QuirkydRemoteExecTarget,
-  lockDir: string,
-  scope: ExitedOwnLockScope,
-  exited: string[]
-): Promise<string | null> {
-  const command = quirkydWindowsHostOpCommand(target.host, scope.baseDir, 'fence-exited-owner', [
-    lockDir,
-    scope.guardsStateMutation ? '1' : '0',
-    ...exited
-  ])
-  // Too long for sshd's cmd.exe: no proof, so the stale window applies.
-  if (command.length > CMD_EXE_COMMAND_LINE_MAX_CHARS) {
-    return null
-  }
-  await installQuirkydWindowsHostScript(target, scope.baseDir)
-  const output = await execQuirkydRemote(target, command)
-  const match = /^EXITED_OWNER (\S+)$/u.exec(output.trim().split(/\r?\n/u).at(-1) ?? '')
-  return match ? match[1] : null
 }
 
 function exitedOwnLockCheckCommand(

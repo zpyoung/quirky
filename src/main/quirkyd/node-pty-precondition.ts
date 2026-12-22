@@ -191,15 +191,13 @@ export function buildNodePtyLoadProbeScript(nodePtyDir: string): string {
   const utils = JSON.stringify(join(nodePtyDir, 'lib', 'utils.js'))
   const root = JSON.stringify(nodePtyDir)
   // Same directory order node-pty's own loader walks, so the file opened here is the file
-  // it would load. Windows defers conpty.node to the first spawn, which is why the name is
-  // chosen the way node-pty chooses it rather than always being 'pty'.
+  // it would load.
   return [
     `const fs=require('fs'),p=require('path');`,
-    `const n=process.platform==='win32'&&Number(require('os').release().split('.')[2])>=18309?'conpty':'pty';`,
     `let f=null;`,
     `for(const d of ['build/quirky-napi-'+process.platform+'-'+process.arch,'build/Release','build/Debug','prebuilds/'+process.platform+'-'+process.arch]){`,
     `for(const r of [${root},p.join(${root},'lib')]){`,
-    `const c=p.join(r,d,n+'.node');if(fs.existsSync(c)){f=c;break}}if(f)break}`,
+    `const c=p.join(r,d,'pty.node');if(fs.existsSync(c)){f=c;break}}if(f)break}`,
     `if(!f){console.log(${JSON.stringify(NO_BINARY_TOKEN)});process.exit(3)}`,
     `try{`,
     `process.dlopen({exports:{}},f);`,
@@ -224,9 +222,6 @@ function resolveNodePtyDir(): string | null {
 
 /** Local equivalent of the relay's remote toolchain probe, reusing its pure half. */
 export function probeLocalBuildToolchainHints(platform: NodeJS.Platform): string[] {
-  if (platform === 'win32') {
-    return []
-  }
   // Why macOS is not routed through the relay's hints: that function answers with a
   // cross-distro apt/dnf/pacman/apk menu when it finds no package manager, and none of
   // those lines is the macOS answer. Printing them here would be confidently wrong.

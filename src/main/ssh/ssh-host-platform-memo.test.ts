@@ -18,7 +18,7 @@ describe('ssh host platform memo', () => {
     rememberSshHostPlatform('ssh-1', getRemoteHostPlatform('linux-arm64'), null)
     expect(knownSshHostPlatform('ssh-1')?.libc).toBe('musl')
 
-    rememberSshHostPlatform('ssh-2', getRemoteHostPlatform('win32-x64'), 'win32-x64')
-    expect(knownSshHostPlatform('ssh-2')).toEqual({ os: 'win32', arch: 'x64', libc: 'none' })
+    rememberSshHostPlatform('ssh-2', getRemoteHostPlatform('darwin-arm64'), 'darwin-arm64')
+    expect(knownSshHostPlatform('ssh-2')).toEqual({ os: 'darwin', arch: 'arm64', libc: 'none' })
   })
 })
