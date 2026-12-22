@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   }
 }))
 
+// The real kit imports the whole chat, which can still be loading when the last test ends.
+vi.mock('@/components/chat-view-kit/chat-view-kit-global', () => ({
+  installChatViewKitGlobal: () => ({})
+}))
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: unknown) => unknown) => selector(mocks.state)
 }))
