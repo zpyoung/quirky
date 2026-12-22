@@ -114,13 +114,14 @@ test.describe('plugin agent chats', () => {
       const ownTurn = chat.locator('[data-chat-row="agent-started"]')
       await expect(ownTurn).toHaveText('Pi-Bolt continued on its own', { timeout: 30_000 })
       await expectReply(chat, 'The background job finished.')
+      await chat.getByText('The background job finished.').scrollIntoViewIfNeeded()
       await capture(page, testInfo, 'built-in-view-default')
 
       await send(page, chat, 'crash now')
-      await expect(
-        chat.getByText('stopped while this response was in progress').first()
-      ).toBeVisible({ timeout: 30_000 })
+      const failure = chat.getByText('stopped while this response was in progress').first()
+      await expect(failure).toBeVisible({ timeout: 30_000 })
       await expectIdle(chat)
+      await failure.scrollIntoViewIfNeeded()
       await capture(page, testInfo, 'built-in-view-error')
       await send(page, chat, 'are you back')
       await expectReply(chat, 'Stand-in reply to: are you back')
