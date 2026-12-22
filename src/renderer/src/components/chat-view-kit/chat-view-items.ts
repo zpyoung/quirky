@@ -1,4 +1,5 @@
 import type {
+  AgentJournalBoundedPayload,
   AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalToolCallState
@@ -39,6 +40,12 @@ const TOOL_STATES: Record<AgentJournalToolCallState, ChatViewTool['state']> = {
   failed: 'failed'
 }
 
+const CALL_STATES: Record<ChatViewTool['state'], AgentJournalToolCallState> = {
+  running: 'running',
+  done: 'completed',
+  failed: 'failed'
+}
+
 const projected = new WeakMap<AgentJournalRenderItem, ChatViewItem>()
 const sources = new WeakMap<ChatViewItem, AgentJournalRenderItem>()
 
@@ -54,6 +61,41 @@ export function isUnlistedJournalRow({ body }: AgentJournalRenderItem): boolean 
 /** The journal row an item was made from; none for an item a view built or copied. */
 export function chatViewItemSource(item: ChatViewItem): AgentJournalRenderItem | undefined {
   return sources.get(item)
+}
+
+function bounded(head: string, truncated = false): AgentJournalBoundedPayload {
+  return { head, byteLength: head.length, digest: '', truncated }
+}
+
+/** The row body an item's own fields describe, for the kinds they say enough about. */
+function bodyFromFields(item: ChatViewItem): AgentJournalItemBody | null {
+  const { kind, tool, diff, text, turnId = item.id } = item
+  if (kind === 'tool' && tool) {
+    return {
+      kind: 'tool-call',
+      name: tool.name,
+      callId: tool.callId,
+      input: tool.input,
+      state: CALL_STATES[tool.state],
+      ...(tool.output ? { output: bounded(tool.output) } : {})
+    }
+  }
+  if (kind === 'diff' && diff) {
+    return { kind: 'diff', path: diff.path, patch: bounded(diff.patch, diff.truncated) }
+  }
+  if (kind === 'turn') {
+    const startedBy = item.startedByAgent ? { startedBy: 'agent' as const } : {}
+    return { kind: 'turn', turnId, state: 'completed', ...startedBy }
+  }
+  return kind === 'status' && text ? { kind: 'status', text } : null
+}
+
+/** A row that draws what an item a view built or copied says; none for a kind it can't. */
+export function chatViewItemStandIn(item: ChatViewItem): AgentJournalRenderItem | undefined {
+  const body = bodyFromFields(item)
+  return body
+    ? { itemId: item.id, revision: 0, sequence: 0, observedAt: item.at ?? 0, body }
+    : undefined
 }
 
 function textField(value: unknown): string {

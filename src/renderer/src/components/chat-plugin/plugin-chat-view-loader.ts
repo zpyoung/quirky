@@ -3,16 +3,18 @@ import { chatViewKitShortfall } from '@/lib/plugin-chat-view-kit-check'
 import type { PluginChatViewProps } from '../../../../packages/plugin-sdk/chat-view'
 import { importPluginChatViewModule } from './plugin-chat-view-import'
 import type { PluginChatViewProblem, ReadyPluginChatView } from './plugin-chat-view-selection'
+import {
+  PLUGIN_VIEW_WAIT_SECONDS,
+  startPluginChatViewWaitLimit
+} from './plugin-chat-view-wait-limit'
 
 export type LoadedPluginChatView =
   | { ok: true; ChatView: ComponentType<PluginChatViewProps> }
   | { ok: false; problem: PluginChatViewProblem }
 
-const IMPORT_TIMEOUT_MS = 10_000
-
 const loaded = new Map<string, ComponentType<PluginChatViewProps>>()
-/** How many imports of each entry were given up on. */
-const abandonedImports = new Map<string, number>()
+/** How many imports of each entry failed or were given up on. */
+const failedImports = new Map<string, number>()
 
 function isComponent(value: unknown): value is ComponentType<PluginChatViewProps> {
   return (
@@ -25,26 +27,39 @@ function failure(reason: PluginChatViewProblem['reason'], detail: string): Loade
   return { ok: false, problem: { reason, detail } }
 }
 
-/** Imports a view's module, giving up after ten seconds unless `signal` drops the wait first. */
+/** Waits for one of a view's files, giving up at the limit unless `signal` drops the wait first. */
+async function withinWaitLimit<T>(
+  work: Promise<T>,
+  overdue: string,
+  signal?: AbortSignal
+): Promise<T> {
+  let stop = (): void => {}
+  const limit = new Promise<never>((_resolve, reject) => {
+    stop = startPluginChatViewWaitLimit(() => reject(new Error(overdue)))
+  })
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    return await Promise.race([work, limit])
+  } finally {
+    stop()
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 async function importWithinLimit(entryUrl: string, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted()
-  const attempt = abandonedImports.get(entryUrl) ?? 0
-  // import() hands back the same unfinished module for an address it was already given
+  const attempt = failedImports.get(entryUrl) ?? 0
+  // import() hands back the same failed or unfinished module for an address it was already given
   const url = attempt === 0 ? entryUrl : `${entryUrl}?attempt=${attempt}`
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const stopTimer = (): void => clearTimeout(timer)
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      abandonedImports.set(entryUrl, attempt + 1)
-      reject(new Error(`The view did not finish loading in ${IMPORT_TIMEOUT_MS / 1000} seconds`))
-    }, IMPORT_TIMEOUT_MS)
-  })
-  signal?.addEventListener('abort', stopTimer, { once: true })
   try {
-    return await Promise.race([importPluginChatViewModule(url), timeout])
-  } finally {
-    stopTimer()
-    signal?.removeEventListener('abort', stopTimer)
+    return await withinWaitLimit(
+      importPluginChatViewModule(url),
+      `The view did not finish loading in ${PLUGIN_VIEW_WAIT_SECONDS} seconds`,
+      signal
+    )
+  } catch (error) {
+    failedImports.set(entryUrl, attempt + 1)
+    throw error
   }
 }
 
@@ -106,19 +121,26 @@ function addStyle(url: string): HeldStyle {
   return { link, count: 0, loaded: ready }
 }
 
-/** Keeps a view's stylesheet in the document until every holder has released it. */
+/** Keeps a view's stylesheet in the document until every holder has released it. A holder's
+ *  `loaded` also fails once it has waited for the limit. */
 export function holdPluginChatViewStyle(url: string): { loaded: Promise<void>; release(): void } {
   const style = styles.get(url) ?? addStyle(url)
   styles.set(url, style)
   style.count += 1
-  let released = false
+  const released = new AbortController()
+  const loaded = withinWaitLimit(
+    style.loaded,
+    `The view’s stylesheet did not load in ${PLUGIN_VIEW_WAIT_SECONDS} seconds`,
+    released.signal
+  )
+  loaded.catch(() => undefined)
   return {
-    loaded: style.loaded,
+    loaded,
     release: () => {
-      if (released) {
+      if (released.signal.aborted) {
         return
       }
-      released = true
+      released.abort()
       style.count -= 1
       if (style.count === 0) {
         style.link.remove()

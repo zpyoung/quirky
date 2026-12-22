@@ -6,7 +6,7 @@ import { ChatTurnEnvContext } from '../chat/turn/chat-turn-env'
 import { Prose } from '../chat/turn/Prose'
 import { ReasoningRow } from '../chat/turn/ReasoningRow'
 import { AgentStartedLine, TurnItemRows } from '../chat/turn/Turn'
-import { chatViewItemSource, isKnownJournalKind } from './chat-view-items'
+import { chatViewItemSource, chatViewItemStandIn, isKnownJournalKind } from './chat-view-items'
 import { useChatViewKitSlice } from './chat-view-kit-store'
 import { ChatViewKitPieceEnv } from './ChatViewKitPieceEnv'
 
@@ -55,7 +55,7 @@ const ItemRows = memo(function ItemRows({
   agent: string
   turnEnded: boolean
 }): React.JSX.Element | null {
-  const row = chatViewItemSource(item)
+  const row = chatViewItemSource(item) ?? chatViewItemStandIn(item)
   if (!row) {
     return <ViewItemRow item={item} />
   }
@@ -75,13 +75,22 @@ const ItemRows = memo(function ItemRows({
 export function ChatViewTimelineItem({ item }: ChatTimelineItemProps): React.JSX.Element {
   const session = useChatViewKitSlice('session')
   const source = chatViewItemSource(item)
-  const { controller } = session.wiring
+  const { controller, agent } = session.wiring
+  // a copy keeps its id, which finds the harness and turn state it was made under
+  const made =
+    source ??
+    (item.kind === 'turn' || item.tool?.state === 'running'
+      ? controller.journalItems.find((row) => row.itemId === item.id)
+      : undefined)
   const rows = (
     <ItemRows
       item={item}
-      agent={source ? session.agentAt(source) : ''}
+      agent={made ? session.agentAt(made) : agent}
       turnEnded={
-        item.turnId === undefined ? !controller.isWorking : item.turnId !== controller.turnId
+        item.turnId === undefined
+          ? // a built item outside any turn is as running as it says it is
+            made !== undefined && !controller.isWorking
+          : item.turnId !== controller.turnId
       }
     />
   )

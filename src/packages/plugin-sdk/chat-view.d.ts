@@ -7,7 +7,8 @@ import type { ComponentType, ReactNode } from 'react'
 
 export declare const CHAT_VIEW_KIT_MAJOR: 1
 
-/** What a view bundle exports. */
+/** What a view bundle exports. A view that keeps its chat waiting for ten seconds, outside a
+ *  `Suspense` of its own, loses the chat to the built-in view. */
 export type PluginChatViewModule = {
   chatViewKit: 1
   ChatView: ComponentType<PluginChatViewProps>

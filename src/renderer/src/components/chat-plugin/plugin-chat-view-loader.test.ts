@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_VIEW_KIT_GLOBAL } from '../../../../shared/plugins/plugin-chat-view'
+import type * as PluginChatViewImport from './plugin-chat-view-import'
 import type { ReadyPluginChatView } from './plugin-chat-view-selection'
 
 const importView = vi.hoisted(() => vi.fn())
@@ -40,7 +41,10 @@ function entry(requires: string[], kitMajor = 1): ReadyPluginChatView {
   }
 }
 
-beforeEach(() => importView.mockReset())
+// a block body: a returned mock would be run as this test's teardown
+beforeEach(() => {
+  importView.mockReset()
+})
 
 describe('loading a plugin view', () => {
   it('imports a view whose names are all here, and publishes what it reads them from', async () => {
@@ -80,6 +84,33 @@ describe('loading a plugin view', () => {
       ok: false,
       problem: { reason: 'load-error' }
     })
+  })
+
+  it('imports a module that threw while loading again, past the module cache', async () => {
+    const real = await vi.importActual<typeof PluginChatViewImport>('./plugin-chat-view-import')
+    importView.mockImplementation(real.importPluginChatViewModule)
+    // the trailing comment swallows whatever is added to the address
+    const source = `if (!globalThis.__viewThrewOnce) {
+  globalThis.__viewThrewOnce = true
+  throw new Error('threw while loading')
+}
+export const chatViewKit = 1
+export const ChatView = () => null
+//`
+    const view = entry([])
+    view.view.entryUrl = `data:text/javascript,${encodeURIComponent(source)}`
+    try {
+      await expect(loadPluginChatView(view)).resolves.toMatchObject({
+        ok: false,
+        problem: { reason: 'load-error', detail: 'threw while loading' }
+      })
+      await expect(real.importPluginChatViewModule(view.view.entryUrl)).rejects.toThrow(
+        'threw while loading'
+      )
+      await expect(loadPluginChatView(view)).resolves.toMatchObject({ ok: true })
+    } finally {
+      Reflect.deleteProperty(globalThis, '__viewThrewOnce')
+    }
   })
 
   describe('whose module never finishes loading', () => {
@@ -129,6 +160,31 @@ describe('loading a plugin view', () => {
 
       closed.abort()
 
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
+
+  describe('whose stylesheet never loads', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    it('fails the wait after ten seconds, and stops waiting once released', async () => {
+      // never attached, so the browser never loads it
+      vi.spyOn(document.head, 'append').mockImplementation(() => undefined)
+      const style = holdPluginChatViewStyle('quirky-plugin-view://abc/slow.css')
+      const failed = vi.fn()
+      void style.loaded.catch(failed)
+
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(failed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(failed).toHaveBeenCalledOnce()
+      style.release()
+
+      holdPluginChatViewStyle('quirky-plugin-view://abc/slow.css').release()
       expect(vi.getTimerCount()).toBe(0)
     })
   })

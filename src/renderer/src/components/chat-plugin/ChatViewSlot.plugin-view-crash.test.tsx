@@ -2,7 +2,7 @@
 
 import { EditorView } from '@codemirror/view'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useSyncExternalStore } from 'react'
+import { Suspense, use, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -73,29 +73,45 @@ const ENTRY: PluginChatViewListEntry = {
   }
 }
 
-let broken = false
-const viewListeners = new Set<() => void>()
+/** What the view does: draw, throw, wait for good, or wait inside a `Suspense` of its own. */
+type ViewMood = 'draws' | 'broken' | 'waits' | 'waits-inside'
 
-function breakTheView(): void {
-  broken = true
+let mood: ViewMood = 'draws'
+const viewListeners = new Set<() => void>()
+const NEVER = new Promise<never>(() => {})
+
+function setViewMood(next: ViewMood): void {
+  mood = next
   viewListeners.forEach((listener) => listener())
 }
 
+function Unfinished(): React.JSX.Element {
+  return use(NEVER)
+}
+
 function PluginView(): React.JSX.Element {
-  const fails = useSyncExternalStore(
+  const now = useSyncExternalStore(
     (listener) => {
       viewListeners.add(listener)
       return () => viewListeners.delete(listener)
     },
-    () => broken
+    () => mood
   )
-  if (fails) {
+  if (now === 'broken') {
     throw new Error('the view broke')
+  }
+  if (now === 'waits') {
+    use(NEVER)
   }
   return (
     <>
       <ChatTimeline />
       <ChatComposer />
+      {now === 'waits-inside' ? (
+        <Suspense fallback={<p>the view’s own loading</p>}>
+          <Unfinished />
+        </Suspense>
+      ) : null}
     </>
   )
 }
@@ -211,7 +227,7 @@ function offerViews(): void {
 let restoreLayout: () => void
 
 beforeEach(() => {
-  broken = false
+  mood = 'draws'
   unreadable = false
   localStorage.clear()
   setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
@@ -229,6 +245,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   restoreLayout()
   vi.restoreAllMocks()
   resetStructuredAgentSessionReadOwnersForTests()
@@ -272,7 +289,7 @@ describe('a plugin view that crashes', () => {
     expect(position).toEqual({ atBottom: false, anchorItemId: expect.any(String), offsetPx: -50 })
     const pluginTranscript = scroller()
 
-    act(() => breakTheView())
+    act(() => setViewMood('broken'))
 
     await waitFor(() => expect(root().dataset.pluginChatView).toBeUndefined())
     await screen.findByText('still on it')
@@ -327,5 +344,112 @@ describe('a plugin view that can no longer be checked', () => {
     expect(editor().state.doc.toString()).toBe('Try the clock fix')
     await waitFor(() => expect(stopButton()).not.toBeNull())
     expect(fakeHost.calls('agentSession.cancel')).toEqual([])
+  })
+})
+
+function openChat(sessionId: string): void {
+  render(
+    <TooltipProvider>
+      <ConfirmationDialogProvider>
+        <ChatViewSlot
+          surface="tab"
+          tabId={sessionId}
+          sessionId={sessionId}
+          target={{ kind: 'local' }}
+          agent="codex"
+          isVisible
+          isFocusedGroup
+        />
+      </ConfirmationDialogProvider>
+    </TooltipProvider>
+  )
+}
+
+const slotRoot = (): HTMLElement => document.querySelector('[data-chat-view-surface]')!
+const viewIsWaiting = (): HTMLElement | null =>
+  document.querySelector('[data-chat-view] [data-chat-slot-status="loading"]')
+
+function fakeClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+
+async function pass(ms: number): Promise<void> {
+  await act(() => vi.advanceTimersByTimeAsync(ms))
+}
+
+describe('a plugin view that keeps the chat waiting', () => {
+  it('is given ten seconds for its first drawing, then the built-in view takes the chat', async () => {
+    mood = 'waits'
+    fakeClock()
+    openChat('wait-first')
+    await vi.waitFor(() => expect(viewIsWaiting()).not.toBeNull())
+    await vi.waitFor(() => expect(fakeHost.subscribed()).toBe(true))
+    await act(async () => {})
+
+    await pass(9_000)
+    expect(slotRoot().dataset.pluginChatView).toBe(KEY)
+    await pass(1_000)
+
+    expect(slotRoot().dataset.pluginChatView).toBeUndefined()
+    vi.useRealTimers()
+    await screen.findByText('still on it')
+    expect(screen.getByText(/Pi-Bolt’s chat view stopped working/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText('The view kept the chat waiting for 10 seconds')).toBeTruthy()
+
+    mood = 'draws'
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(slotRoot().dataset.pluginChatView).toBe(KEY))
+    await screen.findByText('still on it')
+    expect(viewIsWaiting()).toBeNull()
+  })
+
+  it('hands over an open chat that starts waiting, and keeps the draft', async () => {
+    openChat('wait-later')
+    await screen.findByText('still on it')
+    act(() => {
+      editor().dispatch({
+        changes: { from: 0, insert: 'Try the clock fix' },
+        userEvent: 'input.type'
+      })
+    })
+
+    fakeClock()
+    act(() => setViewMood('waits'))
+    await pass(10_000)
+
+    expect(slotRoot().dataset.pluginChatView).toBeUndefined()
+    vi.useRealTimers()
+    await screen.findByText('still on it')
+    expect(editor().state.doc.toString()).toBe('Try the clock fix')
+    expect(fakeHost.calls('agentSession.cancel')).toEqual([])
+  })
+
+  it('does not count the time Quirky takes to read the chat', async () => {
+    fakeHost.start({
+      items: JOURNAL,
+      answer: (method) => (method === 'agentSession.history' ? NEVER : undefined)
+    })
+    offerViews()
+    mood = 'waits'
+    fakeClock()
+    openChat('wait-reading')
+    await vi.waitFor(() => expect(viewIsWaiting()).not.toBeNull())
+
+    await pass(60_000)
+
+    expect(slotRoot().dataset.pluginChatView).toBe(KEY)
+  })
+
+  it('leaves a view alone that waits inside a Suspense of its own', async () => {
+    openChat('wait-inside')
+    await screen.findByText('still on it')
+
+    fakeClock()
+    act(() => setViewMood('waits-inside'))
+    await pass(60_000)
+
+    expect(screen.getByText('the view’s own loading')).toBeTruthy()
+    expect(slotRoot().dataset.pluginChatView).toBe(KEY)
   })
 })
