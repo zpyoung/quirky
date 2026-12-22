@@ -65,6 +65,10 @@ function approvalState(
   return fingerprint !== null && record.fingerprint !== fingerprint ? 'changed' : record.decision
 }
 
+/** A subject as last read, with its plugin as it stands now; `unread` once that plugin has been
+ *  read again and these files haven't. */
+type CachedSubject = { subject: PluginSubject; plugin: ValidDiscoveredPlugin; unread: boolean }
+
 /** Files are read ahead and cached; decisions, enablement and removal are applied on every read, so
  *  a synchronous caller never sees a revoked approval. */
 class HostPluginApprovals implements PluginApprovals {
@@ -129,17 +133,19 @@ class HostPluginApprovals implements PluginApprovals {
   }
 
   approvedAgents(): ApprovedPluginAgent[] {
-    return this.current().flatMap((subject) => {
+    return this.cached().flatMap(({ subject, plugin, unread }) => {
       if (subject.kind !== 'agent') {
         return []
       }
-      const { plugin, harness, resolvedPath, fingerprint, iconDataUrl } = subject
-      const record = this.approvedRecord(subject)
+      const { harness, resolvedPath, fingerprint, iconDataUrl } = subject
+      const record = this.approvedRecord(subject, plugin)
       if (!record) {
         return []
       }
-      const problem =
-        fingerprint === null
+      // An unread agent stays listed, because leaving the list stops its chats; nothing starts on it.
+      const problem = unread
+        ? ('changed' as const)
+        : fingerprint === null
           ? ('program-missing' as const)
           : fingerprint === record.fingerprint
             ? undefined
@@ -234,30 +240,39 @@ class HostPluginApprovals implements PluginApprovals {
     this.publish()
   }
 
-  /** Cached subjects whose plugin is still the one that was read, and not disabled. */
-  private current(): PluginSubject[] {
-    return this.subjects.filter(({ plugin }) => {
-      const now = this.host.findValidPlugin(plugin.pluginKey)
-      return (
-        now?.rootDir === plugin.rootDir &&
-        now.consentFingerprint === plugin.consentFingerprint &&
-        this.host.activationState(now) !== 'disabled'
-      )
+  /** Cached subjects whose plugin is still there and not disabled. */
+  private cached(): CachedSubject[] {
+    return this.subjects.flatMap((subject) => {
+      const { pluginKey, rootDir, consentFingerprint } = subject.plugin
+      const plugin = this.host.findValidPlugin(pluginKey)
+      if (!plugin || this.host.activationState(plugin) === 'disabled') {
+        return []
+      }
+      const unread = plugin.rootDir !== rootDir || plugin.consentFingerprint !== consentFingerprint
+      return [{ subject, plugin, unread }]
     })
   }
 
-  private record(subject: PluginSubject): PluginApprovalRecord | undefined {
+  /** Cached subjects read from the plugin as it stands. */
+  private current(): PluginSubject[] {
+    return this.cached().flatMap(({ subject, unread }) => (unread ? [] : [subject]))
+  }
+
+  private record(
+    subject: PluginSubject,
+    plugin = subject.plugin
+  ): PluginApprovalRecord | undefined {
     const approvals = this.host.options.approvalStore?.read()
-    return approvals?.[grantKey(subject.plugin)]?.[
-      pluginApprovalSubjectKey(approvalSubject(subject))
-    ]
+    return approvals?.[grantKey(plugin)]?.[pluginApprovalSubjectKey(approvalSubject(subject))]
   }
 
   /** The stored approval, only while the plugin's base consent also stands. */
-  private approvedRecord(subject: PluginSubject): PluginApprovalRecord | null {
-    const record = this.record(subject)
-    return record?.decision === 'approved' &&
-      this.host.activationState(subject.plugin) === 'approved'
+  private approvedRecord(
+    subject: PluginSubject,
+    plugin = subject.plugin
+  ): PluginApprovalRecord | null {
+    const record = this.record(subject, plugin)
+    return record?.decision === 'approved' && this.host.activationState(plugin) === 'approved'
       ? record
       : null
   }

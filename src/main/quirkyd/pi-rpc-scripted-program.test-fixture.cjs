@@ -3,7 +3,8 @@
 // Speaks enough of Pi's RPC protocol to be run as a plugin's agent: it answers `--version`,
 // `--list-models` and `--mode rpc`, keeps its session on disk, and logs every launch to the file
 // the test names in `globalThis.launchLog`.
-// A prompt with "slow" runs until its process ends; one with "background" starts a run of its own.
+// A prompt with "slow" runs until a `finish` file appears in its folder or its process ends; one
+// with "background" starts a run of its own.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -54,6 +55,13 @@ function serve() {
     message({ role: 'user', content: [{ type: 'text', text }] })
     if (text.includes('slow')) {
       send({ type: 'message_start', message: { role: 'assistant', content: [] } })
+      const finish = setInterval(() => {
+        if (fs.existsSync(path.join(process.env.PI_CODING_AGENT_DIR, 'finish'))) {
+          clearInterval(finish)
+          say('Finished after all.')
+          settle()
+        }
+      }, 50)
       return
     }
     say(first ? `You first said: ${first}` : `Reply to: ${text}`)
