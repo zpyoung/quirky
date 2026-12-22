@@ -136,7 +136,7 @@ test.describe('Add project default checkout', () => {
       })
   })
 
-  test('reveals sibling git worktrees before opening the default checkout', async ({
+  test('keeps sibling git worktrees hidden when opening the default checkout', async ({
     quirkyPage
   }) => {
     await waitForSessionReady(quirkyPage)
@@ -167,23 +167,26 @@ test.describe('Add project default checkout', () => {
             }
             const worktrees = state.worktreesByRepo[repo.id] ?? []
             const defaultCheckout = worktrees.find((worktree) => worktree.isMainWorktree)
+            const detected = state.detectedWorktreesByRepo[repo.id]?.worktrees ?? []
             return {
               activeCheckoutIsDefault: state.activeWorktreeId === defaultCheckout?.id,
               linkedRepoVisibility: repo.externalWorktreeVisibility,
               visibleBranches: worktrees.map((worktree) => worktree.branch).sort(),
-              visibleCount: worktrees.length
+              hiddenBranches: detected
+                .filter((worktree) => !worktree.visible)
+                .map((worktree) => worktree.branch)
             }
           }, fixture.mainPath),
         {
           timeout: 30_000,
-          message: 'linked worktrees were not revealed before opening the default checkout'
+          message: 'the default checkout did not open with linked worktrees left hidden'
         }
       )
       .toEqual({
         activeCheckoutIsDefault: true,
-        linkedRepoVisibility: 'show',
-        visibleBranches: ['refs/heads/feature', 'refs/heads/main'],
-        visibleCount: 2
+        linkedRepoVisibility: undefined,
+        visibleBranches: ['refs/heads/main'],
+        hiddenBranches: ['refs/heads/feature']
       })
   })
 })

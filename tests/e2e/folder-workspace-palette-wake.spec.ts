@@ -88,7 +88,8 @@ for (const selection of ['workspace', 'tab'] as const) {
       state.showRightSidebarSearch()
       await state.shutdownWorktreeTerminals(`folder:${targetId}`, { keepIdentifiers: true })
     }, folders.target)
-    await expect(quirkyPage.getByRole('button', { name: 'Search files', exact: true })).toBeHidden()
+    const searchToggle = quirkyPage.getByRole('button', { name: 'Search files', exact: true })
+    await expect(searchToggle).toHaveAttribute('aria-expanded', 'true')
 
     await openPalette()
     const query = selection === 'workspace' ? 'Sleeping research' : 'Wake marker terminal'
@@ -97,9 +98,7 @@ for (const selection of ['workspace', 'tab'] as const) {
     await expect(row).toContainText(query)
     await palette.getByRole('combobox').press('Enter')
     await expect(palette).toHaveCount(0)
-    await expect(
-      quirkyPage.getByRole('button', { name: 'Search files', exact: true })
-    ).toBeVisible()
+    await expect(searchToggle).toHaveAttribute('aria-expanded', 'false')
     await waitForActiveTerminalManager(quirkyPage)
     const ptyId = await waitForActivePanePtyId(quirkyPage)
     await execInTerminal(quirkyPage, ptyId, 'echo FOLDER_WAKE_OK')

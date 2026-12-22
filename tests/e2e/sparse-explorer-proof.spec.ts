@@ -61,21 +61,25 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
     readmePath: path.join(activeWorkspace.path, 'README.md')
   }
   await quirkyPage.setViewportSize({ width: 1440, height: 960 })
+  // persisted, because any worktree refresh replaces directories set only in the store
+  const saveSparseDirectories = async (directories: string[]): Promise<void> => {
+    await quirkyPage.evaluate(
+      async ({ worktreeId, directories }) => {
+        await window.__store!.getState().updateWorktreeMeta(worktreeId, {
+          sparseDirectories: directories
+        })
+      },
+      { worktreeId: workspace.id, directories }
+    )
+  }
+  await saveSparseDirectories(['apps/web'])
   await quirkyPage.evaluate(
     ({ workspace }) => {
-      const store = window.__store!
-      const s = store.getState()
-      store.setState({
+      window.__store!.setState({
         rightSidebarWidth: 430,
         explorerDisplayRootByWorktree: {},
         expandedDirs: {
           [workspace.id]: new Set([workspace.appsPath, workspace.packagesPath])
-        },
-        worktreesByRepo: {
-          ...s.worktreesByRepo,
-          [workspace.repoId]: s.worktreesByRepo[workspace.repoId].map((w) =>
-            w.id === workspace.id ? { ...w, isSparse: true, sparseDirectories: ['apps/web'] } : w
-          )
         }
       })
     },
@@ -104,24 +108,8 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
   }
   await capture('single-folder')
   await git(workspace.path, ['sparse-checkout', 'set', '--', 'apps/web', 'packages/ui'])
-  await quirkyPage.evaluate(
-    ({ workspace }) => {
-      const store = window.__store!
-      const s = store.getState()
-      store.setState({
-        explorerDisplayRootByWorktree: {},
-        worktreesByRepo: {
-          ...s.worktreesByRepo,
-          [workspace.repoId]: s.worktreesByRepo[workspace.repoId].map((w) =>
-            w.id === workspace.id
-              ? { ...w, isSparse: true, sparseDirectories: ['apps/web', 'packages/ui'] }
-              : w
-          )
-        }
-      })
-    },
-    { workspace }
-  )
+  await saveSparseDirectories(['apps/web', 'packages/ui'])
+  await quirkyPage.evaluate(() => window.__store!.setState({ explorerDisplayRootByWorktree: {} }))
   const baseline = process.env.QUIRKY_SPARSE_PROOF_BASELINE === '1'
   await expect(picker).toContainText(baseline ? 'apps/web' : 'Repository root')
   if (!baseline) {

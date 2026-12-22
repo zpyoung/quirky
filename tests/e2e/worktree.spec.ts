@@ -271,11 +271,14 @@ test.describe('Create Workspace', () => {
 
       await expect(dialog).toBeHidden()
       const failedWorkspace = quirkyPage.getByRole('button', {
-        name: new RegExp(`${workspaceName} No base branch found`)
+        name: new RegExp(`${workspaceName} Quirky could not resolve a usable base ref`)
       })
       await expect(failedWorkspace).toBeVisible()
       await expect(quirkyPage.getByText('Couldn’t create worktree')).toBeVisible()
-      await expect(failedWorkspace).toContainText('No base branch found')
+      await expect(failedWorkspace).toContainText(
+        'Quirky could not resolve a usable base ref for this workspace.'
+      )
+      await expect(quirkyPage.getByText(/Create an initial commit/).first()).toBeVisible()
       await expect(quirkyPage.getByRole('button', { name: 'Retry' })).toBeVisible()
     } finally {
       await quirkyPage

@@ -179,7 +179,7 @@ async function installHeldGitHubLookup(
       __releaseGitHubUrlLookup?: () => void
     }
     fixture.__githubUrlLookupStarted = false
-    stubs['github.repoSlug'] = () => ({ owner: 'stablyai', repo: 'quirky' })
+    stubs['github.repoSlug'] = () => ({ owner: 'stablyai', repo: 'orca' })
     stubs['github.workItemByOwnerRepo'] = () => {
       fixture.__githubUrlLookupStarted = true
       return new Promise((resolve) => {
@@ -233,13 +233,7 @@ async function installHeldGitLabLookup(
         gh: { installed: true, authenticated: true },
         glab: { installed: true, authenticated: true }
       }))
-      stubs['gitlab.listMRs'] = () => ({
-        items: [wrongItem],
-        page: 1,
-        perPage: 12,
-        totalCount: 1,
-        totalPages: 1
-      })
+      stubs['gitlab.listWorkItems'] = () => ({ items: [wrongItem], hasMore: false })
       stubs['gitlab.workItemByPath'] = () => {
         fixture.__gitlabUrlLookupStarted = true
         return new Promise((resolve) => {

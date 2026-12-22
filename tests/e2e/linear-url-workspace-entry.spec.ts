@@ -2,7 +2,9 @@ import { openSidebarWorkspaceComposer } from './helpers/sidebar-project-dialog'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 import type { LinearIssue } from '../../src/shared/linear/issue-types'
+import type { LinearConnectionStatus } from '../../src/shared/linear/workspace-types'
 
 const LINEAR_URL =
   'https://linear.app/stably/issue/STA-4084/restore-osc-133-shell-integration-when-an-exec-in-user-rc-files-strips'
@@ -25,6 +27,31 @@ const LINEAR_ISSUE: LinearIssue = {
   updatedAt: '2026-08-12T00:00:00.000Z'
 }
 
+const LINEAR_STATUS: LinearConnectionStatus = {
+  connected: true,
+  viewer: null,
+  activeWorkspaceId: 'workspace-other',
+  selectedWorkspaceId: 'workspace-other',
+  workspaces: [
+    {
+      id: 'workspace-other',
+      displayName: 'Other User',
+      email: null,
+      organizationId: 'organization-other',
+      organizationName: 'Other',
+      organizationUrlKey: 'other'
+    },
+    {
+      id: 'workspace-1',
+      displayName: 'Stably User',
+      email: null,
+      organizationId: 'organization-stably',
+      organizationName: 'Stably',
+      organizationUrlKey: 'stably'
+    }
+  ]
+}
+
 declare global {
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
   interface Window {
@@ -38,42 +65,26 @@ function pasteChord(): string {
 }
 
 async function installLinearFixture(
+  electronApp: ElectronApplication,
   page: Page,
   issue: LinearIssue | null = LINEAR_ISSUE,
   lookupDelayMs: number | null = 150
 ): Promise<void> {
+  // the composer asks the searched host for its status rather than reading the store
+  await installRuntimeCallStubs(electronApp)
+  await electronApp.evaluate((_electron, status) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+    stubs['linear.status'] = () => status
+  }, LINEAR_STATUS)
   await page.evaluate(
-    ({ resolvedIssue, lookupDelayMs }) => {
+    ({ resolvedIssue, lookupDelayMs, status }) => {
       Reflect.deleteProperty(window, '__quirkyTestReleaseLinearLookup')
       const store = window.__store
       if (!store) {
         throw new Error('window.__store is not available')
       }
       store.setState({
-        linearStatus: {
-          connected: true,
-          viewer: null,
-          activeWorkspaceId: 'workspace-other',
-          selectedWorkspaceId: 'workspace-other',
-          workspaces: [
-            {
-              id: 'workspace-other',
-              displayName: 'Other User',
-              email: null,
-              organizationId: 'organization-other',
-              organizationName: 'Other',
-              organizationUrlKey: 'other'
-            },
-            {
-              id: 'workspace-1',
-              displayName: 'Stably User',
-              email: null,
-              organizationId: 'organization-stably',
-              organizationName: 'Stably',
-              organizationUrlKey: 'stably'
-            }
-          ]
-        },
+        linearStatus: status,
         linearStatusChecked: true,
         checkLinearConnection: async () => {},
         searchLinearIssues: async () => [],
@@ -88,7 +99,7 @@ async function installLinearFixture(
         }
       })
     },
-    { resolvedIssue: issue, lookupDelayMs }
+    { resolvedIssue: issue, lookupDelayMs, status: LINEAR_STATUS }
   )
 }
 
@@ -121,16 +132,17 @@ async function openJumpPalette(electronApp: ElectronApplication): Promise<void> 
 }
 
 test.describe('Linear URL workspace entry', () => {
-  test.beforeEach(async ({ quirkyPage }) => {
+  test.beforeEach(async ({ electronApp, quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
-    await installLinearFixture(quirkyPage)
+    await installLinearFixture(electronApp, quirkyPage)
   })
 
   test('pasting into the composer selects the Linear issue without ArrowDown', async ({
+    electronApp,
     quirkyPage
   }, testInfo) => {
-    await installLinearFixture(quirkyPage, LINEAR_ISSUE, null)
+    await installLinearFixture(electronApp, quirkyPage, LINEAR_ISSUE, null)
     await openSidebarWorkspaceComposer(quirkyPage)
     const dialog = quirkyPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
     const input = dialog.locator('[data-workspace-name-input="true"]')
@@ -176,9 +188,10 @@ test.describe('Linear URL workspace entry', () => {
   })
 
   test('a Linear URL lookup miss falls back to an arbitrary workspace name', async ({
+    electronApp,
     quirkyPage
   }) => {
-    await installLinearFixture(quirkyPage, null)
+    await installLinearFixture(electronApp, quirkyPage, null)
     await openSidebarWorkspaceComposer(quirkyPage)
     const dialog = quirkyPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
     const input = dialog.locator('[data-workspace-name-input="true"]')
@@ -210,7 +223,7 @@ test.describe('Linear URL workspace entry', () => {
     await openJumpPalette(electronApp)
     const palette = quirkyPage.getByRole('dialog', { name: 'Jump to...' })
     const input = palette.getByPlaceholder(
-      'Search chats, terminals, worktrees, settings, and actions...'
+      'Search chats, terminals, workspaces, tasks, settings, and actions...'
     )
     await expect(input).toBeVisible()
 
