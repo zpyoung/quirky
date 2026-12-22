@@ -34,7 +34,6 @@ src/onboarding/NotificationOnboardingPreview.test.ts
 src/onboarding/legacy-notification-opt-in-route.test.ts
 src/onboarding/mobile-onboarding-screen.test.ts
 src/session/MobileNativeChatComposer.test.ts
-src/session/MobileNativeChatMessage.test.ts
 src/session/MobileNativeChatOverlay.test.ts
 src/session/MobileNativeChatPermission.test.ts
 src/session/MobileNativeChatQuestion.test.tsx

@@ -5,6 +5,8 @@ import {
   banners,
   bannerText,
   hostType,
+  hosts,
+  labelled,
   listIds,
   pressSend,
   render,
@@ -12,24 +14,6 @@ import {
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-vi.mock('react-native', async () => {
-  const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return reactNativeStub()
-})
-vi.mock('react-native-gesture-handler', async () => {
-  const { gestureHandlerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return gestureHandlerStub()
-})
-vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
-vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
-vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
-vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
-vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
-vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
-vi.mock('./MobileNativeChatComposer', async () => {
-  const { composerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return composerStub()
-})
 
 describe('MobileNativeChatView: send and read failure banners', () => {
   installChatViewHooks()
@@ -41,8 +25,6 @@ describe('MobileNativeChatView: send and read failure banners', () => {
     const words = 'This chat was saved by a newer Quirky. Update Quirky to open it.'
     const shown = (text: string) =>
       root().findAll((node) => hostType(node) === 'Text' && node.props.children === text)
-    const composers = () => root().findAll((node) => hostType(node) === 'Composer')
-    const lists = () => root().findAll((node) => hostType(node) === 'FlatList')
     const failure = {
       messages: loaded,
       folded: loaded,
@@ -55,15 +37,15 @@ describe('MobileNativeChatView: send and read failure banners', () => {
     }
     await render({ ...failure, readFailedFinally: true })
     expect(shown(words)).toHaveLength(1)
-    expect(composers()).toHaveLength(0)
-    expect(lists()).toHaveLength(0)
+    expect(hosts('Composer')).toHaveLength(0)
+    expect(hosts('FlatList')).toHaveLength(0)
     expect(banners()).toHaveLength(0)
-    expect(root().findAllByProps({ accessibilityLabel: 'Stop the agent' })).toHaveLength(0)
+    expect(labelled('Stop the agent')).toHaveLength(0)
 
     // A failure that can clear keeps the transcript and the composer.
     await update({ ...failure, error: "Quirky couldn't open this chat's history right now." })
     expect(listIds()).toEqual(['m1'])
-    expect(composers()).toHaveLength(1)
+    expect(hosts('Composer')).toHaveLength(1)
     expect(banners()).toHaveLength(1)
   })
 
@@ -86,7 +68,6 @@ describe('MobileNativeChatView: send and read failure banners', () => {
 
     expect(onClearSendError).not.toHaveBeenCalled()
     expect(banners()).toHaveLength(1)
-    expect(bannerText()).toContain('Stop failed')
     expect(bannerText()).toBe('Stop failed')
   })
 

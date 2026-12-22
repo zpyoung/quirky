@@ -1,8 +1,10 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { colors } from '../theme/mobile-theme'
+import { mountTree } from '../test-support/mounted-react'
+import { chatMessage, hostNodes, proseMessage } from './mobile-native-chat-message-row.test-fixture'
 
 const { writeText, alert } = vi.hoisted(() => ({
   writeText: vi.fn<(text: string) => Promise<void>>(),
@@ -22,36 +24,17 @@ vi.mock('./MobileNativeChatToolRun', () => ({ ToolRun: 'ToolRun' }))
 
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 const first = '# Answer\n\n- first\n  - nested\n\n```ts\n  const x = 1\n```'
 const last = '| Name | Value |\n| --- | --- |\n| x | 1 |\n\nFinal paragraph.\n'
-const message: NativeChatMessage = {
-  id: 'reply',
-  role: 'assistant',
-  source: 'transcript',
-  timestamp: null,
-  blocks: [{ type: 'text', text: 'Started' }]
-}
-
-function pendingWrite() {
-  let settle: (outcome: 'success' | 'failure') => void = () => {
-    throw new Error('Clipboard write is not pending')
-  }
-  const promise = new Promise<void>((resolve, reject) => {
-    settle = (outcome) => {
-      if (outcome === 'success') {
-        resolve()
-      } else {
-        reject(new Error('Unavailable'))
-      }
-    }
-  })
-  return { promise, finish: (outcome: 'success' | 'failure') => settle(outcome) }
-}
+const message = proseMessage('assistant', 'Started', { id: 'reply' })
+const element = (value: NativeChatMessage) =>
+  createElement(MobileNativeChatMessage, { message: value })
 
 describe('iOS whole-message copy', () => {
-  let renderer: ReactTestRenderer | undefined
-  const nodes = (type: string) => renderer!.root.findAll((node) => String(node.type) === type)
+  let renderer: ReactTestRenderer
+  const nodes = (type: string) => hostNodes(renderer.root, type)
   function copyButton() {
     const node = nodes('Pressable').find(
       (button) => button.props.accessibilityLabel === 'Copy message'
@@ -61,17 +44,30 @@ describe('iOS whole-message copy', () => {
     }
     return node
   }
-  function render(value = message) {
+  const render = (value = message) => {
+    renderer = mountTree(element(value))
+  }
+  const redraw = (value: NativeChatMessage) => act(() => renderer.update(element(value)))
+  const redrawText = (text: string) => redraw(proseMessage('assistant', text, { id: 'reply' }))
+  const pressCopy = () => act(async () => copyButton().props.onPress())
+  const tapCopy = () => act(() => copyButton().props.onPress())
+  const advance = (ms: number) =>
     act(() => {
-      renderer = create(createElement(MobileNativeChatMessage, { message: value }))
+      vi.advanceTimersByTime(ms)
     })
+  const expectFailureAlert = () =>
+    expect(alert).toHaveBeenCalledExactlyOnceWith('Copy failed', 'Unavailable')
+  function pendingWrite() {
+    const { promise, resolve, reject } = deferredPromise<void>()
+    const finish = (outcome: 'success' | 'failure') =>
+      outcome === 'success' ? resolve() : reject(new Error('Unavailable'))
+    return { promise, finish }
   }
   beforeEach(() => {
     vi.clearAllMocks()
     writeText.mockResolvedValue(undefined)
   })
   afterEach(() => {
-    act(() => renderer?.unmount())
     vi.useRealTimers()
   })
 
@@ -89,14 +85,14 @@ describe('iOS whole-message copy', () => {
           { type: 'text', text: last }
         ]
       }
-      act(() => renderer!.update(createElement(MobileNativeChatMessage, { message: current })))
+      redraw(current)
       const copy = copyButton()
       expect(copy.props.accessibilityRole).toBe('button')
       expect(copy.props.style({ pressed: false })[0]).toMatchObject({ width: 24, height: 24 })
-      expect(copy.findAll((node) => String(node.type) === 'Text')).toHaveLength(0)
+      expect(hostNodes(copy, 'Text')).toHaveLength(0)
       expect(nodes('Copy')[0]?.props).toMatchObject({ size: 14, color: colors.textMuted })
       expect(copy.props.onLongPress).toBeUndefined()
-      const body = renderer!.root.findByType(MobileNativeChatLongPressContent)
+      const body = renderer.root.findByType(MobileNativeChatLongPressContent)
       expect(body.findAll((node) => node.props.accessibilityLabel === 'Copy message')).toHaveLength(
         0
       )
@@ -107,7 +103,7 @@ describe('iOS whole-message copy', () => {
         expect(node.props.onLongPress).toBeUndefined()
       }
       // A held press selects text natively: the body claims no press of its own.
-      expect(body.findAll((node) => String(node.type) === 'Pressable')).toHaveLength(0)
+      expect(hostNodes(body, 'Pressable')).toHaveLength(0)
       await act(async () => copy.props.onPress())
       expect(writeText.mock.calls).toEqual([[first + '\n\n' + last]])
       expect(nodes('MessageActionsSheet')).toHaveLength(0)
@@ -118,7 +114,7 @@ describe('iOS whole-message copy', () => {
         width: 24,
         height: 24
       })
-      expect(copyButton().findAll((node) => String(node.type) === 'Text')).toHaveLength(0)
+      expect(hostNodes(copyButton(), 'Text')).toHaveLength(0)
     }
   )
 
@@ -140,7 +136,7 @@ describe('iOS whole-message copy', () => {
     expect(nodes('MobileMarkdown')[0]?.props.content).toBe(text)
     expect(nodes('MobileMarkdown')[0]?.props.renderVisual).toBeUndefined()
     expect(copyButton().props.accessibilityRole).toBe('button')
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(writeText.mock.calls).toEqual([[text]])
     expect(nodes('Check')).toHaveLength(1)
   })
@@ -149,7 +145,7 @@ describe('iOS whole-message copy', () => {
     const text =
       'Chart:\n::quirky-visual{file="usage.html"}\nDone.\n```text\n::quirky-visual{file="example.html"}\n```'
     render({ ...message, blocks: [{ type: 'text', text }] })
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(writeText.mock.calls).toEqual([
       ['Chart:\nDone.\n```text\n::quirky-visual{file="example.html"}\n```']
     ])
@@ -159,7 +155,7 @@ describe('iOS whole-message copy', () => {
   it('reports clipboard rejection without claiming Copied', async () => {
     writeText.mockRejectedValue(new Error('Clipboard unavailable'))
     render()
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(alert).toHaveBeenCalledWith('Copy failed', 'Clipboard unavailable')
     expect(nodes('Check')).toHaveLength(0)
     expect(nodes('Text').some((node) => node.props.children === 'Copied')).toBe(false)
@@ -169,21 +165,15 @@ describe('iOS whole-message copy', () => {
     vi.useFakeTimers()
     render()
     expect(vi.getTimerCount()).toBe(0)
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(nodes('Check')).toHaveLength(1)
-    act(() =>
-      renderer!.update(
-        createElement(MobileNativeChatMessage, {
-          message: { ...message, blocks: [{ type: 'text', text: 'New source' }] }
-        })
-      )
-    )
+    redrawText('New source')
     expect(nodes('Check')).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
-    act(() => renderer!.update(createElement(MobileNativeChatMessage, { message })))
+    redraw(message)
     expect(nodes('Check')).toHaveLength(0)
-    await act(async () => copyButton().props.onPress())
-    act(() => renderer!.unmount())
+    await pressCopy()
+    act(() => renderer.unmount())
     expect(vi.getTimerCount()).toBe(0)
   })
 
@@ -191,16 +181,12 @@ describe('iOS whole-message copy', () => {
     'drops late %s feedback after unmount',
     async (outcome) => {
       vi.useFakeTimers()
-      let finish = () => {}
-      writeText.mockReturnValue(
-        new Promise<void>((resolve, reject) => {
-          finish = outcome === 'success' ? resolve : () => reject(new Error('Unavailable'))
-        })
-      )
+      const pending = pendingWrite()
+      writeText.mockReturnValue(pending.promise)
       render()
-      act(() => copyButton().props.onPress())
-      act(() => renderer!.unmount())
-      await act(async () => finish())
+      tapCopy()
+      act(() => renderer.unmount())
+      await act(async () => pending.finish(outcome))
       expect(alert).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
     }
@@ -210,26 +196,16 @@ describe('iOS whole-message copy', () => {
     'suppresses stale success but reports %s after source changes',
     async (outcome) => {
       vi.useFakeTimers()
-      let finish = () => {}
-      writeText.mockReturnValue(
-        new Promise<void>((resolve, reject) => {
-          finish = outcome === 'success' ? resolve : () => reject(new Error('Unavailable'))
-        })
-      )
+      const pending = pendingWrite()
+      writeText.mockReturnValue(pending.promise)
       render()
-      act(() => copyButton().props.onPress())
-      act(() =>
-        renderer!.update(
-          createElement(MobileNativeChatMessage, {
-            message: { ...message, blocks: [{ type: 'text', text: 'Newest source' }] }
-          })
-        )
-      )
-      await act(async () => finish())
+      tapCopy()
+      redrawText('Newest source')
+      await act(async () => pending.finish(outcome))
       expect(writeText.mock.calls).toEqual([['Started']])
       expect(nodes('Check')).toHaveLength(0)
       if (outcome === 'failure') {
-        expect(alert).toHaveBeenCalledExactlyOnceWith('Copy failed', 'Unavailable')
+        expectFailureAlert()
       } else {
         expect(alert).not.toHaveBeenCalled()
       }
@@ -240,13 +216,11 @@ describe('iOS whole-message copy', () => {
   it('expires confirmation so later copies are still available', async () => {
     vi.useFakeTimers()
     render()
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(nodes('Check')).toHaveLength(1)
-    act(() => {
-      vi.advanceTimersByTime(1500)
-    })
+    advance(1500)
     expect(nodes('Check')).toHaveLength(0)
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(writeText).toHaveBeenCalledTimes(2)
   })
 
@@ -255,15 +229,9 @@ describe('iOS whole-message copy', () => {
     const pending = pendingWrite()
     writeText.mockReturnValueOnce(pending.promise)
     render()
-    act(() => copyButton().props.onPress())
-    act(() =>
-      renderer!.update(
-        createElement(MobileNativeChatMessage, {
-          message: { ...message, blocks: [{ type: 'text', text: 'Changed source' }] }
-        })
-      )
-    )
-    act(() => renderer!.update(createElement(MobileNativeChatMessage, { message })))
+    tapCopy()
+    redrawText('Changed source')
+    redraw(message)
     await act(async () => pending.finish('success'))
     expect(nodes('Check')).toHaveLength(0)
     expect(alert).not.toHaveBeenCalled()
@@ -274,18 +242,18 @@ describe('iOS whole-message copy', () => {
     'ignores an older overlapping %s while the newest write is pending',
     async (outcome) => {
       vi.useFakeTimers()
-      const older = pendingWrite(),
-        newest = pendingWrite()
+      const older = pendingWrite()
+      const newest = pendingWrite()
       writeText.mockReturnValueOnce(older.promise).mockReturnValueOnce(newest.promise)
       render()
-      act(() => copyButton().props.onPress())
-      act(() => copyButton().props.onPress())
+      tapCopy()
+      tapCopy()
       await act(async () => older.finish(outcome))
       expect(nodes('Check')).toHaveLength(0)
       expect(alert).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
       await act(async () => newest.finish('failure'))
-      expect(alert).toHaveBeenCalledExactlyOnceWith('Copy failed', 'Unavailable')
+      expectFailureAlert()
       expect(nodes('Check')).toHaveLength(0)
       expect(vi.getTimerCount()).toBe(0)
     }
@@ -300,23 +268,17 @@ describe('iOS whole-message copy', () => {
     'ignores repeated older %s results after the newest %s',
     async (olderOutcome, newestOutcome) => {
       vi.useFakeTimers()
-      const older = pendingWrite(),
-        middle = pendingWrite(),
-        newest = pendingWrite()
+      const older = pendingWrite()
+      const middle = pendingWrite()
+      const newest = pendingWrite()
       writeText
         .mockReturnValueOnce(older.promise)
         .mockReturnValueOnce(middle.promise)
         .mockReturnValueOnce(newest.promise)
       render()
       for (const text of ['Started', 'Middle source', 'Newest source']) {
-        act(() =>
-          renderer!.update(
-            createElement(MobileNativeChatMessage, {
-              message: { ...message, blocks: [{ type: 'text', text }] }
-            })
-          )
-        )
-        act(() => copyButton().props.onPress())
+        redrawText(text)
+        tapCopy()
       }
       await act(async () => newest.finish(newestOutcome))
       await act(async () => middle.finish(olderOutcome))
@@ -324,18 +286,14 @@ describe('iOS whole-message copy', () => {
       expect(writeText.mock.calls).toEqual([['Started'], ['Middle source'], ['Newest source']])
       expect(nodes('Check')).toHaveLength(newestOutcome === 'success' ? 1 : 0)
       if (newestOutcome === 'failure') {
-        expect(alert).toHaveBeenCalledExactlyOnceWith('Copy failed', 'Unavailable')
+        expectFailureAlert()
         expect(vi.getTimerCount()).toBe(0)
       } else {
         expect(alert).not.toHaveBeenCalled()
         expect(vi.getTimerCount()).toBe(1)
-        act(() => {
-          vi.advanceTimersByTime(1499)
-        })
+        advance(1499)
         expect(nodes('Check')).toHaveLength(1)
-        act(() => {
-          vi.advanceTimersByTime(1)
-        })
+        advance(1)
         expect(nodes('Check')).toHaveLength(0)
         expect(vi.getTimerCount()).toBe(0)
       }
@@ -345,25 +303,21 @@ describe('iOS whole-message copy', () => {
   it('clears an earlier success when the next copy is rejected', async () => {
     vi.useFakeTimers()
     render()
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(nodes('Check')).toHaveLength(1)
     writeText.mockRejectedValue(new Error('Clipboard unavailable'))
-    await act(async () => copyButton().props.onPress())
+    await pressCopy()
     expect(nodes('Check')).toHaveLength(0)
     expect(alert).toHaveBeenCalledWith('Copy failed', 'Clipboard unavailable')
     expect(vi.getTimerCount()).toBe(0)
   })
 
   it('has no copy footer for image-only or tool-only messages', () => {
-    render({ ...message, blocks: [{ type: 'image-ref', path: '/attachment.png' }] })
+    const only = (block: NativeChatMessage['blocks'][number]) =>
+      chatMessage('assistant', [block], { id: 'reply' })
+    render(only({ type: 'image-ref', path: '/attachment.png' }))
     expect(nodes('Pressable')).toHaveLength(0)
-    act(() =>
-      renderer!.update(
-        createElement(MobileNativeChatMessage, {
-          message: { ...message, blocks: [{ type: 'tool-call', name: 'Read', input: {} }] }
-        })
-      )
-    )
+    redraw(only({ type: 'tool-call', name: 'Read', input: {} }))
     expect(nodes('Pressable')).toHaveLength(0)
   })
 })

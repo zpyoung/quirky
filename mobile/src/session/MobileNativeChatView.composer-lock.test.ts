@@ -2,81 +2,44 @@ import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import {
   installChatViewHooks,
+  advance,
   composer,
   render,
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-vi.mock('react-native', async () => {
-  const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return reactNativeStub()
-})
-vi.mock('react-native-gesture-handler', async () => {
-  const { gestureHandlerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return gestureHandlerStub()
-})
-vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
-vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
-vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
-vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
-vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
-vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
-vi.mock('./MobileNativeChatComposer', async () => {
-  const { composerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return composerStub()
-})
 
 describe('MobileNativeChatView: composer lock and prompt cards', () => {
   installChatViewHooks()
 
   it('keeps a visible lock through a subscribed-end lease blip', async () => {
     vi.useFakeTimers()
-    try {
-      await render({ inputLockReason: 'waiting' })
-      await act(async () => {
-        vi.advanceTimersByTime(600)
-      })
-      expect(composer().props.disabled).toBe(true)
+    await render({ inputLockReason: 'waiting' })
+    await advance(600)
+    expect(composer().props.disabled).toBe(true)
 
-      await update({ inputLockReason: null })
-      expect(composer().props.disabled).toBe(true)
-      await act(async () => {
-        vi.advanceTimersByTime(300)
-      })
-      await update({ inputLockReason: 'waiting' })
-      await act(async () => {
-        vi.advanceTimersByTime(600)
-      })
+    await update({ inputLockReason: null })
+    expect(composer().props.disabled).toBe(true)
+    await advance(300)
+    await update({ inputLockReason: 'waiting' })
+    await advance(600)
 
-      expect(composer().props.disabled).toBe(true)
-      expect(composer().props.placeholder).toBe('Waiting for terminal…')
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(composer().props.disabled).toBe(true)
+    expect(composer().props.placeholder).toBe('Waiting for terminal…')
   })
 
   it('unlocks after the lease stays ready', async () => {
     vi.useFakeTimers()
-    try {
-      await render({ inputLockReason: 'waiting' })
-      await act(async () => {
-        vi.advanceTimersByTime(600)
-      })
-      await update({ inputLockReason: null })
-      await act(async () => {
-        vi.advanceTimersByTime(599)
-      })
-      expect(composer().props.disabled).toBe(true)
+    await render({ inputLockReason: 'waiting' })
+    await advance(600)
+    await update({ inputLockReason: null })
+    await advance(599)
+    expect(composer().props.disabled).toBe(true)
 
-      await act(async () => {
-        vi.advanceTimersByTime(1)
-      })
+    await advance(1)
 
-      expect(composer().props.disabled).toBe(false)
-      expect(composer().props.placeholder).toBe('Message, @files, /commands')
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(composer().props.disabled).toBe(false)
+    expect(composer().props.placeholder).toBe('Message, @files, /commands')
   })
 
   // Why: a terminal-backed send types into the agent's prompt and could answer it; drafting cannot.

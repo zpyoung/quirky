@@ -10,7 +10,24 @@ import {
   pageScroller
 } from './MobileNativeChatView.render-stubs.test-fixture'
 
+// The view suites share these: a suite that imports this file gets them, and adds only its own.
+vi.mock('react-native', async () => {
+  const stubs = await import('./MobileNativeChatView.render-stubs.test-fixture')
+  return stubs.scrollingReactNativeStub()
+})
+vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
+vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
+vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
+vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
+vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
+vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
+vi.mock('./MobileNativeChatComposer', async () => {
+  const { composerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
+  return composerStub()
+})
+
 export type Overrides = {
+  turnJournal?: Parameters<typeof MobileNativeChatView>[0]['turnJournal']
   messages?: Parameters<typeof MobileNativeChatView>[0]['messages']
   folded?: Parameters<typeof MobileNativeChatView>[0]['folded']
   streaming?: string | null
@@ -72,6 +89,7 @@ export function installChatViewHooks(): void {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     act(() => renderer?.unmount())
     renderer = null
     scrollToEnd.mockReset()
@@ -119,6 +137,26 @@ export function renderedRow(id: string): ReactElement<Record<string, unknown>> {
   return listNode.props.renderItem({ item: data[index], index })
 }
 
+export function hosts(type: string): ReactTestInstance[] {
+  return root().findAll((node) => hostType(node) === type)
+}
+
+export function labelled(label: string): ReactTestInstance[] {
+  return root().findAll((node) => node.props.accessibilityLabel === label)
+}
+
+export async function advance(ms: number): Promise<void> {
+  await act(async () => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+export async function runPendingTimers(): Promise<void> {
+  await act(async () => {
+    vi.runOnlyPendingTimers()
+  })
+}
+
 export function banners(): ReactTestInstance[] {
   return renderer!.root.findAll((node) => node.props.accessibilityRole === 'alert')
 }
@@ -137,9 +175,8 @@ export function bannerText(): string {
 }
 
 export async function pressSend(): Promise<void> {
-  const composer = renderer!.root.find((node) => hostType(node) === 'Composer')
   await act(async () => {
-    await composer.props.onPress()
+    await composer().props.onPress()
   })
 }
 
@@ -157,13 +194,7 @@ export function scrollEvent(y: number, contentHeight: number) {
 export async function scrollAwayFromTail(): Promise<void> {
   await act(async () => {
     list().props.onScrollBeginDrag?.({})
-    list().props.onScroll({
-      nativeEvent: {
-        contentOffset: { y: 200 },
-        contentSize: { height: 1_200 },
-        layoutMeasurement: { height: 500 }
-      }
-    })
+    list().props.onScroll(scrollEvent(200, 1_200))
   })
 }
 

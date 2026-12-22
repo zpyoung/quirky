@@ -1,5 +1,5 @@
-import { createElement, Fragment, type ReactNode } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { createElement, Fragment } from 'react'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type {
@@ -11,23 +11,6 @@ import { projectStructuredItemsToNativeChat } from '../../../src/shared/structur
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
-    React.createElement('Text', props, children)
-  return (await import('../test-support/native-module-stubs')).reactNativeStub({
-    Animated: {
-      Text,
-      Value: class {
-        setValue(): void {}
-      },
-      loop: (animation: unknown) => animation,
-      sequence: () => ({ start: vi.fn(), stop: vi.fn() }),
-      timing: () => ({ start: vi.fn(), stop: vi.fn() })
-    },
-    useWindowDimensions: () => ({ width: 400, height: 800 })
-  })
-})
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
@@ -38,63 +21,37 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './mobile-native-chat-disclosure-store'
+import { mountTree } from '../test-support/mounted-react'
+import {
+  chatMessage,
+  hostNodes,
+  press,
+  pressableWithText as button,
+  textIn,
+  toolRunHeader
+} from './mobile-native-chat-message-row.test-fixture'
 
 function message(blocks: NativeChatMessage['blocks']): NativeChatMessage {
-  return { id: 'source', role: 'assistant', blocks, timestamp: 1, source: 'transcript' }
-}
-
-function textIn(node: ReactTestInstance): string[] {
-  return node
-    .findAll((child) => String(child.type) === 'Text')
-    .map((child) =>
-      child.children
-        .flatMap((part) =>
-          typeof part === 'string' || typeof part === 'number' ? [String(part)] : []
-        )
-        .join('')
-    )
-}
-
-function button(root: ReactTestInstance, label: string): ReactTestInstance {
-  return root.find((node) => String(node.type) === 'Pressable' && textIn(node).includes(label))
+  return chatMessage('assistant', blocks, { id: 'source', timestamp: 1 })
 }
 
 /** A run's own rows: the presses inside its opened box. */
 function toolLines(root: ReactTestInstance): ReactTestInstance[] {
-  return root
-    .findAll((node) => String(node.type) === 'ScrollView')
-    .flatMap((box) => box.findAll((node) => String(node.type) === 'Pressable'))
-}
-
-function press(node: ReactTestInstance): void {
-  act(() => {
-    node.props.onPress()
-  })
+  return hostNodes(root, 'ScrollView').flatMap((box) => hostNodes(box, 'Pressable'))
 }
 
 describe('mobile tool result availability', () => {
-  let renderer: ReactTestRenderer | null = null
-
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     vi.restoreAllMocks()
   })
 
   /** The row with its run opened by its header, its lines left closed. */
   function render(row: NativeChatMessage, openRun = true): ReactTestRenderer {
-    act(() => {
-      renderer = create(createElement(MobileNativeChatMessage, { message: row }))
-    })
+    const tree = mountTree(createElement(MobileNativeChatMessage, { message: row }))
     if (openRun) {
-      press(
-        renderer!.root.find(
-          (node) =>
-            String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion === 'polite'
-        )
-      )
+      press(toolRunHeader(tree.root))
     }
-    return renderer!
+    return tree
   }
 
   // The page's window unmounts a row scrolled past; older messages joining its fold change its id.
@@ -118,28 +75,15 @@ describe('mobile tool result availability', () => {
           : null
       )
     }
-    const draw = (shown: boolean, id = 'source') =>
-      act(() => {
-        const element = createElement(Window, { shown, id })
-        if (renderer) {
-          renderer.update(element)
-        } else {
-          renderer = create(element)
-        }
-      })
-    const header = () =>
-      renderer!.root.find(
-        (node) =>
-          String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion === 'polite'
-      )
-    draw(true)
-    press(header())
-    press(button(renderer!.root, 'first input'))
-    draw(false)
-    draw(true, 'older-head')
-    expect(toolLines(renderer!.root)).toHaveLength(2)
-    expect(textIn(renderer!.root)).toContain('first output')
-    expect(textIn(renderer!.root)).not.toContain('second output')
+    const element = (shown: boolean, id = 'source') => createElement(Window, { shown, id })
+    const tree = mountTree(element(true))
+    press(toolRunHeader(tree.root))
+    press(button(tree.root, 'first input'))
+    act(() => tree.update(element(false)))
+    act(() => tree.update(element(true, 'older-head')))
+    expect(toolLines(tree.root)).toHaveLength(2)
+    expect(textIn(tree.root)).toContain('first output')
+    expect(textIn(tree.root)).not.toContain('second output')
   })
 
   it('draws each orphan output as its own Result row under one Result header', () => {
@@ -288,10 +232,7 @@ describe('mobile tool result availability', () => {
           )
         )
       }
-      act(() => {
-        renderer = create(createElement(Phone, { journal: items }))
-      })
-      const tree = renderer!
+      const tree = mountTree(createElement(Phone, { journal: items }))
       // Open every run, then every line in it, as a reader would.
       const headers = () =>
         tree.root.findAll(

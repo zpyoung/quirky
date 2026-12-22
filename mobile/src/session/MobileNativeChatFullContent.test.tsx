@@ -6,6 +6,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatUserMessageFold } from './MobileNativeChatUserMessageFold'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 const message: NativeChatMessage = {
   id: 'message',
@@ -30,7 +31,7 @@ function Probe() {
 it.each(['client', 'session'] as const)(
   'keeps a pending or failed request with its original %s owner',
   async (changed) => {
-    const pending = Promise.withResolvers<void>()
+    const pending = deferredPromise<void>()
     const oldLoad = vi.fn(() => pending.promise)
     const newLoad = vi.fn(async () => {})
     const source = (client: RpcClient, sessionId: string, load: () => Promise<void>) => ({
@@ -75,7 +76,7 @@ it.each(['client', 'session'] as const)(
 it('opens and retries missing user text without losing local disclosure', async () => {
   let text = 'head\n'.repeat(200)
   const raw: NativeChatMessage = { ...message, role: 'user', blocks: [{ type: 'text', text }] }
-  let pending = Promise.withResolvers<void>()
+  let pending = deferredPromise<void>()
   const load = vi.fn(() =>
     pending.promise.then(() => {
       text += 'FULL TAIL'
@@ -132,7 +133,7 @@ it('opens and retries missing user text without losing local disclosure', async 
   })
   expect(JSON.stringify(renderer?.toJSON())).toContain('head')
   expect(JSON.stringify(renderer?.toJSON())).toContain("couldn't load")
-  pending = Promise.withResolvers<void>()
+  pending = deferredPromise<void>()
   await press(1)
   expect(buttons()[0].props.accessibilityState.expanded).toBe(true)
   await act(async () => {

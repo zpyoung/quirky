@@ -1,7 +1,8 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import type { ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
+import { mountTree } from '../test-support/mounted-react'
 import { DescriptorRows } from './MobileNativeChatSessionOptionRows'
 
 const FAST: SessionOptionDescriptor = {
@@ -14,23 +15,15 @@ const FAST: SessionOptionDescriptor = {
   settable: true
 }
 
-function renderRows(descriptor: SessionOptionDescriptor): ReactTestRenderer {
-  let renderer: ReactTestRenderer | null = null
-  act(() => {
-    renderer = create(
-      createElement(DescriptorRows, {
-        descriptor,
-        disabled: false,
-        onSetOption: vi.fn(),
-        onInvokeAction: vi.fn()
-      })
-    )
-  })
-  if (!renderer) {
-    throw new Error('renderer did not mount')
-  }
-  return renderer
-}
+const renderRows = (descriptor: SessionOptionDescriptor): ReactTestRenderer =>
+  mountTree(
+    createElement(DescriptorRows, {
+      descriptor,
+      disabled: false,
+      onSetOption: vi.fn(),
+      onInvokeAction: vi.fn()
+    })
+  )
 
 const textOf = (renderer: ReactTestRenderer): string[] =>
   renderer.root.findAllByType('Text').flatMap((node) => {
@@ -69,8 +62,7 @@ describe('DescriptorRows boolean', () => {
   })
 
   it('drops the marker once something has picked the value', () => {
-    const labels = textOf(renderRows(FAST))
-    expect(labels).not.toContain('Default')
+    expect(textOf(renderRows(FAST))).not.toContain('Default')
   })
 
   it('shows the resolved value on the switch itself', () => {

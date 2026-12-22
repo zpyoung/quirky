@@ -1,6 +1,6 @@
-import { createElement, type ReactNode } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createElement, type ComponentProps, type ReactNode } from 'react'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalToolCallItem } from '../../../src/shared/agent-session-journal-types'
 import { MAX_TOOL_DETAIL_LENGTH } from '../../../src/shared/native-chat-tool-summary'
 import { projectStructuredItemToNativeChat } from '../../../src/shared/structured-agent-session-projection'
@@ -22,18 +22,7 @@ vi.mock('react-native', async () => {
       return React.createElement('ScrollView', this.props, this.props.children)
     }
   }
-  const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
-    React.createElement('Text', props, children)
   return (await import('../test-support/native-module-stubs')).reactNativeStub({
-    Animated: {
-      Text,
-      Value: class {
-        setValue(): void {}
-      },
-      loop: (animation: unknown) => animation,
-      sequence: () => ({ start: vi.fn(), stop: vi.fn() }),
-      timing: () => ({ start: vi.fn(), stop: vi.fn() })
-    },
     ScrollView,
     useWindowDimensions: () => ({ width: 400, height: 800 })
   })
@@ -50,60 +39,49 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './mobile-native-chat-disclosure-store'
+import { mountTree } from '../test-support/mounted-react'
+
+const hosts = (node: ReactTestInstance, type: string): ReactTestInstance[] =>
+  node.findAll((child) => String(child.type) === type)
+const textIn = (node: ReactTestInstance): string[] =>
+  hosts(node, 'Text').map((text) => String(text.children.join('')))
+const textNode = (tree: ReactTestRenderer, text: string): ReactTestInstance =>
+  hosts(tree.root, 'Text').find((node) => textIn(node)[0] === text)!
+// The last match: a lone command's run header reads as the command too.
+const pressable = (tree: ReactTestRenderer, label: string): ReactTestInstance =>
+  hosts(tree.root, 'Pressable').findLast((node) =>
+    textIn(node).some((text) => text.startsWith(label))
+  )!
+const press = (node: ReactTestInstance): void => {
+  act(() => {
+    node.props.onPress()
+  })
+}
+const open = (tree: ReactTestRenderer, label: string): void => press(pressable(tree, label))
+const flatStyle = (node: ReactTestInstance): Record<string, unknown> =>
+  Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
+const box = (tree: ReactTestRenderer): ReactTestInstance => hosts(tree.root, 'ScrollView')[0]!
+const resize = (tree: ReactTestRenderer): void => {
+  act(() => {
+    box(tree).props.onContentSizeChange()
+  })
+}
+
+/** Taps the run's header: a run starts closed. */
+function mountOpenRun(props: ComponentProps<typeof ToolRun>): ReactTestRenderer {
+  const tree = mountTree(createElement(ToolRun, props))
+  press(hosts(tree.root, 'Pressable')[0]!)
+  return tree
+}
+
+/** An opened run with its rows closed, as the turn caret leaves it. */
+const render = (
+  blocks: NativeChatBlock[],
+  onOpenFile?: (path: string) => void
+): ReactTestRenderer => mountOpenRun({ blocks, onOpenFile })
 
 describe('ToolRun', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  /** An opened run with its rows closed, as the turn caret leaves it. */
-  function render(
-    blocks: NativeChatBlock[] | NativeChatMessage,
-    onOpenFile?: (path: string) => void
-  ): ReactTestRenderer {
-    act(() => {
-      renderer = create(
-        createElement(ToolRun, {
-          blocks: Array.isArray(blocks) ? blocks : blocks.blocks,
-          onOpenFile
-        })
-      )
-    })
-    openRun(renderer!)
-    return renderer!
-  }
-
-  /** Taps the run's header: a run starts closed. */
-  function openRun(tree: ReactTestRenderer): void {
-    act(() => {
-      tree.root.findAll((node) => String(node.type) === 'Pressable')[0]!.props.onPress()
-    })
-  }
-
-  const textIn = (node: ReactTestInstance): string[] =>
-    node
-      .findAll((node) => String(node.type) === 'Text')
-      .map((text) => String(text.children.join('')))
-
   describe('tool rows, as desktop draws them', () => {
-    // The last match: a lone command's run header reads as the command too.
-    const pressable = (tree: ReactTestRenderer, label: string): ReactTestInstance =>
-      tree.root
-        .findAll((node) => String(node.type) === 'Pressable')
-        .findLast((node) => textIn(node).some((text) => text.startsWith(label)))!
-    const open = (tree: ReactTestRenderer, label: string): void => {
-      act(() => {
-        pressable(tree, label).props.onPress()
-      })
-    }
-    const textNode = (tree: ReactTestRenderer, text: string): ReactTestInstance =>
-      tree.root.findAll((node) => String(node.type) === 'Text' && textIn(node)[0] === text)[0]!
-    const flatStyle = (node: ReactTestInstance): Record<string, unknown> =>
-      Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean))
-
     it('names a read by its verb and file, not its input', () => {
       const tree = render([
         { type: 'tool-call', name: 'Read', input: { file_path: 'src/index.ts' } },
@@ -171,7 +149,7 @@ describe('ToolRun', () => {
         ],
         onOpenFile
       )
-      act(() => textNode(tree, 'a.ts').props.onPress())
+      press(textNode(tree, 'a.ts'))
       expect(onOpenFile).toHaveBeenCalledWith('src/a.ts')
       expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Listed', 'src']))
       expect(textNode(tree, 'src').props.onPress).toBeUndefined()
@@ -184,7 +162,7 @@ describe('ToolRun', () => {
     it('offers no caret on a row with nothing to show', () => {
       const tree = render([{ type: 'tool-call', name: 'Agent', input: { description: 'Explore' } }])
       expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Subagent', 'Explore']))
-      expect(tree.root.findAll((node) => String(node.type) === 'ChevronRight')).toHaveLength(0)
+      expect(hosts(tree.root, 'ChevronRight')).toHaveLength(0)
       expect(pressable(tree, 'Subagent').props.disabled).toBe(true)
     })
   })
@@ -212,17 +190,9 @@ describe('ToolRun', () => {
       return { ...projected, id: 'a1', source: 'transcript' }
     }
     const outputColor = (message: NativeChatMessage): unknown => {
-      const tree = render(message)
-      act(() =>
-        tree.root
-          .findAll((node) => String(node.type) === 'Pressable')
-          .findLast((node) => textIn(node).includes('sleep 20'))!
-          .props.onPress()
-      )
-      const output = tree.root
-        .findAll((node) => String(node.type) === 'Text')
-        .find((node) => node.children.join('') === 'partial')!
-      return Object.assign({}, ...[output.props.style].flat(Infinity).filter(Boolean)).color
+      const tree = render(message.blocks)
+      open(tree, 'sleep 20')
+      return flatStyle(textNode(tree, 'partial')).color
     }
 
     it('shows the output a stop cut short without the error colour', () => {
@@ -235,15 +205,6 @@ describe('ToolRun', () => {
   })
 
   describe('edits and searches, as desktop draws them', () => {
-    const openRow = (tree: ReactTestRenderer, label: string): void => {
-      act(() => {
-        tree.root
-          .findAll((node) => String(node.type) === 'Pressable')
-          .findLast((node) => textIn(node).includes(label))!
-          .props.onPress()
-      })
-    }
-
     it('opens a rewrite to every removed and added line, interleaved, with nothing cut', () => {
       const before = Array.from({ length: 15 }, (_, i) => `old ${i}`).join('\n')
       const after = Array.from({ length: 15 }, (_, i) => `new ${i}`).join('\n')
@@ -256,7 +217,7 @@ describe('ToolRun', () => {
         { type: 'tool-result', output: 'The file src/a.ts has been updated.' }
       ])
       expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Edited', 'a.ts', '+15', '-15']))
-      openRow(tree, 'a.ts')
+      open(tree, 'a.ts')
       const rows = textIn(tree.root).filter((text) => /^(old|new) \d+$/.test(text))
       expect(rows).toHaveLength(30)
       expect(textIn(tree.root).some((text) => text.includes('truncated'))).toBe(false)
@@ -290,7 +251,7 @@ describe('ToolRun', () => {
         { ...call, state: 'completed' },
         { type: 'tool-result', output: 'Success' }
       ])
-      openRow(tree, 'b.ts')
+      open(tree, 'b.ts')
       expect(textIn(tree.root)).toEqual(expect.arrayContaining(['let x = 1', 'let x = 2']))
       expect(
         textIn(tree.root).some((text) => text.includes('\\n') || text.includes('*** Begin'))
@@ -315,11 +276,9 @@ describe('ToolRun', () => {
       expect(textIn(tree.root)).toEqual(
         expect.arrayContaining(['Edited', 'd.ts', 'Deleted', 'gone.ts'])
       )
-      const name = (text: string) =>
-        tree.root.findAll((node) => String(node.type) === 'Text' && textIn(node)[0] === text)[0]!
-      act(() => name('d.ts').props.onPress())
+      press(textNode(tree, 'd.ts'))
       expect(onOpenFile).toHaveBeenCalledWith('src/d.ts')
-      expect(name('gone.ts').props.onPress).toBeUndefined()
+      expect(textNode(tree, 'gone.ts').props.onPress).toBeUndefined()
     })
 
     it('opens a web search to its hits as links', () => {
@@ -331,11 +290,8 @@ describe('ToolRun', () => {
           webSearchResults: [{ title: 'FlatList', url: 'https://reactnative.dev/docs/flatlist' }]
         }
       ])
-      openRow(tree, 'FlatList docs')
-      const hit = tree.root.findAll(
-        (node) => String(node.type) === 'Text' && node.props.accessibilityRole === 'link'
-      )[0]!
-      act(() => hit.props.onPress())
+      open(tree, 'FlatList docs')
+      press(hosts(tree.root, 'Text').find((node) => node.props.accessibilityRole === 'link')!)
       expect(openExternalLink).toHaveBeenCalledWith('https://reactnative.dev/docs/flatlist')
     })
   })
@@ -367,19 +323,14 @@ describe('ToolRun', () => {
     })
 
     it('draws a later plan as what changed since the one before', () => {
-      act(() => {
-        renderer = create(
-          createElement(ToolRun, {
-            blocks: [todo(['completed', 'completed', 'pending'])],
-            previousTodoWrite: todo(['completed', 'in_progress'])
-          })
-        )
+      const tree = mountOpenRun({
+        blocks: [todo(['completed', 'completed', 'pending'])],
+        previousTodoWrite: todo(['completed', 'in_progress'])
       })
-      openRun(renderer!)
-      expect(textIn(renderer!.root)).toEqual(
+      expect(textIn(tree.root)).toEqual(
         expect.arrayContaining(['Completed Task 1', 'Added Task 2', 'Full task list'])
       )
-      expect(textIn(renderer!.root)).not.toContain('Task 0')
+      expect(textIn(tree.root)).not.toContain('Task 0')
     })
   })
 
@@ -395,117 +346,78 @@ describe('ToolRun', () => {
       return createElement(
         MobileNativeChatDisclosureContext.Provider,
         { value: disclosures },
-        mounted
-          ? createElement(ToolRun, {
-              blocks,
-              disclosureId: 'a1'
-            })
-          : null
+        mounted ? createElement(ToolRun, { blocks, disclosureId: 'a1' }) : null
       )
     }
 
-    function show(props: { mounted: boolean }): void {
-      act(() => {
-        if (renderer) {
-          renderer.update(createElement(Transcript, props))
-        } else {
-          renderer = create(createElement(Transcript, props))
-        }
-      })
-    }
-
-    const press = (label: string): void => {
-      act(() => {
-        renderer!.root
-          .findAll((node) => String(node.type) === 'Pressable')
-          .findLast((node) => textIn(node).includes(label))!
-          .props.onPress()
-      })
+    const transcript = (mounted: boolean) => createElement(Transcript, { mounted })
+    const recycle = (tree: ReactTestRenderer): void => {
+      act(() => tree.update(transcript(false)))
+      act(() => tree.update(transcript(true)))
     }
 
     it('keeps an opened run and line open after the row is recycled and drawn again', () => {
-      show({ mounted: true })
-      press('ls')
-      press('ls')
-      expect(textIn(renderer!.root)).toContain('a.ts')
-      show({ mounted: false })
-      show({ mounted: true })
-      expect(textIn(renderer!.root)).toContain('a.ts')
-    })
-
-    const box = (): ReactTestInstance =>
-      renderer!.root.findAll((node) => String(node.type) === 'ScrollView')[0]!
-    const scrolled = (top: number) => ({
-      nativeEvent: {
-        contentOffset: { y: top },
-        contentSize: { height: 1_000 },
-        layoutMeasurement: { height: 300 }
-      }
+      const tree = mountTree(transcript(true))
+      open(tree, 'ls')
+      open(tree, 'ls')
+      expect(textIn(tree.root)).toContain('a.ts')
+      recycle(tree)
+      expect(textIn(tree.root)).toContain('a.ts')
     })
 
     it('comes back where the reader left its box after the row is recycled', () => {
-      show({ mounted: true })
-      press('ls')
+      const tree = mountTree(transcript(true))
+      open(tree, 'ls')
       act(() => {
-        box().props.onScroll(scrolled(120))
+        box(tree).props.onScroll({
+          nativeEvent: {
+            contentOffset: { y: 120 },
+            contentSize: { height: 1_000 },
+            layoutMeasurement: { height: 300 }
+          }
+        })
       })
-      show({ mounted: false })
-      show({ mounted: true })
+      recycle(tree)
       scrolls.to.mockClear()
-      act(() => {
-        box().props.onContentSizeChange()
-      })
+      resize(tree)
       expect(scrolls.to).toHaveBeenCalledWith({ y: 120, animated: false })
     })
   })
 
   it('lets a tap inside the run land while the keyboard is up, as the transcript list does', () => {
     const tree = render([{ type: 'tool-call', name: 'Bash', input: { command: 'ls' } }])
-    const boxes = tree.root.findAll((node) => String(node.type) === 'ScrollView')
+    const boxes = hosts(tree.root, 'ScrollView')
     expect(boxes.map((box) => box.props.keyboardShouldPersistTaps)).toEqual(['handled'])
   })
 
+  const liveRun = (blocks: NativeChatBlock[]) =>
+    createElement(ToolRun, { blocks, activeTurnIsWorking: true, trailing: true })
+  const mountLiveRun = (blocks: NativeChatBlock[]) => {
+    const tree = mountTree(liveRun(blocks))
+    press(hosts(tree.root, 'Pressable')[0]!)
+    resize(tree)
+    return tree
+  }
+
   it('follows new work at the end of a live run, but holds still when the reader opens a row', () => {
-    const live = (blocks: NativeChatBlock[]) =>
-      createElement(ToolRun, {
-        blocks,
-        activeTurnIsWorking: true,
-        trailing: true
-      })
     const first: NativeChatBlock[] = [
       { type: 'tool-call', name: 'Bash', input: { command: 'ls' }, state: 'completed' },
       { type: 'tool-result', output: 'a.ts' }
     ]
-    act(() => {
-      renderer = create(live(first))
-    })
-    openRun(renderer!)
-    const box = () => renderer!.root.findAll((node) => String(node.type) === 'ScrollView')[0]!
-    act(() => {
-      box().props.onContentSizeChange()
-    })
+    const tree = mountLiveRun(first)
     scrolls.toEnd.mockClear()
-    act(() => {
-      renderer!.root
-        .findAll((node) => String(node.type) === 'Pressable')
-        .findLast((node) => textIn(node).includes('ls'))!
-        .props.onPress()
-    })
-    act(() => {
-      box().props.onContentSizeChange()
-    })
+    open(tree, 'ls')
+    resize(tree)
     expect(scrolls.toEnd).not.toHaveBeenCalled()
     act(() => {
-      renderer!.update(
-        live([
+      tree.update(
+        liveRun([
           ...first,
           { type: 'tool-call', name: 'Bash', input: { command: 'pwd' }, state: 'running' }
         ])
       )
     })
-    act(() => {
-      box().props.onContentSizeChange()
-    })
+    resize(tree)
     expect(scrolls.toEnd).toHaveBeenCalledTimes(1)
   })
 
@@ -514,48 +426,105 @@ describe('ToolRun', () => {
       { type: 'tool-call', name: 'Bash', input: { command: 'ls' } },
       { type: 'tool-result', output: 'a.ts' }
     ])
-    act(() => {
-      tree.root
-        .findAll((node) => String(node.type) === 'Pressable')
-        .findLast((node) => textIn(node).includes('ls'))!
-        .props.onPress()
-    })
-    const output = tree.root.findAll(
-      (node) => String(node.type) === 'Text' && textIn(node)[0] === 'a.ts'
-    )[0]!
-    expect(output.props.selectable).toBe(false)
+    open(tree, 'ls')
+    expect(textNode(tree, 'a.ts').props.selectable).toBe(false)
   })
 
   it('does not save a follow for a later row opening when new work left the height unchanged', () => {
-    const live = (blocks: NativeChatBlock[]) =>
-      createElement(ToolRun, {
-        blocks,
-        activeTurnIsWorking: true,
-        trailing: true
-      })
     const call: NativeChatBlock = { type: 'tool-call', name: 'Bash', input: { command: 'ls' } }
-    act(() => {
-      renderer = create(live([call]))
-    })
-    openRun(renderer!)
-    const box = () => renderer!.root.findAll((node) => String(node.type) === 'ScrollView')[0]!
-    act(() => {
-      box().props.onContentSizeChange()
-    })
+    const tree = mountLiveRun([call])
     // The result lands under the closed row: the box's height does not change.
     act(() => {
-      renderer!.update(live([call, { type: 'tool-result', output: 'a.ts' }]))
+      tree.update(liveRun([call, { type: 'tool-result', output: 'a.ts' }]))
     })
     scrolls.toEnd.mockClear()
-    act(() => {
-      renderer!.root
-        .findAll((node) => String(node.type) === 'Pressable')
-        .findLast((node) => textIn(node).includes('ls'))!
-        .props.onPress()
-    })
-    act(() => {
-      box().props.onContentSizeChange()
-    })
+    open(tree, 'ls')
+    resize(tree)
     expect(scrolls.toEnd).not.toHaveBeenCalled()
+  })
+})
+
+function blocks(id: string, command: string, output: string): NativeChatBlock[] {
+  return [
+    { type: 'tool-call', name: 'Bash', callId: id, input: { command } },
+    { type: 'tool-result', callId: id, output: `preview-${id}\n${output}` }
+  ]
+}
+
+function redraw(tree: ReactTestRenderer, next: NativeChatBlock[]): void {
+  act(() => tree.update(createElement(ToolRun, { blocks: next })))
+}
+
+/** Presses the row around the `occurrence`th text reading `label`. */
+function openNth(tree: ReactTestRenderer, label: string, occurrence = 0): void {
+  press(
+    hosts(tree.root, 'Text').filter((node) => node.children.includes(label))[occurrence]!.parent!
+  )
+}
+
+const details = (tree: ReactTestRenderer): string => JSON.stringify(tree.toJSON())
+
+describe("ToolRun: which row stays open as the run's blocks change", () => {
+  it('keeps expansion with the same command after prefix removal, reordering and input updates', () => {
+    const first = blocks('first', 'echo first', 'FIRST_DETAIL')
+    const second = blocks('second', 'echo second', 'SECOND_DETAIL')
+    const third = blocks('third', 'echo third', 'THIRD_DETAIL')
+    const tree = render([...first, ...second, ...third])
+    openNth(tree, 'echo second')
+    expect(details(tree)).toContain('SECOND_DETAIL')
+    expect(details(tree)).not.toContain('FIRST_DETAIL')
+    redraw(tree, [...third, ...second])
+    expect(details(tree)).toContain('SECOND_DETAIL')
+    expect(details(tree)).not.toContain('THIRD_DETAIL')
+    redraw(tree, [...blocks('second', 'echo updated', 'UPDATED_DETAIL'), ...third])
+    expect(details(tree)).toContain('UPDATED_DETAIL')
+    expect(details(tree)).not.toContain('THIRD_DETAIL')
+  })
+
+  it('opens repeated provider IDs independently after an unrelated prefix disappears', () => {
+    const prefix = blocks('prefix', 'echo prefix', 'PREFIX_DETAIL')
+    const duplicate = [
+      ...blocks('duplicate', 'echo repeated', 'FIRST_DETAIL'),
+      ...blocks('duplicate', 'echo repeated', 'SECOND_DETAIL')
+    ]
+    const tree = render([...prefix, ...duplicate])
+    openNth(tree, 'echo repeated', 1)
+    expect(details(tree)).toContain('SECOND_DETAIL')
+    expect(details(tree)).not.toContain('FIRST_DETAIL')
+    redraw(tree, duplicate)
+    expect(details(tree)).toContain('SECOND_DETAIL')
+    expect(details(tree)).not.toContain('FIRST_DETAIL')
+  })
+
+  it('does not transfer an opened orphan result to an unrelated command', () => {
+    const orphan: NativeChatBlock = {
+      type: 'tool-result',
+      callId: 'missing',
+      output: 'ORPHAN\nDETAIL'
+    }
+    const tree = render([orphan, ...blocks('first', 'echo first', 'FIRST_DETAIL')])
+    openNth(tree, 'ORPHAN')
+    expect(details(tree)).toContain('ORPHAN\\nDETAIL')
+    redraw(tree, blocks('first', 'echo first', 'FIRST_DETAIL'))
+    expect(details(tree)).not.toContain('FIRST_DETAIL')
+  })
+
+  it('keeps a named orphan result open after a copied history refresh and output update', () => {
+    const orphan: NativeChatBlock = {
+      type: 'tool-result',
+      callId: 'missing',
+      output: 'ORPHAN\nORIGINAL_DETAIL'
+    }
+    const other: NativeChatBlock = {
+      type: 'tool-result',
+      callId: 'other',
+      output: 'OTHER\nOTHER_DETAIL'
+    }
+    const tree = render([orphan, other])
+    openNth(tree, 'ORPHAN')
+    expect(details(tree)).toContain('ORIGINAL_DETAIL')
+    redraw(tree, [structuredClone(other), { ...orphan, output: 'ORPHAN\nUPDATED_DETAIL' }])
+    expect(details(tree)).toContain('UPDATED_DETAIL')
+    expect(details(tree)).not.toContain('OTHER_DETAIL')
   })
 })

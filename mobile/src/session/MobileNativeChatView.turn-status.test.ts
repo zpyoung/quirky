@@ -1,154 +1,22 @@
-import { Children, createElement, Fragment, isValidElement, type ReactNode } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Children, Fragment, isValidElement, type ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
-import { MobileNativeChatView } from './MobileNativeChatView'
+import {
+  installChatViewHooks,
+  assistantTurn,
+  hosts,
+  labelled,
+  list,
+  listIds,
+  render,
+  renderedRow,
+  update,
+  type Overrides
+} from './MobileNativeChatView.harness.test-fixture'
 import { styles } from './mobile-native-chat-view-styles'
 
-const scrollToEnd = vi.hoisted(() => vi.fn())
-const scrollToOffset = vi.hoisted(() => vi.fn())
-
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  return (await import('../test-support/native-module-stubs')).reactNativeStub({
-    FlatList: React.forwardRef((props, ref) => {
-      React.useImperativeHandle(ref, () => ({ scrollToEnd, scrollToOffset }), [])
-      return React.createElement('FlatList', props)
-    })
-  })
-})
-
-vi.mock('react-native-gesture-handler', () => {
-  const chain = {
-    runOnJS: () => chain,
-    onStart: () => chain,
-    onUpdate: () => chain
-  }
-  return {
-    Gesture: { Simultaneous: () => ({}), Native: () => ({}), Pinch: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
-})
-
-vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
-vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
-vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
-vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
-vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
-vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
-
-// Stand-in composer: exposes the view's `handleSend` through a pressable, which is
-// the only composer behaviour these banner tests exercise.
-vi.mock('./MobileNativeChatComposer', async () => {
-  const React = await import('react')
-  const { MobileNativeChatStopButton } = await import('./MobileNativeChatStopButton')
-  return {
-    MobileNativeChatComposer: (props: {
-      onSend: (text: string) => Promise<boolean>
-      disabled?: boolean
-      placeholder?: string
-      stop?: { onStop?: () => void; held: boolean } | null
-    }) =>
-      React.createElement(
-        'Composer',
-        { ...props, accessibilityLabel: 'Send message', onPress: () => props.onSend('hi') },
-        // The real composer draws Stop in Send's slot while its draft is empty, as here.
-        props.stop ? React.createElement(MobileNativeChatStopButton, props.stop) : null
-      )
-  }
-})
-
-type Overrides = {
-  messages?: Parameters<typeof MobileNativeChatView>[0]['messages']
-  folded?: Parameters<typeof MobileNativeChatView>[0]['folded']
-  streaming?: string | null
-  sendErrorMessage?: string | null
-  onClearSendError?: () => void
-  inputLockReason?: 'disconnected' | 'waiting' | null
-  onSend?: (text: string) => Promise<boolean>
-  pending?: Parameters<typeof MobileNativeChatView>[0]['pending']
-  structuredActivityUi?: boolean
-  turnIndicator?: Parameters<typeof MobileNativeChatView>[0]['turnIndicator']
-  agentWorking?: boolean
-  canStop?: boolean
-  ask?: Parameters<typeof MobileNativeChatView>[0]['ask']
-  question?: Parameters<typeof MobileNativeChatView>[0]['question']
-  permission?: Parameters<typeof MobileNativeChatView>[0]['permission']
-  sendSurfaceId?: string
-  keyboardInset?: number
-  hasMore?: boolean
-  onLoadEarlier?: () => void
-}
-
-function assistantTurn(id: string, text: string): NativeChatMessage {
-  return { id, role: 'assistant', blocks: [{ type: 'text', text }], timestamp: 0, source: 'hook' }
-}
-
-function chatViewElement(overrides: Overrides): ReturnType<typeof createElement> {
-  return createElement(MobileNativeChatView, {
-    messages: [],
-    folded: [],
-    status: 'ready',
-    streaming: null,
-    onSend: vi.fn().mockResolvedValue(true),
-    sendSurfaceId: 'tab-a',
-    getSendCompletionGeneration: () => 0,
-    getComposerEditGeneration: () => 0,
-    pending: [],
-    composerText: '',
-    onComposerTextChange: vi.fn(),
-    ...overrides
-  })
-}
-
 describe('MobileNativeChatView', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  beforeEach(() => {
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-      setTimeout(() => callback(0), 0)
-    )
-    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) =>
-      clearTimeout(handle)
-    )
-  })
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-    scrollToEnd.mockReset()
-    scrollToOffset.mockReset()
-    vi.unstubAllGlobals()
-  })
-
-  async function render(overrides: Overrides = {}): Promise<void> {
-    await act(async () => {
-      renderer = create(chatViewElement(overrides))
-    })
-  }
-
-  async function update(overrides: Overrides = {}): Promise<void> {
-    await act(async () => {
-      renderer?.update(chatViewElement(overrides))
-    })
-  }
-
-  /** Ids of the rows the list is currently rendering. */
-  function listIds(): string[] {
-    return (list().props.data as { id: string }[]).map((row) => row.id)
-  }
-
-  function list(): ReactTestInstance {
-    return renderer!.root.find((node) => String(node.type) === 'FlatList')
-  }
-
-  function renderedRow(id: string): ReturnType<typeof createElement> {
-    const listNode = list()
-    const data = listNode.props.data as NativeChatMessage[]
-    const index = data.findIndex((row) => row.id === id)
-    return listNode.props.renderItem({ item: data[index], index })
-  }
+  installChatViewHooks()
 
   describe('structured turn status wiring', () => {
     const userTurn = (id: string, text: string): NativeChatMessage => ({
@@ -159,9 +27,17 @@ describe('MobileNativeChatView', () => {
       source: 'transcript'
     })
 
-    function rowProps(id: string): Record<string, unknown> {
-      return (renderedRow(id) as { props: Record<string, unknown> }).props
-    }
+    const rowProps = (id: string): Record<string, unknown> => renderedRow(id).props
+
+    /** A structured turn in flight over `rows`. */
+    const working = (rows: NativeChatMessage[], extra: Overrides = {}): Overrides => ({
+      messages: rows,
+      folded: rows,
+      structuredActivityUi: true,
+      agentWorking: true,
+      ...extra
+    })
+    const goThen = (text: string) => [userTurn('u1', 'go'), assistantTurn('a1', text)]
 
     type LiveLine = { thinking: boolean; activityText: string | null; stopping: boolean }
 
@@ -171,7 +47,6 @@ describe('MobileNativeChatView', () => {
 
     /** The props of each element the view hands the list's footer, the live line and footer. */
     function footerParts(): Record<string, unknown>[] {
-      const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
       const collect = (node: ReactNode): Record<string, unknown>[] => {
         if (!isValidElement<{ children?: ReactNode }>(node)) {
           return []
@@ -180,7 +55,7 @@ describe('MobileNativeChatView', () => {
           ? Children.toArray(node.props.children).flatMap(collect)
           : [node.props]
       }
-      return collect(list.props.ListFooterComponent)
+      return collect(list().props.ListFooterComponent)
     }
 
     /** What the live footer line says: its label inputs, read off the line the view hands it. */
@@ -199,8 +74,7 @@ describe('MobileNativeChatView', () => {
     }
 
     it('closes the running turn with a footer after the live line, and drops the three dots', async () => {
-      const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'still working')]
-      await render({ messages: folded, folded, structuredActivityUi: true, agentWorking: true })
+      await render(working(goThen('still working')))
       const props = rowProps('u1')
       expect(props.structuredActivityUi).toBe(true)
       expect(props.turnStatus).toBeNull()
@@ -255,65 +129,35 @@ describe('MobileNativeChatView', () => {
         }
       }
     ])('hides live turn activity for a pending $label without settling it', async (testCase) => {
-      const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'waiting for input')]
-      const working = {
-        messages: folded,
-        folded,
-        structuredActivityUi: true,
-        agentWorking: true,
-        canStop: true
-      }
-      await render({ ...working, ...testCase.interaction })
+      const running = working(goThen('waiting for input'), { canStop: true })
+      await render({ ...running, ...testCase.interaction })
 
       expect(footerProps()).toBeNull()
       expect(rowProps('a1').activeTurnIsWorking).toBe(true)
-      expect(
-        renderer!.root.findAll((node) => node.props.accessibilityLabel === 'Stop the agent')
-      ).toHaveLength(1)
-      expect(renderer!.root.findAll((node) => node.type === testCase.cardType)).toHaveLength(1)
+      expect(labelled('Stop the agent')).toHaveLength(1)
+      expect(hosts(testCase.cardType)).toHaveLength(1)
 
-      await update(working)
+      await update(running)
       expect(footerProps()).toMatchObject({ thinking: false })
       expect(rowProps('a1').activeTurnIsWorking).toBe(true)
     })
 
     it('reports the live turn as thinking only when its journal says it is reasoning', async () => {
-      const folded = [userTurn('u1', 'go')]
-      await render({
-        messages: folded,
-        folded,
-        structuredActivityUi: true,
-        agentWorking: true,
-        turnIndicator: { thinking: true, activityText: null }
-      })
+      const turnIndicator = { thinking: true, activityText: null }
+      await render(working([userTurn('u1', 'go')], { turnIndicator }))
       expect(turnFooterProps()).toMatchObject({ ending: 'running' })
       expect(footerProps()).toMatchObject({ thinking: true })
     })
 
     it('hands the live row the provider activity copy that outranks its fallbacks', async () => {
-      const folded = [userTurn('u1', 'go')]
-      await render({
-        messages: folded,
-        folded,
-        structuredActivityUi: true,
-        agentWorking: true,
-        turnIndicator: { thinking: true, activityText: 'Running pnpm test' }
-      })
-      expect(footerProps()).toMatchObject({
-        thinking: true,
-        activityText: 'Running pnpm test'
-      })
+      const turnIndicator = { thinking: true, activityText: 'Running pnpm test' }
+      await render(working([userTurn('u1', 'go')], { turnIndicator }))
+      expect(footerProps()).toMatchObject(turnIndicator)
     })
 
     it('keeps the activity copy on the live footer instead of a historical row', async () => {
-      const folded = [userTurn('u1', 'go'), userTurn('u2', 'again')]
-      await render({
-        messages: folded,
-        folded,
-        structuredActivityUi: true,
-        agentWorking: true,
-        turnIndicator: { thinking: false, activityText: 'Running pnpm test' }
-      })
+      const turnIndicator = { thinking: false, activityText: 'Running pnpm test' }
+      await render(working([userTurn('u1', 'go'), userTurn('u2', 'again')], { turnIndicator }))
       expect(rowProps('u1')).not.toHaveProperty('turnActivityText')
       expect(rowProps('u2')).not.toHaveProperty('turnActivityText')
       expect(footerProps()).toMatchObject({ activityText: 'Running pnpm test' })
@@ -328,16 +172,15 @@ describe('MobileNativeChatView', () => {
       expect(props.activeTurnIsWorking).toBe(false)
       expect(turnFooterProps()).toBeNull()
       expect(footerProps()).toEqual({ thinking: false, activityText: null, stopping: false })
-      const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
-      expect(list.props.contentContainerStyle).toBe(styles.listContent)
+      expect(list().props.contentContainerStyle).toBe(styles.listContent)
     })
 
     it("settles the finished turn to a footer with its duration on the turn's last row", async () => {
-      const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'done')]
-      await render({ messages: folded, folded, structuredActivityUi: true, agentWorking: true })
+      const folded = goThen('done')
+      await render(working(folded))
       expect(turnFooterProps()).toMatchObject({ ending: 'running' })
       expect(footerProps()).toMatchObject({ thinking: false })
-      await update({ messages: folded, folded, structuredActivityUi: true, agentWorking: false })
+      await update(working(folded, { agentWorking: false }))
       expect(rowProps('u1').turnEnding).toBeUndefined()
       const settled = rowProps('a1')
       expect(settled.turnStatus).toMatchObject({ thinking: false })
@@ -351,8 +194,7 @@ describe('MobileNativeChatView', () => {
     })
 
     it('hangs no footer on the rows of a running turn', async () => {
-      const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'done')]
-      await render({ messages: folded, folded, structuredActivityUi: true, agentWorking: true })
+      await render(working(goThen('done')))
       expect(rowProps('a1').turnStatus).toBeNull()
       expect(rowProps('a1').turnEnding).toBeUndefined()
       // The assistant row still belongs to the live turn, so its tool row stays visible.
@@ -362,32 +204,16 @@ describe('MobileNativeChatView', () => {
 
     it('does not carry a running turn clock across chat surfaces', async () => {
       vi.useFakeTimers()
-      try {
-        vi.setSystemTime(1_000)
-        const firstTab = [userTurn('u1', 'first')]
-        await render({
-          messages: firstTab,
-          folded: firstTab,
-          structuredActivityUi: true,
-          agentWorking: true,
-          sendSurfaceId: 'host\0worktree\0tab-a'
-        })
-        expect(turnFooterProps()).toMatchObject({ startedAt: 1_000 })
+      vi.setSystemTime(1_000)
+      const tab = (id: string, name: string) =>
+        working([userTurn(id, name)], { sendSurfaceId: `host\0worktree\0${name}` })
+      await render(tab('u1', 'tab-a'))
+      expect(turnFooterProps()).toMatchObject({ startedAt: 1_000 })
 
-        vi.setSystemTime(12_000)
-        const secondTab = [userTurn('u2', 'second')]
-        await update({
-          messages: secondTab,
-          folded: secondTab,
-          structuredActivityUi: true,
-          agentWorking: true,
-          sendSurfaceId: 'host\0worktree\0tab-b'
-        })
+      vi.setSystemTime(12_000)
+      await update(tab('u2', 'tab-b'))
 
-        expect(turnFooterProps()).toMatchObject({ startedAt: 12_000 })
-      } finally {
-        vi.useRealTimers()
-      }
+      expect(turnFooterProps()).toMatchObject({ startedAt: 12_000 })
     })
 
     it('does not treat pre-user history as part of the live turn', async () => {
@@ -396,12 +222,7 @@ describe('MobileNativeChatView', () => {
         userTurn('u1', 'go'),
         assistantTurn('a1', 'working')
       ]
-      await render({
-        messages: history,
-        folded: history,
-        structuredActivityUi: true,
-        agentWorking: true
-      })
+      await render(working(history))
 
       expect(rowProps('a0').activeTurnIsWorking).toBe(false)
       expect(rowProps('a1').activeTurnIsWorking).toBe(true)

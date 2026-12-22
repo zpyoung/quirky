@@ -1,30 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   installChatViewHooks,
-  hostType,
+  composer,
+  hosts,
+  labelled,
   render,
-  root,
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-vi.mock('react-native', async () => {
-  const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return reactNativeStub()
-})
-vi.mock('react-native-gesture-handler', async () => {
-  const { gestureHandlerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return gestureHandlerStub()
-})
-vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
-vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
-vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
-vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'ChatPermission' }))
-vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'ChatQuestion' }))
-vi.mock('../components/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
-vi.mock('./MobileNativeChatComposer', async () => {
-  const { composerStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
-  return composerStub()
-})
 
 describe('MobileNativeChatView: Stop control', () => {
   installChatViewHooks()
@@ -41,9 +24,9 @@ describe('MobileNativeChatView: Stop control', () => {
         stopRequestInFlight: true
       }
     })
-    const stop = root().find(
-      (node) => hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Stopping…'
-    )
+    const stop = hosts('Pressable').find(
+      (node) => node.props.accessibilityLabel === 'Stopping…'
+    )!
     expect(stop.props.disabled).toBe(true)
   })
 
@@ -59,8 +42,7 @@ describe('MobileNativeChatView: Stop control', () => {
         canStop: true,
         turnIndicator: { thinking: false, activityText: null, stopping: true, afterStop }
       })
-      const composer = root().find((node) => hostType(node) === 'Composer')
-      expect(composer.props.placeholder).toBe(placeholder)
+      expect(composer().props.placeholder).toBe(placeholder)
     }
   )
 
@@ -72,16 +54,16 @@ describe('MobileNativeChatView: Stop control', () => {
       canStop: true,
       turnIndicator: { thinking: false, activityText: null, stopping: true }
     })
-    const stop = root().find(
-      (node) => hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Stop the agent'
-    )
+    const stop = hosts('Pressable').find(
+      (node) => node.props.accessibilityLabel === 'Stop the agent'
+    )!
     expect(stop.props.disabled).toBe(false)
   })
 
   it('keeps Stop hidden during a structured dispatch until a provider turn can be cancelled', async () => {
     const props = { structuredActivityUi: true, agentWorking: true, canStop: false }
     await render(props)
-    const stops = () => root().findAll((node) => node.props.accessibilityLabel === 'Stop the agent')
+    const stops = () => labelled('Stop the agent')
     expect(stops()).toHaveLength(0)
     await update({ ...props, canStop: true })
     expect(stops()).toHaveLength(1)

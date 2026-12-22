@@ -1,10 +1,12 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ActionSheetAction } from '../components/ActionSheetModal'
 import { colors } from '../theme/mobile-theme'
+import { mountTreeAsync } from '../test-support/mounted-react'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
+import { deferredPromise } from '../test-support/deferred-promise'
 
 let fontScale = 1
 vi.mock('react-native', async () =>
@@ -29,24 +31,37 @@ function card(
   }
 }
 
+type Props = Parameters<typeof MobileNativeChatQueuedMessages>[0]
+
+const element = (props: Props) => createElement(MobileNativeChatQueuedMessages, props)
+const editorWith = (fields: Partial<NonNullable<Props['editor']>>) => ({
+  messageId: 'a',
+  text: 'edited text',
+  saving: false,
+  canSave: true,
+  change: vi.fn(),
+  save: vi.fn(async () => true),
+  cancel: vi.fn(),
+  ...fields
+})
+const accept = () => vi.fn(async () => true)
+
 describe('MobileNativeChatQueuedMessages', () => {
-  let renderer: ReactTestRenderer | null = null
-
-  afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
-  })
-
-  async function mount(
-    props: Parameters<typeof MobileNativeChatQueuedMessages>[0]
-  ): Promise<ReactTestRenderer> {
-    const mounted = create(createElement('View'))
-    renderer = mounted
-    await act(async () => {
-      mounted.update(createElement(MobileNativeChatQueuedMessages, props))
-    })
-    return mounted
-  }
+  const mount = (props: Props): Promise<ReactTestRenderer> => mountTreeAsync(element(props))
+  const redraw = (mounted: ReactTestRenderer, props: Props) =>
+    act(async () => mounted.update(element(props)))
+  const button = (mounted: ReactTestRenderer, label: string) =>
+    mounted.root.findByProps({ accessibilityLabel: label })
+  const all = (mounted: ReactTestRenderer, label: string) =>
+    mounted.root.findAllByProps({ accessibilityLabel: label })
+  const press = (mounted: ReactTestRenderer, label: string) =>
+    act(async () => button(mounted, label).props.onPress())
+  const cardRows = (mounted: ReactTestRenderer) =>
+    mounted.root.findAllByProps({ testID: 'queued-card-row' })
+  const queueHeader = (mounted: ReactTestRenderer) =>
+    mounted.root.findByProps({ testID: 'queued-header' })
+  const textNode = (root: ReactTestRenderer['root'], text: string) =>
+    root.find((node) => String(node.type) === 'Text' && node.props.children === text)
 
   /** What a reader sees: the unseen copy that measures the card's text is left out. */
   function texts(mounted: ReactTestRenderer): unknown[] {
@@ -68,34 +83,20 @@ describe('MobileNativeChatQueuedMessages', () => {
   }
 
   it('edits in place of the card row with an X and a checkmark while keeping another card visible', async () => {
-    const change = vi.fn()
-    const save = vi.fn(async () => true)
-    const cancel = vi.fn()
-    const mounted = await mount({
-      cards: [
-        card({
-          messageId: 'a',
-          attribution: 'From Alex',
-          caption: 'Returned',
-          needsAttention: true,
-          state: 'returned'
-        }),
-        card({ messageId: 'b' })
-      ],
-      editor: {
-        messageId: 'a',
-        text: 'edited text',
-        saving: false,
-        canSave: true,
-        change,
-        save,
-        cancel
-      }
+    const editor = editorWith({})
+    const { change, save, cancel } = editor
+    const returned = card({
+      messageId: 'a',
+      attribution: 'From Alex',
+      caption: 'Returned',
+      needsAttention: true,
+      state: 'returned'
     })
-    const input = mounted.root.findByProps({ accessibilityLabel: 'Edit queued message' })
+    const mounted = await mount({ cards: [returned, card({ messageId: 'b' })], editor })
+    const input = button(mounted, 'Edit queued message')
     expect(input.props.value).toBe('edited text')
     // The field and its two buttons replace the card's icon, caption and actions; the sender stays.
-    const editedRow = mounted.root.findAllByProps({ testID: 'queued-card-row' })[0]!
+    const editedRow = cardRows(mounted)[0]!
     expect(texts(mounted)).toContain('From Alex')
     expect(texts(mounted)).not.toContain('Editing message')
     expect(texts(mounted)).not.toContain('Returned')
@@ -107,41 +108,33 @@ describe('MobileNativeChatQueuedMessages', () => {
     ).toHaveLength(0)
     act(() => input.props.onChangeText('updated text'))
     expect(change).toHaveBeenCalledWith('updated text')
-    const button = (label: string) => mounted.root.findByProps({ accessibilityLabel: label })
-    await act(async () => button('Save edited message').props.onPress())
+    await press(mounted, 'Save edited message')
     expect(save).toHaveBeenCalledOnce()
-    act(() => button('Cancel editing').props.onPress())
+    await press(mounted, 'Cancel editing')
     expect(cancel).toHaveBeenCalledOnce()
-    expect(mounted.root.findAllByProps({ testID: 'queued-card-row' })).toHaveLength(2)
-    expect(mounted.root.findByProps({ accessibilityLabel: 'More actions' }).props.disabled).toBe(
-      true
-    )
+    expect(cardRows(mounted)).toHaveLength(2)
+    expect(button(mounted, 'More actions').props.disabled).toBe(true)
     const editAgain = (state: { saving: boolean; canSave: boolean }) =>
-      act(async () =>
-        mounted.update(
-          createElement(MobileNativeChatQueuedMessages, {
-            cards: [card({ messageId: 'a' })],
-            editor: { messageId: 'a', text: '', change, save, cancel, ...state }
-          })
-        )
-      )
+      redraw(mounted, {
+        cards: [card({ messageId: 'a' })],
+        editor: { messageId: 'a', text: '', change, save, cancel, ...state }
+      })
     await editAgain({ saving: false, canSave: false })
-    expect(button('Save edited message').props.disabled).toBe(true)
-    expect(button('Cancel editing').props.disabled).toBe(false)
+    expect(button(mounted, 'Save edited message').props.disabled).toBe(true)
+    expect(button(mounted, 'Cancel editing').props.disabled).toBe(false)
     await editAgain({ saving: true, canSave: true })
-    const saveButton = button('Save edited message')
-    expect(saveButton.props.disabled).toBe(true)
+    const saveButton = button(mounted, 'Save edited message')
+    expect(saveButton.props).toMatchObject({ disabled: true, 'aria-busy': true })
     expect(saveButton.props.accessibilityState).toEqual({ disabled: true })
-    expect(saveButton.props['aria-busy']).toBe(true)
     expect(nodeTypes(saveButton)).toContain('ActivityIndicator')
     expect(nodeTypes(saveButton)).not.toContain('Check')
-    expect(button('Cancel editing').props.disabled).toBe(true)
-    expect(button('Edit queued message').props.editable).toBe(false)
+    expect(button(mounted, 'Cancel editing').props.disabled).toBe(true)
+    expect(button(mounted, 'Edit queued message').props.editable).toBe(false)
   })
 
   it('draws a plain waiting card as one compact row with no caption', async () => {
     const mounted = await mount({ cards: [card({ messageId: 'w', text: 'next' })] })
-    const rows = mounted.root.findAllByProps({ testID: 'queued-card-row' })
+    const rows = cardRows(mounted)
     expect(rows).toHaveLength(1)
     expect(texts(mounted)).toEqual(['Queued', 1, 'next', 'Steer'])
     // At most two lines: the row has no hover title to read the rest from.
@@ -166,9 +159,7 @@ describe('MobileNativeChatQueuedMessages', () => {
       onSend
     })
     expect(texts(mounted)).toEqual(['Queued', 1, 'Codex · gpt-6 · high', 'text of picked', 'Send'])
-    await act(async () =>
-      mounted.root.findByProps({ accessibilityLabel: 'Send this message' }).props.onPress()
-    )
+    await press(mounted, 'Send this message')
     expect(onSend).toHaveBeenCalledWith('picked')
   })
 
@@ -189,9 +180,9 @@ describe('MobileNativeChatQueuedMessages', () => {
     const text = Array.from({ length: 100 }, (_, index) => `Line ${index + 1}`).join('\n')
     const mounted = await mount({
       cards: [card({ messageId: 'mail', text })],
-      onSend: vi.fn(async () => true),
-      onDelete: vi.fn(async () => true),
-      onEdit: vi.fn(async () => true)
+      onSend: accept(),
+      onDelete: accept(),
+      onEdit: accept()
     })
     await layOut(mounted, text, 5)
     const body = () =>
@@ -209,13 +200,13 @@ describe('MobileNativeChatQueuedMessages', () => {
     expect(body().props.numberOfLines).toBeUndefined()
     expect(toggle().props.accessibilityState).toEqual({ expanded: true })
     expect(texts(mounted)).toContain('Show less')
-    const row = mounted.root.findByProps({ testID: 'queued-card-row' })
+    const [row] = cardRows(mounted)
     // The document follows the compact controls, so its height cannot center actions offscreen.
-    const controlLine = row.findByProps({ accessibilityLabel: 'More actions' }).parent?.parent
+    const controlLine = row!.findByProps({ accessibilityLabel: 'More actions' }).parent?.parent
     expect(controlLine?.findAll((node) => node === body())).toHaveLength(0)
     expect(body().parent?.parent?.parent).toBe(row)
-    expect(row.children.indexOf(controlLine!)).toBeLessThan(
-      row.children.indexOf(body().parent!.parent!)
+    expect(row!.children.indexOf(controlLine!)).toBeLessThan(
+      row!.children.indexOf(body().parent!.parent!)
     )
     // The queue's capped list scrolls a long message: the card opens no scroll box of its own.
     const scrolls = mounted.root.findAll((node) => String(node.type) === 'ScrollView')
@@ -237,10 +228,7 @@ describe('MobileNativeChatQueuedMessages', () => {
 
   it('divides rows with hairlines inside one box, the header undivided', async () => {
     const mounted = await mount({ cards: [card({ messageId: 'a' }), card({ messageId: 'b' })] })
-    const rows = [
-      mounted.root.findByProps({ testID: 'queued-header' }),
-      ...mounted.root.findAllByProps({ testID: 'queued-card-row' })
-    ]
+    const rows = [queueHeader(mounted), ...cardRows(mounted)]
     expect(rows.map((row) => Boolean(flatStyle(row.props.style).borderTopWidth))).toEqual([
       false,
       true,
@@ -252,11 +240,7 @@ describe('MobileNativeChatQueuedMessages', () => {
     const mounted = await mount({
       cards: [card({ messageId: 'b', caption: 'Waiting — a message ahead needs attention' })]
     })
-    const caption = mounted.root.find(
-      (node) =>
-        String(node.type) === 'Text' &&
-        node.props.children === 'Waiting — a message ahead needs attention'
-    )
+    const caption = textNode(mounted.root, 'Waiting — a message ahead needs attention')
     expect(caption.props.numberOfLines).toBe(1)
     expect(flatStyle(caption.props.style).color).not.toBe(colors.statusRed)
   })
@@ -271,25 +255,20 @@ describe('MobileNativeChatQueuedMessages', () => {
         card({ messageId: 'w' })
       ]
     })
-    const caption = mounted.root.find(
-      (node) => String(node.type) === 'Text' && node.props.children === reason
-    )
+    const caption = textNode(mounted.root, reason)
     expect(caption.props.numberOfLines).toBeUndefined()
     expect(flatStyle(caption.props.style).color).toBe(colors.statusRed)
-    const [returnedRow, waitingRow] = mounted.root.findAllByProps({ testID: 'queued-card-row' })
+    const [returnedRow, waitingRow] = cardRows(mounted)
     expect(nodeTypes(returnedRow!)).toContain('AlertCircle')
     expect(caption.parent?.parent).toBe(returnedRow)
     expect(returnedRow!.children.indexOf(caption.parent!)).toBe(1)
     expect(nodeTypes(waitingRow!)).not.toContain('AlertCircle')
-    const toggle = () => mounted.root.findByProps({ accessibilityLabel: 'Queued messages' })
-    await act(async () => toggle().props.onPress())
-    expect(mounted.root.findAllByProps({ testID: 'queued-card-row' })).toHaveLength(0)
+    await press(mounted, 'Queued messages')
+    expect(cardRows(mounted)).toHaveLength(0)
     expect(texts(mounted)).toContain(`· ${reason}`)
-    const headerCaption = mounted.root
-      .findByProps({ testID: 'queued-header' })
-      .find((node) => String(node.type) === 'Text' && node.props.children === `· ${reason}`)
+    const headerCaption = textNode(queueHeader(mounted), `· ${reason}`)
     expect(flatStyle(headerCaption.props.style).color).toBe(colors.statusRed)
-    await act(async () => toggle().props.onPress())
+    await press(mounted, 'Queued messages')
     expect(texts(mounted).filter((text) => text === reason)).toHaveLength(1)
   })
 
@@ -305,25 +284,26 @@ describe('MobileNativeChatQueuedMessages', () => {
         card({ messageId: 'waiting' }),
         card({ messageId: 'returned', state: 'returned', needsAttention: true })
       ],
-      onSend: vi.fn(async () => true)
+      onSend: accept()
     })
-    expect(mounted.root.findByProps({ accessibilityLabel: 'Send this message' })).toBeTruthy()
-    expect(
-      mounted.root.findByProps({ accessibilityLabel: 'Submit without interrupting the model' })
-    ).toBeTruthy()
-    expect(mounted.root.findByProps({ accessibilityLabel: 'Send this message again' })).toBeTruthy()
+    for (const label of [
+      'Send this message',
+      'Submit without interrupting the model',
+      'Send this message again'
+    ]) {
+      expect(button(mounted, label)).toBeTruthy()
+    }
     expect(texts(mounted).filter((text) => text === 'Send' || text === 'Steer')).toEqual([
       'Send',
       'Steer',
       'Send'
     ])
-    const rows = mounted.root.findAllByProps({ testID: 'queued-card-row' })
+    const rows = cardRows(mounted)
     expect(nodeTypes(rows[0]!)).toContain('Send')
     expect(nodeTypes(rows[1]!)).toContain('CornerDownRight')
-    const toggle = () => mounted.root.findByProps({ accessibilityLabel: 'Queued messages' })
-    await act(async () => toggle().props.onPress())
+    await press(mounted, 'Queued messages')
     expect(texts(mounted)).toContain("· Couldn't send — tap Send to retry")
-    await act(async () => toggle().props.onPress())
+    await press(mounted, 'Queued messages')
     expect(
       texts(mounted).filter((text) => text === "Couldn't send — tap Send to retry")
     ).toHaveLength(1)
@@ -339,59 +319,45 @@ describe('MobileNativeChatQueuedMessages', () => {
       onSend
     })
     expect(texts(mounted).filter((text) => text === 'Send' || text === 'Steer')).toEqual(['Send'])
-    await act(async () => {
-      mounted.root.findByProps({ accessibilityLabel: 'Send this message' }).props.onPress()
-    })
+    await press(mounted, 'Send this message')
     expect(onSend).toHaveBeenCalledWith('idle')
     // Its menu holds only Edit, which a command does not take.
-    expect(mounted.root.findAllByProps({ accessibilityLabel: 'More actions' })).toHaveLength(0)
-    expect(
-      mounted.root.findAllByProps({ accessibilityLabel: 'Delete this queued message' })
-    ).toHaveLength(2)
+    expect(all(mounted, 'More actions')).toHaveLength(0)
+    expect(all(mounted, 'Delete this queued message')).toHaveLength(2)
   })
 
   it("a paused command card's ways out are Delete and the queue's Resume", async () => {
-    const onResume = vi.fn(async () => true)
-    const onDelete = vi.fn(async () => true)
+    const onResume = accept()
+    const onDelete = accept()
     const mounted = await mount({
       cards: [card({ messageId: 'compact', text: '/compact', command: true })],
       pause: { reason: 'stopped' },
       onResume,
       onDelete
     })
-    await act(async () => {
-      mounted.root
-        .findByProps({ accessibilityLabel: 'Resume sending the queued messages' })
-        .props.onPress()
-    })
+    await press(mounted, 'Resume sending the queued messages')
     expect(onResume).toHaveBeenCalledOnce()
-    await act(async () => {
-      mounted.root.findByProps({ accessibilityLabel: 'Delete this queued message' }).props.onPress()
-    })
+    await press(mounted, 'Delete this queued message')
     expect(onDelete).toHaveBeenCalledWith('compact')
   })
 
   it("holds Steer while a person's Stop ends the turn; Delete still works", async () => {
-    const onSend = vi.fn(async () => true)
-    const onDelete = vi.fn(async () => true)
+    const onDelete = accept()
     const mounted = await mount({
       cards: [card({ messageId: 'w' })],
-      onSend,
+      onSend: accept(),
       onDelete,
       steerHeld: true
     })
-    const steer = mounted.root.findByProps({
-      accessibilityLabel: 'Submit without interrupting the model'
-    })
+    const steer = button(mounted, 'Submit without interrupting the model')
     expect(steer.props.disabled).toBe(true)
     expect(steer.props.accessibilityState).toEqual({ disabled: true })
-    const trash = mounted.root.findByProps({ accessibilityLabel: 'Delete this queued message' })
-    await act(async () => trash.props.onPress())
+    await press(mounted, 'Delete this queued message')
     expect(onDelete).toHaveBeenCalledWith('w')
   })
 
   it('deletes a card from its trash button', async () => {
-    const onDelete = vi.fn(async () => true)
+    const onDelete = accept()
     const mounted = await mount({ cards: [card({ messageId: 'w' })], onDelete })
     const trash = mounted.root.find(
       (node) =>
@@ -404,13 +370,13 @@ describe('MobileNativeChatQueuedMessages', () => {
   })
 
   it('opens the card menu from "…", whose Edit message edits that card once the sheet is gone', async () => {
-    const onEdit = vi.fn(async () => true)
+    const onEdit = accept()
     const mounted = await mount({
       cards: [card({ messageId: 'a' }), card({ messageId: 'b', text: 'fix me' })],
       onEdit
     })
     expect(sheet(mounted).props.visible).toBe(false)
-    const more = mounted.root.findAllByProps({ accessibilityLabel: 'More actions' })
+    const more = all(mounted, 'More actions')
     expect(more).toHaveLength(2)
     await act(async () => more[1]!.props.onPress())
     expect(sheet(mounted).props.visible).toBe(true)
@@ -426,14 +392,12 @@ describe('MobileNativeChatQueuedMessages', () => {
   })
 
   it('offers the card menu on a returned card, so a refused message can be fixed rather than retyped', async () => {
-    const onEdit = vi.fn(async () => true)
+    const onEdit = accept()
     const mounted = await mount({
       cards: [card({ messageId: 'returned-1', state: 'returned', needsAttention: true })],
       onEdit
     })
-    await act(async () =>
-      mounted.root.findByProps({ accessibilityLabel: 'More actions' }).props.onPress()
-    )
+    await press(mounted, 'More actions')
     const actions: ActionSheetAction[] = sheet(mounted).props.actions
     await act(async () => actions[0]!.onPress())
     expect(onEdit).toHaveBeenCalledWith('returned-1')
@@ -441,47 +405,35 @@ describe('MobileNativeChatQueuedMessages', () => {
 
   it("closes a card's menu for good once the card leaves, even if it comes back", async () => {
     const mounted = await mount({ cards: [card({ messageId: 'a' }), card({ messageId: 'b' })] })
-    await act(async () =>
-      mounted.root.findAllByProps({ accessibilityLabel: 'More actions' })[0]!.props.onPress()
-    )
+    await act(async () => all(mounted, 'More actions')[0]!.props.onPress())
     expect(sheet(mounted).props.visible).toBe(true)
-    await act(async () => {
-      mounted.update(
-        createElement(MobileNativeChatQueuedMessages, { cards: [card({ messageId: 'b' })] })
-      )
-    })
+    await redraw(mounted, { cards: [card({ messageId: 'b' })] })
     expect(sheet(mounted).props.visible).toBe(false)
     // A Stop requeues a draft under its own id.
-    await act(async () => {
-      mounted.update(
-        createElement(MobileNativeChatQueuedMessages, {
-          cards: [card({ messageId: 'a' }), card({ messageId: 'b' })]
-        })
-      )
-    })
+    await redraw(mounted, { cards: [card({ messageId: 'a' }), card({ messageId: 'b' })] })
     expect(sheet(mounted).props.visible).toBe(false)
   })
 
   it('runs one action per card at a time, however fast its controls are tapped', async () => {
-    let answer: (done: boolean) => void = () => undefined
-    const onSend = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)))
-    const onDelete = vi.fn(async () => true)
+    const answer = deferredPromise<boolean>()
+    const onSend = vi.fn(() => answer.promise)
+    const onDelete = accept()
     const mounted = await mount({ cards: [card({ messageId: 'w' })], onSend, onDelete })
-    const button = (label: string) =>
+    const hostButton = (label: string) =>
       mounted.root.find(
         (node) => typeof node.type === 'string' && node.props.accessibilityLabel === label
       )
     // All three taps land in one frame, before the disabled state can render.
     await act(async () => {
-      button('Submit without interrupting the model').props.onPress()
-      button('Submit without interrupting the model').props.onPress()
-      button('Delete this queued message').props.onPress()
+      hostButton('Submit without interrupting the model').props.onPress()
+      hostButton('Submit without interrupting the model').props.onPress()
+      hostButton('Delete this queued message').props.onPress()
     })
     expect(onSend).toHaveBeenCalledTimes(1)
     expect(onDelete).not.toHaveBeenCalled()
-    expect(button('More actions').props.disabled).toBe(true)
-    await act(async () => answer(true))
-    expect(button('Submit without interrupting the model').props.disabled).toBe(false)
+    expect(hostButton('More actions').props.disabled).toBe(true)
+    await act(async () => answer.resolve(true))
+    expect(hostButton('Submit without interrupting the model').props.disabled).toBe(false)
   })
 
   describe('a paused queue', () => {
@@ -492,24 +444,23 @@ describe('MobileNativeChatQueuedMessages', () => {
     ): Promise<ReactTestRenderer> {
       return mount({
         cards: [waiting],
-        onSend: vi.fn(async () => true),
-        onClearAll: vi.fn(async () => true),
+        onSend: accept(),
+        onClearAll: accept(),
         ...props
       })
     }
 
     it('heads the box with Paused, the count, Clear all and Resume; unpaused, Queued and the count', async () => {
-      const header = (mounted: ReactTestRenderer) =>
-        mounted.root.findByProps({ testID: 'queued-header' })
       const paused = await mountPaused({ pause: { reason: 'stopped' } })
       expect(texts(paused).slice(0, 4)).toEqual(['Paused', 1, 'Clear all', 'Resume'])
-      expect(nodeTypes(header(paused))).toEqual(expect.arrayContaining(['Trash2', 'Play']))
-      const scroll = header(paused).parent!.find((node) => String(node.type) === 'ScrollView')
-      const rowIds = [header(paused), ...scroll.findAllByProps({ testID: 'queued-card-row' })].map(
-        (row) => row.props.testID
-      )
+      expect(nodeTypes(queueHeader(paused))).toEqual(expect.arrayContaining(['Trash2', 'Play']))
+      const scroll = queueHeader(paused).parent!.find((node) => String(node.type) === 'ScrollView')
+      const rowIds = [
+        queueHeader(paused),
+        ...scroll.findAllByProps({ testID: 'queued-card-row' })
+      ].map((row) => row.props.testID)
       expect(rowIds).toEqual(['queued-header', 'queued-card-row'])
-      const [cardRow] = paused.root.findAllByProps({ testID: 'queued-card-row' })
+      const [cardRow] = cardRows(paused)
       expect(flatStyle(cardRow!.props.style).borderTopWidth).toBe(1)
       const unpaused = await mountPaused({ pause: null })
       expect(texts(unpaused).slice(0, 2)).toEqual(['Queued', 1])
@@ -519,10 +470,10 @@ describe('MobileNativeChatQueuedMessages', () => {
     })
 
     it('Clear all captures card ids while Resume and Steer stay available', async () => {
-      const release = Promise.withResolvers<boolean>()
+      const release = deferredPromise<boolean>()
       const onClearAll = vi.fn(() => release.promise)
-      const onResume = vi.fn(async () => true)
-      const onSend = vi.fn(async () => true)
+      const onResume = accept()
+      const onSend = accept()
       const mounted = await mountPaused({
         cards: [waiting, card({ messageId: 'b' }), card({ messageId: 'c' })],
         pause: { reason: 'stopped' },
@@ -530,22 +481,11 @@ describe('MobileNativeChatQueuedMessages', () => {
         onResume,
         onSend
       })
-      await act(async () =>
-        mounted.root
-          .findByProps({ accessibilityLabel: 'Delete every queued message' })
-          .props.onPress()
-      )
+      await press(mounted, 'Delete every queued message')
       expect(onClearAll).toHaveBeenCalledExactlyOnceWith(['waiting-1', 'b', 'c'])
-      expect(
-        mounted.root.findByProps({ accessibilityLabel: 'Delete every queued message' }).props
-          .disabled
-      ).toBe(true)
-      const resume = mounted.root.findByProps({
-        accessibilityLabel: 'Resume sending the queued messages'
-      })
-      const steer = mounted.root.findAllByProps({
-        accessibilityLabel: 'Submit without interrupting the model'
-      })[0]
+      expect(button(mounted, 'Delete every queued message').props.disabled).toBe(true)
+      const resume = button(mounted, 'Resume sending the queued messages')
+      const steer = all(mounted, 'Submit without interrupting the model')[0]!
       expect(resume.props.disabled).toBe(false)
       expect(steer.props.disabled).toBe(false)
       await act(async () => {
@@ -559,48 +499,45 @@ describe('MobileNativeChatQueuedMessages', () => {
 
     it('the chevron folds only the cards; the header and its actions stay', async () => {
       const mounted = await mountPaused({ pause: { reason: 'stopped' } })
-      const toggle = () => mounted.root.findByProps({ accessibilityLabel: 'Queued messages' })
-      expect(toggle().props.accessibilityState).toEqual({ expanded: true })
-      await act(async () => toggle().props.onPress())
-      expect(toggle().props.accessibilityState).toEqual({ expanded: false })
-      expect(mounted.root.findAllByProps({ testID: 'queued-card-row' })).toHaveLength(0)
+      const expanded = () => button(mounted, 'Queued messages').props.accessibilityState
+      expect(expanded()).toEqual({ expanded: true })
+      await press(mounted, 'Queued messages')
+      expect(expanded()).toEqual({ expanded: false })
+      expect(cardRows(mounted)).toHaveLength(0)
       expect(texts(mounted)).toEqual(['Paused', 1, 'Clear all', 'Resume'])
     })
 
-    function resumeButton(mounted: ReactTestRenderer) {
-      return mounted.root.findByProps({ accessibilityLabel: 'Resume sending the queued messages' })
-    }
+    const RESUME = 'Resume sending the queued messages'
 
     it('Resume asks the host to lift the pause once, however fast it is tapped twice', async () => {
-      let answer: (resumed: boolean) => void = () => undefined
-      const onResume = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)))
+      const answer = deferredPromise<boolean>()
+      const onResume = vi.fn(() => answer.promise)
       const mounted = await mountPaused({ pause: { reason: 'stopped' }, onResume })
       // Both taps land in one frame, before the disabled state can render.
       await act(async () => {
-        resumeButton(mounted).props.onPress()
-        resumeButton(mounted).props.onPress()
+        button(mounted, RESUME).props.onPress()
+        button(mounted, RESUME).props.onPress()
       })
       expect(onResume).toHaveBeenCalledTimes(1)
-      await act(async () => answer(true))
+      await act(async () => answer.resolve(true))
     })
 
     it('re-enables Resume when its answer is lost, so it can be tried again', async () => {
-      let answer: (resumed: boolean) => void = () => undefined
-      const onResume = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)))
+      let answer = deferredPromise<boolean>()
+      const onResume = vi.fn(() => (answer = deferredPromise<boolean>()).promise)
       const mounted = await mountPaused({ pause: { reason: 'stopped' }, onResume })
-      await act(async () => resumeButton(mounted).props.onPress())
-      expect(resumeButton(mounted).props.disabled).toBe(true)
+      await press(mounted, RESUME)
+      expect(button(mounted, RESUME).props.disabled).toBe(true)
       // A lost answer reads as not resumed.
-      await act(async () => answer(false))
-      expect(resumeButton(mounted).props.disabled).toBe(false)
-      await act(async () => resumeButton(mounted).props.onPress())
+      await act(async () => answer.resolve(false))
+      expect(button(mounted, RESUME).props.disabled).toBe(false)
+      await press(mounted, RESUME)
       expect(onResume).toHaveBeenCalledTimes(2)
     })
 
     it('keeps every target inside its row, and announces the header', async () => {
       const mounted = await mountPaused({ pause: { reason: 'stopped' } })
-      const row = mounted.root.findByProps({ testID: 'queued-header' })
-      expect(row.props.accessibilityLiveRegion).toBe('polite')
+      expect(queueHeader(mounted).props.accessibilityLiveRegion).toBe('polite')
       // Android drops touches outside the parent: nothing may pull a row or a button past its edge.
       // The box itself tucks under the composer, by padding nothing in it can be pressed on.
       const styled = mounted.root
@@ -623,20 +560,12 @@ describe('MobileNativeChatQueuedMessages', () => {
       try {
         const mounted = await mountPaused({
           pause: { reason: 'stopped' },
-          editor: {
-            messageId: 'waiting-1',
-            text: 'next',
-            saving: false,
-            canSave: true,
-            change: vi.fn(),
-            save: vi.fn(async () => true),
-            cancel: vi.fn()
-          }
+          editor: editorWith({ messageId: 'waiting-1', text: 'next' })
         })
-        const header = mounted.root.findByProps({ testID: 'queued-header' })
+        const header = queueHeader(mounted)
         for (const label of ['Delete every queued message', 'Resume sending the queued messages']) {
-          const button = mounted.root.findByProps({ accessibilityLabel: label })
-          expect(header.findAll((node) => node === button)).toHaveLength(0)
+          const target = button(mounted, label)
+          expect(header.findAll((node) => node === target)).toHaveLength(0)
         }
       } finally {
         fontScale = 1
@@ -644,14 +573,11 @@ describe('MobileNativeChatQueuedMessages', () => {
     })
 
     it('keeps Steer on its cards: one card can still go beside the paused rest', async () => {
-      const onSend = vi.fn(async () => true)
+      const onSend = accept()
       const mounted = await mountPaused({ pause: { reason: 'stopped' }, onSend })
-      const steer = mounted.root.findByProps({
-        accessibilityLabel: 'Submit without interrupting the model'
-      })
       expect(texts(mounted)).toContain('Steer')
       expect(texts(mounted)).not.toContain('Send')
-      await act(async () => steer.props.onPress())
+      await press(mounted, 'Submit without interrupting the model')
       expect(onSend).toHaveBeenCalledWith('waiting-1')
     })
   })
@@ -660,10 +586,10 @@ describe('MobileNativeChatQueuedMessages', () => {
     const mounted = await mount({
       cards: [card({ messageId: 'waiting-1' })],
       pause: { reason: 'stopped' },
-      onSend: vi.fn(async () => true),
-      onDelete: vi.fn(async () => true),
-      onClearAll: vi.fn(async () => true),
-      onEdit: vi.fn(async () => true)
+      onSend: accept(),
+      onDelete: accept(),
+      onClearAll: accept(),
+      onEdit: accept()
     })
     // The card's text is its own tap target, sized by the text it shows.
     const buttons = mounted.root.findAll(
@@ -683,8 +609,7 @@ describe('MobileNativeChatQueuedMessages', () => {
       'More actions'
     ])
     // The header row itself is the fold control, so the whole 32pt row is its target.
-    const header = mounted.root.findByProps({ testID: 'queued-header' })
-    expect(flatStyle(header.props.style).minHeight).toBe(32)
+    expect(flatStyle(queueHeader(mounted).props.style).minHeight).toBe(32)
     expect(style(buttons[0]!)).toMatchObject({ position: 'absolute', top: 0, bottom: 0 })
     // A minimum, so the header buttons grow with large system text instead of clipping.
     for (const button of buttons.slice(1, 3)) {
@@ -699,7 +624,7 @@ describe('MobileNativeChatQueuedMessages', () => {
     }
     expect(cardActions[0]!.minWidth).toBe(44)
     expect(cardActions.map((action) => action.width)).toEqual([undefined, 40, 44])
-    for (const row of mounted.root.findAllByProps({ testID: 'queued-card-row' })) {
+    for (const row of cardRows(mounted)) {
       expect(flatStyle(row.props.style).minHeight).toBeGreaterThanOrEqual(44)
     }
   })
@@ -707,15 +632,12 @@ describe('MobileNativeChatQueuedMessages', () => {
   it('caps a long queue in a scrolling list and shows a card the person just queued', async () => {
     const scrollToEnd = vi.fn()
     const mounted = create(createElement('View'), {
-      createNodeMock: (element) =>
-        element.type === 'ScrollView' ? { scrollToEnd, flashScrollIndicators: vi.fn() } : null
+      createNodeMock: (node) =>
+        node.type === 'ScrollView' ? { scrollToEnd, flashScrollIndicators: vi.fn() } : null
     })
-    renderer = mounted
     const ids = ['a', 'b', 'c', 'd', 'e']
     const show = async (cards: MobileQueuedMessageCard[]) => {
-      await act(async () => {
-        mounted.update(createElement(MobileNativeChatQueuedMessages, { cards }))
-      })
+      await redraw(mounted, { cards })
       return mounted.root.find((node) => String(node.type) === 'ScrollView')
     }
     const scroll = await show(ids.map((messageId) => card({ messageId })))
@@ -744,5 +666,6 @@ describe('MobileNativeChatQueuedMessages', () => {
     )
     await act(async () => scroll.props.onContentSizeChange(0, 2444))
     expect(scrollToEnd).not.toHaveBeenCalled()
+    act(() => mounted.unmount())
   })
 })

@@ -1,8 +1,8 @@
 // What each consult row's controls ask of the host, pressed as the owner presses them (SC-36).
 
 import { createElement, type ReactElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestInstance } from 'react-test-renderer'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type {
   AgentJournalDebateRoundItem,
@@ -17,6 +17,7 @@ import {
 } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import { mountTreeAsync } from '../test-support/mounted-react'
 
 vi.mock('../hooks/use-now', () => ({ useNow: () => 61_000 }))
 vi.mock('./MobileNativeChatProse', () => ({ Prose: 'Prose' }))
@@ -141,34 +142,37 @@ function setup() {
   return { actions, consult, openActions }
 }
 
-let renderer: ReactTestRenderer | null = null
-
 // mocked react-native components are string tags, which ReactTestInstance's ElementType omits
 function hostType(node: ReactTestInstance): unknown {
   return node.type
 }
 
-afterEach(() => {
-  act(() => renderer?.unmount())
-  renderer = null
-})
+const hosts = (root: ReactTestInstance, type: string) =>
+  root.findAll((node) => hostType(node) === type)
 
-async function mount(
-  row: ReactElement,
-  consult: MobileNativeChatConsult,
-  openActions: () => void
-): Promise<ReactTestInstance> {
-  await act(async () => {
-    renderer = create(
-      createElement(
-        MobileNativeChatRowOverlaysContext.Provider,
-        { value: { openImage: vi.fn(), openActions } },
-        createElement(MobileNativeChatConsultContext.Provider, { value: consult }, row)
-      )
+async function mount(row: ReactElement, context = setup()) {
+  const tree = await mountTreeAsync(
+    createElement(
+      MobileNativeChatRowOverlaysContext.Provider,
+      { value: { openImage: vi.fn(), openActions: context.openActions } },
+      createElement(MobileNativeChatConsultContext.Provider, { value: context.consult }, row)
     )
-  })
-  return renderer!.root
+  )
+  return { ...context, tree, root: tree.root }
 }
+
+const mountPeerCard = (
+  fields: Partial<AgentJournalPeerCardItem> = {},
+  { continueToLead = false, context = setup() } = {}
+) =>
+  mount(
+    createElement(MobileNativeChatPeerCardRow, {
+      message,
+      item: peerCard(fields),
+      continueToLead
+    }),
+    context
+  )
 
 function labels(root: ReactTestInstance): string[] {
   return root
@@ -187,16 +191,11 @@ async function press(root: ReactTestInstance, label: string): Promise<void> {
 
 describe('MobileNativeChatPeerCardRow', () => {
   it('watches or stops a running peer (SC-16, SC-33)', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatPeerCardRow, {
-        message,
-        item: peerCard({ state: 'running', activity: 'reading reattach.ts', reply: null }),
-        continueToLead: false
-      }),
-      consult,
-      openActions
-    )
+    const { actions, consult, root } = await mountPeerCard({
+      state: 'running',
+      activity: 'reading reattach.ts',
+      reply: null
+    })
 
     await press(root, 'Stop')
     await press(root, 'Watch')
@@ -206,19 +205,10 @@ describe('MobileNativeChatPeerCardRow', () => {
   })
 
   it('retries a failed peer (SC-32)', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatPeerCardRow, {
-        message,
-        item: peerCard({
-          state: 'failed',
-          reply: null,
-          failure: { reason: 'crashed', detail: 'exit 1', resetsAt: null }
-        }),
-        continueToLead: true
-      }),
-      consult,
-      openActions
+    const failure = { reason: 'crashed' as const, detail: 'exit 1', resetsAt: null }
+    const { actions, root } = await mountPeerCard(
+      { state: 'failed', reply: null, failure },
+      { continueToLead: true }
     )
 
     expect(labels(root)).not.toContain('Mark open')
@@ -230,23 +220,14 @@ describe('MobileNativeChatPeerCardRow', () => {
   })
 
   it('marks a settled reply open with the disputed point, and starts the peer fresh (SC-6, SC-14)', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatPeerCardRow, {
-        message,
-        item: peerCard(),
-        continueToLead: false
-      }),
-      consult,
-      openActions
-    )
+    const { actions, root } = await mountPeerCard()
 
     expect(labels(root)).not.toContain('Continue to lead')
     await press(root, 'Start fresh')
     await press(root, 'Mark open')
-    const field = root.find((node) => hostType(node) === 'TextInput')
+    const [field] = hosts(root, 'TextInput')
     await act(async () => {
-      field.props.onChangeText('  the lock is released early ')
+      field!.props.onChangeText('  the lock is released early ')
     })
     await press(root, 'Mark open')
 
@@ -255,16 +236,7 @@ describe('MobileNativeChatPeerCardRow', () => {
   })
 
   it("shows the card's exact provenance from its model badge and copies its own reply (SC-15)", async () => {
-    const { consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatPeerCardRow, {
-        message,
-        item: peerCard(),
-        continueToLead: false
-      }),
-      consult,
-      openActions
-    )
+    const { openActions, root } = await mountPeerCard()
 
     await press(root, 'Model claude-fable-5-2')
 
@@ -276,23 +248,13 @@ describe('MobileNativeChatPeerCardRow', () => {
   })
 
   it("says which model asked, and falls back to the lead's harness on an older host's card (SC-15)", async () => {
-    const { consult, openActions } = setup()
+    const context = setup()
     const askedBy = async (fields: Partial<AgentJournalPeerCardItem>) => {
-      const root = await mount(
-        createElement(MobileNativeChatPeerCardRow, {
-          message,
-          item: peerCard(fields),
-          continueToLead: false
-        }),
-        consult,
-        openActions
-      )
-      const lines = root
-        .findAll((node) => hostType(node) === 'Text')
+      const { tree, root } = await mountPeerCard(fields, { context })
+      const lines = hosts(root, 'Text')
         .map((node) => [node.props.children].flat().join(''))
         .filter((text) => text.startsWith('asked by'))
-      act(() => renderer?.unmount())
-      renderer = null
+      act(() => tree.unmount())
       return lines
     }
 
@@ -302,20 +264,12 @@ describe('MobileNativeChatPeerCardRow', () => {
   })
 
   it("shows the host's refusal where a failed send shows", async () => {
-    const { actions, consult, openActions } = setup()
-    vi.mocked(actions.startFresh).mockResolvedValueOnce({
+    const context = setup()
+    vi.mocked(context.actions.startFresh).mockResolvedValueOnce({
       status: 'refused',
       message: 'That consult or debate is no longer on this host.'
     })
-    const root = await mount(
-      createElement(MobileNativeChatPeerCardRow, {
-        message,
-        item: peerCard(),
-        continueToLead: false
-      }),
-      consult,
-      openActions
-    )
+    const { consult, root } = await mountPeerCard({}, { context })
 
     await press(root, 'Start fresh')
 
@@ -326,13 +280,11 @@ describe('MobileNativeChatPeerCardRow', () => {
 })
 
 describe('MobileNativeChatOpenPointRow', () => {
+  const pointRow = (fields: Partial<AgentJournalOpenPointItem> = {}) =>
+    createElement(MobileNativeChatOpenPointRow, { item: openPoint(fields) })
+
   it('sides with the lead or the peer, or dismisses the point (SC-19, SC-20)', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatOpenPointRow, { item: openPoint() }),
-      consult,
-      openActions
-    )
+    const { actions, root } = await mount(pointRow())
 
     await press(root, 'Side with Claude Code')
     await press(root, 'Side with neon')
@@ -346,12 +298,7 @@ describe('MobileNativeChatOpenPointRow', () => {
   })
 
   it('reads as one quiet line once resolved', async () => {
-    const { consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatOpenPointRow, { item: openPoint({ state: 'sided-peer' }) }),
-      consult,
-      openActions
-    )
+    const { root } = await mount(pointRow({ state: 'sided-peer' }))
 
     expect(labels(root)).toEqual([])
     expect(root.find((node) => hostType(node) === 'Text').props.children).toContain(
@@ -361,13 +308,11 @@ describe('MobileNativeChatOpenPointRow', () => {
 })
 
 describe('MobileNativeChatDebateControls', () => {
+  const controls = (state: AgentJournalDebateRoundItem['state']) =>
+    createElement(MobileNativeChatDebateControls, { round: debateRound(state) })
+
   it('wraps up, adds a round or stops a running debate (SC-24)', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatDebateControls, { round: debateRound('running') }),
-      consult,
-      openActions
-    )
+    const { actions, root } = await mount(controls('running'))
 
     await press(root, 'Wrap up')
     await press(root, '+1 round')
@@ -381,12 +326,7 @@ describe('MobileNativeChatDebateControls', () => {
   })
 
   it('offers no Wrap up once the debate is already wrapping up or paused', async () => {
-    const { consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatDebateControls, { round: debateRound('paused') }),
-      consult,
-      openActions
-    )
+    const { root } = await mount(controls('paused'))
 
     expect(labels(root)).toEqual(['+1 round', 'Stop'])
   })
@@ -396,20 +336,12 @@ describe('MobileNativeChatDebateControls', () => {
 describe('MobileNativeChatPeerSessionBanner', () => {
   const peer = { leadSessionId: 'lead', name: 'fable', peerKey: 'saved:fable', retired: false }
 
-  function text(root: ReactTestInstance): string {
-    return root
-      .findAll((node) => hostType(node) === 'Text')
-      .map((node) => node.props.children)
-      .join(' ')
-  }
+  const banner = (retired: boolean) =>
+    createElement(MobileNativeChatPeerSessionBanner, { peer: { ...peer, retired } })
+  const text = (root: ReactTestInstance) => texts(root).join(' ')
 
   it('offers Start fresh for a live peer and starts it fresh by its key (SC-17)', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatPeerSessionBanner, { peer }),
-      consult,
-      openActions
-    )
+    const { actions, root } = await mount(banner(false))
 
     expect(text(root)).toContain('Read-only peer session')
     await press(root, 'Start fresh')
@@ -417,12 +349,7 @@ describe('MobileNativeChatPeerSessionBanner', () => {
   })
 
   it('says a retired peer session ended and offers nothing to press', async () => {
-    const { consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatPeerSessionBanner, { peer: { ...peer, retired: true } }),
-      consult,
-      openActions
-    )
+    const { root } = await mount(banner(true))
 
     expect(text(root)).toContain('This fable session ended')
     expect(labels(root)).toEqual([])
@@ -430,88 +357,70 @@ describe('MobileNativeChatPeerSessionBanner', () => {
 })
 
 function texts(root: ReactTestInstance): string[] {
-  return root
-    .findAll((node) => hostType(node) === 'Text')
-    .map((node) => String(node.props.children))
+  return hosts(root, 'Text').map((node) => String(node.props.children))
 }
 
 describe('Save as decision (SC-27)', () => {
-  it("opens from a finished debate's newest round only", async () => {
-    const { consult, openActions } = setup()
-    const round = debateRound('finished')
-    const root = await mount(
-      createElement(MobileNativeChatDebateRoundRow, { item: round, latest: true }),
-      consult,
-      openActions
+  const roundRow = (item: ConsultItemOf<'debate-round'>, latest = true) =>
+    createElement(MobileNativeChatDebateRoundRow, { item, latest })
+
+  async function mountExportSheet(items: AgentJournalRenderItem[]) {
+    const context = setup()
+    return mount(
+      createElement(MobileNativeChatDebateExportSheet, {
+        destination,
+        round: debateRound('finished'),
+        items,
+        leadLabel: 'Claude Code',
+        actions: context.actions,
+        reportError: context.consult.reportError,
+        onClose: vi.fn()
+      }),
+      context
     )
+  }
+  const field = (root: ReactTestInstance, name: string) =>
+    hosts(root, 'TextInput').find((node) => node.props.testID === `debate-export-${name}`)!
+
+  it("opens from a finished debate's newest round only", async () => {
+    const context = setup()
+    const round = debateRound('finished')
+    const { consult, tree, root } = await mount(roundRow(round), context)
     await press(root, 'Save note')
     expect(consult.openDebateExport).toHaveBeenCalledWith(round, destination)
-    act(() => renderer?.unmount())
+    act(() => tree.unmount())
 
-    const earlier = await mount(
-      createElement(MobileNativeChatDebateRoundRow, { item: round, latest: false }),
-      consult,
-      openActions
-    )
-    expect(labels(earlier)).toEqual([])
+    const earlier = await mount(roundRow(round, false), context)
+    expect(labels(earlier.root)).toEqual([])
   })
 
   it('has no action without an approved destination, even on previously available rounds', async () => {
-    const { consult, openActions } = setup()
-    consult.actions.destinations = async () => []
-    const root = await mount(
-      createElement(MobileNativeChatDebateRoundRow, {
-        item: debateRound('finished'),
-        latest: true
-      }),
-      consult,
-      openActions
-    )
+    const context = setup()
+    context.consult.actions.destinations = async () => []
+    const { root } = await mount(roundRow(debateRound('finished')), context)
     expect(labels(root)).toEqual([])
   })
 
   it('shows the saved id instead of the button, so it is never filed twice', async () => {
-    const { consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatDebateRoundRow, {
-        item: debateRound('finished', { state: 'saved', decisionId: 'D-7', reason: null }),
-        latest: true
-      }),
-      consult,
-      openActions
-    )
+    const saved = debateRound('finished', { state: 'saved', decisionId: 'D-7', reason: null })
+    const { root } = await mount(roundRow(saved))
     expect(labels(root)).toEqual([])
     expect(texts(root)).toContain('Saved as D-7')
   })
 
   it('files the prefilled draft as the owner edited it', async () => {
-    const { actions, consult, openActions } = setup()
     const summary = renderItem('summary', {
       kind: 'message' as const,
       role: 'assistant' as const,
       blocks: [{ type: 'text' as const, text: 'Use a per-worktree cache.' }]
     })
-    const root = await mount(
-      createElement(MobileNativeChatDebateExportSheet, {
-        destination,
-        round: debateRound('finished'),
-        items: [summary, openPoint()],
-        leadLabel: 'Claude Code',
-        actions,
-        reportError: consult.reportError,
-        onClose: vi.fn()
-      }),
-      consult,
-      openActions
-    )
-    const field = (name: string) =>
-      root.find((node) => hostType(node) === 'TextInput' && node.props.testID === name)
-    expect(field('debate-export-context').props.value).toBe('Claude Code and neon debated: caches')
-    expect(field('debate-export-openPoints').props.value).toBe(
+    const { actions, consult, root } = await mountExportSheet([summary, openPoint()])
+    expect(field(root, 'context').props.value).toBe('Claude Code and neon debated: caches')
+    expect(field(root, 'openPoints').props.value).toBe(
       'Still open:\n- the renew holds the lock throughout'
     )
     await act(async () => {
-      field('debate-export-title').props.onChangeText('  per-worktree caches ')
+      field(root, 'title').props.onChangeText('  per-worktree caches ')
     })
     await press(root, 'Save note')
 
@@ -525,25 +434,9 @@ describe('Save as decision (SC-27)', () => {
   })
 
   it('keeps an empty title from being filed', async () => {
-    const { actions, consult, openActions } = setup()
-    const root = await mount(
-      createElement(MobileNativeChatDebateExportSheet, {
-        destination,
-        round: debateRound('finished'),
-        items: [],
-        leadLabel: 'Claude Code',
-        actions,
-        reportError: consult.reportError,
-        onClose: vi.fn()
-      }),
-      consult,
-      openActions
-    )
-    const title = root.find(
-      (node) => hostType(node) === 'TextInput' && node.props.testID === 'debate-export-title'
-    )
+    const { root } = await mountExportSheet([])
     await act(async () => {
-      title.props.onChangeText('   ')
+      field(root, 'title').props.onChangeText('   ')
     })
     const save = root.find(
       (node) => hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Save note'

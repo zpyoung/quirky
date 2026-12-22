@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileNativeChatView } from './MobileNativeChatView'
 import { useMobileNativeChatPromptPresentation } from './use-mobile-native-chat-prompt-presentation'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { deferredPromise } from '../test-support/deferred-promise'
 vi.mock('react-native', async () => {
   const React = await import('react')
   return (await import('../test-support/native-module-stubs')).reactNativeStub({
@@ -14,38 +15,6 @@ vi.mock('react-native', async () => {
     })
   })
 })
-vi.mock('react-native-gesture-handler', () => {
-  type GestureChain = {
-    runOnJS: () => GestureChain
-    onStart: () => GestureChain
-    onUpdate: () => GestureChain
-  }
-  const chain: GestureChain = { runOnJS: () => chain, onStart: () => chain, onUpdate: () => chain }
-  return {
-    Gesture: { Simultaneous: () => ({}), Native: () => ({}), Pinch: () => chain },
-    GestureDetector: 'GestureDetector',
-    GestureHandlerRootView: 'GestureHandlerRootView'
-  }
-})
-vi.mock('lucide-react-native', () =>
-  Object.fromEntries(
-    [
-      'ArrowDown',
-      'ArrowUp',
-      'ChevronDown',
-      'ChevronUp',
-      'ChevronsDownUp',
-      'ChevronsUpDown',
-      'ShieldQuestion',
-      'ImagePlus',
-      'Package',
-      'Plus',
-      'Mic',
-      'Square',
-      'X'
-    ].map((x) => [x, x])
-  )
-)
 vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMessage' }))
 vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
 vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
@@ -115,6 +84,10 @@ const render = async (overrides: Overrides) => {
 const sendButton = () => tree!.root.findByProps({ accessibilityLabel: 'Send message' })
 const approvalAction = () =>
   tree!.root.findByProps({ testID: 'native-chat-approval-actions' }).findByType(Pressable)
+const pressApproval = () =>
+  act(async () => {
+    await approvalAction().props.onPress()
+  })
 afterEach(() => {
   act(() => tree?.unmount())
   tree = null
@@ -126,9 +99,7 @@ describe('terminal prompt presentation with the production view, card and compos
     const onRespondPermission = vi.fn(async () => true)
     await render({ permission, onRespondPermission })
     expect(sendButton().props.disabled).toBe(true)
-    await act(async () => {
-      await approvalAction().props.onPress()
-    })
+    await pressApproval()
     expect(onRespondPermission).toHaveBeenCalledExactlyOnceWith(String.fromCharCode(27))
     expect(tree!.root.findAllByProps({ testID: 'native-chat-approval-actions' })).toHaveLength(0)
     expect(sendButton().props.disabled).toBe(false)
@@ -143,50 +114,37 @@ describe('terminal prompt presentation with the production view, card and compos
   it('refused or unknown answers keep the choices enabled', async () => {
     const onRespondPermission = vi.fn(async () => false)
     await render({ permission, onRespondPermission })
-    await act(async () => {
-      await approvalAction().props.onPress()
-    })
+    await pressApproval()
     expect(approvalAction().props.disabled).toBe(false)
     expect(sendButton().props.disabled).toBe(true)
   })
 
   it('a late answer cannot reshow an answered replacement occurrence', async () => {
-    let finishOld: (accepted: boolean) => void = () => {}
+    const old = deferredPromise<boolean>()
     const onRespondPermission = vi
       .fn<(send: string) => Promise<boolean>>()
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          finishOld = resolve
-        })
-      )
+      .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce(true)
     await render({ permission, onRespondPermission })
     act(() => {
       void approvalAction().props.onPress()
     })
     await render({ permission, onRespondPermission, waitStartedAt: 20 })
-    await act(async () => {
-      await approvalAction().props.onPress()
-    })
+    await pressApproval()
     expect(sendButton().props.disabled).toBe(false)
-    await act(async () => finishOld(true))
+    await act(async () => old.resolve(true))
     expect(sendButton().props.disabled).toBe(false)
   })
 
   it('a late answer cannot dismiss a replacement session', async () => {
-    let finishOld: (accepted: boolean) => void = () => {}
-    const onRespondPermission = vi.fn(
-      () =>
-        new Promise<boolean>((resolve) => {
-          finishOld = resolve
-        })
-    )
+    const old = deferredPromise<boolean>()
+    const onRespondPermission = vi.fn(() => old.promise)
     await render({ permission, onRespondPermission })
     act(() => {
       void approvalAction().props.onPress()
     })
     await render({ permission, onRespondPermission, sessionKey: 'session-2' })
-    await act(async () => finishOld(true))
+    await act(async () => old.resolve(true))
     expect(sendButton().props.disabled).toBe(true)
     expect(approvalAction().props.disabled).toBe(false)
   })

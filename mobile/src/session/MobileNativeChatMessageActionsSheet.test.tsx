@@ -1,8 +1,10 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, type ReactTestRenderer } from 'react-test-renderer'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
+import { mountTree } from '../test-support/mounted-react'
+import { chatMessage, hostNodes, proseMessage } from './mobile-native-chat-message-row.test-fixture'
 
 const { writeText, alert } = vi.hoisted(() => ({ writeText: vi.fn(), alert: vi.fn() }))
 vi.mock('react-native', async () =>
@@ -11,31 +13,23 @@ vi.mock('react-native', async () =>
     Platform: { OS: 'android' }
   })
 )
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 24, bottom: 16, left: 0, right: 0 })
-}))
+vi.mock('react-native-safe-area-context', async () =>
+  (await import('../test-support/native-module-stubs')).safeAreaStub({ top: 24, bottom: 16 })
+)
 vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText }) }))
 // Keep the real drawer lifecycle; only native animation completion is driven by the test.
 vi.mock('../components/mounted-bottom-drawer', () => ({ MountedBottomDrawer: 'MountedDrawer' }))
 
-const message: NativeChatMessage = {
-  id: 'reply',
-  source: 'transcript',
-  role: 'assistant',
-  timestamp: null,
-  blocks: [{ type: 'text', text: 'First words' }]
-}
+const message = proseMessage('assistant', 'First words', { id: 'reply' })
 
 describe('message selection actions', () => {
-  let renderer: ReactTestRenderer | null = null
+  let renderer: ReactTestRenderer
   const onClose = vi.fn()
-  const nodes = (type: string) => renderer!.root.findAll((node) => String(node.type) === type)
+  const nodes = (type: string) => hostNodes(renderer.root, type)
+  const element = (value: NativeChatMessage) =>
+    createElement(MobileNativeChatMessageActionsSheet, { message: value, onClose })
   const render = (value = message) => {
-    act(() => {
-      renderer = create(
-        createElement(MobileNativeChatMessageActionsSheet, { message: value, onClose })
-      )
-    })
+    renderer = mountTree(element(value))
   }
   const pressAction = (index: number) => act(() => nodes('Pressable')[index]!.props.onPress())
   const finishClosing = () => act(() => nodes('MountedDrawer')[0]!.props.onHidden())
@@ -44,19 +38,12 @@ describe('message selection actions', () => {
     vi.clearAllMocks()
     writeText.mockResolvedValue(undefined)
   })
-  afterEach(() => act(() => renderer?.unmount()))
 
   it('waits for drawer removal, then selects a stable snapshot while the reply streams', () => {
     render()
     act(() =>
-      renderer!.update(
-        createElement(MobileNativeChatMessageActionsSheet, {
-          message: {
-            ...message,
-            blocks: [{ type: 'text', text: 'First words plus streamed text' }]
-          },
-          onClose
-        })
+      renderer.update(
+        element(proseMessage('assistant', 'First words plus streamed text', { id: 'reply' }))
       )
     )
     pressAction(1)
@@ -106,7 +93,7 @@ describe('message selection actions', () => {
       '```text\n::quirky-visual{file="example.html"}\n```'
     ]
   ] as const)('copies the %s source %j through Android message actions', (role, text, expected) => {
-    render({ ...message, role, blocks: [{ type: 'text', text }] })
+    render(proseMessage(role, text, { id: 'reply' }))
     expect(nodes('Pressable').map((node) => node.props.disabled)).toEqual([undefined, undefined])
     pressAction(0)
     expect(writeText.mock.calls).toEqual([[expected]])
@@ -132,7 +119,7 @@ describe('message selection actions', () => {
   })
 
   it('disables actions when the message has no copyable prose', () => {
-    render({ ...message, blocks: [{ type: 'image-ref', path: '/image.png' }] })
+    render(chatMessage('assistant', [{ type: 'image-ref', path: '/image.png' }]))
     expect(nodes('Pressable').map((node) => node.props.disabled)).toEqual([true, true])
     expect(writeText).not.toHaveBeenCalled()
   })

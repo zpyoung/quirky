@@ -1,10 +1,11 @@
 import { createElement } from 'react'
-import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import { act, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentChildRowContextForSessionStream } from '../../../src/shared/agent-child-row-stream-context'
 import type { AgentChildWorkView } from '../../../src/shared/agent-status-child-work-view'
 import type { AgentSessionBackgroundTaskState } from '../../../src/shared/agent-session-wire'
 import { structuredSessionBackgroundTasksView } from '../../../src/shared/structured-session-background-tasks-view'
+import { mountTree } from '../test-support/mounted-react'
 import { MobileNativeChatBackgroundTasks } from './MobileNativeChatBackgroundTasks'
 
 const NOW = 10_000_000
@@ -68,24 +69,34 @@ function tasksFor(
   }
 }
 
-describe('MobileNativeChatBackgroundTasks', () => {
-  let renderer: ReactTestRenderer | null = null
+type Monitoring = Omit<Extract<AgentSessionBackgroundTaskState, object>, 'state'>
 
+const monitoring = (
+  fields: Monitoring,
+  options: Parameters<typeof tasksFor>[1] = {}
+): Props['tasks'] => tasksFor({ state: 'monitoring', ...fields }, options)
+
+const shell = view('s', { kind: 'command', description: 'npm test' })
+
+/** A Stop that stays in flight until `finish` answers the latest call. */
+function heldStop() {
+  let answer: (result: StopResult) => void = () => {}
+  return {
+    stop: vi.fn(() => new Promise<StopResult>((resolve) => (answer = resolve))),
+    finish: (result: StopResult) => act(async () => answer(result))
+  }
+}
+
+describe('MobileNativeChatBackgroundTasks', () => {
   afterEach(() => {
-    act(() => renderer?.unmount())
-    renderer = null
     windowWidth.value = 430
   })
 
-  function mount(tasks: Props['tasks']): ReactTestRenderer {
-    act(() => renderer?.unmount())
-    const mounted = create(createElement('View'))
-    renderer = mounted
-    act(() => {
-      mounted.update(createElement(MobileNativeChatBackgroundTasks, { tasks }))
-    })
-    return mounted
-  }
+  const element = (tasks: Props['tasks']) =>
+    createElement(MobileNativeChatBackgroundTasks, { tasks })
+  const mount = (tasks: Props['tasks']): ReactTestRenderer => mountTree(element(tasks))
+  const redraw = (mounted: ReactTestRenderer, tasks: Props['tasks']) =>
+    act(() => mounted.update(element(tasks)))
 
   function textOf(node: ReactTestInstance): string {
     return node.children
@@ -113,10 +124,16 @@ describe('MobileNativeChatBackgroundTasks', () => {
         String(node.type) === 'Pressable' && node.props.accessibilityState?.expanded !== undefined
     )[0]!
   }
-
-  function expand(mounted: ReactTestRenderer): void {
-    act(() => header(mounted).props.onPress())
-  }
+  const headerLabel = (mounted: ReactTestRenderer): unknown =>
+    header(mounted).props.accessibilityLabel
+  const press = (node: ReactTestInstance) => act(() => node.props.onPress())
+  const expand = (mounted: ReactTestRenderer) => press(header(mounted))
+  const rows = (mounted: ReactTestRenderer) =>
+    mounted.root.findAll((node) => node.props.testID === 'background-task-row')
+  const textNodes = (node: ReactTestInstance) =>
+    node.findAll((child) => String(child.type) === 'Text')
+  const groupLabel = (mounted: ReactTestRenderer) =>
+    textNodes(mounted.root).find((node) => node.props.children === 'Agents')!
 
   function stopButtons(mounted: ReactTestRenderer): ReactTestInstance[] {
     return mounted.root.findAll(
@@ -125,6 +142,18 @@ describe('MobileNativeChatBackgroundTasks', () => {
         typeof node.props.accessibilityLabel === 'string' &&
         node.props.accessibilityLabel.startsWith('Stop')
     )
+  }
+  const stopLabels = (mounted: ReactTestRenderer): unknown[] =>
+    stopButtons(mounted).map((button) => button.props.accessibilityLabel)
+  const stopDisabled = (mounted: ReactTestRenderer): unknown[] =>
+    stopButtons(mounted).map((button) => button.props.disabled)
+  const pressStop = (mounted: ReactTestRenderer, index = 0) => press(stopButtons(mounted)[index]!)
+
+  function expectStopTarget(stop: ReactTestInstance): void {
+    const style = styleOf(stop)
+    expect(style).toMatchObject({ minHeight: 32, minWidth: 44 })
+    expect(stop.props.hitSlop).toBe(6)
+    expect(Number(style.minHeight) + 2 * stop.props.hitSlop).toBe(44)
   }
 
   it('draws nothing while no child work runs', () => {
@@ -137,55 +166,60 @@ describe('MobileNativeChatBackgroundTasks', () => {
   })
 
   it('counts by kind on a wide strip and drops to a total once narrow', () => {
-    const mounted = mount(
-      tasksFor({
-        state: 'monitoring',
-        children: [view('a'), view('b'), view('s', { kind: 'command', description: 'npm test' })]
-      })
-    )
-    expect(header(mounted).props.accessibilityLabel).toBe('2 agents · 1 shell')
+    const mounted = mount(monitoring({ children: [view('a'), view('b'), shell] }))
+    expect(headerLabel(mounted)).toBe('2 agents · 1 shell')
     const strip = mounted.root.find((node) => node.props.testID === 'background-tasks-strip')
     act(() => strip.props.onLayout({ nativeEvent: { layout: { width: 343 } } }))
-    expect(header(mounted).props.accessibilityLabel).toBe('3 background tasks')
+    expect(headerLabel(mounted)).toBe('3 background tasks')
   })
 
-  it('starts narrow on a phone-width window, as desktop starts from its viewport', () => {
-    windowWidth.value = 375
-    const mounted = mount(
-      tasksFor({
-        state: 'monitoring',
-        children: [view('a'), view('s', { kind: 'command', description: 'npm test' })]
-      })
-    )
-    expect(header(mounted).props.accessibilityLabel).toBe('2 background tasks')
-  })
-
-  it('leads with a waiting agent and its reason', () => {
-    const mounted = mount(
-      tasksFor({ state: 'monitoring', children: [view('a', { state: 'waiting' })] })
-    )
-    expect(header(mounted).props.accessibilityLabel).toBe('1 agent waiting — needs approval')
+  it.each([
+    {
+      name: 'starts narrow on a phone-width window, as desktop starts from its viewport',
+      width: 375,
+      children: [view('a'), shell],
+      label: '2 background tasks'
+    },
+    {
+      name: 'starts narrow when the window less its margins is narrow',
+      width: 400,
+      children: [view('a'), shell],
+      label: '2 background tasks'
+    },
+    {
+      name: 'leads with a waiting agent and its reason',
+      width: 430,
+      children: [view('a', { state: 'waiting' })],
+      label: '1 agent waiting — needs approval'
+    },
+    {
+      name: 'keeps one waiting kind in its state form on a phone-width strip',
+      width: 375,
+      children: [view('a', { state: 'waiting' }), view('b', { state: 'waiting' })],
+      label: '2 agents waiting — needs approval'
+    },
+    {
+      name: 'keeps one mixed kind in its state form on a phone-width strip',
+      width: 375,
+      children: [view('a'), view('b', { state: 'waiting' })],
+      label: '2 agents — 1 working, 1 waiting'
+    }
+  ])('$name', ({ width, children, label }) => {
+    windowWidth.value = width
+    expect(headerLabel(mount(monitoring({ children })))).toBe(label)
   })
 
   it('opens to rows grouped by kind, with tokens and elapsed', () => {
-    const mounted = mount(
-      tasksFor({ state: 'monitoring', children: [view('a', { totalTokens: 18_130 })] })
-    )
-    expect(
-      mounted.root.findAll((node) => node.props.testID === 'background-task-row')
-    ).toHaveLength(0)
+    const mounted = mount(monitoring({ children: [view('a', { totalTokens: 18_130 })] }))
+    expect(rows(mounted)).toHaveLength(0)
     expand(mounted)
-    const rows = mounted.root.findAll((node) => node.props.testID === 'background-task-row')
-    expect(rows.map(textOf)).toEqual(['review a · Agent18.1k · 1m 5s'])
+    expect(rows(mounted).map(textOf)).toEqual(['review a · Agent18.1k · 1m 5s'])
     // Uppercased by style, so a screen reader hears the word itself.
-    const label = mounted.root.find(
-      (node) => String(node.type) === 'Text' && node.props.children === 'Agents'
-    )
-    expect(label.props.style).toMatchObject({ textTransform: 'uppercase' })
+    expect(groupLabel(mounted).props.style).toMatchObject({ textTransform: 'uppercase' })
   })
 
   it('keeps the collapsed header compact and requests a 44pt hit rectangle', () => {
-    const mounted = mount(tasksFor({ state: 'monitoring', children: [view('a')] }))
+    const mounted = mount(monitoring({ children: [view('a')] }))
     const toggle = header(mounted)
     const style = styleOf(toggle)
     expect(style.minHeight).toBe(36)
@@ -202,28 +236,17 @@ describe('MobileNativeChatBackgroundTasks', () => {
   })
 
   it('uses compact rows and Stop controls with tight group spacing', () => {
-    const mounted = mount(
-      tasksFor({ state: 'monitoring', supportsTaskStop: true, children: [view('a'), view('b')] })
-    )
+    const mounted = mount(monitoring({ supportsTaskStop: true, children: [view('a'), view('b')] }))
     expand(mounted)
-    const rows = mounted.root.findAll((node) => node.props.testID === 'background-task-row')
-    expect(rows).toHaveLength(2)
-    for (const row of rows) {
+    expect(rows(mounted)).toHaveLength(2)
+    for (const row of rows(mounted)) {
       expect(row.type).toBe('View')
       expect(row.props.hitSlop).toBeUndefined()
       expect(styleOf(row).minHeight).toBe(32)
     }
-    const stops = stopButtons(mounted)
-    expect(stops).toHaveLength(2)
-    for (const stop of stops) {
-      const style = styleOf(stop)
-      expect(style).toMatchObject({ minHeight: 32, minWidth: 44 })
-      expect(stop.props.hitSlop).toBe(6)
-      expect(Number(style.minHeight) + 2 * stop.props.hitSlop).toBe(44)
-    }
-    const label = mounted.root.find(
-      (node) => String(node.type) === 'Text' && node.props.children === 'Agents'
-    )
+    expect(stopButtons(mounted)).toHaveLength(2)
+    stopButtons(mounted).forEach(expectStopTarget)
+    const label = groupLabel(mounted)
     expect(label.parent?.props.style).toMatchObject({ paddingTop: 4, paddingBottom: 4 })
     expect(styleOf(label).paddingBottom).toBe(2)
   })
@@ -231,21 +254,19 @@ describe('MobileNativeChatBackgroundTasks', () => {
   it('lets compact content grow with Dynamic Type and ellipsizes single-line fields', () => {
     windowWidth.value = 320
     const mounted = mount(
-      tasksFor({
-        state: 'monitoring',
+      monitoring({
         supportsTaskStop: true,
         children: [view('a', { state: 'waiting', description: 'A long agent task '.repeat(20) })]
       })
     )
     expand(mounted)
-    const row = mounted.root.find((node) => node.props.testID === 'background-task-row')
-    const rowText = row.find(
+    const [row] = rows(mounted)
+    const rowText = row!.find(
       (node) => String(node.type) === 'Text' && node.props.numberOfLines === 1
     )
     expect(rowText.props.ellipsizeMode).toBe('tail')
     expect(styleOf(rowText)).toMatchObject({ flex: 1, minWidth: 0, fontSize: 12 })
-    const headerTexts = header(mounted).findAll((node) => String(node.type) === 'Text')
-    for (const text of headerTexts) {
+    for (const text of textNodes(header(mounted))) {
       expect(text.props).toMatchObject({ numberOfLines: 1, ellipsizeMode: 'tail' })
       expect(styleOf(text)).toMatchObject({ flexShrink: 1, fontSize: 12 })
     }
@@ -263,88 +284,58 @@ describe('MobileNativeChatBackgroundTasks', () => {
   })
 
   it('stops one row by its provider id and holds its button while the Stop is on its way', async () => {
-    let finish: (result: StopResult) => void = () => {}
-    const stop = vi.fn(() => new Promise<StopResult>((resolve) => (finish = resolve)))
-    const mounted = mount(
-      tasksFor(
-        {
-          state: 'monitoring',
-          supportsTaskStop: true,
-          children: [view('a'), view('b', { stoppable: false })]
-        },
-        { stop }
-      )
-    )
+    const { stop, finish } = heldStop()
+    const children = [view('a'), view('b', { stoppable: false })]
+    const mounted = mount(monitoring({ supportsTaskStop: true, children }, { stop }))
     expand(mounted)
-    const buttons = stopButtons(mounted)
-    expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual(['Stop review a'])
-    act(() => buttons[0]!.props.onPress())
-    act(() => buttons[0]!.props.onPress())
+    expect(stopLabels(mounted)).toEqual(['Stop review a'])
+    const button = stopButtons(mounted)[0]!
+    press(button)
+    press(button)
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stop).toHaveBeenCalledWith('task-a')
-    expect(stopButtons(mounted)[0]!.props.disabled).toBe(true)
+    expect(stopDisabled(mounted)).toEqual([true])
     // Unconfirmed: the row is the verdict, so its Stop is offered again.
-    await act(async () => finish(UNCONFIRMED))
-    expect(stopButtons(mounted)[0]!.props.disabled).toBe(false)
+    await finish(UNCONFIRMED)
+    expect(stopDisabled(mounted)).toEqual([false])
   })
 
   it('keeps a confirmed Stop held until its row leaves, and offers it again if the row comes back', async () => {
-    let finish: (result: StopResult) => void = () => {}
-    const stop = vi.fn(() => new Promise<StopResult>((resolve) => (finish = resolve)))
-    const running = { state: 'monitoring' as const, supportsTaskStop: true }
-    const mounted = mount(tasksFor({ ...running, children: [view('a'), view('b')] }, { stop }))
-    const show = (children: AgentChildWorkView[]) =>
-      act(() => {
-        mounted.update(
-          createElement(MobileNativeChatBackgroundTasks, {
-            tasks: tasksFor({ ...running, children }, { stop })
-          })
-        )
-      })
+    const { stop, finish } = heldStop()
+    const running = (children: AgentChildWorkView[]) =>
+      monitoring({ supportsTaskStop: true, children }, { stop })
+    const mounted = mount(running([view('a'), view('b')]))
     expand(mounted)
-    act(() => stopButtons(mounted)[0]!.props.onPress())
-    await act(async () => finish(STOPPED))
-    expect(stopButtons(mounted).map((button) => button.props.disabled)).toEqual([true, false])
-    show([view('b')])
-    show([view('a'), view('b')])
-    expect(stopButtons(mounted).map((button) => button.props.disabled)).toEqual([false, false])
-    act(() => stopButtons(mounted)[0]!.props.onPress())
-    await act(async () => finish(NOTHING_STOPPED))
-    expect(stopButtons(mounted)[0]!.props.disabled).toBe(false)
+    pressStop(mounted)
+    await finish(STOPPED)
+    expect(stopDisabled(mounted)).toEqual([true, false])
+    redraw(mounted, running([view('b')]))
+    redraw(mounted, running([view('a'), view('b')]))
+    expect(stopDisabled(mounted)).toEqual([false, false])
+    pressStop(mounted)
+    await finish(NOTHING_STOPPED)
+    expect(stopDisabled(mounted)[0]).toBe(false)
   })
 
   it("offers Stop again on a helper's next run, which reuses the stopped run's row id", async () => {
-    let finish: (result: StopResult) => void = () => {}
-    const stop = vi.fn(() => new Promise<StopResult>((resolve) => (finish = resolve)))
-    const running = { state: 'monitoring' as const, supportsTaskStop: true }
-    const mounted = mount(tasksFor({ ...running, children: [view('a')] }, { stop }))
+    const { stop, finish } = heldStop()
+    const running = (child: AgentChildWorkView) =>
+      monitoring({ supportsTaskStop: true, children: [child] }, { stop })
+    const mounted = mount(running(view('a')))
     expand(mounted)
-    act(() => stopButtons(mounted)[0]!.props.onPress())
-    await act(async () => finish(STOPPED))
-    expect(stopButtons(mounted)[0]!.props.disabled).toBe(true)
+    pressStop(mounted)
+    await finish(STOPPED)
+    expect(stopDisabled(mounted)).toEqual([true])
     // The helper's next run, with no render between: same provider id, a new invocation.
-    act(() => {
-      mounted.update(
-        createElement(MobileNativeChatBackgroundTasks, {
-          tasks: tasksFor(
-            {
-              ...running,
-              children: [view('a', { invocation: { invocationId: 'turn-2', generation: 2 } })]
-            },
-            { stop }
-          )
-        })
-      )
-    })
-    expect(stopButtons(mounted)[0]!.props.disabled).toBe(false)
+    redraw(mounted, running(view('a', { invocation: { invocationId: 'turn-2', generation: 2 } })))
+    expect(stopDisabled(mounted)).toEqual([false])
   })
 
   it('stops a backgrounded Codex command by its own id, and offers none on the subagent beside it', () => {
     const stop = vi.fn(async () => REJECTED)
     const mounted = mount(
-      tasksFor(
+      monitoring(
         {
-          state: 'monitoring',
           supportsTaskStop: true,
           children: [
             view('agent', { providerId: 'codex-agent:child-1', stoppable: false }),
@@ -359,18 +350,16 @@ describe('MobileNativeChatBackgroundTasks', () => {
       )
     )
     expand(mounted)
-    const buttons = stopButtons(mounted)
-    expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual(['Stop pnpm dev'])
-    act(() => buttons[0]!.props.onPress())
+    expect(stopLabels(mounted)).toEqual(['Stop pnpm dev'])
+    pressStop(mounted)
     expect(stop).toHaveBeenCalledWith('codex-command:exec-1')
   })
 
   it('stops a Grok background command and the Grok subagent beside it by their own ids', () => {
     const stop = vi.fn(async () => REJECTED)
     const mounted = mount(
-      tasksFor(
+      monitoring(
         {
-          state: 'monitoring',
           supportsTaskStop: true,
           supportsStopAll: false,
           children: [
@@ -386,38 +375,30 @@ describe('MobileNativeChatBackgroundTasks', () => {
       )
     )
     expand(mounted)
-    const buttons = stopButtons(mounted)
-    const labels = buttons.map((button) => button.props.accessibilityLabel)
+    const labels = stopLabels(mounted)
     expect(labels).toEqual(
       expect.arrayContaining(['Stop Run the dev server', 'Stop Review the diff'])
     )
     expect(labels).not.toContain('Stop background tasks')
-    act(() => buttons[labels.indexOf('Stop Run the dev server')]!.props.onPress())
+    pressStop(mounted, labels.indexOf('Stop Run the dev server'))
     expect(stop).toHaveBeenCalledWith('acp-task:01a10366')
   })
 
   it('offers Stop all only to a host with no per-row stop that still accepts one', async () => {
-    let finish: (result: StopResult) => void = () => {}
-    const stop = vi.fn(() => new Promise<StopResult>((resolve) => (finish = resolve)))
-    const fallback = mount(tasksFor({ state: 'monitoring', children: [view('a')] }, { stop }))
+    const { stop, finish } = heldStop()
+    const fallback = mount(monitoring({ children: [view('a')] }, { stop }))
     expand(fallback)
-    expect(stopButtons(fallback).map((button) => button.props.accessibilityLabel)).toEqual([
-      'Stop background tasks'
-    ])
+    expect(stopLabels(fallback)).toEqual(['Stop background tasks'])
     const button = stopButtons(fallback)[0]!
-    expect(styleOf(button)).toMatchObject({ minHeight: 32, minWidth: 44 })
-    expect(button.props.hitSlop).toBe(6)
-    expect(Number(styleOf(button).minHeight) + 2 * button.props.hitSlop).toBe(44)
-    act(() => button.props.onPress())
-    act(() => button.props.onPress())
+    expectStopTarget(button)
+    press(button)
+    press(button)
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stop).toHaveBeenCalledWith(undefined)
-    expect(stopButtons(fallback)[0]!.props.disabled).toBe(true)
-    await act(async () => finish(STOPPED))
-    expect(stopButtons(fallback)[0]!.props.disabled).toBe(false)
-    const none = mount(
-      tasksFor({ state: 'monitoring', supportsStopAll: false, children: [view('a')] })
-    )
+    expect(stopDisabled(fallback)).toEqual([true])
+    await finish(STOPPED)
+    expect(stopDisabled(fallback)).toEqual([false])
+    const none = mount(monitoring({ supportsStopAll: false, children: [view('a')] }))
     expand(none)
     expect(stopButtons(none)).toEqual([])
   })
@@ -432,11 +413,12 @@ describe('MobileNativeChatBackgroundTasks', () => {
         ]
       })
     )
-    expect(header(mounted).props.accessibilityLabel).toBe('2 agents — 1 working, 1 waiting')
+    expect(headerLabel(mounted)).toBe('2 agents — 1 working, 1 waiting')
     expand(mounted)
-    expect(
-      mounted.root.findAll((node) => node.props.testID === 'background-task-row').map(textOf)
-    ).toEqual(['Background agent1s', 'Background agent · needs approval1s'])
+    expect(rows(mounted).map(textOf)).toEqual([
+      'Background agent1s',
+      'Background agent · needs approval1s'
+    ])
   })
 
   it("reads elapsed on the host's clock when the phone's runs ahead", () => {
@@ -448,35 +430,7 @@ describe('MobileNativeChatBackgroundTasks', () => {
       )
     )
     expand(mounted)
-    expect(
-      mounted.root.findAll((node) => node.props.testID === 'background-task-row').map(textOf)
-    ).toEqual(['review a · Agent900 · 35s'])
-  })
-
-  it('starts narrow when the window less its margins is narrow', () => {
-    windowWidth.value = 400
-    const mounted = mount(
-      tasksFor({
-        state: 'monitoring',
-        children: [view('a'), view('s', { kind: 'command', description: 'npm test' })]
-      })
-    )
-    expect(header(mounted).props.accessibilityLabel).toBe('2 background tasks')
-  })
-
-  it('keeps one kind in its state forms on a phone-width strip', () => {
-    windowWidth.value = 375
-    const waiting = mount(
-      tasksFor({
-        state: 'monitoring',
-        children: [view('a', { state: 'waiting' }), view('b', { state: 'waiting' })]
-      })
-    )
-    expect(header(waiting).props.accessibilityLabel).toBe('2 agents waiting — needs approval')
-    const mixed = mount(
-      tasksFor({ state: 'monitoring', children: [view('a'), view('b', { state: 'waiting' })] })
-    )
-    expect(header(mixed).props.accessibilityLabel).toBe('2 agents — 1 working, 1 waiting')
+    expect(rows(mounted).map(textOf)).toEqual(['review a · Agent900 · 35s'])
   })
 
   it('cuts the header off on one line on the smallest phones, never wrapping it', () => {
@@ -487,7 +441,7 @@ describe('MobileNativeChatBackgroundTasks', () => {
         children: [view('a'), view('b', { state: 'waiting' }), view('c', { state: 'unverifiable' })]
       })
     )
-    const texts = header(mounted).findAll((node) => String(node.type) === 'Text')
+    const texts = textNodes(header(mounted))
     expect(texts.length).toBeGreaterThan(0)
     expect(texts.map((text) => [text.props.numberOfLines, text.props.ellipsizeMode])).toEqual(
       texts.map(() => [1, 'tail'])
@@ -498,7 +452,7 @@ describe('MobileNativeChatBackgroundTasks', () => {
     const mounted = mount(
       tasksFor({ state: 'monitoring', children: [view('a'), view('b')] }, { streamLive: false })
     )
-    expect(header(mounted).props.accessibilityLabel).toBe('2 agents with status unavailable')
+    expect(headerLabel(mounted)).toBe('2 agents with status unavailable')
     expand(mounted)
     const dots = mounted.root.findAll((node) => String(node.type) === 'AgentStateDot')
     expect(dots.map((dot) => dot.props.state)).toEqual(['unverifiable', 'unverifiable'])
