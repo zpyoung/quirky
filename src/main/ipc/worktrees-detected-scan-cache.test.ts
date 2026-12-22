@@ -190,7 +190,9 @@ describe('registerWorktreeHandlers', () => {
       displayName: 'repo',
       badgeColor: '#000',
       addedAt: 0,
-      externalWorktreeVisibility: 'hide' as const
+      externalWorktreeVisibility: 'hide' as const,
+      // a legacy repo shows external worktrees even when hidden
+      externalWorktreeVisibilityLegacy: false
     }
     store.getRepos.mockReturnValue([hidden])
     listWorktreesMock.mockImplementation(async () => {
