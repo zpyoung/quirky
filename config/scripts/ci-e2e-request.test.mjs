@@ -66,7 +66,7 @@ it('identifies equal requests and separates anything that changes the evidence',
     [{ REPEAT_EACH: '3' }],
     [{ LAYOUT_OWNER: 'main' }],
     [{ PROFILE_MOBILE_WEB: 'true' }],
-    [{ MANAGED_SSH_SHARDS: '["1/2","2/2"]' }],
+    [{ MANAGED_SSH_SHARDS: '["1/1"]' }],
     [{}, { sourceSha: 'b'.repeat(40) }],
     [{}, { workflowBytes: 'changed' }]
   ]) {
