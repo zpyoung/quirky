@@ -78,7 +78,8 @@ export async function expectRetryAfterOneHour(checksSoFar: number): Promise<void
   await vi.advanceTimersByTimeAsync(59 * 60 * 1000)
   expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(checksSoFar)
   await vi.advanceTimersByTimeAsync(60 * 1000)
-  await waitForChecks(checksSoFar + 1)
+  // Not waitFor: under fake timers it advances the clock and would accept a late retry.
+  expect(mocks.autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(checksSoFar + 1)
 }
 
 export type CheckStep = {

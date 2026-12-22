@@ -86,7 +86,9 @@ describe('daemon-init: installing the daemon provider', () => {
     const mod = await importFresh()
     isPackagedMock.mockReturnValue(packaged)
 
-    await mod.initDaemonPtyProvider(undefined, { recycleStaleDaemonOnEveryPlatform: optIn })
+    // No policy at all without the opt-in, so the launcher's own default is what gets exercised.
+    const policy = optIn ? { recycleStaleDaemonOnEveryPlatform: true } : undefined
+    await mod.initDaemonPtyProvider(undefined, policy)
 
     expect(spawnerInstances[0].staleDaemonRecycleVersion).toBe(version)
     expect(adapterInstances[0].options.packagedAppVersion).toBe(version)

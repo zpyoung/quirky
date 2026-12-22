@@ -110,7 +110,8 @@ describe('daemon-init: adopting the daemon on the endpoint', () => {
     }
   ])('$name', async ({ identity, records, writable, warning }) => {
     const { launch } = await startDaemonLauncher()
-    queueDaemonClient(fakeDaemonClient({ getDaemonIdentity: vi.fn(() => identity) }))
+    // A copy, so the expected record below cannot change with what the launcher was handed.
+    queueDaemonClient(fakeDaemonClient({ getDaemonIdentity: vi.fn(() => ({ ...identity })) }))
     for (const record of records) {
       readFileSyncMock.mockReturnValueOnce(record)
     }

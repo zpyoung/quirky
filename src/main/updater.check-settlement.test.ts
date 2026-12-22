@@ -24,8 +24,11 @@ function holdTags() {
 }
 
 function checkFailsWith(message: string): void {
-  const failure = new Error(message)
-  scriptChecks({ emit: { event: 'error', payload: failure }, returns: failure })
+  // Distinct instances with one message: deduplication must not depend on error identity.
+  scriptChecks({
+    emit: { event: 'error', payload: new Error(message) },
+    returns: new Error(message)
+  })
 }
 
 function checkResolvesSilently(): void {
