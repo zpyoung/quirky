@@ -196,6 +196,37 @@ and pick the agent. After you edit the command or arguments, Quirky asks you to 
 again. [Agent harnesses](plugin-sdk.md#agent-harnesses) covers each field, what else asks
 again, access, server approval and where the agent is offered.
 
+## Build a chat view
+
+The SDK carries a starter view that rebuilds the conversation from the view kit: header,
+timeline, questions, subagents and composer. Every project made with `quirky plugin create`
+has it in `sdk/examples/chat-view`. Copy it out with the SDK beside it, then build and link
+it:
+
+```sh
+quirky plugin create board --publisher lab
+cp -R board/sdk/examples/chat-view my-view
+cp -R board/sdk my-view/sdk
+cd my-view
+npm install --ignore-scripts
+quirky plugin dev
+```
+
+Leave that running. In Settings → Plugins, link the `my-view` folder, choose **Review** on
+the chat view and allow it. Then pick it in a chat's **View** menu, or for all of an
+agent's chats under **Chat views**. Edits to `src/chat-view/` rebuild and reload.
+
+Make it yours in `quirky-plugin.json` (publisher, id, name and the view's title) and in
+`src/chat-view/`. The source file is named after the view's `id`. To make it the default
+for an agent, declare that agent in the same plugin and list its id in `defaultFor`.
+`npm run typecheck` checks the source against the kit.
+
+[Pi-Bolt](../../plugins/pi-bolt/) is the starter plus a strip of extension statuses.
+
+**A view runs as part of the Quirky app with full access**, so people approve it
+separately. [Chat views](plugin-sdk.md#chat-views) covers approval, what the kit has, how
+a view is chosen and what happens when it crashes.
+
 ## Run History example
 
 Create a new directory outside the Quirky tree. Set `EXAMPLE` to an absolute path to

@@ -4,7 +4,8 @@
 // scripted replies. It opens no connection and keeps everything under PI_CODING_AGENT_DIR.
 //
 // A prompt picks its script by a word in it: "slow" streams until stopped, "ask" opens a dialog,
-// "background" starts a run of its own afterwards, "crash" exits mid-reply.
+// "background" starts a run of its own afterwards, "crash" exits mid-reply. Like a Pi extension, it
+// also reports statuses: a todo count, and during a slow run a long colored one.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -17,6 +18,8 @@ const MODELS = [
 ].map((model) => ({ ...model, provider: 'stub', api: 'openai-completions', input: ['text'] }))
 // Each cap stays under the host deadline for that call, so a forgotten gate answers late, not never.
 const GATE_CAP_MS = { 'stand-in-hold-models': 12_000, 'stand-in-hold-start': 20_000 }
+// Longer than the chat column, and colored as an extension colors it for a terminal.
+const LONG_STATUS = `\u001b[32m3 servers connected:\u001b[39m ${'github, linear, sentry, '.repeat(8)}postgres`
 
 const argv = process.argv.slice(2)
 const agentDir = process.env.PI_CODING_AGENT_DIR
@@ -127,6 +130,15 @@ function serve() {
   const succeed = (request, data) =>
     reply(request, { success: true, ...(data === undefined ? {} : { data }) })
   const refuse = (request, error) => reply(request, { success: false, error })
+  /** An empty text takes the status away. */
+  const status = (statusKey, statusText) =>
+    send({
+      type: 'extension_ui_request',
+      id: randomUUID(),
+      method: 'setStatus',
+      statusKey,
+      statusText
+    })
 
   const message = (body) => {
     send({ type: 'message_start', message: body })
@@ -190,6 +202,7 @@ function serve() {
   }
 
   async function streamUntilStopped(current) {
+    status('mcp', LONG_STATUS)
     let open = openReply(current)
     open.say('Working on it. ')
     // About two minutes, so a test that never stops it still ends.
@@ -205,6 +218,8 @@ function serve() {
       send({ type: 'turn_start' })
       send({ type: 'queue_update', steering: [], followUp: [] })
       userMessage(added)
+      status('todo', '2 of 2 done')
+      status('mcp', '')
       open = openReply(current)
       open.say(`Also noted: ${added}. `)
     }
@@ -296,13 +311,7 @@ function serve() {
       return
     }
     succeed(request, { disposition: 'started' })
-    send({
-      type: 'extension_ui_request',
-      id: randomUUID(),
-      method: 'setStatus',
-      statusKey: 'todo',
-      statusText: '1 of 2 done'
-    })
+    status('todo', '1 of 2 done')
     startRun((current) => respondTo(current, request.message))
   }
 

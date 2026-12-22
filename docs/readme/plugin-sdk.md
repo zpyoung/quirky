@@ -77,7 +77,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `sidebar`        | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
 | `services`       | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
 | `agentHarness`   | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
-| `chatView`       | `contributes.chatViews`, not drawn yet        | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
+| `chatView`       | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -290,10 +290,122 @@ a turn is running. You can turn it on again or continue a chat with another agen
 
 ### Chat views
 
-A second manifest family is coming: `contributes.chatViews`, with `"chatView": 1` in
-`requires` and the `chatView:appCode` capability, will let a plugin draw its agent's chats.
-The manifest parses today, but Quirky doesn't draw plugin views yet, so don't ship one.
-The built-in view draws every agent chat.
+A chat view is a React component that draws an agent's chat tabs, built from Quirky's view
+kit. Declare `"chatView": 1` in `requires`, the `chatView:appCode` capability and one entry
+in `contributes.chatViews`. It needs no worker.
+[Build a chat view](plugin-development.md#build-a-chat-view) starts from a working one.
+
+| Field        | Value                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `id`         | Same pattern as an agent id. The source is `src/chat-view/<id>.tsx`.                    |
+| `title`      | The view's name, 1 to 40 characters on one line.                                        |
+| `entry`      | The `.mjs` file the build writes.                                                       |
+| `style`      | The `.css` file the build writes. Declare it only if the source imports CSS.            |
+| `defaultFor` | Agents of the same plugin that use this view unless the person chooses another, if any. |
+
+The source exports `chatViewKit = 1` and a `ChatView` component, which receives
+`sessionId`, `agent` and `isVisible`.
+
+#### A view has full access
+
+**A view runs as part of the Quirky app. It isn't sandboxed, so it can read every open chat
+and workspace and do anything Quirky can do.** The owner allows it separately from the
+agent, on the desktop that shows it. A server or a paired client can't allow it. Declining
+leaves the agent working in the built-in view.
+
+Quirky asks again as follows:
+
+- **Installed plugin:** whenever the built view or its stylesheet changes.
+- **Linked folder:** once. Anyone who can write to the folder can then change what runs.
+
+#### What the kit has
+
+The [type declarations](../../src/packages/plugin-sdk/chat-view.d.ts) describe each one.
+
+- **Hooks** read the chat and act on it: `useChatItems`, `useChatTurn`, `useChatSend`,
+  `useChatRequests`, `useChatOptions`, `useChatSubagents` and `useAgentData`.
+- **Pieces** draw what the built-in view draws: `ChatHeader`, `ChatTimeline`,
+  `ChatTimelineItem`, `ChatComposer`, `ChatRequestCard` and `ChatSubagentList`.
+
+The timeline answers approvals where they happened but only records a question, so draw a
+`ChatRequestCard` for each pending question, as the starter does.
+
+The kit doesn't say whether a chat is still loading its history, so an empty `items` list
+doesn't mean the chat is new. Don't draw an empty-chat message from it.
+
+A plugin's own tests can import `@quirky/plugin-sdk/chat-view`, but they get only the
+version number from it. Quirky supplies the kit to a built view.
+
+The kit doesn't have find, fork, rewind, plan and visual panels, workflow controls or
+background tasks. They stay in the built-in view, which the View menu switches to.
+
+`useAgentData` returns what a `pi-rpc` agent published. An `acp` agent publishes nothing.
+
+| Key                           | Value                                                     |
+| ----------------------------- | --------------------------------------------------------- |
+| `status:<key>`                | Text from `setStatus`. It can carry terminal color codes. |
+| `widget:<key>`                | Lines from `setWidget`.                                   |
+| `notice:latest`               | The last notification, as `{ message, type }`.            |
+| `tool:<tool call id>`         | A tool call's `details`.                                  |
+| `message:<customType>:latest` | A custom message's `{ content, details }`.                |
+
+A value over 16 KiB is cut and marked `truncated`. A chat keeps up to 256 keys and 1 MiB,
+dropping the oldest `tool:` value first.
+
+#### What a view bundles and styles
+
+Quirky supplies `react`, `react-dom`, `react/jsx-runtime` and
+`@quirky/plugin-sdk/chat-view`, and nothing else. Other packages are bundled into the view.
+Packing fails if a copy of React gets in.
+
+A view can have one stylesheet, and it applies to the whole window, so start every class
+name with the view's name. Take colors from Quirky's theme variables, such as
+`--chat-canvas`, `--chat-foreground`, `--muted-foreground`, `--card` and `--border`, so
+the view follows light and dark. Quirky's utility classes aren't part of the kit.
+
+#### What replacing a piece loses
+
+`ChatTimeline` keeps the reader's place and `ChatComposer` keeps the unsent message, both
+shared with the built-in view. A view that draws its own loses them when the chat switches
+views, including after a crash.
+
+- **Your own timeline** also loses turn folding, turn footers and the approval cards.
+- **Your own composer** has only `useChatSend`, which sends text. Attachments, commands and
+  the model picker are part of `ChatComposer`.
+
+#### How a view is chosen
+
+A view draws desktop chat tabs, including chats on remote hosts, when its plugin is
+installed on this computer. The first of these that applies decides:
+
+1. Chat turned off in Plugins draws no view at all.
+2. Plugin recovery mode (`QUIRKY_PLUGIN_RECOVERY=1`) uses the built-in view, as does a
+   local-modules Chat override.
+3. The chat's View menu choice, which covers that chat only.
+4. Settings → Plugins → Chat views, for the chat's current agent.
+5. A view whose `defaultFor` names the agent.
+6. The built-in view.
+
+Phones, the paired browser client and Avatar don't use plugin views.
+
+A view that isn't allowed, needs another kit version, asks for a part this Quirky lacks,
+bundles its own React or is missing files never runs. The chat uses the built-in view and
+says why.
+
+#### When a view crashes or freezes
+
+- **It throws while drawing.** That chat moves to the built-in view with a notice and
+  **Try again**, keeping the unsent message, scroll position and running turn. After a
+  second crash it stays there until you try again.
+- **The window stops responding for 10 seconds, or is lost.** Quirky turns off every plugin
+  view that was open, because it can't tell which one did it, and restarts the window. The
+  notice says why. Turn the view on again from the notice or from Settings.
+
+#### Kit versions
+
+Version 1 only gains things. A breaking change ships as `chat-view@2`, and version 1 keeps
+working beside it for at least 90 days. Quirky promises nothing about code a view reaches
+outside the kit.
 
 ## Chat workflows v1
 

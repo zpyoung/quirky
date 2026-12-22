@@ -21,10 +21,23 @@ const NOT_PLUGIN_CONTENT = new Set(['node_modules', 'sdk', '.quirky'])
 
 const launchSchema = z.object({ args: z.array(z.string()) })
 const manifestSchema = z.looseObject({
+  requires: z.record(z.string(), z.number()),
+  capabilities: z.array(z.looseObject({ kind: z.string() })),
   contributes: z.looseObject({
-    agentHarnesses: z.tuple([z.looseObject({ args: z.array(z.string()) })])
+    agentHarnesses: z.tuple([z.looseObject({ args: z.array(z.string()) })]),
+    chatViews: z.array(z.unknown()).optional()
   })
 })
+
+function editManifest(
+  pluginDir: string,
+  edit: (manifest: z.infer<typeof manifestSchema>) => void
+): void {
+  const file = path.join(pluginDir, 'quirky-plugin.json')
+  const manifest = manifestSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
+  edit(manifest)
+  writeFileSync(file, JSON.stringify(manifest, null, 2))
+}
 
 /** What the stand-in can be told to wait on: its model listing, or its first state report. */
 export type PiBoltStandInGate = 'models' | 'start'
@@ -49,7 +62,8 @@ export type PiBoltStandIn = {
 
 const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
 
-export function createPiBoltStandIn({ version = '1.5.0' } = {}): PiBoltStandIn {
+/** `chatView` keeps the plugin's view declared; it then draws nothing until the copy is packed. */
+export function createPiBoltStandIn({ version = '1.5.0', chatView = false } = {}): PiBoltStandIn {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-pi-bolt-')))
   const binDir = path.join(root, 'bin')
   const agentDir = path.join(root, 'pi-agent')
@@ -64,6 +78,15 @@ export function createPiBoltStandIn({ version = '1.5.0' } = {}): PiBoltStandIn {
     recursive: true,
     filter: (source) => !NOT_PLUGIN_CONTENT.has(path.basename(source))
   })
+  if (!chatView) {
+    editManifest(pluginDir, (manifest) => {
+      delete manifest.contributes.chatViews
+      delete manifest.requires.chatView
+      manifest.capabilities = manifest.capabilities.filter(
+        ({ kind }) => kind !== 'chatView:appCode'
+      )
+    })
+  }
   // Absolute node and script paths, so the wrapper needs nothing from PATH to run.
   writeFileSync(
     command,
@@ -87,12 +110,10 @@ export function createPiBoltStandIn({ version = '1.5.0' } = {}): PiBoltStandIn {
             .map((line) => launchSchema.parse(JSON.parse(line)).args)
             .filter((args) => args.includes('--mode'))
         : [],
-    setPluginArgs: (args) => {
-      const file = path.join(pluginDir, 'quirky-plugin.json')
-      const manifest = manifestSchema.parse(JSON.parse(readFileSync(file, 'utf8')))
-      manifest.contributes.agentHarnesses[0].args = args
-      writeFileSync(file, JSON.stringify(manifest, null, 2))
-    },
+    setPluginArgs: (args) =>
+      editManifest(pluginDir, (manifest) => {
+        manifest.contributes.agentHarnesses[0].args = args
+      }),
     dispose: () => rmSync(root, { recursive: true, force: true })
   }
 }
