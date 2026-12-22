@@ -21565,7 +21565,15 @@
         "testsFailed": "{{count}} failed",
         "testsSkipped": "{{count}} skipped",
         "testsTotal": "{{count}} total",
-        "testsRunning": "Running tests"
+        "testsRunning": "Running tests",
+        "fileReverted": "reverted",
+        "turnFileCountOne": "{{count}} file changed",
+        "turnFileCountMany": "{{count}} files changed",
+        "review": "Review",
+        "viewDiff": "View diff",
+        "showAllFiles": "Show all {{count}}",
+        "allChangesReverted": "All changes were reverted.",
+        "turnCommandRan": "A command ran in this turn. Quirky can't tell who made these changes."
       },
       "composer": {
         "suggestionsFiles": "Files",
