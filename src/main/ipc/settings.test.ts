@@ -552,7 +552,9 @@ describe('registerSettingsHandlers', () => {
 
     await handler(settingsInvokeEvent, {
       pluginConsents: { 'quirky-samples.demo': 'sha256-forged' },
-      disabledPlugins: ['quirky-samples.demo']
+      disabledPlugins: ['quirky-samples.demo'],
+      pluginApprovals: { 'quirky-samples.demo': {} },
+      pluginViewsOff: {}
     })
 
     expect(store.updateSettings).toHaveBeenCalledWith(

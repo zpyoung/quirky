@@ -164,3 +164,14 @@ describe('runtime window worktree notifications', () => {
     expect(send).toHaveBeenCalledWith('worktrees:changed', { repoId: 'repo-1' })
   })
 })
+
+describe('runtime notifier plugin approval', () => {
+  it('asks the renderer without showing or focusing the window', () => {
+    // The window stub has no show or focus, so calling either would throw.
+    const { notifier, send } = attachNotifier()
+    const request = { pluginKey: 'lab.pibolt', subject: { kind: 'agent', id: 'pi-bolt' } } as const
+
+    notifier.openPluginApproval?.(request)
+    expect(send).toHaveBeenCalledWith('ui:openPluginApproval', request)
+  })
+})

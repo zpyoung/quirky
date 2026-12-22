@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   accessSync,
@@ -14,6 +14,9 @@ import {
 } from 'node:fs'
 import { release, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
 
 function installedBytes(dir) {
   let bytes = 0
@@ -38,12 +41,12 @@ function appBundle(executable) {
   return app
 }
 
-function measurePackage(app) {
+async function measurePackage(app) {
   const installed = installedBytes(app)
   const scratch = mkdtempSync(join(tmpdir(), 'quirky-module-package-'))
   try {
     const zip = join(scratch, 'Quirky.zip')
-    execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip], { stdio: 'inherit' })
+    await run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip])
     return { installedBytes: installed, compressedBytes: statSync(zip).size }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
@@ -92,8 +95,7 @@ const candidateApp = appBundle(candidateExecutable)
 if (stockApp === candidateApp) {
   throw new Error('Stock and candidate must be separate packages')
 }
-const stock = measurePackage(stockApp)
-const candidate = measurePackage(candidateApp)
+const [stock, candidate] = await Promise.all([stockApp, candidateApp].map(measurePackage))
 const delta = {
   installed: difference(stock.installedBytes, candidate.installedBytes),
   compressed: difference(stock.compressedBytes, candidate.compressedBytes)

@@ -32,7 +32,8 @@ type QuickCreationExecutionInput = Pick<
 > & { selectedBranchIntent?: WorktreeCreationRequest['branchIntent'] }
 
 import { useCallback } from 'react'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import { useAppStore } from '@/store'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/host-workspace-status-columns'
@@ -81,7 +82,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
   const executeQuickCreation = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: StructuredAgentId | null,
       workspaceNameSeed: string,
       workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
       repoId: string,
@@ -127,12 +128,13 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
 
+      // A plugin's agent has no terminal launch, so nothing is planned for one.
       const {
         startupPlan,
         backendStartup,
         telemetry: quickTelemetry
       } = buildQuickComposerStartup({
-        agent,
+        agent: isTuiAgent(agent) ? agent : null,
         prompt: quickPrompt,
         draftPrompt: quickDraftPrompt,
         settings,

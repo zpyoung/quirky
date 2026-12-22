@@ -1,17 +1,5 @@
-import { runProcess } from '@quirky/process-host'
 import { constants } from 'node:fs'
-import {
-  access,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  writeFile
-} from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { access, copyFile, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { LocalModuleBindingStatus } from '../../src/shared/local-modules/control'
@@ -58,6 +46,12 @@ import {
 } from './helpers/local-modules-product-driver'
 import { addLocalModulesProjects, replaceLocalModuleSource } from './helpers/local-modules-project'
 import { stagedPlan } from './helpers/local-modules-routes'
+import {
+  combinedFailure,
+  createSourceCheckouts,
+  git,
+  type SourceCheckouts
+} from './helpers/local-modules-source-checkouts'
 import { expect, test as appTest } from './helpers/quirky-app'
 import { worktreeRowSurface } from './worktree-row-locators'
 
@@ -97,12 +91,6 @@ type Proof = NestedProofFiles & {
   report: Report
 }
 
-async function git(args: string[], cwd = process.cwd()): Promise<string> {
-  const result = await runProcess({ program: 'git', args, cwd, timeoutMs: 45_000 })
-  expect(result.code, `git ${args.join(' ')}: ${result.stderr}`).toBe(0)
-  return result.stdout.trim()
-}
-
 const test = appTest.extend<{ proof: Proof }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
   proof: async ({}, provide, testInfo) => {
@@ -111,7 +99,6 @@ const test = appTest.extend<{ proof: Proof }>({
     }
     const artifacts = resolve(reportDirectory, 'nested-overrides')
     await mkdir(artifacts, { recursive: true })
-    const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-modules-')))
     const report: Report = {
       timings: [],
       burstMs: [],
@@ -120,7 +107,7 @@ const test = appTest.extend<{ proof: Proof }>({
       memory: [],
       errors: []
     }
-    const created: string[] = []
+    let checkouts: SourceCheckouts | undefined
     const cleanupErrors: unknown[] = []
     try {
       expect(process.env.GITHUB_ACTIONS, 'packaged qualification runs in CI').toBe('true')
@@ -130,20 +117,13 @@ const test = appTest.extend<{ proof: Proof }>({
         throw new Error('QUIRKY_E2E_PACKAGED_EXECUTABLE is required; refusing a development launch')
       }
       await access(executable, constants.X_OK)
-      report.sourceSha = await git(['rev-parse', 'HEAD'])
+      checkouts = await createSourceCheckouts('quirky-local-modules-')
+      const { directory } = checkouts
+      report.sourceSha = checkouts.sourceSha
       const source: Record<Root, string> = { A: '', B: '', C: '' }
+      await checkouts.add(ROOTS)
       for (const root of ROOTS) {
         const checkout = join(directory, root)
-        await git([
-          '-c',
-          'core.hooksPath=/dev/null',
-          'worktree',
-          'add',
-          '--detach',
-          checkout,
-          report.sourceSha
-        ])
-        created.push(checkout)
         source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
         const header = join(checkout, SIDEBAR, 'WorkspaceKanbanDrawerHeader.tsx')
         const heading = "                'Workspace board'\n              )}"
@@ -179,16 +159,7 @@ const test = appTest.extend<{ proof: Proof }>({
       }
       await provide({ directory, artifacts, executable, projects, source, report })
     } finally {
-      for (const checkout of created) {
-        try {
-          await git(['worktree', 'remove', '--force', checkout])
-        } catch (error) {
-          cleanupErrors.push(error)
-        }
-      }
-      await rm(directory, { recursive: true, force: true }).catch((error) =>
-        cleanupErrors.push(error)
-      )
+      cleanupErrors.push(...((await checkouts?.dispose()) ?? []))
       report.errors.push(
         ...testInfo.errors.map((error) => error.stack ?? error.message ?? String(error))
       )
@@ -196,7 +167,7 @@ const test = appTest.extend<{ proof: Proof }>({
       await writeFile(join(artifacts, 'nested-proof.json'), `${JSON.stringify(report, null, 2)}\n`)
     }
     if (cleanupErrors.length > 0) {
-      throw new AggregateError(cleanupErrors, 'Local modules proof cleanup failed')
+      throw combinedFailure('Local modules proof cleanup failed', cleanupErrors)
     }
   },
   quirkyAppExtraArgs: async ({ proof }, provide) => {

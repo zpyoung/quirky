@@ -3,7 +3,12 @@ import { useSortable } from '@dnd-kit/sortable'
 import { X, Minimize2, Pin } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../shared/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog'
+import {
+  pluginAgentPresentation,
+  usePluginAgentDirectoryVersion
+} from '@/lib/plugin-agent-directory'
 import { chatIdentityLabel, type ChatIdentity } from '../../../../shared/chat-provider'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
 import { basename } from '@/lib/path'
 import { isImeCompositionKeyDown } from '@/lib/ime-composition-keyboard-event'
 import { Input } from '@/components/ui/input'
@@ -106,6 +111,8 @@ export default function SortableTab({
   nativeChat,
   namingFailure
 }: SortableTabProps): React.JSX.Element {
+  // A plugin agent's name can arrive after its tab is drawn.
+  usePluginAgentDirectoryVersion()
   const naming = useNativeChatNamingFailure(namingFailure)
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
   const hasUnreadActivity = useAppStore((s) =>
@@ -183,6 +190,10 @@ export default function SortableTab({
     disabled: isEditing
   })
   const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const pluginAgentName =
+    chat && isPluginAgentId(chat.engine)
+      ? pluginAgentPresentation(chat.engine, nativeChat?.executionHostId).name
+      : undefined
   const tabTitle = tab.customTitle ?? tab.title
   const tabRoot = (
     <div
@@ -242,6 +253,7 @@ export default function SortableTab({
       <TerminalTabLeadingIcon
         agent={tabAgent}
         chat={chat}
+        executionHostId={nativeChat?.executionHostId}
         activityStatus={activityStatus}
         shell={shellForIcon}
         showUnreadActivity={showUnreadActivity}
@@ -375,7 +387,7 @@ export default function SortableTab({
             title={displayTitle}
             programName={
               chat
-                ? chatIdentityLabel(chat)
+                ? chatIdentityLabel(chat, undefined, pluginAgentName)
                 : tabAgent
                   ? getAgentLabel(tabAgent)
                   : shellForIcon
@@ -386,6 +398,7 @@ export default function SortableTab({
               <TerminalTabLeadingIcon
                 agent={tabAgent}
                 chat={chat}
+                executionHostId={nativeChat?.executionHostId}
                 activityStatus={activityStatus}
                 shell={shellForIcon}
                 showUnreadActivity={false}

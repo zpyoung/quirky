@@ -1,9 +1,10 @@
 // What every decision of one assembler shares, and where a joined row goes.
 
-import type {
-  AgentJournalProducerLinkage,
-  AgentJournalTurnScope,
-  AgentType
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalProducerLinkage,
+  type AgentJournalTurnScope,
+  type AgentType
 } from '../../../shared/agent-session-journal-types'
 import type { ProviderTimelineJoin } from './provider-timeline-event'
 import { providerKey, type ProviderTimelineRows } from './provider-timeline-rows'
@@ -28,12 +29,17 @@ export function providerTimelineSettlementId(
 }
 
 /** The turn a new row joins: the one the provider names, else the open one, else none. Subagent
- *  work on a thread of its own joins the open turn whatever turn it names. */
+ *  work on a thread of its own joins the open turn whatever turn it names, and a conversation's
+ *  row joins none. */
 export function providerTimelinePlacement(
   context: ProviderTimelineContext,
   state: ProviderTimelineState,
-  join: ProviderTimelineJoin | undefined
+  join: ProviderTimelineJoin | undefined,
+  scope?: 'conversation'
 ): AgentJournalTurnScope {
+  if (scope === 'conversation') {
+    return AGENT_JOURNAL_THREAD_SCOPE
+  }
   const thread = join?.thread ?? null
   if (join?.turn === undefined) {
     return state.scope

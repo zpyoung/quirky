@@ -1,6 +1,6 @@
 import type { AgentSessionLease, AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
-import { structuredAgentRuntimeMetadata } from '../../runtime/structured-agent-runtime-metadata'
+import { structuredAgentSessionHistory } from '../../runtime/structured-agent-roster'
 
 export type StructuredProviderSessionOwnership = {
   sessionId: string
@@ -17,7 +17,7 @@ export function listStructuredProviderSessionOwnership(
   records: readonly AgentSessionRecord[]
 ): StructuredProviderSessionOwnership[] {
   return records.flatMap((record) => {
-    const history = structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
+    const history = structuredAgentSessionHistory(record.provider)
     return history
       ? record.providerHandleChain.map((link) => ({
           sessionId: record.sessionId,

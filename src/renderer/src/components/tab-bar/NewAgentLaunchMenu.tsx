@@ -34,10 +34,9 @@ export function NewAgentLaunchMenu({
   const rows = model.state === 'settled' ? model.rows : []
   const chat = rows.find((row) => row.kind === 'chat')
   const firstTerminal = rows.find((row) => row.kind === 'terminal')
-  const chatEngine = isTuiAgent(chat?.engine) ? chat.engine : undefined
   const selected =
-    preferChat && chatEngine
-      ? { agent: 'chat' as const, engine: chatEngine }
+    preferChat && chat?.engine
+      ? { agent: 'chat' as const, engine: chat.engine }
       : { agent: firstTerminal?.agent ?? null }
   return (
     <DropdownMenuSub open={open} onOpenChange={setOpen}>

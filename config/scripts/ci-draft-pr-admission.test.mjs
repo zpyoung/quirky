@@ -126,14 +126,15 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
   }
 })
 
-it('splits startup JavaScript only for first-attempt own-repo PRs and manual split runs', () => {
-  const { workflow } = workflows.find(({ file }) => file === 'macos-packaged-startup.yml')
-  const condition = compileAggregateExpression(workflow.jobs['split-javascript'].if, [
+const packagedStartup = workflows.find(({ file }) => file === 'macos-packaged-startup.yml').workflow
+
+function portableJavascriptBuilds(job) {
+  const condition = compileAggregateExpression(packagedStartup.jobs[job].if, [
     'github',
     'needs',
     'inputs'
   ])
-  const splits = ({
+  return ({
     event = 'pull_request',
     draft = false,
     head = 'zpyoung/quirky',
@@ -158,16 +159,56 @@ it('splits startup JavaScript only for first-attempt own-repo PRs and manual spl
       needs: {},
       inputs
     }).coerceString()
-  const manual = (trial, module_experiment = false) =>
-    splits({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
+}
 
-  expect(splits()).toBe('true')
-  expect(splits({ draft: true })).toBe('false')
-  expect(splits({ head: 'contributor/quirky' })).toBe('false')
-  expect(splits({ inputs: { module_experiment: true } })).toBe('false')
-  expect(splits({ attempt: '2' })).toBe('false')
-  expect(manual('split')).toBe('true')
-  expect(manual('split', true)).toBe('false')
-  expect(manual('current')).toBe('false')
-  expect(manual('parallel')).toBe('false')
+it.each(['stock-javascript', 'companion-javascript'])(
+  'builds %s on Linux only for first attempts of own-repo PRs and matching manual runs',
+  (job) => {
+    const builds = portableJavascriptBuilds(job)
+    const manual = (trial, module_experiment, attempt) =>
+      builds({ event: 'workflow_dispatch', attempt, inputs: { trial, module_experiment } })
+
+    for (const inputs of [{}, { module_experiment: true }]) {
+      expect(builds({ inputs })).toBe('true')
+      expect(builds({ inputs, draft: true })).toBe('false')
+      expect(builds({ inputs, head: 'contributor/quirky' })).toBe('false')
+      expect(builds({ inputs, attempt: '2' })).toBe('false')
+    }
+    expect(manual('split', false)).toBe('true')
+    expect(manual('split', true)).toBe('false')
+    expect(manual('candidate-split', true)).toBe('true')
+    expect(manual('candidate-split', false)).toBe('false')
+    expect(manual('split', false, '2')).toBe('false')
+    expect(manual('candidate-split', true, '2')).toBe('false')
+    expect(manual('current', false)).toBe('false')
+    expect(manual('control', true)).toBe('false')
+    expect(manual('parallel', false)).toBe('false')
+  }
+)
+
+it('runs every packaged qualification stage exactly once across the parallel lanes', () => {
+  const { lane } = packagedStartup.jobs['packaged-startup'].strategy.matrix
+  const evaluate = compileAggregateExpression(`toJSON(${lane.replace(/^\$\{\{|\}\}$/g, '')})`, [
+    'inputs'
+  ])
+  const lanes = (inputs) => JSON.parse(evaluate({ inputs }).coerceString())
+  const serial = lanes({ module_experiment: true, trial: 'control' })
+  const parallel = lanes({ module_experiment: true })
+  const stages = (selected) => selected.flatMap((lane) => lane.stages).sort()
+
+  expect(serial).toHaveLength(1)
+  expect(new Set(stages(serial)).size).toBe(serial[0].stages.length)
+  expect(stages(parallel)).toEqual(stages(serial))
+  const shards = parallel.flatMap((lane) => lane.routes ?? []).sort()
+  expect(shards).toEqual(shards.map((_, index) => `${index + 1}/${shards.length}`))
+  expect(shards.length).toBeGreaterThan(0)
+
+  const conditions = packagedStartup.jobs['packaged-startup'].steps.map((step) => step.if ?? '')
+  for (const stage of serial[0].stages.filter((name) => name !== 'stock')) {
+    expect(
+      conditions.some((condition) => condition.includes(`matrix.lane.stages, '${stage}'`)),
+      stage
+    ).toBe(true)
+  }
+  expect(lanes({ module_experiment: false })).toEqual([{ name: 'startup', stages: [] }])
 })

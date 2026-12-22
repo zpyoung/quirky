@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import WebKit
 
 private enum CheckFailure: Error {
   case failed(String)
@@ -18,12 +19,12 @@ private enum CheckFailure: Error {
     window.rootViewController = controller
     self.window = window
     window.addSubview(controller.view)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
-      print("WebView adoption timed out")
-      exit(1)
-    }
     Task { @MainActor in
       do {
+        let startup = limit(seconds: 180, "WebKit did not start")
+        try await startWebKit()
+        startup.cancel()
+        limit(seconds: 60, "WebView adoption timed out")
         try await run(in: controller.view)
         print("Mobile WebView adoption passed")
         exit(0)
@@ -33,6 +34,28 @@ private enum CheckFailure: Error {
       }
     }
     return true
+  }
+
+  @discardableResult
+  private func limit(seconds: Double, _ message: String) -> DispatchWorkItem {
+    let item = DispatchWorkItem {
+      print(message)
+      exit(1)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    return item
+  }
+
+  /// Loads a plain page first. A freshly booted simulator can take over a minute to start WebKit,
+  /// which would otherwise use up the time allowed for the module's own checks.
+  @MainActor private func startWebKit() async throws {
+    let started = Date()
+    let view = WKWebView()
+    view.loadHTMLString("<p>started</p>", baseURL: nil)
+    while (try? await view.evaluateJavaScript("document.body.innerText")) as? String != "started" {
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    print("WebKit started in \(Int(Date().timeIntervalSince(started))) s")
   }
 
   @MainActor private func run(in parent: UIView) async throws {

@@ -96,9 +96,13 @@ export const ADMIN_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['plugins', 'disable'],
     summary: 'Disable a plugin',
-    usage: 'quirky plugins disable <key> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'key'],
+    usage: 'quirky plugins disable <key> [--stop-running] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'stop-running'],
+    booleanFlags: ['stop-running'],
     positionalArgs: ['key'],
-    notes: ['Get plugin keys from `quirky plugins list`.']
+    notes: [
+      'Get plugin keys from `quirky plugins list`.',
+      'Refused with plugin_agent_busy while one of the plugin’s agents is running a turn. Wait for the turn to finish, or pass --stop-running to stop it.'
+    ]
   }
 ]

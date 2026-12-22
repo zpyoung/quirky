@@ -4,7 +4,7 @@ import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import type { AgentStartupPlan } from '@/lib/tui-agent-startup'
 import type { LinkedWorkItemSummary } from '@/lib/new-workspace'
 import type { TaskSourceContext } from '../../../../shared/task-source-context'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../shared/worktree/create-types'
 import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/folder-workspace-composer-helpers'
@@ -29,7 +29,7 @@ export type QuickCreationRequestInput = {
   linkedIssue: number | null
   linkedPR: number | null
   pushTarget: GitPushTarget | undefined
-  agent: TuiAgent | null
+  agent: StructuredAgentId | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
   requestedSurface?: 'chat'
   launchOverrides?: AgentLaunchOverrides

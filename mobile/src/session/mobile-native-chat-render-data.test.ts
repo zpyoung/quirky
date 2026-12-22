@@ -46,6 +46,11 @@ describe('mobileNativeChatEmptyState', () => {
     expect(mobileNativeChatEmptyState('ready', null)?.title).toBe('Start a chat with the agent')
   })
 
+  it.each(['claude', 'unknown'])('shows a plugin agent’s name %s exactly', (name) => {
+    const state = mobileNativeChatEmptyState('ready', 'pi-bolt-p0123456789', undefined, name)
+    expect(state?.title).toBe(`Start a chat with ${name}`)
+  })
+
   it('prefers the provided error message over the default subtitle', () => {
     expect(mobileNativeChatEmptyState('error', 'claude', 'boom')?.subtitle).toBe('boom')
     expect(mobileNativeChatEmptyState('error', 'claude')?.subtitle).toBe(

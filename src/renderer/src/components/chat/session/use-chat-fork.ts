@@ -27,7 +27,7 @@ import type {
   AgentSessionForkFailure
 } from '../../../../../shared/rpc-contract/structured-agent-session-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { isChatEngineId } from '@/lib/chat-provider-agents'
 
 export function forkFailureWords(reason: AgentSessionForkFailure): string {
   switch (reason) {
@@ -209,7 +209,7 @@ export function useChatFork({
           mayPlace &&
           worktreeId &&
           typeof result.agent === 'string' &&
-          isTuiAgent(result.agent)
+          isChatEngineId(result.agent)
         ) {
           stopWatching?.()
           const tab = openStructuredAgentSessionProvisionalTab({

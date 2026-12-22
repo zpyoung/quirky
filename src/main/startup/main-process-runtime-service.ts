@@ -24,6 +24,7 @@ import type { TerminalSideEffectBatch } from '../../shared/terminal-side-effect-
 import { resolveTuiAgentLaunchEnv } from '../../shared/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../ipc/runtime-environments/orchestration-environment-transport'
 import { mainProcessState as state } from './main-process-state'
+import { declarePluginApprovalHostMode } from './plugin-approval-host-mode'
 import { forwardRuntimeAskEventsToRenderer } from '../fork-ask-question-tool/ask-ipc-forward'
 import { startHeimdall } from '../fork-heimdall/registration'
 import { bindHostedReviewVerbStore } from '../avatar/hosted-review-verbs'
@@ -120,6 +121,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     // local one must reconcile the scanner child through one path, or they can disagree.
     applySessionSearchSettings: applySessionSearchSettingsChange
   })
+  declarePluginApprovalHostMode(runtime, state)
   // Both desktop and headless serve own a host-local search service.
   const sessionSearch = installChildSessionSearchService({
     dataRoot: getCanonicalUserDataPath(),

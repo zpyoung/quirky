@@ -71,6 +71,14 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingOpenSettings', (event) =>
     state.pendingOpenSettings.matches(event.sender.id, { consume: true })
   )
+  // Why the runtime holds it: a request made while no window was open waits for the next one.
+  ipcMain.handle('ui:consumePendingPluginApproval', (event) => {
+    const window = state.mainWindow
+    if (!window || window.isDestroyed() || window.webContents.id !== event.sender.id) {
+      return null
+    }
+    return state.runtime?.takePendingPluginApproval() ?? null
+  })
   // Why: the renderer pulls this once its ui:openMarkdownFiles listener attaches, so a
   // cold-start "Open With" queued before mount still opens. The pull doubles as the proof
   // that the listener is live, which is what lets main start pushing.

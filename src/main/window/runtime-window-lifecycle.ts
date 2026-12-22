@@ -63,6 +63,7 @@ export function registerRuntimeWindowLifecycle(
     workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
     issuesChanged: (payload) => send(ISSUES_CHANGED_IPC_CHANNEL, payload),
     mcpServersChanged: () => send(MCP_SERVERS_CHANGED_IPC_CHANNEL),
+    openPluginApproval: (request) => send('ui:openPluginApproval', request),
     activateWorktree: (
       repoId,
       worktreeId,

@@ -13,6 +13,8 @@ const SETTINGS_WITH_THEIR_OWN_WRITER = [
   'pluginConsents',
   'pluginConsentSnapshots',
   'disabledPlugins',
+  'pluginApprovals',
+  'pluginViewsOff',
   'activeRuntimeEnvironmentId',
   'floatingTerminalTrustedCwds'
 ] as const satisfies readonly (keyof GlobalSettings)[]

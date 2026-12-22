@@ -39,6 +39,7 @@ import {
   submissionBytesByItemId
 } from './agent-session-history-page-bounds'
 import { offPageSubagentRoster } from './agent-session-history-subagent-roster'
+import { withoutAgentDataItems } from './structured-agent-session-agent-data'
 
 export { AGENT_SESSION_HISTORY_MAX_PAGE_BYTES } from './agent-session-history-page-bounds'
 
@@ -117,8 +118,8 @@ export function readAgentSessionHistory(
       return historyReset(snapshot, 'cursor_ahead', reader)
     }
   }
-  const scoped =
-    scope === 'own-agent' ? snapshot.items.filter(isRootAgentJournalItem) : snapshot.items
+  const drawn = withoutAgentDataItems(snapshot.items)
+  const scoped = scope === 'own-agent' ? drawn.filter(isRootAgentJournalItem) : drawn
   const older = cursor ? scoped.filter((item) => item.sequence < cursor.sequence) : scoped
   const windowed = conversationWindow(older, limit)
   const { items, dropped } = boundHistoryItemsByBytes(
@@ -177,7 +178,8 @@ function buildHydrationPage(
   fence: number | undefined,
   reader: HistoryReader
 ): AgentSessionHistoryPage {
-  const items = conversationWindow(snapshot.items, AGENT_SESSION_HISTORY_MAX_LIMIT)
+  const drawn = withoutAgentDataItems(snapshot.items)
+  const items = conversationWindow(drawn, AGENT_SESSION_HISTORY_MAX_LIMIT)
   const bounded = boundHistoryItemsByBytes(
     items,
     'newest',
@@ -189,14 +191,14 @@ function buildHydrationPage(
     snapshot,
     direction: 'tail',
     items: bounded.items,
-    hasOlder: snapshot.items.length > items.length || bounded.dropped > 0,
+    hasOlder: drawn.length > items.length || bounded.dropped > 0,
     hasNewer: false,
     fallbackCursor: { epoch: snapshot.cursor.epoch, sequence: 0 },
     nextCursor: bounded.items[0]
       ? { epoch: snapshot.cursor.epoch, sequence: bounded.items[0].sequence }
       : undefined,
     fence,
-    subagentRoster: offPageSubagentRoster(snapshot.items, bounded.items)
+    subagentRoster: offPageSubagentRoster(drawn, bounded.items)
   })
 }
 

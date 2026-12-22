@@ -6,6 +6,7 @@ import { testState, closeTestStores, createStore } from '../persistence-test-har
 import { eraseRpcMethods, type RpcContext } from '../runtime/rpc/core'
 import { PLUGIN_METHODS } from '../runtime/rpc/methods/plugins'
 import { startQuirkydPlugins } from './quirkyd-plugins'
+import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
@@ -41,7 +42,7 @@ it('serves the profile plugin catalog, revokes it on global disable and unbinds 
     throw new Error('Missing catalog route')
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: catalog reads never consult the workspace or call the runtime delegate.
-  const runtime = {} as RpcContext['runtime']
+  const runtime = { declarePluginApprovalsHeadless: () => {} } as RpcContext['runtime']
   const list = () => catalog.handler(null, { runtime })
   const stop = startQuirkydPlugins(store, runtime, testState.dir, '2.0.0')
   try {
@@ -52,4 +53,81 @@ it('serves the profile plugin catalog, revokes it on global disable and unbinds 
     await stop()
   }
   await expect(list()).rejects.toThrow('Plugin service is not available')
+})
+
+it('lists, approves and stores a linked plugin agent without base consent', async ({
+  onTestFinished
+}) => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'quirkyd-plugins-'))
+  onTestFinished(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { force: true, recursive: true })
+  })
+  const store = createStore()
+  const root = mkdtempSync(join(testState.dir, 'author-'))
+  writeFileSync(
+    join(root, 'quirky-plugin.json'),
+    JSON.stringify({
+      pluginApi: 2,
+      manifestVersion: 1,
+      id: 'pibolt',
+      publisher: 'lab',
+      version: '1.0.0',
+      name: 'Pi-Bolt',
+      engines: { quirky: '>=1.0.0' },
+      requires: { agentHarness: 1 },
+      capabilities: [{ kind: 'agentHarness:run' }],
+      contributes: {
+        agentHarnesses: [
+          {
+            id: 'pi-bolt',
+            title: 'Pi-Bolt',
+            driver: 'pi-rpc',
+            command: './run',
+            args: [],
+            version: { label: 'Pi-Bolt', supported: '>=1.5.0' }
+          }
+        ]
+      }
+    })
+  )
+  writeFileSync(join(root, 'run'), '#!/bin/sh\n', { mode: 0o755 })
+  store.updateSettings({ pluginSystemEnabled: true, devPluginPaths: [root] })
+  const route = (name: string) => {
+    const method = eraseRpcMethods(PLUGIN_METHODS).find((m) => m.name === name)
+    if (!method || 'stream' in method) {
+      throw new Error(`Missing ${name}`)
+    }
+    return method
+  }
+  const context: RpcContext = {
+    runtime: new QuirkyRuntimeService(store),
+    caller: { kind: 'local-cli' }
+  }
+  const stop = startQuirkydPlugins(store, context.runtime, testState.dir, '2.0.0')
+  try {
+    await expect(route('plugins.list').handler(null, context)).resolves.toMatchObject([
+      { pluginKey: 'lab.pibolt', status: 'idle', needsReconsent: false }
+    ])
+    const rows = await route('plugins.approvals').handler(undefined, context)
+    expect(rows).toMatchObject([{ state: 'pending', subject: { kind: 'agent', id: 'pi-bolt' } }])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the assertion above fixes the shape read here.
+    const [row] = rows as { fingerprint: string; subject: unknown }[]
+    await route('plugins.decideApproval').handler(
+      {
+        pluginKey: 'lab.pibolt',
+        subject: row.subject,
+        reviewedFingerprint: row.fingerprint,
+        decision: 'approve'
+      },
+      context
+    )
+    const stored = Object.values(store.getSettings().pluginApprovals)
+    expect(stored).toMatchObject([{ 'agent:pi-bolt': { decision: 'approved' } }])
+    await expect(route('plugins.approvals').handler(undefined, context)).resolves.toMatchObject([
+      { state: 'approved' }
+    ])
+  } finally {
+    await stop()
+  }
 })

@@ -12,6 +12,8 @@ export type PiRpcLaunchOptions = {
   command: string
   cwd: string
   fullAccess: boolean
+  /** Names the agent in a refusal; absent, Pi. */
+  displayName?: string
   extraArgs?: readonly string[]
   env?: Record<string, string>
   envToDelete?: readonly string[]
@@ -60,17 +62,18 @@ export function piRpcSessionlessEnvironment(env: Readonly<Record<string, string>
 
 /** Pi stores its own sessions; an explicit session file is shared with terminal resumes. */
 export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLaunch {
+  const name = options.displayName ?? 'Pi'
   if (!options.fullAccess) {
-    throw new Error('Pi structured chat supports full access only')
+    throw new Error(`${name} structured chat supports full access only`)
   }
   if (options.sessionFile !== undefined && !options.sessionFile.trim()) {
-    throw new Error('Pi resume requires a session file')
+    throw new Error(`${name} resume requires a session file`)
   }
   if (
     options.forkFile !== undefined &&
     (!options.forkFile.trim() || options.sessionFile !== undefined)
   ) {
-    throw new Error('Pi fork requires one source session file')
+    throw new Error(`${name} fork requires one source session file`)
   }
   const args = [...(options.extraArgs ?? [])]
   let provider = false
@@ -81,7 +84,7 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     if (flag === '--provider' || flag === '--model' || flag === '-m') {
       const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : args[++index]
       if (!value || value.startsWith('-')) {
-        throw new Error(`Pi ${flag} requires a value`)
+        throw new Error(`${name} ${flag} requires a value`)
       }
       if (flag === '--provider') {
         provider = true
@@ -102,11 +105,11 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
         '--fork'
       ].includes(flag)
     ) {
-      throw new Error(`Pi ${flag} conflicts with the structured chat launch`)
+      throw new Error(`${name} ${flag} conflicts with the structured chat launch`)
     }
   }
   if (provider && !model) {
-    throw new Error('Pi --provider requires --model')
+    throw new Error(`${name} --provider requires --model`)
   }
   return {
     command: options.command,

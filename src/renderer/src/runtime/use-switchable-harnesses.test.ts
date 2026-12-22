@@ -151,3 +151,27 @@ describe('buildSwitchableHarnesses', () => {
     expect(harnesses.map((harness) => harness.agent)).toEqual(['claude', 'codex', 'pi'])
   })
 })
+
+describe('agents a host reports but no longer runs', () => {
+  const gone = (kind: 'plugin-off' | 'approval-needed', agent: string) =>
+    [agent, { agent, state: 'refused', reason: 'agent', detail: { kind } }] as const
+
+  it('are not switch targets once their plugin is off, and say so while they wait', () => {
+    const harnesses = buildSwitchableHarnesses({
+      registered,
+      availability: {
+        state: 'received',
+        byAgent: new Map([
+          gone('plugin-off', 'off-p0123456789'),
+          gone('approval-needed', 'waiting-p0123456789')
+        ])
+      }
+    })
+
+    expect(harnesses.map(({ agent }) => agent)).not.toContain('off-p0123456789')
+    expect(harnesses.find(({ agent }) => agent === 'waiting-p0123456789')).toMatchObject({
+      state: 'unavailable',
+      pluginStatus: { kind: 'approval-needed' }
+    })
+  })
+})

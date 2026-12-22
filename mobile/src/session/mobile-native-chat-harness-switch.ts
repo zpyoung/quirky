@@ -1,3 +1,4 @@
+import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import { switchItemAgentLabel } from '../../../src/shared/agent-session-switch-item'
 import type { AgentSessionAgentAvailability } from '../../../src/shared/agent-session-agent-availability'
 import {
@@ -8,6 +9,8 @@ import {
 import { structuredAgentSessionPayloadFingerprint } from '../../../src/shared/structured-agent-session-mutation'
 import type { RpcClient } from '../transport/rpc-client'
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import { translate } from '../i18n/mobile-i18n'
+import { mobilePluginAgentName } from './mobile-host-agent-directory'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from './structured-session-operation-id'
@@ -40,13 +43,15 @@ export function mobileHarnessSheetTitle(hostName: string): string {
   return `Switch engine on ${hostName}`
 }
 
-export function mobileHarnessLabel(agent: string): string {
-  return switchItemAgentLabel(agent)
+export function mobileHarnessLabel(agent: string, agentHostId?: string | null): string {
+  return mobilePluginAgentName(agent, agentHostId) ?? switchItemAgentLabel(agent)
 }
 
 /** One harness the host lists, with what the sheet needs to preselect its model. */
 export type MobileHarnessRosterEntry = {
   agent: string
+  /** The host's name for a plugin's agent. */
+  displayName?: string
   availability: AgentSessionAgentAvailability | null
   /** The model its listing marks as default, when the host has one. */
   defaultModelLabel: string | null
@@ -65,6 +70,7 @@ export type MobileHarnessRow = {
   agent: string
   label: string
   current: boolean
+  fromPlugin?: true
   /** The preselected model, or "Current" on the chat's own harness. */
   detail: string | null
   disabledReason: string | null
@@ -76,6 +82,23 @@ function unavailableReason(
 ): string | null {
   if (availability?.state !== 'refused') {
     return null
+  }
+  const { detail } = availability
+  switch (detail?.kind) {
+    case 'version-unsupported':
+      return translate('session.pluginAgent.row.version', "Version {{found}} isn't supported", {
+        found: detail.found ?? ''
+      })
+    case 'approval-needed':
+      return translate('session.pluginAgent.row.approvalNeeded', 'Needs approval on {{host}}', {
+        host: hostName
+      })
+    case 'plugin-off':
+      return translate('session.pluginAgent.row.pluginOff', 'Plugin is off on {{host}}', {
+        host: hostName
+      })
+    case 'program-missing':
+      return `Not installed on ${hostName}`
   }
   switch (availability.reason) {
     case 'not-installed':
@@ -93,6 +116,7 @@ export function mobileHarnessRows(args: {
   hostName: string
   currentAgent: string
   entries: readonly MobileHarnessRosterEntry[]
+  agentHostId?: string | null
 }): MobileHarnessRow[] {
   const offered = args.entries.filter(
     (entry) => entry.agent === args.currentAgent || entry.switchedOffInChat !== true
@@ -104,8 +128,9 @@ export function mobileHarnessRows(args: {
       : entry.defaultModelLabel
     return {
       agent: entry.agent,
-      label: mobileHarnessLabel(entry.agent),
+      label: entry.displayName ?? mobileHarnessLabel(entry.agent, args.agentHostId),
       current,
+      ...(isPluginAgentId(entry.agent) ? { fromPlugin: true as const } : {}),
       detail: current ? 'Current' : modelDetail,
       disabledReason: current ? null : unavailableReason(entry.availability, args.hostName)
     }
@@ -129,7 +154,22 @@ export type MobileHarnessSwitchOutcome =
   | { status: 'refused'; message: string }
   | { status: 'failed'; message: string }
 
-type Settlement = { fromLabel: string; toLabel: string; hostName: string }
+type Settlement = {
+  fromLabel: string
+  toLabel: string
+  hostName: string
+  /** The server a relayed chat runs on; null while it has no name, absent when not relayed. */
+  relayedHostName?: string | null
+}
+
+function agentUnavailableText({ toLabel, hostName, relayedHostName }: Settlement): string {
+  const host = relayedHostName === undefined ? hostName : relayedHostName
+  return host === null
+    ? translate('session.chat.switch.agentUnavailableNoHost', "{{agent}} isn't available.", {
+        agent: toLabel
+      })
+    : `${toLabel} isn't available on ${host}.`
+}
 
 function refusalText(
   result: Extract<AgentSessionSwitchHarnessResult, { status: 'refused' }>,
@@ -140,7 +180,7 @@ function refusalText(
     case 'same-agent':
       return `This chat is already on ${toLabel}.`
     case 'agent-unavailable':
-      return `${toLabel} isn't available on ${hostName}.`
+      return agentUnavailableText(context)
     case 'not-signed-in':
       return `${toLabel} is signed out. Sign in in Accounts on ${hostName}.`
     case 'not-installed':
@@ -219,6 +259,8 @@ export async function requestMobileHarnessSwitch(args: {
   /** Null when the chat's own harness is not known yet; the copy then names no source. */
   currentAgent: string | null
   hostName: string
+  relayedHostName?: string | null
+  agentHostId?: string | null
   mode: MobileHarnessSwitchMode
 }): Promise<MobileHarnessSwitchOutcome> {
   const { client, sessionId, fence, agent } = args
@@ -226,9 +268,12 @@ export async function requestMobileHarnessSwitch(args: {
     return { status: 'failed', message: "Couldn't switch engine. The chat isn't ready." }
   }
   const context: Settlement = {
-    fromLabel: args.currentAgent ? mobileHarnessLabel(args.currentAgent) : 'This chat',
-    toLabel: mobileHarnessLabel(agent),
-    hostName: args.hostName
+    fromLabel: args.currentAgent
+      ? mobileHarnessLabel(args.currentAgent, args.agentHostId)
+      : 'This chat',
+    toLabel: mobileHarnessLabel(agent, args.agentHostId),
+    hostName: args.hostName,
+    relayedHostName: args.relayedHostName
   }
   const fields = { agent, ...mobileHarnessSwitchFlags(args.mode) }
   try {

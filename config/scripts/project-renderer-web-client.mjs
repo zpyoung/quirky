@@ -20,6 +20,7 @@ const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 const selectedFiles = new Set(['web-index.html'])
 const visitedEntries = new Set()
 const PDFJS_VIEWER_ASSET_DIRS = ['cmaps', 'standard_fonts', 'wasm']
+const MODULE_COMPANION_DIR = 'local-assets/'
 const TEXT_REFERENCE_OUTPUT = /\.(?:css|html|m?js|svg)$/
 
 function assertEntryIsolation() {
@@ -99,6 +100,7 @@ function includeReferencedOutputs() {
   const candidates = listOutputFiles(rendererOutput).filter(
     (outputPath) =>
       !outputPath.startsWith('.vite/') &&
+      !outputPath.startsWith(MODULE_COMPANION_DIR) &&
       !outputPath.endsWith('.html') &&
       !selectedFiles.has(outputPath) &&
       // Viewer binaries are copied unconditionally and cannot extend the reference closure.

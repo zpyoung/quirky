@@ -15,6 +15,7 @@ import { agentSessionCurrentContextRows } from '../../../../shared/agent-session
 const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
 const NO_SUBMISSIONS: StructuredAgentSessionState['submissions'] = []
 const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
+const NO_AGENT_DATA: NonNullable<StructuredAgentSessionState['agentData']> = []
 
 /** The host's prompts still waiting on the person and its working answer; empty from an older
  *  host, whose readers derive both from the rows. */
@@ -30,6 +31,7 @@ export function useStructuredAgentSessionTransportState(
   const journalItems = enabled ? state.items : NO_JOURNAL_ITEMS
   const submissions = enabled ? state.submissions : NO_SUBMISSIONS
   const subagentRoster = (enabled ? state.subagentRoster : undefined) ?? NO_SUBAGENT_ROSTER
+  const agentData = (enabled ? state.agentData : undefined) ?? NO_AGENT_DATA
   const fence = enabled ? state.fence : null
   const latestTurn = enabled ? state.latestTurn : undefined
   // The host's answer to which pending prompts still wait on the person; absent from an older host.
@@ -85,6 +87,7 @@ export function useStructuredAgentSessionTransportState(
     actionablePromptIds,
     hostWork,
     subagentRoster,
+    agentData,
     submissions,
     fence,
     turnId,

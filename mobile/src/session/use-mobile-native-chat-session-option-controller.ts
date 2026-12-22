@@ -16,6 +16,7 @@ import {
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
+import { useMobileAgentHostId, useMobilePluginAgentName } from './use-mobile-plugin-agent'
 import { useMobileHarnessSwitchRoster } from './use-mobile-harness-switch-roster'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
@@ -50,6 +51,8 @@ export function useMobileNativeChatSessionOptionController(args: {
     pickMessageAgent?: (agent: string | null) => void
     hostName: string
     sessionId: string | null
+    /** The host's roster changes so far; each one reads an opened harness list again. */
+    rosterChanges?: number
     switchHarness: (
       agent: string,
       mode: MobileHarnessSwitchMode,
@@ -135,7 +138,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   const { roster, load: loadRoster } = useMobileHarnessSwitchRoster({
     client: args.client ?? null,
     sessionId: harness?.sessionId ?? null,
-    enabled: offer === 'available'
+    enabled: offer === 'available',
+    rosterChanges: harness?.rosterChanges
   })
   const harnessHostName = harness?.hostName ?? ''
   const harnessSwitchHarness = harness?.switchHarness
@@ -176,7 +180,10 @@ export function useMobileNativeChatSessionOptionController(args: {
     pickMessageAgent,
     roster
   ])
-  const agentLabel = activeChatStructured && agent ? mobileHarnessLabel(agent) : null
+  const agentHostId = useMobileAgentHostId(hostId)
+  const pluginName = useMobilePluginAgentName(agent, agentHostId)
+  const agentLabel =
+    activeChatStructured && agent ? (pluginName ?? mobileHarnessLabel(agent, agentHostId)) : null
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured

@@ -1,3 +1,4 @@
+import type { PluginApprovalDecision } from '../../shared/plugins/plugin-approval'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -82,6 +83,15 @@ export type UiCommandEventApi = {
   onOpenSettings: (callback: () => void) => () => void
   /** Consumes a one-shot tray/menu-bar "open settings" intent queued before mount. */
   consumePendingOpenSettings: () => Promise<boolean>
+  /** A plugin approval asked for outside the window, e.g. by `quirky plugin approve`. */
+  onOpenPluginApproval?: (
+    callback: (request: Pick<PluginApprovalDecision, 'pluginKey' | 'subject'>) => void
+  ) => () => void
+  /** Takes the pending request, so call it on mount and after handling a pushed one. */
+  consumePendingPluginApproval?: () => Promise<Pick<
+    PluginApprovalDecision,
+    'pluginKey' | 'subject'
+  > | null>
   /** OS "Open With" Markdown/CSV/TSV documents; the local IPC name is retained. */
   onOpenMarkdownFiles: (callback: (documents: MarkdownDocument[]) => void) => () => void
   /** Drains the "Open With" paths queued before this renderer's listener attached. */

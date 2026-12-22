@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/constants'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 
@@ -26,6 +26,18 @@ vi.mock('./structured-agent-runtime-metadata', () => ({
 }))
 
 import { installStructuredAgentAvailability } from './structured-agent-availability'
+import { structuredAgentRoster } from './structured-agent-roster'
+import { testPluginRegistration } from './structured-agent-roster.test-support'
+
+// Each test's runtime must stop hearing the process roster when it ends.
+const releases: (() => void)[] = []
+const subscribeRoster = structuredAgentRoster.subscribe
+vi.spyOn(structuredAgentRoster, 'subscribe').mockImplementation((listener) => {
+  const release = subscribeRoster(listener)
+  releases.push(release)
+  return release
+})
+afterEach(() => releases.splice(0).forEach((release) => release()))
 
 beforeEach(() => {
   mocks.refreshed.clear()
@@ -96,7 +108,8 @@ it('recaptures for settings and uses the completed capture on Refresh', async ()
   change({ agentDefaultEnv: { pi: { PI_TEST: 'updated' } } })
   await new Promise<void>((resolve) => setImmediate(resolve))
   expect(read).toHaveBeenCalledTimes(2)
-  expect(mocks.observe).toHaveBeenCalledTimes(9)
+  // The Refresh pass was superseded before it probed anything.
+  expect(mocks.observe).toHaveBeenCalledTimes(6)
   version = 'supported'
   capture.resolve()
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3))
@@ -118,4 +131,39 @@ it('captures fresh shell facts for a first subscriber even when Refresh had no l
   capture.resolve()
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
   expect(read.mock.lastCall?.[0]).toContainEqual({ agent: 'opencode', state: 'available' })
+})
+
+it('checks agents added together in one pass, a few programs at a time', async () => {
+  const { availability } = install()
+  const read = vi.fn()
+  availability.subscribe(read)
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+  const held: (() => void)[] = []
+  let running = 0
+  let most = 0
+  let open = false
+  mocks.observe.mockReset().mockImplementation(async () => {
+    most = Math.max(most, ++running)
+    await new Promise<void>((resolve) => (open ? resolve() : held.push(resolve)))
+    running -= 1
+    return 'supported'
+  })
+  const agents = Array.from(
+    { length: 21 },
+    (_, index) => `bolt-p${String(index).padStart(10, '0')}`
+  )
+
+  agents.slice(0, 20).forEach((agent) => structuredAgentRoster.add(testPluginRegistration(agent)))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(mocks.observe).toHaveBeenCalledTimes(4)
+
+  structuredAgentRoster.add(testPluginRegistration(agents[20]))
+  open = true
+  held.splice(0).forEach((resolve) => resolve())
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+
+  // The four already running, then one pass over three built-ins and every added agent.
+  expect(mocks.observe).toHaveBeenCalledTimes(4 + 3 + 21)
+  expect(most).toBe(4)
+  await Promise.all(agents.map((agent) => structuredAgentRoster.remove(agent)))
 })

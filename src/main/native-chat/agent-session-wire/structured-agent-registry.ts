@@ -1,4 +1,5 @@
-// The structured agents this runtime drives, built once from their registrations.
+// The structured agents this runtime drives, each with the adapter that runs it. The runtime
+// roster adds and removes plugin agents here while the host runs.
 //
 // The one place a definition is looked up: the router routes with it and every host reader asks it
 // what an agent declares. A declaration the agent's adapter could not honour is refused here, so a
@@ -30,26 +31,44 @@ function requiredAdapterMethods(
 }
 
 export class StructuredAgentRegistry {
-  private readonly byAgent: ReadonlyMap<string, StructuredAgentRegistration>
+  private readonly byAgent = new Map<string, StructuredAgentRegistration>()
+  private readonly listeners = new Set<() => void>()
 
   constructor(registrations: readonly StructuredAgentRegistration[]) {
-    const byAgent = new Map<string, StructuredAgentRegistration>()
     for (const registration of registrations) {
-      const { agent, capabilities } = registration.definition
-      if (byAgent.has(agent)) {
-        throw new Error(`structured agent ${agent} is registered twice`)
-      }
-      const missing = requiredAdapterMethods(capabilities, registration.adapter).find(
-        (method) => !registration.adapter[method]
-      )
-      if (missing) {
-        throw new Error(
-          `structured agent ${agent} declares a capability its adapter has no ${missing} for`
-        )
-      }
-      byAgent.set(agent, registration)
+      this.add(registration)
     }
-    this.byAgent = byAgent
+  }
+
+  add(registration: StructuredAgentRegistration): void {
+    const { agent, capabilities } = registration.definition
+    if (this.byAgent.has(agent)) {
+      throw new Error(`structured agent ${agent} is registered twice`)
+    }
+    const missing = requiredAdapterMethods(capabilities, registration.adapter).find(
+      (method) => !registration.adapter[method]
+    )
+    if (missing) {
+      throw new Error(
+        `structured agent ${agent} declares a capability its adapter has no ${missing} for`
+      )
+    }
+    this.byAgent.set(agent, registration)
+    this.listeners.forEach((listener) => listener())
+  }
+
+  remove(agent: string): void {
+    if (this.byAgent.delete(agent)) {
+      this.listeners.forEach((listener) => listener())
+    }
+  }
+
+  /** Fires after each add and remove; returns the release. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
   }
 
   /** The registration for `agent`; null for an agent this runtime does not drive. */

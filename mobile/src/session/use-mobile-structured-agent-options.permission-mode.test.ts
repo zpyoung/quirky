@@ -5,6 +5,8 @@ import type { AgentSessionOptionsResult } from '../../../src/shared/agent-sessio
 import type { RpcClient } from '../transport/rpc-client'
 import type { StructuredAgentSessionMutate } from './mobile-structured-agent-session-rpc'
 import { useMobileStructuredAgentOptions } from './use-mobile-structured-agent-options'
+import { publishMobileHostAgentRows } from './mobile-host-agent-directory'
+import { pluginAgentRow } from './mobile-plugin-agent.test-fixture'
 
 function optionsFor(permissionMode?: string): AgentSessionOptionsResult {
   return {
@@ -50,6 +52,8 @@ type ProbeProps = {
   fence: number
   optionStamp: string
   agent?: string
+  /** The chat's own host, where a plugin agent's driver is read. */
+  agentHostId?: string
   hostAdvertisesPermissionModes?: boolean | null
 }
 
@@ -60,6 +64,7 @@ async function mountOptions(props: ProbeProps) {
   function Probe(probe: ProbeProps): null {
     rendered.current = useMobileStructuredAgentOptions({
       agent: probe.agent ?? 'codex',
+      agentHostId: probe.agentHostId,
       client: probe.client,
       sessionId: 'session-1',
       enabled: true,
@@ -102,6 +107,16 @@ async function mountOptions(props: ProbeProps) {
       })
       await settle()
     },
+    /** What the `/`-opened picker is handed back after a pick. */
+    surfaceOffered: async (mode: string) => {
+      let choices: string[] = []
+      await act(async () => {
+        const result = await rendered.current?.optionSurface.setOption('permissionMode', mode)
+        const entry = result?.snapshot.find((descriptor) => descriptor.id === 'permissionMode')
+        choices = entry?.kind.type === 'select' ? entry.kind.choices.map((c) => c.value) : []
+      })
+      return choices
+    },
     pick: async (mode: string) => {
       await act(async () => {
         void rendered.current?.setStructuredOption('permissionMode', mode)
@@ -129,6 +144,117 @@ describe('new ACP chat permissions on the phone', () => {
       await options.unmount()
     }
   )
+})
+
+describe("a plugin agent's permissions on the phone", () => {
+  it('shows a pi-rpc agent full access and never offers Ask', async () => {
+    const agent = 'pi-bolt-p0000000001'
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver: 'pi-rpc' })])
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'host-1',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.permission()).toBe('full-access')
+    expect(options.offered()).toEqual(['full-access'])
+    await options.pick('ask')
+    expect(options.permission()).toBe('full-access')
+    await options.unmount()
+  })
+
+  it('offers only the current mode until the agent row names its driver', async () => {
+    const agent = 'other-p0000000002'
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'host-1',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toEqual(['full-access'])
+    await act(async () => {
+      publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver: 'acp' })])
+    })
+    expect(options.offered()).toEqual(['ask', 'full-access'])
+    await options.unmount()
+  })
+
+  it("never offers Ask where the chat's own host runs pi-rpc, whatever another host runs", async () => {
+    const agent = 'shared-p0000000003'
+    publishMobileHostAgentRows('host-pi', [pluginAgentRow(agent, { driver: 'pi-rpc' })])
+    publishMobileHostAgentRows('host-acp', [pluginAgentRow(agent, { driver: 'acp' })])
+    vi.mocked(mutate).mockClear()
+
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'host-pi',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toEqual(['full-access'])
+    await options.pick('ask')
+    expect(mutate).not.toHaveBeenCalled()
+    await options.unmount()
+  })
+
+  it.each([
+    ['pi-rpc first', ['pi-rpc', 'acp']],
+    ['acp first', ['acp', 'pi-rpc']]
+  ] as const)("follows each host's own driver in what is shown and set, %s", async (_, order) => {
+    const agent = `both-${order[0] === 'acp' ? 'b' : 'a'}-p0000000005`
+    for (const driver of order) {
+      publishMobileHostAgentRows(`both-${driver}`, [pluginAgentRow(agent, { driver })])
+    }
+    vi.mocked(mutate).mockClear()
+    vi.mocked(mutate).mockImplementation(() => new Promise(() => {}))
+
+    const pi = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'both-pi-rpc',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(pi.permission()).toBe('full-access')
+    expect(pi.offered()).toEqual(['full-access'])
+    await pi.pick('ask')
+    expect(mutate).not.toHaveBeenCalled()
+    expect(await pi.surfaceOffered('ask')).toEqual(['full-access'])
+    await pi.unmount()
+
+    const acp = await mountOptions({
+      client: optionsClient('ask').client,
+      agent,
+      agentHostId: 'both-acp',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(acp.permission()).toBe('ask')
+    expect(acp.offered()).toEqual(['ask', 'full-access'])
+    await acp.pick('full-access')
+    expect(acp.permission()).toBe('full-access')
+    await acp.pick('ask')
+    expect(acp.permission()).toBe('ask')
+    expect(mutate).toHaveBeenCalledTimes(2)
+    await acp.unmount()
+  })
+
+  it("takes no driver from another host while the chat's own has named none", async () => {
+    const agent = 'elsewhere-p0000000004'
+    publishMobileHostAgentRows('host-acp', [pluginAgentRow(agent, { driver: 'acp' })])
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'host-silent',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toEqual(['full-access'])
+    await options.unmount()
+  })
 })
 
 // STA-10671: a 1.4.224 host ignores per-chat modes and runs its own Agent Permissions.
@@ -196,6 +322,7 @@ describe('the permission mode on the phone', () => {
   })
 
   it('shows a pick at once while its write waits behind a start, and stays pickable', async () => {
+    vi.mocked(mutate).mockClear()
     vi.mocked(mutate).mockImplementation(() => new Promise(() => {}))
     const rpc = optionsClient('ask')
     const options = await mountOptions({ client: rpc.client, fence: 1, optionStamp: '' })

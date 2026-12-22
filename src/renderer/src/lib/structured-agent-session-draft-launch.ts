@@ -1,5 +1,4 @@
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
-import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
 import { recordLayoutApply } from '@/runtime/layout-apply-send'
 import {
@@ -9,6 +8,7 @@ import {
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session-launch-plan'
+import { isChatEngineId } from '@/lib/chat-provider-agents'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import {
   cancelStructuredAgentLaunch,
@@ -80,7 +80,7 @@ export function switchStructuredDraftEngine(args: {
   engine: StructuredAgentId
 }): { sessionId: string } | null {
   const { worktreeId, sessionId, engine } = args
-  if (!isTuiAgent(engine)) {
+  if (!isChatEngineId(engine)) {
     return null
   }
   const state = restoreStructuredDraftLaunch(worktreeId, sessionId)

@@ -22,7 +22,10 @@ import type {
   AgentLaunchModeReceipt
 } from '../../shared/agent-launch-intent'
 import { RUNTIME_CAPABILITIES } from '../../shared/protocol-version'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../runtime/structured-agent-runtime-metadata'
+import { structuredAgentRoster } from '../runtime/structured-agent-roster'
+import { isPluginAgentId } from '../../shared/plugins/plugin-agent-id'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
+import { pluginAgentChatOnlyError } from './agent-launch-terminal-agent'
 import {
   resolveStructuredNativeChatSupport,
   type StructuredNativeChatBlocker
@@ -83,12 +86,15 @@ export type AgentLaunchModePlacement = {
   callerRendersStructured?: boolean
 }
 
-/** The structured agents a user or worker may launch. Only Quirky starts the Mercury supervisor,
- *  for the Avatar and Bots, so a generic launch of it is refused here before anything is created. */
-export const REGISTERED_STRUCTURED_AGENTS: readonly string[] =
-  STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent).filter(
-    (agent) => agent !== MERCURY_SUPERVISOR_AGENT
-  )
+/** The structured agents a user or worker may launch now. Only Quirky starts the Mercury
+ *  supervisor, for the Avatar and Bots, so a generic launch of it is refused here before anything
+ *  is created. */
+export function registeredStructuredAgents(): readonly string[] {
+  return structuredAgentRoster
+    .metadata()
+    .map(({ definition }) => definition.agent)
+    .filter((agent) => agent !== MERCURY_SUPERVISOR_AGENT)
+}
 
 const DOWNGRADE_DETAIL: Record<AgentLaunchRefusalReason, string> = {
   remote_execution_host: 'this launch runs on a remote execution host',
@@ -136,6 +142,9 @@ export function decideAgentLaunchMode(args: {
   const vocabulary = args.vocabulary ?? DEFAULT_LAUNCH_VOCABULARY
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unrecognized agent name is handled rather than trusted; the registered-agent check rejects it and an explicit chat is refused.
   const agent = placement.agent as TuiAgent
+  if (isPluginAgentId(placement.agent) && (args.terminalOnly || surface !== 'chat')) {
+    throw pluginAgentChatOnlyError()
+  }
   if (surface === 'terminal' && !args.terminalOnly) {
     return {
       mode: 'terminal',
@@ -166,7 +175,7 @@ export function decideAgentLaunchMode(args: {
     reusesTerminal: Boolean(placement.terminal),
     hostCapabilities: RUNTIME_CAPABILITIES,
     // This host is the one that will run the agent, so its own registrations answer.
-    hostStructuredAgents: REGISTERED_STRUCTURED_AGENTS,
+    hostStructuredAgents: registeredStructuredAgents(),
     // The host resolves the floating workspace to its configured directory; create-support still
     // answers for the resolved workspace, including whether it uses WSL.
     ...(placement.workspaceKind ? { workspaceKind: placement.workspaceKind } : {}),
@@ -198,7 +207,7 @@ export async function resolveAgentLaunchModeOnHost(
   runtime: Pick<QuirkyRuntimeService, 'getStructuredAgentSessionCreateSupport'>,
   receipt: AgentLaunchModeReceipt,
   worktreeId: string | undefined,
-  agent: TuiAgent | undefined,
+  agent: StructuredAgentId | undefined,
   vocabulary: AgentLaunchModeVocabulary = DEFAULT_LAUNCH_VOCABULARY,
   context?: AgentLaunchModeSettlement
 ): Promise<AgentLaunchModeReceipt> {
@@ -220,9 +229,9 @@ export async function resolveAgentLaunchModeOnHost(
 async function readStructuredCreateSupport(
   runtime: Pick<QuirkyRuntimeService, 'getStructuredAgentSessionCreateSupport'>,
   worktreeId: string,
-  agent: TuiAgent | undefined
+  agent: StructuredAgentId | undefined
 ): Promise<{ supported: boolean; reason?: 'agent' | 'remote' | 'wsl' } | null> {
-  if (!agent || !REGISTERED_STRUCTURED_AGENTS.includes(agent)) {
+  if (!agent || !registeredStructuredAgents().includes(agent)) {
     return { supported: false, reason: 'agent' }
   }
   try {
@@ -266,7 +275,7 @@ export function refuseChatLaunchAfterStructuredRefusal(
 /** Phase is derived from successful materialization, never from a support lookup's availability. */
 export type AgentLaunchModeSettlement = {
   phase: 'before-effects' | 'created-workspace'
-  agent?: TuiAgent
+  agent?: StructuredAgentId
   workspacePath?: string
   cwd?: string
 }

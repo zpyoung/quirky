@@ -14,6 +14,7 @@ import type { IssuesChangedPayload } from '../../shared/rpc-contract/issues-para
 import type { TerminalRevealIdentity } from '../../shared/terminal-reveal-identity'
 import type { TerminalPaneRevealTarget } from '../../shared/terminal-pane-reveal'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { PluginApprovalDecision } from '../../shared/plugins/plugin-approval'
 import type { RuntimeNavigationTarget } from '../../shared/runtime-navigation'
 import type { ClientHostedBrowserRowsEvent } from '../../shared/client-hosted-browser-rows'
 import type {
@@ -32,6 +33,8 @@ import type {
 
 type DriverState = RuntimeTerminalDriverState
 
+export type PluginApprovalDialogRequest = Pick<PluginApprovalDecision, 'pluginKey' | 'subject'>
+
 export type RuntimeNotifier = {
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
@@ -43,6 +46,8 @@ export type RuntimeNotifier = {
     payload: { repoPath: string; repoId: string; type: 'issue' | 'pr'; number: number },
     originWebContentsId: number | undefined
   ): void
+  /** Tells the window a plugin approval is waiting, without showing or focusing it. */
+  openPluginApproval?(request: PluginApprovalDialogRequest): void
   worktreesChanged(
     repoId: string,
     renamed?: { oldWorktreeId: string; newWorktreeId: string },
