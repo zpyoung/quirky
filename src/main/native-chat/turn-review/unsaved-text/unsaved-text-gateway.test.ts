@@ -1,6 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { constants } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
 import {
@@ -17,10 +20,31 @@ import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import { WORKSPACE_CLEANUP_METHODS } from '../../../runtime/rpc/methods/workspace-cleanup'
 import { RuntimeSubscriptionRegistry } from '../../../runtime/runtime-subscription-registry'
+import { writeLocalTextFileWithDiskPrecondition } from '../../../ipc/filesystem/local-disk-write-precondition'
+import { signFileVersion } from './file-version-signature'
 import { createUnsavedTextGateway } from './unsaved-text-gateway'
 import { UNSAVED_TEXT_METHODS } from './unsaved-text-rpc-methods'
 
 const WORKSPACE = 'repo::/ws'
+
+/** A path ending this way never finishes resolving, as on a mount that stopped answering. */
+const stuck = vi.hoisted(() => ({ suffix: null as string | null }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    realpath: (path: string) =>
+      stuck.suffix && path.endsWith(stuck.suffix) ? new Promise(() => {}) : actual.realpath(path)
+  }
+})
+
+/** What a revert that turned one text into another tells the gateway. */
+const revertWrite = (path: string, before: string, after: string) => ({
+  path,
+  before: signFileVersion(Buffer.from(before)),
+  after: signFileVersion(Buffer.from(after))
+})
 
 type Identity = { connectionId: string; reporterId: string; pairedDeviceId?: string }
 
@@ -93,13 +117,14 @@ async function openWindow(options: WindowOptions = {}) {
   const answer = (
     requestId: string,
     texts: { path: string; entry: number; chunk: string }[],
-    extra: { unavailable?: string[]; done?: boolean } = {}
+    extra: { unavailable?: string[]; allUnavailable?: boolean; done?: boolean } = {}
   ) =>
     call<UnsavedTextAnswerResult>(identity, 'unsavedText.answer', {
       requestId,
       reporterId: identity.reporterId,
       texts,
       unavailable: extra.unavailable ?? [],
+      allUnavailable: extra.allUnavailable,
       done: extra.done ?? true
     })
   const respond = async (requestId: string): Promise<void> => {
@@ -158,8 +183,8 @@ async function openWindow(options: WindowOptions = {}) {
   }
 }
 
-function gateway() {
-  return createUnsavedTextGateway({ runtime, workspaceRoot: () => root })
+function gateway(workspaceRoot = root) {
+  return createUnsavedTextGateway({ runtime, workspaceRoot: () => workspaceRoot })
 }
 
 beforeEach(async () => {
@@ -177,6 +202,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  stuck.suffix = null
   vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
   await rm(outside, { recursive: true, force: true })
@@ -432,6 +458,24 @@ describe('collecting unsaved text', () => {
     expect((await collecting).texts.map((entry) => entry.text)).toEqual(['typed a'])
   })
 
+  it('silences every path, aliases included, when a window says none may change', async () => {
+    await symlink(join(root, 'src/a.ts'), join(root, 'src/link.ts'))
+    const window = await openWindow({
+      behaves: 'mute',
+      unsaved: { [join(root, 'src/b.ts')]: 'typed b' }
+    })
+
+    const collecting = gateway().collect({
+      workspaceId: WORKSPACE,
+      paths: ['src/a.ts', 'src/link.ts']
+    })
+    const requestId = await window.requested
+    await window.answer(requestId, [], { allUnavailable: true })
+
+    expect((await collecting).silentPaths).toEqual(['src/a.ts', 'src/link.ts'])
+    expect(window.events[0]).toMatchObject({ workspaceId: WORKSPACE })
+  })
+
   it('silences only the file whose text is over the limit or cannot be handed over', async () => {
     const window = await openWindow({
       behaves: 'mute',
@@ -486,8 +530,9 @@ describe('releasing windows', () => {
     await writeFile(join(root, 'src/a.ts'), 'reverted a')
 
     const update = { clientId, path: 'src/a.ts', expected: 'typed a', text: next }
-    await collected.release([update])
-    await collected.release([update])
+    const writes = [revertWrite('src/a.ts', 'disk a', 'reverted a')]
+    await collected.release([update], writes)
+    await collected.release([update], writes)
 
     const sent = window.events.filter((event) => event.type !== 'requested')
     expect(sent.map((event) => (event.type === 'updateText' ? event.chunk : '')).join('')).toBe(
@@ -515,12 +560,231 @@ describe('releasing windows', () => {
     const collected = await gateway().collect({ workspaceId: WORKSPACE, paths: ['src/a.ts'] })
     const requestId = await holder.requested
 
-    await collected.release([
-      { clientId: 'someone-else', path: 'src/a.ts', expected: 'typed a', text: 'nope' }
-    ])
+    await collected.release(
+      [{ clientId: 'someone-else', path: 'src/a.ts', expected: 'typed a', text: 'nope' }],
+      []
+    )
 
     expect(holder.events.filter((event) => event.type !== 'requested')).toEqual([
       { type: 'released', requestId, updates: [] }
     ])
+  })
+})
+
+describe('a file another program changes around the revert', () => {
+  /** The baseline a window ends up with: it moves only to a version it can still read back. */
+  async function windowBaseline(events: UnsavedTextEvent[], path: string, loaded: string) {
+    await vi.waitFor(() => expect(events.at(-1)?.type).toBe('released'))
+    const released = events.at(-1)
+    const [update] = released?.type === 'released' ? released.updates : []
+    const onDisk = getDiskBaselineSignature(await readFile(path, 'utf8'))
+    return update.diskBefore === getDiskBaselineSignature(loaded) && update.diskAfter === onDisk
+      ? update.diskAfter
+      : getDiskBaselineSignature(loaded)
+  }
+
+  async function revertUnder(afterWrite: (path: string) => Promise<void>) {
+    const path = join(root, 'src/a.ts')
+    const window = await openWindow({ unsaved: { [path]: 'typed a' } })
+    const collected = await gateway().collect({ workspaceId: WORKSPACE, paths: ['src/a.ts'] })
+    const [{ clientId }] = collected.texts
+    await writeFile(path, 'reverted a \uFFFD')
+    await afterWrite(path)
+    await collected.release(
+      [{ clientId, path: 'src/a.ts', expected: 'typed a', text: 'typed, reverted a' }],
+      [revertWrite('src/a.ts', 'disk a', 'reverted a \uFFFD')]
+    )
+    const baseline = await windowBaseline(window.events, path, 'disk a')
+    const saved = await writeLocalTextFileWithDiskPrecondition(path, 'typed, reverted a', {
+      expectedSignature: baseline
+    })
+    return { saved, onDisk: await readFile(path) }
+  }
+
+  it('lets the window save over the revert’s own write', async () => {
+    const { saved, onDisk } = await revertUnder(async () => {})
+
+    expect(saved).toEqual({ ok: true })
+    expect(onDisk.toString()).toBe('typed, reverted a')
+  })
+
+  it('refuses the save that would overwrite a write made before release', async () => {
+    const { saved, onDisk } = await revertUnder((path) => writeFile(path, 'someone else'))
+
+    expect(saved).toEqual({ ok: false, diskConflict: 'changed' })
+    expect(onDisk.toString()).toBe('someone else')
+  })
+
+  it('tells apart bytes that read as the same text', async () => {
+    const other = Buffer.concat([Buffer.from('reverted a '), Buffer.from([0xff])])
+
+    const { saved, onDisk } = await revertUnder((path) => writeFile(path, other))
+
+    expect(saved.ok).toBe(false)
+    expect(onDisk.equals(other)).toBe(true)
+  })
+})
+
+describe('the collect deadline', () => {
+  const typing = () => openWindow({ unsaved: { [join(root, 'src/a.ts')]: 'typed a' } })
+
+  it('covers finding the files, and silences what it could not place in time', async () => {
+    const window = await typing()
+    stuck.suffix = 'stuck.ts'
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+    const collecting = gateway().collect({
+      workspaceId: WORKSPACE,
+      paths: ['src/a.ts', 'src/stuck.ts']
+    })
+    await vi.advanceTimersByTimeAsync(3_000)
+
+    expect(await collecting).toMatchObject({
+      texts: [],
+      silentPaths: ['src/a.ts', 'src/stuck.ts']
+    })
+    expect(window.events).toEqual([])
+  })
+
+  it('gives up at once when the revert is abandoned while the files are being found', async () => {
+    await typing()
+    stuck.suffix = 'stuck.ts'
+    const controller = new AbortController()
+
+    const collecting = gateway().collect(
+      { workspaceId: WORKSPACE, paths: ['src/stuck.ts'] },
+      controller.signal
+    )
+    controller.abort(new Error('abandoned'))
+
+    await expect(collecting).rejects.toThrow('abandoned')
+  })
+
+  it('never reads a named pipe, which would wait for a writer forever', async () => {
+    const pipe = join(root, 'src/pipe')
+    execFileSync('mkfifo', [pipe])
+    await typing()
+    // Frees a reader that got stuck on the pipe, so a failure here can't hang the run.
+    const unblock = setTimeout(() => {
+      void open(pipe, constants.O_WRONLY | constants.O_NONBLOCK).then((handle) => handle.close())
+    }, 4_000)
+
+    try {
+      const started = Date.now()
+      const collected = await gateway().collect({
+        workspaceId: WORKSPACE,
+        paths: ['src/a.ts', 'src/pipe']
+      })
+      const [{ clientId }] = collected.texts
+      await collected.release(
+        [{ clientId, path: 'src/a.ts', expected: 'typed a', text: 'next' }],
+        [revertWrite('src/pipe', 'was', 'is')]
+      )
+
+      expect(Date.now() - started).toBeLessThan(3_000)
+    } finally {
+      clearTimeout(unblock)
+    }
+  })
+})
+
+describe('containment', () => {
+  const textsAndSilent = async (
+    paths: string[],
+    unsaved: Record<string, string>,
+    workspaceRoot = root
+  ) => {
+    await openWindow({ unsaved })
+    const { texts, silentPaths } = await gateway(workspaceRoot).collect({
+      workspaceId: WORKSPACE,
+      paths
+    })
+    return { texts: texts.map(({ path }) => path), silentPaths }
+  }
+
+  it('does not take a sibling spelled in another Unicode form for the workspace', async () => {
+    // Neither folder exists, so no disk can say the two names are one.
+    const sibling = join(outside, 'cafe\u0301/a.ts')
+
+    expect(
+      await textsAndSilent([sibling], { [sibling]: 'private' }, join(outside, 'caf\u00e9'))
+    ).toEqual({ texts: [], silentPaths: [sibling] })
+  })
+
+  it.skipIf(process.platform === 'darwin')(
+    'keeps byte-different sibling folders apart',
+    async () => {
+      await mkdir(join(outside, 'caf\u00e9'))
+      await mkdir(join(outside, 'cafe\u0301'))
+      const sibling = join(outside, 'cafe\u0301/a.ts')
+      await writeFile(sibling, 'x')
+
+      expect(
+        await textsAndSilent([sibling], { [sibling]: 'private' }, join(outside, 'caf\u00e9'))
+      ).toEqual({ texts: [], silentPaths: [sibling] })
+    }
+  )
+
+  it.runIf(process.platform === 'darwin')(
+    'matches a file asked for in another Unicode form or letter case',
+    async () => {
+      await mkdir(join(outside, 'cafe\u0301'))
+      await writeFile(join(outside, 'cafe\u0301/a.ts'), 'x')
+
+      expect(
+        await textsAndSilent(
+          [join(outside, 'CAF\u00c9/A.ts')],
+          { [join(outside, 'cafe\u0301/a.ts')]: 'typed' },
+          join(outside, 'caf\u00e9')
+        )
+      ).toEqual({ texts: [join(outside, 'CAF\u00c9/A.ts')], silentPaths: [] })
+    }
+  )
+
+  it.each([
+    ['names a missing file outside', () => [join(outside, 'gone.ts')]],
+    ['climbs out with a relative target', () => [`../../${basename(outside)}/gone.ts`]],
+    [
+      'climbs out past another link',
+      async () => {
+        await mkdir(join(outside, 'deep'))
+        await symlink(join(outside, 'deep'), join(root, 'src/alias'))
+        return ['alias/../gone.ts']
+      }
+    ],
+    [
+      'leads out through a second link',
+      async () => {
+        await symlink(join(outside, 'gone.ts'), join(root, 'src/hop.ts'))
+        return ['hop.ts']
+      }
+    ],
+    [
+      'loops',
+      async () => {
+        await symlink('dangling.ts', join(root, 'src/back.ts'))
+        return ['back.ts']
+      }
+    ]
+  ])('refuses a link with no target that %s', async (_how, target) => {
+    const [to] = await target()
+    await symlink(to, join(root, 'src/dangling.ts'))
+
+    expect(
+      await textsAndSilent(['src/dangling.ts'], {
+        [join(root, 'src/dangling.ts')]: 'typed'
+      })
+    ).toEqual({ texts: [], silentPaths: ['src/dangling.ts'] })
+  })
+
+  it('takes a missing file in the workspace for one, and follows a link to it', async () => {
+    await symlink('gone.ts', join(root, 'src/link.ts'))
+
+    expect(
+      await textsAndSilent(['src/gone.ts', 'src/new/deeper.ts'], {
+        [join(root, 'src/link.ts')]: 'typed through the link',
+        [join(root, 'src/new/deeper.ts')]: 'typed'
+      })
+    ).toEqual({ texts: ['src/gone.ts', 'src/new/deeper.ts'], silentPaths: [] })
   })
 })

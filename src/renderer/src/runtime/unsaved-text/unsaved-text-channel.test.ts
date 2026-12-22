@@ -10,6 +10,12 @@ import {
 } from '../../../../shared/unsaved-text/unsaved-text-protocol'
 import { attachEditorAutosaveController } from '@/components/editor/editor-autosave-controller'
 import { requestEditorFileSave } from '@/components/editor/editor-autosave'
+import {
+  claimCombinedDiffView,
+  clearCombinedDiffViewMemory,
+  releaseCombinedDiffView,
+  rememberCombinedDiffView
+} from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { __clearSelfWriteRegistryForTests } from '@/components/editor/editor-self-write-registry'
 import {
   createEditorStore,
@@ -64,6 +70,7 @@ type Answer = {
   requestId: string
   texts: { path: string; entry: number; chunk: string }[]
   unavailable: string[]
+  allUnavailable?: boolean
   done: boolean
 }
 
@@ -104,7 +111,7 @@ const settle = async (): Promise<void> => {
 
 /** Asks the window and waits for its final answer. */
 async function ask(requestId = 'r1'): Promise<void> {
-  send({ type: 'requested', requestId })
+  send({ type: 'requested', requestId, workspaceId: 'wt-1' })
   await vi.waitFor(() => expect(answers.some((answer) => answer.done)).toBe(true))
 }
 
@@ -123,6 +130,42 @@ function sendUpdate(update: Partial<UnsavedTextUpdate>, text: string): void {
     ]
   })
 }
+
+/** A combined diff of the repo, holding one section whose edit is unsaved or not. */
+function combinedDiff(path: string, dirty = true, worktreeId = 'wt-1') {
+  const lease = claimCombinedDiffView(`${worktreeId}::all-diffs`, worktreeId, undefined, {
+    rootPath: '/repo'
+  })
+  rememberCombinedDiffView(lease, {
+    view: {
+      entrySignature: 'one',
+      gitStatusSignature: '',
+      sections: [
+        {
+          key: `unstaged:${path}`,
+          path,
+          status: 'modified',
+          area: 'unstaged',
+          originalContent: 'base',
+          modifiedContent: 'typed in the diff',
+          collapsed: false,
+          loading: false,
+          dirty,
+          diffResult: null,
+          largeDiffRenderLimit: null
+        }
+      ],
+      sectionHeights: {},
+      loadedIndices: [0]
+    }
+  })
+  return lease
+}
+
+const reportedWorkspaces = (): unknown[] =>
+  mocks.callRuntimeRpc.mock.calls
+    .filter(([, method]) => method === 'workspaceCleanup.reportUnsavedEditors')
+    .map(([, , params]) => params.worktreeIds)
 
 /** Starts a manual save and reports whether it has reached the disk. */
 function save(id = 'a'): { done: Promise<void>; written: () => boolean } {
@@ -193,6 +236,7 @@ afterEach(() => {
   channels.dispose()
   detachController()
   __clearSelfWriteRegistryForTests()
+  clearCombinedDiffViewMemory()
   vi.useRealTimers()
 })
 
@@ -229,6 +273,93 @@ describe('answering a host', () => {
     expect(sent.map((text) => text.chunk).join('')).toBe(long)
     expect(answers.every((answer) => answer.texts.length <= 1)).toBe(true)
     expect(answers.flatMap((answer) => answer.unavailable)).toEqual(['b.ts'])
+  })
+})
+
+describe('unsaved combined diff sections', () => {
+  it('names the file of one in a background tab as held but not handed over', async () => {
+    releaseCombinedDiffView(combinedDiff('a.ts'))
+
+    await ask()
+
+    expect(answers.flatMap((answer) => answer.texts)).toEqual([])
+    expect(answers.flatMap((answer) => answer.unavailable)).toEqual(['a.ts'])
+  })
+
+  it('hands over nothing for a file that a tab and a combined diff both edit', async () => {
+    type('a', 'typed a')
+    combinedDiff('a.ts')
+
+    await ask()
+
+    expect(answers.flatMap((answer) => answer.texts)).toEqual([])
+    expect(answers.flatMap((answer) => answer.unavailable)).toEqual(['a.ts'])
+    await save().done
+  })
+
+  it('says nothing of a section with no unsaved edit', async () => {
+    combinedDiff('a.ts', false)
+
+    await ask()
+
+    expect(answers).toEqual([
+      expect.objectContaining({ texts: [], unavailable: [], allUnavailable: false })
+    ])
+  })
+
+  it('marks the whole request unavailable while another file of the workspace has a draft', async () => {
+    releaseCombinedDiffView(combinedDiff('b.ts'))
+
+    await ask()
+
+    expect(answers.at(-1)).toMatchObject({ done: true, texts: [], allUnavailable: true })
+  })
+
+  it('counts a draft typed while it was answering', async () => {
+    type('a', 'typed a')
+    mocks.callRuntimeRpc.mockImplementationOnce(async () => {
+      combinedDiff('b.ts')
+      return { accepted: true, files: [{ openPath: A, path: 'a.ts' }] }
+    })
+
+    await ask()
+
+    expect(answers.at(-1)).toMatchObject({ done: true, texts: [], allUnavailable: true })
+    await save().done
+  })
+
+  it('is not blocked by a draft in another workspace', async () => {
+    requested = { [A]: 'a.ts', [B]: 'b.ts' }
+    type('a', 'typed a')
+    combinedDiff('b.ts', true, 'wt-2')
+
+    await ask()
+
+    expect(answers.flatMap((answer) => answer.texts).map((text) => text.path)).toEqual(['a.ts'])
+    expect(answers.flatMap((answer) => answer.unavailable)).toEqual(['b.ts'])
+    expect(answers.at(-1)).toMatchObject({ allUnavailable: false })
+  })
+
+  it('counts the workspace as holding unsaved files for as long as the draft lasts', async () => {
+    channels.dispose()
+    subscriptions.length = 0
+    const stop = installUnsavedEditorHostReport()
+    await settle()
+
+    const lease = combinedDiff('a.ts')
+    await settle()
+    expect(reportedWorkspaces().at(-1)).toEqual(['wt-1'])
+    expect(subscriptions).toHaveLength(1)
+
+    // A revalidation drops the cached view, but the mounted sections still hold the edit.
+    rememberCombinedDiffView(lease, { view: undefined })
+    await settle()
+    expect(reportedWorkspaces().at(-1)).toEqual(['wt-1'])
+
+    combinedDiff('a.ts', false)
+    await settle()
+    expect(reportedWorkspaces().at(-1)).toEqual([])
+    stop()
   })
 })
 
@@ -315,7 +446,7 @@ describe('holding saves', () => {
   it('holds nothing for a request the host gave up on before it was answered', async () => {
     type('a', 'typed a')
 
-    send({ type: 'requested', requestId: 'r1' })
+    send({ type: 'requested', requestId: 'r1', workspaceId: 'wt-1' })
     send({ type: 'released', requestId: 'r1', updates: [] })
     await settle()
     await save().done

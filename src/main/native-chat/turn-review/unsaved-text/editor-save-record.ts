@@ -3,20 +3,26 @@ import { resolveRealPathSync } from '../../../../shared/real-path-sync'
 
 const KEPT_MS = 60 * 60 * 1000
 const MAX_FILES = 200
-// Why: autosave writes every second while someone types.
-const SAME_SAVE_MS = 1000
+// Why: saves closer than this share a span, which keeps the record bounded while someone types.
+const SAME_SPAN_MS = 1000
 
-/** Path → save times, least recently saved first. */
-const saves = new Map<string, number[]>()
+/** The first and last of saves that followed each other closely. */
+type SaveSpan = { first: number; last: number }
+
+/** Path → save spans, least recently saved first. */
+const saves = new Map<string, SaveSpan[]>()
 
 export function recordEditorSave(filePath: string): void {
   const now = Date.now()
-  const times = (saves.get(filePath) ?? []).filter((at) => now - at <= KEPT_MS)
-  if (times.length === 0 || now - (times.at(-1) ?? 0) >= SAME_SAVE_MS) {
-    times.push(now)
+  const spans = (saves.get(filePath) ?? []).filter(({ last }) => now - last <= KEPT_MS)
+  const latest = spans.at(-1)
+  if (latest && now >= latest.first && now - latest.last < SAME_SPAN_MS) {
+    latest.last = Math.max(latest.last, now)
+  } else {
+    spans.push({ first: now, last: now })
   }
   saves.delete(filePath)
-  saves.set(filePath, times)
+  saves.set(filePath, spans)
   for (const oldest of saves.keys()) {
     if (saves.size <= MAX_FILES) {
       break
@@ -30,8 +36,8 @@ export function editorSavesUnder(root: string, from: number, to: number): { name
   const realRoot = resolveRealPathSync(root) ?? root
   const earliest = Math.max(from, Date.now() - KEPT_MS)
   const names = new Set<string>()
-  for (const [filePath, times] of saves) {
-    if (!times.some((at) => at >= earliest && at <= to)) {
+  for (const [filePath, spans] of saves) {
+    if (!spans.some(({ first, last }) => last >= earliest && first <= to)) {
       continue
     }
     const name = relativePathInsideRoot(realRoot, resolveRealPathSync(filePath) ?? filePath)

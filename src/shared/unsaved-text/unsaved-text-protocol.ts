@@ -15,14 +15,14 @@ const UnsavedTextUpdateSchema = z.object({
   path: z.string(),
   /** Disk baseline signature of the text the buffer must still hold. */
   expectedSignature: z.string(),
-  /** Signatures of the file before and after the host changed it. */
+  /** Signatures of what the host replaced and wrote; absent unless disk still holds what it wrote. */
   diskBefore: z.string().optional(),
   diskAfter: z.string().optional()
 })
 export type UnsavedTextUpdate = z.infer<typeof UnsavedTextUpdateSchema>
 
 export const UnsavedTextEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('requested'), requestId: z.string() }),
+  z.object({ type: z.literal('requested'), requestId: z.string(), workspaceId: z.string() }),
   z.object({
     type: z.literal('updateText'),
     requestId: z.string(),

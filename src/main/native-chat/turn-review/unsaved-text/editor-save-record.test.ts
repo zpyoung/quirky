@@ -75,6 +75,16 @@ describe('recent editor saves', () => {
     expect(savesSince(now)).toEqual([])
   })
 
+  it('reports a save that closely follows another to a time that holds only the second', async () => {
+    await editorSave(join(root, 'src/a.ts'), 'one')
+    vi.setSystemTime(now + 600)
+    await editorSave(join(root, 'src/a.ts'), 'two', 'one')
+
+    expect(gateway.editorSavesDuring('ws', now + 500, now + 700)).toEqual([{ name: 'src/a.ts' }])
+    expect(savesSince(now + 1_000)).toEqual([])
+    expect(gateway.editorSavesDuring('ws', now - MINUTE, now - 1)).toEqual([])
+  })
+
   it('forgets a save after an hour', async () => {
     await editorSave(join(root, 'src/a.ts'), 'one')
     vi.setSystemTime(now + 61 * MINUTE)

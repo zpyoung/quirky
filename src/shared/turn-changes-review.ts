@@ -131,9 +131,20 @@ export type UnsavedTextGateway = {
     signal?: AbortSignal
   ): Promise<{
     texts: { clientId: string; path: string; text: string }[]
+    /** Requested paths the revert must leave alone. */
     silentPaths: string[]
+    /**
+     * `writes` is what the revert put on disk, under the requested paths. A window takes a file as
+     * its own saved version only while disk still holds exactly `after`.
+     */
     release(
-      updates: { clientId: string; path: string; expected: string; text: string }[]
+      updates: { clientId: string; path: string; expected: string; text: string }[],
+      writes: {
+        path: string
+        /** Signatures of the bytes the revert replaced and wrote; null where there was no file. */
+        before: { sha256: string; textSignature: string } | null
+        after: { sha256: string; textSignature: string } | null
+      }[]
     ): Promise<void>
   }>
 }
