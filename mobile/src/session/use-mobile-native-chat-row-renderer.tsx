@@ -7,6 +7,7 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/st
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
 import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
 import type { MobileConsultRow } from './mobile-native-chat-consult-items'
+import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { mobileNativeChatUnsentNotices } from './mobile-native-chat-unsent-notices'
 import type { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
@@ -27,7 +28,8 @@ export function useMobileNativeChatRowRenderer({
   actionablePromptIds,
   skillUses,
   mentions,
-  consultRows
+  consultRows,
+  turnChanges
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -48,6 +50,8 @@ export function useMobileNativeChatRowRenderer({
   mentions?: ReadonlyMap<string, AgentJournalMentionItem>
   /** The consult rows, by row id; each draws as its peer card, round marker or Open marker. */
   consultRows?: ReadonlyMap<string, MobileConsultRow>
+  /** The reviewable turns' changes, by row id; each draws as its card. */
+  turnChanges?: ReadonlyMap<string, MobileTurnChanges>
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const agentHostId = useMobileScreenAgentHostId()
   const hostAgentsVersion = useMobileHostAgentsVersion()
@@ -74,6 +78,7 @@ export function useMobileNativeChatRowRenderer({
           skillUse={skillUses?.get(item.id)}
           mention={mentions?.get(item.id)}
           consultRow={consultRows?.get(item.id)}
+          turnChanges={turnChanges?.get(item.id)}
           {...turns.resolveRow(index, item)}
           runOwner={runOwners.get(item.id)}
         />
@@ -92,7 +97,8 @@ export function useMobileNativeChatRowRenderer({
       actionablePromptIds,
       skillUses,
       mentions,
-      consultRows
+      consultRows,
+      turnChanges
     ]
   )
 }

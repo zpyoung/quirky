@@ -48,6 +48,19 @@ describe('v1 chat items on the phone projection', () => {
     ).toBe('1 file changed\na.ts')
   })
 
+  // the review card is drawn from the item, so this text stays what older and desktop readers get
+  it('lists a reviewable turn the same way as one without a review', () => {
+    expect(
+      textOf({
+        kind: 'turn-changes',
+        turnId: 't',
+        source: 'git-tree',
+        files: [{ path: 'a.ts', status: 'added', added: 3 }],
+        review: { viewOnly: 'not-git', commandRan: true, otherWriters: [], reverted: ['a.ts'] }
+      })
+    ).toBe('1 file changed\na.ts')
+  })
+
   it('sends a visual to the desktop, with or without a title', () => {
     const visual = {
       kind: 'visual',

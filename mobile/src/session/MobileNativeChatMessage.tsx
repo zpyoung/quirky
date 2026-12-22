@@ -68,6 +68,8 @@ import { Prose } from './MobileNativeChatProse'
 import { MobileNativeChatConsultRow } from './MobileNativeChatConsultRow'
 import type { MobileConsultRow } from './mobile-native-chat-consult-items'
 import { splitUserScreenContext } from '../avatar/avatar-screen-context'
+import { MobileNativeChatTurnChangesCard } from './MobileNativeChatTurnChangesCard'
+import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -102,6 +104,7 @@ function MobileNativeChatMessageImpl({
   skillUse,
   mention,
   consultRow,
+  turnChanges,
   subagentGroupsOpen,
   onToggleSubagentGroup,
   userMessageOpen,
@@ -163,6 +166,8 @@ function MobileNativeChatMessageImpl({
   mention?: AgentJournalMentionItem
   /** Set when this system row records a consult: a peer card, a debate round or an Open marker. */
   consultRow?: MobileConsultRow
+  /** Set when this system row is a turn's reviewable changes: it draws as their card. */
+  turnChanges?: MobileTurnChanges
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup?: (groupId: string) => void
@@ -396,7 +401,13 @@ function MobileNativeChatMessageImpl({
           </Text>
         ) : null}
         {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
-        {isSystem && consultRow ? (
+        {isSystem && turnChanges ? (
+          <MobileNativeChatTurnChangesCard
+            changes={turnChanges}
+            disclosureKey={`turn-changes:${message.id}`}
+            fontScale={fontScale}
+          />
+        ) : isSystem && consultRow ? (
           <MobileNativeChatConsultRow
             message={message}
             row={consultRow}
