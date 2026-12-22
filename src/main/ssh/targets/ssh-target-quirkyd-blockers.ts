@@ -69,7 +69,8 @@ function unmovedProjectsMessage(names: string[]): string {
   return (
     `This computer still keeps projects for this host itself: ${listed}. Quirky no longer moves ` +
     'them to the host. Remove them from this computer, connect again, then add any the host is ' +
-    `missing. To move them instead, connect once with Quirky ${LAST_PROJECT_MOVING_VERSION}.`
+    `missing. To move them instead, connect once with Quirky ${LAST_PROJECT_MOVING_VERSION}; that ` +
+    'can’t work if a newer Quirky already runs a server on this host.'
   )
 }
 

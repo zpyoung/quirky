@@ -85,7 +85,7 @@ describe('which server an SSH host runs on connect', () => {
     const result = await resolveHostServerOnConnect(target, d)
     expect(result).toMatchObject({ route: 'unserved', reason: 'refused' })
     expect(result.route === 'unserved' && result.detail).toMatch(
-      /still on this computer.*Connect once with/
+      /still on this computer.*Connect once with.*newer Quirky.*forget this host’s server/
     )
     expect(d.ensureTunnel).not.toHaveBeenCalled()
     expect(d.autoUpdate).not.toHaveBeenCalled()

@@ -71,8 +71,9 @@ export type HostServerOnConnectDeps = {
 const UNFINISHED_MOVE_MESSAGE =
   'An earlier version of Quirky started moving this host’s projects to its Quirky server and didn’t ' +
   'finish, and this version can’t. Your projects are still on this computer. Connect once with ' +
-  `Quirky ${LAST_PROJECT_MOVING_VERSION} to finish. Or forget this host’s server in Settings > ` +
-  'Quirky on your SSH hosts, remove its projects from this computer, and add them on the host.'
+  `Quirky ${LAST_PROJECT_MOVING_VERSION} to finish; that can’t work if a newer Quirky has since ` +
+  'updated the server on this host. Or forget this host’s server in Settings > Quirky on your ' +
+  'SSH hosts, remove its projects from this computer, and add them on the host.'
 
 export async function resolveHostServerOnConnect(
   target: SshTarget,
