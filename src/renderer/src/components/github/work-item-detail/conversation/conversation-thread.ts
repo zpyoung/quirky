@@ -8,7 +8,7 @@ import type { MentionOption } from '../mentions/options'
 
 /** What every comment in one issue or pull request shares: its repository, files and reply state. */
 export type ConversationThread = {
-  itemType: 'issue' | 'pr'
+  richEditor: boolean
   itemNumber: number
   repoPath: string | null
   repoId: string

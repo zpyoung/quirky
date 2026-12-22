@@ -32,9 +32,9 @@ const SIZES: Record<
   }
 }
 
-/** Issues use the rich Markdown composer; pull requests use a plain field with @mentions. */
+/** The rich Markdown composer, or a plain field with @mentions. */
 export function ConversationBodyInput({
-  itemType,
+  richEditor,
   size,
   value,
   placeholder,
@@ -45,7 +45,7 @@ export function ConversationBodyInput({
   onSubmit,
   onCancel
 }: {
-  itemType: 'issue' | 'pr'
+  richEditor: boolean
   size: BodyInputSize
   value: string
   placeholder: string
@@ -81,7 +81,7 @@ export function ConversationBodyInput({
     return () => cancelAnimationFrame(frame)
   }, [size, value])
 
-  if (itemType === 'issue') {
+  if (richEditor) {
     return (
       <GitHubMarkdownComposer
         value={value}

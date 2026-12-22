@@ -24,6 +24,7 @@ export function GHCommentComposer({
   sourceContext,
   issueNumber,
   itemType,
+  richEditor,
   prRepo,
   mentionOptions,
   onCommentAdded
@@ -34,6 +35,7 @@ export function GHCommentComposer({
   sourceContext?: TaskSourceContext | null
   issueNumber: number
   itemType: 'issue' | 'pr'
+  richEditor: boolean
   prRepo?: GitHubOwnerRepo | null
   mentionOptions: MentionOption[]
   onCommentAdded: (comment: PRComment) => void
@@ -110,7 +112,7 @@ export function GHCommentComposer({
   return (
     <div className={cn('relative', className)}>
       <ConversationBodyInput
-        itemType={itemType}
+        richEditor={richEditor}
         size="comment"
         value={body}
         onChange={setBody}

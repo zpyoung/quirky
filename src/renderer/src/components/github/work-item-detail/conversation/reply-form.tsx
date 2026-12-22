@@ -13,14 +13,14 @@ import { ConversationBodyInput } from './body-input'
 
 export function CommentReplyForm({
   className,
-  itemType,
+  richEditor,
   placeholder,
   mentionOptions,
   onCancel,
   onSubmit
 }: {
   className?: string
-  itemType: 'issue' | 'pr'
+  richEditor: boolean
   placeholder: string
   mentionOptions: MentionOption[]
   onCancel: () => void
@@ -72,7 +72,7 @@ export function CommentReplyForm({
   return (
     <div className={cn('rounded-md border border-border/50 bg-background/60 p-2', className)}>
       <ConversationBodyInput
-        itemType={itemType}
+        richEditor={richEditor}
         size="reply"
         value={body}
         onChange={setBody}

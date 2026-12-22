@@ -78,6 +78,8 @@ export function ConversationTab({
       }),
     [comments, details?.participants, item, repoAssignees.data]
   )
+  // Why: Project views offer image and formatting controls; the Tasks pull request page offers @mentions.
+  const richEditor = item.type === 'issue' || Boolean(projectOrigin)
   const bodySlug = useMemo(() => parseOwnerRepoFromItemUrl(item.url), [item.url])
   const prRepo = useMemo(() => resolvePullRequestRepo(item, projectOrigin), [item, projectOrigin])
 
@@ -114,7 +116,7 @@ export function ConversationTab({
   )
 
   const thread: ConversationThread = {
-    itemType: item.type,
+    richEditor,
     itemNumber: item.number,
     repoPath,
     repoId,
@@ -165,6 +167,7 @@ export function ConversationTab({
           canEdit={Boolean(
             projectOrigin || (item.type === 'pr' ? bodySlug : canUseRepoMutationContext)
           )}
+          richEditor={richEditor}
           loading={loading}
           detailsLoaded={detailsLoaded}
           mentionOptions={mentionOptions}
@@ -194,6 +197,7 @@ export function ConversationTab({
             sourceContext={sourceContext}
             issueNumber={item.number}
             itemType={item.type}
+            richEditor={richEditor}
             prRepo={prRepo}
             mentionOptions={mentionOptions}
             onCommentAdded={onCommentAdded}

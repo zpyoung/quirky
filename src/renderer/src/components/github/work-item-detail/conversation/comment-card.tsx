@@ -147,7 +147,7 @@ export function ConversationCommentCard({
                     value0: comment.author
                   })
             }
-            itemType={thread.itemType}
+            richEditor={thread.richEditor}
             mentionOptions={thread.mentionOptions}
             onCancel={() => thread.onToggleReply(comment.id)}
             onSubmit={(replyBody) => thread.onSubmitReply(comment, replyBody)}

@@ -22,6 +22,7 @@ export function ConversationDescription({
   body,
   attachmentImageUrls,
   canEdit,
+  richEditor,
   loading,
   detailsLoaded,
   mentionOptions,
@@ -32,6 +33,7 @@ export function ConversationDescription({
   body: string
   attachmentImageUrls?: GitHubAttachmentImageUrls
   canEdit: boolean
+  richEditor: boolean
   loading: boolean
   detailsLoaded: boolean
   mentionOptions: MentionOption[]
@@ -133,7 +135,7 @@ export function ConversationDescription({
           <ReviewLoading section="description" />
         ) : editing ? (
           <ConversationBodyInput
-            itemType={item.type}
+            richEditor={richEditor}
             size="description"
             value={resolvedDraft}
             onChange={setDraft}
