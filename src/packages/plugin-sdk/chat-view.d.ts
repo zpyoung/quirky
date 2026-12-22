@@ -94,6 +94,7 @@ export type ChatViewSubagent = {
   runId?: string
 }
 
+/** Holds the newest 200 messages and 524,288 characters of text, dropping the oldest first; a single longer message keeps its end. */
 export type ChatViewTranscript = {
   state: 'loading' | 'live' | 'ended' | 'unsupported'
   messages: readonly { role: string; text: string }[]

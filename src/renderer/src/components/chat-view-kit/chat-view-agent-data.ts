@@ -5,12 +5,12 @@ const projected = new WeakMap<AgentDataValue, ChatViewAgentData>()
 
 function read(value: AgentDataValue): Pick<ChatViewAgentData, 'value' | 'truncated'> {
   const { head, truncated } = value.payload
+  // A cut value no longer has its format's shape, so the cut is asked first.
+  if (truncated || (value.format !== 'json' && value.format !== 'lines')) {
+    return { value: head, truncated }
+  }
   if (value.format === 'lines') {
     return { value: head.split('\n'), truncated }
-  }
-  // A cut JSON value no longer parses, so the cut is asked first.
-  if (value.format !== 'json' || truncated) {
-    return { value: head, truncated }
   }
   try {
     return { value: JSON.parse(head), truncated: false }

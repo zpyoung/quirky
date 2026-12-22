@@ -33,6 +33,11 @@ function choices(options: readonly { id: string; label: string; description?: st
   }))
 }
 
+/** A subject this build can't show is not approved here, as on the built-in card. */
+function approvalOptions(body: AgentJournalApprovalItem): AgentJournalApprovalItem['options'] {
+  return isNewerApprovalSubject(body.subject) ? [] : body.options
+}
+
 function approvalRequest(id: string, body: AgentJournalApprovalItem): ChatViewRequest {
   const title = body.displayName ?? body.title
   const plan = isPlanApprovalSubject(body.subject) ? body.subject : null
@@ -49,8 +54,7 @@ function approvalRequest(id: string, body: AgentJournalApprovalItem): ChatViewRe
       {
         id: APPROVAL_QUESTION_ID,
         prompt: title,
-        // A subject this build can't show is not approved here, as on the built-in card.
-        choices: isNewerApprovalSubject(body.subject) ? [] : choices(body.options),
+        choices: choices(approvalOptions(body)),
         multiple: false,
         allowsText: false
       }
@@ -94,12 +98,12 @@ export function chatViewPromptResponse(
 ): AgentSessionPromptResponse | null {
   const given = Array.isArray(answer?.answers) ? answer.answers : []
   if (prompt.body.kind === 'approval') {
-    const [only] = chatViewRequest(prompt).questions
+    // Read from the prompt: the request made from it is in the view's hands.
     const optionId = given[0]?.choiceIds?.[0]
     return given.length === 1 &&
-      given[0]?.questionId === only?.id &&
+      given[0]?.questionId === APPROVAL_QUESTION_ID &&
       given[0]?.choiceIds.length === 1 &&
-      only?.choices.some((choice) => choice.id === optionId) &&
+      approvalOptions(prompt.body).some((option) => option.id === optionId) &&
       optionId !== undefined
       ? { kind: 'option', optionId }
       : null

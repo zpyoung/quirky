@@ -20,6 +20,7 @@ export function useChatViewSend(
     transportEnabled: provisionalLaunch.transportEnabled,
     working: wiring.stopControls.composer.isWorking,
     onError: wiring.reportComposerError,
+    consult: session.consult,
     ...(avatar ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } } : {})
   })
   return async (text) => {

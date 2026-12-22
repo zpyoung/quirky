@@ -75,7 +75,7 @@ export function useChatViewKitSession(props: ChatViewProps) {
     setComposers((held) => held + 1)
     return () => setComposers((held) => held - 1)
   }, [])
-  const turnEnv = useChatViewTurnEnv(controller, {
+  const sharedTurnEnv = useChatViewTurnEnv(controller, {
     sessionId,
     target,
     markdown,
@@ -88,6 +88,8 @@ export function useChatViewKitSession(props: ChatViewProps) {
     ...(wiring.composerReady && !avatar && composers > 0 ? { onReply: reply.startReply } : {}),
     ...(wiring.peer || avatar ? {} : { consult: consultTurnEnv })
   })
+  // Rewind, like fork, is offered only in the built-in Chat.
+  const turnEnv = useMemo(() => ({ ...sharedTurnEnv, rewind: undefined }), [sharedTurnEnv])
   const modelLabel = useChatModelLabel(controller.optionSurface)
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const answered = useMemo(
@@ -116,6 +118,8 @@ export function useChatViewKitSession(props: ChatViewProps) {
     isVisible,
     isFocusedGroup,
     avatar,
+    /** What the composer and `send` route consults through; the avatar's chat takes none. */
+    consult: avatar ? undefined : wiring.consult,
     rootRef,
     composerRef,
     scroller,

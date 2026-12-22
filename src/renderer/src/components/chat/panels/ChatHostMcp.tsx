@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
+import { useHostStructuredAgent } from '@/runtime/use-host-structured-agent'
 import { useMcpServers } from '@/components/settings/mcp-servers/use-mcp-servers'
 import { CHAT_HOST_MCP_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers-capability'
 import { chatMcpServers } from '../../../../../shared/mcp-servers/mcp-servers'
@@ -56,8 +57,10 @@ export function ChatHostMcp(props: Props): React.JSX.Element | null {
     props.target,
     CHAT_HOST_MCP_RUNTIME_CAPABILITY
   )
+  const driver = useHostStructuredAgent(props.target, props.agent)?.driver
   const [open, setOpen] = useState(false)
-  if (!supported || props.agent === 'pi') {
+  // Neither Pi nor a plugin agent on its protocol takes MCP servers.
+  if (!supported || props.agent === 'pi' || driver === 'pi-rpc') {
     return null
   }
   const title = translate('components.settings.mcpServers.title', 'MCP Servers')

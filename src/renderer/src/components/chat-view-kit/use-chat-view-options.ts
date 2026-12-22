@@ -85,15 +85,13 @@ export function useChatViewOptions(session: ChatViewKitSession): ReturnType<type
     ownerWorktreeId ?? undefined,
     target.kind === 'local' ? null : target.environmentId
   )
-  const offered = useStableByContent(
-    offeredOptions(snapshot, {
-      // The avatar's composer shows no model or permission picker.
-      all: avatar !== undefined,
-      permission: fixedPermission !== undefined,
-      planModeAvailable
-    }),
-    sameJson
-  )
+  const withheld = {
+    // The avatar's composer shows no model or permission picker.
+    all: avatar !== undefined,
+    permission: fixedPermission !== undefined,
+    planModeAvailable
+  }
+  const offered = useStableByContent(offeredOptions(snapshot, withheld), sameJson)
   const modelDescriptor = snapshot.find((entry) => entry.id === 'model')
   const picked = modelDescriptor ? selectedChoice(modelDescriptor) : undefined
   const model = useStableByContent(
@@ -101,7 +99,8 @@ export function useChatViewOptions(session: ChatViewKitSession): ReturnType<type
     sameJson
   )
   const setOption = useStableCallback(async (id: string, value: string): Promise<void> => {
-    const option = offered.find((entry) => entry.id === id)
+    // Read anew: the listed choices are in the view's hands.
+    const option = offeredOptions(surface.getSnapshot(), withheld).find((entry) => entry.id === id)
     // The pickers live in the composer, so a chat that shows none takes no pick.
     if (
       !wiring.composerOffered ||

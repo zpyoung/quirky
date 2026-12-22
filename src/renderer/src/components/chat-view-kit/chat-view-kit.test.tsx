@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
 import type { AgentDataValue } from '../../../../shared/agent-session-agent-data'
+import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../../shared/consult/consult-capability'
 import type { PluginChatViewProps } from '../../../../packages/plugin-sdk/chat-view'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/structured-agent-session-read-owner'
 import {
+  FAKE_HOST_CAPABILITIES,
   approvalRow,
   fakeHost,
   journalRow,
@@ -46,6 +48,9 @@ vi.mock('../chat/composer/Composer', () => ({
     <div data-composer-mode="chat" data-scope={props.draftScopeKey}>
       <button type="button" onClick={() => void props.onSubmit('from the box', [])}>
         {props.idlePlaceholder ?? 'Send'}
+      </button>
+      <button type="button" onClick={() => void props.onSubmit('/debate @@fable tabs', [])}>
+        Debate from the box
       </button>
     </div>
   )
@@ -206,19 +211,28 @@ describe('the chat view kit', () => {
           datum('tool:cut', '[1', {
             format: 'json',
             payload: { head: '[1', byteLength: 99, digest: 'x', truncated: true }
+          }),
+          datum('tool:cut-lines', 'one\ntw', {
+            format: 'lines',
+            payload: { head: 'one\ntw', byteLength: 99, digest: 'y', truncated: true }
+          }),
+          datum('tool:cut-text', 'lon', {
+            payload: { head: 'lon', byteLength: 99, digest: 'z', truncated: true }
           })
         ]
       }
     })
     open()
 
-    await waitFor(() => expect(kit.data).toHaveLength(5))
+    await waitFor(() => expect(kit.data).toHaveLength(7))
     expect(kit.data.map(({ key, value, truncated }) => [key, value, truncated])).toEqual([
       ['status:a', 'ready', false],
       ['status:lines', ['one', 'two'], false],
       ['tool:ok', { done: 1 }, false],
       ['tool:bad', '{"done":', true],
-      ['tool:cut', '[1', true]
+      ['tool:cut', '[1', true],
+      ['tool:cut-lines', 'one\ntw', true],
+      ['tool:cut-text', 'lon', true]
     ])
   })
 
@@ -386,6 +400,165 @@ describe('the chat view kit', () => {
       itemId: 'ask-1',
       optionId: 'allow'
     })
+  })
+
+  async function openConsultChat(
+    answer?: (method: string) => unknown,
+    capabilities = [...FAKE_HOST_CAPABILITIES, AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY]
+  ): Promise<void> {
+    fakeHost.start({ items: [userRow('u1', 1, 'go')], capabilities, ...(answer ? { answer } : {}) })
+    open(() => (
+      <>
+        <ChatComposer />
+        <Hooks />
+      </>
+    ))
+    await ready()
+    await waitFor(() => expect(kit.items.items).toHaveLength(1))
+  }
+
+  const tookConsult = (method: string): unknown =>
+    method === 'agentSession.consult.ownerSend'
+      ? { consultId: 'consult-1' }
+      : method === 'agentSession.consult.debate.start'
+        ? { debateId: 'debate-1' }
+        : undefined
+
+  async function send(text: string): Promise<string | undefined> {
+    let result: string | undefined
+    await act(async () => {
+      result = await kit.send.send(text)
+    })
+    return result
+  }
+
+  it('starts a debate and consults a mentioned peer as the composer does', async () => {
+    await openConsultChat(tookConsult)
+
+    await expect(send('/debate @@fable tabs or spaces')).resolves.toBe('sent')
+    await expect(send('ask @@fable about this')).resolves.toBe('sent')
+
+    expect(fakeHost.calls('agentSession.consult.debate.start')).toMatchObject([
+      { topic: 'tabs or spaces', peer: { kind: 'name', name: 'fable' } }
+    ])
+    expect(fakeHost.calls('agentSession.consult.ownerSend')).toMatchObject([
+      { text: 'ask @@fable about this' }
+    ])
+    expect(fakeHost.calls('agentSession.send')).toEqual([])
+  })
+
+  it('refuses a malformed debate and a consult the host turns down', async () => {
+    await openConsultChat((method) => {
+      if (method === 'agentSession.consult.ownerSend') {
+        throw new Error('no such peer')
+      }
+      return undefined
+    })
+
+    await expect(send('/debate tabs')).resolves.toBe('refused')
+    await expect(send('ask @@fable about this')).resolves.toBe('refused')
+
+    expect(fakeHost.calls('agentSession.consult.debate.start')).toEqual([])
+    expect(fakeHost.calls('agentSession.send')).toEqual([])
+  })
+
+  it('routes a consult typed into the kit’s composer', async () => {
+    await openConsultChat(tookConsult)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Debate from the box' }))
+
+    await waitFor(() => expect(fakeHost.calls('agentSession.consult.debate.start')).toHaveLength(1))
+    expect(fakeHost.calls('agentSession.send')).toEqual([])
+  })
+
+  it('sends the words to the agent where the host serves no consults', async () => {
+    await openConsultChat(undefined, [...FAKE_HOST_CAPABILITIES])
+
+    await expect(send('/debate @@fable tabs')).resolves.toBe('sent')
+
+    expect(fakeHost.calls('agentSession.send')).toHaveLength(1)
+  })
+
+  it('checks an answer against the prompt, whatever the view did to the request', async () => {
+    fakeHost.start({
+      items: [
+        userRow('u1', 1, 'go'),
+        approvalRow('ask-1', 2),
+        journalRow('ask-2', 3, {
+          kind: 'approval',
+          title: 'Sign it?',
+          detail: null,
+          options: [{ id: 'allow', label: 'Allow once' }],
+          // SAFETY: a subject kind from a newer host, which the journal keeps.
+          subject: { kind: 'signature' } as never,
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
+        })
+      ]
+    })
+    open()
+    await ready()
+    await waitFor(() => expect(kit.requests.requests).toHaveLength(2))
+    const [known, newer] = kit.requests.requests
+
+    known!.questions[0]!.choices.push({ id: 'root', label: 'As root' })
+    newer!.questions[0]!.choices.push({ id: 'allow', label: 'Allow once' })
+    await act(async () => {
+      await kit.requests.answer('ask-1', { answers: [{ questionId: 'q1', choiceIds: ['root'] }] })
+      await kit.requests.answer('ask-2', { answers: [{ questionId: 'q1', choiceIds: ['allow'] }] })
+    })
+
+    expect(fakeHost.calls('agentSession.respondToApproval')).toEqual([])
+  })
+
+  it('sets an option only to a value the chat offers, whatever the view added', async () => {
+    fakeHost.start({
+      answer: (method) =>
+        method === 'agentSession.options'
+          ? {
+              models: [
+                { id: 'm', label: 'M', isDefault: true, efforts: [], supportsFastMode: true }
+              ],
+              current: { model: 'm', fastMode: true },
+              fastModeSupport: { supported: true }
+            }
+          : undefined
+    })
+    open()
+    await ready()
+    const fast = () => kit.options.options.find((option) => option.id === 'fastMode')
+    await waitFor(() => expect(fast()?.value).toBe('true'))
+
+    fast()!.choices.push({ id: 'sideways', label: 'Sideways' })
+    await act(async () => {
+      await kit.options.setOption('fastMode', 'sideways')
+    })
+
+    expect(fakeHost.calls('agentSession.setOption')).toEqual([])
+  })
+
+  it('opens only a run the chat lists, whatever the view did to the list', async () => {
+    fakeHost.start({ items: [userRow('u1', 1, 'go'), subagentRow] })
+    const { sessionId } = open()
+    await waitFor(() => expect(kit.subagents.subagents).toHaveLength(1))
+
+    kit.subagents.subagents[0]!.runId = 'run-other'
+    Array.prototype.push.call(kit.subagents.subagents, {
+      id: 'made-up',
+      name: 'made up',
+      state: 'running',
+      runId: 'run-made-up'
+    })
+
+    expect(kit.subagents.openTranscript('made-up').state).toBe('ended')
+    act(() => void kit.subagents.openTranscript('child'))
+    expect(mocks.subscribe.mock.calls.map((call) => call[2])).toEqual([
+      { sessionId, runId: 'run-1' }
+    ])
   })
 
   it('lists the options the chips offer and sets only an offered value', async () => {
