@@ -12,9 +12,10 @@ import { pluginManifestSchema } from '../../src/shared/plugins/plugin-manifest'
 import { createRestartSession } from './helpers/quirky-restart'
 
 const PLUGIN_COUNT = 20
-const SAMPLE_COUNT = 3
+const SAMPLE_COUNT = 5
 
 type StartupSample = {
+  /** From the first read of the profile, which nothing about plugins can come before. */
   readyToShowMs: number
   pluginDurationMs: number
   installedPlugins: number
@@ -93,6 +94,7 @@ async function launchSample(
     await expect
       .poll(
         () => ({
+          profileRead: parseMetric(output, 'persistence-load-start', 't'),
           ready: parseMetric(output, 'ready-to-show', 't'),
           duration: parseMetric(output, 'plugin-system-initialized', 'durationMs'),
           count: parseMetric(output, 'plugin-system-initialized', 'installedPlugins')
@@ -100,6 +102,7 @@ async function launchSample(
         { timeout: 30_000 }
       )
       .toMatchObject({
+        profileRead: expect.any(Number),
         ready: expect.any(Number),
         duration: expect.any(Number),
         count: expectedPlugins
@@ -109,7 +112,9 @@ async function launchSample(
       contentType: 'text/plain'
     })
     return {
-      readyToShowMs: parseMetric(output, 'ready-to-show', 't')!,
+      readyToShowMs:
+        parseMetric(output, 'ready-to-show', 't')! -
+        parseMetric(output, 'persistence-load-start', 't')!,
       pluginDurationMs: parseMetric(output, 'plugin-system-initialized', 'durationMs')!,
       installedPlugins: parseMetric(output, 'plugin-system-initialized', 'installedPlugins')!
     }
@@ -129,7 +134,8 @@ test('keeps real Electron launch stable with 20 approved inert plugins', async (
   const baseline: StartupSample[] = []
   const populated: StartupSample[] = []
   for (let sample = 0; sample < SAMPLE_COUNT; sample += 1) {
-    for (const count of [0, PLUGIN_COUNT]) {
+    // alternate which goes first, so neither always launches from the warmer disk cache
+    for (const count of sample % 2 === 0 ? [0, PLUGIN_COUNT] : [PLUGIN_COUNT, 0]) {
       // Seed each profile before its first migration into authoritative SQLite state.
       const session = createRestartSession(testInfo, { QUIRKY_STARTUP_DIAGNOSTICS: '1' })
       try {
