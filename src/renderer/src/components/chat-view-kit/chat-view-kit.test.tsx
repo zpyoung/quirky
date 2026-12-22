@@ -2,7 +2,15 @@
 
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { memo, type ComponentType } from 'react'
+import {
+  Component,
+  memo,
+  StrictMode,
+  Suspense,
+  use,
+  type ComponentType,
+  type ReactNode
+} from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
@@ -89,7 +97,10 @@ function HooksView(props: PluginChatViewProps): React.JSX.Element {
 
 let sessions = 0
 
-function open(View: ComponentType<PluginChatViewProps> = HooksView): {
+function open(
+  View: ComponentType<PluginChatViewProps> = HooksView,
+  { strict = false } = {}
+): {
   sessionId: string
   unmount: () => void
 } {
@@ -106,7 +117,8 @@ function open(View: ComponentType<PluginChatViewProps> = HooksView): {
         isVisible
         isFocusedGroup
       />
-    </TooltipProvider>
+    </TooltipProvider>,
+    strict ? { wrapper: StrictMode } : {}
   )
   return { sessionId, unmount }
 }
@@ -629,6 +641,105 @@ describe('the chat view kit', () => {
     act(() => void kit.subagents.openTranscript('child'))
     await act(async () => {})
     unmount()
+    expect(mocks.unsubscribe).toHaveBeenCalledTimes(2)
+  })
+
+  /** Mounts its children only once the run is listed, so their first draw opens it. */
+  function OnceListed({ children }: { children: ReactNode }): ReactNode {
+    return useChatSubagents().subagents.length > 0 ? children : null
+  }
+
+  function Reader(): React.JSX.Element {
+    return <p>transcript {useChatSubagents().openTranscript('child').state}</p>
+  }
+
+  const liveFrame = { type: 'entries', reset: true, messages: [] }
+
+  it('opens nothing for a first draw that throws', async () => {
+    class Caught extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false }
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+      render() {
+        return this.state.failed ? <p>view failed</p> : this.props.children
+      }
+    }
+    function Thrower(): never {
+      useChatSubagents().openTranscript('child')
+      throw new Error('view broke')
+    }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fakeHost.start({ items: [userRow('u1', 1, 'go'), subagentRow] })
+    open(() => (
+      <OnceListed>
+        <Caught>
+          <Thrower />
+        </Caught>
+      </OnceListed>
+    ))
+
+    await screen.findByText('view failed')
+    await act(async () => {})
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+
+  it('opens one stream for a first draw that suspends, once it finishes', async () => {
+    let finish = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    function Slow(): React.JSX.Element {
+      const { openTranscript } = useChatSubagents()
+      openTranscript('child')
+      const { state } = openTranscript('child')
+      use(gate)
+      return <p>transcript {state}</p>
+    }
+    fakeHost.start({ items: [userRow('u1', 1, 'go'), subagentRow] })
+    const { unmount } = open(() => (
+      <OnceListed>
+        <Suspense fallback={<p>view waiting</p>}>
+          <Slow />
+        </Suspense>
+      </OnceListed>
+    ))
+
+    await screen.findByText('view waiting')
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+
+    await act(async () => finish())
+    await screen.findByText('transcript loading')
+    expect(mocks.subscribe).toHaveBeenCalledTimes(1)
+    act(() => mocks.subscribe.mock.calls[0]?.[3].onEvent(liveFrame))
+    await screen.findByText('transcript live')
+
+    unmount()
+    await act(async () => {})
+    expect(mocks.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one stream open through React’s double effects', async () => {
+    fakeHost.start({ items: [userRow('u1', 1, 'go'), subagentRow] })
+    const { unmount } = open(
+      () => (
+        <OnceListed>
+          <Reader />
+        </OnceListed>
+      ),
+      { strict: true }
+    )
+
+    await screen.findByText('transcript loading')
+    await act(async () => {})
+    expect(mocks.subscribe).toHaveBeenCalledTimes(2)
+    expect(mocks.unsubscribe).toHaveBeenCalledTimes(1)
+    act(() => mocks.subscribe.mock.calls[1]?.[3].onEvent(liveFrame))
+    await screen.findByText('transcript live')
+
+    unmount()
+    await act(async () => {})
     expect(mocks.unsubscribe).toHaveBeenCalledTimes(2)
   })
 

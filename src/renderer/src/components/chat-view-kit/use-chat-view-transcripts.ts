@@ -12,6 +12,7 @@ import type { ChatViewKitState } from './chat-view-kit-store'
 type Reading = {
   runId: string
   transcript: StructuredSubagentTranscript
+  follow(): { close(): void }
   stream?: { close(): void }
   /** The object last handed out, renewed when the transcript changes. */
   handed?: { of: StructuredSubagentTranscript; view: ChatViewTranscript }
@@ -25,6 +26,10 @@ function closedTranscript(state: 'ended' | 'unsupported'): ChatViewTranscript {
   return { state, messages: [], close: () => {} }
 }
 
+function loadingTranscript(): StructuredSubagentTranscript {
+  return { state: 'loading', messages: [] }
+}
+
 /**
  * The transcripts one `useChatSubagents` caller has open. Each streams until the caller closes it,
  * unmounts or the host ends it; what was handed out always reads the newest state.
@@ -36,18 +41,22 @@ export function useChatViewTranscripts(
   const [readings] = useState(() => new Map<string, Reading>())
   // What the caller last saw, so a change renews the function and with it the hook's result.
   const [seen, setSeen] = useState(NONE)
-  const dropped = useRef(false)
+  // A first draw that throws or suspends never commits, so nothing would close what it opened.
+  const committed = useRef(false)
   useEffect(() => {
-    if (dropped.current) {
-      dropped.current = false
-      setSeen(new Map())
+    committed.current = true
+    for (const reading of readings.values()) {
+      reading.stream ??= reading.follow()
     }
+    // What was heard before this effect last cleaned up came from streams it closed.
+    setSeen((held) => (held.size > 0 ? new Map() : held))
     return () => {
-      dropped.current = readings.size > 0
+      committed.current = false
       for (const reading of readings.values()) {
         reading.stream?.close()
+        reading.stream = undefined
+        reading.transcript = loadingTranscript()
       }
-      readings.clear()
     }
   }, [readings])
 
@@ -64,15 +73,22 @@ export function useChatViewTranscripts(
       let reading = readings.get(id)
       if (reading?.runId !== runId) {
         reading?.stream?.close()
-        const opened: Reading = { runId, transcript: { state: 'loading', messages: [] } }
-        opened.stream = openStructuredSubagentTranscript({
-          ...chat,
+        const opened: Reading = {
           runId,
-          onChange: (transcript) => {
-            opened.transcript = transcript
-            setSeen((held) => new Map(held).set(id, transcript))
-          }
-        })
+          transcript: loadingTranscript(),
+          follow: () =>
+            openStructuredSubagentTranscript({
+              ...chat,
+              runId,
+              onChange: (transcript) => {
+                opened.transcript = transcript
+                setSeen((held) => new Map(held).set(id, transcript))
+              }
+            })
+        }
+        if (committed.current) {
+          opened.stream = opened.follow()
+        }
         readings.set(id, opened)
         reading = opened
       }

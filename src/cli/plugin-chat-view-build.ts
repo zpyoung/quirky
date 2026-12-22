@@ -5,11 +5,15 @@ import type { PluginChatViewContribution } from '../shared/plugins/plugin-agent-
 import {
   CHAT_VIEW_KIT_GLOBAL,
   CHAT_VIEW_KIT_MODULE_IDS,
+  CHAT_VIEW_KIT_PACKAGE,
   CHAT_VIEW_REQUIRES_FILE,
   REACT_INTERNALS_MARKERS
 } from '../shared/plugins/plugin-chat-view'
 
 const HOST_NAMESPACE = 'quirky-chat-view-kit'
+const PARTS_NAMESPACE = 'quirky-chat-view-kit-parts'
+// Tree shaking drops this export unless the view uses the kit's namespace object itself.
+const WHOLE_KIT = '__quirkyWholeChatViewKit'
 const KIT_MODULE_FILTER = new RegExp(
   `^(?:${CHAT_VIEW_KIT_MODULE_IDS.map((id) => id.replace(/[/.]/g, '\\$&')).join('|')})$`
 )
@@ -79,6 +83,67 @@ const readKitFromGlobal: Plugin = {
   }
 }
 
+function wholeKitError(cause?: unknown): Error {
+  return new Error(
+    `The chat view takes all of ${CHAT_VIEW_KIT_PACKAGE}, so Quirky can't tell which parts it ` +
+      `needs. Import them by name: import { ChatHeader } from '${CHAT_VIEW_KIT_PACKAGE}'`,
+    { cause }
+  )
+}
+
+/**
+ * The `module#name` entries for the parts a view reaches as `kit.Name`, given the ones it imports by
+ * name. Throws when the view uses the kit some other way, so its parts can't be listed.
+ */
+async function namespaceKitParts(
+  options: BuildOptions,
+  build: typeof bundle,
+  requires: readonly string[]
+): Promise<string[]> {
+  const prefix = `${CHAT_VIEW_KIT_PACKAGE}#`
+  const named = requires
+    .filter((entry) => entry.startsWith(prefix))
+    .map((entry) => entry.slice(prefix.length))
+    .filter((name) => name !== '*')
+  if (named.includes('default')) {
+    throw wholeKitError()
+  }
+  // A stand-in exporting only the named parts, so esbuild reports each other `kit.Name` it reads.
+  const standIn: Plugin = {
+    name: 'quirky-chat-view-kit-parts',
+    setup(setup) {
+      setup.onResolve({ filter: KIT_MODULE_FILTER }, ({ path }) =>
+        path === CHAT_VIEW_KIT_PACKAGE
+          ? { path, namespace: PARTS_NAMESPACE }
+          : { path, external: true }
+      )
+      setup.onLoad({ filter: /.*/, namespace: PARTS_NAMESPACE }, () => ({
+        contents: [WHOLE_KIT, ...named].map((name) => `export const ${name} = 1`).join('\n'),
+        loader: 'js'
+      }))
+    }
+  }
+  const result = await build({
+    ...options,
+    plugins: [standIn],
+    // Promoted so a read inside a dependency is reported too.
+    logOverride: { 'import-is-undefined': 'warning' },
+    logLevel: 'silent',
+    logLimit: 0
+  }).catch((error: unknown) => {
+    throw wholeKitError(error)
+  })
+  if (result.outputFiles?.some((file) => file.text.includes(WHOLE_KIT))) {
+    throw wholeKitError()
+  }
+  return result.warnings.flatMap(({ id, text }) => {
+    const name = /^Import "([^"]+)"/.exec(text)?.[1]
+    return id === 'import-is-undefined' && text.includes(PARTS_NAMESPACE) && name
+      ? [`${prefix}${name}`]
+      : []
+  })
+}
+
 function checkInputs(inputs: readonly string[]): void {
   for (const input of inputs) {
     if (input.startsWith(`${HOST_NAMESPACE}:`)) {
@@ -132,7 +197,9 @@ async function buildView(
   // Built twice: the first leaves the imports in place, which is where their names can be read.
   const probe = await build({ ...options, plugins: [leaveKitImports] })
   checkInputs(Object.keys(probe.metafile.inputs))
-  const requires = requiredNames(script(probe.outputFiles)?.text ?? '')
+  const imported = requiredNames(script(probe.outputFiles)?.text ?? '')
+  const reached = await namespaceKitParts(options, build, imported)
+  const requires = [...new Set([...imported, ...reached])].sort()
 
   const output = await build({ ...options, plugins: [readKitFromGlobal] })
   const code = script(output.outputFiles)

@@ -60,6 +60,8 @@ type Stream = {
   /** The streaming text reached its limit, so the rest of its message is left out. */
   cut: boolean
   ending?: ReturnType<typeof setTimeout>
+  /** Subscribes started so far: only a failure of the newest can leave the agent not streaming. */
+  attempts: number
 }
 
 export type PiRpcSubagentTranscriptDeps = {
@@ -98,7 +100,12 @@ export class PiRpcSubagentTranscripts {
     if (!open && this.streams.size >= MAX_STREAMS) {
       throw new PiRpcSubagentStreamError('subagent_stream_limit')
     }
-    const stream = open ?? { listeners: new Set<Listener>(), streaming: '', cut: false }
+    const stream = open ?? {
+      listeners: new Set<Listener>(),
+      streaming: '',
+      cut: false,
+      attempts: 0
+    }
     this.streams.set(runId, stream)
     stream.listeners.add(onFrame)
     // A listener joining just before the end needs the whole delay to hear the run again.
@@ -107,6 +114,7 @@ export class PiRpcSubagentTranscripts {
       stream.ending = undefined
       this.finish(runId)
     }
+    const attempt = ++stream.attempts
     try {
       // Pi replays a run from its start only for a new subscription.
       if (open) {
@@ -120,6 +128,8 @@ export class PiRpcSubagentTranscripts {
       if (this.drop(runId, stream, onFrame)) {
         // a timed-out subscribe may still be accepted; sending now keeps this ahead of a new one
         void this.deps.request('subagent_unsubscribe', { runId }).catch(() => {})
+      } else if (this.isNewestAttempt(runId, stream, attempt)) {
+        void this.restore(runId, stream)
       }
       throw error instanceof JsonlRpcResponseError
         ? new PiRpcSubagentStreamError('subagent_stream_unsupported')
@@ -148,7 +158,10 @@ export class PiRpcSubagentTranscripts {
     if (!stream || stream.ending) {
       return
     }
-    stream.ending = setTimeout(() => this.end(runId, stream), PI_RPC_SUBAGENT_END_DELAY_MS)
+    stream.ending = setTimeout(
+      () => this.end(runId, stream, 'finished'),
+      PI_RPC_SUBAGENT_END_DELAY_MS
+    )
     stream.ending.unref?.()
   }
 
@@ -162,11 +175,34 @@ export class PiRpcSubagentTranscripts {
     this.streams.clear()
   }
 
+  private isNewestAttempt(runId: string, stream: Stream, attempt: number): boolean {
+    return this.streams.get(runId) === stream && stream.attempts === attempt
+  }
+
+  /** One more subscribe for the listeners a failed join left; they hear the end if it fails too. */
+  private async restore(runId: string, stream: Stream): Promise<void> {
+    const attempt = ++stream.attempts
+    // The failed request may have reached the agent, and only a new subscription replays the run.
+    await this.deps.request('subagent_unsubscribe', { runId }).catch(() => {})
+    if (!this.isNewestAttempt(runId, stream, attempt)) {
+      return
+    }
+    try {
+      await this.deps.request('subagent_subscribe', { runId })
+    } catch (error) {
+      if (this.isNewestAttempt(runId, stream, attempt)) {
+        this.deps.diagnostic('Subagent stream could not be restored', error)
+        this.end(runId, stream, 'session-closed')
+      }
+    }
+  }
+
   /** Frees the slot before the listeners hear, so one subscribing again gets a new stream. */
-  private end(runId: string, stream: Stream): void {
+  private end(runId: string, stream: Stream, reason: 'finished' | 'session-closed'): void {
+    clearTimeout(stream.ending)
     this.streams.delete(runId)
     void this.closeAtAgent(runId)
-    this.emit(stream, { type: 'ended', reason: 'finished' })
+    this.emit(stream, { type: 'ended', reason })
     stream.listeners.clear()
     stream.streaming = ''
   }
