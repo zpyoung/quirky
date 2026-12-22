@@ -35,7 +35,21 @@ const REQUIRED_FILES = [
   'mobile-web/manifest.json',
   'package.json'
 ]
-const COMPANION_FILES = [...LOCAL_MODULE_COMPILER_FILES, ...LOCAL_MODULE_RENDERER_FILES]
+const COMPANION_PAGES = LOCAL_MODULE_RENDERER_FILES.map((html) => {
+  const name = /local-(\w+)\.html$/.exec(html)[1]
+  return {
+    html,
+    loader: `local-assets/${name}-loaders.js`,
+    boot: `local-assets/${name}-boot.js`
+  }
+})
+const COMPANION_RUNTIME = 'local-assets/runtime.js'
+const COMPANION_FILES = [
+  ...LOCAL_MODULE_COMPILER_FILES,
+  ...LOCAL_MODULE_RENDERER_FILES,
+  `renderer/${COMPANION_RUNTIME}`,
+  ...COMPANION_PAGES.map(({ loader }) => `renderer/${loader}`)
+]
 const isCompanionFile = (path) =>
   COMPANION_FILES.includes(path) || path.startsWith('renderer/local-assets/')
 const NATIVE_FILE = /\.(?:node|exe|dll|dylib|so(?:\.\d+)*|a)$/i
@@ -145,7 +159,44 @@ export function javascriptInventory(directory, prefix = '', { excludeHostOutput 
     })
 }
 
-function verifyRequiredFiles(files, part) {
+/** Every companion page must load the runtime, its own loaders and entry assets that exist. */
+function verifyCompanionPages(directory, present) {
+  const read = (path) => readFileSync(join(directory, path), 'utf8')
+  const requireAsset = (asset, referrer) =>
+    assert(
+      present.has(`renderer/${asset}`),
+      `Missing JavaScript output: renderer/${asset}, referenced by ${referrer}`
+    )
+  const guarded = JSON.parse(read('local-modules/graph.json')).boot
+  for (const { html, loader, boot } of COMPANION_PAGES) {
+    const page = read(html)
+    const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="\.\/([^"]+)"/g)].map(([, src]) => src)
+    for (const script of [COMPANION_RUNTIME, loader]) {
+      assert(scripts.includes(script), `${html} does not load ${script}`)
+    }
+    const entry = /<script\s+type="module"[^>]*\bsrc="\.\/(local-assets\/[^"]+)"/.exec(page)?.[1]
+    assert(entry, `Missing companion entry script in ${html}`)
+    for (const [, asset] of page.matchAll(/\b(?:src|href)="\.\/(local-assets\/[^"]+)"/g)) {
+      requireAsset(asset, html)
+    }
+    if (!guarded) {
+      continue
+    }
+    assert.equal(entry, boot, `${html} must enter through its guarded boot`)
+    const code = read(`renderer/${boot}`)
+    // the boot script imports the installed entry, the providers and the factories
+    const imports = [...code.matchAll(/\bimport\("\.\/([^"]+)"\)/g)]
+    assert.equal(imports.length, 3, `Incomplete guarded boot: ${boot}`)
+    for (const [, file] of imports) {
+      requireAsset(`local-assets/${file}`, boot)
+    }
+    for (const [, stylesheet] of code.matchAll(/"(local-assets\/[^"]+)"/g)) {
+      requireAsset(stylesheet, boot)
+    }
+  }
+}
+
+function verifyRequiredFiles(directory, files, part) {
   const present = new Set(files.map((file) => file.path))
   const required = [
     ...(part === 'companion' ? [] : REQUIRED_FILES),
@@ -153,6 +204,9 @@ function verifyRequiredFiles(files, part) {
   ]
   for (const file of required) {
     assert(present.has(file), `Missing JavaScript output: ${file}`)
+  }
+  if (part !== 'stock') {
+    verifyCompanionPages(directory, present)
   }
   if (part) {
     const stray = files.find(({ path }) => isCompanionFile(path) !== (part === 'companion'))
@@ -164,7 +218,7 @@ export function packReleaseJavascript({ root = process.cwd(), artifactDir, confi
   configuration ??= releaseJavascriptConfiguration(root)
   const out = join(root, 'out')
   const files = javascriptInventory(out)
-  verifyRequiredFiles(files, configuration.part)
+  verifyRequiredFiles(out, files, configuration.part)
   mkdirSync(artifactDir, { recursive: true })
   const archive = join(artifactDir, ARCHIVE_NAME)
   command(getTarProgram(), ['-czf', archive, '-C', root, 'out'], root)
@@ -197,7 +251,7 @@ function extractVerified({ root, artifactDir, configuration, directory }) {
   command(getTarProgram(), ['-xzf', archive, '-C', directory], root)
   const staged = join(directory, 'out')
   const files = javascriptInventory(staged)
-  verifyRequiredFiles(files, configuration.part)
+  verifyRequiredFiles(staged, files, configuration.part)
   assert.deepEqual(files, manifest.files, 'JavaScript file inventory differs')
   return { manifest, staged }
 }
@@ -213,6 +267,11 @@ export function restoreReleaseJavascript({
   configuration
 }) {
   configuration ??= releaseJavascriptConfiguration(root)
+  assert.notEqual(
+    configuration.part,
+    'companion',
+    'A companion cannot replace the build on its own'
+  )
   mkdirSync(join(root, '.build'), { recursive: true })
   const temporary = mkdtempSync(join(root, '.build', 'release-javascript-'))
   let manifest
@@ -242,7 +301,7 @@ export function restoreReleaseJavascript({
         renameSync(join(companion.staged, path), destination)
       }
       const files = [...manifest.files, ...companion.manifest.files]
-      verifyRequiredFiles(files)
+      verifyRequiredFiles(staged, files)
       manifest = {
         ...manifest,
         archiveBytes: manifest.archiveBytes + companion.manifest.archiveBytes,
