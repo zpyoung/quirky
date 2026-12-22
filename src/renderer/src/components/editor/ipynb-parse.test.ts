@@ -5,8 +5,7 @@ import {
   moveIpynbCell,
   clearIpynbOutputs,
   updateIpynbCellKind,
-  updateIpynbCellRun,
-  updateIpynbCellSource,
+  updateIpynbCellRuns,
   updateIpynbCellSources,
   withIpynbCellIds
 } from './ipynb-cell-mutations'
@@ -99,7 +98,9 @@ describe('ipynb parsing', () => {
       cells: [{ cell_type: 'code', metadata: {}, execution_count: null, outputs: [], source: [] }]
     })
 
-    const updated = JSON.parse(updateIpynbCellSource(content, 0, 'print("hi")\nprint("bye")'))
+    const updated = JSON.parse(
+      updateIpynbCellSources(content, [{ index: 0, source: 'print("hi")\nprint("bye")' }])
+    )
     expect(updated.metadata).toEqual({ custom: true })
     expect(updated.cells[0].source).toEqual(['print("hi")\n', 'print("bye")'])
   })
@@ -115,7 +116,7 @@ describe('ipynb parsing', () => {
     const match = vi.spyOn(String.prototype, 'match')
     const source = `${'print(1)\n'.repeat(5000)}last`
 
-    const updated = JSON.parse(updateIpynbCellSource(content, 0, source))
+    const updated = JSON.parse(updateIpynbCellSources(content, [{ index: 0, source }]))
 
     expect(updated.cells[0].source).toHaveLength(5001)
     expect(updated.cells[0].source[0]).toBe('print(1)\n')
@@ -209,20 +210,21 @@ describe('ipynb parsing', () => {
     })
 
     const updated = JSON.parse(
-      updateIpynbCellRun(
-        content,
-        0,
-        [
-          { output_type: 'stream', name: 'stdout', text: 'a\nb' },
-          {
-            output_type: 'execute_result',
-            execution_count: 7,
-            data: { 'text/plain': '42' },
-            metadata: {}
-          }
-        ],
-        7
-      )
+      updateIpynbCellRuns(content, [
+        {
+          index: 0,
+          executionCount: 7,
+          outputs: [
+            { output_type: 'stream', name: 'stdout', text: 'a\nb' },
+            {
+              output_type: 'execute_result',
+              execution_count: 7,
+              data: { 'text/plain': '42' },
+              metadata: {}
+            }
+          ]
+        }
+      ])
     )
     expect(updated.cells[0].execution_count).toBe(7)
     expect(updated.cells[0].outputs).toEqual([
@@ -247,12 +249,13 @@ describe('ipynb parsing', () => {
     const match = vi.spyOn(String.prototype, 'match')
 
     const updated = JSON.parse(
-      updateIpynbCellRun(
-        content,
-        0,
-        [{ output_type: 'stream', name: 'stdout', text: `${'line\n'.repeat(5000)}tail` }],
-        1
-      )
+      updateIpynbCellRuns(content, [
+        {
+          index: 0,
+          executionCount: 1,
+          outputs: [{ output_type: 'stream', name: 'stdout', text: `${'line\n'.repeat(5000)}tail` }]
+        }
+      ])
     )
 
     expect(updated.cells[0].outputs[0].text).toHaveLength(5001)

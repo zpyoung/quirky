@@ -1,18 +1,6 @@
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode
-} from '../../../../shared/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-
-function layoutNodeContainsLeaf(node: TerminalPaneLayoutNode | null, leafId: string): boolean {
-  if (!node) {
-    return false
-  }
-  if (node.type === 'leaf') {
-    return node.leafId === leafId
-  }
-  return layoutNodeContainsLeaf(node.first, leafId) || layoutNodeContainsLeaf(node.second, leafId)
-}
+import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
 
 export function resolveNativeChatActiveLayoutLeafId(
   layout: TerminalLayoutSnapshot | null | undefined
@@ -23,7 +11,7 @@ export function resolveNativeChatActiveLayoutLeafId(
   if (layout.activeLeafId) {
     // Why: close/hydration races can leave activeLeafId one snapshot behind
     // the topology; stale pane evidence must not route chat to a removed leaf.
-    return !layout.root || layoutNodeContainsLeaf(layout.root, layout.activeLeafId)
+    return !layout.root || layoutContainsLeafId(layout.root, layout.activeLeafId)
       ? layout.activeLeafId
       : null
   }

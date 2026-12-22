@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 
 function getEmptyListItemContext(editor: Editor): {
@@ -37,9 +38,13 @@ function getEmptyListItemContext(editor: Editor): {
   return { listDepth, listItemDepth }
 }
 
+function isNestedList($from: ResolvedPos, listDepth: number): boolean {
+  return listDepth > 0 && $from.node(listDepth - 1).type.name === 'listItem'
+}
+
 export function commitEmptyOrderedListMarkerAsText(editor: Editor): boolean {
   const context = getEmptyListItemContext(editor)
-  if (!context) {
+  if (!context || !isSingleEmptyTopLevelOrderedList(editor)) {
     return false
   }
 
@@ -47,17 +52,6 @@ export function commitEmptyOrderedListMarkerAsText(editor: Editor): boolean {
   const { schema } = state
   const { $from } = state.selection
   const list = $from.node(context.listDepth)
-  const listItem = $from.node(context.listItemDepth)
-  const parentDepth = context.listDepth - 1
-
-  if (
-    list.type.name !== 'orderedList' ||
-    list.childCount !== 1 ||
-    listItem.childCount !== 1 ||
-    (parentDepth >= 0 && $from.node(parentDepth).type.name === 'listItem')
-  ) {
-    return false
-  }
 
   const paragraphType = schema.nodes.paragraph
   if (!paragraphType) {
@@ -87,12 +81,11 @@ export function isSingleEmptyTopLevelOrderedList(editor: Editor): boolean {
   const { $from } = editor.state.selection
   const list = $from.node(context.listDepth)
   const listItem = $from.node(context.listItemDepth)
-  const parentDepth = context.listDepth - 1
   return (
     list.type.name === 'orderedList' &&
     list.childCount === 1 &&
     listItem.childCount === 1 &&
-    !(parentDepth >= 0 && $from.node(parentDepth).type.name === 'listItem')
+    !isNestedList($from, context.listDepth)
   )
 }
 
@@ -107,7 +100,6 @@ export function exitTrailingEmptyOrderedListItem(editor: Editor): boolean {
   const { $from } = state.selection
   const list = $from.node(context.listDepth)
   const listItem = $from.node(context.listItemDepth)
-  const parentDepth = context.listDepth - 1
   const childIndex = $from.index(context.listDepth)
 
   if (
@@ -115,7 +107,7 @@ export function exitTrailingEmptyOrderedListItem(editor: Editor): boolean {
     list.childCount <= 1 ||
     childIndex !== list.childCount - 1 ||
     listItem.childCount !== 1 ||
-    (parentDepth >= 0 && $from.node(parentDepth).type.name === 'listItem')
+    isNestedList($from, context.listDepth)
   ) {
     return false
   }

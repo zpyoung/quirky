@@ -17697,14 +17697,6 @@
       },
       "browser": {
         "pane": {
-          "BrowserFind": {
-            "c9d5f63fdc": "Close",
-            "5c0c02ae76": "Next match",
-            "ca7aebbd7f": "Previous match",
-            "636a69cd66": "Find in page...",
-            "7baca7b1b8": "No matches",
-            "fc63f336aa": "{{value0}} of {{value1}}"
-          },
           "BrowserImportHintButton": {
             "05e675fe96": "Hide Hint",
             "77351d22f5": "Browser Settings",

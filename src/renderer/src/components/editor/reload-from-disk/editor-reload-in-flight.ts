@@ -8,8 +8,6 @@ const states = new Map<string, InFlight>()
 // Silent checks in flight, by model file path: an explicit reload of that model (from the same tab,
 // its preview or its source) marks them overtaken. Entries exist only while a silent read runs.
 const silentReads = new Map<string, Set<{ overtaken: boolean }>>()
-// Bumped by a fixture reset so timers and cleanups of runs from before it write nothing.
-let resetGeneration = 0
 
 export function noteExplicitReload(modelPath: string): void {
   for (const read of silentReads.get(modelPath) ?? []) {
@@ -68,17 +66,11 @@ export async function runEditorReloadExclusive<T>(
     return null
   }
   set(fileId, { busy: true, spinner: false })
-  const generation = resetGeneration
-  const write = (next: InFlight): void => {
-    if (generation === resetGeneration) {
-      set(fileId, next)
-    }
-  }
   let spinnerShownAt: number | null = null
   const spinnerTimer = options.showSpinner
     ? setTimeout(() => {
         spinnerShownAt = Date.now()
-        write({ busy: true, spinner: true })
+        set(fileId, { busy: true, spinner: true })
       }, RELOAD_SPINNER_DELAY_MS)
     : null
   try {
@@ -90,19 +82,10 @@ export async function runEditorReloadExclusive<T>(
     const shownFor = spinnerShownAt === null ? null : Date.now() - spinnerShownAt
     if (shownFor !== null && shownFor < RELOAD_SPINNER_MIN_MS) {
       // Keep the guard with the spinner so a click during the hold is still ignored.
-      setTimeout(() => write(IDLE), RELOAD_SPINNER_MIN_MS - shownFor)
+      setTimeout(() => set(fileId, IDLE), RELOAD_SPINNER_MIN_MS - shownFor)
     } else {
-      write(IDLE)
+      set(fileId, IDLE)
     }
-  }
-}
-
-/** Component fixtures share one page; each starts with no reload running. */
-export function resetEditorReloadInFlight(): void {
-  resetGeneration += 1
-  states.clear()
-  for (const notify of subscribers) {
-    notify()
   }
 }
 

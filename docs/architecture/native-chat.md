@@ -153,16 +153,11 @@ scraping is not wired into conversation loading — `native-chat-scrape-fallback
 survives mainly for its `stripScrollbackAnsi` helper, which the session-option
 screen readers and the launch-draft sender depend on.
 
-There are two related merge layers:
-
-1. `mergeNativeChatMessagesWith` in `src/shared/native-chat-merge.ts` handles
-   incremental frames. It deduplicates by `id`; a re-emitted id replaces in
-   place only when the incoming source is at least as authoritative
-   (`priority[incoming] >= priority[current]`). New ids append in arrival order.
-2. `assembleNativeChatSession` in `native-chat-session-assembler.ts` builds the
-   final ordered session. It deduplicates by `id` and by logical turn
-   (`turnId`, otherwise role + normalized content) across different sources,
-   keeping the higher-priority copy.
+`mergeNativeChatMessagesWith` in `src/shared/native-chat-merge.ts` handles
+incremental frames. It deduplicates by `id`; a re-emitted id replaces in place
+only when the incoming source is at least as authoritative
+(`priority[incoming] >= priority[current]`). New ids append in arrival order.
+`compareMessages` in `native-chat-message-order.ts` orders the visible messages.
 
 The streaming hook preview does not rely on the id-merger to be superseded. Its
 visibility is derived separately from whether it still leads the transcript.
@@ -189,8 +184,7 @@ visibility is derived separately from whether it still leads the transcript.
 │  fork-native-chat-relay/use-native-chat-live-session (read window + tail)   │
 │    ├─ merger (id-dedup, source precedence, windowed)                        │
 │    ├─ incremental assembler (suffix-extension fast path)                     │
-│    ├─ transcript companion → turn lifecycle + reported session options       │
-│    └─ mergeNativeChatLiveSession (hook status → session status)              │
+│    └─ transcript companion → turn lifecycle + reported session options       │
 │  NativeChatView → MessageList / Composer / Interactive cards                 │
 │  fork-agent-composer send pipeline ─── framed keystrokes ───────────────────►│──► PTY
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -326,9 +320,6 @@ Key internals:
   is hidden passes `enabled: false`, which suspends transcript IO and keeps the
   last committed session until it is shown again.
 
-The final `useMemo` folds live hook state into a session status via
-`mergeNativeChatLiveSession`.
-
 ## 7. Streaming preview & live status precedence
 
 While a turn is in flight the transcript hasn't been written yet, so we show a
@@ -340,20 +331,6 @@ While a turn is in flight the transcript hasn't been written yet, so we show a
   catches up, the preview is suppressed so the bubble doesn't duplicate or flicker.
 - The synthetic message has a stable id `NATIVE_CHAT_STREAMING_ID` and
   `source: 'hook'`.
-
-Session-status precedence lives in `liveStatusOverride`
-(`native-chat-live-status.ts`), and is deliberately **hook-first**:
-
-- only hook `'working'` drives a live override (blocked/waiting/done leave the
-  derived ready/empty status alone);
-- it stays authoritative **until** the hook leaves `working` **or** an explicit
-  terminal lifecycle marker (`completed`/`interrupted`) for _this_ turn lands —
-  lifecycle is a suppressor for dropped Stop hooks, not a full turn reconstructor;
-- an `interrupted` marker ends the whole turn (children included);
-- Claude's **background subagents** keep the aggregate turn `working` even after
-  the lead turn completes (`hookHasWorkingSubagents`);
-- transcript vs hook clocks get `LIFECYCLE_CLOCK_SKEW_SLACK_MS` (2s) of slack over
-  SSH/runtime, applied only to real epoch timestamps.
 
 ## 8. The send path (user → PTY)
 
@@ -760,7 +737,6 @@ Cited by file and symbol; grep the symbol rather than trusting a line number.
 | Windowed tail read + decoder dispatch | `src/main/native-chat/transcript-tail-reader.ts`                                      | `nativeChatLineDecoderForAgent`                                                  |
 | Per-agent decoders                    | `src/main/native-chat/transcript-line-decoders-{claude,codex,grok,omp}.ts`            | —                                                                                |
 | notFound retry policy                 | `.../fork-native-chat-relay/native-chat-read-retry.ts`                                | `NOTFOUND_RETRY_WINDOW_MS`                                                       |
-| Hook status → session status          | `.../native-chat/native-chat-live-status.ts`                                          | `liveStatusOverride`                                                             |
 | Send façade                           | `.../native-chat/native-chat-runtime-send.ts`                                         | `sendNativeChatMessage`                                                          |
 | Send sequencing                       | `.../native-chat/pty-send/native-chat-body-send.ts`                                   | `enqueueNativeChatBodySend`                                                      |
 | Clear behavior                        | `src/shared/agent-tui-input-clear.ts`                                                 | `buildAgentTuiClearInputForText`                                                 |

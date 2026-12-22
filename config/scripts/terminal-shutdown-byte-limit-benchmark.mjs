@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
-import ts from 'typescript-api'
 import { build } from 'esbuild'
 
 // Pipe the baseline capture module on stdin. No Electron or visible terminal is launched.
@@ -10,17 +9,6 @@ const renderer = path.resolve('src/renderer/src')
 const entry = path.join(renderer, 'components/terminal-pane/terminal-shutdown-layout-capture.ts')
 const sources = [readFileSync(0, 'utf8'), readFileSync(entry, 'utf8')]
 assert(sources.every((source) => source.includes('export function captureTerminalShutdownLayout')))
-const layoutFile = path.join(renderer, 'components/terminal-pane/layout-serialization.ts')
-const layoutSource = readFileSync(layoutFile, 'utf8')
-const layoutAst = ts.createSourceFile(layoutFile, layoutSource, ts.ScriptTarget.Latest, true)
-const layoutNames = ['getLayoutChildNodes', 'serializePaneTree', 'serializeTerminalLayout']
-const layoutFunctions = layoutAst.statements.filter(
-  (node) => ts.isFunctionDeclaration(node) && layoutNames.includes(node.name?.text)
-)
-assert.equal(layoutFunctions.length, layoutNames.length)
-const layoutSubset = `import { isTerminalLeafId } from '../../../../shared/stable-pane-id';
-${layoutFunctions.map((node) => node.getText(layoutAst)).join('\n')}`
-
 async function load(source) {
   const result = await build({
     entryPoints: [entry],
@@ -37,12 +25,6 @@ async function load(source) {
             contents: `${source}\nexport { fitsSessionScrollbackByteLimit, MAX_BUFFER_BYTES };`,
             loader: 'ts',
             resolveDir: path.dirname(entry)
-          }))
-          // Select unchanged layout declarations to exclude unrelated renderer module side effects.
-          builder.onLoad({ filter: /[/\\]layout-serialization\.ts$/ }, () => ({
-            contents: layoutSubset,
-            loader: 'ts',
-            resolveDir: path.dirname(layoutFile)
           }))
           builder.onResolve({ filter: /pane-terminal-output-scheduler$/ }, () => ({
             path: 'capture-scheduler',

@@ -105,6 +105,20 @@ function writeStoredMap(map: StoredMap): void {
   }
 }
 
+function updateStoredEntry(paneKey: string, update: (entry: StoredEntry) => StoredEntry): void {
+  if (isUnsafeObjectKey(paneKey)) {
+    return
+  }
+  const map = readStoredMap()
+  const next = update(map[paneKey] ?? DEFAULT_TERMINAL_DOCK_PANE_STATE)
+  // delete-then-set moves an existing key to the newest end of insertion order, so a rewrite
+  // of a live pane refreshes its recency instead of leaving it eligible for eviction.
+  delete map[paneKey]
+  map[paneKey] = next
+  evictOldestEntries(map)
+  writeStoredMap(map)
+}
+
 /** Per-pane dock UI state; absent panes read as not docked at the default
  *  gutter height rather than throwing or requiring a caller-side default. */
 export function readTerminalDockPaneState(paneKey: string): TerminalDockPaneState {
@@ -135,20 +149,7 @@ export function readTerminalDockPaneAgent(paneKey: string): AgentType | null {
 /** Write-through target alongside writeTerminalDockPaneState — kept separate since docked/
  *  gutterRows changes and agent-recognition events happen on independent triggers. */
 export function writeTerminalDockPaneAgent(paneKey: string, agent: AgentType): void {
-  if (isUnsafeObjectKey(paneKey)) {
-    return
-  }
-  const map = readStoredMap()
-  const existing = map[paneKey]
-  delete map[paneKey]
-  map[paneKey] = {
-    docked: existing?.docked ?? DEFAULT_TERMINAL_DOCK_PANE_STATE.docked,
-    gutterRows: existing?.gutterRows ?? DEFAULT_TERMINAL_DOCK_PANE_STATE.gutterRows,
-    lastAgent: agent,
-    userUndocked: existing?.userUndocked
-  }
-  evictOldestEntries(map)
-  writeStoredMap(map)
+  updateStoredEntry(paneKey, (entry) => ({ ...entry, lastAgent: agent }))
 }
 
 /** Returns whether the user explicitly closed this pane's dock. */
@@ -161,39 +162,16 @@ export function readTerminalDockPaneUserUndocked(paneKey: string): boolean {
 
 /** Records or clears the user decision that suppresses automatic docking. */
 export function writeTerminalDockPaneUserUndocked(paneKey: string, value: boolean): void {
-  if (isUnsafeObjectKey(paneKey)) {
-    return
-  }
-  const map = readStoredMap()
-  const existing = map[paneKey]
-  delete map[paneKey]
-  map[paneKey] = {
-    docked: existing?.docked ?? DEFAULT_TERMINAL_DOCK_PANE_STATE.docked,
-    gutterRows: existing?.gutterRows ?? DEFAULT_TERMINAL_DOCK_PANE_STATE.gutterRows,
-    lastAgent: existing?.lastAgent,
-    userUndocked: value
-  }
-  evictOldestEntries(map)
-  writeStoredMap(map)
+  updateStoredEntry(paneKey, (entry) => ({ ...entry, userUndocked: value }))
 }
 
 export function writeTerminalDockPaneState(paneKey: string, state: TerminalDockPaneState): void {
-  if (isUnsafeObjectKey(paneKey)) {
-    return
-  }
-  const map = readStoredMap()
-  const existing = map[paneKey]
-  // delete-then-set moves an existing key to the newest end of insertion order, so a rewrite
-  // of a live pane refreshes its recency instead of leaving it eligible for eviction.
-  delete map[paneKey]
-  map[paneKey] = {
+  updateStoredEntry(paneKey, (entry) => ({
     docked: state.docked,
     gutterRows: clampGutterRows(state.gutterRows),
-    lastAgent: existing?.lastAgent,
-    userUndocked: state.userUndocked ?? existing?.userUndocked
-  }
-  evictOldestEntries(map)
-  writeStoredMap(map)
+    lastAgent: entry.lastAgent,
+    userUndocked: state.userUndocked ?? entry.userUndocked
+  }))
 }
 
 /** Moves every fallback entry keyed `oldTabId:<leaf>` to `newTabId:<leaf>`, e.g. when a

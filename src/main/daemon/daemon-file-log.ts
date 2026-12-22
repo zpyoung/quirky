@@ -8,9 +8,6 @@ const DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 const DEFAULT_MAX_ROTATED_FILES = 2
 const BATCH_WINDOW_MS = 50
 
-/** Includes the active file so diagnostic bundles collect the whole rotated family. */
-export const DAEMON_LOG_MAX_FILES = DEFAULT_MAX_ROTATED_FILES + 1
-
 export type DaemonFileLog = {
   log(event: string, details?: Record<string, unknown>): void
   /** Appends the queued tail synchronously; call right before exit. */

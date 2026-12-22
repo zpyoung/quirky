@@ -41,8 +41,6 @@ export function useTerminalPaneStoreActions() {
   }, [])
 }
 
-export type TerminalPaneStoreActions = ReturnType<typeof useTerminalPaneStoreActions>
-
 /** The action names bound above, for the listener-budget test. */
 export const TERMINAL_PANE_STORE_ACTION_KEYS = [
   'clearCodexRestartNotice',

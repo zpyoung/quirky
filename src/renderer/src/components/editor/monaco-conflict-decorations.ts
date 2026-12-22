@@ -156,19 +156,6 @@ function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
   return blocks
 }
 
-export function hasGitConflictMarkers(content: string): boolean {
-  let found = false
-  forEachLine(content, (lineStart, lineEnd) => {
-    found =
-      lineStartsWith(content, lineStart, lineEnd, '<<<<<<<') ||
-      lineStartsWith(content, lineStart, lineEnd, '|||||||') ||
-      lineEquals(content, lineStart, lineEnd, '=======') ||
-      lineStartsWith(content, lineStart, lineEnd, '>>>>>>>')
-    return found ? false : undefined
-  })
-  return found
-}
-
 export function buildGitConflictDecorations(content: string): editor.IModelDeltaDecoration[] {
   const decorations: editor.IModelDeltaDecoration[] = []
 

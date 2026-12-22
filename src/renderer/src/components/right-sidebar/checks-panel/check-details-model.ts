@@ -1,3 +1,4 @@
+import { getProviderCheckIdentity } from '@/components/editor/check-run-details-tab'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../shared/github/check-types'
 
 export type CheckDetailsLoadState = {
@@ -9,30 +10,13 @@ export type CheckDetailsLoadState = {
   errorAt?: { status: PRCheckDetail['status']; conclusion: PRCheckDetail['conclusion'] }
 }
 
-function getCheckIdentityKey(check: PRCheckDetail, index: number): string {
-  if (check.checkRunId) {
-    return `check-run:${check.checkRunId}`
-  }
-  if (check.workflowRunId) {
-    return `workflow-run:${check.workflowRunId}`
-  }
-  // Why: manual/created GitLab jobs have no web_url, so they would otherwise key on
-  // the list index and lose their cached log whenever the pipeline re-sorts.
-  if (check.gitlabJobId) {
-    return `gitlab-job:${check.gitlabJobId}`
-  }
-  if (check.url) {
-    return `url:${check.url}`
-  }
-  return `fallback:${check.name}:${index}`
-}
-
 export function getCheckDetailsKey(
   contextKey: string,
   check: PRCheckDetail,
   index: number
 ): string {
-  return `${contextKey}::${getCheckIdentityKey(check, index)}`
+  const identity = getProviderCheckIdentity(check) ?? `fallback:${check.name}:${index}`
+  return `${contextKey}::${identity}`
 }
 
 export function getCheckConclusion(check: PRCheckDetail): NonNullable<PRCheckDetail['conclusion']> {

@@ -7,12 +7,12 @@ import {
   findMarkdownPreviewAnchorElement,
   getMarkdownPreviewAnchorScrollTop
 } from './markdown-preview-anchor-navigation'
-import { cancelMarkdownPreviewEditorRevealFrames } from './markdown-preview-editor-reveal'
+import { cancelTrackedAnimationFrames } from '@/lib/tracked-animation-frames'
 import { clearMarkdownPreviewReviewTimers } from './markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from './markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from './use-markdown-preview-dom-search'
 import type { MarkdownPreviewFoundation } from './use-markdown-preview-foundation'
-import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
+import { useRestoreScrollPosition, useSaveScrollPosition } from './use-cached-scroll-position'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 
 export function useMarkdownPreviewViewport({
@@ -59,11 +59,8 @@ export function useMarkdownPreviewViewport({
     reviewActionFrameGenerationRef
   } = foundation
 
-  useMarkdownPreviewScrollViewport({
-    foundation,
-    scrollCacheKey,
-    restorePixels: !largePreview
-  })
+  useSaveScrollPosition(rootRef, scrollCacheKey)
+  useRestoreScrollPosition(rootRef, scrollCacheKey, foundation.renderedContent, !largePreview)
 
   const moveToMatch = useCallback(
     (direction: 1 | -1) => {
@@ -120,7 +117,7 @@ export function useMarkdownPreviewViewport({
     clearMarkdownPreviewReviewTimers(attentionReviewCommentTimeoutRef, reviewTimeouts)
     clearReviewNotesCopiedResetTimer()
     clearCopiedReviewNoteResetTimer()
-    cancelMarkdownPreviewEditorRevealFrames({ current: reviewFrames })
+    cancelTrackedAnimationFrames({ current: reviewFrames })
   }, [
     attentionReviewCommentTimeoutRef,
     clearCopiedReviewNoteResetTimer,

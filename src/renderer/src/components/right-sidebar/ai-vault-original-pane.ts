@@ -3,10 +3,8 @@ import { resolveRuntimePaneTitleLeafId } from '../../../../shared/runtime-pane-t
 import type { AgentStatusState } from '../../../../shared/agent-status-types'
 import type { AiVaultSession } from '../../../../shared/ai-vault-types'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode
-} from '../../../../shared/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
+import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
 
 export type AiVaultOriginalPaneTarget = {
   paneKey: string
@@ -104,18 +102,8 @@ export function promptsMatchSession(
   )
 }
 
-function layoutHasLeaf(node: TerminalPaneLayoutNode | null | undefined, leafId: string): boolean {
-  if (!node) {
-    return false
-  }
-  if (node.type === 'leaf') {
-    return node.leafId === leafId
-  }
-  return layoutHasLeaf(node.first, leafId) || layoutHasLeaf(node.second, leafId)
-}
-
 function hasAvailableLeaf(layout: TerminalLayoutSnapshot | undefined, leafId: string): boolean {
-  return layoutHasLeaf(layout?.root, leafId) || Boolean(layout?.ptyIdsByLeafId?.[leafId])
+  return layoutContainsLeafId(layout?.root, leafId) || Boolean(layout?.ptyIdsByLeafId?.[leafId])
 }
 
 function getTabOwnerWorktreeId(

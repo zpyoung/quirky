@@ -17,6 +17,19 @@ type MenuSelection = {
   query: string | null
 }
 
+/** Applies an index update, starting again from the first row when the query changed. */
+function moveMenuSelection(
+  current: MenuSelection,
+  nextIndex: React.SetStateAction<number>,
+  query: string | null,
+  rowCount: number
+): MenuSelection {
+  const currentIndex =
+    current.query === query ? clampMenuSelectionIndex(current.index, rowCount) : 0
+  const resolvedIndex = typeof nextIndex === 'function' ? nextIndex(currentIndex) : nextIndex
+  return { query, index: clampMenuSelectionIndex(resolvedIndex, rowCount) }
+}
+
 export function useRichMarkdownMenuController({
   markdownDocuments
 }: {
@@ -40,34 +53,28 @@ export function useRichMarkdownMenuController({
 
   const setSelectedCommandIndex = useCallback<React.Dispatch<React.SetStateAction<number>>>(
     (nextIndex) => {
-      setSlashSelection((current) => {
-        const query = slashMenuRef.current?.query ?? null
-        const optionCount = filteredSlashCommandsRef.current.length
-        const currentIndex =
-          current.query === query ? clampMenuSelectionIndex(current.index, optionCount) : 0
-        const resolvedIndex = typeof nextIndex === 'function' ? nextIndex(currentIndex) : nextIndex
-        return {
-          query,
-          index: clampMenuSelectionIndex(resolvedIndex, optionCount)
-        }
-      })
+      setSlashSelection((current) =>
+        moveMenuSelection(
+          current,
+          nextIndex,
+          slashMenuRef.current?.query ?? null,
+          filteredSlashCommandsRef.current.length
+        )
+      )
     },
     []
   )
 
   const setSelectedDocLinkIndex = useCallback<React.Dispatch<React.SetStateAction<number>>>(
     (nextIndex) => {
-      setDocLinkSelection((current) => {
-        const query = docLinkMenuRef.current?.query ?? null
-        const rowCount = filteredDocLinkRowsRef.current.length
-        const currentIndex =
-          current.query === query ? clampMenuSelectionIndex(current.index, rowCount) : 0
-        const resolvedIndex = typeof nextIndex === 'function' ? nextIndex(currentIndex) : nextIndex
-        return {
-          query,
-          index: clampMenuSelectionIndex(resolvedIndex, rowCount)
-        }
-      })
+      setDocLinkSelection((current) =>
+        moveMenuSelection(
+          current,
+          nextIndex,
+          docLinkMenuRef.current?.query ?? null,
+          filteredDocLinkRowsRef.current.length
+        )
+      )
     },
     []
   )
