@@ -34,7 +34,7 @@ import { writeRestorable } from './restorable-write'
 import { assignWorkspaceSessionPartition } from './terminal-topology-membership'
 import { resolveWindowPaneDetach, type WindowPaneDetachCommand } from './window-pane-detach'
 import {
-  fencedIfLayoutOwner,
+  fencedTopologyMutation,
   layoutCommandFence,
   partitionsFence
 } from './closed-pane-binding-fence'
@@ -57,7 +57,7 @@ export function closeLeafOrTab(
   return traced(
     commit.target.kind === 'pane' ? 'close_leaf' : 'close_tab',
     // A start under way in a pane main closed must not bring it back.
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => ({ sessions: commit, fences: true }),
       terminalSurfaceCloseMutation(commit)
     ),
@@ -90,7 +90,7 @@ export function admitPane(
   return traced(
     'admit_pane',
     // A pane main writes again under a closed pane's id binds as any.
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence([hostId], context.getSession, false),
       () =>
         commitPaneChange(
@@ -112,7 +112,7 @@ export function withdrawPane(
   return traced(
     'withdraw_pane',
     // A start under way in a pane main took back must not bring it back.
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence([hostId], context.getSession, true),
       () =>
         commitPaneChange(
@@ -137,7 +137,7 @@ export function applyLayout(
   return traced(
     'apply_layout',
     // Closes fence the panes they removed; creates lift the fence on the ids they write.
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => layoutCommandFence(command.type, hostIds, context.getSession),
       () =>
         command.type === 'movePaneToNewTab' && command.windowDetach

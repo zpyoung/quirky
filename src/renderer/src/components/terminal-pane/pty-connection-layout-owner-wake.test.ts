@@ -18,8 +18,6 @@ import {
 } from './pty-connection-test-environment'
 
 const mocks = vi.hoisted(() => ({ wake: vi.fn() }))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/store/terminals/terminal-sleep-layout-owner', () => ({
   recordPaneWakeThroughLayoutOwner: mocks.wake
 }))
@@ -39,7 +37,7 @@ function sleepingRecord(paneKey: string, id: string): SleepingAgentSessionRecord
   }
 }
 
-describe('wake through main in a layout-owner build', () => {
+describe('wake through main', () => {
   let mockStoreState: StoreState
   let transportFactoryQueue: MockTransport[] = []
   let createdTransportOptions: Record<string, unknown>[] = []
@@ -112,6 +110,11 @@ describe('wake through main in a layout-owner build', () => {
     expect(mocks.wake).toHaveBeenCalledTimes(1)
     expect(mocks.wake).toHaveBeenCalledWith(expect.anything(), 'wt-1', paneKey)
     expect(recordHeldAtWake).toBe(true)
-    expect(mockStoreState.sleepingAgentSessionsByPaneKey).not.toHaveProperty(paneKey)
+    // A second loss before the agent reports its session must still find something to resume.
+    expect(mockStoreState.sleepingAgentSessionsByPaneKey[paneKey]).toMatchObject({
+      providerSession: { id: 'sess-shown' },
+      origin: 'quit',
+      restoreOnTabOpenOnly: true
+    })
   })
 })

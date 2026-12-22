@@ -31,7 +31,6 @@ import {
   resolveUncommittedStructuredCreate,
   type StructuredCreateRefused
 } from './structured-agent-session-precommit-refusal'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import { structuredLaunchSeedOnSavedListing } from '../../session-tabs/structured-launch-seed-listing'
 import { consultPeerAdmissionModels } from '../../agent-session-record-options'
@@ -216,7 +215,6 @@ export async function commitStructuredAgentSessionCreate(args: {
         ? {
             // A chat closed while it was being made gets no tab to show before main closes it.
             publishTab: () =>
-              QUIRKY_LAYOUT_OWNER_IS_MAIN &&
               structuredAgentSessionClosedBeforeCreate(prepared.attachParams.envelope.sessionId)
                 ? Promise.resolve()
                 : args.runtime.publishStructuredAgentSessionTab({
@@ -240,10 +238,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return result
   }
   // A chat closed while it was being made gets no tab to show before main closes it.
-  if (
-    QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-    structuredAgentSessionClosedBeforeCreate(result.value.sessionId)
-  ) {
+  if (structuredAgentSessionClosedBeforeCreate(result.value.sessionId)) {
     return result
   }
   const surfaceTabId = prepared.attachParams.surfaceTabId

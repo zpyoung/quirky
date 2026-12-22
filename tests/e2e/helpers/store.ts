@@ -294,7 +294,7 @@ export async function switchToWorktree(page: Page, worktreeId: string): Promise<
  * hidden-window mode and avoids racing that initial auto-create step.
  */
 export async function ensureTerminalVisible(page: Page, timeoutMs = 10_000): Promise<void> {
-  // Why the grace: in a layout-owner build the first tab arrives a frame after activation; a tab
+  // Why the grace: the first tab arrives a frame after activation; a tab
   // made here meanwhile would be a second one.
   const createAfter = Date.now() + Math.min(5_000, timeoutMs / 2)
   await expect

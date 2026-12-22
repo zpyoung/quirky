@@ -8,6 +8,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposProjectGroupsOwnerRoutingTests(): void {
   const folderScanGroup: ProjectGroup = {
@@ -61,11 +62,11 @@ export function registerReposProjectGroupsOwnerRoutingTests(): void {
       return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
     })
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         repos: {},
         projectGroups: { update: projectGroupsUpdate, delete: projectGroupsDelete },
         runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-      }
+      })
     })
   })
 
@@ -283,11 +284,11 @@ export function registerReposProjectGroupsOwnerRoutingTests(): void {
       projectGroupsDelete.mockResolvedValue(true)
       const reposRemoveForHost = vi.fn().mockResolvedValue(undefined)
       vi.stubGlobal('window', {
-        api: {
+        api: answerLocalCatalogCalls({
           repos: { removeForHost: reposRemoveForHost },
           projectGroups: { update: projectGroupsUpdate, delete: projectGroupsDelete },
           runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-        }
+        })
       })
       const store = createTestStore()
       store.setState({

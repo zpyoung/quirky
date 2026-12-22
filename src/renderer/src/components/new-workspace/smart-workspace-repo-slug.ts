@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { RepoSlug } from '@/lib/github-links'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
@@ -28,15 +29,15 @@ export async function getRepoSlugCached(
   }
   try {
     const target = getGitHubSourceRuntimeTarget(sourceContext)
-    const slug =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<RepoSlug | null>(
-            target,
-            'github.repoSlug',
-            { repo: getGitHubRuntimeRepoId(sourceContext, repo.id) },
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.repoSlug({ repoPath: repo.path, repoId: repo.id })
+    const slug = await callRuntimeRpc<RepoSlug | null>(
+      target,
+      'github.repoSlug',
+      gitHubRepoParams(target, getGitHubRuntimeRepoId(sourceContext, repo.id), {
+        repoPath: repo.path,
+        repoId: repo.id
+      }),
+      { timeoutMs: 30_000 }
+    )
     if (slug) {
       cache.set(cacheKey, slug)
     }

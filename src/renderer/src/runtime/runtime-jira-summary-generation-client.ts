@@ -13,19 +13,17 @@ export async function generateRuntimeJiraIssueSummary(
   args: JiraIssueSummaryGenerationRequest,
   signal: AbortSignal
 ): Promise<JiraIssueSummaryGenerationResult> {
+  const canceled = () => ({
+    success: false as const,
+    error: translate('components.jiraIssueTitleField.canceled', 'Generation canceled.'),
+    canceled: true
+  })
   if (target.kind === 'environment') {
     const supported = await runtimeEnvironmentSupportsCapability(
       target.environmentId,
       JIRA_ISSUE_SUMMARY_RUNTIME_CAPABILITY
     )
-    if (signal.aborted) {
-      return {
-        success: false,
-        error: translate('components.jiraIssueTitleField.canceled', 'Generation canceled.'),
-        canceled: true
-      }
-    }
-    if (!supported) {
+    if (!supported && !signal.aborted) {
       return {
         success: false,
         error: translate(
@@ -34,23 +32,16 @@ export async function generateRuntimeJiraIssueSummary(
         )
       }
     }
-    return callRuntimeRpc(target, 'jira.generateIssueSummary', args, { timeoutMs: 75_000, signal })
   }
   if (signal.aborted) {
-    return {
-      success: false,
-      error: translate('components.jiraIssueTitleField.canceled', 'Generation canceled.'),
-      canceled: true
-    }
+    return canceled()
   }
-  return window.api.jira.generateIssueSummary(args)
+  return callRuntimeRpc(target, 'jira.generateIssueSummary', args, { timeoutMs: 75_000, signal })
 }
 
 export async function cancelRuntimeJiraIssueSummary(
   target: RuntimeClientTarget,
   args: JiraIssueSummaryGenerationCancellation
 ): Promise<void> {
-  await (target.kind === 'environment'
-    ? callRuntimeRpc(target, 'jira.cancelGenerateIssueSummary', args, { timeoutMs: 5_000 })
-    : window.api.jira.cancelGenerateIssueSummary(args))
+  await callRuntimeRpc(target, 'jira.cancelGenerateIssueSummary', args, { timeoutMs: 5_000 })
 }

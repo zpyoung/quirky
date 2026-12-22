@@ -243,39 +243,34 @@ test('CLI splits an exact cold-parked tab without stealing the active tab or foc
   )
   expect(mountedBefore).not.toContain(targetTabId)
 
-  const splitPromise = runParkedSplitCli(userDataDir, sourceTerminal.handle)
-  let mountedDuringSplit: string[] = []
-  await expect
-    .poll(
-      async () => {
-        mountedDuringSplit = await quirkyPage.evaluate(() =>
-          Array.from(window.__paneManagers?.keys() ?? []).sort()
-        )
-        return mountedDuringSplit.includes(targetTabId)
-      },
-      { timeout: HISTORICAL_SPLIT_TIMEOUT_MS, message: 'CLI did not remount its parked target' }
-    )
-    .toBe(true)
-  const splitRun = await splitPromise
+  const splitRun = await runParkedSplitCli(userDataDir, sourceTerminal.handle)
 
-  expect(mountedDuringSplit.filter((tabId) => !mountedBefore.includes(tabId))).toEqual([
-    targetTabId
-  ])
-  expect(mountedBefore.filter((tabId) => !mountedDuringSplit.includes(tabId))).toEqual([])
   expect(splitRun.elapsedMs).toBeLessThan(HISTORICAL_SPLIT_TIMEOUT_MS)
+  // Main writes the split, so the answer names no window pane.
   expect(splitRun.response).toMatchObject({
     ok: true,
-    result: {
-      split: {
-        tabId: targetTabId,
-        paneRuntimeId: sourcePane.numericPaneId
-      }
-    }
+    result: { split: { tabId: targetTabId, paneRuntimeId: -1 } }
   })
   expect(splitRun.response.result.split.handle).toMatch(/^term_/)
-  expect(await readActiveUiContext(quirkyPage)).toEqual(contextBefore)
 
+  // The window takes main's split while the tab stays hidden.
+  await expect
+    .poll(
+      () =>
+        quirkyPage.evaluate(
+          (tabId) =>
+            Object.values(
+              window.__store?.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {}
+            ).length,
+          targetTabId
+        ),
+      { message: 'The window never got the split of its parked tab' }
+    )
+    .toBe(2)
   await waitForTabParked(quirkyPage, targetTabId, { parkDelayMs: PARKING_DELAY_MS })
+  expect(
+    await quirkyPage.evaluate(() => Array.from(window.__paneManagers?.keys() ?? []).sort())
+  ).toEqual(mountedBefore)
   expect(await readActiveUiContext(quirkyPage)).toEqual(contextBefore)
 
   await activateTerminalTab(quirkyPage, worktreeId, targetTabId)

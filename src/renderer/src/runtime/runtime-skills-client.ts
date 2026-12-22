@@ -36,17 +36,16 @@ export async function discoverSkillsForRuntimeTarget(
   runtimeTarget: RuntimeClientTarget,
   target?: SkillDiscoveryTarget
 ): Promise<SkillDiscoveryResult> {
-  if (runtimeTarget.kind === 'local') {
-    return window.api.skills.discover(target)
-  }
   return callRuntimeRpc<SkillDiscoveryResult>(
     runtimeTarget,
     'skills.discover',
-    {
-      ...(target?.refresh ? { refresh: true } : {}),
-      ...(target?.names?.length ? { names: target.names } : {}),
-      ...(target?.sourceKinds?.length ? { sourceKinds: target.sourceKinds } : {})
-    },
+    runtimeTarget.kind === 'local'
+      ? target
+      : {
+          ...(target?.refresh ? { refresh: true } : {}),
+          ...(target?.names?.length ? { names: target.names } : {}),
+          ...(target?.sourceKinds?.length ? { sourceKinds: target.sourceKinds } : {})
+        },
     { timeoutMs: SKILL_DISCOVERY_TIMEOUT_MS }
   )
 }
@@ -101,9 +100,6 @@ export async function previewSkillDeletionOnRuntimeTarget(
   request: SkillDeleteRequest
 ): Promise<SkillDeletePlan> {
   await assertSkillDeleteSupported(runtimeTarget)
-  if (runtimeTarget.kind === 'local') {
-    return window.api.skills.previewDelete(request)
-  }
   return callRuntimeRpc<SkillDeletePlan>(runtimeTarget, 'skills.previewDelete', request, {
     timeoutMs: SKILL_DELETE_PREVIEW_TIMEOUT_MS
   })
@@ -114,9 +110,6 @@ export async function deleteSkillsOnRuntimeTarget(
   request: SkillDeleteRequest
 ): Promise<SkillDeleteResult> {
   await assertSkillDeleteSupported(runtimeTarget)
-  if (runtimeTarget.kind === 'local') {
-    return window.api.skills.delete(request)
-  }
   return callRuntimeRpc<SkillDeleteResult>(runtimeTarget, 'skills.delete', request, {
     timeoutMs: SKILL_DELETE_TIMEOUT_MS
   })

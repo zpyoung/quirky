@@ -2,6 +2,7 @@ import type { GitHubOwnerRepo } from '../../shared/github/pull-request-types'
 import type { GitHubPullRequestStateUpdate } from '../../shared/issue-mutation-types'
 import type { GitHubReactionContent } from '../../shared/github/comment-types'
 import type { Repo } from '../../shared/repo-types'
+import type { RuntimeNotifier } from './runtime-notifier-contract'
 import type { LocalProjectGhExecOptions } from '../project-runtime-git-options'
 import {
   mergePR,
@@ -18,19 +19,37 @@ import {
   updatePRTitle
 } from '../github/client'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubReviewMutationCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
+  getNotifier: () => Pick<RuntimeNotifier, 'gitHubWorkItemMutated'> | null
 }
 
 export class RuntimeGitHubReviewMutationCommands {
   constructor(private readonly deps: RuntimeGitHubReviewMutationCommandsDeps) {}
 
+  /** Tells this machine's window an item changed, unless that window made the change. */
+  async announceGitHubWorkItemMutation(
+    repoSelector: RuntimeRepoSelector,
+    type: 'issue' | 'pr',
+    number: number,
+    originWebContentsId: number | undefined
+  ): Promise<void> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    this.deps
+      .getNotifier()
+      ?.gitHubWorkItemMutated?.(
+        { repoPath: repo.path, repoId: repo.id, type, number },
+        originWebContentsId
+      )
+  }
+
   async rerunRepoPRChecks(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     options?: { headSha?: string; failedOnly?: boolean; prRepo?: GitHubOwnerRepo | null }
   ): Promise<Awaited<ReturnType<typeof rerunPRChecks>>> {
@@ -45,7 +64,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async setRepoPRCommentReaction(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     reactionSubjectId: string,
     content: GitHubReactionContent,
     reacted: boolean,
@@ -64,7 +83,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async resolveRepoReviewThread(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     threadId: string,
     resolve: boolean,
     prRepo?: GitHubOwnerRepo | null
@@ -81,7 +100,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async setRepoPRFileViewed(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     args: {
       prRepo?: GitHubOwnerRepo | null
       pullRequestId: string
@@ -99,7 +118,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async updateRepoPRTitle(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     title: string,
     prRepo?: GitHubOwnerRepo | null
@@ -116,7 +135,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async updateRepoPRDetails(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     updates: { title?: string; body?: string },
     prRepo?: GitHubOwnerRepo | null
@@ -133,7 +152,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async mergeRepoPR(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     method?: 'merge' | 'squash' | 'rebase',
     prRepo?: GitHubOwnerRepo | null,
@@ -152,7 +171,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async setRepoPRAutoMerge(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     enabled: boolean,
     method?: 'merge' | 'squash' | 'rebase',
@@ -173,7 +192,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async markRepoPRReadyForReview(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     prRepo?: GitHubOwnerRepo | null,
     draft?: boolean
@@ -199,7 +218,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async updateRepoPRState(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     updates: GitHubPullRequestStateUpdate,
     prRepo?: GitHubOwnerRepo | null
@@ -216,7 +235,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async requestRepoPRReviewers(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     reviewers: string[],
     prRepo?: GitHubOwnerRepo | null
@@ -233,7 +252,7 @@ export class RuntimeGitHubReviewMutationCommands {
   }
 
   async removeRepoPRReviewers(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     reviewers: string[],
     prRepo?: GitHubOwnerRepo | null

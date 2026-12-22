@@ -77,19 +77,22 @@ for (const delayCreateResponse of [false, true]) {
         if (!('_invokeHandlers' in ipcMain) || !(ipcMain._invokeHandlers instanceof Map)) {
           throw new Error('Electron invoke handlers unavailable')
         }
-        const create = ipcMain._invokeHandlers.get('projectGroups:create')
-        if (typeof create !== 'function') {
-          throw new Error('Group create handler unavailable')
+        const runtimeCall = ipcMain._invokeHandlers.get('runtime:call')
+        if (typeof runtimeCall !== 'function') {
+          throw new Error('Runtime call handler unavailable')
         }
         const gate = Promise.withResolvers<void>()
         Reflect.set(globalThis, '__releaseGroupCreateResponse', gate.resolve)
-        ipcMain.removeHandler('projectGroups:create')
-        ipcMain.handle('projectGroups:create', async (...args) => {
-          ipcMain.removeHandler('projectGroups:create')
-          ipcMain.handle('projectGroups:create', create)
-          const group = await create(...args)
-          await gate.promise
-          return group
+        let held = false
+        ipcMain.removeHandler('runtime:call')
+        ipcMain.handle('runtime:call', async (...args) => {
+          const [, request] = args
+          const reply = await runtimeCall(...args)
+          if (!held && request.method === 'projectGroup.create') {
+            held = true
+            await gate.promise
+          }
+          return reply
         })
       })
     }

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  cancelRuntimeFileList,
   listRuntimeFiles,
   searchRuntimeFilePaths,
   searchRuntimeFiles
@@ -13,9 +12,8 @@ import {
 import {
   fsStat,
   fsPathExists,
-  fsSearch,
-  fsListFiles,
-  fsCancelListFiles,
+  runtimeCall,
+  runtimeCancelCall,
   runtimeEnvironmentCall,
   runtimeEnvironmentSubscribe,
   installRuntimeFileClientEnvironment
@@ -93,7 +91,7 @@ describe('runtime file client', () => {
     ).resolves.toEqual({ files: [], totalMatches: 0, truncated: false })
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
-    expect(fsSearch).not.toHaveBeenCalled()
+    expect(runtimeCall).not.toHaveBeenCalled()
   })
 
   it('routes quick-open file listing through the selected runtime', async () => {
@@ -170,12 +168,10 @@ describe('runtime file client', () => {
       },
       timeoutMs: 15_000
     })
-    expect(fsListFiles).not.toHaveBeenCalled()
+    expect(runtimeCall).not.toHaveBeenCalled()
   })
 
-  it('routes bounded quick-open queries through an SSH-owned workspace', async () => {
-    fsListFiles.mockResolvedValue(['src/target.ts', 'lib/target.ts', 'extra/target.ts'])
-
+  it('has no quick-open matches for a workspace this machine does not serve', async () => {
     await expect(
       searchRuntimeFilePaths(
         {
@@ -184,26 +180,11 @@ describe('runtime file client', () => {
           worktreePath: '/remote/repo',
           connectionId: 'ssh-1'
         },
-        {
-          query: 'target',
-          limit: 2,
-          excludePaths: ['/remote/repo/nested'],
-          requestToken: 'quick-open-ssh-1'
-        }
+        { query: 'target', limit: 2 }
       )
-    ).resolves.toEqual({
-      files: ['src/target.ts', 'lib/target.ts'],
-      truncated: true
-    })
+    ).resolves.toEqual({ files: [], truncated: false })
 
-    expect(fsListFiles).toHaveBeenCalledWith({
-      rootPath: '/remote/repo',
-      connectionId: 'ssh-1',
-      excludePaths: ['/remote/repo/nested'],
-      requestToken: 'quick-open-ssh-1',
-      maxResults: 3,
-      searchQuery: 'target'
-    })
+    expect(runtimeCall).not.toHaveBeenCalled()
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
   })
 
@@ -482,34 +463,22 @@ describe('runtime file client', () => {
     ])
   })
 
-  it('passes the cancellation token through the IPC file listing path (#7721)', async () => {
-    fsListFiles.mockResolvedValue(['src/index.ts'])
+  it("stops this machine's listing when the caller aborts (#7721)", async () => {
+    runtimeCall.mockReturnValue(new Promise(() => {}))
+    const controller = new AbortController()
+    const pending = listRuntimeFiles(
+      { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/repo' },
+      { rootPath: '/repo', signal: controller.signal }
+    )
 
-    await expect(
-      listRuntimeFiles(
-        {
-          target: { kind: 'local' as const },
-          worktreeId: 'wt-1',
-          worktreePath: '/remote/repo',
-          connectionId: 'ssh-1'
-        },
-        {
-          rootPath: '/remote/repo',
-          requestToken: 'token-1'
-        }
-      )
-    ).resolves.toEqual(['src/index.ts'])
+    controller.abort()
 
-    expect(fsListFiles).toHaveBeenCalledWith({
-      rootPath: '/remote/repo',
-      connectionId: 'ssh-1',
-      excludePaths: undefined,
-      requestToken: 'token-1'
-    })
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(runtimeCancelCall).toHaveBeenCalledOnce()
   })
 
   it('sends the Explorer name filter to local listings only', async () => {
-    fsListFiles.mockResolvedValue([])
+    runtimeCall.mockResolvedValue({ id: 'local', ok: true, result: [] })
     const local = { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/repo' }
 
     await listRuntimeFiles(local, { rootPath: '/repo', nameFilter: 'AppDelegate' })
@@ -518,32 +487,13 @@ describe('runtime file client', () => {
       { rootPath: '/repo', nameFilter: 'AppDelegate' }
     )
 
-    expect(fsListFiles.mock.calls[0][0]).toMatchObject({ nameFilter: 'AppDelegate' })
-    expect(fsListFiles.mock.calls[1][0]).not.toHaveProperty('nameFilter')
-  })
-
-  it('cancelRuntimeFileList aborts the IPC listing but not environment listings (#7721)', () => {
-    cancelRuntimeFileList(
+    expect(runtimeCall.mock.calls.map(([request]) => request)).toEqual([
       {
-        target: { kind: 'local' as const },
-        worktreeId: 'wt-1',
-        worktreePath: '/remote/repo',
-        connectionId: 'ssh-1'
+        method: 'files.listAll',
+        params: { worktree: 'id:wt-1', nameFilter: 'AppDelegate', excludePaths: undefined }
       },
-      'token-1'
-    )
-    expect(fsCancelListFiles).toHaveBeenCalledWith({ requestToken: 'token-1' })
-
-    fsCancelListFiles.mockClear()
-    cancelRuntimeFileList(
-      {
-        target: { kind: 'environment' as const, environmentId: 'env-1' },
-        worktreeId: 'wt-1',
-        worktreePath: '/remote/repo'
-      },
-      'token-2'
-    )
-    expect(fsCancelListFiles).not.toHaveBeenCalled()
+      { method: 'files.listAll', params: { worktree: 'id:wt-1', excludePaths: undefined } }
+    ])
   })
 
   it('routes markdown document listing and stat through the selected runtime', async () => {
@@ -559,7 +509,7 @@ describe('runtime file client', () => {
       worktreePath: '/remote/repo'
     }
 
-    await listRuntimeMarkdownDocuments(context, '/remote/repo')
+    await listRuntimeMarkdownDocuments(context)
     await statRuntimePath(context, '/remote/repo/readme.md')
 
     expect(runtimeEnvironmentCall).toHaveBeenNthCalledWith(1, {
@@ -649,7 +599,7 @@ it.each([{ includeIgnored: false }, { followSymlinks: true }])(
     expect(
       runtimeEnvironmentCall.mock.calls.every(([request]) => request.method === 'files.searchPaths')
     ).toBe(true)
-    expect(fsListFiles).not.toHaveBeenCalled()
+    expect(runtimeCall).not.toHaveBeenCalled()
   }
 )
 
@@ -681,5 +631,5 @@ it('forwards both listing options only to the selected current host', async () =
       params: expect.objectContaining({ includeIgnored: false, followSymlinks: true })
     })
   )
-  expect(fsListFiles).not.toHaveBeenCalled()
+  expect(runtimeCall).not.toHaveBeenCalled()
 })

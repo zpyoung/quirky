@@ -2,17 +2,22 @@ import type { BaseRefSearchResult } from '../../../shared/repo-types'
 import { legacyBaseRefSearchResult } from '../../../shared/base-ref-search-result'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { ipcOrRuntimeTargetForHostId } from './runtime-client-target'
-import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { isRuntimeRepoRefSearchQueryWithinLimit } from './runtime-repo-search-bounds'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 
-/** The repo's own host: a server's runtime, or this app (with `hostId`) for local and SSH repos. */
-function repoHostTarget(hostId: ExecutionHostId): RuntimeClientTarget {
+/** The repo's own host: a server's runtime, or this app for local and SSH repos. */
+function callRepoRefMethod<T>(
+  hostId: ExecutionHostId,
+  method: string,
+  params: { repo: string; query?: string; limit?: number }
+): Promise<T> {
   const target = ipcOrRuntimeTargetForHostId(hostId)
   if (!target) {
     throw new Error('The project host is unresolved.')
   }
-  return target
+  // one repo id can be set up on several of this machine's hosts
+  const owner = target.kind === 'local' ? { repoHostId: hostId } : {}
+  return callRuntimeRpc<T>(target, method, { ...params, ...owner }, { timeoutMs: 15_000 })
 }
 
 export type RuntimeRepoBaseRefDefault = {
@@ -24,16 +29,7 @@ export async function getRuntimeRepoBaseRefDefault(
   hostId: ExecutionHostId,
   repoId: string
 ): Promise<RuntimeRepoBaseRefDefault> {
-  const target = repoHostTarget(hostId)
-  if (target.kind !== 'environment') {
-    return window.api.repos.getBaseRefDefault({ repoId, hostId })
-  }
-  return callRuntimeRpc<RuntimeRepoBaseRefDefault>(
-    target,
-    'repo.baseRefDefault',
-    { repo: repoId },
-    { timeoutMs: 15_000 }
-  )
+  return callRepoRefMethod(hostId, 'repo.baseRefDefault', { repo: repoId })
 }
 
 export async function searchRuntimeRepoBaseRefs(
@@ -45,16 +41,11 @@ export async function searchRuntimeRepoBaseRefs(
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
     return []
   }
-  const target = repoHostTarget(hostId)
-  if (target.kind !== 'environment') {
-    return window.api.repos.searchBaseRefs({ repoId, query, limit, hostId })
-  }
-  const result = await callRuntimeRpc<{ refs: string[]; truncated: boolean }>(
-    target,
-    'repo.searchRefs',
-    { repo: repoId, query, limit },
-    { timeoutMs: 15_000 }
-  )
+  const result = await callRepoRefMethod<{ refs: string[] }>(hostId, 'repo.searchRefs', {
+    repo: repoId,
+    query,
+    limit
+  })
   return result.refs
 }
 
@@ -67,19 +58,10 @@ export async function searchRuntimeRepoBaseRefDetails(
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
     return []
   }
-  const target = repoHostTarget(hostId)
-  if (target.kind !== 'environment') {
-    return window.api.repos.searchBaseRefDetails({
-      repoId,
-      query,
-      limit,
-      hostId
-    })
-  }
-  const result = await callRuntimeRpc<{
-    refs: string[]
-    refDetails?: BaseRefSearchResult[]
-    truncated: boolean
-  }>(target, 'repo.searchRefs', { repo: repoId, query, limit }, { timeoutMs: 15_000 })
+  const result = await callRepoRefMethod<{ refs: string[]; refDetails?: BaseRefSearchResult[] }>(
+    hostId,
+    'repo.searchRefs',
+    { repo: repoId, query, limit }
+  )
   return result.refDetails ?? result.refs.map(legacyBaseRefSearchResult)
 }

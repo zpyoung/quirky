@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn<typeof sendLayoutCommandToOwner>(),
   callRuntimeRpc: vi.fn(async (..._args: unknown[]) => ({ ok: true, result: {} }))
 }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/layout-owner-command', () => ({ sendLayoutCommandToOwner: mocks.send }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({
@@ -238,7 +237,7 @@ describe('a drag-out whose new tab main’s frame drew first', () => {
     expect(store.getState().groupsByWorktree[WT]![0]!.tabOrder).toEqual([SOURCE, MOVED])
   })
 
-  it('opens a dragged-out chat pane’s tab in chat view, as a window-owned build does', async () => {
+  it('opens a dragged-out chat pane’s tab in chat view', async () => {
     const store = storeWithChatSplit()
     mocks.send.mockImplementation((_worktreeId, _command, handlers) => {
       drawMainMove(store)
@@ -265,7 +264,7 @@ describe('a drag-out whose new tab main’s frame drew first', () => {
     expect(store.getState().terminalLayoutsByTabId[MOVED]?.chatLeafId).toBe(LEAF_2)
   })
 
-  it('starts an unbound pane’s new tab in the pane’s folder, as a window-owned build does', async () => {
+  it('starts an unbound pane’s new tab in the pane’s folder', async () => {
     const store = storeWithUnboundSplit()
     mocks.send.mockImplementation((_worktreeId, command, handlers) => {
       drawMainMove(store, command.type === 'movePaneToNewTab' ? command.windowDetach : undefined)

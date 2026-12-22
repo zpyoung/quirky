@@ -6,8 +6,6 @@ import { isFrozenQuirkydSourceSessionPartition } from '../ssh/quirkyd-retained-s
 import { visibleSessionHostIds } from '../ssh/quirkyd-retained-source-session'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
-import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
@@ -32,18 +30,16 @@ export function registerSessionHandlers(store: Store, runtime: QuirkyRuntimeServ
     return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
-  // Switch point: main keeps its own layout over the window's and takes the window's view and
-  // facts; the drift check reports where the save's layout still differs from main's.
+  // Main keeps its own layout over the window's and takes the window's view and
+  // facts.
   const sessionForMain = (args: WorkspaceSessionState, hostId: string | null | undefined) => {
     const stored = store.getWorkspaceSession(hostId)
-    reportWindowSaveDrift(stored, args, hostId, 'session:set')
     return windowViewSaveForMain(stored, args, hostId, (session, partition) =>
       runtime.shutdownReconnectFactsFor(session, partition)
     )
   }
   const patchForMain = (args: WorkspaceSessionPatch, hostId: string | null | undefined) => {
     const stored = store.getWorkspaceSession(hostId)
-    reportWindowSaveDrift(stored, { ...stored, ...args }, hostId, 'session:patch')
     return windowViewPatchForMain(stored, args, hostId, (session, partition) =>
       runtime.shutdownReconnectFactsFor(session, partition)
     )
@@ -51,19 +47,13 @@ export function registerSessionHandlers(store: Store, runtime: QuirkyRuntimeServ
 
   ipcMain.handle('session:set', (_event, args: WorkspaceSessionState, hostId?: string | null) => {
     if (!isFenced(hostId)) {
-      store.setWorkspaceSession(
-        QUIRKY_LAYOUT_OWNER_IS_MAIN ? sessionForMain(args, hostId) : args,
-        hostId
-      )
+      store.setWorkspaceSession(sessionForMain(args, hostId), hostId)
     }
   })
 
   ipcMain.handle('session:patch', (_event, args: WorkspaceSessionPatch, hostId?: string | null) => {
     if (!isFenced(hostId)) {
-      store.patchWorkspaceSession(
-        QUIRKY_LAYOUT_OWNER_IS_MAIN ? patchForMain(args, hostId) : args,
-        hostId
-      )
+      store.patchWorkspaceSession(patchForMain(args, hostId), hostId)
     }
   })
 

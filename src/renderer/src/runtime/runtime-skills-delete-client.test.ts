@@ -27,8 +27,6 @@ const REQUEST: SkillDeleteRequest = {
   ]
 }
 
-const localDelete = vi.fn()
-const localPreview = vi.fn()
 const localDeleteSupported = vi.fn()
 
 beforeEach(() => {
@@ -37,8 +35,6 @@ beforeEach(() => {
   vi.stubGlobal('window', {
     api: {
       skills: {
-        delete: localDelete,
-        previewDelete: localPreview,
         deleteSupported: localDeleteSupported
       }
     }
@@ -82,11 +78,15 @@ describe('delete routing', () => {
     expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it('routes a local delete through IPC rather than RPC', async () => {
-    localDelete.mockResolvedValue({ operationId: 'op', skills: [] })
+  it('deletes on this machine without probing an environment', async () => {
+    callRuntimeRpc.mockResolvedValue({ operationId: 'op', skills: [] })
     await deleteSkillsOnRuntimeTarget({ kind: 'local' }, REQUEST)
-    expect(localDelete).toHaveBeenCalledWith(REQUEST)
-    expect(callRuntimeRpc).not.toHaveBeenCalled()
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'skills.delete',
+      REQUEST,
+      expect.objectContaining({ timeoutMs: expect.any(Number) })
+    )
     expect(assertRuntimeEnvironmentCapability).not.toHaveBeenCalled()
   })
 
@@ -95,7 +95,7 @@ describe('delete routing', () => {
     await expect(deleteSkillsOnRuntimeTarget({ kind: 'local' }, REQUEST)).rejects.toThrow(
       SKILL_DELETE_UPDATE_REQUIRED_MESSAGE
     )
-    expect(localDelete).not.toHaveBeenCalled()
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 
   it('sends the whole request to a capable remote host', async () => {

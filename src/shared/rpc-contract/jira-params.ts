@@ -119,6 +119,12 @@ export const AssignableUsers = z.object({
   strict: z.boolean().optional()
 })
 
+export const ProjectAssignableUsers = z.object({
+  projectIdOrKey: requiredString('Project is required'),
+  query: OptionalPlainString,
+  siteId: OptionalString
+})
+
 export const UserSearch = z.object({
   query: OptionalPlainString,
   siteId: OptionalString

@@ -8,7 +8,11 @@ import type {
   ProjectGroupImportResult
 } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
-import { getRepoExecutionHostId, getSshTargetIdForExecutionHost } from '../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  getSshTargetIdForExecutionHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host'
 import { getRepoName, inspectGitRepoAccessAsync } from '../git/repo'
 import { scanNestedRepos } from '../project-groups/nested-repo-discovery'
 import {
@@ -17,6 +21,10 @@ import {
 } from '../project-groups/nested-repo-import'
 import { createNestedRepoImportTargetResolver } from '../project-groups/nested-repo-import-target'
 import { resolveCreatePathAlias } from '../worktree-create-in-flight'
+import { getCompletedNestedRepoScan } from '../project-groups/completed-nested-repo-scans'
+import { detectRepoIconAndUpstream } from '../repo-icon-autodetect'
+import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
+import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
 import type { RuntimeStore } from './runtime-store-contract'
 
 type RuntimeNestedRepoImportDependencies = {
@@ -46,18 +54,26 @@ export class RuntimeNestedRepoImport {
     groupName: string
     projectPaths: string[]
     mode: ProjectGroupImportMode
+    scanId?: string
+    connectionId?: string
   }): Promise<ProjectGroupImportResult> {
     const store = this.deps.getStore()
     if (!store?.createProjectGroup || !store.moveProjectToGroup) {
       throw new Error('runtime_unavailable')
     }
+    // Why: this process serves no SSH target, so its paths must never be read with local git.
+    if (args.connectionId) {
+      throw new Error('ssh_connection_unavailable')
+    }
     if (!isAbsolute(args.parentPath)) {
       throw new Error('Project path must be an absolute path')
     }
-    const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
+    const scan =
+      getCompletedNestedRepoScan(args.scanId, args.parentPath) ??
+      (await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } }))
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
     const groupResolver = createNestedProjectGroupResolver({
-      parentPath: args.parentPath,
+      parentPath: scan.selectedPath,
       groupName: args.groupName,
       mode: args.mode,
       connectionId: null,
@@ -116,17 +132,25 @@ export class RuntimeNestedRepoImport {
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
           continue
         }
+        const detected = await detectRepoIconAndUpstream({
+          repoPath: importRepoPath,
+          kind: 'git',
+          executionHostId: LOCAL_EXECUTION_HOST_ID
+        })
         const repo: Repo = {
           id: randomUUID(),
           path: importRepoPath,
           displayName: getRepoName(importRepoPath),
           badgeColor: DEFAULT_REPO_BADGE_COLOR,
+          ...detected,
           addedAt: Date.now(),
           kind: 'git',
           externalWorktreeVisibilityLegacy: false,
+          projectHostSetupMethod: 'imported-existing-folder',
           ...(group ? { projectGroupId: group.id, projectGroupOrder } : {})
         }
         store.addRepo(repo)
+        await prepareLocalWorktreeRootForRepo(store, repo)
         importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
         results.push({ path: repoPath, projectId: repo.id, status: 'imported' })
       } catch (error) {
@@ -145,6 +169,7 @@ export class RuntimeNestedRepoImport {
         store.deleteProjectGroup?.(group.id)
       }
     }
+    invalidateAuthorizedRootsCache()
     this.deps.invalidateResolvedWorktrees()
     for (const project of results) {
       if (project.projectId) {

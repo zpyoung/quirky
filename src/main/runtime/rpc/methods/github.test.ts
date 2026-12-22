@@ -360,6 +360,7 @@ describe('github RPC methods', () => {
   it('updates PR titles on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       updateRepoPRTitle: vi.fn().mockResolvedValue(true)
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -411,6 +412,7 @@ describe('github RPC methods', () => {
   it('merges PRs on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       mergeRepoPR: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -440,6 +442,7 @@ describe('github RPC methods', () => {
   it('sets PR auto-merge on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       setRepoPRAutoMerge: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -468,6 +471,7 @@ describe('github RPC methods', () => {
   it('marks PRs ready for review on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       markRepoPRReadyForReview: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -490,6 +494,7 @@ describe('github RPC methods', () => {
   it('routes PR reviewer mutations on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       requestRepoPRReviewers: vi.fn().mockResolvedValue({ ok: true }),
       removeRepoPRReviewers: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as QuirkyRuntimeService
@@ -529,6 +534,7 @@ describe('github RPC methods', () => {
   it('updates PR state on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       updateRepoPRState: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -601,6 +607,7 @@ describe('github RPC methods', () => {
   it('updates issues on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       updateRepoIssue: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -623,6 +630,7 @@ describe('github RPC methods', () => {
   it('adds issue comments on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       addRepoIssueComment: vi.fn().mockResolvedValue({ ok: true, comment: { id: 1 } })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -650,6 +658,7 @@ describe('github RPC methods', () => {
   it('adds PR review comments on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       addRepoPRReviewComment: vi.fn().mockResolvedValue({ ok: true, comment: { id: 2 } })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })
@@ -682,6 +691,7 @@ describe('github RPC methods', () => {
   it('adds PR review comment replies on the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',
+      announceGitHubWorkItemMutation: vi.fn(),
       addRepoPRReviewCommentReply: vi.fn().mockResolvedValue({ ok: true, comment: { id: 4 } })
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: GITHUB_METHODS })

@@ -3,6 +3,7 @@ import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { DiffCommentChanges } from '../../shared/diff-comment-changes'
 import type { ProjectGroup, ProjectGroupUpdate } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import type { WorktreeArchiveWarningCode } from '../../shared/runtime-worktree-contracts'
 import type {
   FolderWorkspacePathStatus,
@@ -40,7 +41,7 @@ import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 type RuntimeProjectGroupDependencies = {
   getStore: () => RuntimeStore | null
   // `connectionId` narrows twins by their SSH target; undefined keeps the plain selector.
-  resolveRepo: (selector: string, connectionId?: string | null) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector, connectionId?: string | null) => Promise<Repo>
   notifyReposChanged: () => void
   forgetTerminalTopology?: (repoId: string) => void
   invalidateResolvedWorktrees?: () => void
@@ -201,7 +202,7 @@ export class RuntimeProjectGroupController {
   }
 
   async moveProject(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     groupId: string | null,
     order?: number,
     connectionId?: string | null

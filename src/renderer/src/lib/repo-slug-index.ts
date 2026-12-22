@@ -3,7 +3,7 @@
 // (opening the item dialog in repo-backed mode, launching a worktree) can
 // dispatch correctly, we need a renderer-side index mapping slug → Repo[].
 //
-// The index is built lazily from `window.api.gh.repoSlug({ repoPath })` —
+// The index is built lazily from the `github.repoSlug` runtime method,
 // the main-process resolver that reads `git remote` and classifies the
 // remote into `owner/repo`. Repos whose slug cannot be resolved (no GitHub
 // remote, SSH lookup failure) are excluded; the design doc (§Row actions)
@@ -11,8 +11,9 @@
 //
 // The index rebuilds only when `state.repos` changes — adding or removing
 // a repo is rare enough that a full re-resolution is simpler than per-id
-// invalidation, and the underlying IPC result is itself cached by the main
+// invalidation, and the underlying result is itself cached by the main
 // process (`repoSlug` reads `.git/config`).
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../shared/repo-types'
@@ -103,19 +104,16 @@ async function resolveRepoSlug(repo: Repo): Promise<string | null> {
       return value
     }
     try {
-      const result =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<{ owner: string; repo: string; host?: string } | null>(
-              target,
-              'github.repoSlug',
-              { repo: repo.id },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.repoSlug({
-              repoPath: repo.path,
-              repoId: repo.id,
-              repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-            })
+      const result = await callRuntimeRpc<{ owner: string; repo: string; host?: string } | null>(
+        target,
+        'github.repoSlug',
+        gitHubRepoParams(target, repo.id, {
+          repoPath: repo.path,
+          repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+        }),
+        { timeoutMs: 30_000 }
+      )
       if (!result) {
         return commit(null)
       }

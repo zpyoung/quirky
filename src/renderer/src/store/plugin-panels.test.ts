@@ -67,6 +67,29 @@ describe('plugin panel list loading', () => {
     ).toEqual([expect.objectContaining({ pluginKey: enabled.pluginKey, id: 'tasks' })])
   })
 
+  it('offers a panel command only once its plugin can open the panel', () => {
+    const approved = {
+      ...plugin('quirky-samples.notebook'),
+      commands: [
+        {
+          id: 'compose',
+          title: 'Write a note',
+          context: 'worktree' as const,
+          handler: { type: 'panel' as const, panelId: 'home' },
+          keybindings: [{ key: 'Mod+Alt+J', when: 'worktree' as const }]
+        }
+      ]
+    }
+
+    expect(collectActivePluginCommands([approved])).toEqual([])
+    expect(
+      collectActivePluginCommands([{ ...approved, generation: 'g1', needsReconsent: true }])
+    ).toEqual([])
+    expect(collectActivePluginCommands([{ ...approved, generation: 'g1' }])).toEqual([
+      expect.objectContaining({ pluginKey: approved.pluginKey, id: 'compose' })
+    ])
+  })
+
   it('bounds watchdog errors to installed panels and clears them on recovery', () => {
     const installed = {
       ...plugin('quirky-samples.current'),

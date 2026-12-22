@@ -1,106 +1,14 @@
-import type { BrowserWindow } from 'electron'
 import { ipcMain } from 'electron'
-import type { Store } from '../../persistence'
-import type { Repo } from '../../../shared/repo-types'
-import type { RepoHostTarget } from '../../../shared/repo-host-identity'
-import type { NestedRepoScanResult, ProjectGroup } from '../../../shared/project-group-types'
-import { notifyReposChanged } from './repos-changed-notification'
+import type { NestedRepoScanResult } from '../../../shared/project-group-types'
 import {
   ProjectGroupCancelNestedScanArgs,
-  ProjectGroupCreateArgs,
-  ProjectGroupDeleteArgs,
-  ProjectGroupMoveProjectArgs,
   ProjectGroupScanNestedArgs,
-  ProjectGroupUpdateArgs,
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
-import { withLedgerErrorCode, type RepoRemovalRuntime } from './ledger-removal-guard'
 import { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
-import { visibleProjectGroups } from '../../ssh/quirkyd-retained-source'
 
-export function registerProjectGroupHandlers(
-  mainWindow: BrowserWindow,
-  store: Store,
-  runtime?: RepoRemovalRuntime
-): void {
-  ipcMain.handle('projectGroups:list', () => visibleProjectGroups(store))
-
-  ipcMain.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
-    const args = parseProjectGroupIpcArgs(
-      ProjectGroupCreateArgs,
-      rawArgs,
-      'invalid_project_group_create_args'
-    )
-    const group = store.createProjectGroup({
-      name: args.name,
-      parentPath: args.parentPath ?? null,
-      connectionId: args.connectionId ?? null,
-      parentGroupId: args.parentGroupId ?? null,
-      createdFrom: args.createdFrom ?? 'manual'
-    })
-    notifyReposChanged(mainWindow)
-    return group
-  })
-
-  ipcMain.handle('projectGroups:update', (_event, rawArgs: unknown): ProjectGroup | null => {
-    const args = parseProjectGroupIpcArgs(
-      ProjectGroupUpdateArgs,
-      rawArgs,
-      'invalid_project_group_update_args'
-    )
-    const updated = store.updateProjectGroup(args.groupId, args.updates)
-    if (updated) {
-      notifyReposChanged(mainWindow)
-    }
-    return updated
-  })
-
-  ipcMain.handle('projectGroups:delete', async (_event, rawArgs: unknown): Promise<boolean> => {
-    const args = parseProjectGroupIpcArgs(
-      ProjectGroupDeleteArgs,
-      rawArgs,
-      'invalid_project_group_delete_args'
-    )
-    // Why: the runtime owns contained-project removal and the ledger retention guard; the
-    // store-only path cannot honour either and would silently report a successful delete.
-    const deleted = runtime
-      ? (
-          await withLedgerErrorCode(() =>
-            runtime.deleteProjectGroup(args.groupId, {
-              ...(args.expectedLedgers ? { expectedLedgers: args.expectedLedgers } : {}),
-              ...(args.removeContainedProjects !== undefined
-                ? { removeContainedProjects: args.removeContainedProjects }
-                : {})
-            })
-          )
-        ).deleted
-      : store.deleteProjectGroup(args.groupId)
-    if (deleted) {
-      notifyReposChanged(mainWindow)
-    }
-    return deleted
-  })
-
-  ipcMain.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
-    const args = parseProjectGroupIpcArgs(
-      ProjectGroupMoveProjectArgs,
-      rawArgs,
-      'invalid_project_group_move_repo_args'
-    )
-    const target: RepoHostTarget | undefined = args.hostId
-      ? { id: args.projectId, executionHostId: args.hostId }
-      : store.getRepo(args.projectId)
-    if (!target) {
-      return null
-    }
-
-    const moved = store.moveProjectToGroup(target, args.groupId, args.order)
-    if (moved) {
-      notifyReposChanged(mainWindow)
-    }
-    return moved
-  })
-
+/** Scan and cancel stay on IPC: they stream progress to the window. */
+export function registerProjectGroupHandlers(): void {
   ipcMain.handle(
     'projectGroups:scanNested',
     async (event, rawArgs: unknown): Promise<NestedRepoScanResult> => {

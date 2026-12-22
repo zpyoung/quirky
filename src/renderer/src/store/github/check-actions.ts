@@ -27,7 +27,8 @@ import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
-  getGitHubWorkItemRequestContext
+  getGitHubWorkItemRequestContext,
+  gitHubRequestRoute
 } from './work-item-routing'
 
 export const createCheckActions = (
@@ -141,30 +142,19 @@ export const createCheckActions = (
         options?.sourceContext,
         repo
       )
-      const checks =
-        requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<PRCheckDetail[]>(
-              { kind: 'environment', environmentId: requestContext.target.environmentId },
-              'github.prChecks',
-              {
-                repo: requestContext.target.runtimeRepoId,
-                prNumber,
-                headSha,
-                prRepo: prRepo ?? null,
-                noCache: Boolean(options?.force || options?.noCache)
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.prChecks({
-              repoPath,
-              ...requestContext.owner,
-              repoId,
-              prNumber,
-              headSha,
-              prRepo: prRepo ?? null,
-              noCache: Boolean(options?.force || options?.noCache),
-              sourceContext: options?.sourceContext
-            })
+      const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+      const checks = await callRuntimeRpc<PRCheckDetail[]>(
+        route.target,
+        'github.prChecks',
+        {
+          ...route.repoParams,
+          prNumber,
+          headSha,
+          prRepo: prRepo ?? null,
+          noCache: Boolean(options?.force || options?.noCache)
+        },
+        { timeoutMs: 30_000 }
+      )
       // Why: the bounded upgrade wait can leave us running beside a stronger request for this
       // key. Both bypass gh's cache here, but the later-started one holds the newer run state —
       // let only the key's current owner write checksCache and the PR status it derives.
@@ -229,37 +219,22 @@ export const createCheckActions = (
         options?.sourceContext,
         repo
       )
-      const requestTarget = requestContext.target
-      const rawDetails =
-        requestTarget.kind === 'environment'
-          ? await withGitHubCheckDetailsTimeout((signal) =>
-              callRuntimeRpc<PRCheckRunDetails | null>(
-                { kind: 'environment', environmentId: requestTarget.environmentId },
-                'github.prCheckDetails',
-                {
-                  repo: requestTarget.runtimeRepoId,
-                  checkRunId: args.checkRunId,
-                  workflowRunId: args.workflowRunId,
-                  checkName: args.checkName,
-                  url: args.url,
-                  prRepo: args.prRepo ?? null
-                },
-                { timeoutMs: 30_000, signal }
-              )
-            )
-          : await withGitHubCheckDetailsTimeout(() =>
-              window.api.gh.prCheckDetails({
-                repoPath,
-                ...requestContext.owner,
-                repoId,
-                checkRunId: args.checkRunId,
-                workflowRunId: args.workflowRunId,
-                checkName: args.checkName,
-                url: args.url,
-                prRepo: args.prRepo ?? null,
-                sourceContext: options?.sourceContext
-              })
-            )
+      const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+      const rawDetails = await withGitHubCheckDetailsTimeout((signal) =>
+        callRuntimeRpc<PRCheckRunDetails | null>(
+          route.target,
+          'github.prCheckDetails',
+          {
+            ...route.repoParams,
+            checkRunId: args.checkRunId,
+            workflowRunId: args.workflowRunId,
+            checkName: args.checkName,
+            url: args.url,
+            prRepo: args.prRepo ?? null
+          },
+          { timeoutMs: 30_000, signal }
+        )
+      )
       return normalizeCheckRunDetailsLogTails(rawDetails)
     } catch (error) {
       const timeoutMessage = translate(

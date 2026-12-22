@@ -6,7 +6,7 @@
 import type { AgentType } from '../agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault-session-title'
 import type { ExecutionHostId } from '../execution-host'
-import type { TabContentType, TabGroupLayoutNode } from '../tab-types'
+import type { Tab, TabContentType, TabGroupLayoutNode } from '../tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { pickStoredFields } from './stored-record-fields'
 import { collectLayoutLeafIdsInOrder } from './terminal-pane-tree'
@@ -76,6 +76,7 @@ export type PublishedTab = {
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
   agentSessionAgent?: AgentType
+  terminalDockByPaneKey?: Tab['terminalDockByPaneKey']
   terminal?: PublishedTerminal
 }
 
@@ -125,7 +126,8 @@ function publishTab(
       'isPinned',
       'viewMode',
       'isPreview',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'terminalDockByPaneKey'
     ])
   }
   if (tab.kind === 'terminal') {

@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { vi, type Mock } from 'vitest'
 
 /** Shape shared by the Claude/Codex/OpenCode usage-scanner namespaces. */
@@ -15,7 +16,8 @@ export type TabsSliceMockApi = {
   worktrees: { list: Mock; create: Mock; remove: Mock; updateMeta: Mock }
   repos: { list: Mock; add: Mock; remove: Mock; update: Mock; pickFolder: Mock }
   pty: { kill: Mock; spawn: Mock }
-  gh: { prForBranch: Mock; issue: Mock }
+  gh: { refreshPRNow: Mock }
+  runtime: ReturnType<typeof localRuntimeApi>
   settings: { get: Mock; set: Mock }
   ui: { set: Mock }
   cache: { getGitHub: Mock; setGitHub: Mock }
@@ -44,10 +46,8 @@ export function createTabsSliceMockApi(): TabsSliceMockApi {
       kill: vi.fn().mockResolvedValue(undefined),
       spawn: vi.fn().mockResolvedValue({ id: 'pty-1' })
     },
-    gh: {
-      prForBranch: vi.fn().mockResolvedValue(null),
-      issue: vi.fn().mockResolvedValue(null)
-    },
+    gh: { refreshPRNow: vi.fn(async () => ({ kind: 'no-pr', fetchedAt: Date.now() })) },
+    runtime: localRuntimeApi({ 'github.issue': () => null }),
     settings: {
       get: vi.fn().mockResolvedValue({}),
       set: vi.fn().mockResolvedValue(undefined)

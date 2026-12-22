@@ -49,46 +49,59 @@ export async function seedLineageScenario(
     }
   }, options.preserveGrouping ?? false)
   const { parentId, childId } = family
-  await writeWorkspaceMeta(page, [
-    { worktreeId: parentId, updates: { displayName: 'E2E lineage parent', sortOrder: 0 } },
-    { worktreeId: childId, updates: { displayName: 'E2E lineage child', sortOrder: 1 } }
-  ])
+  const parentMeta = { displayName: 'E2E lineage parent', sortOrder: 0 }
+  const childMeta = { displayName: 'E2E lineage child', sortOrder: 1 }
   if (!options.inlineOnly) {
+    await writeWorkspaceMeta(page, [
+      { worktreeId: parentId, updates: parentMeta },
+      { worktreeId: childId, updates: childMeta }
+    ])
     await linkWorkspaces(page, [{ childId, parentId }])
   }
   if (options.inlineOnly) {
     // Window-only on purpose: the records' inline link with no side map, which main cannot produce.
-    await page.evaluate(({ parentId, childId, parentInstanceId, childInstanceId }) => {
-      const lineage = {
-        worktreeId: childId,
-        worktreeInstanceId: childInstanceId,
-        parentWorktreeId: parentId,
-        parentWorktreeInstanceId: parentInstanceId,
-        origin: 'manual' as const,
-        capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
-        createdAt: Date.now()
-      }
-      window.__store!.setState((current) => ({
-        worktreesByRepo: Object.fromEntries(
-          Object.entries(current.worktreesByRepo).map(([repoId, repoWorktrees]) => [
-            repoId,
-            repoWorktrees.map((worktree) =>
-              worktree.id === parentId
-                ? {
-                    ...worktree,
-                    parentWorktreeId: null,
-                    childWorktreeIds: [childId],
-                    lineage: null
-                  }
-                : worktree.id === childId
-                  ? { ...worktree, parentWorktreeId: parentId, childWorktreeIds: [], lineage }
-                  : worktree
-            )
-          ])
-        ),
-        worktreeLineageById: {}
-      }))
-    }, family)
+    // A write through main would answer with a refresh that replaces these records.
+    await page.evaluate(
+      ({ parentId, childId, parentInstanceId, childInstanceId, parentMeta, childMeta }) => {
+        const lineage = {
+          worktreeId: childId,
+          worktreeInstanceId: childInstanceId,
+          parentWorktreeId: parentId,
+          parentWorktreeInstanceId: parentInstanceId,
+          origin: 'manual' as const,
+          capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
+          createdAt: Date.now()
+        }
+        window.__store!.setState((current) => ({
+          worktreesByRepo: Object.fromEntries(
+            Object.entries(current.worktreesByRepo).map(([repoId, repoWorktrees]) => [
+              repoId,
+              repoWorktrees.map((worktree) =>
+                worktree.id === parentId
+                  ? {
+                      ...worktree,
+                      ...parentMeta,
+                      parentWorktreeId: null,
+                      childWorktreeIds: [childId],
+                      lineage: null
+                    }
+                  : worktree.id === childId
+                    ? {
+                        ...worktree,
+                        ...childMeta,
+                        parentWorktreeId: parentId,
+                        childWorktreeIds: [],
+                        lineage
+                      }
+                    : worktree
+              )
+            ])
+          ),
+          worktreeLineageById: {}
+        }))
+      },
+      { ...family, parentMeta, childMeta }
+    )
   }
   await page.evaluate(
     (parentId) => window.__store!.getState().setActiveWorktree(parentId),

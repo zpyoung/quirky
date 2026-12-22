@@ -17,7 +17,6 @@ import * as nestedWorktrees from './quick-open-nested-worktrees'
 import { QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS } from './quick-open-search'
 import {
   listRuntimeFilesMock,
-  cancelRuntimeFileListMock,
   searchRuntimeFilePathsMock,
   initialAppState,
   makeProjectGroup,
@@ -33,7 +32,6 @@ vi.mock('@/runtime/runtime-file-search-client', async () => {
   const mocks = await import('./__mocks__/quick-open-runtime-file-client')
   return {
     listRuntimeFiles: mocks.listRuntimeFilesMock,
-    cancelRuntimeFileList: mocks.cancelRuntimeFileListMock,
     searchRuntimeFilePaths: mocks.searchRuntimeFilePathsMock
   }
 })
@@ -87,7 +85,6 @@ describe('useRuntimeFileListForWorktree', () => {
         followSymlinks: false,
         rootPath: '/srv/platform',
         excludePaths: undefined,
-        requestToken: expect.any(String),
         // #12547: the caller names the cap so a full page is readable as truncation.
         maxResults: QUICK_OPEN_LISTING_MAX_RESULTS,
         signal: expect.any(AbortSignal)
@@ -210,14 +207,14 @@ describe('useRuntimeFileListForWorktree', () => {
     })
     await waitForListRuntimeFilesCall()
 
-    const [listContext, listRequest] = listRuntimeFilesMock.mock.calls[0]
-    expect(cancelRuntimeFileListMock).not.toHaveBeenCalled()
+    const [, listRequest] = listRuntimeFilesMock.mock.calls[0]
+    expect(listRequest.signal.aborted).toBe(false)
 
     await act(async () => {
       root.unmount()
     })
 
-    expect(cancelRuntimeFileListMock).toHaveBeenCalledWith(listContext, listRequest.requestToken)
+    expect(listRequest.signal.aborted).toBe(true)
   })
 
   it('cancels the in-flight scan as soon as listing is disabled', async () => {
@@ -240,7 +237,7 @@ describe('useRuntimeFileListForWorktree', () => {
 
     const [listContext, listRequest] = listRuntimeFilesMock.mock.calls[0]
     expect(listContext.connectionId).toBe('ssh-1')
-    expect(cancelRuntimeFileListMock).not.toHaveBeenCalled()
+    expect(listRequest.signal.aborted).toBe(false)
 
     await act(async () => {
       root.render(
@@ -253,8 +250,7 @@ describe('useRuntimeFileListForWorktree', () => {
     })
     await flushEffects()
 
-    expect(cancelRuntimeFileListMock).toHaveBeenCalledTimes(1)
-    expect(cancelRuntimeFileListMock).toHaveBeenCalledWith(listContext, listRequest.requestToken)
+    expect(listRequest.signal.aborted).toBe(true)
   })
 
   it('does not restart the scan when unrelated ownership metadata changes', async () => {
@@ -285,7 +281,6 @@ describe('useRuntimeFileListForWorktree', () => {
     await flushEffects()
 
     expect(listRuntimeFilesMock).toHaveBeenCalledTimes(1)
-    expect(cancelRuntimeFileListMock).not.toHaveBeenCalled()
   })
 
   it('searches the owning runtime after the query debounce without listing all paths', async () => {

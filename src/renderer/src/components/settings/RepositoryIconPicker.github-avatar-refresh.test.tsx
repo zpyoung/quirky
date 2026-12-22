@@ -3,10 +3,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import type { Repo } from '../../../../shared/repo-types'
 import { RepositoryIconPicker } from './RepositoryIconPicker'
-
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn() }))
 
 vi.mock('./RepositoryIconColorSection', () => ({
   RepositoryIconColorSection: () => null
@@ -24,8 +23,14 @@ const apiMocks = {
 let container: HTMLDivElement
 let root: Root
 
-// @ts-expect-error test window mock
-globalThis.window = { api: { gh: apiMocks } }
+Object.assign(window, {
+  api: {
+    runtime: localRuntimeApi({
+      'github.repoSlug': apiMocks.repoSlug,
+      'github.repoUpstream': apiMocks.repoUpstream
+    })
+  }
+})
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
   return {
@@ -41,8 +46,7 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
 
 async function flushEffects(): Promise<void> {
   await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve))
   })
 }
 

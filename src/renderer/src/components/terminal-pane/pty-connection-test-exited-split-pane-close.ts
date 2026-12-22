@@ -3,7 +3,7 @@ import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-typ
 import { LEAF_1, LEAF_2, type MockPaneManager } from './pty-connection-test-pane-fixtures'
 
 /**
- * Switch on: tab-1's pane 2 ended, so the window leaves its close to main: it neither closes the
+ * Tab-1's pane 2 ended, so the window leaves its close to main: it neither closes the
  * pane nor sends a close, and main's frame without the leaf takes it once, as an exit.
  * Imports are dynamic so they share the module graph the test's `import('./pty-connection')` used.
  */

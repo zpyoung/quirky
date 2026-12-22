@@ -6,13 +6,7 @@ import { resumeSleepingAgentSessionsForWorktree } from './resume-sleeping-agent-
 import { recordPaneIsOwnedByPreservedPane } from './sleeping-agent-pane-ownership'
 import { holdPaneResumeInPlace } from './pane-spawn-deferral-registry'
 
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: false, launch: vi.fn(() => true) }))
-
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
+const mocks = vi.hoisted(() => ({ launch: vi.fn(() => true) }))
 
 // The sweep's decision is under test; the new tab it would open is not.
 vi.mock('./sleeping-agent-session-launch', () => ({
@@ -24,7 +18,6 @@ const LEAF_ID = '55555555-5555-4555-8555-555555555555'
 const PANE_KEY = makePaneKey('tab-1', LEAF_ID)
 
 afterEach(() => {
-  mocks.layoutOwnerIsMain = false
   mocks.launch.mockClear()
   useAppStore.setState(initialAppStoreState, true)
 })
@@ -76,8 +69,7 @@ function retiredBindingState(): void {
 }
 
 describe('a resume record whose pane has no terminal bound', () => {
-  it('on main-owned layouts, is left to the pane while its own start resumes it in place', () => {
-    mocks.layoutOwnerIsMain = true
+  it('is left to the pane while its own start resumes it in place', () => {
     retiredBindingState()
     // The pane's reattach is in flight; main has cleared the gone terminal's binding meanwhile.
     const release = holdPaneResumeInPlace(PANE_KEY, () => true)
@@ -93,8 +85,7 @@ describe('a resume record whose pane has no terminal bound', () => {
     }
   })
 
-  it('on main-owned layouts, a mounted pane whose agent died is not its owner: the sweep resumes it', () => {
-    mocks.layoutOwnerIsMain = true
+  it('a mounted pane whose agent died is not its owner: the sweep resumes it', () => {
     retiredBindingState()
 
     expect(recordPaneIsOwnedByPreservedPane(record, useAppStore.getState())).toBe(false)
@@ -103,7 +94,6 @@ describe('a resume record whose pane has no terminal bound', () => {
   })
 
   it('a start that settled, or a disposed pane, no longer owns it', () => {
-    mocks.layoutOwnerIsMain = true
     retiredBindingState()
     holdPaneResumeInPlace(PANE_KEY, () => true)()
     const disposedRelease = holdPaneResumeInPlace(PANE_KEY, () => false)
@@ -112,17 +102,5 @@ describe('a resume record whose pane has no terminal bound', () => {
     } finally {
       disposedRelease()
     }
-  })
-
-  it('keeps the window-owned rule: an unbound pane does not own it, in flight or not', () => {
-    retiredBindingState()
-    const release = holdPaneResumeInPlace(PANE_KEY, () => true)
-    try {
-      expect(recordPaneIsOwnedByPreservedPane(record, useAppStore.getState())).toBe(false)
-    } finally {
-      release()
-    }
-    expect(resumeSleepingAgentSessionsForWorktree('wt-1')).toBe(1)
-    expect(mocks.launch).toHaveBeenCalledWith(record, undefined)
   })
 })

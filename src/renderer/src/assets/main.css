@@ -2410,6 +2410,11 @@ html.native-shell .app-layout {
   cursor: grabbing !important;
 }
 
+/* a source card's hover details would otherwise take the drop on the lane under them */
+:root[data-workspace-board-pointer-dragging] [data-slot='hover-card-content'] {
+  visibility: hidden;
+}
+
 [data-workspace-board-card-drag-preview='true'] {
   z-index: 2147483647;
   overflow: visible;

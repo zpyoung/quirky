@@ -1,7 +1,8 @@
 import { z } from 'zod'
+import { OptionalExecutionHostId } from './worktree-params'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 import { createRepoUpdateSchema } from './repo-update-params'
-import { RepoSelector } from './github-repo-target-params'
+import { RepoShow } from './github-repo-target-params'
 
 export const RepoPath = z.object({
   path: requiredString('Missing repo path'),
@@ -28,10 +29,9 @@ export const RepoSetBaseRef = z.object({
   ref: requiredString('Missing base ref')
 })
 
-export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
+export const RepoUpdate = createRepoUpdateSchema(RepoShow.shape)
 
-export const RepoSearchRefs = z.object({
-  repo: requiredString('Missing repo selector'),
+export const RepoSearchRefs = RepoShow.extend({
   query: z
     .unknown()
     .transform((v) => (typeof v === 'string' ? v : undefined))
@@ -77,40 +77,47 @@ export const ProjectGroupMoveProject = z.object({
   repo: requiredString('Missing repo selector'),
   groupId: OptionalString.nullable(),
   order: OptionalFiniteNumber,
-  connectionId: z.string().nullable().optional()
+  connectionId: z.string().nullable().optional(),
+  repoHostId: OptionalExecutionHostId
 })
 
 export const ProjectGroupScanNested = z.object({
   path: requiredString('Missing folder path')
 })
 
+// Why optional: older clients omit them and older hosts strip them.
+const NestedImportShared = {
+  parentPath: requiredString('Missing parent path'),
+  projectPaths: z.array(z.string()),
+  scanId: OptionalString,
+  connectionId: OptionalString
+}
+
 export const ProjectGroupImportNested = z.discriminatedUnion('mode', [
   z.object({
-    parentPath: requiredString('Missing parent path'),
+    ...NestedImportShared,
     groupName: z.string().optional().default(''),
-    projectPaths: z.array(z.string()),
     mode: z.literal('group')
   }),
   z.object({
-    parentPath: requiredString('Missing parent path'),
+    ...NestedImportShared,
     // Why: blank group names fall back to the scanned folder basename; separate
     // imports do not create a group but share the same renderer payload shape.
     groupName: z.string().optional().default(''),
-    projectPaths: z.array(z.string()),
     mode: z.literal('separate')
   })
 ])
 
-export const RepoIssueCommandWrite = RepoSelector.extend({
+export const RepoIssueCommandWrite = RepoShow.extend({
   content: z.string()
 })
 
-export const RepoSparsePresetSave = RepoSelector.extend({
+export const RepoSparsePresetSave = RepoShow.extend({
   id: OptionalString,
   name: requiredString('Missing preset name'),
   directories: z.array(z.string())
 })
 
-export const RepoSparsePresetRemove = RepoSelector.extend({
+export const RepoSparsePresetRemove = RepoShow.extend({
   presetId: requiredString('Missing preset id')
 })

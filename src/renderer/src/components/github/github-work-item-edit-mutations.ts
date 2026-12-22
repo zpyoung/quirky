@@ -1,3 +1,8 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
+import type { GitHubPRActionResult } from '../../../../shared/github/pull-request-types'
+import type { GitHubProjectMutationResult } from '../../../../shared/github/project-result-types'
+import type { GitHubIssueUpdate } from '../../../../shared/issue-mutation-types'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -16,8 +21,8 @@ import type { TaskSourceContext } from '../../../../shared/task-source-context'
 import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 
-// Why: for a Project row whose repo differs from the active workspace, mutations must target the row's actual repo via slug-addressed IPCs, else edits silently apply to the workspace's repo.
-// Why: these edit IPCs return `{ ok, error }`; callers throw on `!ok` so useImmediateMutation (which expects throws on failure) works unchanged.
+// Why: for a Project row whose repo differs from the active workspace, mutations must target the row's actual repo via slug-addressed methods, else edits silently apply to the workspace's repo.
+// Why: these edit methods return `{ ok, error }`; callers throw on `!ok` so useImmediateMutation (which expects throws on failure) works unchanged.
 export function getGitHubMutationTarget(
   repoId: string | null | undefined,
   projectOrigin: GitHubWorkItemProjectOrigin | undefined
@@ -44,7 +49,7 @@ export async function runIssueUpdate(args: {
   projectOrigin: GitHubWorkItemProjectOrigin | undefined
   issueRepo?: GitHubOwnerRepo | null
   number: number
-  updates: Parameters<typeof window.api.gh.updateIssue>[0]['updates']
+  updates: GitHubIssueUpdate
 }): Promise<void> {
   const issueRepo = args.projectOrigin
   if (issueRepo) {
@@ -59,17 +64,14 @@ export async function runIssueUpdate(args: {
       number: args.number,
       updates: args.updates
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updateIssueBySlug>>>(
-            target,
-            'github.project.updateIssueBySlug',
-            updateArgs,
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : await window.api.gh.updateIssueBySlug(updateArgs)
+    const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+      target,
+      'github.project.updateIssueBySlug',
+      updateArgs,
+      {
+        timeoutMs: 30_000
+      }
+    )
     if (!res.ok) {
       throw new Error(res.error.message)
     }
@@ -89,25 +91,26 @@ export async function runIssueUpdate(args: {
   if (!args.repoPath && !runtimeHost) {
     throw new Error('No repo context available for this edit.')
   }
-  const res = runtimeHost
-    ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updateIssue>>>(
-        { kind: 'environment', environmentId: runtimeHost.environmentId },
-        'github.updateIssue',
+  const issueTarget = runtimeTargetForOwnerEnvironment(runtimeHost?.environmentId ?? null)
+  const res = await callRuntimeRpc<GitHubPRActionResult>(
+    issueTarget,
+    'github.updateIssue',
+    {
+      ...gitHubRepoParams(
+        issueTarget,
+        getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? ''),
         {
-          repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? ''),
-          number: args.number,
-          updates: args.updates
-        },
-        { timeoutMs: 30_000 }
-      )
-    : await window.api.gh.updateIssue({
-        repoPath: args.repoPath ?? '',
-        repoId: args.repoId ?? undefined,
-        sourceContext: args.sourceContext,
-        number: args.number,
-        updates: args.updates,
-        ...(args.issueRepo ? { ownerRepo: args.issueRepo } : {})
-      })
+          repoPath: args.repoPath ?? '',
+          repoId: args.repoId,
+          sourceContext: args.sourceContext
+        }
+      ),
+      number: args.number,
+      updates: args.updates,
+      ...(args.issueRepo ? { ownerRepo: args.issueRepo } : {})
+    },
+    { timeoutMs: 30_000 }
+  )
   if (!res.ok) {
     throw new Error(res.error)
   }
@@ -155,17 +158,14 @@ export async function runWorkItemBodyUpdate(args: {
       number: args.item.number,
       updates: { body: args.body }
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePullRequestBySlug>>>(
-            target,
-            'github.project.updatePullRequestBySlug',
-            updateArgs,
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : await window.api.gh.updatePullRequestBySlug(updateArgs)
+    const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+      target,
+      'github.project.updatePullRequestBySlug',
+      updateArgs,
+      {
+        timeoutMs: 30_000
+      }
+    )
     if (!res.ok) {
       throw new Error(res.error.message)
     }
@@ -216,17 +216,14 @@ export async function runPullRequestStateUpdate(args: {
       number: args.number,
       updates: args.updates
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePullRequestBySlug>>>(
-            target,
-            'github.project.updatePullRequestBySlug',
-            updateArgs,
-            {
-              timeoutMs: 30_000
-            }
-          )
-        : await window.api.gh.updatePullRequestBySlug(updateArgs)
+    const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+      target,
+      'github.project.updatePullRequestBySlug',
+      updateArgs,
+      {
+        timeoutMs: 30_000
+      }
+    )
     if (!res.ok) {
       throw new Error(res.error.message)
     }
@@ -249,27 +246,21 @@ export async function runPullRequestStateUpdate(args: {
   if (!args.repoPath && target.kind !== 'environment') {
     throw new Error('No repo context available for this pull request.')
   }
-  const res =
-    target.kind === 'environment'
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePRState>>>(
-          target,
-          'github.updatePRState',
-          {
-            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? ''),
-            prNumber: args.number,
-            prRepo: args.prRepo ?? null,
-            updates: args.updates
-          },
-          { timeoutMs: 30_000 }
-        )
-      : await window.api.gh.updatePRState({
-          repoPath: args.repoPath ?? '',
-          repoId: args.repoId ?? undefined,
-          sourceContext: args.sourceContext,
-          prNumber: args.number,
-          prRepo: args.prRepo ?? null,
-          updates: args.updates
-        })
+  const res = await callRuntimeRpc<GitHubPRActionResult>(
+    target,
+    'github.updatePRState',
+    {
+      ...gitHubRepoParams(target, getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? ''), {
+        repoPath: args.repoPath ?? '',
+        repoId: args.repoId,
+        sourceContext: args.sourceContext
+      }),
+      prNumber: args.number,
+      prRepo: args.prRepo ?? null,
+      updates: args.updates
+    },
+    { timeoutMs: 30_000 }
+  )
   if (!res.ok) {
     throw new Error(res.error)
   }

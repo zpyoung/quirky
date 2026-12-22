@@ -11,7 +11,6 @@ import {
 } from './listener-lifecycle'
 import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
 import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
@@ -109,7 +108,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       try {
         if (!payload.runtimeFed) {
           // Read before the clean-up below forgets it.
-          const viewShown = QUIRKY_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(payload.id)
+          const viewShown = visibleRendererPtys.has(payload.id)
           clearProviderPtyState(payload.id)
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {

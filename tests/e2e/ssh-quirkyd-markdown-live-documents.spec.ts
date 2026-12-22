@@ -1,6 +1,7 @@
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { serverCall } from './helpers/quirkyd-convert-flow'
+import { openFileExplorer } from './helpers/file-explorer'
 import {
   activateManagedWorkspace,
   launchManagedProfile,
@@ -39,6 +40,7 @@ test('open remote Markdown previews discover host-created documents', async (// 
       captureRendererMessages(page, '[renderer-event]')
     )
     await activateManagedWorkspace(page, seeded.worktreeId, environmentId)
+    await openFileExplorer(page)
     await expect(page.locator('.rich-markdown-editor')).toContainText(marker, { timeout: 30_000 })
     await page.evaluate(
       ({ filePath, worktreeId, environmentId }) => {

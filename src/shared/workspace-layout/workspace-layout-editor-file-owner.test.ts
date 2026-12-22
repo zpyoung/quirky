@@ -1,7 +1,7 @@
 // A local file and a runtime-environment file at one path in one workspace are two records: each
 // open, reload, move and close touches its own owner's record only.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host'
 import { ownedEditorFileId } from '../workspace-session-pane-ownership'
@@ -17,17 +17,6 @@ import { publishWorkspaceLayout } from './workspace-layout-published'
 import { patchStoredSession } from './workspace-layout-record-patch'
 import { saveWorkspaceLayout } from './workspace-layout-save'
 import { addWorkspace, emptySession, GIT_KEY } from './workspace-layout-session.test-fixture'
-
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
-beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
-})
 
 const FLOATING = FLOATING_TERMINAL_WORKTREE_ID
 const PATH = '/Users/dev/notes/todo.md'
@@ -80,7 +69,7 @@ function persisted(key: string, file: LayoutEditorFile, draft: string): Persiste
   return { ...file, worktreeId: key, dirtyDraftContent: draft }
 }
 
-describe('editor file records keyed by path and owner, layout-owner build', () => {
+describe('editor file records keyed by path and owner', () => {
   it("opening the second owner's file keeps the first owner's record", () => {
     const { model } = bothOpen(FLOATING, localId(FLOATING))
 
@@ -251,12 +240,5 @@ describe('editor file records keyed by path and owner, layout-owner build', () =
     expect(saveWorkspaceLayout(loaded).openFilesByWorktree?.[GIT_KEY]).toEqual(
       stored.openFilesByWorktree[GIT_KEY]
     )
-  })
-
-  it('match by path alone when the switch is off, as a headless host does today', () => {
-    mocks.layoutOwnerIsMain = false
-    const { model } = bothOpen(FLOATING, localId(FLOATING))
-
-    expect(owners(model, FLOATING)).toEqual([ENV])
   })
 })

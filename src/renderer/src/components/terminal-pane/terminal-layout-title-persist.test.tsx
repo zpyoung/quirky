@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTerminalPaneLayoutPersistence } from './use-terminal-pane-layout-persistence'
 import type { sendLayoutCommandToOwner } from '@/runtime/layout-owner-command'
 
@@ -8,14 +8,7 @@ const LEFT = '11111111-1111-4111-8111-111111111111'
 const RIGHT = '22222222-2222-4222-8222-222222222222'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: false,
   sendLayoutCommandToOwner: vi.fn<typeof sendLayoutCommandToOwner>()
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/layout-owner-command', () => ({
   sendLayoutCommandToOwner: mocks.sendLayoutCommandToOwner
@@ -82,9 +75,13 @@ function renderPersistence() {
   return { hook, push }
 }
 
+// A paired server owns the workspace unless a test says main does.
+beforeEach(() => {
+  mocks.sendLayoutCommandToOwner.mockReturnValue(false)
+})
+
 afterEach(() => {
   cleanup()
-  mocks.layoutOwnerIsMain = false
   mocks.sendLayoutCommandToOwner.mockReset()
 })
 
@@ -115,18 +112,16 @@ describe('terminal layout title persist', () => {
     expect(push.mock.lastCall?.[0].layout.titlesByLeafId).toEqual({})
   })
 
-  it('a window-owned build saves a renamed pane at once, without asking main', () => {
+  it('saves a renamed pane at once where a paired server owns the workspace', () => {
     const { hook, push } = renderPersistence()
     push.mockClear()
 
     hook.result.current.changePaneTitle(2, 'server')
 
-    expect(mocks.sendLayoutCommandToOwner).not.toHaveBeenCalled()
     expect(push).toHaveBeenCalledOnce()
   })
 
-  it('a layout-owner build sends a title change to main, whose frame draws it', () => {
-    mocks.layoutOwnerIsMain = true
+  it('sends a title change to main, whose frame draws it', () => {
     mocks.sendLayoutCommandToOwner.mockReturnValue(true)
     const { hook, push } = renderPersistence()
     push.mockClear()

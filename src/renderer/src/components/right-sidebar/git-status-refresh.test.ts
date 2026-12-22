@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
   clearGitStatusRefreshOrderingForTests,
   refreshGitStatusForWorktree,
   refreshGitStatusForWorktreeStrict,
   type GitStatusRefreshDeps
 } from './git-status-refresh'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import type { GitStatusResult, GitUpstreamStatus } from '../../../../shared/git-status-types'
 
 function makeDeps(): GitStatusRefreshDeps {
@@ -30,6 +31,10 @@ function deferred<T>(): {
   return { promise, resolve, reject }
 }
 
+function stubGitStatus(gitStatus: Mock<(params: unknown) => unknown>): void {
+  vi.stubGlobal('window', { api: { runtime: localRuntimeApi({ 'git.status': gitStatus }) } })
+}
+
 describe('refreshGitStatusForWorktree', () => {
   beforeEach(() => {
     vi.unstubAllGlobals()
@@ -51,7 +56,7 @@ describe('refreshGitStatusForWorktree', () => {
       }
     }
     const gitStatus = vi.fn().mockResolvedValue(status)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     await refreshGitStatusForWorktree({
@@ -63,8 +68,7 @@ describe('refreshGitStatusForWorktree', () => {
     })
 
     expect(gitStatus).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: 'ssh-1',
+      worktree: 'id:wt-1',
       admissionTier: 'status'
     })
     expect(deps.setGitStatus).toHaveBeenCalledWith('wt-1', status)
@@ -88,7 +92,7 @@ describe('refreshGitStatusForWorktree', () => {
       }
     }
     const gitStatus = vi.fn().mockResolvedValue(status)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     await refreshGitStatusForWorktree({
@@ -113,7 +117,7 @@ describe('refreshGitStatusForWorktree', () => {
       branch: 'refs/heads/main'
     }
     const gitStatus = vi.fn().mockResolvedValue(status)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     await refreshGitStatusForWorktree({
@@ -143,7 +147,7 @@ describe('refreshGitStatusForWorktree', () => {
       upstreamStatus: { hasUpstream: false, ahead: 0, behind: 0 }
     }
     const gitStatus = vi.fn().mockResolvedValue(status)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     await refreshGitStatusForWorktree({
@@ -160,13 +164,11 @@ describe('refreshGitStatusForWorktree', () => {
     })
 
     expect(gitStatus).toHaveBeenNthCalledWith(1, {
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-normal',
       admissionTier: 'status'
     })
     expect(gitStatus).toHaveBeenNthCalledWith(2, {
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-strict',
       admissionTier: 'interactive',
       bypassEffectiveUpstreamNegativeCache: true
     })
@@ -193,7 +195,7 @@ describe('refreshGitStatusForWorktree', () => {
       .fn()
       .mockReturnValueOnce(automaticStatus.promise)
       .mockResolvedValueOnce(strictStatus)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     const automatic = refreshGitStatusForWorktree({
@@ -231,7 +233,7 @@ describe('refreshGitStatusForWorktree', () => {
       .fn()
       .mockReturnValueOnce(olderStatus.promise)
       .mockResolvedValueOnce(latestStatus)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     const olderRefresh = refreshGitStatusForWorktree({
@@ -264,7 +266,7 @@ describe('refreshGitStatusForWorktree', () => {
       .fn()
       .mockReturnValueOnce(olderStatus.promise)
       .mockRejectedValueOnce(new Error('transient index.lock'))
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     const olderRefresh = refreshGitStatusForWorktree({
@@ -300,7 +302,7 @@ describe('refreshGitStatusForWorktree', () => {
       conflictOperation: 'unknown',
       head: 'stale'
     }
-    vi.stubGlobal('window', { api: { git: { status: vi.fn().mockResolvedValue(status) } } })
+    stubGitStatus(vi.fn().mockResolvedValue(status))
     const deps = makeDeps()
     const onStatusAccepted = vi.fn()
 
@@ -324,7 +326,7 @@ describe('refreshGitStatusForWorktree', () => {
       conflictOperation: 'unknown',
       upstreamStatus: { hasUpstream: true, upstreamName: 'origin/feature', ahead: 0, behind: 0 }
     }
-    vi.stubGlobal('window', { api: { git: { status: vi.fn().mockResolvedValue(status) } } })
+    stubGitStatus(vi.fn().mockResolvedValue(status))
     const deps = makeDeps()
     const onStatusAccepted = vi.fn()
 
@@ -360,7 +362,7 @@ describe('refreshGitStatusForWorktree', () => {
         conflictOperation: 'unknown'
       } satisfies GitStatusResult)
       .mockResolvedValueOnce(strictStatus)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
     vi.mocked(deps.fetchUpstreamStatus).mockReturnValueOnce(automaticFetch.promise)
 
@@ -395,7 +397,7 @@ describe('refreshGitStatusForWorktree', () => {
       head: 'abc123456789'
     }
     const gitStatus = vi.fn().mockResolvedValue(status)
-    vi.stubGlobal('window', { api: { git: { status: gitStatus } } })
+    stubGitStatus(gitStatus)
     const deps = makeDeps()
 
     await refreshGitStatusForWorktree({

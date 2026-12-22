@@ -4,7 +4,11 @@ import type {
   RuntimeMobileSessionTerminalTab
 } from '../../../shared/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/runtime-session-contracts'
-import { withMainSessionTabRows, type MainSessionTabRows } from './main-session-tab-rows'
+import {
+  withMainSessionTabOrder,
+  withMainSessionTabRows,
+  type MainSessionTabRows
+} from './main-session-tab-rows'
 
 const WT = 'repo::/wt'
 const NONE_EXITED = (): boolean => false
@@ -84,7 +88,7 @@ function mainProjection(
   return rest
 }
 
-describe('session.tabs rows from main (layout-owner build, before D3b)', () => {
+describe('session.tabs rows from main (before D3b)', () => {
   it("takes main's terminal rows and name, with the window's theme, status and draft", () => {
     const theme = { mode: 'dark' as const, theme: {} }
     const agentStatus = null
@@ -290,8 +294,9 @@ describe('session.tabs rows from main (layout-owner build, before D3b)', () => {
     expect(merged).toMatchObject({ activeGroupId: 'g2', activeTabId: 'b1' })
   })
 
-  it("takes a markdown edit view's dirty state from the window", () => {
-    const markdown = (isDirty: boolean) => ({
+  it("takes a markdown edit view's dirty and untitled state from the window", () => {
+    const markdown = (isDirty: boolean, extra: { isUntitled?: true } = {}) => ({
+      ...extra,
       type: 'markdown' as const,
       id: 'm1',
       title: 'README.md',
@@ -307,11 +312,48 @@ describe('session.tabs rows from main (layout-owner build, before D3b)', () => {
       isActive: false
     })
     const merged = withMainSessionTabRows(
-      windowSnapshot([markdown(true)], ['m1'], 'm1'),
+      windowSnapshot([markdown(true, { isUntitled: true })], ['m1'], 'm1'),
       mainProjection([markdown(false)], ['m1'], 'm1'),
       NONE_EXITED
     )
+    const named = withMainSessionTabRows(
+      windowSnapshot([markdown(false)], ['m1'], 'm1'),
+      mainProjection([markdown(false, { isUntitled: true })], ['m1'], 'm1'),
+      NONE_EXITED
+    )
 
-    expect(merged.tabs[0]).toMatchObject({ id: 'm1', isDirty: true })
+    expect(merged.tabs[0]).toMatchObject({ id: 'm1', isDirty: true, isUntitled: true })
+    expect(named.tabs[0]).not.toHaveProperty('isUntitled')
+  })
+})
+
+describe('withMainSessionTabOrder', () => {
+  const tabs = [terminal('a::1'), browser('web'), terminal('b::1'), terminal('c::1')]
+  const inOrder = (order: string[]) =>
+    order.flatMap((id) => tabs.filter((tab) => tab.id === id || tab.id.startsWith(`${id}::`)))
+
+  it('takes the order main reached after the window published', () => {
+    const stored = windowSnapshot(inOrder(['c', 'a', 'web', 'b']), ['c', 'a', 'web', 'b'], 'c::1')
+    const main = mainProjection(inOrder(['c', 'b', 'a']), ['c', 'b', 'a'], 'c::1')
+
+    const next = withMainSessionTabOrder(stored, main)
+
+    expect(next?.tabGroups?.[0]?.tabOrder).toEqual(['c', 'b', 'a', 'web'])
+    expect(next?.tabs.map((tab) => tab.id)).toEqual(['c::1', 'b::1', 'a::1', 'web'])
+    expect(next?.activeTabId).toBe('c::1')
+  })
+
+  it('is null when the order already matches', () => {
+    const stored = windowSnapshot(inOrder(['a', 'web', 'b']), ['a', 'web', 'b'], 'a::1')
+    const main = mainProjection(inOrder(['a', 'b']), ['a', 'b'], 'a::1')
+
+    expect(withMainSessionTabOrder(stored, main)).toBeNull()
+  })
+
+  it("leaves a tab main opened to the window's next publication", () => {
+    const stored = windowSnapshot(inOrder(['a', 'b']), ['a', 'b'], 'a::1')
+    const main = mainProjection(inOrder(['a', 'c', 'b']), ['a', 'c', 'b'], 'a::1')
+
+    expect(withMainSessionTabOrder(stored, main)).toBeNull()
   })
 })

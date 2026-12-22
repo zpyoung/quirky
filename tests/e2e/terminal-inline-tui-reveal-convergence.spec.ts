@@ -442,27 +442,34 @@ async function assertRevealConvergence(
 
   // Geometry: no stale-80x24 leg — xterm grid, fit proposal, and PTY-applied
   // size must agree without any manual resize.
-  const probe = await probeRevealedPane(page, tabId)
-  expect(probe, `${label}: pane disappeared after convergence`).not.toBeNull()
-  expect(probe!.proposed, `${label}: fit proposal diverges: ${describeProbe(probe)}`).toEqual({
-    cols: probe!.cols,
-    rows: probe!.rows
-  })
-  expect(
-    probe!.appliedPtySize,
-    `${label}: PTY applied-size read unavailable: ${describeProbe(probe)}`
-  ).not.toBeNull()
-  expect(
-    probe!.appliedPtySize,
-    `${label}: PTY applied size diverges: ${describeProbe(probe)}`
-  ).toEqual({ cols: probe!.cols, rows: probe!.rows })
+  let rows = 0
+  await expect
+    .poll(
+      async () => {
+        const probe = await probeRevealedPane(page, tabId)
+        if (!probe) {
+          return 'pane-not-mounted'
+        }
+        rows = probe.rows
+        const agree = [probe.proposed, probe.appliedPtySize].every(
+          (size) => size?.cols === probe.cols && size.rows === probe.rows
+        )
+        return agree ? 'agree' : describeProbe(probe)
+      },
+      {
+        timeout: 5_000,
+        // a reveal with no saved screen shortens the PTY by a row for 250ms so the program repaints
+        message: `${label}: xterm, fit proposal and PTY sizes never agreed`
+      }
+    )
+    .toBe('agree')
 
   // Painted pixels: the live block guarantees box-drawing + text ink in the
   // pane's bottom rows. Blank band + healthy buffer = paint-layer divergence
   // (atlas wipe race / paused RenderService) — the class a resize also heals.
   const clip = await paneClipRect(page, tabId)
   expect(clip, `${label}: pane rect unavailable for paint check`).not.toBeNull()
-  const bandTop = Math.max(0, 1 - 8 / (probe!.rows || 24))
+  const bandTop = Math.max(0, 1 - 8 / (rows || 24))
   await expect
     .poll(
       async () => {

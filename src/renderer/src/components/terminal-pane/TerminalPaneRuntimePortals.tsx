@@ -7,7 +7,6 @@ import { CodexSharedServerBanner } from './CodexSharedServerBanner'
 import { ClaudeOldTerminalBanner } from './ClaudeOldTerminalBanner'
 import { ClaudeDiffPanelNoticeBanner } from './ClaudeDiffPanelNoticeBanner'
 import { NewerDaemonHoldBanner } from './NewerDaemonHoldBanner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { TerminalSshReconnectOverlay } from './TerminalSshReconnectOverlay'
 import {
   useManagedPairingRefusedEnvironmentId,
@@ -53,10 +52,8 @@ export function TerminalPaneCodexRestartPortals({
           />
         )
         if (!ptyId) {
-          // Switch point: a server's held pane has no terminal handle to bind until it reopens.
-          return QUIRKY_LAYOUT_OWNER_IS_MAIN
-            ? createPortal(holdBanner, pane.container, `codex-restart-${pane.id}`)
-            : null
+          // A server's held pane has no terminal handle to bind until it reopens.
+          return createPortal(holdBanner, pane.container, `codex-restart-${pane.id}`)
         }
         return createPortal(
           <>

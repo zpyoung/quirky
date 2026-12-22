@@ -1,9 +1,7 @@
 // Panes main closed or took back, kept in memory so a terminal start already under way cannot bring
-// one back by its late binding (pty-binding-session-update.ts mints a missing pane). Layout-owner
-// build only: every caller is behind QUIRKY_LAYOUT_OWNER_IS_MAIN.
+// one back by its late binding (pty-binding-session-update.ts mints a missing pane).
 
 import type { ExecutionHostId } from '../../../shared/execution-host'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-pane-tree'
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -46,17 +44,11 @@ function paneKeysIn(
   return keys
 }
 
-/**
- * Switch point: in a layout-owner build, `mutate` runs through `fencingRemovedPanes` with what `fence`
- * names (null: unfenced). Otherwise it is `mutate` itself; `fence` is never called.
- */
-export function fencedIfLayoutOwner<V>(
+/** Runs `mutate` through `fencingRemovedPanes` with what `fence` names; null leaves it unfenced. */
+export function fencedTopologyMutation<V>(
   fence: () => Fence | null,
   mutate: () => DurableProfileStateMutation<V>
 ): () => DurableProfileStateMutation<V> {
-  if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    return mutate
-  }
   return () => {
     const plan = fence()
     return plan ? fencingRemovedPanes(plan.sessions, plan.fences, mutate) : mutate()

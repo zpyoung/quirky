@@ -14,21 +14,14 @@ const apiMocks = vi.hoisted(() => ({
   listAssignableUsersBySlug: vi.fn()
 }))
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn() }))
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (_target: unknown, method: string, params: unknown) =>
+    method === 'github.project.listLabelsBySlug'
+      ? apiMocks.listLabelsBySlug(params)
+      : apiMocks.listAssignableUsersBySlug(params)
+}))
 
 const roots: Root[] = []
-
-function installWindowApi(): void {
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      gh: {
-        listLabelsBySlug: apiMocks.listLabelsBySlug,
-        listAssignableUsersBySlug: apiMocks.listAssignableUsersBySlug
-      }
-    }
-  })
-}
 
 async function flushEffects(): Promise<void> {
   await act(async () => {
@@ -52,7 +45,6 @@ describe('useGitHubSlugMetadata', () => {
     clearGitHubSlugMetadataCache()
     apiMocks.listLabelsBySlug.mockReset()
     apiMocks.listAssignableUsersBySlug.mockReset()
-    installWindowApi()
   })
 
   afterEach(() => {

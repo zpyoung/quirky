@@ -24,6 +24,8 @@ describe('TabsSlice', () => {
 
   beforeEach(() => {
     store = createTestStore()
+    // Reconciliation writes only where the window builds the tree from a server's `session.tabs`.
+    store.setState({ contestedPrimaryHostBySessionKey: { [WT]: 'runtime:older-server' } })
   })
 
   describe('reconcileWorktreeTabModel', () => {

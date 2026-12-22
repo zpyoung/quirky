@@ -1,4 +1,5 @@
-import type { PreloadApi } from '../../../preload/api-types'
+import type { GitLabApi } from './gitlab-api-contract'
+import { normalizePRHeadSha } from '../../../shared/github/pull-request-head-sha'
 import {
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
@@ -13,7 +14,7 @@ import {
 import { mapRepoPathArg } from './runtime-repo-selector-params'
 import { hasRuntimeRpcErrorCode } from '../../../shared/runtime-rpc-error-code'
 
-export type GitLabApi = NonNullable<PreloadApi['gl']>
+export type { GitLabApi } from './gitlab-api-contract'
 
 type GitLabApiResult<K extends keyof GitLabApi> = Awaited<ReturnType<GitLabApi[K]>>
 
@@ -22,19 +23,15 @@ export type RuntimeGitLabTransport = {
   supportsCapability: (capability: RuntimeCapability) => Promise<boolean>
 }
 
-/** The `gl` API spoken over runtime RPC to the server that owns the repo. */
+/** The GitLab operations spoken over runtime RPC to the machine that owns the repo. */
 export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLabApi {
   const route = <Result>(method: WebGitLabRuntimeMethod, args?: unknown): Promise<Result> =>
     transport.call<Result>(method, mapRepoPathArg(args))
 
   return {
-    viewer: () => Promise.resolve(null),
     diagnoseAuth: () => route<GitLabApiResult<'diagnoseAuth'>>(GITLAB_WEB_RPC_METHODS.diagnoseAuth),
     rateLimit: (args) =>
       route<GitLabApiResult<'rateLimit'>>(GITLAB_WEB_RPC_METHODS.rateLimit, args),
-    projectSlug: () => Promise.resolve(null),
-    mrForBranch: () => Promise.resolve(null),
-    mr: () => Promise.resolve(null),
     listMRs: async (args) => {
       // older servers drop `involvement` and would list everyone's MRs
       if (
@@ -54,7 +51,6 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
     },
     listWorkItems: (args) =>
       route<GitLabApiResult<'listWorkItems'>>(GITLAB_WEB_RPC_METHODS.listWorkItems, args),
-    issue: () => Promise.resolve(null),
     listIssues: (args) =>
       route<GitLabApiResult<'listIssues'>>(GITLAB_WEB_RPC_METHODS.listIssues, args),
     createIssue: (args) =>
@@ -77,8 +73,7 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         throw error
       }),
     todos: (args) => route<GitLabApiResult<'todos'>>(GITLAB_WEB_RPC_METHODS.todos, args),
-    // Why: the owner guard names a host as this client sees it; the server resolves the repo itself.
-    workItemDetails: ({ repoOwnerExecutionHostId: _owner, ...args }) =>
+    workItemDetails: (args) =>
       route<GitLabApiResult<'workItemDetails'>>(GITLAB_WEB_RPC_METHODS.workItemDetails, args),
     closeMR: (args) =>
       route<GitLabApiResult<'closeMR'>>(GITLAB_WEB_RPC_METHODS.closeMR, {
@@ -90,7 +85,12 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         ...args,
         state: 'opened'
       }),
-    mergeMR: (args) => route<GitLabApiResult<'mergeMR'>>(GITLAB_WEB_RPC_METHODS.mergeMR, args),
+    mergeMR: (args) =>
+      route<GitLabApiResult<'mergeMR'>>(GITLAB_WEB_RPC_METHODS.mergeMR, {
+        ...args,
+        // the schema rejects a partial sha, which would fail the merge instead of skipping the guard
+        expectedHeadSha: normalizePRHeadSha(args.expectedHeadSha)
+      }),
     updateMR: async (args) => {
       if (
         args.updates.readyForReview &&

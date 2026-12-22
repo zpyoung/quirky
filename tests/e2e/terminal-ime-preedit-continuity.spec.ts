@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/quirky-app'
+import { getTerminalContent, sendToTerminal } from './helpers/terminal'
 import { closeTerminalImePaneArena, openTerminalImePaneArena } from './terminal-ime-pane-arena'
 import { setImeComposition } from './terminal-ime-cdp-composition'
 import { writeToActiveTerminal } from './terminal-ime-midline-occlusion-probe'
@@ -7,14 +8,24 @@ test('keeps the CJK prefix in place across mixed text and the layout budget', as
   quirkyPage
 }, testInfo) => {
   const arena = await openTerminalImePaneArena(quirkyPage)
-  let completed = false
   try {
-    await quirkyPage.evaluate(() => {
+    const { rows, cols } = await quirkyPage.evaluate(() => {
       const state = window.__store!.getState()
-      const terminal = window.__paneManagers!.get(state.activeTabId!)!.getActivePane()!.terminal
+      const manager = window.__paneManagers!.get(state.activeTabId!)!
+      const { terminal } = manager.getActivePane()!
       terminal.options.fontSize = 13
       terminal.options.fontFamily = 'monospace'
+      // a font change does not refit, and a later refit changes the css cell width mid-test
+      manager.fitAllPanes()
+      return { rows: terminal.rows, cols: terminal.cols }
     })
+    // the shell redraws its prompt on resize, so hold it silent once the new size has landed
+    await sendToTerminal(
+      quirkyPage,
+      arena.ptyId,
+      `until [ "$(stty size)" = "${rows} ${cols}" ]; do sleep 0.05; done; printf 'IME_%s\\n' SIZED; sleep 600\r`
+    )
+    await expect.poll(() => getTerminalContent(quirkyPage)).toContain('IME_SIZED')
     await writeToActiveTerminal(quirkyPage, '\x1b[2J\x1b[H')
     const prefix = 'あ'.repeat(32)
     let initial: number[] | undefined
@@ -66,8 +77,7 @@ test('keeps the CJK prefix in place across mixed text and the layout budget', as
       expect(sample.caretRight).toBeCloseTo(sample.width, 1)
     }
     await setImeComposition(arena.session, '')
-    completed = true
   } finally {
-    await closeTerminalImePaneArena(arena, testInfo, 'preedit-continuity', !completed)
+    await closeTerminalImePaneArena(arena, testInfo, 'preedit-continuity', true)
   }
 })

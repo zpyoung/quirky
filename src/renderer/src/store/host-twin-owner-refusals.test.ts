@@ -14,6 +14,13 @@ import {
 import { makeWorktree } from './slices/store-test-helpers'
 import { makeFolderWorkspace } from './slices/worktrees-slice-test-fixtures'
 
+// Main's answer to the window's layout commands.
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+
 const appStore = vi.hoisted((): { current: HostTwinFixture['store'] | null } => ({
   current: null
 }))

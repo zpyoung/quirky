@@ -13,6 +13,7 @@ import { SIDEBAR_INPUTS_BUILD } from './helpers/sidebar-inputs-build'
 import { waitForSessionReady } from './helpers/store'
 import { postClaudeHook, readHookEndpoint } from './helpers/agent-hook-endpoint'
 import { WorkspaceRowsSnapshotSchema } from '../../src/shared/sidebar-list/workspace-rows'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.skip(
   !SIDEBAR_INPUTS_BUILD,
@@ -64,11 +65,16 @@ test('a restart clears a tier nothing backs, keeps a hook row’s and an SSH hos
     const folderPath = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'quirky-sort-stamps-')))
     const goneFolderId = await first.page.evaluate(async (parentPath) => {
       const store = window.__store!
-      const group = await window.api.projectGroups.create({
-        name: 'Stamps folder project',
-        parentPath,
-        createdFrom: 'folder-scan'
-      })
+      const group = await window.api.runtime
+        .call({
+          method: 'projectGroup.create',
+          params: {
+            name: 'Stamps folder project',
+            parentPath,
+            createdFrom: 'folder-scan'
+          }
+        })
+        .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
       await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
       const folder = await store
         .getState()

@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/workspace-layout/split-ratio-intents'
 
 /**
- * A layout-owner build's pane gestures: an in-tab drop goes to main, whose frame moves the pane,
+ * The pane gestures: an in-tab drop goes to main, whose frame moves the pane,
  * and not when main refuses; a divider's new ratios, already drawn while dragging, go to main as
  * the dividers that moved when the drag ends.
  */

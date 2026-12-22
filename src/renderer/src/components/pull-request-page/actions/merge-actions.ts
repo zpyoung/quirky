@@ -1,3 +1,6 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { normalizePRHeadSha } from '../../../../../shared/github/pull-request-head-sha'
+import type { GitHubPRActionResult } from '../../../../../shared/github/pull-request-types'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -165,29 +168,26 @@ export async function mergePullRequest(args: {
   }
   args.setMergePending(true)
   try {
-    const result =
-      args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
-            args.mergeTarget,
-            'github.mergePR',
-            {
-              repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-              prNumber: args.item.number,
-              method: args.method,
-              prRepo: args.prRepo,
-              expectedHeadSha: args.expectedHeadSha
-            },
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.mergePR({
+    const result = await callRuntimeRpc<GitHubPRActionResult>(
+      args.mergeTarget,
+      'github.mergePR',
+      {
+        ...gitHubRepoParams(
+          args.mergeTarget,
+          getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
+          {
             repoPath: args.repoPath ?? '',
-            repoId: args.repoId ?? undefined,
-            sourceContext: args.sourceContext,
-            prNumber: args.item.number,
-            method: args.method,
-            prRepo: args.prRepo,
-            expectedHeadSha: args.expectedHeadSha
-          })
+            repoId: args.repoId,
+            sourceContext: args.sourceContext
+          }
+        ),
+        prNumber: args.item.number,
+        method: args.method,
+        prRepo: args.prRepo,
+        expectedHeadSha: normalizePRHeadSha(args.expectedHeadSha) ?? null
+      },
+      { timeoutMs: 30_000 }
+    )
     if (!result.ok) {
       toast.error(
         result.error ||
@@ -249,31 +249,27 @@ export async function setPullRequestAutoMerge(args: {
   const enabled = args.mergePresentation.autoMergeAction.kind === 'enable'
   args.setMergePending(true)
   try {
-    const result =
-      args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
-            args.mergeTarget,
-            'github.setPRAutoMerge',
-            {
-              repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-              prNumber: args.item.number,
-              enabled,
-              method: enabled ? args.mergeMethods.defaultMethod : undefined,
-              prRepo: args.prRepo,
-              expectedHeadSha: enabled ? args.expectedHeadSha : null
-            },
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.setPRAutoMerge({
+    const result = await callRuntimeRpc<GitHubPRActionResult>(
+      args.mergeTarget,
+      'github.setPRAutoMerge',
+      {
+        ...gitHubRepoParams(
+          args.mergeTarget,
+          getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
+          {
             repoPath: args.repoPath ?? '',
-            repoId: args.repoId ?? undefined,
-            sourceContext: args.sourceContext,
-            prNumber: args.item.number,
-            enabled,
-            method: enabled ? args.mergeMethods.defaultMethod : undefined,
-            prRepo: args.prRepo,
-            expectedHeadSha: enabled ? args.expectedHeadSha : null
-          })
+            repoId: args.repoId,
+            sourceContext: args.sourceContext
+          }
+        ),
+        prNumber: args.item.number,
+        enabled,
+        method: enabled ? args.mergeMethods.defaultMethod : undefined,
+        prRepo: args.prRepo,
+        expectedHeadSha: enabled ? (normalizePRHeadSha(args.expectedHeadSha) ?? null) : null
+      },
+      { timeoutMs: 30_000 }
+    )
     if (!result.ok) {
       toast.error(result.error)
       return

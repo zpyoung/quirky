@@ -5,7 +5,7 @@ import { expectPaneToClose } from '@/runtime/layout-owner-pane-intents'
 import { closeAfterLastPaneRefusal } from './layout-owner-last-pane-refusal'
 
 /**
- * The user's pane close in a layout-owner build: main closes the pane first, and the window removes
+ * The user's pane close: main closes the pane first, and the window removes
  * it when main's frame drops it (the frame reconciler runs the user's close). False when a paired
  * server owns the workspace; the caller closes as today.
  */
@@ -19,6 +19,8 @@ function sendPaneCloseToLayoutOwner(
     /** Main closed it but no frame is coming (the stream is down, or main held no such pane):
      *  close it here. */
     closeHere: () => void
+    /** Main kept the pane open for any other reason. */
+    refused?: () => void
   }
 ): boolean {
   const { tabId, leafId } = pane
@@ -42,6 +44,8 @@ function sendPaneCloseToLayoutOwner(
         forget()
         if (code === 'last_pane') {
           on.lastPane()
+        } else {
+          on.refused?.()
         }
       }
     }
@@ -59,6 +63,7 @@ export function sendUserPaneCloseToLayoutOwner(
     getManager: () => PaneManager | null
     closeTab: () => void
     closePaneLocally: (paneId: number, committedLeafId?: string) => void
+    closeRefused?: () => void
   }
 ): boolean {
   const { tabId, leafId, paneId } = pane
@@ -74,7 +79,8 @@ export function sendUserPaneCloseToLayoutOwner(
           tab.closePaneLocally,
           paneId
         ),
-      closeHere: () => tab.closePaneLocally(paneId, leafId)
+      closeHere: () => tab.closePaneLocally(paneId, leafId),
+      refused: tab.closeRefused
     }
   )
 }

@@ -146,12 +146,10 @@ afterEach(() => {
 
 describe('check-run-details-fix-with-ai', () => {
   it('reuses normalized loaded evidence for repeated AI actions with zero details calls', async () => {
-    const prCheckDetails = vi.fn()
     const fetchPRCheckDetails = vi.fn()
     const runtimeCall = vi.fn()
     vi.stubGlobal('window', {
       api: {
-        gh: { prCheckDetails },
         runtime: { call: runtimeCall },
         runtimeEnvironments: { call: runtimeCall, subscribe: runtimeCall }
       }
@@ -178,7 +176,6 @@ describe('check-run-details-fix-with-ai', () => {
     }
     expect(normalize).toHaveBeenCalledOnce()
     expect(sanitize).toHaveBeenCalledOnce()
-    expect(prCheckDetails).not.toHaveBeenCalled()
     expect(fetchPRCheckDetails).not.toHaveBeenCalled()
     expect(runtimeCall).not.toHaveBeenCalled()
   })

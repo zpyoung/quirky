@@ -50,7 +50,7 @@ describe('TabsSlice', () => {
 
       store.getState().activateTab(preview.id)
 
-      expect(store.getState().unifiedTabsByWorktree[WT][0].isPreview).toBe(false)
+      expect(store.getState().unifiedTabsByWorktree[WT][0]).not.toHaveProperty('isPreview')
     })
 
     // Why (regression): activateTab gets a *unified* tabId but the bell is keyed by entityId, so the on-screen read must name the entityId.

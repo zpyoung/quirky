@@ -2,7 +2,6 @@ import { bindPtyConnectionTestMocks } from './pty-connection-mocks.spec'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { sendTerminalInputThroughPane } from './pty-connection-test-dom'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { expectMainFrameClosesExitedSplitPaneOnce } from './pty-connection-test-exited-split-pane-close'
 import {
   LEAF_1,
@@ -231,11 +230,7 @@ export function registerPtyConnectionPtyExitTeardownTests(): void {
 
       expect(deps.clearExitedPanePtyLayoutBinding).toHaveBeenCalledWith(2, 'pty-pane-2')
       expect(deps.onPtyExitRef.current).not.toHaveBeenCalled()
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        await expectMainFrameClosesExitedSplitPaneOnce(manager)
-      } else {
-        expect(manager.closePane).toHaveBeenCalledWith(2)
-      }
+      await expectMainFrameClosesExitedSplitPaneOnce(manager)
     })
 
     it('keeps a worktree sole terminal mounted when its freshly-spawned PTY exits before input (direnv failure)', async () => {
@@ -618,11 +613,7 @@ export function registerPtyConnectionPtyExitTeardownTests(): void {
       capturedDataCallback.current?.('shell prompt')
       onPtyExit?.('pty-pane-2')
 
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        await expectMainFrameClosesExitedSplitPaneOnce(manager)
-      } else {
-        expect(manager.closePane).toHaveBeenCalledWith(2)
-      }
+      await expectMainFrameClosesExitedSplitPaneOnce(manager)
     })
 
     it('removes the agent row when an established PTY exits through EOF (#12907)', async () => {
@@ -671,11 +662,7 @@ export function registerPtyConnectionPtyExitTeardownTests(): void {
       terminalInputHandler?.('exit\r')
       onPtyExit?.('pty-pane-2')
 
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        await expectMainFrameClosesExitedSplitPaneOnce(manager)
-      } else {
-        expect(manager.closePane).toHaveBeenCalledWith(2)
-      }
+      await expectMainFrameClosesExitedSplitPaneOnce(manager)
     })
   })
 }

@@ -2,7 +2,6 @@ import { expect, it, vi } from 'vitest'
 import { makeCloseTestTab, preparePendingSplitClose } from './pending-split-close-test-fixture'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { flushPtySideEffects } from './pty-transport-test-harness'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 const replyFor = (kind: 'reattach' | 'cold-restore-new' | 'ordinary-fresh') => ({
   id: 'pty-restored',
@@ -68,6 +67,19 @@ it.each(['layout', 'transport'] as const)(
     survivor.detach?.({ preserveExitObserver: false })
   }
 )
+
+it('stops a pending split whose binding main’s frame dropped before the pane closed', async () => {
+  const p = await preparePendingSplitClose()
+  ;(await import('@/runtime/layout-frame-position')).noteLayoutFramePosition(1)
+
+  p.actions.executeClosePane(1, 'user')
+  p.state.terminalLayoutsByTabId = {}
+  p.state.ptyIdsByTabId = {}
+  p.state.tabsByWorktree = { workspace: [makeCloseTestTab(p.tabId, null)] }
+  p.actions.closePaneLocally(1, p.leafId, 'user')
+
+  expect(window.api.pty.kill).toHaveBeenCalledExactlyOnceWith('pty-restored')
+})
 
 it('protects a different tab owner present before explicit close', async () => {
   const p = await preparePendingSplitClose()
@@ -211,16 +223,9 @@ it('commits the explicit split close in main by its leaf without waiting for its
   Object.assign(window.api, { session: { ...window.api.session, closeTerminalSurface } })
   p.actions.executeClosePane(1, 'user')
   await p.mainAnswered()
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    expect(p.sentPaneCloses()).toEqual([
-      { type: 'closePane', workspace: 'workspace', tabId: p.tabId, leafId: p.leafId }
-    ])
-  } else {
-    expect(closeTerminalSurface).toHaveBeenCalledExactlyOnceWith({
-      worktreeId: 'workspace',
-      target: { kind: 'pane', tabId: p.tabId, leafId: p.leafId }
-    })
-  }
+  expect(p.sentPaneCloses()).toEqual([
+    { type: 'closePane', workspace: 'workspace', tabId: p.tabId, leafId: p.leafId }
+  ])
   expect(p.transports.has(1)).toBe(false)
   expect(p.state.terminalLayoutsByTabId[p.tabId].ptyIdsByLeafId?.[p.leafId]).toBeUndefined()
   expect(window.api.pty.kill).toHaveBeenCalledExactlyOnceWith('pty-restored')

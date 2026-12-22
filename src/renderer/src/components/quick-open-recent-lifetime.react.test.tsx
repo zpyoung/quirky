@@ -16,7 +16,6 @@ vi.mock('@/runtime/runtime-file-search-client', async () => {
   const mocks = await import('./__mocks__/quick-open-runtime-file-client')
   return {
     listRuntimeFiles: mocks.listRuntimeFilesMock,
-    cancelRuntimeFileList: mocks.cancelRuntimeFileListMock,
     searchRuntimeFilePaths: mocks.searchRuntimeFilePathsMock
   }
 })

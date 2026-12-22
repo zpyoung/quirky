@@ -5,6 +5,7 @@ import path from 'node:path'
 import { test as base, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { getTerminalContent } from './helpers/terminal'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 const ISSUE_NUMBER = 6613
 const ISSUE_TITLE = 'Start a newly created issue without losing its context'
@@ -126,10 +127,11 @@ test('starting a just-created GitHub issue launches Claude with its URL prefille
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
   // Why: the gh preflight merges the login-shell PATH ahead of launchEnv, so the fake gh can lose to a real one.
+  await installRuntimeCallStubs(electronApp)
   await electronApp.evaluate(
-    ({ ipcMain }, created) => {
-      ipcMain.removeHandler('gh:createIssue')
-      ipcMain.handle('gh:createIssue', () => ({ ok: true, ...created }))
+    (_electron, created) => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+      stubs['github.createIssue'] = () => ({ ok: true, ...created })
     },
     { number: ISSUE_NUMBER, url: ISSUE_URL }
   )

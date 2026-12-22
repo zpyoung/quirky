@@ -18,8 +18,20 @@ test('Create more clears the GitHub PR source before the next worktree', async (
     encoding: 'utf8'
   }).trim()
   await electronApp.evaluate(({ ipcMain }, baseBranch) => {
-    ipcMain.removeHandler('worktrees:resolvePrBase')
-    ipcMain.handle('worktrees:resolvePrBase', () => ({ baseBranch }))
+    type InvokeHandler = (event: unknown, args: { method: string }) => unknown
+    const runtimeCall = (
+      ipcMain as unknown as { _invokeHandlers?: Map<string, InvokeHandler> }
+    )._invokeHandlers?.get('runtime:call')
+    if (!runtimeCall) {
+      throw new Error('Missing runtime:call IPC handler')
+    }
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', (event, args) => {
+      if (args.method !== 'worktree.resolvePrBase') {
+        return runtimeCall(event, args)
+      }
+      return { id: 'e2e', ok: true, result: { baseBranch }, _meta: { runtimeId: 'e2e' } }
+    })
   }, sha)
   await quirkyPage.evaluate(() => {
     const store = window.__store!

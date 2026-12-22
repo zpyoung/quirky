@@ -56,9 +56,18 @@ test('a backendless managed host offers desktop-hosted pages and refuses its own
     expect(refused).toMatchObject({ ok: false, error: { code: 'browser_unavailable' } })
     // A paired caller's open-url asks for a desktop hosting this host's pages, which a managed SSH
     // desktop never is; the host's own CLI reaches it through the browser bridge instead.
+    // a real workspace: the runtime resolves it before looking for a page host
+    const added = JSON.parse(
+      await serverCall(page, environment.id, 'repo.add', { path: target.remoteRepoPath })
+    )
+    const listed = JSON.parse(
+      await serverCall(page, environment.id, 'worktree.list', {
+        repo: `id:${added.result.repo.id}`
+      })
+    )
     const openUrl = await call('browser.openUrl', {
       url: 'https://example.org/',
-      worktree: 'active'
+      worktree: `id:${listed.result.worktrees[0].id}`
     })
     console.log('[managed-browser-open-url]', JSON.stringify(openUrl))
     expect(openUrl).toMatchObject({ ok: false, error: { code: 'browser_host_unavailable' } })

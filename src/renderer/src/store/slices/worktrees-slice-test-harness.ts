@@ -91,9 +91,6 @@ export const mockApi = {
   pty: {
     kill: stubMock().mockResolvedValue(undefined)
   },
-  hooks: {
-    check: stubMock().mockResolvedValue({ hasHooks: false, hooks: null, mayNeedUpdate: false })
-  },
   workspaceCleanup: {
     recordRemovalSnapshotPrune: stubMock().mockResolvedValue(undefined)
   },

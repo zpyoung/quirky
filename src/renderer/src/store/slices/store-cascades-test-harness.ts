@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { vi, type Mock } from 'vitest'
 import { createCompatibleRuntimeStatusResponseIfNeeded } from '../../runtime/runtime-compatibility-test-fixture'
 
@@ -11,7 +12,8 @@ export type StoreCascadesMockApi = {
   }
   repos: { list: Mock; add: Mock; remove: Mock; update: Mock; pickFolder: Mock }
   pty: { kill: Mock }
-  gh: { prForBranch: Mock; issue: Mock }
+  gh: { refreshPRNow: Mock }
+  runtime: ReturnType<typeof localRuntimeApi>
   settings: { get: Mock; set: Mock }
   runtimeEnvironments: { call: Mock }
   cache: { getGitHub: Mock; setGitHub: Mock }
@@ -37,10 +39,8 @@ export function createStoreCascadesMockApi(): StoreCascadesMockApi {
     pty: {
       kill: vi.fn().mockResolvedValue(undefined)
     },
-    gh: {
-      prForBranch: vi.fn().mockResolvedValue(null),
-      issue: vi.fn().mockResolvedValue(null)
-    },
+    gh: { refreshPRNow: vi.fn(async () => ({ kind: 'no-pr', fetchedAt: Date.now() })) },
+    runtime: localRuntimeApi({ 'github.issue': () => null }),
     settings: {
       get: vi.fn().mockResolvedValue({}),
       set: vi.fn().mockResolvedValue(undefined)

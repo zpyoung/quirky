@@ -68,7 +68,9 @@ export async function writeFolderDiffCommentsToHost(
       }
     }
   } else {
-    const updated = await window.api.folderWorkspaces.update({
+    const { folderWorkspace: updated } = await callRuntimeRpc<{
+      folderWorkspace: FolderWorkspace | null
+    }>({ kind: 'local' }, 'folderWorkspace.update', {
       folderWorkspaceId,
       updates: { diffCommentChanges: changes }
     })

@@ -3,14 +3,13 @@ import { createTabsSliceMockApi } from '../tabs-slice-test-harness'
 import { createTestStore, makeTab } from '../store-test-helpers'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-vi.mock('../../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 createTabsSliceMockApi()
 
 const WT = 'repo1::/tmp/feature'
 
 // Main draws the tab bar from its frames; these shared paths must not write structure of their own.
-describe('shared tab paths in a layout-owner build', () => {
+describe('shared tab paths', () => {
   let store: ReturnType<typeof createTestStore>
 
   beforeEach(() => {

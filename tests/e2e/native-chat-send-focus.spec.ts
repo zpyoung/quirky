@@ -37,7 +37,8 @@ async function openChat(page: Page, claudeCommand: string) {
   return {
     composer,
     send: chatSendButton(chat),
-    stop: chatStopButton(chat),
+    // the turn's status line has its own Stop
+    stop: chatStopButton(chat.locator('[data-composer-mode="chat"]')),
     reply: chat.getByText('Stub reply.')
   }
 }

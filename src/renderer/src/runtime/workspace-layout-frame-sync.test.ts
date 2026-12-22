@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import { LEGACY_WORKSPACE_LAYOUT_PROFILES } from '../../../shared/workspace-layout/workspace-layout-legacy-profile.test-fixture'
@@ -171,6 +172,31 @@ describe('the window drawn from layout frames', () => {
     })
     // Restore marks every row it builds; a row whose terminal bound since must not get it back.
     expect(shell).not.toHaveProperty('restoredFromSession')
+    sync.close()
+  })
+
+  it('forgets how to resume the agent of a tab main closed without asking the window', async () => {
+    const { store, sync, layouts, frames } = await bootWithFrames('local', localDesktopSession())
+    sync.start()
+    const { sleepingAgentSessionsByPaneKey } = store.getState()
+    const [paneKey, record] = Object.entries(sleepingAgentSessionsByPaneKey).find(
+      ([, entry]) => entry.worktreeId === GIT_KEY
+    )!
+    const closed = structuredClone(layouts[GIT_KEY]!)
+    const gone = closed.tabs.find((tab) => tab.entityId === record.tabId)!
+    closed.tabs = closed.tabs.filter((tab) => tab !== gone)
+    closed.groups = closed.groups.map((group) => ({
+      ...group,
+      tabIds: group.tabIds.filter((id) => id !== gone.id)
+    }))
+
+    stream.onFrame!(frames.records(GIT_KEY, closed))
+    await flushMicrotasks()
+
+    expect(store.getState().tabsByWorktree[GIT_KEY]?.some((tab) => tab.id === record.tabId)).toBe(
+      false
+    )
+    expect(store.getState().sleepingAgentSessionsByPaneKey).not.toHaveProperty([paneKey])
     sync.close()
   })
 
@@ -414,6 +440,55 @@ describe('the window drawn from layout frames', () => {
     )
     expect(mainTerminals).toContain('tab-shell')
     expect(store.getState().tabsByWorktree[GIT_KEY]?.map((tab) => tab.id)).toEqual(mainTerminals)
+    sync.close()
+  })
+
+  it('shows main’s tabs in the shown workspace while the window holds no group for it', async () => {
+    const store = createTestStore()
+    await bootWindowFromPartitions(store, [{ hostId: 'local', session: emptySession() }])
+    store.setState({ activeWorktreeId: GIT_KEY })
+    const sync = openWorkspaceLayoutFrameSync(store)
+    const layouts = mainLoadedLayouts('local', localDesktopSession())
+    stream.onFrame!(layoutSnapshotFrame(layouts))
+    sync.start()
+    await flushMicrotasks()
+
+    expect(store.getState().tabsByWorktree[GIT_KEY]?.map((tab) => tab.id)).toContain('tab-shell')
+    sync.close()
+  })
+
+  it('shows main’s tabs as soon as the user switches to a workspace the window holds nothing of', async () => {
+    const store = createTestStore()
+    await bootWindowFromPartitions(store, [{ hostId: 'local', session: emptySession() }])
+    const sync = openWorkspaceLayoutFrameSync(store)
+    stream.onFrame!(layoutSnapshotFrame(mainLoadedLayouts('local', localDesktopSession())))
+    sync.start()
+    await flushMicrotasks()
+    expect(store.getState().tabsByWorktree[GIT_KEY]).toBeUndefined()
+
+    store.setState({ activeWorktreeId: GIT_KEY })
+    await flushMicrotasks()
+
+    expect(store.getState().tabsByWorktree[GIT_KEY]?.map((tab) => tab.id)).toContain('tab-shell')
+    sync.close()
+  })
+
+  it('shows a floating tab only main held without any visit to the floating workspace', async () => {
+    const store = createTestStore()
+    await bootWindowFromPartitions(store, [{ hostId: 'local', session: emptySession() }])
+    const sync = openWorkspaceLayoutFrameSync(store)
+    const held = mainLoadedLayouts('local', localDesktopSession())[GIT_KEY]!
+    stream.onFrame!(layoutSnapshotFrame({ [FLOATING_TERMINAL_WORKTREE_ID]: held }))
+    sync.start()
+    await flushMicrotasks()
+
+    expect(
+      store
+        .getState()
+        .unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.map((tab) => tab.id)
+        .toSorted()
+    ).toEqual(held.tabs.map((tab) => tab.id).toSorted())
+    expect(store.getState().layoutByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBeDefined()
     sync.close()
   })
 

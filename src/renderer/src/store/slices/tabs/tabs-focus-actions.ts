@@ -7,15 +7,11 @@ import {
 } from '../tab-group-state'
 import type { Tab } from '../../../../../shared/tab-types'
 import type { AppState } from '../../types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordPromotedEditorTabsInLayoutOwner } from '../editor/tabs/editor-tab-layout-owner'
 import { withPreviewEnded } from './tab-preview-flag'
 
 /** Activation ends a preview unless it preserves it. */
 function withPreviewOnActivation(tab: Tab, preservePreview: boolean): Tab {
-  if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    return { ...tab, isPreview: preservePreview ? tab.isPreview : false }
-  }
   return preservePreview ? tab : withPreviewEnded(tab)
 }
 
@@ -118,13 +114,13 @@ export function createTabsFocusActions(
           return state
         }
         const { tab, worktreeId } = found
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN && tab.isPreview && !opts?.preservePreview) {
+        if (tab.isPreview && !opts?.preservePreview) {
           promoted.push(tab)
         }
         return tabActivationPatch(state, tab, worktreeId, opts)
       })
-      // Switch point: main records that activating a preview made it permanent.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
+      // Main records that activating a preview made it permanent.
+      if (promoted.length > 0) {
         recordPromotedEditorTabsInLayoutOwner(get(), promoted)
       }
     }

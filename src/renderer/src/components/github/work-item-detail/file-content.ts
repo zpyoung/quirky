@@ -1,3 +1,5 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import type {
   GitHubOwnerRepo,
   GitHubPRFile,
@@ -110,35 +112,25 @@ export function loadPRFileContents(args: PRFileContentRequestArgs): Promise<GitH
   }
   let request: Promise<GitHubPRFileContents>
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
-  request = (
-    runtimeHost
-      ? callRuntimeRpc<GitHubPRFileContents>(
-          { kind: 'environment', environmentId: runtimeHost.environmentId },
-          'github.prFileContents',
-          {
-            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId),
-            prNumber: args.prNumber,
-            prRepo: args.prRepo ?? null,
-            path: args.file.path,
-            oldPath: args.file.oldPath,
-            status: args.file.status,
-            headSha: args.headSha,
-            baseSha: args.baseSha
-          },
-          { timeoutMs: 30_000 }
-        )
-      : window.api.gh.prFileContents({
-          repoPath: args.repoPath,
-          repoId: args.repoId,
-          sourceContext: args.sourceContext,
-          prNumber: args.prNumber,
-          prRepo: args.prRepo ?? null,
-          path: args.file.path,
-          oldPath: args.file.oldPath,
-          status: args.file.status,
-          headSha: args.headSha,
-          baseSha: args.baseSha
-        })
+  const target = runtimeTargetForOwnerEnvironment(runtimeHost?.environmentId ?? null)
+  request = callRuntimeRpc<GitHubPRFileContents>(
+    target,
+    'github.prFileContents',
+    {
+      ...gitHubRepoParams(target, getGitHubRuntimeRepoId(args.sourceContext, args.repoId), {
+        repoPath: args.repoPath,
+        repoId: args.repoId,
+        sourceContext: args.sourceContext
+      }),
+      prNumber: args.prNumber,
+      prRepo: args.prRepo ?? null,
+      path: args.file.path,
+      oldPath: args.file.oldPath,
+      status: args.file.status,
+      headSha: args.headSha,
+      baseSha: args.baseSha
+    },
+    { timeoutMs: 30_000 }
   )
     .then((contents) => {
       if (prFileContentCache.get(cacheKey)?.value === request) {

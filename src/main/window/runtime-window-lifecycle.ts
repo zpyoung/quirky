@@ -8,12 +8,12 @@ import { MCP_SERVERS_CHANGED_IPC_CHANNEL } from '../../shared/rpc-contract/mcp-s
 import type { RuntimeMobileSessionTabMove } from '../../shared/runtime-types'
 import type { TerminalTabCreateReply } from '../../shared/terminal-reveal-identity'
 import { runWorktreeChangeInvalidators } from '../ipc/worktree-change-invalidators'
+import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../ipc/worktree-base-directory-watcher'
 import { requestAgentLaunchTabPublishFromRenderer } from './agent-launch-tab-publish-relay'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { registerRendererDocumentNavigation } from './renderer-document-navigation'
 import { createRuntimeRendererNotificationSender } from './runtime-renderer-notification-sender'
 import { requestSessionTabCloseFromRenderer } from './session-tab-close-request-relay'
-import { requestTerminalPaneMoveFromRenderer } from './terminal-pane-move-request-relay'
 import { revealTerminalPaneInWindow } from './terminal-pane-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from './terminal-tab-close-request-relay'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-inputs-switch'
@@ -41,11 +41,22 @@ export function registerRuntimeWindowLifecycle(
       if (options?.invalidateGitScans !== false) {
         runWorktreeChangeInvalidators(repoId)
       }
-      send('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
+      const origin = options?.originWebContentsId
+      if (origin === undefined || origin !== mainWebContents.id) {
+        send('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
+      }
     },
     worktreeBaseStatus: (event) => send('worktree:baseStatus', event),
     worktreeRemoteBranchConflict: (event) => send('worktree:remoteBranchConflict', event),
-    reposChanged: () => send('repos:changed'),
+    reposChanged: () => {
+      send('repos:changed')
+      scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    },
+    gitHubWorkItemMutated: (payload, originWebContentsId) => {
+      if (originWebContentsId !== mainWebContents.id) {
+        send('gh:workItemMutated', payload)
+      }
+    },
     browserProfilesChanged: () => send('browser:session:profilesChanged'),
     automationsChanged: (payload) => send('automations:changed', payload),
     workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
@@ -185,7 +196,6 @@ export function registerRuntimeWindowLifecycle(
       requestSessionTabCloseFromRenderer(mainWindow, tabId, worktreeId),
     moveSessionTab: (worktreeId: string, move: RuntimeMobileSessionTabMove) =>
       send('ui:moveSessionTab', { worktreeId, ...move }),
-    movePaneToNewTab: (move) => requestTerminalPaneMoveFromRenderer(mainWindow, move),
     openFile: (worktreeId, filePath, relativePath, runtimeEnvironmentId?, navigation?, position?) =>
       send('ui:openFileFromMobile', {
         worktreeId,

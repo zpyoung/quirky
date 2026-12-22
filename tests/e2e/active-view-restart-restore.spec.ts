@@ -1,17 +1,7 @@
 /**
- * The active top-level view survives a full app restart.
- *
- * Reproduces the reported bug (renderer reload / relaunch always snapped back
- * to the terminal, discarding whichever top-level view — Tasks, Automations,
- * etc. — the user had open) and asserts the fix: activeView now rides its
- * profile preference pipeline and is restored on the first startup hydration.
- *
- * Restart-persistence lives in E2E, not a store unit test: it needs the real
- * write -> active-view.json -> ui.get() -> hydratePersistedUI round-trip across
- * two Electron launches sharing one userDataDir, then the render layer proving
- * the page actually came back — with a real repo/worktree attached so the
- * relaunch also exercises the startup worktree hydration path (which must not
- * force the view back to the terminal).
+ * Desktop rail pages are window-local: a relaunch opens on the workspace, not on
+ * the page that was showing at quit. It takes two real launches sharing one
+ * userDataDir, with a repo attached so startup worktree hydration runs too.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -29,7 +19,7 @@ function seededRepoPathOrSkip(): string {
   return repoPath
 }
 
-test('restores the active top-level view (Tasks) after an app restart', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
+test('opens on the workspace after quitting from the Tasks page', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
 {}, testInfo) => {
   test.setTimeout(300_000)
   const repoPath = seededRepoPathOrSkip()
@@ -68,8 +58,6 @@ test('restores the active top-level view (Tasks) after an app restart', async (/
     // And the terminal grid is not the active surface.
     await expect(first.page.locator('.xterm')).not.toBeVisible({ timeout: 10_000 })
 
-    // Closing also exercises the synchronous checkpoint that covers the race
-    // where exit starts before the tiny asynchronous preference write finishes.
     await session.close(firstApp)
     firstApp = null
 
@@ -78,18 +66,11 @@ test('restores the active top-level view (Tasks) after an app restart', async (/
     secondApp = second.app
     await waitForSessionReady(second.page)
 
-    // Fix: the restored launch reopens Tasks instead of resetting to terminal,
-    // and neither the cross-window sync re-hydration nor startup worktree
-    // hydration clobbers the restored view.
-    await expect
-      .poll(async () => getStoreState<string>(second.page, 'activeView'), { timeout: 10_000 })
-      .toBe('tasks')
-    // Render-layer proof: the Tasks page chrome is on screen and the terminal
-    // is not — i.e. the relaunch did not snap back to the terminal.
+    await expect(second.page.locator('.xterm').first()).toBeVisible({ timeout: 10_000 })
+    expect(await getStoreState<string>(second.page, 'activeView')).toBe('terminal')
     await expect(
       second.page.locator('[data-contextual-tour-target="tasks-source-filters"]')
-    ).toBeVisible({ timeout: 10_000 })
-    await expect(second.page.locator('.xterm')).not.toBeVisible({ timeout: 10_000 })
+    ).not.toBeVisible()
   } finally {
     // Guard each step so a failing close still runs the remaining cleanup.
     for (const app of [secondApp, firstApp]) {

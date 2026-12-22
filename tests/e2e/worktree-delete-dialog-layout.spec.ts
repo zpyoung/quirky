@@ -42,21 +42,42 @@ for (const scenario of ['single', 'children', 'batch', 'known-dirty'] as const) 
       )
     }
     await electronApp.evaluate(({ ipcMain }, knownDirty) => {
-      ipcMain.removeHandler('git:status')
-      ipcMain.handle('git:status', async (_event, args: { worktreePath: string }) => {
-        const workspaceIndex = Number(args.worktreePath.match(/workspace-(\d+)$/)?.[1] ?? 0)
+      type RuntimeCall = (
+        event: unknown,
+        args: { method: string; params?: { worktree?: string } }
+      ) => unknown
+      const registry: unknown = Reflect.get(ipcMain, '_invokeHandlers')
+      const original: unknown = registry instanceof Map ? registry.get('runtime:call') : undefined
+      if (typeof original !== 'function') {
+        throw new Error('Missing runtime:call IPC handler')
+      }
+      ipcMain.removeHandler('runtime:call')
+      ipcMain.handle('runtime:call', async (event, args: Parameters<RuntimeCall>[1]) => {
+        if (args.method !== 'git.status') {
+          return original(event, args)
+        }
+        const workspaceIndex = Number(args.params?.worktree?.match(/workspace-(\d+)$/)?.[1] ?? 0)
         const delay = Promise.withResolvers<void>()
         setTimeout(delay.resolve, 1800 + (workspaceIndex % 3) * 180)
         await delay.promise
+        const envelope = { id: 'desktop-ipc', _meta: { runtimeId: 'e2e' } }
         if (workspaceIndex === 3 || (knownDirty && workspaceIndex === 0)) {
-          throw new Error('Simulated disconnected execution host')
+          return {
+            ...envelope,
+            ok: false,
+            error: { code: 'runtime_error', message: 'Simulated disconnected execution host' }
+          }
         }
         return {
-          entries:
-            workspaceIndex === 2
-              ? []
-              : [{ path: 'src/pending-work.ts', status: 'modified', area: 'unstaged' }],
-          conflictOperation: 'unknown'
+          ...envelope,
+          ok: true,
+          result: {
+            entries:
+              workspaceIndex === 2
+                ? []
+                : [{ path: 'src/pending-work.ts', status: 'modified', area: 'unstaged' }],
+            conflictOperation: 'unknown'
+          }
         }
       })
     }, scenario === 'known-dirty')

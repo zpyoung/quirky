@@ -26,10 +26,10 @@ import {
 } from './helpers/terminal'
 import { resolveActiveTabId } from './helpers/terminal-pane-identity'
 import { waitForBoundPanes } from './helpers/terminal-layout-journeys'
-import { SORTABLE_TAB } from './helpers/terminal-tab-menu'
 import { ORACLE_REPORT_DIR_ENV } from './helpers/workspace-layout-oracle-session'
 import {
   armLayoutLatencyProbe,
+  countShownTabs,
   readLayoutLatencyProbe,
   type ArmOptions,
   type DrawnCondition,
@@ -206,7 +206,7 @@ async function measureCondition(
       await waitForBoundPanes(page, 2)
     }
 
-    const tabsBefore = await page.locator(SORTABLE_TAB).count()
+    const tabsBefore = await countShownTabs(page)
     const handles = async (): Promise<RuntimeTerminalListResult['terminals']> =>
       (await read<RuntimeTerminalListResult>(client, 'terminal.list', { worktree })).terminals
     const existing = new Set((await handles()).map((terminal) => terminal.handle))

@@ -102,12 +102,12 @@ import {
   LAYOUT_VIEW_REPORT_METHODS,
   WORKSPACE_LAYOUT_METHODS
 } from './workspace-layout'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
 import type { RpcAnyMethodDeclaration } from '../core'
 
 // Keep groups separate during inference; runtime consumers need only the declaration shape.
-const RPC_METHOD_GROUPS = [
+// Why two lists: one overruns the type length the compiler can emit.
+const SESSION_AND_AGENT_METHOD_GROUPS = [
   STATUS_METHODS,
   DESKTOP_WINDOW_METHODS,
   QUIRKYD_TERMINAL_CENSUS_METHODS,
@@ -173,9 +173,12 @@ const RPC_METHOD_GROUPS = [
   COMPUTER_METHODS,
   SESSION_TAB_METHODS,
   WORKSPACE_LAYOUT_METHODS,
-  // Switch point: a window-owned build registers no layout command.
-  ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? [LAYOUT_APPLY_METHODS, LAYOUT_VIEW_REPORT_METHODS] : []),
-  NATIVE_CHAT_METHODS,
+  LAYOUT_APPLY_METHODS,
+  LAYOUT_VIEW_REPORT_METHODS,
+  NATIVE_CHAT_METHODS
+] as const
+
+const WORKSPACE_AND_CLIENT_METHOD_GROUPS = [
   FILE_METHODS,
   GIT_METHODS,
   GIT_SCM_METHODS,
@@ -213,6 +216,16 @@ const RPC_METHOD_GROUPS = [
   NETWORK_PORT_FORWARD_METHODS
 ] as const
 
-export type RegisteredRpcMethod = (typeof RPC_METHOD_GROUPS)[number][number]
+export type RegisteredRpcMethod =
+  | (typeof SESSION_AND_AGENT_METHOD_GROUPS)[number][number]
+  | (typeof WORKSPACE_AND_CLIENT_METHOD_GROUPS)[number][number]
 
-export const ALL_RPC_METHODS: readonly RpcAnyMethodDeclaration[] = RPC_METHOD_GROUPS.flat()
+const SESSION_AND_AGENT_METHODS: readonly RpcAnyMethodDeclaration[] =
+  SESSION_AND_AGENT_METHOD_GROUPS.flat()
+const WORKSPACE_AND_CLIENT_METHODS: readonly RpcAnyMethodDeclaration[] =
+  WORKSPACE_AND_CLIENT_METHOD_GROUPS.flat()
+
+export const ALL_RPC_METHODS: readonly RpcAnyMethodDeclaration[] = [
+  ...SESSION_AND_AGENT_METHODS,
+  ...WORKSPACE_AND_CLIENT_METHODS
+]

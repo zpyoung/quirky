@@ -29,6 +29,10 @@ export const CLAUDE_PROMPT_SUGGESTIONS: ClaudeCliFlag = {
  *  during a start that already takes seconds. */
 export const CLAUDE_CLI_FLAG_PROBE_BUDGET_MS = 1_500
 
+/** How long a launch asks again about a version it should already know: enough to find the binary
+ *  and read the answer. Never zero, which loses to the file system and reads as "no". */
+export const CLAUDE_CLI_FLAG_RECHECK_BUDGET_MS = 250
+
 /** A probe still running by now is killed, and its binary gets no flag. */
 export const CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS = 10_000
 

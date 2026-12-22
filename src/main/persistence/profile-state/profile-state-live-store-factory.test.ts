@@ -89,6 +89,36 @@ describe('live profile authority admission', () => {
       for (const tab of Object.values(session.tabsByWorktree).flat()) {
         tab.ptyId = null
       }
+      const worktreeId = 'repo-local::/fixture/local'
+      // The tab bar lists the terminal; a load sweeps an unbound one it does not list.
+      session.unifiedTabs = {
+        ...session.unifiedTabs,
+        [worktreeId]: [
+          {
+            id: 'tab-local',
+            entityId: 'tab-local',
+            groupId: 'group-local',
+            worktreeId,
+            contentType: 'terminal',
+            label: 'Local',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      }
+      session.tabGroups = {
+        ...session.tabGroups,
+        [worktreeId]: [
+          {
+            id: 'group-local',
+            worktreeId,
+            activeTabId: 'tab-local',
+            tabOrder: ['tab-local']
+          }
+        ]
+      }
       session.terminalLayoutsByTabId['tab-local'] = {
         root: { type: 'leaf', leafId: 'pane:1' },
         activeLeafId: 'pane:1',

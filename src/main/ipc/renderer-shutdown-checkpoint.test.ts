@@ -25,8 +25,6 @@ vi.mock('electron', () => ({
 }))
 
 import { getDefaultWorkspaceSession } from '../../shared/constants'
-import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import {
   registerRendererShutdownCheckpointHandler,
   SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS
@@ -34,10 +32,8 @@ import {
 
 const AWAIT_CHANNEL = 'app:await-before-unload-checkpoint'
 
-/** What is staged for a window's save: the save itself, or main's merge of it when main owns the
- *  layout (its content is covered by renderer-shutdown-checkpoint-sleep-records.test.ts). */
-const windowSave = (state: Partial<WorkspaceSessionState>): unknown =>
-  QUIRKY_LAYOUT_OWNER_IS_MAIN ? expect.any(Object) : state
+/** Main's merge of a window's save; renderer-shutdown-checkpoint-sleep-records.test.ts covers its content. */
+const mergedWindowSave: unknown = expect.any(Object)
 
 describe('registerRendererShutdownCheckpointHandler', () => {
   beforeEach(() => {
@@ -49,7 +45,7 @@ describe('registerRendererShutdownCheckpointHandler', () => {
   it('stages every shutdown mutation before queueing persistence', () => {
     const callOrder: string[] = []
     const store = {
-      // Read by the switch-on staging, which keeps main's own layout.
+      // Staging keeps main's own layout.
       getWorkspaceSession: vi.fn(() => getDefaultWorkspaceSession()),
       stageWorkspaceSessionBeforeUnload: vi.fn((_state, hostId?: string) => {
         callOrder.push(`session:${hostId ?? 'local'}`)
@@ -74,12 +70,12 @@ describe('registerRendererShutdownCheckpointHandler', () => {
 
     expect(store.stageWorkspaceSessionBeforeUnload).toHaveBeenNthCalledWith(
       1,
-      windowSave(localSession),
+      mergedWindowSave,
       undefined
     )
     expect(store.stageWorkspaceSessionBeforeUnload).toHaveBeenNthCalledWith(
       2,
-      windowSave(remoteSession),
+      mergedWindowSave,
       'runtime:host-1'
     )
     expect(store.updateUI).toHaveBeenCalledWith({ activeView: 'settings' })
@@ -109,7 +105,10 @@ describe('registerRendererShutdownCheckpointHandler', () => {
     })
 
     expect(store.stageWorkspaceSessionBeforeUnload).toHaveBeenCalledTimes(1)
-    expect(store.stageWorkspaceSessionBeforeUnload).toHaveBeenCalledWith(windowSave({}), undefined)
+    expect(store.stageWorkspaceSessionBeforeUnload).toHaveBeenCalledWith(
+      mergedWindowSave,
+      undefined
+    )
     expect(event.returnValue).toEqual({ ok: true })
   })
 

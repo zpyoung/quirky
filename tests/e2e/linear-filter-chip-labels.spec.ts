@@ -1,6 +1,7 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { getStoreState, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 const FIXTURE = {
   workspace: {
@@ -38,30 +39,26 @@ const FIXTURE = {
 } as const
 
 async function installLinearFilterBackend(electronApp: ElectronApplication): Promise<void> {
-  await electronApp.evaluate(({ ipcMain }, fixture) => {
-    ipcMain.removeHandler('linear:status')
-    ipcMain.handle('linear:status', async () => ({
+  await installRuntimeCallStubs(electronApp)
+  await electronApp.evaluate((_electron, fixture) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+    stubs['linear.status'] = async () => ({
       connected: true,
       viewer: fixture.workspace,
       workspaces: [fixture.workspace],
       activeWorkspaceId: fixture.workspace.id,
       selectedWorkspaceId: fixture.workspace.id
-    }))
+    })
 
-    ipcMain.removeHandler('linear:listTeams')
-    ipcMain.handle('linear:listTeams', async () => [fixture.team])
+    stubs['linear.listTeams'] = async () => [fixture.team]
 
-    ipcMain.removeHandler('linear:listIssues')
-    ipcMain.handle('linear:listIssues', async () => ({ items: [fixture.issue], hasMore: false }))
+    stubs['linear.listIssues'] = async () => ({ items: [fixture.issue], hasMore: false })
 
-    ipcMain.removeHandler('linear:teamStates')
-    ipcMain.handle('linear:teamStates', async () => [fixture.state])
+    stubs['linear.teamStates'] = async () => [fixture.state]
 
-    ipcMain.removeHandler('linear:teamLabels')
-    ipcMain.handle('linear:teamLabels', async () => [])
+    stubs['linear.teamLabels'] = async () => []
 
-    ipcMain.removeHandler('linear:teamMembers')
-    ipcMain.handle('linear:teamMembers', async () => [])
+    stubs['linear.teamMembers'] = async () => []
   }, FIXTURE)
 }
 
@@ -131,9 +128,10 @@ test('Linear refresh renders the new list row even with an older detail cache en
     title: 'Refresh shows the latest Linear title',
     updatedAt: '2026-12-10T01:00:00Z'
   }
-  await electronApp.evaluate(({ ipcMain }, issue) => {
-    ipcMain.removeHandler('linear:listIssues')
-    ipcMain.handle('linear:listIssues', () => ({ items: [issue], hasMore: false }))
+  await installRuntimeCallStubs(electronApp)
+  await electronApp.evaluate((_electron, issue) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+    stubs['linear.listIssues'] = () => ({ items: [issue], hasMore: false })
   }, refreshed)
 
   await quirkyPage.getByRole('button', { name: 'Refresh Linear', exact: true }).click()

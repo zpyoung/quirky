@@ -6,6 +6,7 @@ import { createBrowserUuid } from './browser-uuid'
 import { hasPluginGroupMember, localProjectKey } from './plugin-project-menu'
 import { navigatePluginPanel, type PanelSlotTarget } from './plugin-panel-navigation'
 import type { ExecutionHostId } from '../../../shared/execution-host'
+import { recordOpenedDrawnTabInLayoutOwner } from './drawn-tab-layout-owner'
 
 type EnsurePluginTabOptions = {
   targetGroupId?: string
@@ -61,6 +62,10 @@ export function ensurePluginTab(
     ...(targetGroupId ? { targetGroupId } : {}),
     ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {})
   })
+  const drawn = store.getTab(tabId)
+  if (drawn) {
+    recordOpenedDrawnTabInLayoutOwner(useAppStore.getState(), drawn)
+  }
   if (shouldSurface) {
     store.activateTab(tabId)
     store.setActiveTabType('plugin', worktreeId)

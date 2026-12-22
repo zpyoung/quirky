@@ -456,8 +456,7 @@ describe('createTerminalHandleLinkProvider', () => {
       } as unknown as MouseEvent,
       links[0].text
     )
-    await Promise.resolve()
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(window.api.runtime.call).toHaveBeenNthCalledWith(1, {
       method: 'orchestration.dispatchShow',
@@ -499,8 +498,7 @@ describe('createTerminalHandleLinkProvider', () => {
       } as unknown as MouseEvent,
       links[0].text
     )
-    await Promise.resolve()
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(window.api.runtime.call).toHaveBeenCalledTimes(1)
     expect(window.api.runtime.call).toHaveBeenCalledWith({
@@ -686,8 +684,7 @@ describe('createTerminalHandleLinkProvider', () => {
       } as unknown as MouseEvent,
       links[0].text
     )
-    await Promise.resolve()
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
     expect(window.api.runtime.call).toHaveBeenNthCalledWith(1, {

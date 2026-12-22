@@ -14,8 +14,6 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session-state
 const { handlers } = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
 }))
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: { isEncryptionAvailable: () => false },
@@ -79,7 +77,7 @@ async function call(channel: string, ...args: unknown[]): Promise<void> {
   await handlers.get(channel)!({}, ...args)
 }
 
-describe('a window save in a layout-owner build', () => {
+describe('a window save', () => {
   let store: ReturnType<typeof createStore>
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'quirky-test-'))

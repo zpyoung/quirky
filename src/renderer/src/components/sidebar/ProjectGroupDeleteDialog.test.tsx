@@ -94,6 +94,13 @@ describe('ProjectGroupDeleteDialog', () => {
     expect(document.activeElement).toBe(findButton('Delete Group'))
   })
 
+  it('focuses the delete group action once the ledger check finishes', () => {
+    renderDialog({ ledgerPreviewLoading: true })
+    renderDialog({ ledgerPreviewLoading: false })
+
+    expect(document.activeElement).toBe(findButton('Delete Group'))
+  })
+
   it('keeps the panel copy and destructive action label stable when project removal is selected', () => {
     renderDialog({ removeContainedProjects: true })
 

@@ -22,34 +22,10 @@ vi.mock(
   '../crash-reporting/crash-breadcrumb-store',
   async () => (await import('./filesystem-test-harness')).crashBreadcrumbMock
 )
-vi.mock(
-  '../git/status',
-  async () => (await import('./filesystem-test-harness')).gitStatusModuleMock
-)
-vi.mock(
-  '../git/check-ignored-paths',
-  async () => (await import('./filesystem-test-harness')).gitIgnoredPathsMock
-)
 vi.mock('../git/worktree', async () => (await import('./filesystem-test-harness')).gitWorktreeMock)
 vi.mock(
   '../providers/ssh-filesystem-dispatch',
   async () => (await import('./filesystem-test-harness')).sshFilesystemDispatchMock
-)
-vi.mock(
-  '../text-generation/commit-message-text-generation',
-  async () => (await import('./filesystem-test-harness')).textGenerationModuleMock
-)
-vi.mock(
-  '../text-generation/pull-request-context',
-  async () => (await import('./filesystem-test-harness')).pullRequestContextMock
-)
-vi.mock(
-  '../source-control/pull-request-template',
-  async () => (await import('./filesystem-test-harness')).pullRequestTemplateMock
-)
-vi.mock(
-  '../source-control/pull-request-linked-issue',
-  async () => (await import('./filesystem-test-harness')).pullRequestLinkedIssueMock
 )
 
 import { registerFilesystemHandlers } from './filesystem'

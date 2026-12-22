@@ -19,16 +19,17 @@ import {
   setRuntimeEnvironmentConnectionGenerationForTests
 } from './runtime-status'
 import { createDiffCommentsSlice } from './diffComments'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const runtimeEnvironmentCall = vi.fn()
 const runtimeEnvironmentTransportCall = vi.fn()
 const folderWorkspacesUpdate = vi.fn()
 
 globalThis.window = {
-  api: {
+  api: answerLocalCatalogCalls({
     folderWorkspaces: { update: folderWorkspacesUpdate },
     runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-  }
+  })
 } as never
 
 function createTestStore() {

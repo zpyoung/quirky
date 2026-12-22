@@ -6,6 +6,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace-scope'
 import { getDefaultSettings } from '../../../shared/constants'
 import { getFolderWorkspaceStatusRequestSnapshot } from '@/store/folder-workspaces/folder-path-status'
 import { makeGroup, makeUnifiedTab } from '@/components/worktree-jump-palette-test-fixtures'
+import { answerLocalCatalogCalls } from '../runtime/local-catalog-runtime.test-fixture'
 
 // Why: drives the real activation module against a real store, so a regression in
 // the workspace dispatch or in the path-status guard itself both surface here.
@@ -86,7 +87,7 @@ describe('Cmd/Ctrl+1-9 folder-workspace path gate (#10716)', () => {
     store.setState(store.getInitialState(), true)
     mocks.toastError.mockClear()
     vi.stubGlobal('window', {
-      api: { folderWorkspaces: { getPathStatus: mocks.getPathStatus } }
+      api: answerLocalCatalogCalls({ folderWorkspaces: { getPathStatus: mocks.getPathStatus } })
     })
   })
 

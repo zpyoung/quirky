@@ -124,22 +124,10 @@ export function startPullRequestLookup(args: {
               cachedMergeable: cached?.data?.mergeable ?? null,
               cachedMergeStateStatus: cached?.data?.mergeStateStatus ?? null
             }
-            const response = window.api.gh.refreshPRNow
-              ? await window.api.gh.refreshPRNow({
-                  candidate,
-                  reason: options?.reason ?? 'manual'
-                })
-              : await window.api.gh.prForBranch({
-                  repoPath,
-                  repoId,
-                  ...(repo ? { repoOwnerExecutionHostId: getRepoExecutionHostId(repo) } : {}),
-                  branch,
-                  linkedPRNumber,
-                  ...(linkedPRUrl ? { linkedPRUrl } : {}),
-                  fallbackPRNumber,
-                  acceptMergedFallbackPR: fallbackPRNumber !== null && fallbackPRSource !== null,
-                  currentHeadOid: requestHeadOid
-                })
+            const response = await window.api.gh.refreshPRNow({
+              candidate,
+              reason: options?.reason ?? 'manual'
+            })
             return normalizeGitHubPRForBranchOutcome(response)
           })()
       const pr = outcome.kind === 'found' ? outcome.pr : null

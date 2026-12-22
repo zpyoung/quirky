@@ -145,6 +145,26 @@ describe('createIpcPtyTransport', () => {
     expect(window.api.pty.write).toHaveBeenLastCalledWith('pty-1', 'next', 'driving')
   })
 
+  it.each([
+    ['drops keys when a cold restore replaced the shell', { scrollback: '$ ', cwd: '/tmp' }, []],
+    ['delivers keys to the shell a reattach kept', undefined, [['pty-old', 'pwd\r', 'driving']]]
+  ])('%s', async (_case, coldRestore, written) => {
+    const spawn = createDeferred<Awaited<ReturnType<typeof window.api.pty.spawn>>>()
+    vi.mocked(window.api.pty.spawn).mockReturnValue(spawn.promise)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { createIpcPtyTransport } = await import('./pty-transport')
+    const transport = createIpcPtyTransport({ bufferInputUntilConnect: true })
+
+    const connecting = transport.connect({ url: '', sessionId: 'pty-old', callbacks: {} })
+    expect(transport.sendInput('pwd\r', 'driving')).toBe(true)
+    spawn.resolve({ id: 'pty-old', ...(coldRestore ? { coldRestore } : { isReattach: true }) })
+    await connecting
+    await flushAsyncTicks()
+
+    expect(vi.mocked(window.api.pty.write).mock.calls).toEqual(written)
+    warn.mockRestore()
+  })
+
   it('drops held keys instead of flushing them when startup work appeared before the bind', async () => {
     const spawn = createDeferred<{ id: string }>()
     vi.mocked(window.api.pty.spawn).mockReturnValue(spawn.promise as never)

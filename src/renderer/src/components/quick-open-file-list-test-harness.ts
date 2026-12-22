@@ -12,7 +12,6 @@ import { useRuntimeFileListForWorktree, type RuntimeFileListState } from './quic
 
 import {
   listRuntimeFilesMock,
-  cancelRuntimeFileListMock,
   searchRuntimeFilePathsMock
 } from './__mocks__/quick-open-runtime-file-client'
 
@@ -148,7 +147,6 @@ export async function renderProbe(args: {
 beforeEach(() => {
   useAppStore.setState(initialAppState, true)
   listRuntimeFilesMock.mockReset().mockResolvedValue(['packages/app/package.json'])
-  cancelRuntimeFileListMock.mockReset()
   searchRuntimeFilePathsMock.mockReset().mockResolvedValue({ files: [], truncated: false })
 })
 
@@ -162,4 +160,4 @@ afterEach(async () => {
   useAppStore.setState(initialAppState, true)
 })
 
-export { listRuntimeFilesMock, cancelRuntimeFileListMock, searchRuntimeFilePathsMock }
+export { listRuntimeFilesMock, searchRuntimeFilePathsMock }

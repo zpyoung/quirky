@@ -1,19 +1,13 @@
 /**
  * A terminal the CLI starts in a worktree the window never opened shows as that one tab on the
  * first visit, and again after a relaunch: no empty workspace, no second "Terminal 1" beside it
- * (layout-owner build only; main holds the tab before the window ever draws the workspace).
+ * (main holds the tab before the window ever draws the workspace).
  */
 
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { switchToWorktree, waitForSessionReady } from './helpers/store'
-
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 
 type Tabs = { window: string[]; storedRows: string[]; storedTabBar: string[] }
 
@@ -91,7 +85,6 @@ async function expectSettledTabs(page: Page, worktreeId: string, expected: Tabs)
 test('a CLI-started terminal in a never-opened worktree shows as its one tab, before and after a relaunch', async ({
   testRepoPath
 }, testInfo) => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'layout-owner build only')
   const session = createRestartSession(testInfo)
   let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
   try {
@@ -102,11 +95,12 @@ test('a CLI-started terminal in a never-opened worktree shows as its one tab, be
     const worktreeId = await createWorktree(first.page, `cli-first-${Date.now()}`)
     const cliTabId = await createCliTerminal(first.page, worktreeId)
     const one: Tabs = { window: [cliTabId], storedRows: [cliTabId], storedTabBar: [cliTabId] }
-    // Main holds it before the window has ever drawn the workspace.
+    // Main holds it before the first visit.
     await expect
       .poll(async () => (await readTabs(first.page, worktreeId)).storedRows, { timeout: 15_000 })
       .toEqual([cliTabId])
-    expect((await readTabs(first.page, worktreeId)).window).toEqual([])
+    // The window may draw main's tab before the first visit, never one of its own.
+    expect([[], [cliTabId]]).toContainEqual((await readTabs(first.page, worktreeId)).window)
 
     await switchToWorktree(first.page, worktreeId)
     await expectSettledTabs(first.page, worktreeId, one)

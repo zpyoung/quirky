@@ -2,7 +2,6 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import type { Tab } from '../../../../../../shared/tab-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import {
   previewEditorTabsOf,
@@ -116,7 +115,7 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN && needsPreviewClear) {
+        if (needsPreviewClear) {
           promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId))
         }
         return {
@@ -146,8 +145,8 @@ export function createOpenFileMutations(
             : {})
         }
       })
-      // Switch point: main records that an edit made a preview tab permanent.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
+      // Main records that an edit made a preview tab permanent.
+      if (promoted.length > 0) {
         recordPromotedEditorTabsInLayoutOwner(get(), promoted)
       }
     },

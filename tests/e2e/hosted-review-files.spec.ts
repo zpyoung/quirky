@@ -4,6 +4,7 @@ import { waitForSessionReady } from './helpers/store'
 import { RUNTIME_PROTOCOL_VERSION } from '../../src/shared/protocol-version'
 import type { GitHubWorkItem, GitHubWorkItemDetails } from '../../src/shared/github/work-item-types'
 import type { GitLabWorkItem, GitLabWorkItemDetails } from '../../src/shared/gitlab-types'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 const OWNER = 'review-fixture-owner'
 const GH_TITLE = 'Paired change to the workflow'
@@ -18,6 +19,7 @@ const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 async function installHostedReviewFixture(app: ElectronApplication) {
+  await installRuntimeCallStubs(app)
   await app.evaluate(
     ({ ipcMain }, { owner, base, head, path, protocol, asset, attachmentUrl, signedImage }) => {
       const routedReads: { selector: string; method: string; repo: string | undefined }[] = []
@@ -100,16 +102,14 @@ async function installHostedReviewFixture(app: ElectronApplication) {
           }
         }
       )
-      ipcMain.removeHandler('gh:workItemDetails')
-      ipcMain.handle('gh:workItemDetails', () => {
-        throw new Error('Paired GitHub details reached local IPC')
-      })
-      ipcMain.removeHandler('gh:prFileContents')
-      ipcMain.handle('gh:prFileContents', () => {
-        throw new Error('Paired GitHub files reached local IPC')
-      })
-      ipcMain.removeHandler('gitlab:workItemDetails')
-      ipcMain.handle('gitlab:workItemDetails', async () => {
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+      stubs['github.workItemDetails'] = () => {
+        throw new Error('Paired GitHub details reached the local runtime')
+      }
+      stubs['github.prFileContents'] = () => {
+        throw new Error('Paired GitHub files reached the local runtime')
+      }
+      stubs['gitlab.workItemDetails'] = async () => {
         await gate
         const details: GitLabWorkItemDetails = {
           item: {
@@ -140,7 +140,7 @@ async function installHostedReviewFixture(app: ElectronApplication) {
           ]
         }
         return details
-      })
+      }
     },
     {
       owner: OWNER,

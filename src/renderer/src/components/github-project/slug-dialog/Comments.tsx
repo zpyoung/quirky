@@ -17,10 +17,6 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { errorMessage } from '../../../../../shared/error-message'
 
-function getRuntimeTarget(target: RuntimeClientTarget) {
-  return target.kind === 'environment' ? target : null
-}
-
 export function CommentsList({
   owner,
   repo,
@@ -53,21 +49,18 @@ export function CommentsList({
             repo={repo}
             comment={c}
             onDelete={async () => {
-              const target = getRuntimeTarget(sourceTarget)
               const args = {
                 owner,
                 repo,
                 ...(host ? { host } : {}),
                 commentId: c.id
               }
-              const res = target
-                ? await callRuntimeRpc<GitHubProjectMutationResult>(
-                    target,
-                    'github.project.deleteIssueCommentBySlug',
-                    args,
-                    { timeoutMs: 30_000 }
-                  )
-                : await window.api.gh.deleteIssueCommentBySlug(args)
+              const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+                sourceTarget,
+                'github.project.deleteIssueCommentBySlug',
+                args,
+                { timeoutMs: 30_000 }
+              )
               if (!res.ok) {
                 toast.error(res.error.message)
                 return
@@ -77,7 +70,6 @@ export function CommentsList({
             onEdit={async (next) => {
               let failure: string
               try {
-                const target = getRuntimeTarget(sourceTarget)
                 const args = {
                   owner,
                   repo,
@@ -85,14 +77,12 @@ export function CommentsList({
                   commentId: c.id,
                   body: next
                 }
-                const res = target
-                  ? await callRuntimeRpc<GitHubProjectMutationResult>(
-                      target,
-                      'github.project.updateIssueCommentBySlug',
-                      args,
-                      { timeoutMs: 30_000 }
-                    )
-                  : await window.api.gh.updateIssueCommentBySlug(args)
+                const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+                  sourceTarget,
+                  'github.project.updateIssueCommentBySlug',
+                  args,
+                  { timeoutMs: 30_000 }
+                )
                 if (res.ok) {
                   onChange((current) =>
                     current.map((x) => (x.id === c.id ? { ...x, body: next } : x))
@@ -237,7 +227,6 @@ export function NewCommentForm({
             }
             setSubmitting(true)
             try {
-              const target = getRuntimeTarget(sourceTarget)
               const args = {
                 owner,
                 repo,
@@ -245,14 +234,12 @@ export function NewCommentForm({
                 number,
                 body: bodyState.body
               }
-              const res = target
-                ? await callRuntimeRpc<GitHubProjectCommentMutationResult>(
-                    target,
-                    'github.project.addIssueCommentBySlug',
-                    args,
-                    { timeoutMs: 30_000 }
-                  )
-                : await window.api.gh.addIssueCommentBySlug(args)
+              const res = await callRuntimeRpc<GitHubProjectCommentMutationResult>(
+                sourceTarget,
+                'github.project.addIssueCommentBySlug',
+                args,
+                { timeoutMs: 30_000 }
+              )
               if (!res.ok) {
                 toast.error(res.error.message)
                 return

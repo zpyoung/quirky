@@ -146,6 +146,7 @@ type NewGroupOpen = CommandOf<
   | 'openBrowserTab'
   | 'openAgentSessionTab'
   | 'openSimulatorTab'
+  | 'openPluginTab'
 >
 
 /**

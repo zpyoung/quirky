@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buildHeadlessMobileSessionEditorTabs } from '../../src/main/runtime/mobile-session-editor-projection'
 import type { WorkspaceSessionState } from '../../src/shared/workspace-session-state-types'
 import { buildOwnedEditorFileId } from '../../src/renderer/src/store/slices/editor/file-ids/editor-file-ids'
@@ -11,14 +11,7 @@ import {
   makeState
 } from '../../src/renderer/src/runtime/web-session-tabs-sync-test-harness'
 
-const host = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../../src/shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return host.layoutOwnerIsMain
-  }
-}))
-
-describe('headless editor identity in an older desktop mirror', () => {
+describe('headless editor identity in a desktop mirror', () => {
   it('keeps two owners when the producer represents both source identities by the path', () => {
     const filePath = '/repo/README.md'
     const owners = [null, 'other-host']
@@ -61,7 +54,6 @@ describe('headless editor identity in an older desktop mirror', () => {
     )
     expect(tabs.map((tab) => tab.isDirty)).toEqual([false, true])
 
-    host.layoutOwnerIsMain = false
     const patch = applyWebSessionTabsSnapshot(makeState(), makeSnapshot(tabs), ENV, NOW)
 
     expect(patch.unifiedTabsByWorktree?.[WT]?.map((tab) => tab.id)).toEqual(

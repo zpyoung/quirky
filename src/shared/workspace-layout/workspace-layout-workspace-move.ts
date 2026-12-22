@@ -9,7 +9,7 @@ import {
   workspaceOrEmpty,
   type Applied
 } from './workspace-layout-command-steps'
-import type { CommandOf, LayoutContext } from './workspace-layout-command-types'
+import type { CommandOf } from './workspace-layout-command-types'
 import { sameEditorFile } from './workspace-layout-editor-tab-file'
 import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from './workspace-layout-model'
 import { removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
@@ -29,8 +29,7 @@ export const EDITOR_KINDS: ReadonlySet<LayoutTab['kind']> = new Set<LayoutTab['k
  */
 export function moveTabToWorkspace(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'moveTabToWorkspace'>,
-  context: LayoutContext
+  command: CommandOf<'moveTabToWorkspace'>
 ): Applied {
   const { workspace: fromKey, toWorkspace: toKey } = command
   const distinct = (ids: string[]) => new Set(ids).size === ids.length
@@ -85,8 +84,7 @@ export function moveTabToWorkspace(
       target,
       toKey,
       { ...tab, id: newTabId, entityId: newEntityId },
-      { groupId: command.groupId, index: end },
-      context
+      { groupId: command.groupId, index: end }
     )
     if (view) {
       target = { ...target, editorViews: { ...target.editorViews, [newTabId]: view } }

@@ -1,7 +1,12 @@
 import { test, expect } from './helpers/quirky-app'
 import type { Page } from '@stablyai/playwright-test'
 import type { TerminalPaneLayoutNode } from '../../src/shared/terminal-tab-types'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  ensureTerminalVisible,
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 import { worktreeRow } from './worktree-row-locators'
 import { SIDEBAR_INPUTS_BUILD } from './helpers/sidebar-inputs-build'
 
@@ -217,6 +222,7 @@ test.describe('Worktree Smart Sort', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
     await ensureTerminalVisible(quirkyPage)
   })
 

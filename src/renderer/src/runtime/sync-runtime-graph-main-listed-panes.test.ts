@@ -1,12 +1,10 @@
-// Layout-owner builds: main lists the panes of a workspace this app owns, so the window's graph
+// Main lists the panes of a workspace this app owns, so the window's graph
 // says only which of them it shows or parks.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeSyncWindowGraph } from '../../../shared/runtime-types'
 import type { AppState } from '../store/types'
 import { parkedWatchersByTabId } from '@/components/terminal-pane/terminal-parked-watcher-registry'
 import { setRuntimeGraphStoreStateGetter, setRuntimeGraphSyncEnabled } from './sync-runtime-graph'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const LEAF = '22222222-2222-4222-8222-222222222222'
 const PARKED_PTY = 'wt-1::/tmp/wt@@parked-pty'
@@ -80,7 +78,7 @@ function parkWatcher(paneId: number, disposers = true): void {
   })
 }
 
-describe('syncRuntimeGraph in a layout-owner build', () => {
+describe('syncRuntimeGraph', () => {
   it("sends a parked pane of this app's workspace as a mount fact, not a terminal listing", async () => {
     parkWatcher(7)
 

@@ -1,4 +1,3 @@
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { describe, expect, it, vi } from 'vitest'
 import {
   MOCK_GIT_WORKTREES,
@@ -649,8 +648,8 @@ describe('QuirkyRuntimeService', () => {
       } else {
         runtime.markGraphUnavailable(1)
       }
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && graphStatus === 'unavailable') {
-        // Layout-owner build: the window closed, so main takes the graph back and starts the
+      if (graphStatus === 'unavailable') {
+        // The window closed, so main takes the graph back and starts the
         // terminal itself; nothing reaches the closed window. (The fixture store has no
         // agent-session API, so only where the start runs is under test.)
         electronMocks.BrowserWindow.fromId.mockReturnValue(null)

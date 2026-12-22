@@ -3285,6 +3285,17 @@
           "fa9299a66f": "Your new worktree is current, but local {{value0}} is {{value1}} {{value2}} behind. AI diffs may miss recent commits."
         }
       }
+    },
+    "web": {
+      "web": {
+        "preload": {
+          "api": {
+            "9fc90740b6": "Commit message generation is unavailable in the web client.",
+            "b8a1618172": "Pull request detail generation is unavailable in the web client.",
+            "e57c82d276": "Commit message model discovery is unavailable in the web client."
+          }
+        }
+      }
     }
   },
   "browser": {
@@ -3364,6 +3375,9 @@
         "bundledVersion": "Built-in {{version}}",
         "updateTo": "Update to {{version}}"
       }
+    },
+    "jiraIssueTitleField": {
+      "webUnavailable": "Jira title generation is unavailable in the web client."
     },
     "native-chat": {
       "addSelectionToChat": "Add to chat",

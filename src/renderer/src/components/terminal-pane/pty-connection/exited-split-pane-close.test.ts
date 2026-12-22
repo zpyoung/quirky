@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { sendLayoutCommandToOwner } from '@/runtime/layout-owner-command'
 import {
   _resetLayoutOwnerPaneIntentsForTests,
+  onTabPaneTreeRedraw,
   takePaneCloseIntent
 } from '@/runtime/layout-owner-pane-intents'
 import { expectExitedSplitPaneClose } from './exited-split-pane-close'
@@ -33,6 +34,15 @@ describe('expectExitedSplitPaneClose', () => {
     )
     expect(mocks.sendLayoutCommandToOwner).not.toHaveBeenCalled()
     expect(takePaneCloseIntent('tab-1', LEAF)).toBe('exit')
+  })
+
+  it('draws the tab again, since main’s frame may already have dropped the pane', () => {
+    const closedOnRedraw: (string | null)[] = []
+    onTabPaneTreeRedraw((tabId) => closedOnRedraw.push(takePaneCloseIntent(tabId, LEAF)))
+
+    expectExitedSplitPaneClose({ worktreeId: 'wt-1', tabId: 'tab-1', leafId: LEAF })
+
+    expect(closedOnRedraw).toEqual(['exit'])
   })
 
   it('leaves a paired server’s workspace to today’s close', () => {

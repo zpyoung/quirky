@@ -7,6 +7,7 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from '@/runtime/runtime-compatibility-test-fixture'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 
 const hooksCheckMock = vi.fn()
@@ -44,7 +45,10 @@ describe('quirky.yaml trust prompt evicted from the modal slot', () => {
     clearRuntimeCompatibilityCacheForTests()
     vi.stubGlobal('window', {
       api: {
-        hooks: { check: hooksCheckMock, readIssueCommand: readIssueCommandMock },
+        runtime: localRuntimeApi({
+          'repo.hooksCheck': hooksCheckMock,
+          'repo.issueCommandRead': readIssueCommandMock
+        }),
         runtimeEnvironments: { call: runtimeEnvironmentTransportCallMock }
       }
     })

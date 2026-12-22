@@ -39,18 +39,11 @@ export function useRepoLabelsBySlug(
     store: slugLabelStore,
     errorFallback: 'Failed to load labels',
     load: () =>
-      (target.kind === 'environment'
-        ? callRuntimeRpc<ListLabelsBySlugResult>(
-            target,
-            'github.project.listLabelsBySlug',
-            { owner: selectedOwner, repo: selectedRepo, host: githubProjectHost(host) },
-            { timeoutMs: 30_000 }
-          )
-        : window.api.gh.listLabelsBySlug({
-            owner: selectedOwner,
-            repo: selectedRepo,
-            host: githubProjectHost(host)
-          })
+      callRuntimeRpc<ListLabelsBySlugResult>(
+        target,
+        'github.project.listLabelsBySlug',
+        { owner: selectedOwner, repo: selectedRepo, host: githubProjectHost(host) },
+        { timeoutMs: 30_000 }
       ).then((res) => {
         if (!res.ok) {
           throw new Error(res.error.message)
@@ -88,14 +81,11 @@ export function useRepoAssigneesBySlug(
     store: slugAssigneeStore,
     errorFallback: 'Failed to load assignees',
     load: () =>
-      (target.kind === 'environment'
-        ? callRuntimeRpc<ListAssignableUsersBySlugResult>(
-            target,
-            'github.project.listAssignableUsersBySlug',
-            args,
-            { timeoutMs: 30_000 }
-          )
-        : window.api.gh.listAssignableUsersBySlug(args)
+      callRuntimeRpc<ListAssignableUsersBySlugResult>(
+        target,
+        'github.project.listAssignableUsersBySlug',
+        args,
+        { timeoutMs: 30_000 }
       ).then((res) => {
         if (!res.ok) {
           throw new Error(res.error.message)

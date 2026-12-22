@@ -17,7 +17,6 @@ describe('createGitHubSlice.fetchPRForBranch', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetRemoteRuntimeMocks()
-    mockApi.gh.prForBranch.mockResolvedValue(null)
     mockApi.gh.refreshPRNow.mockReset()
     mockApi.gh.refreshPRNow.mockResolvedValue({ kind: 'no-pr', fetchedAt: Date.now() })
     mockApi.hostedReview.forBranch.mockResolvedValue(null)
@@ -34,33 +33,28 @@ describe('createGitHubSlice.fetchPRForBranch', () => {
     const repoPath = '/repo'
     const branch = 'feature/test'
     const prCacheKey = `${repoPath}::${branch}`
-    const refreshPRNow = mockApi.gh.refreshPRNow
-    ;(mockApi.gh as unknown as { refreshPRNow?: typeof refreshPRNow }).refreshPRNow = undefined
-
-    let resolveInitial: ((value: null) => void) | undefined
-    const initialRequest = new Promise<null>((resolve) => {
-      resolveInitial = resolve
+    let resolveInitial: (() => void) | undefined
+    const initialRequest = new Promise((resolve) => {
+      resolveInitial = () => resolve({ kind: 'no-pr', fetchedAt: Date.now() })
     })
 
-    mockApi.gh.prForBranch
-      .mockReturnValueOnce(initialRequest)
-      .mockResolvedValueOnce(makePR({ number: 99, title: 'Forced refresh PR' }))
+    mockApi.gh.refreshPRNow.mockReturnValueOnce(initialRequest).mockResolvedValueOnce({
+      kind: 'found',
+      pr: makePR({ number: 99, title: 'Forced refresh PR' }),
+      fetchedAt: Date.now()
+    })
 
-    try {
-      const initialFetch = store.getState().fetchPRForBranch(repoPath, branch)
-      const forcedFetch = store.getState().fetchPRForBranch(repoPath, branch, { force: true })
+    const initialFetch = store.getState().fetchPRForBranch(repoPath, branch)
+    const forcedFetch = store.getState().fetchPRForBranch(repoPath, branch, { force: true })
 
-      await expect(forcedFetch).resolves.toMatchObject({ number: 99, title: 'Forced refresh PR' })
-      expect(mockApi.gh.prForBranch).toHaveBeenCalledTimes(2)
-      expect(store.getState().prCache[prCacheKey]?.data).toMatchObject({ number: 99 })
+    await expect(forcedFetch).resolves.toMatchObject({ number: 99, title: 'Forced refresh PR' })
+    expect(mockApi.gh.refreshPRNow).toHaveBeenCalledTimes(2)
+    expect(store.getState().prCache[prCacheKey]?.data).toMatchObject({ number: 99 })
 
-      resolveInitial?.(null)
-      await expect(initialFetch).resolves.toBeNull()
+    resolveInitial?.()
+    await expect(initialFetch).resolves.toBeNull()
 
-      expect(store.getState().prCache[prCacheKey]?.data).toMatchObject({ number: 99 })
-    } finally {
-      mockApi.gh.refreshPRNow = refreshPRNow
-    }
+    expect(store.getState().prCache[prCacheKey]?.data).toMatchObject({ number: 99 })
   })
 
   it('does not retain PR request generation keys after the active request settles', async () => {
@@ -68,18 +62,16 @@ describe('createGitHubSlice.fetchPRForBranch', () => {
     const repoPath = '/repo'
     const branch = 'feature/no-generation-leak'
     const beforeCount = _getGitHubPRRequestGenerationCountForTest()
-    const refreshPRNow = mockApi.gh.refreshPRNow
-    ;(mockApi.gh as unknown as { refreshPRNow?: typeof refreshPRNow }).refreshPRNow = undefined
-    mockApi.gh.prForBranch.mockResolvedValueOnce(makePR({ number: 31 }))
+    mockApi.gh.refreshPRNow.mockResolvedValueOnce({
+      kind: 'found',
+      pr: makePR({ number: 31 }),
+      fetchedAt: Date.now()
+    })
 
-    try {
-      await expect(
-        store.getState().fetchPRForBranch(repoPath, branch, { force: true })
-      ).resolves.toMatchObject({ number: 31 })
-      expect(_getGitHubPRRequestGenerationCountForTest()).toBe(beforeCount)
-    } finally {
-      mockApi.gh.refreshPRNow = refreshPRNow
-    }
+    await expect(
+      store.getState().fetchPRForBranch(repoPath, branch, { force: true })
+    ).resolves.toMatchObject({ number: 31 })
+    expect(_getGitHubPRRequestGenerationCountForTest()).toBe(beforeCount)
   })
 
   it('passes SSH connection identity to GitHub refresh IPC for SSH-backed repos', async () => {
@@ -114,7 +106,6 @@ describe('createGitHubSlice.fetchPRForBranch', () => {
     await expect(
       store.getState().fetchPRForBranch(repoPath, branch, { force: true })
     ).resolves.toMatchObject({ number: 44 })
-    expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
     expect(mockApi.gh.refreshPRNow).toHaveBeenCalledWith({
       reason: 'manual',
       candidate: expect.objectContaining({

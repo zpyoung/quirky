@@ -167,18 +167,6 @@ describe('web rate limits and accounts preload API', () => {
     expect(calls).toEqual([])
   })
 
-  it('removes accounts on the paired server', async () => {
-    const remaining = snapshot(null).claude
-    callResults['accounts.removeClaude'] = remaining
-    const { api } = await install()
-
-    await expect(api.claudeAccounts.remove({ accountId: 'account-a' })).resolves.toEqual(remaining)
-    expect(calls).toContainEqual({
-      method: 'accounts.removeClaude',
-      params: { accountId: 'account-a' }
-    })
-  })
-
   it('streams usage pushed by the server and stops when the last listener leaves', async () => {
     const { api } = await install()
     const received: RateLimitState[] = []
@@ -211,33 +199,6 @@ describe('web rate limits and accounts preload API', () => {
     vi.useRealTimers()
 
     await vi.waitFor(() => expect(subscriptions).toHaveLength(2))
-  })
-
-  it('lists and switches Claude accounts on the paired server', async () => {
-    const selected = snapshot(null, 'account-b').claude
-    callResults['accounts.list'] = snapshot(usageState(3), 'account-a')
-    callResults['accounts.selectClaude'] = selected
-    const { api } = await install()
-
-    await expect(api.claudeAccounts.list()).resolves.toEqual(snapshot(null, 'account-a').claude)
-    await expect(api.claudeAccounts.select({ accountId: 'account-b' })).resolves.toEqual(selected)
-    expect(calls).toContainEqual({
-      method: 'accounts.selectClaude',
-      params: { accountId: 'account-b' }
-    })
-  })
-
-  it('switches Codex accounts on the paired server', async () => {
-    const selected = { ...snapshot(null).codex, activeAccountId: 'codex-b' }
-    callResults['accounts.list'] = snapshot(usageState(4))
-    callResults['accounts.selectCodex'] = selected
-    const { api } = await install()
-
-    await expect(api.codexAccounts.select({ accountId: 'codex-b' })).resolves.toEqual(selected)
-    expect(calls).toContainEqual({
-      method: 'accounts.selectCodex',
-      params: { accountId: 'codex-b' }
-    })
   })
 
   it('reopens the usage stream after a manual disconnect is lifted', async () => {

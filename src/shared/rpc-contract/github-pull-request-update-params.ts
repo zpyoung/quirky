@@ -1,15 +1,15 @@
 import { z } from 'zod'
-import { RepoSelector, SlugRepo } from './github-repo-target-params'
+import { GitHubRepoSelector, SlugRepo } from './github-repo-target-params'
 import { FullGitObjectId } from './git-params'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
-export const UpdatePrTitle = RepoSelector.extend({
+export const UpdatePrTitle = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   title: requiredString('Missing title'),
   prRepo: SlugRepo.nullable().optional()
 })
 
-export const UpdatePr = RepoSelector.extend({
+export const UpdatePr = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   updates: z.object({
     title: OptionalString,
@@ -19,7 +19,7 @@ export const UpdatePr = RepoSelector.extend({
 })
 
 /** `expectedHeadSha`: the PR head the client reviewed; older hosts drop it and merge unfenced. */
-export const MergePr = RepoSelector.extend({
+export const MergePr = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   method: z.enum(['merge', 'squash', 'rebase']).optional(),
   prRepo: SlugRepo.nullable().optional(),
@@ -28,7 +28,7 @@ export const MergePr = RepoSelector.extend({
     .optional()
 })
 
-export const SetPrAutoMerge = RepoSelector.extend({
+export const SetPrAutoMerge = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   enabled: z.boolean(),
   method: z.enum(['merge', 'squash', 'rebase']).optional(),
@@ -38,7 +38,7 @@ export const SetPrAutoMerge = RepoSelector.extend({
     .optional()
 })
 
-export const UpdatePrState = RepoSelector.extend({
+export const UpdatePrState = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   prRepo: SlugRepo.nullable().optional(),
   updates: z.object({
@@ -46,25 +46,25 @@ export const UpdatePrState = RepoSelector.extend({
   })
 })
 
-export const MarkPrReadyForReview = RepoSelector.extend({
+export const MarkPrReadyForReview = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   prRepo: SlugRepo.nullable().optional(),
   draft: z.boolean().optional()
 })
 
-export const RequestPrReviewers = RepoSelector.extend({
+export const RequestPrReviewers = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   prRepo: SlugRepo.nullable().optional(),
   reviewers: z.array(z.string()).min(1)
 })
 
-export const RemovePrReviewers = RepoSelector.extend({
+export const RemovePrReviewers = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   prRepo: SlugRepo.nullable().optional(),
   reviewers: z.array(z.string()).min(1)
 })
 
-export const PRReviewComment = RepoSelector.extend({
+export const PRReviewComment = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   prRepo: SlugRepo.nullable().optional(),
   commitId: requiredString('Missing PR head SHA'),
@@ -74,7 +74,7 @@ export const PRReviewComment = RepoSelector.extend({
   body: requiredString('Comment body required')
 })
 
-export const PRReviewCommentReply = RepoSelector.extend({
+export const PRReviewCommentReply = GitHubRepoSelector.extend({
   prNumber: z.number().int().positive(),
   commentId: z.number().int().positive(),
   body: requiredString('Comment body required'),

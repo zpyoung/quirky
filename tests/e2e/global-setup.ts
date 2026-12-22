@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import path from 'node:path'
 import os from 'node:os'
 import { prepareDockerSshHostImage } from './helpers/docker-ssh-host-image'
+import { installLinuxSocketOwnerHelper } from './helpers/linux-socket-owner-install'
 
 export const E2E_TEST_REPO_PATH_FILE_ENV = 'QUIRKY_E2E_TEST_REPO_PATH_FILE'
 const RUN_TEST_REPO_PATH_FILE =
@@ -102,6 +103,8 @@ export default function globalSetup(): void {
     console.error('[e2e] Preparing Docker OpenSSH fixture image...')
     prepareDockerSshHostImage(root)
   }
+
+  installLinuxSocketOwnerHelper(root)
 
   // ── 2. Create a seeded test git repo ───────────────────────────────
   // Why: each test run gets its own git repo so the suite is fully

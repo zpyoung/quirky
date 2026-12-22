@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -189,8 +190,8 @@ beforeEach(() => {
     setInterval: globalThis.setInterval,
     clearInterval: globalThis.clearInterval,
     api: {
+      runtime: localRuntimeApi({ 'workspacePorts.scan': localScan }),
       workspacePorts: {
-        scan: localScan,
         onAdvertisedUrlChanged: vi.fn(() => vi.fn())
       },
       runtimeEnvironments: {

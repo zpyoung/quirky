@@ -150,11 +150,47 @@ describe('remote runtime recovery input hold', () => {
     const latest = hold.expect(endpoint)
     hold.enqueue(null, 'typed', 'driving')
 
-    hold.settleExpectation(superseded, false)
+    hold.settleExpectation(superseded, null)
     expect(hold.isHoldingBeforeBind()).toBe(true)
-    hold.settleExpectation(latest, true)
+    hold.settleExpectation(latest, endpoint)
     hold.release(endpoint, writer)
 
     await vi.waitFor(() => expect(sent).toEqual(['pre-entry typed']))
   })
+
+  it('delivers typing to the new terminal it was waiting for', async () => {
+    const hold = createRemoteRuntimeRecoveryInputHold({ holdBeforeFirstConnect: true })
+    const { sent, writer } = createWriter()
+    hold.enqueue(null, 'typed at an earlier screen', 'driving')
+    const expected = hold.expectNewTerminal(() => true)
+    hold.enqueue(null, 'pwd', 'driving')
+
+    hold.settleExpectation(expected, endpoint)
+    // keys typed before the stream opens join the ones held while connecting
+    hold.enqueue(endpoint, '\r', 'driving')
+    hold.release(endpoint, writer)
+
+    await vi.waitFor(() => expect(sent.join('')).toBe('pwd\r'))
+  })
+
+  it.each(['settles', 'opens its stream'])(
+    'drops typing when startup work owns the new terminal by the time it %s',
+    async (step) => {
+      const hold = createRemoteRuntimeRecoveryInputHold()
+      const { sent, writer } = createWriter()
+      let startupOwns = false
+      const expected = hold.expectNewTerminal(() => !startupOwns)
+      const accepted = hold.enqueueAccepted(null, 'prompt', 'driving')
+      startupOwns = true
+
+      if (step === 'settles') {
+        hold.settleExpectation(expected, endpoint)
+      } else {
+        hold.release(endpoint, writer)
+      }
+
+      await expect(accepted).resolves.toBe(false)
+      expect(sent).toEqual([])
+    }
+  )
 })

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { SlugRepo } from './github-repo-target-params'
-import { OptionalString, requiredString } from './rpc-param-primitives'
+import { OptionalPlainString, OptionalString, requiredString } from './rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 
 export const SlugAssignableUsers = SlugRepo.extend({
@@ -19,7 +19,8 @@ export const ProjectViewTable = z.object({
   viewId: OptionalString,
   viewNumber: z.number().int().positive().optional(),
   viewName: OptionalString,
-  queryOverride: OptionalString
+  // an empty string clears the view's saved filter for this fetch
+  queryOverride: OptionalPlainString
 })
 
 export const ProjectWorkItemDetailsBySlug = SlugRepo.extend({
@@ -82,7 +83,7 @@ export const SlugPullRequestUpdate = z.object({
   updates: z.object({
     state: z.enum(['open', 'closed']).optional(),
     title: OptionalString,
-    body: OptionalString
+    body: OptionalPlainString
   })
 })
 

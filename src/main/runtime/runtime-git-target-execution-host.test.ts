@@ -174,4 +174,26 @@ describe('runtime Git target execution host', () => {
     )
     expect(mocks.getStatus).not.toHaveBeenCalled()
   })
+
+  it('runs a folder workspace’s Git in that folder, with no repo row to consult', async () => {
+    const folder = {
+      id: 'folder-1',
+      projectGroupId: 'group-1',
+      name: 'notes',
+      folderPath: '/home/me/notes',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const runtime = makeRuntime([])
+    vi.spyOn(
+      runtime as unknown as {
+        resolveFolderWorkspaceLaunchScope: (selector: string) => Promise<unknown>
+      },
+      'resolveFolderWorkspaceLaunchScope'
+    ).mockResolvedValue({ folderWorkspace: folder, connectionId: null })
+
+    await runtime.getRuntimeGitStatus('id:folder:folder-1')
+
+    expect(mocks.getStatus.mock.calls[0]?.[0]).toBe('/home/me/notes')
+  })
 })

@@ -81,7 +81,9 @@ function tick() {
   process.stdout.write(out)
   if (heartbeatPath) {
     try {
-      fs.writeFileSync(heartbeatPath, String(frame))
+      // Renamed into place: a read during a plain rewrite sees an empty file, which counts as frame 0.
+      fs.writeFileSync(`${heartbeatPath}.next`, String(frame))
+      fs.renameSync(`${heartbeatPath}.next`, heartbeatPath)
     } catch {
       // heartbeat is best-effort; the stream itself is the product
     }

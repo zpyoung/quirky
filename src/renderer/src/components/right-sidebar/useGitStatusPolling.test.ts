@@ -9,6 +9,7 @@ import {
   admissionTierForGitStatusRefreshReason,
   SLOW_GIT_POLL_BACKOFF
 } from './useGitStatusPolling'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const worktree = { id: 'repo-1::/repo', repoId: 'repo-1', path: '/repo' }
 const repo = { id: 'repo-1', path: '/repo', kind: 'git', connectionId: null as string | null }
@@ -119,9 +120,7 @@ async function usePollingOnce(
 
   vi.stubGlobal('window', {
     api: {
-      git: {
-        status: gitStatus
-      },
+      runtime: localRuntimeApi({ 'git.status': gitStatus }),
       fs: {
         watchWorktree: vi.fn().mockResolvedValue(undefined),
         unwatchWorktree: vi.fn().mockResolvedValue(undefined),
@@ -396,7 +395,7 @@ describe('useGitStatusPolling', () => {
     vi.doMock('@/lib/connection-context', () => ({ getConnectionId: () => undefined }))
     vi.stubGlobal('window', {
       api: {
-        git: { status: gitStatus },
+        runtime: localRuntimeApi({ 'git.status': gitStatus }),
         fs: {
           watchWorktree: vi.fn().mockResolvedValue(undefined),
           unwatchWorktree: vi.fn().mockResolvedValue(undefined),
@@ -512,7 +511,7 @@ describe('useGitStatusPolling', () => {
     vi.doMock('@/lib/connection-context', () => ({ getConnectionId: () => undefined }))
     vi.stubGlobal('window', {
       api: {
-        git: { status: gitStatus },
+        runtime: localRuntimeApi({ 'git.status': gitStatus }),
         fs: {
           watchWorktree: vi.fn().mockResolvedValue(undefined),
           unwatchWorktree: vi.fn().mockResolvedValue(undefined),
@@ -639,7 +638,7 @@ describe('useGitStatusPolling', () => {
     vi.doMock('@/lib/connection-context', () => ({ getConnectionId: () => undefined }))
     vi.stubGlobal('window', {
       api: {
-        git: { status: gitStatus },
+        runtime: localRuntimeApi({ 'git.status': gitStatus }),
         fs: {
           watchWorktree: vi.fn().mockResolvedValue(undefined),
           unwatchWorktree: vi.fn().mockResolvedValue(undefined),
@@ -827,7 +826,7 @@ describe('useGitStatusPolling', () => {
 
     vi.stubGlobal('window', {
       api: {
-        git: { status: gitStatus },
+        runtime: localRuntimeApi({ 'git.status': gitStatus }),
         fs: {
           watchWorktree: vi.fn().mockResolvedValue(undefined),
           unwatchWorktree: vi.fn().mockResolvedValue(undefined),

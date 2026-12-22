@@ -1,4 +1,4 @@
-// A pane whose terminal ended, in a workspace main owns (layout-owner build): main keeps it by the
+// A pane whose terminal ended, in a workspace main owns: main keeps it by the
 // rule the window used to apply to its own panes; any other exit retires as it always has.
 import { collectLeafIds } from '../../shared/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'

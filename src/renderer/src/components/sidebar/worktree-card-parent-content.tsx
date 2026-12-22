@@ -81,62 +81,61 @@ export function WorktreeCardParentContent({
     </div>
   )
   // Why: status glyphs and agent rows own their tooltips; only identity content should open the larger details card.
-  const identityContentWithHover =
-    hasHoverDetails && !titleRenaming ? (
-      <WorktreeCardDetailsHover
-        workspace={worktree}
-        referenceDetails={referenceDetails}
-        onManageLinks={affiliateListMode ? undefined : handleManageLinks}
-        issue={hoverIssue}
-        linearIssue={hoverLinearIssue}
-        jiraIssue={hoverJiraIssue}
-        review={hoverReview}
-        comment={hoverComment}
-        automationProvenance={metaAutomationProvenance}
-        cliProvenance={metaCliProvenance}
-        branchName={hoverBranchName}
-        workspaceTitle={hoverWorkspaceTitle}
-        workspaceTitleRenameDisabled={isDeleting || affiliateListMode}
-        detailsAfter={
-          <>
-            <WorktreeCardHoverFacts
-              worktree={worktree}
-              showTags={cardDetails.tags}
-              projectLabel={repo?.displayName}
-              hostLabel={hoverHostLabel}
-            />
-            {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
-          </>
-        }
-        openDelay={100}
-        hoverControl={detailsHoverControl}
-        onRenameWorkspaceTitle={affiliateListMode ? undefined : handleRenameTitle}
-        onEditIssue={affiliateListMode ? undefined : handleEditIssue}
-        onEditComment={affiliateListMode ? undefined : handleEditComment}
-        onOpenGitHubIssueInQuirky={
-          hoverIssue && 'url' in hoverIssue && hoverIssue.url
-            ? handleOpenGitHubIssueInQuirky
-            : undefined
-        }
-        onOpenIssueInBrowser={
-          hoverIssue && 'url' in hoverIssue && hoverIssue.url ? handleOpenIssueInBrowser : undefined
-        }
-        onOpenLinearIssueInQuirky={linearIssue?.url ? handleOpenLinearIssueInQuirky : undefined}
-        onOpenReviewInQuirky={
-          hoverReview?.url && hoverReview.provider === 'github'
-            ? handleOpenReviewInQuirky
-            : undefined
-        }
-        onOpenReviewInBrowser={hoverReview?.url ? handleOpenReviewInBrowser : undefined}
-        onOpenAutomation={affiliateListMode ? undefined : handleOpenAutomation}
-        onOpenAutomationRun={affiliateListMode ? undefined : handleOpenAutomationRun}
-        onUnlinkReview={!affiliateListMode && canUnlinkReview ? handleUnlinkReview : undefined}
-      >
-        {identityContent}
-      </WorktreeCardDetailsHover>
-    ) : (
-      identityContent
-    )
+  const identityContentWithHover = hasHoverDetails ? (
+    // Why: unwrapping during a rename would remount the title and drop its editor.
+    <WorktreeCardDetailsHover
+      suppressed={titleRenaming}
+      workspace={worktree}
+      referenceDetails={referenceDetails}
+      onManageLinks={affiliateListMode ? undefined : handleManageLinks}
+      issue={hoverIssue}
+      linearIssue={hoverLinearIssue}
+      jiraIssue={hoverJiraIssue}
+      review={hoverReview}
+      comment={hoverComment}
+      automationProvenance={metaAutomationProvenance}
+      cliProvenance={metaCliProvenance}
+      branchName={hoverBranchName}
+      workspaceTitle={hoverWorkspaceTitle}
+      workspaceTitleRenameDisabled={isDeleting || affiliateListMode}
+      detailsAfter={
+        <>
+          <WorktreeCardHoverFacts
+            worktree={worktree}
+            showTags={cardDetails.tags}
+            projectLabel={repo?.displayName}
+            hostLabel={hoverHostLabel}
+          />
+          {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+        </>
+      }
+      openDelay={100}
+      hoverControl={detailsHoverControl}
+      onRenameWorkspaceTitle={affiliateListMode ? undefined : handleRenameTitle}
+      onEditIssue={affiliateListMode ? undefined : handleEditIssue}
+      onEditComment={affiliateListMode ? undefined : handleEditComment}
+      onOpenGitHubIssueInQuirky={
+        hoverIssue && 'url' in hoverIssue && hoverIssue.url
+          ? handleOpenGitHubIssueInQuirky
+          : undefined
+      }
+      onOpenIssueInBrowser={
+        hoverIssue && 'url' in hoverIssue && hoverIssue.url ? handleOpenIssueInBrowser : undefined
+      }
+      onOpenLinearIssueInQuirky={linearIssue?.url ? handleOpenLinearIssueInQuirky : undefined}
+      onOpenReviewInQuirky={
+        hoverReview?.url && hoverReview.provider === 'github' ? handleOpenReviewInQuirky : undefined
+      }
+      onOpenReviewInBrowser={hoverReview?.url ? handleOpenReviewInBrowser : undefined}
+      onOpenAutomation={affiliateListMode ? undefined : handleOpenAutomation}
+      onOpenAutomationRun={affiliateListMode ? undefined : handleOpenAutomationRun}
+      onUnlinkReview={!affiliateListMode && canUnlinkReview ? handleUnlinkReview : undefined}
+    >
+      {identityContent}
+    </WorktreeCardDetailsHover>
+  ) : (
+    identityContent
+  )
 
   return (
     <div

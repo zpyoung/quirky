@@ -15,8 +15,6 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session-state
 const { handlers } = vi.hoisted(() => ({
   handlers: new Map<string, (event: { returnValue?: unknown }, args: unknown) => unknown>()
 }))
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: { isEncryptionAvailable: () => false },
@@ -80,7 +78,7 @@ function stage(state: WorkspaceSessionState) {
   return event.returnValue
 }
 
-describe('the quit checkpoint in a layout-owner build', () => {
+describe('the quit checkpoint', () => {
   let store: ReturnType<typeof createStore>
   const quitRecords: SleepingAgentSessionRecord[] = []
   const quitResumeRecordsFor = vi.fn(() => quitRecords)

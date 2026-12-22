@@ -28,6 +28,8 @@ export type RpcMethodPermission =
   | 'pairing-admin'
   /** Updates, managed servers, SSH connections, plugins and network tunnels on this host. */
   | 'host-admin'
+  /** Reachable from this machine's own window alone: never the CLI, a phone or a paired client. */
+  | 'own-window'
   /** Changes only the caller's own paired-device credential (never another device's). */
   | 'device-self'
 
@@ -45,5 +47,6 @@ export const RPC_METHOD_PERMISSIONS: readonly RpcMethodPermission[] = [
   'skills-admin',
   'pairing-admin',
   'host-admin',
-  'device-self'
+  'device-self',
+  'own-window'
 ]

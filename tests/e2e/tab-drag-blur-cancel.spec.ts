@@ -4,7 +4,6 @@ for (const theme of ['dark', 'light'] as const) {
   test(`tab drag stays cancelled after blur and a later drag still splits (${theme})`, async ({
     quirkyPage
   }, testInfo) => {
-    await quirkyPage.setViewportSize({ width: 1200, height: 900 })
     await quirkyPage.evaluate(async (theme) => {
       const state = window.__store!.getState()
       await state.updateSettingsOrThrow({ theme })
@@ -20,6 +19,10 @@ for (const theme of ['dark', 'light'] as const) {
     const preview = quirkyPage.getByText('New split', { exact: true })
     await expect(tabs).toHaveCount(2)
     await expect(panels).toHaveCount(1)
+    const initialWidth = (await panels.boundingBox())!.width
+    await quirkyPage.setViewportSize({ width: 1200, height: 900 })
+    // The side columns resize after the viewport does; a box read before that puts the drop outside.
+    await expect.poll(async () => (await panels.boundingBox())!.width).toBeLessThan(initialWidth)
     const panel = (await panels.boundingBox())!
     const target = { x: panel.x + panel.width - 30, y: panel.y + panel.height / 2 }
     const startDrag = async (): Promise<void> => {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TerminalLeafMoveRequest } from '../../../../shared/terminal-leaf-move'
 import { detachTerminalPaneToTab } from './terminal-pane-tab-detach'
 import {
   createStore,
@@ -7,7 +8,6 @@ import {
   TARGET_GROUP_ID,
   WORKTREE_ID
 } from './terminal-pane-tab-detach-fixture'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId,
@@ -18,6 +18,10 @@ const paneMoveHost = vi.hoisted(() => vi.fn())
 const moveLocally = vi.hoisted(() => vi.fn())
 const settle = vi.hoisted(() => vi.fn())
 const dropTarget = vi.hoisted(() => vi.fn())
+vi.mock('./terminal-pane-detach-layout-owner', () => ({
+  moveLeafThroughLayoutOwner: (request: TerminalLeafMoveRequest) =>
+    window.api.pty.moveLeafToNewTab(request)
+}))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@/runtime/web-runtime-leaf-move', () => ({
   moveWebRuntimeLeafToNewTab: moveOnHost,
@@ -29,7 +33,6 @@ vi.mock('@/runtime/web-runtime-session-tab-move', () => ({
 }))
 const MIRRORED_SOURCE = toWebTerminalSurfaceTabId('host-source')
 const HOST_PLACEMENT = { targetGroupId: 'host-group', index: 0 }
-const itSwitchOff = it.skipIf(QUIRKY_LAYOUT_OWNER_IS_MAIN)
 function mirroredStore(layoutOf = SOURCE_TAB_ID) {
   const store = createStore()
   store.terminalLayoutsByTabId[MIRRORED_SOURCE] = store.terminalLayoutsByTabId[layoutOf]!
@@ -62,7 +65,7 @@ describe('detachTerminalPaneToTab on a runtime-hosted worktree', () => {
     moveLocally.mockReset().mockResolvedValue({ status: 'not_held' })
     vi.stubGlobal('window', { api: { pty: { moveLeafToNewTab: moveLocally } } })
   })
-  itSwitchOff('moves locally before the host answers, under the host target tab id', async () => {
+  it('moves locally before the host answers, under the host target tab id', async () => {
     let answer: (value: unknown) => void = () => {}
     moveOnHost.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     const store = mirroredStore()
@@ -87,7 +90,7 @@ describe('detachTerminalPaneToTab on a runtime-hosted worktree', () => {
     answer('moved')
     await vi.waitFor(() => expect(settle).toHaveBeenCalledWith('env-1', request, 'moved', true))
   })
-  itSwitchOff('names the drop to the host in its own group ids', async () => {
+  it('names the drop to the host in its own group ids', async () => {
     moveOnHost.mockReturnValue(new Promise(() => {}))
     await detach(mirroredStore(), 0).result
     expect(dropTarget).toHaveBeenCalledWith('env-1', {
@@ -97,7 +100,7 @@ describe('detachTerminalPaneToTab on a runtime-hosted worktree', () => {
       index: 0
     })
   })
-  itSwitchOff('settles a refusal of a move this window drew', async () => {
+  it('settles a refusal of a move this window drew', async () => {
     moveOnHost.mockResolvedValue('refused')
     const store = mirroredStore()
     const { result, detachPaneForExternalMove } = detach(store)
@@ -110,17 +113,14 @@ describe('detachTerminalPaneToTab on a runtime-hosted worktree', () => {
     expect(detachPaneForExternalMove).toHaveBeenCalledOnce()
     expect(store.closeTab).not.toHaveBeenCalled()
   })
-  itSwitchOff(
-    'moves only in this window under a local id when the host predates the RPC',
-    async () => {
-      paneMoveHost.mockResolvedValue(null)
-      const store = mirroredStore()
-      const { result } = detach(store)
-      await result
-      expect(moveOnHost).not.toHaveBeenCalled()
-      const request = moveLocally.mock.calls[0][0]
-      expect(isWebTerminalSurfaceTabId(request.targetTabId)).toBe(false)
-      expect(vi.mocked(store.createTab).mock.calls[0][3]).not.toHaveProperty('mirroredHostTab')
-    }
-  )
+  it('moves only in this window under a local id when the host predates the RPC', async () => {
+    paneMoveHost.mockResolvedValue(null)
+    const store = mirroredStore()
+    const { result } = detach(store)
+    await result
+    expect(moveOnHost).not.toHaveBeenCalled()
+    const request = moveLocally.mock.calls[0][0]
+    expect(isWebTerminalSurfaceTabId(request.targetTabId)).toBe(false)
+    expect(vi.mocked(store.createTab).mock.calls[0][3]).not.toHaveProperty('mirroredHostTab')
+  })
 })

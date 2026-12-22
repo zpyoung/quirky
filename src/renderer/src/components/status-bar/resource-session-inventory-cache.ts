@@ -79,6 +79,18 @@ export class ResourceSessionInventoryCache {
     }
   }
 
+  /**
+   * For kills that emit no exit. An active view relists; a closed one may not list, so it
+   * forgets its observation and reports the count as unknown until reopened.
+   */
+  managementChanged = (): void => {
+    if (this.active) {
+      void this.refresh()
+    } else if (this.state.observedAt !== null) {
+      this.publish({ observedAt: null })
+    }
+  }
+
   clearError = (): void => {
     if (this.state.sessionsError) {
       this.publish({ sessionsError: false })

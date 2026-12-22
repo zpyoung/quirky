@@ -89,6 +89,10 @@ async function renderHook(
   return { onRefreshReview }
 }
 
+function calledMethods(): unknown[] {
+  return runtimeRpcMocks.callRuntimeRpc.mock.calls.map((call) => call[1])
+}
+
 describe('useHostedReviewActions', () => {
   beforeEach(() => {
     confirmationMocks.confirm.mockReset().mockResolvedValue(true)
@@ -96,21 +100,6 @@ describe('useHostedReviewActions', () => {
     runtimeRpcMocks.assertRuntimeEnvironmentCapability.mockReset().mockResolvedValue(undefined)
     runtimeRpcMocks.runtimeEnvironmentSupportsCapability.mockReset().mockResolvedValue(true)
     latest = null
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test-only window.api shim
-    ;(window as any).api = {
-      gh: {
-        mergePR: vi.fn().mockResolvedValue({ ok: true }),
-        setPRAutoMerge: vi.fn().mockResolvedValue({ ok: true }),
-        updatePRState: vi.fn().mockResolvedValue({ ok: true }),
-        markPRReadyForReview: vi.fn().mockResolvedValue({ ok: true })
-      },
-      gl: {
-        mergeMR: vi.fn().mockResolvedValue({ ok: true }),
-        closeMR: vi.fn().mockResolvedValue({ ok: true }),
-        reopenMR: vi.fn().mockResolvedValue({ ok: true }),
-        updateMR: vi.fn().mockResolvedValue({ ok: true })
-      }
-    }
   })
 
   afterEach(() => {
@@ -136,7 +125,7 @@ describe('useHostedReviewActions', () => {
     }
     const error =
       'Failed to enable auto-merge for pull request: gh: Pull request is in unstable status'
-    vi.mocked(window.api.gh.setPRAutoMerge).mockResolvedValue({ ok: false, error })
+    runtimeRpcMocks.callRuntimeRpc.mockResolvedValue({ ok: false, error })
     const onRefreshReview = vi.fn().mockRejectedValue(new Error('refresh unavailable'))
     await renderHook(makeRepo(), onRefreshReview, pr)
 
@@ -147,7 +136,7 @@ describe('useHostedReviewActions', () => {
     expect(latest?.actionError).toBe(error)
     expect(latest?.merging).toBe(false)
     expect(onRefreshReview).toHaveBeenCalledOnce()
-    expect(window.api.gh.mergePR).not.toHaveBeenCalled()
+    expect(calledMethods()).toEqual(['github.setPRAutoMerge'])
   })
 
   it('routes runtime-owned GitHub PR merges through the runtime host', async () => {
@@ -169,7 +158,6 @@ describe('useHostedReviewActions', () => {
       },
       { timeoutMs: 4 * 60_000 }
     )
-    expect(window.api.gh.mergePR).not.toHaveBeenCalled()
     expect(onRefreshReview).toHaveBeenCalledTimes(1)
   })
 
@@ -190,7 +178,7 @@ describe('useHostedReviewActions', () => {
     expect(runtimeRpcMocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it('keeps non-runtime GitHub PR merges on desktop IPC', async () => {
+  it('keeps non-runtime GitHub PR merges on this machine', async () => {
     const { onRefreshReview } = await renderHook(
       makeRepo({ connectionId: 'ssh-target', executionHostId: 'ssh:ssh-target' })
     )
@@ -199,15 +187,12 @@ describe('useHostedReviewActions', () => {
       await latest?.handleMerge('merge')
     })
 
-    expect(window.api.gh.mergePR).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
-      prNumber: 1015,
-      method: 'merge',
-      prRepo,
-      expectedHeadSha: null
-    })
-    expect(runtimeRpcMocks.callRuntimeRpc).not.toHaveBeenCalled()
+    expect(runtimeRpcMocks.callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'local' },
+      'github.mergePR',
+      { repo: 'path:/repo', prNumber: 1015, method: 'merge', prRepo, expectedHeadSha: null },
+      { timeoutMs: 4 * 60_000 }
+    )
     expect(onRefreshReview).toHaveBeenCalledTimes(1)
   })
 
@@ -229,11 +214,10 @@ describe('useHostedReviewActions', () => {
       { repo: 'repo-1', prNumber: 1015, prRepo },
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gh.markPRReadyForReview).not.toHaveBeenCalled()
     expect(onRefreshReview).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps local GitHub ready mutations on desktop IPC', async () => {
+  it('keeps local GitHub ready mutations on this machine', async () => {
     const githubRefresh = vi.fn().mockResolvedValue(undefined)
     await renderHook(makeRepo(), githubRefresh)
 
@@ -241,12 +225,13 @@ describe('useHostedReviewActions', () => {
       await latest?.handleMarkReadyForReview()
     })
 
-    expect(window.api.gh.markPRReadyForReview).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
-      prNumber: 1015,
-      prRepo
-    })
+    expect(runtimeRpcMocks.callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'local' },
+      'github.markPRReadyForReview',
+      { repo: 'path:/repo', prNumber: 1015, prRepo },
+      { timeoutMs: 30_000 }
+    )
+    expect(runtimeRpcMocks.assertRuntimeEnvironmentCapability).not.toHaveBeenCalled()
     expect(githubRefresh).toHaveBeenCalledTimes(1)
   })
 
@@ -257,12 +242,11 @@ describe('useHostedReviewActions', () => {
       await latest?.handleMarkReadyForReview()
     })
 
-    expect(window.api.gl.updateMR).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
-      iid: 1015,
-      updates: { readyForReview: true }
-    })
+    expect(runtimeRpcMocks.callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'gitlab.updateMR',
+      { repo: 'id:repo-1', repoHostId: 'local', iid: 1015, updates: { readyForReview: true } }
+    )
     expect(gitLabRefresh).toHaveBeenCalledTimes(1)
   })
 
@@ -284,7 +268,6 @@ describe('useHostedReviewActions', () => {
       expect.objectContaining({ repo: 'id:repo-1', iid: 1015, updates: { readyForReview: true } }),
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gl.updateMR).not.toHaveBeenCalled()
     expect(gitLabRefresh).toHaveBeenCalledTimes(1)
   })
 
@@ -339,7 +322,7 @@ describe('useHostedReviewActions', () => {
         'Included: #1014, #1015. GitHub will merge 2 pull requests atomically using squash. If any cannot merge, none will.',
       confirmLabel: 'Merge 2 PRs'
     })
-    expect(window.api.gh.mergePR).toHaveBeenCalledTimes(1)
+    expect(calledMethods()).toEqual(['github.mergePR'])
   })
 
   it('describes merge-queue stack behavior without promising atomicity or a method', async () => {

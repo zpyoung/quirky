@@ -30,7 +30,8 @@ function contentFields(entry: Tab) {
       'isPinned',
       'viewMode',
       'isPreview',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'terminalDockByPaneKey'
     ]),
     ...(entry.generatedLabel !== undefined ? { generatedTitle: entry.generatedLabel } : {})
   }

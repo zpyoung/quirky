@@ -10,7 +10,6 @@ import {
   type TabGroupPanelGeometrySnapshot
 } from './tab-group-panel-split-target'
 import { isPaneDropData, isTabDragData, type TabDragItemData } from './tab-drag-data'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { dropTabThroughLayoutOwner } from './tab-group-layout-owner-commands'
 
 type AppState = ReturnType<typeof useAppStore.getState>
@@ -52,10 +51,9 @@ export function commitTabDragDrop({
     geometry: dragGeometryRef.current
   })
   if (paneColumnSplit) {
-    // Switch point: main places the tab beside the group first; the drag ends now, the move shows
+    // Main places the tab beside the group first; the drag ends now, the move shows
     // once main answers.
     if (
-      QUIRKY_LAYOUT_OWNER_IS_MAIN &&
       dropTabThroughLayoutOwner(worktreeId, {
         kind: 'split',
         tabId: activeData.unifiedTabId,
@@ -131,9 +129,8 @@ export function commitTabDragDrop({
       if (oldIndex !== -1 && oldIndex !== nextIndex) {
         const nextOrder = targetGroup.tabOrder.filter((id) => id !== activeData.unifiedTabId)
         nextOrder.splice(nextIndex, 0, activeData.unifiedTabId)
-        // Switch point: main reorders the group first.
+        // Main reorders the group first.
         if (
-          QUIRKY_LAYOUT_OWNER_IS_MAIN &&
           dropTabThroughLayoutOwner(worktreeId, {
             kind: 'reorder',
             tabId: activeData.unifiedTabId,
@@ -155,9 +152,8 @@ export function commitTabDragDrop({
       }
     } else {
       const index = overIndex === -1 ? targetGroup.tabOrder.length : rawInsertIndex
-      // Switch point: main moves the tab into the group first.
+      // Main moves the tab into the group first.
       if (
-        QUIRKY_LAYOUT_OWNER_IS_MAIN &&
         dropTabThroughLayoutOwner(worktreeId, {
           kind: 'move',
           tabId: activeData.unifiedTabId,
@@ -193,9 +189,8 @@ export function commitTabDragDrop({
 
   if (isPaneDropData(overData)) {
     if (activeData.groupId !== overData.groupId) {
-      // Switch point: main moves the tab into the group first.
+      // Main moves the tab into the group first.
       if (
-        QUIRKY_LAYOUT_OWNER_IS_MAIN &&
         dropTabThroughLayoutOwner(worktreeId, {
           kind: 'move',
           tabId: activeData.unifiedTabId,

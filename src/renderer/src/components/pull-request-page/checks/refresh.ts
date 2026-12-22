@@ -1,3 +1,5 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { getGitHubRuntimeRepoId, type GitHubRuntimeHost } from '@/lib/github-source-runtime-context'
@@ -55,28 +57,27 @@ export async function refreshPullRequestChecks(args: {
   args.activeChecksRefreshRequestIdRef.current = refreshRequestId
   args.setRefreshingOwner({ contextOwner: refreshContextOwner, requestId: refreshRequestId })
   try {
-    const nextChecks = (await (args.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
-          { kind: 'environment', environmentId: args.runtimeHost.environmentId },
-          'github.prChecks',
+    const target = runtimeTargetForOwnerEnvironment(args.runtimeHost?.environmentId ?? null)
+    const nextChecks = await callRuntimeRpc<PRCheckDetail[]>(
+      target,
+      'github.prChecks',
+      {
+        ...gitHubRepoParams(
+          target,
+          getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
           {
-            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-            prNumber: args.item.number,
-            headSha: args.headSha,
-            prRepo: args.prRepo,
-            noCache: true
-          },
-          { timeoutMs: 30_000 }
-        )
-      : window.api.gh.prChecks({
-          repoPath: args.repoPath ?? '',
-          repoId: args.repoId ?? undefined,
-          sourceContext: args.sourceContext,
-          prNumber: args.item.number,
-          headSha: args.headSha,
-          prRepo: args.prRepo,
-          noCache: true
-        }))) as PRCheckDetail[]
+            repoPath: args.repoPath ?? '',
+            repoId: args.repoId,
+            sourceContext: args.sourceContext
+          }
+        ),
+        prNumber: args.item.number,
+        headSha: args.headSha,
+        prRepo: args.prRepo,
+        noCache: true
+      },
+      { timeoutMs: 30_000 }
+    )
     if (
       !args.mountedRef.current ||
       args.committedChecksContextOwnerRef.current !== refreshContextOwner ||

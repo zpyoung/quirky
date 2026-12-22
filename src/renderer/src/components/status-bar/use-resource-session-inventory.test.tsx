@@ -76,6 +76,16 @@ describe('Resource Manager inventory admission', () => {
     expect(result.current.sessionsError).toBe(false)
   })
 
+  it('forgets a closed view count after a management kill, without listing', async () => {
+    const { result, rerender } = setup(true)
+    await flush()
+    rerender({ active: false, ready: true })
+    act(() => notifyDaemonSessionInventoryInvalidated())
+    await flush(60_000)
+    expect(result.current.observedAt).toBeNull()
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
   it('uses the explicit local scope and caches a successful empty inventory', async () => {
     list.mockResolvedValue([])
     const { result, rerender } = setup(true)

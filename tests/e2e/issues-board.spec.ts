@@ -68,8 +68,16 @@ test('moves a board card, requires a cancellation reason and refuses stale chang
   const move = frame.getByLabel('Move ARC-41', { exact: true })
   await expect(column('todo')).toContainText('Review the archive')
   await expect(move.locator('option[value=triage]')).toHaveCount(0)
+  const grip = column('todo').locator('.drag-grip')
   await paintHiddenWindow(page)
-  await column('todo').locator('.drag-grip').dragTo(column('in_progress'))
+  // the drag needs real input, which a hidden window's frame drops until it has composited
+  await expect
+    .poll(async () => {
+      await grip.hover()
+      return grip.evaluate((element) => element.matches(':hover'))
+    })
+    .toBe(true)
+  await grip.dragTo(column('in_progress'))
   await expect(column('in_progress')).toContainText('Review the archive')
   await move.selectOption('canceled')
   const reason = frame.getByLabel('Cancellation reason')

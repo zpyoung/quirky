@@ -12,7 +12,8 @@ import { inflightCommentsRequests } from './request-coordination'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
-  getGitHubWorkItemRequestContext
+  getGitHubWorkItemRequestContext,
+  gitHubRequestRoute
 } from './work-item-routing'
 
 export const createCommentMutationActions = (
@@ -44,35 +45,22 @@ export const createCommentMutationActions = (
     )
     let result: GitHubCommentResult
     try {
-      result =
-        requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
-              { kind: 'environment', environmentId: requestContext.target.environmentId },
-              'github.addPRReviewCommentReply',
-              {
-                repo: requestContext.target.runtimeRepoId,
-                prNumber,
-                commentId,
-                body,
-                threadId: options?.threadId,
-                path: options?.path,
-                line: options?.line,
-                prRepo: options?.prRepo ?? null
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.addPRReviewCommentReply({
-              repoPath,
-              repoId,
-              prNumber,
-              commentId,
-              body,
-              threadId: options?.threadId,
-              path: options?.path,
-              line: options?.line,
-              prRepo: options?.prRepo ?? null,
-              sourceContext: options?.sourceContext
-            })
+      const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+      result = await callRuntimeRpc<GitHubCommentResult>(
+        route.target,
+        'github.addPRReviewCommentReply',
+        {
+          ...route.repoParams,
+          prNumber,
+          commentId,
+          body,
+          threadId: options?.threadId,
+          path: options?.path,
+          line: options?.line,
+          prRepo: options?.prRepo ?? null
+        },
+        { timeoutMs: 30_000 }
+      )
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Failed to post reply.'
       return { ok: false, error }
@@ -161,29 +149,19 @@ export const createCommentMutationActions = (
     )
     let ok = false
     try {
-      ok =
-        requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<boolean>(
-              { kind: 'environment', environmentId: requestContext.target.environmentId },
-              'github.setPRCommentReaction',
-              {
-                repo: requestContext.target.runtimeRepoId,
-                reactionSubjectId,
-                content,
-                reacted,
-                prRepo: options?.prRepo ?? null
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.setPRCommentReaction({
-              repoPath,
-              repoId,
-              reactionSubjectId,
-              content,
-              reacted,
-              prRepo: options?.prRepo ?? null,
-              sourceContext: options?.sourceContext
-            })
+      const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+      ok = await callRuntimeRpc<boolean>(
+        route.target,
+        'github.setPRCommentReaction',
+        {
+          ...route.repoParams,
+          reactionSubjectId,
+          content,
+          reacted,
+          prRepo: options?.prRepo ?? null
+        },
+        { timeoutMs: 30_000 }
+      )
     } catch (err) {
       console.error('Failed to update PR comment reaction:', err)
     }

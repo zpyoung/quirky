@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isTerminalLeafId } from '../stable-pane-id'
 import { SleepCommand, WakeCommand } from './workspace-layout-sleep-wake-params'
+import { TerminalDockPatchParam } from './session-tabs-schemas-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
 import {
@@ -171,7 +172,8 @@ const SetTabPropsCommand = z.object({
   color: z.union([z.string(), z.null()]).optional(),
   isPinned: z.boolean().optional(),
   viewMode: z.enum(['terminal', 'chat']).optional(),
-  clearLaunchAgent: z.literal(true).optional()
+  clearLaunchAgent: z.literal(true).optional(),
+  terminalDock: TerminalDockPatchParam.optional()
 })
 
 /**
@@ -255,6 +257,18 @@ const OpenSimulatorTabCommand = z.object({
   split: NewGroupSplit
 })
 
+/** A plugin panel's tab under the id the window drew it with. */
+const OpenPluginTabCommand = z.object({
+  type: z.literal('openPluginTab'),
+  ...OnTab,
+  panelKey: z.string().min(1),
+  groupId: z.string().min(1).optional(),
+  afterTabId: z.string().min(1).optional(),
+  index: z.number().int().nonnegative().optional(),
+  createdAt: z.number().int().nonnegative().optional(),
+  split: NewGroupSplit
+})
+
 /**
  * Restored editor tabs the window moved to the workspace that owns their file (F42): the window
  * resolved that owner. Main refuses it when the two workspaces are in different partitions.
@@ -295,11 +309,11 @@ const RenameEditorFilesCommand = z.object({
 })
 
 /**
- * A window's layout command (`layout.apply`, registered only in a layout-owner build). The window
+ * A window's layout command (`layout.apply`, registered only). The window
  * names what it acts on; main mints every new id but a created terminal tab's
  * (see CreateTerminalTabCommand), a browser tab's and page's, which the window already shows
  * (see OpenBrowserTabCommand), an editor tab's (see OpenEditorTabCommand), a chat tab's (see
- * OpenAgentSessionTabCommand), a simulator tab's (see OpenSimulatorTabCommand), and the group an
+ * OpenAgentSessionTabCommand), a simulator or plugin tab's (see OpenSimulatorTabCommand), and the group an
  * open into a new split makes (see NewGroupSplit).
  */
 export const LayoutApplyParams = z.object({
@@ -329,6 +343,7 @@ export const LayoutApplyParams = z.object({
     OpenAgentSessionTabCommand,
     PromotePreviewTabCommand,
     OpenSimulatorTabCommand,
+    OpenPluginTabCommand,
     MoveTabToWorkspaceCommand,
     RenameEditorFilesCommand,
     SleepCommand,

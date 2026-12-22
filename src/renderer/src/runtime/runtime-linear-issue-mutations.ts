@@ -25,11 +25,9 @@ export async function linearCreateIssue(
   }
 ): Promise<LinearCreateIssueResult> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearCreateIssueResult>(target, 'linear.createIssue', args, {
-        timeoutMs: 30_000
-      })
-    : window.api.linear.createIssue(args)
+  return callRuntimeRpc<LinearCreateIssueResult>(target, 'linear.createIssue', args, {
+    timeoutMs: 30_000
+  })
 }
 
 export async function linearCreateSubIssue(
@@ -52,14 +50,12 @@ export async function linearGetIssue(
   workspaceId?: string | null
 ): Promise<LinearIssue | null> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearIssue | null>(
-        target,
-        'linear.getIssue',
-        { id, workspaceId: workspaceId ?? undefined },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.getIssue({ id, workspaceId: workspaceId ?? undefined })
+  return callRuntimeRpc<LinearIssue | null>(
+    target,
+    'linear.getIssue',
+    { id, workspaceId: workspaceId ?? undefined },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export async function linearUpdateIssue(
@@ -69,14 +65,12 @@ export async function linearUpdateIssue(
   workspaceId?: string | null
 ): Promise<LinearMutationResult> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearMutationResult>(
-        target,
-        'linear.updateIssue',
-        { id, updates, workspaceId: workspaceId ?? undefined },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.updateIssue({ id, updates, workspaceId: workspaceId ?? undefined })
+  return callRuntimeRpc<LinearMutationResult>(
+    target,
+    'linear.updateIssue',
+    { id, updates, workspaceId: workspaceId ?? undefined },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export async function linearAddIssueComment(
@@ -86,14 +80,12 @@ export async function linearAddIssueComment(
   workspaceId?: string | null
 ): Promise<LinearCommentResult> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearCommentResult>(
-        target,
-        'linear.addIssueComment',
-        { issueId, body, workspaceId: workspaceId ?? undefined },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.addIssueComment({ issueId, body, workspaceId: workspaceId ?? undefined })
+  return callRuntimeRpc<LinearCommentResult>(
+    target,
+    'linear.addIssueComment',
+    { issueId, body, workspaceId: workspaceId ?? undefined },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export async function linearIssueComments(
@@ -102,12 +94,10 @@ export async function linearIssueComments(
   workspaceId?: string | null
 ): Promise<LinearComment[]> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearComment[]>(
-        target,
-        'linear.issueComments',
-        { issueId, workspaceId: workspaceId ?? undefined },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.issueComments({ issueId, workspaceId: workspaceId ?? undefined })
+  return callRuntimeRpc<LinearComment[]>(
+    target,
+    'linear.issueComments',
+    { issueId, workspaceId: workspaceId ?? undefined },
+    { timeoutMs: 30_000 }
+  )
 }

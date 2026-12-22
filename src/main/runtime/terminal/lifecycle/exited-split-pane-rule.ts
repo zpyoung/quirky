@@ -1,4 +1,4 @@
-// What main does with a split pane whose terminal ended, in a layout-owner build: the rule the
+// What main does with a split pane whose terminal ended,: the rule the
 // window applied to the panes it mounted, now decided where the exit is seen, window or none.
 
 import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'

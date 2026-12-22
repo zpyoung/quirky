@@ -8,12 +8,13 @@ import {
   resetRemoteRuntimeMocks,
   resetWorktreeSliceModuleMemory
 } from './worktrees-slice-test-harness'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 function installReviewRead() {
   const read = vi.fn<(args: HostedReviewForBranchArgs) => Promise<HostedReviewInfo | null>>()
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: read }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: read }))
   })
   return read
 }
@@ -28,6 +29,9 @@ const confirmedReview = (number: number): HostedReviewInfo => ({
   url: `https://github.com/acme/quirky/pull/${number}`,
   updatedAt: '2026-01-01'
 })
+
+/** The local call crosses the runtime client, so a fixed count of microtasks is not enough. */
+const flushAsyncWork = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 const requestWorktreeBaseFallbackNotice = vi.hoisted(() => vi.fn())
 
@@ -91,19 +95,16 @@ describe('worktree remote runtime mutations', () => {
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(readHostedReview).toHaveBeenCalled())
     expect(readHostedReview).toHaveBeenCalledWith({
-      repoPath: '/repos/quirky',
+      repo: 'id:repo1',
       branch: 'feature/pr-link',
       force: true,
-      repoId: 'repo1',
       active: true,
-      repoOwnerExecutionHostId: 'local',
+      repoHostId: 'local',
       currentHeadOid: wt.head,
       linkedGitHubPR: null,
       linkedGitLabMR: null
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalledWith({
       worktreeId: wt.id,
@@ -183,9 +184,7 @@ describe('worktree remote runtime mutations', () => {
       slug: { owner: 'acme', repo: 'quirky' },
       number: 43
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalledWith({
       worktreeId: wt.id,
@@ -236,9 +235,7 @@ describe('worktree remote runtime mutations', () => {
       slug: { owner: 'acme', repo: 'quirky' },
       number: 42
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
     store.setState({
       worktreesByRepo: {
         repo1: [{ ...wt, linkedPR: null, suppressedGitHubPR: 42 }]
@@ -246,9 +243,7 @@ describe('worktree remote runtime mutations', () => {
     })
 
     resolveLookup(confirmedReview(42))
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
   })
@@ -288,19 +283,16 @@ describe('worktree remote runtime mutations', () => {
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBeNull()
     await vi.waitFor(() => expect(readHostedReview).toHaveBeenCalled())
     expect(readHostedReview).toHaveBeenCalledWith({
-      repoPath: '/repos/quirky',
+      repo: 'id:repo1',
       branch: 'feature/pr-link',
       force: true,
-      repoId: 'repo1',
       active: true,
-      repoOwnerExecutionHostId: 'local',
+      repoHostId: 'local',
       currentHeadOid: wt.head,
       linkedGitHubPR: null,
       linkedGitLabMR: null
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalledWith({
       worktreeId: wt.id,
@@ -351,18 +343,14 @@ describe('worktree remote runtime mutations', () => {
       number: 42
     })
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     store.setState({
       worktreesByRepo: { repo1: [{ ...wt, linkedPR: 7 }] }
     })
 
     resolveLookup(confirmedReview(42))
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBe(7)
     expect(
@@ -412,9 +400,7 @@ describe('worktree remote runtime mutations', () => {
       number: 42
     })
 
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.resolvePrBase).toHaveBeenCalledWith({
       repoId: 'repo1',
@@ -429,9 +415,7 @@ describe('worktree remote runtime mutations', () => {
       baseBranch: 'main',
       pushTarget: { remoteName: 'origin', branchName: 'feature/pr-link' }
     })
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBe(7)
     expect(
@@ -473,9 +457,7 @@ describe('worktree remote runtime mutations', () => {
       number: 1
     })
 
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBeNull()
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalledWith({
@@ -516,20 +498,17 @@ describe('worktree remote runtime mutations', () => {
     expect(store.getState().worktreesByRepo.repo1[0]?.linkedPR).toBeNull()
     await vi.waitFor(() => expect(readHostedReview).toHaveBeenCalled())
     expect(readHostedReview).toHaveBeenCalledWith({
-      repoPath: '/repos/quirky',
+      repo: 'id:repo1',
       branch: 'feature/pr-link',
       force: true,
-      repoId: 'repo1',
       active: true,
-      repoOwnerExecutionHostId: 'local',
+      repoHostId: 'local',
       currentHeadOid: wt.head,
       linkedGitHubPR: null,
       linkedGitLabMR: null
     })
 
-    for (let i = 0; i < 20; i++) {
-      await Promise.resolve()
-    }
+    await flushAsyncWork()
 
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
   })

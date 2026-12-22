@@ -1,12 +1,14 @@
 // A paired server whose main takes layout intents (`layout.intents.v1`) draws its workspaces in
-// this window from its layout stream instead of the session.tabs mirror (design H5). One source per
-// workspace at a time: the mirror stops writing a workspace's layout as the stream's snapshot comes
-// in, and gets it back, with a fresh snapshot, when the stream stops. session.tabs keeps flowing for
-// terminal handles and statuses either way.
+// this window from its layout stream alone. A lost stream or connection leaves the last frames
+// standing until the stream's next snapshot; only a server that turns out not to stream (unpaired,
+// refusing, downgraded) returns its workspaces to the session.tabs mirror. session.tabs keeps
+// flowing for terminal handles, statuses and page content either way.
 
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { parseRemoteRuntimePtyId } from '../../../shared/remote-runtime-pty-id'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
+import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
@@ -15,7 +17,11 @@ import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from './runtime-host-connection-state'
-import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import {
+  createServerLayoutFrameTranslator,
+  type ServerTerminalHandleOf
+} from './server-layout-frame-ids'
+import { withClientView } from './server-layout-frame-client-view'
 import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { createServerViewReport, onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
@@ -35,46 +41,69 @@ type FramesStore = {
 }
 
 type ServerFrames = {
-  /** Hands the server's workspaces back to the mirror unless a replacement stream takes them. */
-  close: (handBack: boolean) => void
-  /** The workspaces the mirror leaves to this stream now. */
-  gated: () => ReadonlySet<string>
+  /** Ends the stream, leaving its workspaces as drawn; answers which ones the mirror must not write. */
+  close: () => ReadonlySet<string>
 }
 
-/** Workspaces this server's stream draws: ones the window holds that it mirrors from this server. */
+/**
+ * Leaves the mirror only the workspaces outside `keys`. One that `owns` still calls this server's
+ * and that leaves the set keeps its frame tree until a fresh session.tabs snapshot replaces it.
+ */
+function gateServerWorkspaces(
+  environmentId: string,
+  previous: ReadonlySet<string>,
+  keys: ReadonlySet<string>,
+  owns: (key: string) => boolean
+): void {
+  setFrameDrawnServerWorkspaces(environmentId, keys)
+  for (const key of previous) {
+    if (!keys.has(key) && owns(key)) {
+      resyncMirroredServerWorkspace(environmentId, key).catch((error: unknown) => {
+        console.warn('[layout-owner] a server workspace could not return to the mirror:', error)
+      })
+    }
+  }
+}
+
+/**
+ * Workspaces this server's stream draws: every one it owns, visited here or not. The sidebar, Cmd-J
+ * and agent rows read their tabs, and once gated nothing else writes them.
+ */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) &&
-    mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+}
+
+/** The handle this window's pane shows, which outlives a lost connection and a pending surface. */
+function drawnTerminalHandle(store: FramesStore, environmentId: string): ServerTerminalHandleOf {
+  return (hostTabId, leafId) => {
+    const layout = store.getState().terminalLayoutsByTabId[toWebTerminalSurfaceTabId(hostTabId)]
+    const ptyId = layout?.ptyIdsByLeafId?.[leafId]
+    const drawn = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
+    return drawn?.environmentId === environmentId ? drawn.handle : null
+  }
 }
 
 function openServerFrames(
   store: FramesStore,
   environmentId: string,
-  /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
+  /** An earlier stream's workspaces, still drawn as its frames left them. */
   inherited: ReadonlySet<string>
 ): ServerFrames {
   const translator = createServerLayoutFrameTranslator(
     environmentId,
     (worktreeId) => (hostTabId, leafId) =>
-      mirroredTerminalHandle(environmentId, worktreeId, hostTabId, leafId)
+      mirroredTerminalHandle(environmentId, worktreeId, hostTabId, leafId),
+    drawnTerminalHandle(store, environmentId)
   )
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
   let gated = inherited
-  /** From the stream's snapshot until it stops: only then do its frames draw. */
+  /** From the stream's first snapshot: only then do its frames draw. */
   let live = false
-  /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror. */
   const gate = (keys: ReadonlySet<string>): void => {
-    const returned = [...gated].filter((key) => !keys.has(key) && owns(key))
+    const previous = gated
     gated = keys
-    setFrameDrawnServerWorkspaces(environmentId, keys)
-    for (const key of returned) {
-      // The frame tree stays until the fresh snapshot replaces it: never an empty tree between.
-      resyncMirroredServerWorkspace(environmentId, key).catch((error: unknown) => {
-        console.warn('[layout-owner] a server workspace could not return to the mirror:', error)
-      })
-    }
+    gateServerWorkspaces(environmentId, previous, keys, owns)
   }
   /** Gates the workspaces the stream holds that are this server's; returns the ones newly gated. */
   const regate = (): string[] => {
@@ -97,11 +126,6 @@ function openServerFrames(
         ? serverHeldPanes([...gated].flatMap((key) => translator.serverLayout(key) ?? []))
         : []
     )
-  }
-  const handBack = (): void => {
-    live = false
-    gate(new Set())
-    showHeld()
   }
   const draws = serverDraws(environmentId)
   const viewReport = createServerViewReport(environmentId)
@@ -153,9 +177,12 @@ function openServerFrames(
       showHeld()
       return translated
     },
+    withOwnView: (state, built, keys) => withClientView(environmentId, state, built, keys),
     onStatus: (status) => {
-      if (status.state === 'lost' || status.state === 'refused') {
-        handBack()
+      if (status.state === 'refused') {
+        live = false
+        gate(new Set())
+        showHeld()
       }
     }
   })
@@ -186,25 +213,30 @@ function openServerFrames(
   })
   sync.start()
   return {
-    gated: () => gated,
-    close: (returnWorkspaces) => {
+    close: () => {
       stopRouting()
       stopHandles()
       stopControlWatch()
       sync.close()
-      if (returnWorkspaces) {
-        handBack()
-      } else {
-        showServerLayoutHeldPanes(environmentId, [])
-      }
+      showServerLayoutHeldPanes(environmentId, [])
+      return gated
     }
   }
 }
 
-/** Opens one stream per reachable server advertising the capability; reopens on a new runtime or
- *  pairing, and closes when the server is removed or stops advertising it. */
+/** Opens one stream per reachable server advertising the capability and reopens it on a new runtime,
+ *  pairing or connection; a server removed or no longer advertising it goes back to the mirror. */
 export function installServerLayoutFrames(store: FramesStore): () => void {
   const open = new Map<string, { identity: string; frames: ServerFrames }>()
+  /** Streams closed with their server: environment → the workspaces its last frames still draw. */
+  const parked = new Map<string, ReadonlySet<string>>()
+  const returnToMirror = (environmentId: string, keys: ReadonlySet<string>): void =>
+    gateServerWorkspaces(
+      environmentId,
+      keys,
+      new Set(),
+      (key) => mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
+    )
   let inputs: unknown[] = []
   const reconcile = (state: AppState): void => {
     const next = [state.runtimeEnvironments, state.runtimeStatusByEnvironmentId]
@@ -213,30 +245,32 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     }
     inputs = next
     const wanted = new Map<string, string>()
+    const streaming = new Set<string>()
     for (const environment of state.runtimeEnvironments) {
       const entry = state.runtimeStatusByEnvironmentId.get(environment.id)
       const status = lastVerifiedRuntimeStatus(entry)
       // Why every paired server, not the focused one: each draws only the workspaces it owns.
-      if (
-        status?.capabilities?.includes(LAYOUT_INTENTS_RUNTIME_CAPABILITY) &&
-        !isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
-      ) {
+      if (!status?.capabilities?.includes(LAYOUT_INTENTS_RUNTIME_CAPABILITY)) {
+        continue
+      }
+      streaming.add(environment.id)
+      if (!isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
         wanted.set(
           environment.id,
           `${status.runtimeId}|${environment.pairingRevision ?? environment.createdAt}|${entry?.connectionGeneration ?? 0}`
         )
       }
     }
-    const replaced = new Map<string, ReadonlySet<string>>()
     for (const [environmentId, entry] of open) {
       if (wanted.get(environmentId) !== entry.identity) {
         open.delete(environmentId)
-        // A replacement stream's snapshot takes the workspaces over; anything else returns them.
-        const replacing = wanted.has(environmentId)
-        entry.frames.close(!replacing)
-        if (replacing) {
-          replaced.set(environmentId, entry.frames.gated())
-        }
+        parked.set(environmentId, entry.frames.close())
+      }
+    }
+    for (const [environmentId, keys] of parked) {
+      if (!streaming.has(environmentId)) {
+        parked.delete(environmentId)
+        returnToMirror(environmentId, keys)
       }
     }
     for (const [environmentId, identity] of wanted) {
@@ -244,8 +278,9 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
         const frames = openServerFrames(
           store,
           environmentId,
-          replaced.get(environmentId) ?? new Set()
+          parked.get(environmentId) ?? new Set()
         )
+        parked.delete(environmentId)
         open.set(environmentId, { identity, frames })
       }
     }
@@ -254,10 +289,14 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   const stop = store.subscribe(reconcile)
   return () => {
     stop()
-    for (const { frames } of open.values()) {
-      frames.close(true)
+    for (const [environmentId, { frames }] of open) {
+      parked.set(environmentId, frames.close())
     }
     open.clear()
+    for (const [environmentId, keys] of parked) {
+      returnToMirror(environmentId, keys)
+    }
+    parked.clear()
   }
 }
 

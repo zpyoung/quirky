@@ -1,3 +1,5 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import type { GitHubProjectMutationResult } from '../../../../../shared/github/project-result-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
 import type { Repo } from '../../../../../shared/repo-types'
@@ -101,14 +103,12 @@ export function GHAssigneesCell({
                 number: item.number,
                 updates
               }
-              const res =
-                target.kind === 'environment'
-                  ? await callRuntimeRpc<
-                      Awaited<ReturnType<typeof window.api.gh.updateIssueBySlug>>
-                    >(target, 'github.project.updateIssueBySlug', args, {
-                      timeoutMs: 30_000
-                    })
-                  : await window.api.gh.updateIssueBySlug(args)
+              const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+                target,
+                'github.project.updateIssueBySlug',
+                args,
+                { timeoutMs: 30_000 }
+              )
               if (!res.ok) {
                 throw new Error(res.error.message)
               }
@@ -117,30 +117,20 @@ export function GHAssigneesCell({
             if (repo) {
               const runtimeRepoId =
                 sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-              const res =
-                target.kind === 'environment'
-                  ? await callRuntimeRpc<{
-                      ok?: boolean
-                      error?: string
-                    }>(
-                      target,
-                      'github.updateIssue',
-                      {
-                        repo: runtimeRepoId,
-                        number: item.number,
-                        updates
-                      },
-                      {
-                        timeoutMs: 30_000
-                      }
-                    )
-                  : await window.api.gh.updateIssue({
-                      repoPath: repo.path,
-                      repoId: repo.id,
-                      sourceContext,
-                      number: item.number,
-                      updates
-                    })
+              const res = await callRuntimeRpc<{ ok?: boolean; error?: string }>(
+                target,
+                'github.updateIssue',
+                {
+                  ...gitHubRepoParams(target, runtimeRepoId, {
+                    repoPath: repo.path,
+                    repoId: repo.id,
+                    sourceContext
+                  }),
+                  number: item.number,
+                  updates
+                },
+                { timeoutMs: 30_000 }
+              )
               if (res && res.ok === false) {
                 throw new Error(res.error)
               }

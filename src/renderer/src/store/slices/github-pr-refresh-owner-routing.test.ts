@@ -11,6 +11,7 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 const runtimeEnvironmentCall = vi.fn()
 const runtimeEnvironmentTransportCall = vi.fn()
@@ -19,13 +20,13 @@ const reportVisiblePRRefreshCandidates = vi.fn().mockResolvedValue(true)
 
 const mockApi = {
   gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
     refreshPRNow: vi.fn().mockResolvedValue({ kind: 'no-pr', fetchedAt: 1 }),
     enqueuePRRefresh,
     reportVisiblePRRefreshCandidates,
     issue: vi.fn().mockResolvedValue(null)
   },
   hostedReview: { forBranch: vi.fn().mockResolvedValue(null) },
+  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   runtimeEnvironments: { call: runtimeEnvironmentTransportCall },
   cache: {
     getGitHub: vi.fn().mockResolvedValue(null),

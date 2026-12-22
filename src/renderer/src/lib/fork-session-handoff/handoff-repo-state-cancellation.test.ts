@@ -3,6 +3,7 @@ import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/runtime-compatibility-test-fixture'
 import { getRuntimeGitDiff } from '@/runtime/runtime-git-diff-client'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import type { HandoffTargetResolution } from './handoff-target-resolution'
 import { fetchHandoffRepoState } from './handoff-repo-state'
 
@@ -11,9 +12,8 @@ vi.mock('@/lib/resolve-owner', () => ({
 }))
 
 const gitStatus = vi.fn()
-const gitCancelStatus = vi.fn()
 const gitDiff = vi.fn()
-const gitCancelDiff = vi.fn()
+let runtime: ReturnType<typeof localRuntimeApi>
 const runtimeEnvironmentCall = vi.fn()
 const runtimeEnvironmentSubscribe = vi.fn()
 const runtimeEnvironmentCancelSubscription = vi.fn()
@@ -40,23 +40,14 @@ beforeEach(() => {
   clearRuntimeCompatibilityCacheForTests()
   vi.mocked(runtimeTargetForWorkspaceOwner).mockReset()
   gitStatus.mockReset()
-  gitCancelStatus.mockReset()
-  gitCancelStatus.mockResolvedValue(undefined)
   gitDiff.mockReset()
-  gitCancelDiff.mockReset()
-  gitCancelDiff.mockResolvedValue(undefined)
+  runtime = localRuntimeApi({ 'git.status': gitStatus, 'git.diff': gitDiff })
   runtimeEnvironmentCall.mockReset()
   runtimeEnvironmentSubscribe.mockReset()
   runtimeEnvironmentCancelSubscription.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('window', {
     api: {
-      git: {
-        status: gitStatus,
-        cancelStatus: gitCancelStatus,
-        diff: gitDiff,
-        cancelDiff: gitCancelDiff
-      },
-      runtime: { call: vi.fn() },
+      runtime,
       runtimeEnvironments: {
         call: runtimeEnvironmentCall,
         subscribe: runtimeEnvironmentSubscribe,
@@ -83,8 +74,8 @@ describe('handoff repo-state diff cancellation', () => {
       )
     ).rejects.toMatchObject({ name: 'AbortError' })
 
-    expect(gitDiff).not.toHaveBeenCalled()
-    expect(gitCancelDiff).not.toHaveBeenCalled()
+    expect(runtime.call).not.toHaveBeenCalled()
+    expect(runtime.cancelCall).not.toHaveBeenCalled()
   })
 
   it('removes cancellation after a signalled local diff settles', async () => {
@@ -108,10 +99,10 @@ describe('handoff repo-state diff cancellation', () => {
     )
     controller.abort()
 
-    expect(gitCancelDiff).not.toHaveBeenCalled()
+    expect(runtime.cancelCall).not.toHaveBeenCalled()
   })
 
-  it('aborts a pending SSH IPC diff and rejects the handoff promptly', async () => {
+  it('aborts a pending local-runtime diff of an SSH workspace and rejects the handoff promptly', async () => {
     vi.mocked(runtimeTargetForWorkspaceOwner).mockReturnValue({ kind: 'local' })
     gitStatus.mockResolvedValue(status)
     const diff = Promise.withResolvers<never>()
@@ -125,14 +116,15 @@ describe('handoff repo-state diff cancellation', () => {
       signal: controller.signal
     })
     await vi.waitFor(() => expect(gitDiff).toHaveBeenCalledOnce())
-    const requestToken = gitDiff.mock.calls[0]?.[0]?.requestToken
+    const callId = runtime.call.mock.calls.find(([request]) => request.method === 'git.diff')?.[0]
+      .callId
 
     const assertion = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
     controller.abort()
     await assertion
 
-    expect(gitCancelDiff).toHaveBeenCalledWith({ requestToken })
-    expect(requestToken).toEqual(expect.any(String))
+    expect(runtime.cancelCall).toHaveBeenCalledWith(callId)
+    expect(callId).toEqual(expect.any(String))
   })
 
   it('aborts a pending remote-runtime diff without serializing the signal', async () => {

@@ -5,18 +5,47 @@ import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
 import { createTestStore, makeWorktree, seedStore } from './store-test-helpers'
 import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
+import { loadMainLayoutModel } from '@/runtime/main-loaded-layout-frames.test-fixture'
+import {
+  openWorkspaceLayoutFrameSync,
+  type WorkspaceLayoutFrameSync
+} from '@/runtime/workspace-layout-frame-sync'
+import { emptySession } from '../../../../shared/workspace-layout/workspace-layout-session.test-fixture'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands and its frames.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
   ).runtimeRpcClientWithLayoutApply(await importOriginal())
 )
 
+vi.mock('@/runtime/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+
 const WORKTREE_ID = 'repo1::/path/wt1'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 
-function seedWorktree(store: ReturnType<typeof createTestStore>, enabled: boolean): string {
+let frames: WorkspaceLayoutFrameSync | null = null
+
+/** Main's answers drawn, and the timer that lets go of a tab the window drew first. */
+async function framesDrawn(): Promise<void> {
+  await layoutApplyTestTransport.settle()
+  await vi.advanceTimersByTimeAsync(0)
+}
+
+// A title main gives shows only through its frame.
+async function seedWorktree(
+  store: ReturnType<typeof createTestStore>,
+  enabled: boolean
+): Promise<string> {
+  layoutApplyTestTransport.useMainModel(loadMainLayoutModel('local', emptySession()))
+  layoutApplyTestTransport.answerWith('apply')
+  frames = openWorkspaceLayoutFrameSync(store)
+  frames.start()
+  await Promise.resolve()
   seedStore(store, {
     settings: {
       ...getDefaultSettings('/tmp'),
@@ -26,25 +55,30 @@ function seedWorktree(store: ReturnType<typeof createTestStore>, enabled: boolea
       repo1: [makeWorktree({ id: WORKTREE_ID, repoId: 'repo1', path: '/path/wt1' })]
     }
   })
-  return store.getState().createTab(WORKTREE_ID).id
+  const tabId = store.getState().createTab(WORKTREE_ID).id
+  await framesDrawn()
+  return tabId
 }
 
 describe('generated agent tab titles', () => {
   afterEach(() => {
+    frames?.close()
+    frames = null
+    layoutApplyTestTransport.reset()
     vi.useRealTimers()
   })
 
   it('stays disabled by default when agent prompts arrive', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, false)
+    const tabId = await seedWorktree(store, false)
 
     store.getState().setAgentStatus(makePaneKey(tabId, LEAF_ID), {
       state: 'working',
       prompt: 'Refactor the auth middleware',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBeUndefined()
     expect(store.getState().unifiedTabsByWorktree[WORKTREE_ID][0].generatedLabel).toBeUndefined()
@@ -53,20 +87,20 @@ describe('generated agent tab titles', () => {
   it('generates one stable title from the first known agent prompt when enabled', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
 
     store.getState().setAgentStatus(makePaneKey(tabId, LEAF_ID), {
       state: 'working',
       prompt: 'Can you please refactor the auth middleware to use JWT tokens?',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setAgentStatus(makePaneKey(tabId, LEAF_ID), {
       state: 'working',
       prompt: 'Replace this with a later task name',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
@@ -79,7 +113,7 @@ describe('generated agent tab titles', () => {
   it('replaces a raw dispatch preamble title when orchestration display metadata arrives', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
     const paneKey = makePaneKey(tabId, LEAF_ID)
 
     store.getState().setAgentStatus(paneKey, {
@@ -94,7 +128,7 @@ quirky orchestration send --to term_parent
 Implement the detailed worker instructions that should not be the short label`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Implement the detailed worker'
@@ -108,7 +142,7 @@ Implement the detailed worker instructions that should not be the short label`,
         displayName: 'Better worker label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Better worker label'
@@ -121,7 +155,7 @@ Implement the detailed worker instructions that should not be the short label`,
   it('does not replace with sticky orchestration when a new non-dispatch prompt arrives', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
     const paneKey = makePaneKey(tabId, LEAF_ID)
     const dispatchPrompt = `You are working inside Quirky, a multi-agent IDE. You are a dispatched worker.
 Your task ID is: task-1
@@ -137,7 +171,7 @@ Implement the detailed worker instructions that should not be the short label`
       prompt: dispatchPrompt,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setRuntimeAgentOrchestrationByPaneKey({
       [paneKey]: {
         taskId: 'task-1',
@@ -146,7 +180,7 @@ Implement the detailed worker instructions that should not be the short label`
         displayName: 'Better worker label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Better worker label'
     )
@@ -158,7 +192,7 @@ Implement the detailed worker instructions that should not be the short label`
       prompt: 'Refactor the auth middleware to use JWT tokens for session recovery',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Better worker label'
@@ -168,7 +202,7 @@ Implement the detailed worker instructions that should not be the short label`
   it('generates from a new non-dispatch prompt when sticky orchestration remains but no title exists', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, false)
     const paneKey = makePaneKey(tabId, LEAF_ID)
 
     // Seed sticky orchestration without a prior generated title (e.g. feature was off).
@@ -181,7 +215,7 @@ Your task ID is: task-1
 Old dispatch task that already finished`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setRuntimeAgentOrchestrationByPaneKey({
       [paneKey]: {
         taskId: 'task-1',
@@ -190,31 +224,17 @@ Old dispatch task that already finished`,
         displayName: 'Stale worker label'
       }
     })
-    await layoutApplyTestTransport.settle()
-    // Clear any title set during the dispatch turn so the next non-dispatch
-    // prompt is a pure first-write with sticky orchestration still present.
-    const tabs = store.getState().tabsByWorktree[WORKTREE_ID]
-    store.setState({
-      tabsByWorktree: {
-        ...store.getState().tabsByWorktree,
-        [WORKTREE_ID]: tabs.map((tab) =>
-          tab.id === tabId ? { ...tab, generatedTitle: undefined } : tab
-        )
-      },
-      unifiedTabsByWorktree: {
-        ...store.getState().unifiedTabsByWorktree,
-        [WORKTREE_ID]: (store.getState().unifiedTabsByWorktree[WORKTREE_ID] ?? []).map((tab) =>
-          tab.id === tabId ? { ...tab, generatedLabel: undefined } : tab
-        )
-      }
-    })
+    await framesDrawn()
+    // The next non-dispatch prompt is a pure first write with sticky orchestration still present.
+    store.setState({ settings: { ...getDefaultSettings('/tmp'), tabAutoGenerateTitle: true } })
+    expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBeUndefined()
 
     store.getState().setAgentStatus(paneKey, {
       state: 'working',
       prompt: 'Can you please refactor the auth middleware to use JWT tokens?',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
@@ -227,7 +247,7 @@ Old dispatch task that already finished`,
   it('does not re-pin sticky task A labels onto a later dispatch task B preamble', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
     const paneKey = makePaneKey(tabId, LEAF_ID)
 
     store.getState().setAgentStatus(paneKey, {
@@ -239,7 +259,7 @@ Your task ID is: task-a
 Implement task A worker instructions that should not stick`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setRuntimeAgentOrchestrationByPaneKey({
       [paneKey]: {
         taskId: 'task-a',
@@ -248,7 +268,7 @@ Implement task A worker instructions that should not stick`,
         displayName: 'Worker A label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe('Worker A label')
 
     store.getState().setAgentStatus(paneKey, {
@@ -260,7 +280,7 @@ Your task ID is: task-b
 Implement task B worker instructions for the next dispatch`,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Implement task B worker instructions'
@@ -270,7 +290,7 @@ Implement task B worker instructions for the next dispatch`,
   it('does not force-replace titles when sticky orchestration updates after a non-dispatch prompt', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
     const paneKey = makePaneKey(tabId, LEAF_ID)
 
     store.getState().setAgentStatus(paneKey, {
@@ -278,7 +298,7 @@ Implement task B worker instructions for the next dispatch`,
       prompt: 'Can you please refactor the auth middleware to use JWT tokens?',
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
     )
@@ -291,7 +311,7 @@ Implement task B worker instructions for the next dispatch`,
         displayName: 'Stale orchestration label'
       }
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     expect(store.getState().tabsByWorktree[WORKTREE_ID][0].generatedTitle).toBe(
       'Refactor the auth middleware to use JWT'
@@ -302,7 +322,7 @@ Implement task B worker instructions for the next dispatch`,
     vi.useFakeTimers()
     const trimSpy = vi.spyOn(String.prototype, 'trim')
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
     const prompt = `Fix the flaky status tests ${'large pasted text '.repeat(5000)}`
 
     store.getState().setAgentStatus(makePaneKey(tabId, LEAF_ID), {
@@ -310,7 +330,7 @@ Implement task B worker instructions for the next dispatch`,
       prompt,
       agentType: 'codex'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     const tab = store.getState().tabsByWorktree[WORKTREE_ID][0]
     expect(tab.generatedTitle).toBe('Fix the flaky status tests large pasted')
@@ -324,18 +344,18 @@ Implement task B worker instructions for the next dispatch`,
   it('keeps manual rename precedence over generated and live titles', async () => {
     vi.useFakeTimers()
     const store = createTestStore()
-    const tabId = seedWorktree(store, true)
+    const tabId = await seedWorktree(store, true)
 
     store.getState().setAgentStatus(makePaneKey(tabId, LEAF_ID), {
       state: 'working',
       prompt: 'Fix the flaky status tests',
       agentType: 'claude'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().updateTabTitle(tabId, 'Claude working')
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
     store.getState().setTabCustomTitle(tabId, 'Status tests')
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     const tab = store.getState().tabsByWorktree[WORKTREE_ID][0]
     expect(resolveTerminalTabTitle(tab, true)).toBe('Status tests')
@@ -363,7 +383,7 @@ Implement task B worker instructions for the next dispatch`,
       prompt: 'Fix the flaky status tests',
       agentType: 'claude'
     })
-    await layoutApplyTestTransport.settle()
+    await framesDrawn()
 
     const tab = store.getState().tabsByWorktree[WORKTREE_ID][0]
     expect(tab.generatedTitle).toBeUndefined()

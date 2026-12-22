@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { layoutApplyTestDouble } from '@/runtime/layout-apply-test-double'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
@@ -233,27 +232,17 @@ describe('terminal tab title batches', () => {
       'Final live title',
       'Second visible'
     ])
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      // Main takes the generated title for the tab's first row; its frame draws it, so the window
-      // writes none of its own.
-      await vi.waitFor(() =>
-        expect(Object.values(titlesSentToMain())).toContain('Generated duplicate title for remote')
-      )
-      expect(store.getState().tabsByWorktree.owner?.map((tab) => tab.generatedTitle)).toEqual([
-        undefined,
-        undefined
-      ])
-      expect(
-        store.getState().unifiedTabsByWorktree.owner?.map((tab) => tab.generatedLabel)
-      ).toEqual([undefined, undefined])
-      return
-    }
+    // Main takes the generated title for the tab's first row; its frame draws it, so the window
+    // writes none of its own.
+    await vi.waitFor(() =>
+      expect(Object.values(titlesSentToMain())).toContain('Generated duplicate title for remote')
+    )
     expect(store.getState().tabsByWorktree.owner?.map((tab) => tab.generatedTitle)).toEqual([
-      'Generated duplicate title for remote',
-      'Generated duplicate title for remote'
+      undefined,
+      undefined
     ])
     expect(store.getState().unifiedTabsByWorktree.owner?.map((tab) => tab.generatedLabel)).toEqual([
-      'Generated duplicate title for remote',
+      undefined,
       undefined
     ])
   })
@@ -340,22 +329,18 @@ describe('terminal tab title batches', () => {
     main.commands.length = 0
     store.getState().setGeneratedTabTitlesFromAgentPrompts(updates)
 
-    // A layout-owner build sends main the batch as one rename; main's frame (not modelled here)
+    // The window sends main the batch as one rename; main's frame (not modelled here)
     // is its one store write, so the window writes none.
     await vi.waitFor(() =>
-      expect(main.commands.map((command) => command.type)).toEqual(
-        QUIRKY_LAYOUT_OWNER_IS_MAIN ? ['renameTabs'] : []
-      )
+      expect(main.commands.map((command) => command.type)).toEqual(['renameTabs'])
     )
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     unsubscribe()
-    expect(publications).toBe(QUIRKY_LAYOUT_OWNER_IS_MAIN ? 0 : 1)
-    // A layout-owner build adds a second linear pass: the dry run that picks main's renames.
-    expect(fixture.getIdReads()).toBeLessThanOrEqual(QUIRKY_LAYOUT_OWNER_IS_MAIN ? 710 : 305)
+    expect(publications).toBe(0)
+    // Sending to main adds a second linear pass: the dry run that picks main's renames.
+    expect(fixture.getIdReads()).toBeLessThanOrEqual(710)
     const titleOf = (worktreeId: string): string | null | undefined =>
-      QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? titlesSentToMain()[store.getState().unifiedTabsByWorktree[worktreeId]![0]!.id]
-        : store.getState().tabsByWorktree[worktreeId]?.[0]?.generatedTitle
+      titlesSentToMain()[store.getState().unifiedTabsByWorktree[worktreeId]![0]!.id]
     expect(titleOf('wt-0')).toBe('Replacement title for a newer dispatch')
     expect(titleOf('wt-99')).toBe('Refactor remote module 99 for startup')
   })

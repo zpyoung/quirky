@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Repo } from '../../shared/repo-types'
+import {
+  resolveRuntimeGitHubWorktreeBase,
+  type RuntimeGitHubWorktreeBaseArgs
+} from '../runtime/runtime-github-worktree-base'
 import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../shared/review-head-tracking-ref'
 import { getPullRequestPushTargetMock, gitExecFileAsyncMock } from './worktrees-test-module-mocks'
-import { handlers, harnessRepo, setupWorktreeHandlers, store } from './worktrees-test-harness'
+import { harnessRepo, setupWorktreeHandlers, store } from './worktrees-test-harness'
 import { ORIGIN_HEAD_COMPONENT, ORIGIN_REMOTE_URL } from './worktrees-test-fixtures'
-import type { WorktreeRuntimeStub } from './worktrees-test-runtime-stub'
 
 vi.mock('electron', async () =>
   (await import('./worktrees-test-module-mocks')).electronModuleMock()
@@ -86,11 +90,22 @@ vi.mock('./pty/provider/state-cleanup', async () =>
 )
 
 describe('registerWorktreeHandlers', () => {
-  let runtimeStub: WorktreeRuntimeStub
-
   beforeEach(() => {
-    runtimeStub = setupWorktreeHandlers()
+    setupWorktreeHandlers()
   })
+
+  const resolvePrBase = (
+    args: Omit<RuntimeGitHubWorktreeBaseArgs, 'repoSelector'> & { repoId: string }
+  ) =>
+    resolveRuntimeGitHubWorktreeBase(
+      { ...args, repoSelector: `id:${args.repoId}` },
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only the store members the harness stubs.
+        store: store as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case seeds the row getRepo answers with.
+        resolveRepo: async () => store.getRepo(args.repoId) as Repo
+      }
+    )
 
   it('resolves a fork PR base even when push-target discovery fails', async () => {
     getPullRequestPushTargetMock.mockRejectedValueOnce(new Error('lookup failed'))
@@ -104,7 +119,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1849,
       headRefName: 'feat/onboarding-model-choice-782',
@@ -133,7 +148,7 @@ describe('registerWorktreeHandlers', () => {
     gitExecFileAsyncMock.mockResolvedValue({ stdout: `${ORIGIN_REMOTE_URL}\n`, stderr: '' })
 
     const result = await Promise.resolve(
-      handlers['worktrees:resolvePrBase'](null, {
+      resolvePrBase({
         repoId: 'repo-1',
         prNumber: 1849,
         headRefName: 'feat/x'
@@ -141,7 +156,7 @@ describe('registerWorktreeHandlers', () => {
     ).catch((error: unknown) => error)
 
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
-    expect(JSON.stringify(result)).toMatch(/SSH/)
+    expect(result).toMatchObject({ code: expect.stringMatching(/^ssh_/), connectionId: 'gpu' })
   })
 
   it('falls back to refs/pull/<N>/head when branch fetch fails for a PR', async () => {
@@ -164,7 +179,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1849,
       headRefName: 'feat/onboarding-model-choice-782'
@@ -206,7 +221,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1849,
       headRefName: 'feat/onboarding-model-choice-782'
@@ -219,31 +234,6 @@ describe('registerWorktreeHandlers', () => {
     expect(result).toMatchObject({
       error:
         'Failed to fetch origin/feat/onboarding-model-choice-782: fatal: unable to access repo: Could not resolve host: github.com'
-    })
-  })
-
-  it('delegates GitLab MR base resolution through the runtime implementation', async () => {
-    runtimeStub.resolveManagedMrBase.mockResolvedValueOnce({
-      baseBranch: 'fork-mr-sha',
-      pushTarget: { remoteName: 'origin', branchName: 'feature/mr' }
-    })
-
-    const result = await handlers['worktrees:resolveMrBase'](null, {
-      repoId: 'repo-1',
-      mrIid: 42,
-      sourceBranch: 'feature/mr',
-      isCrossRepository: true
-    })
-
-    expect(runtimeStub.resolveManagedMrBase).toHaveBeenCalledWith({
-      repoSelector: 'id:repo-1',
-      mrIid: 42,
-      sourceBranch: 'feature/mr',
-      isCrossRepository: true
-    })
-    expect(result).toMatchObject({
-      baseBranch: 'fork-mr-sha',
-      pushTarget: { remoteName: 'origin', branchName: 'feature/mr' }
     })
   })
 })

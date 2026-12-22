@@ -1,5 +1,5 @@
-// The session a layout-owner build's main writes for a representative set of layout commands
-// (layout-owner-written-session-golden.test.ts), which a switch-off build must restore unchanged.
+// The session main writes for a representative set of layout commands
+// (layout-owner-written-session-golden.test.ts).
 
 import { join } from 'node:path'
 

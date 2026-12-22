@@ -20,6 +20,7 @@ import {
   createProjectFixtures,
   expectRuntimeActivation,
   injectSameIdLocalActivationCollision,
+  installActivationGateSeam,
   installFinalActivationGate
 } from './pr11346-selected-runtime-identity-oracle'
 
@@ -111,6 +112,7 @@ async function runSelectedRuntimeAddJourney(
       isVisible: true,
       wasVisible: false
     })
+    await installActivationGateSeam(client.page)
     let startedAt = Date.now()
     await setActiveRuntimePreference(client.page, null)
     await setActiveRuntimePreference(client.page, client.environmentId)

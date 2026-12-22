@@ -23,6 +23,7 @@ type TooltipState = {
   cursor: string
   paneBottom: number
   terminalBottom: number
+  paddingY: number
   tooltipTop: number
   tooltipBottom: number
   tooltipHeight: number
@@ -100,6 +101,10 @@ async function readTooltipState(page: Page, tabId: string): Promise<TooltipState
       cursor: getComputedStyle(screen).cursor,
       paneBottom: paneRect.bottom,
       terminalBottom: terminalRect?.bottom ?? 0,
+      // the pane pads its terminal equally above and below; an untitled pane's top margin is it
+      paddingY: Number.parseFloat(
+        getComputedStyle(pane.terminal.element!.parentElement!).marginTop
+      ),
       tooltipTop: tooltipRect.top,
       tooltipBottom: tooltipRect.bottom,
       tooltipHeight: tooltipRect.height
@@ -144,7 +149,7 @@ test.describe('Issue #12656 terminal link tooltip', () => {
       throw new Error('URL probe disappeared before hover')
     }
     const idle = await readTooltipState(quirkyPage, probe.tabId)
-    expect(Math.abs(idle.paneBottom - idle.terminalBottom)).toBeLessThanOrEqual(1)
+    expect(Math.abs(idle.paneBottom - idle.terminalBottom - idle.paddingY)).toBeLessThanOrEqual(1)
     await expect
       .poll(async () => {
         const currentProbe = await locateUrl(quirkyPage, url)
@@ -160,7 +165,9 @@ test.describe('Issue #12656 terminal link tooltip', () => {
     const hovered = await readTooltipState(quirkyPage, probe.tabId)
     expect(hovered.text).toContain(url)
     expect(hovered.tooltipHeight).toBeGreaterThan(0)
-    expect(Math.abs(hovered.paneBottom - hovered.terminalBottom)).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(hovered.paneBottom - hovered.terminalBottom - hovered.paddingY)
+    ).toBeLessThanOrEqual(1)
     expect(Math.abs(hovered.paneBottom - hovered.tooltipBottom)).toBeLessThanOrEqual(1)
     expect(hovered.tooltipTop).toBeLessThan(hovered.terminalBottom)
     await captureProof(quirkyPage, testInfo, 'issue-12656-fixed-hover.png')
@@ -170,7 +177,9 @@ test.describe('Issue #12656 terminal link tooltip', () => {
       .poll(() => readTooltipState(quirkyPage, probe.tabId))
       .toMatchObject({ display: 'none', cursor: 'text' })
     const cleared = await readTooltipState(quirkyPage, probe.tabId)
-    expect(Math.abs(cleared.paneBottom - cleared.terminalBottom)).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(cleared.paneBottom - cleared.terminalBottom - cleared.paddingY)
+    ).toBeLessThanOrEqual(1)
     await captureProof(quirkyPage, testInfo, 'issue-12656-fixed-after-blur.png')
 
     await expect.poll(() => getTerminalContent(quirkyPage)).toContain(url)

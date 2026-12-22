@@ -4,6 +4,7 @@ import path from 'node:path'
 import { encodePaletteIdentity } from '../../src/renderer/src/lib/palette-match/palette-ranking'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -22,11 +23,16 @@ for (const theme of ['light', 'dark'] as const) {
       async ({ folderPath, theme }) => {
         const store = window.__store!
         await store.getState().updateSettingsOrThrow({ theme, defaultTuiAgent: 'blank' })
-        const group = await window.api.projectGroups.create({
-          name: 'Product research',
-          parentPath: folderPath,
-          createdFrom: 'folder-scan'
-        })
+        const group = await window.api.runtime
+          .call({
+            method: 'projectGroup.create',
+            params: {
+              name: 'Product research',
+              parentPath: folderPath,
+              createdFrom: 'folder-scan'
+            }
+          })
+          .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
         await store
           .getState()
           .fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })

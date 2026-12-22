@@ -8,7 +8,6 @@ import { commitTerminalSurfaceClose } from '@/store/terminals/terminal-surface-c
 import type { PaneCwdEntry } from './resolve-split-cwd'
 import { detachTerminalLayoutLeaf } from './terminal-layout-leaf-detach'
 import { moveLeafThroughLayoutOwner } from './terminal-pane-detach-layout-owner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
@@ -54,8 +53,8 @@ export type DetachedTerminalPaneTab = {
   ptyId: string | null
 }
 
-/** Where a pane's new tab goes; `targetTabId` names a tab another client already drew. */
-export type TerminalPaneNewTabTarget = { groupId: string; index?: number; targetTabId?: string }
+/** Where a pane's new tab goes. */
+export type TerminalPaneNewTabTarget = { groupId: string; index?: number }
 
 export type DetachTerminalPaneToNewTab = (
   sourcePaneId: number,
@@ -107,8 +106,6 @@ type DetachTerminalPaneToTabArgs = {
   sourceTabId: string
   targetGroupId: string
   targetIndex?: number
-  /** The new tab's id when another client already drew the tab; else one is minted. */
-  targetTabId?: string
   worktreeId: string
 }
 
@@ -160,9 +157,7 @@ async function moveLeafToNewTab(
 
   const livePtyId = args.livePtyId ?? persistedPtyId ?? null
   const paneMoveHost =
-    !QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-    livePtyId !== null &&
-    isWebTerminalSurfaceTabId(args.sourceTabId)
+    livePtyId !== null && isWebTerminalSurfaceTabId(args.sourceTabId)
       ? await resolvePaneMoveHost(args.worktreeId)
       : null
   args.persistLayoutSnapshot()
@@ -172,7 +167,7 @@ async function moveLeafToNewTab(
     // a mirrored host tab's local id derives from the host id, so the next snapshot finds this tab
     targetTabId: paneMoveHost
       ? toWebTerminalSurfaceTabId(createBrowserUuid())
-      : (args.targetTabId ?? createBrowserUuid()),
+      : createBrowserUuid(),
     leafId,
     ptyId: livePtyId
   }
@@ -193,24 +188,17 @@ async function moveLeafToNewTab(
       .catch((error: unknown) => console.warn('[terminal-pane-detach] move not settled', error))
     return applied
   }
-  // Switch point: main moves the pane and names the new tab.
-  const answer = await (
-    QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? moveLeafThroughLayoutOwner(
-          request,
-          { groupId: args.targetGroupId, index: args.targetIndex },
-          args.sourcePaneCwd?.cwd
-        )
-      : window.api.pty.moveLeafToNewTab(request)
+  // Main moves the pane and names the new tab.
+  const answer = await moveLeafThroughLayoutOwner(
+    request,
+    { groupId: args.targetGroupId, index: args.targetIndex },
+    args.sourcePaneCwd?.cwd
   ).catch((error: unknown) => {
     console.warn('[terminal-pane-detach] main did not answer the move', error)
     return null
   })
   if (answer?.status === 'moved') {
-    const moved =
-      QUIRKY_LAYOUT_OWNER_IS_MAIN && answer.tabId
-        ? { ...request, targetTabId: answer.tabId }
-        : request
+    const moved = answer.tabId ? { ...request, targetTabId: answer.tabId } : request
     return applyMove(args, moved, true, answer.ptyId)
   }
   if (answer?.status === 'not_held') {
@@ -219,10 +207,7 @@ async function moveLeafToNewTab(
   // A failed write rolls main back; one whose outcome is unknown faults persistence, and the next
   // load converges on whichever side main kept.
   console.warn('[terminal-pane-detach] main did not move the pane', answer)
-  // a move another client asked for is refused to that client; this window's user did not drag it
-  if (!args.targetTabId) {
-    reportMoveFailed()
-  }
+  reportMoveFailed()
   return null
 }
 
@@ -265,11 +250,10 @@ function applyMove(
   const sourceShellOverride = latestStore.tabsByWorktree[worktreeId]?.find(
     (candidate) => candidate.id === sourceTabId
   )?.shellOverride
-  // Switch point: the reply runs after the frame with main's new tab, which may have drawn it.
-  const frameDrawn =
-    QUIRKY_LAYOUT_OWNER_IS_MAIN && mainMoved
-      ? latestStore.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === targetTabId)
-      : undefined
+  // The reply runs after the frame with main's new tab, which may have drawn it.
+  const frameDrawn = mainMoved
+    ? latestStore.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === targetTabId)
+    : undefined
   const tab =
     frameDrawn ??
     latestStore.createTab(worktreeId, args.targetGroupId, sourceShellOverride, {

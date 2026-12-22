@@ -8,6 +8,7 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposProjectGroupsDeleteTests(): void {
   const remoteRepo: Repo = {
@@ -50,11 +51,11 @@ export function registerReposProjectGroupsDeleteTests(): void {
       return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
     })
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         repos: { remove: reposRemove, removeForHost: reposRemoveForHost },
         projectGroups: { delete: projectGroupsDelete },
         runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-      }
+      })
     })
   })
 

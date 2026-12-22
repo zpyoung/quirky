@@ -280,14 +280,19 @@ test.describe('Terminal column desync repro', () => {
       await switchToWorktree(quirkyPage, homeWorktreeId)
       await ensureTerminalVisible(quirkyPage)
       await waitForActiveTerminalManager(quirkyPage, 30_000)
-      await quirkyPage.waitForTimeout(500)
 
-      const snapshot = await readColumnSnapshot(quirkyPage, ptyId)
-      expect(
-        snapshot.ptyCols,
-        `cycle ${index} (width ${width}): PTY cols (${snapshot.ptyCols}) should equal xterm cols ` +
-          `(${snapshot.xtermCols})`
-      ).toBe(snapshot.xtermCols)
+      // Why poll: the two sizes are read apart while the resize chain settles; a dropped one never converges.
+      await expect
+        .poll(
+          async () => {
+            const snap = await readColumnSnapshot(quirkyPage, ptyId)
+            return snap.ptyCols === snap.xtermCols
+              ? 'synced'
+              : `pty=${snap.ptyCols} xterm=${snap.xtermCols}`
+          },
+          { timeout: 30_000, message: `cycle ${index} (width ${width}): PTY cols never converged` }
+        )
+        .toBe('synced')
     }
   })
 

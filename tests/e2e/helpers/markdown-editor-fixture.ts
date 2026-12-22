@@ -145,7 +145,11 @@ export async function expectSettledInViewport(target: Locator): Promise<void> {
     .poll(
       async () => {
         const geometry = await target.evaluate((element) => {
-          const viewport = element.closest('.markdown-preview')!.getBoundingClientRect()
+          const viewport = element.closest('.markdown-preview')?.getBoundingClientRect()
+          if (!viewport) {
+            // a virtualized row can be replaced between being found and being measured
+            return { top: Number.NaN, visible: false }
+          }
           const bounds = element.getBoundingClientRect()
           return {
             top: bounds.top,

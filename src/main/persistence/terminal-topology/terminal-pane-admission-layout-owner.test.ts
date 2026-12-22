@@ -10,8 +10,6 @@ import {
   FIXTURE_GIT_WORKTREE_ID,
   openTopologyStore
 } from './terminal-topology-profile-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
   sshConfigHostsToTargets: () => []
@@ -54,7 +52,7 @@ const admission = {
 
 const root = (store: Store) => store.getWorkspaceSession().terminalLayoutsByTabId[TAB]?.root
 
-describe('a runtime pane in a layout-owner build', () => {
+describe('a runtime pane', () => {
   it('is written and taken back touching no other record', async () => {
     const store = await storeWithLeftovers()
     const stored = store.getWorkspaceSession()

@@ -17,7 +17,7 @@
  * reported live; a second record, on a pane that genuinely does not exist, is
  * written into the stopped profile before the relaunch. That one MUST be
  * replayed, which is what makes the CLI pane's silence evidence rather than a
- * sweep that never ran. It is seeded on disk because a layout-owner build keeps
+ * sweep that never ran. It is seeded on disk because main keeps
  * resume records on the panes main holds, so a record for no pane can only come
  * from a loaded profile.
  *

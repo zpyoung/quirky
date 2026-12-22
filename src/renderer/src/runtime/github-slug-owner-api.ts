@@ -1,25 +1,37 @@
-import type { PreloadApi } from '../../../preload/api-types'
+import type {
+  DeleteIssueCommentBySlugArgs,
+  UpdateIssueCommentBySlugArgs
+} from '../../../shared/github/project-request-types'
+import type { GitHubProjectMutationResult } from '../../../shared/github/project-result-types'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
-import { GITHUB_WEB_RPC_METHODS } from '@/web/preload-api/web-github-routes'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { forgeCredentialTarget, forgeOwnerHostIdForWorkspace } from './forge-credential-target'
 
-type GitHubApi = PreloadApi['gh']
-
-export type GitHubSlugApi = Pick<GitHubApi, 'updateIssueCommentBySlug' | 'deleteIssueCommentBySlug'>
+export type GitHubSlugApi = {
+  updateIssueCommentBySlug: (
+    args: UpdateIssueCommentBySlugArgs
+  ) => Promise<GitHubProjectMutationResult>
+  deleteIssueCommentBySlug: (
+    args: DeleteIssueCommentBySlugArgs
+  ) => Promise<GitHubProjectMutationResult>
+}
 
 type GitHubSlugMethod = keyof GitHubSlugApi
 type SlugArgs<K extends GitHubSlugMethod> = Parameters<GitHubSlugApi[K]>[0]
 type SlugResult<K extends GitHubSlugMethod> = Awaited<ReturnType<GitHubSlugApi[K]>>
 
+const GITHUB_SLUG_METHODS = {
+  updateIssueCommentBySlug: 'github.project.updateIssueCommentBySlug',
+  deleteIssueCommentBySlug: 'github.project.deleteIssueCommentBySlug'
+} as const satisfies Record<GitHubSlugMethod, string>
+
 const GITHUB_SLUG_RPC_TIMEOUT_MS = 30_000
 
-function runtimeGitHubSlugApi(environmentId: string): GitHubSlugApi {
-  const target = { kind: 'environment', environmentId } as const
+function runtimeGitHubSlugApi(target: RuntimeClientTarget): GitHubSlugApi {
   const call =
     <K extends GitHubSlugMethod>(method: K) =>
     (args: SlugArgs<K>): Promise<SlugResult<K>> =>
-      callRuntimeRpc<SlugResult<K>>(target, GITHUB_WEB_RPC_METHODS[method], args, {
+      callRuntimeRpc<SlugResult<K>>(target, GITHUB_SLUG_METHODS[method], args, {
         timeoutMs: GITHUB_SLUG_RPC_TIMEOUT_MS
       })
   return {
@@ -33,9 +45,9 @@ function rejectingGitHubSlugApi(error: unknown): GitHubSlugApi {
   return { updateIssueCommentBySlug: reject, deleteIssueCommentBySlug: reject }
 }
 
-/** The slug-addressed `gh` API on an already-resolved credential target. */
+/** The slug-addressed GitHub API on an already-resolved credential target. */
 export function gitHubSlugApiForTarget(target: RuntimeClientTarget): GitHubSlugApi {
-  return target.kind === 'environment' ? runtimeGitHubSlugApi(target.environmentId) : window.api.gh
+  return runtimeGitHubSlugApi(target)
 }
 
 /** The slug-addressed `gh` API on the machine that owns this workspace's GitHub credentials. */

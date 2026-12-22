@@ -5,8 +5,6 @@ import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../../shared/execution-host'
-import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../shared/worktree/retired-name-registry'
-import { getRetiredNameRegistryForRepo } from '../../../worktree-name-retirement'
 import {
   buildDetectedGitWorktrees,
   createSshWorktreeMetaIndex,
@@ -148,14 +146,6 @@ export function registerWorktreeCatalogHandlers(context: WorktreeIpcContext): vo
     })
 
     return results.flat()
-  })
-
-  ipcMain.handle('worktrees:listRetiredNames', async (_event, args: { repoId: string }) => {
-    const repo = store.getRepo(args.repoId)
-    if (!repo) {
-      return EMPTY_RETIRED_NAME_REGISTRY
-    }
-    return getRetiredNameRegistryForRepo(store, repo, store.getRepos(), store.getSettings())
   })
 
   ipcMain.handle('worktrees:list', async (_event, args: { repoId: string } | undefined) => {

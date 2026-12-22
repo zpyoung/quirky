@@ -44,6 +44,7 @@ import {
   type AppShortcutState,
   type ShortcutDispatchInput
 } from './app-command-handlers'
+import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/focus-active-browser-address-bar'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from './use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
@@ -280,7 +281,25 @@ export function useGlobalKeybindings(args: {
         return
       }
       for (const actionId of PLUGIN_COMMAND_ALIAS_ACTION_IDS) {
-        if (matchShortcut(actionId) && handlers.get(actionId)?.()) {
+        if (!matchShortcut(actionId)) {
+          continue
+        }
+        // main applies this to chords it intercepts; one that reaches the renderer needs it too
+        if (
+          actionId === 'sidebar.right.toggle' &&
+          context !== 'terminal' &&
+          keybindingMatchesAction(
+            'browser.focusAddressBar',
+            input,
+            shortcutPlatform,
+            keybindings
+          ) &&
+          tryFocusActiveBrowserAddressBar(useAppStore.getState())
+        ) {
+          input.preventDefault()
+          return
+        }
+        if (handlers.get(actionId)?.()) {
           return
         }
       }

@@ -18,7 +18,6 @@ import { useTerminalPaneContextActions } from './use-terminal-pane-context-actio
 import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions'
 import { useTerminalPaneProjection } from './use-terminal-pane-projection'
 import { useLayoutOwnerPaneTree } from './use-layout-owner-pane-tree'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 export function useTerminalPaneController(props: TerminalPaneProps) {
   const foundation = useTerminalPaneFoundation(props)
@@ -37,11 +36,9 @@ export function useTerminalPaneController(props: TerminalPaneProps) {
   const mounted = Object.assign(close, { terminalManager })
   useHostPaneTitleSync(mounted)
   const reconciliation = Object.assign(mounted, useTerminalPaneReconciliation(mounted))
-  // Switch point: the mounted tab follows main's pane tree. A build constant, so the hook order is fixed.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    // oxlint-disable-next-line react-hooks/rules-of-hooks -- SAFETY: the condition is a compile-time constant.
-    useLayoutOwnerPaneTree(mounted)
-  }
+  // The mounted tab follows main's pane tree. A build constant, so the hook order is fixed.
+  // oxlint-disable-next-line react-hooks/rules-of-hooks -- SAFETY: the condition is a compile-time constant.
+  useLayoutOwnerPaneTree(mounted)
   useTerminalPaneGlobalListeners(reconciliation)
   useTerminalPanePasteListeners(reconciliation)
   useTerminalPaneTitleEffects(reconciliation)

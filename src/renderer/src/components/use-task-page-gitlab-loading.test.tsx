@@ -35,13 +35,10 @@ const serverRepo: Repo = {
   addedAt: 1,
   executionHostId: 'runtime:build-box'
 }
-const glListIssues = vi.fn()
 
 beforeEach(() => {
   rpc.call.mockReset().mockResolvedValue({ items: [{ id: 'i1', updatedAt: '2026-10-01' }] })
   supportsCapability.mockReset().mockResolvedValue(true)
-  glListIssues.mockReset().mockRejectedValue(new Error('Access denied: unknown repository path'))
-  Object.assign(window, { api: { gl: { listIssues: glListIssues } } })
 })
 
 afterEach(cleanup)
@@ -76,7 +73,6 @@ describe('useTaskPageGitLabLoading', () => {
     )
 
     await waitFor(() => expect(setGitlabItems).toHaveBeenCalled())
-    expect(glListIssues).not.toHaveBeenCalled()
     expect(rpc.call).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'build-box' },
       'gitlab.listIssues',

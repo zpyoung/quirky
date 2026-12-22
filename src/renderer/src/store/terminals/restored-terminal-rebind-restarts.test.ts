@@ -1,4 +1,4 @@
-// Layout-owner build, two restarts: a terminal recorded only on its tab (an older session, or an
+// Two restarts: a terminal recorded only on its tab (an older session, or an
 // unvisited SSH relay tab) must reattach after each one. Runs main's Loader, the window's startup
 // hydration and reconnect, main's frames and main's save join, as the app does.
 
@@ -35,8 +35,6 @@ import { getOrphanTerminalIds } from '../slices/terminal-orphan-helpers'
 import { buildLayoutFrameSlices } from '../workspace-layout-frame-slices'
 import { buildLayoutFrameStorePatch } from '../workspace-layout-frame-store-patch'
 import type { AppState } from '../types'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 // Main's frames are applied by hand below; the window's own stream has no main to reach here.
 vi.mock('@/runtime/workspace-layout-frame-sync', () => ({ showStartupLayoutFrames: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))

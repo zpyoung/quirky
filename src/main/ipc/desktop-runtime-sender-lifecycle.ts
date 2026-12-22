@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { desktopRendererConnectionId } from '../../shared/desktop-renderer-connection'
 
 type SenderState = {
   connectionId: string
@@ -67,6 +68,6 @@ export class DesktopRuntimeSenderLifecycle {
   }
 
   private mintConnectionId(senderId: number): string {
-    return `desktop-renderer:${senderId}:${this.nextConnectionGeneration++}`
+    return desktopRendererConnectionId(senderId, this.nextConnectionGeneration++)
   }
 }

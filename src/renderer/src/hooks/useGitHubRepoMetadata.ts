@@ -1,3 +1,5 @@
+import { localGitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import type {
@@ -41,18 +43,17 @@ export function useRepoLabels(
     store: ghLabelStore,
     errorFallback: 'Failed to load labels',
     load: () =>
-      runtimeEnvironmentId
-        ? callRuntimeRpc<string[]>(
-            { kind: 'environment', environmentId: runtimeEnvironmentId },
-            'github.listLabels',
-            { repo: repoSelector },
-            { timeoutMs: 15_000 }
-          )
-        : window.api.gh.listLabels({
-            repoPath: repoPath ?? '',
-            repoId: repoId ?? undefined,
-            ...(ownerRepo ? { ownerRepo } : {})
-          })
+      callRuntimeRpc<string[]>(
+        runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+        'github.listLabels',
+        {
+          ...(runtimeEnvironmentId
+            ? { repo: repoSelector }
+            : localGitHubRepoParams({ repoPath: repoPath ?? '', repoId })),
+          ...(ownerRepo ? { ownerRepo } : {})
+        },
+        { timeoutMs: 15_000 }
+      )
   })
 }
 
@@ -80,17 +81,16 @@ export function useRepoAssignees(
     store: ghAssigneeStore,
     errorFallback: 'Failed to load assignees',
     load: () =>
-      runtimeEnvironmentId
-        ? callRuntimeRpc<GitHubAssignableUser[]>(
-            { kind: 'environment', environmentId: runtimeEnvironmentId },
-            'github.listAssignableUsers',
-            { repo: repoSelector },
-            { timeoutMs: 15_000 }
-          )
-        : window.api.gh.listAssignableUsers({
-            repoPath: repoPath ?? '',
-            repoId: repoId ?? undefined,
-            ...(ownerRepo ? { ownerRepo } : {})
-          })
+      callRuntimeRpc<GitHubAssignableUser[]>(
+        runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+        'github.listAssignableUsers',
+        {
+          ...(runtimeEnvironmentId
+            ? { repo: repoSelector }
+            : localGitHubRepoParams({ repoPath: repoPath ?? '', repoId })),
+          ...(ownerRepo ? { ownerRepo } : {})
+        },
+        { timeoutMs: 15_000 }
+      )
   })
 }

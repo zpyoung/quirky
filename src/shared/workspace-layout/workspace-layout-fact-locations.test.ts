@@ -58,6 +58,8 @@ const IDENTITY_SOURCES = new Set<LayoutSource>([
   'tab.kind',
   'group.id',
   'file.filePath',
+  // Half of a file record's key, since two owners can share a path.
+  'file.runtimeEnvironmentId',
   'browserTab.id',
   'leaf.$key'
 ])
@@ -129,6 +131,8 @@ function populate(loaded: LoadedWorkspaceLayout): LoadedWorkspaceLayout {
   // A focused and an expanded pane that is not the first, so a fallback is visible.
   fill(loaded, 'viewPane.activeLeafId', leaf(2), (holder) => holder.activeLeafId === leaf(1))
   fill(loaded, 'viewPane.expandedLeafId', leaf(2), (holder) => holder.activeLeafId === leaf(2))
+  fill(loaded, 'editorDraft.isUntitled', true)
+  fill(loaded, 'editorDraft.deleteUntouchedOnClose', false)
   fill(loaded, 'scrollback.buffer', 'buffer')
   fill(loaded, 'leaf.lastGrid', { cols: 91, rows: 33 })
   fill(loaded, 'browserTab.sessionProfileId', 'profile-1')
@@ -148,6 +152,12 @@ function populate(loaded: LoadedWorkspaceLayout): LoadedWorkspaceLayout {
   fill(loaded, 'tab.generatedTitle', 'Docs page', content)
   fill(loaded, 'tab.viewMode', 'terminal', content)
   fill(loaded, 'tab.isPreview', true, terminal)
+  fill(
+    loaded,
+    'tab.terminalDockByPaneKey',
+    { [`tab-agent:${leaf(1)}`]: { docked: true, gutterRows: 5 } },
+    terminal
+  )
   fill(loaded, 'tab.agentSessionAgent', 'claude', terminal)
   fill(loaded, 'view.lastFocusedAt', { [GIT_KEY]: { 'tab-agent': 1, 'browser-1': 2 } })
   fill(loaded, 'view.markdownFrontmatterVisible', { '/doc.md': true })

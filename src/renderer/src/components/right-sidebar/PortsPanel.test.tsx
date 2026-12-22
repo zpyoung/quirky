@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
@@ -67,7 +68,6 @@ const compatibleStatus = {
 
 const localScan = vi.fn()
 const localKill = vi.fn()
-const runtimeCall = vi.fn()
 const runtimeEnvironmentCall = vi.fn()
 const openUrl = vi.fn()
 
@@ -85,7 +85,6 @@ function portOpenClick(
 beforeEach(() => {
   localScan.mockReset()
   localKill.mockReset()
-  runtimeCall.mockReset()
   runtimeEnvironmentCall.mockReset()
   openUrl.mockReset()
   activateAndRevealWorktreeMock.mockReset()
@@ -93,13 +92,10 @@ beforeEach(() => {
   vi.stubGlobal('window', {
     setTimeout: globalThis.setTimeout,
     api: {
-      workspacePorts: {
-        scan: localScan,
-        kill: localKill
-      },
-      runtime: {
-        call: runtimeCall
-      },
+      runtime: localRuntimeApi({
+        'workspacePorts.scan': localScan,
+        'workspacePorts.kill': localKill
+      }),
       runtimeEnvironments: {
         call: runtimeEnvironmentCall
       },

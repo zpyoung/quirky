@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { AskCard } from '@/components/fork-ask-question-tool/AskCard'
 import type { AskCardModel } from '@/components/fork-ask-question-tool/ask-card-model'
+import { useAskDraftSync } from '@/components/fork-ask-question-tool/use-ask-draft-sync'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/lib/ipc-error'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { AskPartial } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
-import { answerAskOnHost, cancelAskOnHost } from './needs-you-client'
+import { answerAskOnHost, cancelAskOnHost, saveAskDraftOnHost } from './needs-you-client'
 import type { RowOutcome } from './needs-you-outcome'
 
 /**
@@ -23,6 +25,16 @@ export function NeedsYouAskCard({
 }): React.JSX.Element {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { host } = entry
+  const saveDraft = useCallback(
+    (askId: string, partial: AskPartial) => {
+      saveAskDraftOnHost(host, askId, partial).catch((caught: unknown) =>
+        console.error('Failed to update ask partial:', caught)
+      )
+    },
+    [host]
+  )
+  const onDraftChange = useAskDraftSync(model.askId, saveDraft)
   const submit = (answers: AskAnswers, skipped: string[]): void => {
     setSubmitting(true)
     setError(null)
@@ -53,6 +65,7 @@ export function NeedsYouAskCard({
       onCancel={() => void cancelAskOnHost(entry.host, model.askId)}
       isSubmitting={submitting}
       submitError={error}
+      onDraftChange={onDraftChange}
     />
   )
 }

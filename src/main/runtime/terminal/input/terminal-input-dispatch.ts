@@ -21,7 +21,6 @@ import {
   agentPromptTakesLeadLine,
   buildAgentPromptPasteBytes
 } from '../../../../shared/agent-prompt-injection'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRuntimeWithResolveTerminalPane {
   protected abstract writeTerminalAction(
@@ -148,10 +147,8 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
       requireWriteSettlement?: true
     }
   ): Promise<RuntimeTerminalSend> {
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? this.startRestoredHandlePane(handle, { signal: options.signal })
-      : null
+    // A saved pane main holds with no terminal yet starts first (once, shared).
+    const starting = this.startRestoredHandlePane(handle, { signal: options.signal })
     if (starting) {
       const target = await starting
       return { ...(await this.sendTerminal(target, action, options)), handle }
@@ -233,10 +230,10 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
         agentPromptTakesLeadLine(agent) ? options.leadLine : undefined
       )
     }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? this.startRestoredHandlePane(handle, { signal: agentPromptObservationSignal(options) })
-      : null
+    // A saved pane main holds with no terminal yet starts first (once, shared).
+    const starting = this.startRestoredHandlePane(handle, {
+      signal: agentPromptObservationSignal(options)
+    })
     if (starting) {
       const target = await starting
       return { ...(await this.sendTerminalAgentPrompt(target, prompt, options)), handle }

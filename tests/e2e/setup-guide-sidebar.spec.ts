@@ -1,7 +1,12 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import type { SkillDiscoveryResult } from '../../src/shared/skills'
 import { test, expect } from './helpers/quirky-app'
-import { getStoreState, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  getStoreState,
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 
 const CHECKLIST_TEXT = 'Onboarding checklist'
 
@@ -24,6 +29,7 @@ test.describe('Setup guide sidebar entry', () => {
     await quirkyPage.reload()
     await quirkyPage.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
     await waitForSessionReady(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
     await seedCompletedSetupExceptCapabilityReadiness(quirkyPage)
 
     await expect
@@ -114,20 +120,6 @@ async function installBlockedCompletedCapabilityFakes(
       updatedAt: 1
     })
 
-    ipcMain.removeHandler('skills:discover')
-    ipcMain.handle('skills:discover', async (): Promise<SkillDiscoveryResult> => {
-      await waitForSkillDiscoveryRelease()
-      return {
-        skills: [
-          makeSkill('quirky-cli', 'e2e-quirky-cli'),
-          makeSkill('computer-use', 'e2e-computer-use'),
-          makeSkill('orchestration', 'e2e-orchestration')
-        ],
-        sources: [],
-        scannedAt: Date.now()
-      }
-    })
-
     ipcMain.removeHandler('computerUsePermissions:getStatus')
     ipcMain.handle('computerUsePermissions:getStatus', async () => ({
       platform: process.platform,
@@ -136,13 +128,39 @@ async function installBlockedCompletedCapabilityFakes(
       permissions: []
     }))
 
-    ipcMain.removeHandler('hooks:check')
-    ipcMain.handle('hooks:check', async () => ({
-      status: 'ok',
-      hasHooks: false,
-      hooks: null,
-      mayNeedUpdate: false
-    }))
+    type InvokeHandler = (event: unknown, args: { method: string }) => unknown
+    const runtimeCall = (
+      ipcMain as unknown as { _invokeHandlers?: Map<string, InvokeHandler> }
+    )._invokeHandlers?.get('runtime:call')
+    if (!runtimeCall) {
+      throw new Error('Missing runtime:call IPC handler')
+    }
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', async (event, args) => {
+      const reply = (result: unknown) => ({
+        id: 'e2e',
+        ok: true,
+        result,
+        _meta: { runtimeId: 'e2e' }
+      })
+      if (args.method === 'repo.hooksCheck') {
+        return reply({ status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false })
+      }
+      if (args.method !== 'skills.discover') {
+        return runtimeCall(event, args)
+      }
+      await waitForSkillDiscoveryRelease()
+      const discovery: SkillDiscoveryResult = {
+        skills: [
+          makeSkill('quirky-cli', 'e2e-quirky-cli'),
+          makeSkill('computer-use', 'e2e-computer-use'),
+          makeSkill('orchestration', 'e2e-orchestration')
+        ],
+        sources: [],
+        scannedAt: Date.now()
+      }
+      return reply(discovery)
+    })
   })
 }
 

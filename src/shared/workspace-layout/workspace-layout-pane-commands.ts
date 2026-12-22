@@ -260,17 +260,11 @@ export function movePaneToNewTab(
     ...workspace,
     tabs: workspace.tabs.map((entry) => (entry.id === tab.id ? source : entry))
   }
-  const placed = placeNewTab(
-    withSource,
-    command.workspace,
-    moved,
-    {
-      groupId: command.groupId ?? sourceGroup?.id,
-      index: command.index,
-      afterTabId: command.index === undefined ? tab.id : undefined
-    },
-    context
-  )
+  const placed = placeNewTab(withSource, command.workspace, moved, {
+    groupId: command.groupId ?? sourceGroup?.id,
+    index: command.index,
+    afterTabId: command.index === undefined ? tab.id : undefined
+  })
   return applied(withWorkspace(model, command.workspace, placed), {
     tabId: id,
     ...(detach ? { ptyId: placed.leaves?.[leafId]?.ptyId ?? null } : {})

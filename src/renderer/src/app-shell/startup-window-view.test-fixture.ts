@@ -18,7 +18,8 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '@/lib/workspace-session-host-hydration'
 import { collectFolderWorkspaceKeysFromSession } from '@/lib/workspace-session-hydration-keys'
 import type { AppState } from '../store/types'
-import type { createTestStore } from '../store/slices/store-test-helpers'
+import { createTestStore } from '../store/slices/store-test-helpers'
+import { projectWorktreeTabModelReconciliation } from '../store/slices/tabs/tabs-reconciliation'
 import { reconcileHydratedWorkspaceTabModels } from './reconcile-hydrated-workspace-tab-models'
 
 /** One stored session partition and the host it is stored under. */
@@ -105,6 +106,22 @@ export async function bootWindowFromPartitions(
   } finally {
     randomUUID.mockRestore()
   }
+}
+
+/**
+ * A window whose restore also adopts the terminal rows the tab bar lacks, as releases where the
+ * window owned the layout did: what a user upgrading from one saw.
+ */
+export function createUpgradingWindowStore(): ReturnType<typeof createTestStore> {
+  const store = createTestStore()
+  store.setState({
+    reconcileWorktreeTabModels: (worktreeIds) => {
+      for (const worktreeId of worktreeIds) {
+        store.setState(projectWorktreeTabModelReconciliation(store.getState(), worktreeId).patch)
+      }
+    }
+  })
+  return store
 }
 
 type PaneView = { pane: string | null } | { split: string; first: PaneView; second: PaneView }

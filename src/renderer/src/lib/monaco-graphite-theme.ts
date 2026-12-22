@@ -108,8 +108,20 @@ const LIGHT_THEME: GraphiteThemeData = {
   }
 }
 
-/** Registers the graphite dark and light editor themes; safe to call repeatedly. */
-export function defineGraphiteMonacoThemes(m: MonacoModule): void {
-  m.editor.defineTheme(MONACO_THEME_DARK, DARK_THEME)
-  m.editor.defineTheme(MONACO_THEME_LIGHT, LIGHT_THEME)
+/**
+ * Registers the graphite dark and light editor themes; safe to call repeatedly.
+ * `extraRules` adds token rules on top of the graphite palette.
+ */
+export function defineGraphiteMonacoThemes(
+  m: { editor: Pick<MonacoModule['editor'], 'defineTheme'> },
+  extraRules?: { dark: GraphiteThemeData['rules']; light: GraphiteThemeData['rules'] }
+): void {
+  m.editor.defineTheme(MONACO_THEME_DARK, {
+    ...DARK_THEME,
+    rules: [...DARK_THEME.rules, ...(extraRules?.dark ?? [])]
+  })
+  m.editor.defineTheme(MONACO_THEME_LIGHT, {
+    ...LIGHT_THEME,
+    rules: [...LIGHT_THEME.rules, ...(extraRules?.light ?? [])]
+  })
 }

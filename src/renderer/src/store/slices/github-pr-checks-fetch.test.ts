@@ -137,14 +137,12 @@ describe('createGitHubSlice.fetchPRChecks', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.prChecks).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
-      repoOwnerExecutionHostId: 'local',
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,
-      noCache: true,
-      sourceContext: undefined
+      noCache: true
     })
     expect(store.getState().checksCache[localChecksCacheKey]?.data).toEqual([
       { name: 'build', status: 'completed', conclusion: 'success', url: null }
@@ -304,8 +302,7 @@ describe('createGitHubSlice.fetchPRChecks', () => {
       .fetchPRChecks(repoPath, 12, branch, 'abc123head', null, { force: true, repoId })
 
     expect(mockApi.gh.prChecks).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
+      repo: `path:${repoPath}`,
       prNumber: 12,
       headSha: 'abc123head',
       prRepo: null,
@@ -359,8 +356,7 @@ describe('createGitHubSlice.fetchPRChecks', () => {
       ]?.data?.[0].name
     ).toBe('fork')
     expect(mockApi.gh.prChecks).toHaveBeenNthCalledWith(1, {
-      repoPath,
-      repoId,
+      repo: `path:${repoPath}`,
       prNumber: 12,
       headSha: 'head-a',
       prRepo: { owner: 'Acme', repo: 'Widgets' },
@@ -724,15 +720,13 @@ describe('createGitHubSlice.fetchPRCheckDetails', () => {
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
-      repoOwnerExecutionHostId: 'local',
+      repo: `path:${repoPath}`,
+      repoHostId: 'local',
       checkRunId: 123,
       workflowRunId: undefined,
       checkName: 'build',
       url: undefined,
-      prRepo: { owner: 'Acme', repo: 'Widgets' },
-      sourceContext: undefined
+      prRepo: { owner: 'Acme', repo: 'Widgets' }
     })
   })
 })

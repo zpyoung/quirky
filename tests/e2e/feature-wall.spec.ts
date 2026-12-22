@@ -1,6 +1,7 @@
 import { test, expect } from './helpers/quirky-app'
 import { getStoreState, waitForSessionReady } from './helpers/store'
 import type { ElectronApplication } from '@stablyai/playwright-test'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 async function openFeatureTourFromMenu(electronApp: ElectronApplication): Promise<void> {
   await electronApp.evaluate(({ BrowserWindow, Menu }) => {
@@ -167,14 +168,14 @@ test.describe('Feature tour modal', () => {
     quirkyPage,
     electronApp
   }) => {
+    await installRuntimeCallStubs(electronApp)
     await electronApp.evaluate(
       ({ ipcMain }, preflightStatus) => {
+        const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
         ipcMain.removeHandler('preflight:check')
         ipcMain.handle('preflight:check', () => preflightStatus)
-        ipcMain.removeHandler('linear:status')
-        ipcMain.handle('linear:status', () => ({ connected: false, viewer: null }))
-        ipcMain.removeHandler('jira:status')
-        ipcMain.handle('jira:status', () => ({ connected: false, viewer: null }))
+        stubs['linear.status'] = () => ({ connected: false, viewer: null })
+        stubs['jira.status'] = () => ({ connected: false, viewer: null })
       },
       {
         git: { installed: true },

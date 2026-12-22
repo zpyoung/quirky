@@ -4,6 +4,7 @@ import { createGitHubSlice } from './github'
 import { createHostedReviewSlice } from './hosted-review'
 import type { AppState } from '../types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 // Why: regression guard for the renderer OOM crash. Enqueuing the local
 // `gh:enqueuePRRefresh` for a repo owned by a remote/SSH/runtime host rejects
@@ -14,11 +15,11 @@ const enqueuePRRefresh = vi.fn().mockResolvedValue(undefined)
 
 const mockApi = {
   gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
     enqueuePRRefresh,
     issue: vi.fn().mockResolvedValue(null)
   },
   hostedReview: { forBranch: vi.fn().mockResolvedValue(null) },
+  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   runtimeEnvironments: { call: vi.fn() }
 }
 

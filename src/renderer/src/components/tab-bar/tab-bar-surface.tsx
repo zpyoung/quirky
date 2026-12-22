@@ -144,17 +144,18 @@ export function renderTabBarSurface({
           className="group/tab-strip relative flex min-h-0 min-w-0 max-w-full flex-[0_1_auto]"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <div
-            ref={tabStripRef}
-            data-active-tab-docked={activeTabDockSide ?? undefined}
-            className={[
-              'terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch gap-1 overflow-x-auto overflow-y-hidden py-0.5',
-              getTabStripScrollMaskClassName(tabStripOverflowState, activeTabDockSide)
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          >
-            <TabStripTooltipProvider>
+          {/* Why: outside the strip so re-rendering this DOM-less wrapper is not a render of the first tab. */}
+          <TabStripTooltipProvider>
+            <div
+              ref={tabStripRef}
+              data-active-tab-docked={activeTabDockSide ?? undefined}
+              className={[
+                'terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch gap-1 overflow-x-auto overflow-y-hidden py-0.5',
+                getTabStripScrollMaskClassName(tabStripOverflowState, activeTabDockSide)
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
               {renderedItems}
               {clientHostedBrowserRows.length > 0 ? (
                 <ClientHostedBrowserTabRows
@@ -164,8 +165,8 @@ export function renderTabBarSurface({
                   groupActiveTabId={props.groupActiveTabId ?? null}
                 />
               ) : null}
-            </TabStripTooltipProvider>
-          </div>
+            </div>
+          </TabStripTooltipProvider>
           <TabStripScrollIndicator
             hasOverflow={tabStripOverflowState.hasOverflow}
             scrollContainerRef={tabStripRef}

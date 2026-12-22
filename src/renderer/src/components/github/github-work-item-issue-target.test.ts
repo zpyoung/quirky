@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { runIssueUpdate, runWorkItemBodyUpdate } from './github-work-item-edit-mutations'
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
@@ -39,11 +40,19 @@ const item: GitHubWorkItem = {
   repoId: 'repo-1'
 }
 
+const updateIssue = vi.fn()
+const updateIssueBySlug = vi.fn()
+
 describe('issue edits retain the displayed repository', () => {
   beforeEach(() => {
+    updateIssue.mockReset().mockResolvedValue({ ok: true })
+    updateIssueBySlug.mockReset().mockResolvedValue({ ok: true })
     vi.stubGlobal('window', {
       api: {
-        gh: { updateIssue: vi.fn().mockResolvedValue({ ok: true }), updateIssueBySlug: vi.fn() }
+        runtime: localRuntimeApi({
+          'github.updateIssue': updateIssue,
+          'github.project.updateIssueBySlug': updateIssueBySlug
+        })
       }
     })
   })
@@ -57,20 +66,16 @@ describe('issue edits retain the displayed repository', () => {
       parsedSlug: ORIGIN
     })
 
-    expect(window.api.gh.updateIssue).toHaveBeenCalledWith({
-      repoId: 'repo-1',
-      repoPath: '/home/fixture/widgets',
-      sourceContext: undefined,
+    expect(updateIssue).toHaveBeenCalledWith({
+      repo: 'path:/home/fixture/widgets',
       number: 12,
       updates: { body: 'Origin edit' },
       ownerRepo: ORIGIN
     })
-    expect(window.api.gh.updateIssueBySlug).not.toHaveBeenCalled()
+    expect(updateIssueBySlug).not.toHaveBeenCalled()
   })
 
   it('saves a Project row body in its upstream repository instead of the fork workspace', async () => {
-    vi.mocked(window.api.gh.updateIssueBySlug).mockResolvedValue({ ok: true })
-
     await runWorkItemBodyUpdate({
       item: { ...item, url: 'https://github.com/upstream-owner/widgets/issues/12' },
       repoPath: '/home/fixture/fork-widgets',
@@ -80,12 +85,12 @@ describe('issue edits retain the displayed repository', () => {
       parsedSlug: UPSTREAM
     })
 
-    expect(window.api.gh.updateIssueBySlug).toHaveBeenCalledWith({
+    expect(updateIssueBySlug).toHaveBeenCalledWith({
       ...UPSTREAM,
       number: 12,
       updates: { body: 'Project edit' }
     })
-    expect(window.api.gh.updateIssue).not.toHaveBeenCalled()
+    expect(updateIssue).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -93,8 +98,6 @@ describe('issue edits retain the displayed repository', () => {
     { addLabels: ['bug'] },
     { addAssignees: ['upstream-assignee'] }
   ])('keeps Project field edits in the row repository: %j', async (updates) => {
-    vi.mocked(window.api.gh.updateIssueBySlug).mockResolvedValue({ ok: true })
-
     await runIssueUpdate({
       repoPath: '/home/fixture/fork-widgets',
       repoId: item.repoId,
@@ -105,12 +108,12 @@ describe('issue edits retain the displayed repository', () => {
       updates
     })
 
-    expect(window.api.gh.updateIssueBySlug).toHaveBeenCalledWith({
+    expect(updateIssueBySlug).toHaveBeenCalledWith({
       ...UPSTREAM,
       number: 12,
       updates
     })
-    expect(window.api.gh.updateIssue).not.toHaveBeenCalled()
+    expect(updateIssue).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -127,14 +130,14 @@ describe('issue edits retain the displayed repository', () => {
       updates
     })
 
-    expect(window.api.gh.updateIssue).toHaveBeenCalledWith(
+    expect(updateIssue).toHaveBeenCalledWith(
       expect.objectContaining({
-        repoPath: 'C:\\workspace\\widgets',
+        repo: 'path:C:\\workspace\\widgets',
         ownerRepo: ORIGIN,
         updates
       })
     )
-    expect(window.api.gh.updateIssueBySlug).not.toHaveBeenCalled()
+    expect(updateIssueBySlug).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -164,7 +167,7 @@ describe('issue edits retain the displayed repository', () => {
       })
       await mutation
 
-      expect(window.api.gh.updateIssue).toHaveBeenCalledWith(
+      expect(updateIssue).toHaveBeenCalledWith(
         expect.objectContaining({ ownerRepo: ORIGIN, updates })
       )
     }

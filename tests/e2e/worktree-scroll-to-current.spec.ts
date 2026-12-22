@@ -10,6 +10,7 @@ import {
   writeWorkspaceMeta
 } from './helpers/repo-with-workspaces'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 async function prepareSidebarForScrollTest(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -269,11 +270,16 @@ test.describe('Reveal active workspace button', () => {
       quirkyPage,
       async ({ parentPath, folderPaths }) => {
         const store = window.__store!
-        const group = await window.api.projectGroups.create({
-          name: 'Reveal folder group',
-          parentPath,
-          createdFrom: 'manual'
-        })
+        const group = await window.api.runtime
+          .call({
+            method: 'projectGroup.create',
+            params: {
+              name: 'Reveal folder group',
+              parentPath,
+              createdFrom: 'manual'
+            }
+          })
+          .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
         await store
           .getState()
           .fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })

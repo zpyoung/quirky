@@ -112,15 +112,12 @@ export const createProjectRowActions = (
           ...(updates.body !== undefined ? { body: updates.body } : {})
         }
       }
-      const prRes =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
-              target,
-              'github.project.updatePullRequestBySlug',
-              args,
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.updatePullRequestBySlug(args)
+      const prRes = await callRuntimeRpc<GitHubProjectMutationResult>(
+        target,
+        'github.project.updatePullRequestBySlug',
+        args,
+        { timeoutMs: 30_000 }
+      )
       if (!prRes.ok) {
         envelope = prRes
       }
@@ -148,15 +145,12 @@ export const createProjectRowActions = (
           ...(updates.removeAssignees ? { removeAssignees: updates.removeAssignees } : {})
         }
       }
-      const issueRes =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
-              target,
-              'github.project.updateIssueBySlug',
-              args,
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.updateIssueBySlug(args)
+      const issueRes = await callRuntimeRpc<GitHubProjectMutationResult>(
+        target,
+        'github.project.updateIssueBySlug',
+        args,
+        { timeoutMs: 30_000 }
+      )
       if (!issueRes.ok) {
         envelope = issueRes
       }
@@ -233,15 +227,12 @@ export const createProjectRowActions = (
       number,
       issueTypeId: issueType?.id ?? null
     }
-    const res =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<GitHubProjectMutationResult>(
-            target,
-            'github.project.updateIssueTypeBySlug',
-            args,
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.updateIssueTypeBySlug(args)
+    const res = await callRuntimeRpc<GitHubProjectMutationResult>(
+      target,
+      'github.project.updateIssueTypeBySlug',
+      args,
+      { timeoutMs: 30_000 }
+    )
     if (!res.ok) {
       rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
     }

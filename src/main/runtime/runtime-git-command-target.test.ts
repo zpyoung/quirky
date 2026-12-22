@@ -7,6 +7,7 @@ import { ExecutionHostNotDispatchableError } from '../providers/execution-host-p
 import { createLocalGitProvider } from '../providers/local-git-provider'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
+  normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider,
   runtimeGitRouteForTarget,
   type RuntimeGitTarget
@@ -60,5 +61,15 @@ describe('runtime Git target routing', () => {
     expect(() => requireRuntimeGitProvider(target({ executionHostId: 'runtime:env-a' }))).toThrow(
       ExecutionHostNotDispatchableError
     )
+  })
+})
+
+describe('normalizeRuntimeGitRelativePath', () => {
+  it('keeps a backslash that is part of a file name, so git acts on that file', () => {
+    expect(normalizeRuntimeGitRelativePath('a\\b.txt', '/srv/app')).toBe('a\\b.txt')
+  })
+
+  it('refuses a path that names the whole worktree', () => {
+    expect(() => normalizeRuntimeGitRelativePath('', '/srv/app')).toThrow('invalid_relative_path')
   })
 })

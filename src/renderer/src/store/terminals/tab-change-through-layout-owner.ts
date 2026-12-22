@@ -15,7 +15,7 @@ type TabOwnerState = WorktreeRuntimeOwnerState & { unifiedTabsByWorktree: Record
 export type TabChangeAnswers = { shown?: () => void; refused?: () => void }
 
 /**
- * A tab's own change (title, color, view, launch agent) in a layout-owner build: main changes its
+ * A tab's own change (title, color, view, launch agent): main changes its
  * copy and its frame draws the change. `local` runs when a paired server holds the tab instead.
  * False when main is not asked (no such tab-bar tab, or a paired server owns the workspace): the
  * caller runs `local`.

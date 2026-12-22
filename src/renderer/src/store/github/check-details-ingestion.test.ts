@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import * as normalization from '@/lib/check-run-details-log-normalization'
 import * as sanitation from '../../../../shared/check-job-log-excerpt'
 import * as ansi from '../../../../shared/ansi-escape-sequences'
@@ -27,14 +27,14 @@ import {
 
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 
-const localRuntimeCall = vi.fn()
+let localRuntimeCall: MockInstance<typeof mockApi.runtime.call>
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
   resetRemoteRuntimeMocks()
   mockApi.gh.prCheckDetails.mockReset()
-  Object.assign(window.api, { runtime: { call: localRuntimeCall } })
+  localRuntimeCall = vi.spyOn(mockApi.runtime, 'call')
   vi.spyOn(normalization, 'normalizeCheckRunDetailsLogTails')
   vi.spyOn(sanitation, 'sanitizeCheckJobLogExcerpt')
   vi.spyOn(ansi, 'stripAnsiEscapeSequences')
@@ -167,7 +167,7 @@ for (const surface of surfaces) {
           }
           expect(JSON.stringify(raw)).toBe(snapshot)
           expectRequestCounts(transport)
-          expect(localRuntimeCall).not.toHaveBeenCalled()
+          expect(localRuntimeCall).toHaveBeenCalledTimes(transport === 'ipc' ? 1 : 0)
           expect(vi.getTimerCount()).toBe(0)
           if (transport === 'rpc') {
             expect(subscription.unsubscribe).toHaveBeenCalledOnce()

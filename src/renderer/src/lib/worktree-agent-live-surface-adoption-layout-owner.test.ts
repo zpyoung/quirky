@@ -18,8 +18,6 @@ import { createStoreSessionMockApi } from '../store/slices/store-session-test-ha
 import { createTestStore } from '../store/slices/store-test-helpers'
 import { adoptLiveWorkspacePtySurfaces } from './worktree-agent-live-surface-adoption'
 import type { LiveTerminalSurfaceOwnerIndex } from './worktree-live-terminal-surface-owners'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
 type FrameDouble = { onFrame: ((frame: WorkspaceLayoutChangeFrame) => void) | null }
@@ -88,7 +86,7 @@ const owners: LiveTerminalSurfaceOwnerIndex = new Map([
 
 const flushMicrotasks = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-describe('adopting live terminals in a layout-owner build', () => {
+describe('adopting live terminals', () => {
   let sync: WorkspaceLayoutFrameSync | null = null
 
   beforeEach(() => {

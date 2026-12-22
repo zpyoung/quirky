@@ -9,6 +9,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposAllHostsFolderWorkspacesTests(): void {
   const localRepo: Repo = {
@@ -150,7 +151,7 @@ export function registerReposAllHostsFolderWorkspacesTests(): void {
     })
 
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         repos: { list: reposList },
         projects: { list: projectsList, listHostSetups },
         projectGroups: { list: projectGroupsList },
@@ -159,7 +160,7 @@ export function registerReposAllHostsFolderWorkspacesTests(): void {
           call: runtimeEnvironmentTransportCall,
           list: runtimeEnvironmentsList
         }
-      },
+      }),
       dispatchEvent: dispatchEventMock
     })
   })

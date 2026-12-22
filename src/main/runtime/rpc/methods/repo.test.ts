@@ -452,6 +452,18 @@ describe('repo RPC methods', () => {
     expect(runtime.inspectRepoSetupScriptImports).toHaveBeenCalledWith('repo-1')
     expect(runtime.readRepoIssueCommand).toHaveBeenCalledWith('repo-1')
     expect(runtime.writeRepoIssueCommand).toHaveBeenCalledWith('repo-1', 'Fix it')
+
+    await dispatcher.dispatch(
+      makeRequest('repo.issueCommandWrite', {
+        repo: 'repo-1',
+        repoHostId: 'ssh:host-a',
+        content: 'Fix it'
+      })
+    )
+    expect(runtime.writeRepoIssueCommand).toHaveBeenLastCalledWith(
+      { selector: 'repo-1', hostId: 'ssh:host-a' },
+      'Fix it'
+    )
   })
 
   it('persists GitHub issue source preference updates', async () => {

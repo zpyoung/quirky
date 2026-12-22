@@ -3,6 +3,7 @@ import {
   releaseAutomationWorkspaceProvenanceRequest,
   resolveAutomationWorkspaceProvenance
 } from '../../../automations/workspace-provenance'
+import { desktopRendererWebContentsId } from '../../../../shared/desktop-renderer-connection'
 import { getLocalWorktreeCatalogVersion } from '../../../local-worktree-scan-generation'
 import { getExplicitWorktreeIdSelector } from '../../runtime-worktree-selection'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
@@ -256,8 +257,14 @@ export const WORKTREE_METHODS = [
     name: 'worktree.persistSortOrder',
     permission: 'workspace',
     params: WorktreeSortOrder,
-    handler: async (params, { runtime }) =>
-      runtime.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
+    handler: async (params, { runtime, connectionId }) => {
+      const origin = desktopRendererWebContentsId(connectionId)
+      return runtime.persistManagedWorktreeSortOrder(
+        params.orderedIds,
+        params.hostIds,
+        ...(origin === undefined ? [] : [origin])
+      )
+    }
   }),
   defineMethod({
     name: 'worktree.resolvePrBase',

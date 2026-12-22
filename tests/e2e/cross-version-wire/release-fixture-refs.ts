@@ -30,7 +30,8 @@ export const quirkyFixture = {
   qoderSearch: 'f97ca2a49d9c711dab54a656a7f8a47ae6c6749c',
   beforeQoderRegistration: '9ab0a18e821880d1c6f26573264c2026f6c6b641',
   writableJournal: '3727100cc9dbcea6201f8a3e506676a3c4b53b18',
-  neutralHandle: 'e817b0e23747ffd6f16f2ddefea861950d82a3c0'
+  neutralHandle: 'e817b0e23747ffd6f16f2ddefea861950d82a3c0',
+  windowOwnedLayout: 'e4540e0dbdd9efa3c21c6f11cfb2185ec103615c'
 } as const
 
 // Fetch into a separate ref namespace: legacy tags must never affect baseline selection.

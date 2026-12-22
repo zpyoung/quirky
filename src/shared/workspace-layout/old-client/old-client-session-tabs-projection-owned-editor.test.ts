@@ -1,22 +1,11 @@
 // An editor tab under its owned id (a floating file, a tab moved to its file's workspace) still
 // gets a row in the phone and old-client tab lists.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ownedEditorFileId } from '../../workspace-session-pane-ownership'
 import { editorFileKey } from '../workspace-layout-editor-tab-file'
 import { projectSessionTabs, type SessionTabsFacts } from './old-client-session-tabs-projection'
 import { build, testContext, WS } from '../workspace-layout-command.test-fixture'
-
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
-beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
-})
 
 const FILE = '/Users/dev/quirky/README.md'
 const noFacts: SessionTabsFacts = { tabLabels: {}, terminalRows: {}, browserTabs: {} }
@@ -55,7 +44,7 @@ function projectOwnedReadme() {
 }
 
 describe('projectSessionTabs with an owned editor id', () => {
-  it('lists the file with the layout-owner switch on', () => {
+  it('lists the file', () => {
     const { tabId, projected } = projectOwnedReadme()
     expect(projected.tabs).toEqual([
       expect.objectContaining({
@@ -67,10 +56,5 @@ describe('projectSessionTabs with an owned editor id', () => {
         isDirty: true
       })
     ])
-  })
-
-  it('keeps matching by path alone with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-    expect(projectOwnedReadme().projected.tabs).toEqual([])
   })
 })

@@ -18,6 +18,8 @@ import {
   OWNER_RPC_CALLER_SCOPE,
   type RpcCallerScope
 } from './rpc-caller-scope'
+import type { RpcMethodPermission } from './rpc-method-permission'
+import { resolveRpcCallerIdentity } from './rpc-caller-identity'
 import { gatePublicContract } from './public-contract-gate'
 import { refuseAvatarBoundary } from './avatar-input-boundary'
 import { PublicRpcError } from './public-rpc-error'
@@ -34,6 +36,17 @@ type RpcRequestAdmissionDeps = {
   pinnedCallerScope?: RpcCallerScope
 }
 
+/** The owner scope also covers the CLI, so a window-only method asks who the transport named. */
+function denyOutsideOwnWindow(
+  methodName: string,
+  permission: RpcMethodPermission | undefined,
+  options: RpcDispatchStreamingOptions | undefined
+): string | null {
+  return permission === 'own-window' && resolveRpcCallerIdentity(options)?.kind !== 'desktop'
+    ? `Method '${methodName}' is available only to this computer's own Quirky window`
+    : null
+}
+
 // Why: both transports must reject and resolve a request in the same order before any handler runs.
 export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   { runtime, registry, meta, pinnedCallerScope }: RpcRequestAdmissionDeps,
@@ -44,7 +57,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   const reject = (rejected: RpcResponse) => ({ rejected })
   const method = registry.get(rawRequest.method)
   const callerScope = pinnedCallerScope ?? options?.callerScope ?? OWNER_RPC_CALLER_SCOPE
-  const denial = denyRpcMethodForCaller(callerScope, rawRequest.method, method?.permission)
+  const denial =
+    denyRpcMethodForCaller(callerScope, rawRequest.method, method?.permission) ??
+    denyOutsideOwnWindow(rawRequest.method, method?.permission, options)
   if (denial) {
     return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial))
   }

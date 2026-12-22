@@ -1,4 +1,4 @@
-// The activation gate's live-terminal adoption in a layout-owner build: main places every live
+// The activation gate's live-terminal adoption: main places every live
 // terminal no pane shows (placeUnshownLiveTerminals) and its frames draw it, so the window makes no
 // tab, pane or binding of its own and only reads that main's frames hold the terminal. The frames
 // drawing main's tab is covered in worktree-agent-live-surface-adoption-cli-tab.test.ts and
@@ -20,8 +20,6 @@ import {
   WORKTREE_ID
 } from './worktree-agent-activation-gate.test-fixture'
 import type { LiveTerminalSurfaceOwner } from './worktree-live-terminal-surface-owners'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const LIVE_PTY = `${WORKTREE_ID}@@live-pty`
 const MAIN_TAB = 'tab-main'
@@ -75,7 +73,7 @@ beforeEach(() => {
   mainHolds()
 })
 
-describe('worktree agent activation gate, layout-owner build', () => {
+describe('worktree agent activation gate', () => {
   it('uses immediately ready development restore inventory', async () => {
     mainHolds({ tabId: MAIN_TAB, leafId: LIVE_LEAF_ID, ptyId: LIVE_PTY })
     const { deps, resume } = testDeps({

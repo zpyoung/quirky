@@ -24,16 +24,9 @@ vi.mock('@/components/terminal-pane/pty-dispatcher', () => ({
   ensurePtyDispatcher: vi.fn()
 }))
 
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
 const mockApi = createStoreSessionMockApi()
 
-describe.each([false, true])('reconnectPersistedTerminals (layout owner is main: %s)', (isMain) => {
+describe('reconnectPersistedTerminals', () => {
   let ptyIdCounter: number
 
   // Why: the daemon toggle must be on before hydration, else hydration clears reconnect state and tab.ptyId never rehydrates.
@@ -42,7 +35,6 @@ describe.each([false, true])('reconnectPersistedTerminals (layout owner is main:
   }
 
   beforeEach(() => {
-    layoutOwner.isMain = isMain
     vi.clearAllMocks()
     ptyIdCounter = 0
     // Mock pty.spawn to return incrementing IDs

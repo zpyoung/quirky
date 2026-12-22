@@ -29,7 +29,7 @@ describe('RuntimeGitCommands branch diff', () => {
     getBranchDiffMock.mockReset()
   })
 
-  it('forwards the pinned head through normalized nested paths', async () => {
+  it('forwards the pinned head and the exact file names, backslash included', async () => {
     const mergeBase = 'a'.repeat(40)
     const headOid = 'b'.repeat(40)
     const result = {
@@ -52,14 +52,14 @@ describe('RuntimeGitCommands branch diff', () => {
       commands.getRuntimeGitBranchDiff(
         'id:wt-1',
         { mergeBase, headOid },
-        'src\\file.ts',
-        'src\\old-file.ts'
+        'src/file.ts',
+        'src/old\\file.ts'
       )
     ).resolves.toEqual(result)
 
     expect(getBranchDiffMock).toHaveBeenCalledWith(
       '/repo',
-      { mergeBase, headOid, filePath: 'src/file.ts', oldPath: 'src/old-file.ts' },
+      { mergeBase, headOid, filePath: 'src/file.ts', oldPath: 'src/old\\file.ts' },
       { admissionTier: 'interactive' }
     )
   })

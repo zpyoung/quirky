@@ -459,4 +459,26 @@ describe('gitlab RPC methods', () => {
     expect(bounded).not.toContain('section_start')
     expect(bounded).not.toContain('line 0\n')
   })
+
+  it('narrows a repo set up on several hosts to the host the caller named', async () => {
+    const listGitLabRepoLabels = vi.fn().mockResolvedValue([])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reaches only the two supplied operations.
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      listGitLabRepoLabels
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: GITLAB_METHODS })
+
+    await dispatcher.dispatch({
+      id: 'req',
+      authToken: 'tok',
+      method: 'gitlab.listLabels',
+      params: { repo: 'id:repo-1', repoHostId: 'ssh:builder' }
+    })
+
+    expect(listGitLabRepoLabels).toHaveBeenCalledWith({
+      selector: 'id:repo-1',
+      hostId: 'ssh:builder'
+    })
+  })
 })

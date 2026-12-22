@@ -1,3 +1,5 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { normalizePRHeadSha } from '../../../../../shared/github/pull-request-head-sha'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-request-types'
 import type { Repo } from '../../../../../shared/repo-types'
@@ -115,33 +117,22 @@ export function PRMergeCell({
           const target = ownerTarget
           const runtimeRepoId =
             sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-          return target.kind === 'environment'
-            ? callRuntimeRpc<{
-                ok: boolean
-                error?: string
-              }>(
-                target,
-                'github.mergePR',
-                {
-                  repo: runtimeRepoId,
-                  prNumber: item.number,
-                  method,
-                  prRepo,
-                  expectedHeadSha: item.headSha ?? null
-                },
-                {
-                  timeoutMs: 30_000
-                }
-              )
-            : window.api.gh.mergePR({
+          return callRuntimeRpc<{ ok: boolean; error?: string }>(
+            target,
+            'github.mergePR',
+            {
+              ...gitHubRepoParams(target, runtimeRepoId, {
                 repoPath: repo.path,
                 repoId: repo.id,
-                sourceContext,
-                prNumber: item.number,
-                method,
-                prRepo,
-                expectedHeadSha: item.headSha ?? null
-              })
+                sourceContext
+              }),
+              prNumber: item.number,
+              method,
+              prRepo,
+              expectedHeadSha: normalizePRHeadSha(item.headSha) ?? null
+            },
+            { timeoutMs: 30_000 }
+          )
         }
       })
     } finally {
@@ -172,35 +163,23 @@ export function PRMergeCell({
           const target = ownerTarget
           const runtimeRepoId =
             sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-          return target.kind === 'environment'
-            ? callRuntimeRpc<{
-                ok: boolean
-                error?: string
-              }>(
-                target,
-                'github.setPRAutoMerge',
-                {
-                  repo: runtimeRepoId,
-                  prNumber: item.number,
-                  enabled,
-                  method: enabled ? mergeMethods.defaultMethod : undefined,
-                  prRepo,
-                  expectedHeadSha: enabled ? (item.headSha ?? null) : null
-                },
-                {
-                  timeoutMs: 30_000
-                }
-              )
-            : window.api.gh.setPRAutoMerge({
+          return callRuntimeRpc<{ ok: boolean; error?: string }>(
+            target,
+            'github.setPRAutoMerge',
+            {
+              ...gitHubRepoParams(target, runtimeRepoId, {
                 repoPath: repo.path,
                 repoId: repo.id,
-                sourceContext,
-                prNumber: item.number,
-                enabled,
-                method: enabled ? mergeMethods.defaultMethod : undefined,
-                prRepo,
-                expectedHeadSha: enabled ? (item.headSha ?? null) : null
-              })
+                sourceContext
+              }),
+              prNumber: item.number,
+              enabled,
+              method: enabled ? mergeMethods.defaultMethod : undefined,
+              prRepo,
+              expectedHeadSha: enabled ? (normalizePRHeadSha(item.headSha) ?? null) : null
+            },
+            { timeoutMs: 30_000 }
+          )
         }
       })
     } finally {

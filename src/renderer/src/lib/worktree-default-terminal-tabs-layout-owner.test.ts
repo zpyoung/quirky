@@ -6,17 +6,10 @@ import { LayoutApplyParams } from '../../../shared/rpc-contract/workspace-layout
 import { applyDefaultTerminalTabs } from './worktree-default-terminal-tabs'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(async (_target: unknown, _method: string, _params: unknown) => ({
     ok: true,
     result: {}
   }))
-}))
-
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({
@@ -32,7 +25,6 @@ const store = useAppStore
 let initialState: AppState
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   initialState = store.getState()
   seedStore(store, {
@@ -65,7 +57,7 @@ function sentCommands() {
   })
 }
 
-describe('the default-tabs mark in a layout-owner build', () => {
+describe('the default-tabs mark', () => {
   it('records the mark in main when a workspace has no default tab templates', () => {
     expect(applyNoTemplates()).toBeNull()
 
@@ -102,15 +94,6 @@ describe('the default-tabs mark in a layout-owner build', () => {
     store.getState().markDefaultTerminalTabsApplied(WT)
     applyNoTemplates()
 
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-  })
-
-  it('sends nothing with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-
-    applyNoTemplates()
-
-    expect(store.getState().defaultTerminalTabsAppliedByWorktreeId[WT]).toBe(true)
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

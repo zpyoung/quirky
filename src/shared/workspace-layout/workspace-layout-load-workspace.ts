@@ -1,4 +1,3 @@
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { Tab } from '../tab-types'
 import { normalizeTerminalLayoutPtyOwnership } from '../terminal-layout-pty-ownership'
 import { sanitizeTerminalLayoutPaneTitles } from '../terminal-pane-title-sanitization'
@@ -70,17 +69,18 @@ function loadPanes(
   entry: Tab | undefined
 ): LayoutTerminalTab {
   const stored = session.terminalLayoutsByTabId?.[tab.entityId] ?? legacyLayout(session, row, args)
-  // Switch point: main applies the window's load repairs: one pane per terminal, and no lone-pane
+  // Main applies the window's load repairs: one pane per terminal, and no lone-pane
   // title that only repeats the tab's name.
-  const layout = QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? sanitizeTerminalLayoutPaneTitles(normalizeTerminalLayoutPtyOwnership(stored).snapshot, {
-        ...row,
-        // The tab's labels as the window loads them: the tab-bar label is the live title, and
-        // fills a quick command label the row lacks.
-        title: entry?.label ?? row.title,
-        quickCommandLabel: row.quickCommandLabel?.trim() || entry?.quickCommandLabel?.trim()
-      })
-    : stored
+  const layout = sanitizeTerminalLayoutPaneTitles(
+    normalizeTerminalLayoutPtyOwnership(stored).snapshot,
+    {
+      ...row,
+      // The tab's labels as the window loads them: the tab-bar label is the live title, and
+      // fills a quick command label the row lacks.
+      title: entry?.label ?? row.title,
+      quickCommandLabel: row.quickCommandLabel?.trim() || entry?.quickCommandLabel?.trim()
+    }
+  )
   // Each pane's data is loaded once every tab is placed (loadLeaves).
   args.layouts.set(tab.entityId, layout)
   return { ...tab, panes: { root: layout.root, ...pickStoredFields(layout, ['chatLeafId']) } }

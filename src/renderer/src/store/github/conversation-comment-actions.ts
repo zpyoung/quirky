@@ -11,7 +11,8 @@ import { inflightCommentsRequests } from './request-coordination'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
-  getGitHubWorkItemRequestContext
+  getGitHubWorkItemRequestContext,
+  gitHubRequestRoute
 } from './work-item-routing'
 
 export const createConversationCommentActions = (
@@ -43,29 +44,19 @@ export const createConversationCommentActions = (
     )
     let result: GitHubCommentResult
     try {
-      result =
-        requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
-              { kind: 'environment', environmentId: requestContext.target.environmentId },
-              'github.addIssueComment',
-              {
-                repo: requestContext.target.runtimeRepoId,
-                number: prNumber,
-                body,
-                type: 'pr',
-                prRepo: options?.prRepo ?? null
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.addIssueComment({
-              repoPath,
-              repoId,
-              number: prNumber,
-              body,
-              type: 'pr',
-              prRepo: options?.prRepo ?? null,
-              sourceContext: options?.sourceContext
-            })
+      const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+      result = await callRuntimeRpc<GitHubCommentResult>(
+        route.target,
+        'github.addIssueComment',
+        {
+          ...route.repoParams,
+          number: prNumber,
+          body,
+          type: 'pr',
+          prRepo: options?.prRepo ?? null
+        },
+        { timeoutMs: 30_000 }
+      )
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Failed to post comment.'
       return { ok: false, error }

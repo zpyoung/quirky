@@ -8,7 +8,7 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session-st
 
 export const GIT = 'repo-1::/Users/dev/quirky'
 
-/** Main's startup sweep in a layout-owner build; a paired server's partition passes through. */
+/** Main's startup sweep; a paired server's partition passes through. */
 export function sweptAtStartup(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState

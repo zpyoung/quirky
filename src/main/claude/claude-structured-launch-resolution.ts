@@ -22,7 +22,11 @@ import {
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
 import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
-import { CLAUDE_PROMPT_SUGGESTIONS, type ClaudeCliFlagSupport } from './claude-cli-flag-support'
+import {
+  CLAUDE_CLI_FLAG_RECHECK_BUDGET_MS,
+  CLAUDE_PROMPT_SUGGESTIONS,
+  type ClaudeCliFlagSupport
+} from './claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import {
@@ -343,7 +347,12 @@ export function claudeStructuredLaunchPart(
         ...(!avatar && !peer && cliFlags
           ? {
               supportsPromptSuggestions: () =>
-                cliFlags.supports(CLAUDE_PROMPT_SUGGESTIONS, probeLaunch, 0, false)
+                cliFlags.supports(
+                  CLAUDE_PROMPT_SUGGESTIONS,
+                  probeLaunch,
+                  CLAUDE_CLI_FLAG_RECHECK_BUDGET_MS,
+                  false
+                )
             }
           : {}),
         options: {

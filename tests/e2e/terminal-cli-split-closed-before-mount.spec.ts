@@ -12,9 +12,6 @@ import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } fro
 
 const execFileAsync = promisify(execFile)
 const PARKING_DELAY_MS = 500
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 
 test.use({
   quirkyAppExtraEnv: { QUIRKY_E2E_TERMINAL_PARKING_DELAY_MS: String(PARKING_DELAY_MS) }
@@ -123,7 +120,6 @@ test('a CLI split of a parked tab answers promptly while the window is busy', as
   electronApp,
   quirkyPage
 }, testInfo) => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'layout-owner build only')
   test.setTimeout(180_000)
   await waitForSessionReady(quirkyPage)
   const worktreeId = await waitForActiveWorktree(quirkyPage)
@@ -152,7 +148,6 @@ test('a CLI split runs its command while the window is stalled, and the window s
   electronApp,
   quirkyPage
 }, testInfo) => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'layout-owner build only')
   test.setTimeout(180_000)
   await waitForSessionReady(quirkyPage)
   const worktreeId = await waitForActiveWorktree(quirkyPage)

@@ -18,7 +18,6 @@ describe('createGitHubSlice.fetchPRForBranch', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetRemoteRuntimeMocks()
-    mockApi.gh.prForBranch.mockResolvedValue(null)
     mockApi.gh.refreshPRNow.mockReset()
     mockApi.gh.refreshPRNow.mockResolvedValue({ kind: 'no-pr', fetchedAt: Date.now() })
     mockApi.hostedReview.forBranch.mockResolvedValue(null)
@@ -597,8 +596,7 @@ describe('createGitHubSlice.fetchPRForBranch', () => {
       currentHeadOid: null,
       linkedGitHubPR: null,
       linkedGitLabMR: null,
-      repoId,
-      repoPath
+      repo: `id:${repoId}`
     })
     expect(store.getState().hostedReviewCache[hostedReviewCacheKey]).toEqual({
       data: gitlabReview,

@@ -1,4 +1,4 @@
-// Editor tabs in a layout-owner build (phase C4). The window still draws an open or close first:
+// Editor tabs (phase C4). The window still draws an open or close first:
 // `openFile` returns at once and its callers focus, reveal and reposition the tab by id. Main then
 // records the tab under the window's ids, with the window's group, and replaces that group's
 // preview by the same shared rule the window used. Main's copy reaches the window through frames.

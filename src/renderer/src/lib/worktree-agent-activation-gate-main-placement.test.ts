@@ -1,4 +1,4 @@
-// Layout-owner build: the window's activation sweep asks main to place the workspace's unshown
+// The window's activation sweep asks main to place the workspace's unshown
 // live terminals as part of its listing, then only reads the answer. A pane main names is the
 // terminal's surface (main's frames draw it, maybe after the answer arrives), so the sweep writes
 // nothing and its `surfaced` verdict still decides between resuming agents and seeding a shell.
@@ -20,8 +20,6 @@ import {
   readWorktreeLiveTerminalSurfaceOwners,
   type LiveTerminalSurfaceOwner
 } from './worktree-live-terminal-surface-owners'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const LIVE_PTY = `${WORKTREE_ID}@@live-pty`
 const MAIN_TAB = '3359f7c8-9bd8-4931-8104-52b6bdbd108d'
@@ -47,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the sweep’s listing, layout-owner build', () => {
+describe('the sweep’s listing', () => {
   it('asks main to place the workspace’s unshown live terminals before it lists', async () => {
     const call = vi.fn(async () => ({
       ok: true,
@@ -68,7 +66,7 @@ describe('the sweep’s listing, layout-owner build', () => {
   })
 })
 
-describe('the activation sweep reads main’s placement, layout-owner build', () => {
+describe('the activation sweep reads main’s placement', () => {
   it('counts a terminal main placed as shown before its frame arrives: no shell is seeded', async () => {
     const { deps, resume } = testDeps({
       sessions: [listed(LIVE_PTY)],

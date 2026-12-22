@@ -5,6 +5,7 @@ import {
   createBrowserPageWebviewGuestSession,
   type BrowserPageWebviewGuestSession
 } from './browser-page-webview-guest-session'
+import { BROWSER_GUEST_VALIDATION_RETRY_DELAY_MS } from './browser-page-guest-recovery'
 import {
   destroyPersistentWebview,
   registerPersistentWebview,
@@ -304,6 +305,26 @@ describe('renderer registration completion ownership', () => {
     await flush()
     expect(registeredWebContentsIds.has('page')).toBe(false)
     expect(page.sync).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['attach', 'handleDidAttach'],
+    ['dom-ready', 'handleDomReady']
+  ] as const)('keeps validating until a guest unreadable at %s is registered', async (_, event) => {
+    vi.useFakeTimers()
+    const page = createSession('page', 1)
+    let failedReads = 2
+    page.webview.getWebContentsId = () => {
+      if (failedReads > 0) {
+        failedReads -= 1
+        throw new Error('guest detached')
+      }
+      return 1
+    }
+    page.session[event]()
+    await vi.advanceTimersByTimeAsync(BROWSER_GUEST_VALIDATION_RETRY_DELAY_MS)
+    expect(registrations).toHaveBeenCalledOnce()
+    vi.useRealTimers()
   })
 
   it('does not issue repair after a pending validation outlives its owner', async () => {
