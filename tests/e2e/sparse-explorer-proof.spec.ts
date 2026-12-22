@@ -4,7 +4,11 @@ import os from 'node:os'
 import { runProcess } from '@quirky/process-host'
 import { test as base, expect } from './helpers/quirky-app'
 import { openFileExplorer, openFileExplorerSearch } from './helpers/file-explorer'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 
 async function git(cwd: string, args: string[]): Promise<void> {
   const result = await runProcess({ program: 'git', args, cwd })
@@ -47,6 +51,7 @@ const test = base.extend({
 test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testInfo) => {
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
+  await waitForSettledWorktreeRecords(quirkyPage)
   const activeWorkspace = await quirkyPage.evaluate(() => {
     const s = window.__store!.getState()
     const w = Object.values(s.worktreesByRepo)

@@ -1,7 +1,12 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import type { SkillDiscoveryResult } from '../../src/shared/skills'
 import { test, expect } from './helpers/quirky-app'
-import { getStoreState, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  getStoreState,
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 
 const CHECKLIST_TEXT = 'Onboarding checklist'
 
@@ -24,6 +29,7 @@ test.describe('Setup guide sidebar entry', () => {
     await quirkyPage.reload()
     await quirkyPage.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
     await waitForSessionReady(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
     await seedCompletedSetupExceptCapabilityReadiness(quirkyPage)
 
     await expect

@@ -4,7 +4,11 @@ import { resolve } from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { addRepoWithWorkspaces, linkWorkspaces } from './helpers/repo-with-workspaces'
 import { SIDEBAR_INPUTS_BUILD } from './helpers/sidebar-inputs-build'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 import {
   markWorkspaceTerminalSlept,
   seedLineageScenario,
@@ -41,6 +45,7 @@ test.describe('Worktree Lineage', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
   })
 
   test('renders existing child lineage in the sidebar', async ({ quirkyPage }) => {

@@ -3,7 +3,11 @@ import type { ExecutionHostId } from '../../src/shared/execution-host'
 import { getPaletteWorktreeIdentity } from '../../src/renderer/src/lib/palette-repo-resolution'
 import { encodePaletteIdentity } from '../../src/renderer/src/lib/palette-match/palette-ranking'
 import { expect, test } from './helpers/quirky-app'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 
 const LOCAL_PROJECT = 'E2E Palette Local Project'
 const REMOTE_PROJECT = 'E2E Palette Remote Project'
@@ -164,6 +168,7 @@ test.describe('Worktree jump-palette filters', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
   })
   test.afterEach(async ({ quirkyPage }) => {
     await quirkyPage.evaluate(() => {

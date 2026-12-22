@@ -170,6 +170,32 @@ export async function waitForStartupWorktreeRefresh(page: Page, timeoutMs = 60_0
     .toBe(true)
 }
 
+/**
+ * Wait until nothing from app start will replace the window's worktree records.
+ *
+ * Why: the first terminal gives its workspace a port block, and main announces that with a re-list.
+ * Records a spec writes only into the window are lost if that lands after them.
+ */
+export async function waitForSettledWorktreeRecords(page: Page): Promise<void> {
+  await waitForStartupWorktreeRefresh(page)
+  const worktreeId = await waitForActiveWorktree(page)
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (id) => Boolean(window.__store?.getState().getKnownWorktreeById(id)?.portBlock),
+          worktreeId
+        ),
+      { timeout: 30_000, message: 'the first terminal never gave its workspace a port block' }
+    )
+    .toBe(true)
+  // The re-list that showed the port block may not be the one announced for it.
+  await page.evaluate(
+    (repoId) => window.__store!.getState().fetchWorktrees(repoId),
+    worktreeId.split('::')[0]!
+  )
+}
+
 /** Wait until a worktree is active and return its ID. */
 export async function waitForActiveWorktree(page: Page, timeoutMs = 30_000): Promise<string> {
   let activeWorktreeId: string | null = null

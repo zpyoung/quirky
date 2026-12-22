@@ -2,7 +2,11 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 import { openChecks } from './helpers/source-control-ai-generation'
 import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
@@ -119,6 +123,7 @@ test.describe('#7732 GitLab Checks panel job details', () => {
   }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
     await installGitLabChecksBackend(electronApp)
 
     const worktreeId = await quirkyPage.evaluate(
