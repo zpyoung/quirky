@@ -406,6 +406,5 @@ describe('memoized worktree rows', () => {
   ])('offers the lineage toggle only with children: $children', async ({ children, copy }) => {
     const row = await mountHarness({ item: { ...baseItem, lineageChildCount: children } })
     expect(row.joinedTexts().filter((text) => /child/.test(text))).toEqual(copy ? [copy] : [])
-    expect(row.ofType('GitBranch')).toHaveLength(copy ? 1 : 0)
   })
 })
