@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { runProcessSync } from '@quirky/process-host'
+import { runProcess } from '@quirky/process-host'
 import { QUIRKYD_BUNDLED_PLUGINS_FILENAME } from '../../src/shared/quirkyd-artifacts.ts'
+import { buildCli } from './build-cli.mjs'
+import { buildPluginSdk } from './build-plugin-sdk.mjs'
 
 // The only bundled plugin a server installs: it replaces a feature the server used to have built in.
 const SERVER_PLUGIN_KEYS = ['quirky.issues']
@@ -54,10 +56,12 @@ export async function stageQuirkydBundledPlugins(root, outputDir) {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   let index = readBuiltIndex(launchRoot, version)
   if (!index) {
-    // Plugins are built by the compiled CLI, which the server build does not otherwise need.
-    const result = runProcessSync({
-      program: 'pnpm',
-      args: ['run', 'build:cli'],
+    // Plugins are built by the compiled CLI. Emit it unchecked: musl hosts have no pinned Bun to check it.
+    await buildCli({ root, compiler: 'tsrs', check: async () => [] })
+    await buildPluginSdk()
+    const result = await runProcess({
+      program: process.execPath,
+      args: [join(root, 'config/scripts/build-bundled-plugins.mjs')],
       cwd: root,
       stdio: 'inherit',
       timeoutMs: null

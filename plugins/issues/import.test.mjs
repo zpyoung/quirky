@@ -164,8 +164,8 @@ test('rejects a damaged approval or missing workflow dependency before activatio
       /Invalid workflow plan/
     ],
     ["UPDATE workflow_runs SET preapproved_plan_json='{}'", /Invalid workflow plan/],
-    ['UPDATE workflow_offers SET workflow_rev=2', /Unresolved reference/],
-    ["UPDATE workflow_step_attempts SET step_id='unknown'", /Unresolved reference/]
+    ['UPDATE workflow_offers SET workflow_rev=2', /Offer does not match its step/],
+    ["UPDATE workflow_step_attempts SET step_id='unknown'", /Attempt has no step/]
   ]) {
     const { profile, db, directory } = fixture(t)
     seedHistory(db)
