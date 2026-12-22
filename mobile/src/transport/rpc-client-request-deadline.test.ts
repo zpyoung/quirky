@@ -3,7 +3,6 @@ import { mockSockets } from '../test-support/mock-web-socket'
 import {
   authenticate,
   connectAuthenticated,
-  connectClient,
   sentRequests,
   trackOutcome,
   useMockSocketClock
@@ -113,8 +112,7 @@ describe('mobile rpc-client request deadline', () => {
   })
 
   it('never floors a sub-second request timeout above what the caller asked for', async () => {
-    const { client, socket } = connectClient()
-    socket.open()
+    const { client } = connectAuthenticated()
 
     // Under the 1s minimum: the floor clamps to 400ms rather than stretching it.
     const request = client.sendRequest(
