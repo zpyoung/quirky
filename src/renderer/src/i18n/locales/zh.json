@@ -1849,14 +1849,7 @@
         "noWorkspaceYet": "暂无"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "从议题开始工作区",
-        "a4fcc57522": "还没有评论。",
-        "fde849b2b6": "评论",
-        "9dc54172db": "关闭 · Esc",
-        "0190b760c1": "在 Linear 中打开",
-        "04a442f796": "预览并编辑选定的 Linear 议题。",
         "d369841269": "发送评论",
-        "2fcff829a8": "添加评论...",
         "2820f0f0f0": "发表评论...",
         "6ab35eafd5": "添加评论失败",
         "367f828482": "没有找到标签",
@@ -1873,16 +1866,8 @@
         "64bfffc4dd": "标签",
         "dd304de85a": "特性",
         "0be31fef8e": "估计值必须是非负整数",
-        "48e17e8cbd": "未知",
-        "858d0630da": "关闭预览",
-        "39883467f4": "Linear 议题",
         "fda549766e": "{{value0}} 发表评论",
-        "d71cd3003e": "+ 负责人",
-        "commentTooLarge": "评论过长，无法安全提交。",
-        "openAttachedWorkspace": "打开关联到议题的工作区",
-        "openWorkspace": "打开工作区",
-        "moreWorkspaceActions": "更多议题工作区操作",
-        "startNewWorkspace": "启动新工作区"
+        "commentTooLarge": "评论过长，无法安全提交。"
       },
       "NewWorkspaceComposerCard": {
         "cbb47ee0dc": "仅适用于本地 Git 项目。",

@@ -2,10 +2,13 @@ import React from 'react'
 import { vi } from 'vitest'
 import type * as VirtualBindings from '@tanstack/react-virtual'
 import type { DiffSection } from './diff-section-types'
+import { PRFilesCombinedDiffViewer } from '../pull-request-page/files/combined-diff-viewer'
 
 export const reviewHostFixture: {
   configureViewport?: (node: HTMLDivElement) => void
 } = {}
+/** Imported here, not in the test, so the mocks below are registered before it loads. */
+export const ReviewFilesViewer = PRFilesCombinedDiffViewer
 export const originalContent = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n')
 export const modifiedContent = originalContent.replace('line 10\n', 'changed\n')
 

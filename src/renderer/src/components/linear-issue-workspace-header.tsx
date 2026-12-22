@@ -1,27 +1,10 @@
 import React from 'react'
-import {
-  ArrowRight,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  FolderOpen,
-  LoaderCircle,
-  Plus,
-  X
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, ExternalLink, LoaderCircle, X } from 'lucide-react'
 
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { ButtonGroup } from '@/components/ui/button-group'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HeaderIconButton } from '@/components/header-icon-button'
+import { WorkspaceStartButton } from '@/components/workspace-start-button'
 import { translate } from '@/i18n/i18n'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import { copyLinearIssueText } from './linear-issue-clipboard'
@@ -77,117 +60,56 @@ export function LinearIssueWorkspaceHeader({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <span className="hidden px-2 text-sm text-muted-foreground md:inline">2 / 17</span>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void copyLinearIssueText(issue.url, 'URL')}
-              aria-label={translate(
-                'auto.components.LinearIssueWorkspace.97c19a84f1',
-                'Copy Linear URL'
-              )}
-            >
-              <Copy className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {translate('auto.components.LinearIssueWorkspace.9a9a884236', 'Copy URL')}
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => void window.api.shell.openUrl(issue.url)}
-              aria-label={translate(
-                'auto.components.LinearIssueWorkspace.openOnLinear',
-                'Open on Linear'
-              )}
-            >
-              <ExternalLink className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {translate('auto.components.LinearIssueWorkspace.openOnLinear', 'Open on Linear')}
-          </TooltipContent>
-        </Tooltip>
-        {attachedWorkspace ? (
-          <DropdownMenu modal={false}>
-            <ButtonGroup>
-              <Button
-                type="button"
-                size="sm"
-                onClick={onOpenOrUseIssue}
-                className="gap-1.5 whitespace-nowrap"
-                aria-label={translate(
-                  'auto.components.LinearIssueWorkspace.openAttachedWorkspace',
-                  'Open workspace attached to issue'
-                )}
-              >
-                <FolderOpen className="size-3.5" />
-                {translate('auto.components.LinearIssueWorkspace.openWorkspace', 'Open workspace')}
-              </Button>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  aria-label={translate(
-                    'auto.components.LinearIssueWorkspace.moreWorkspaceActions',
-                    'More issue workspace actions'
-                  )}
-                >
-                  <ChevronDown className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </ButtonGroup>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onUseIssue}>
-                <Plus className="size-4" />
-                {translate(
-                  'auto.components.LinearIssueWorkspace.startNewWorkspace',
-                  'Start new workspace'
-                )}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            onClick={onOpenOrUseIssue}
-            className="gap-1.5 whitespace-nowrap"
-            aria-label={translate(
+        <HeaderIconButton
+          label={translate('auto.components.LinearIssueWorkspace.97c19a84f1', 'Copy Linear URL')}
+          tooltip={translate('auto.components.LinearIssueWorkspace.9a9a884236', 'Copy URL')}
+          onClick={() => void copyLinearIssueText(issue.url, 'URL')}
+        >
+          <Copy className="size-4" />
+        </HeaderIconButton>
+        <HeaderIconButton
+          label={translate('auto.components.LinearIssueWorkspace.openOnLinear', 'Open on Linear')}
+          onClick={() => void window.api.shell.openUrl(issue.url)}
+        >
+          <ExternalLink className="size-4" />
+        </HeaderIconButton>
+        <WorkspaceStartButton
+          attached={attachedWorkspace}
+          openIcon="folder"
+          labels={{
+            open: translate('auto.components.LinearIssueWorkspace.openWorkspace', 'Open workspace'),
+            openAria: translate(
+              'auto.components.LinearIssueWorkspace.openAttachedWorkspace',
+              'Open workspace attached to issue'
+            ),
+            start: translate('auto.components.LinearIssueWorkspace.e1e0a9bca9', 'Start workspace'),
+            startAria: translate(
               'auto.components.LinearIssueWorkspace.30a7f56c0a',
               'Start workspace from issue'
-            )}
-          >
-            {translate('auto.components.LinearIssueWorkspace.e1e0a9bca9', 'Start workspace')}
-            <ArrowRight className="size-3.5" />
-          </Button>
-        )}
+            ),
+            startNew: translate(
+              'auto.components.LinearIssueWorkspace.startNewWorkspace',
+              'Start new workspace'
+            ),
+            more: translate(
+              'auto.components.LinearIssueWorkspace.moreWorkspaceActions',
+              'More issue workspace actions'
+            )
+          }}
+          onOpenOrStart={onOpenOrUseIssue}
+          onStartNew={onUseIssue}
+        />
         {variant === 'sheet' ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={onClose}
-                aria-label={translate(
-                  'auto.components.LinearIssueWorkspace.7a4997d8bb',
-                  'Close Linear issue preview'
-                )}
-              >
-                <X className="size-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {translate('auto.components.LinearIssueWorkspace.df4c86ed12', 'Close')}
-            </TooltipContent>
-          </Tooltip>
+          <HeaderIconButton
+            label={translate(
+              'auto.components.LinearIssueWorkspace.7a4997d8bb',
+              'Close Linear issue preview'
+            )}
+            tooltip={translate('auto.components.LinearIssueWorkspace.df4c86ed12', 'Close')}
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </HeaderIconButton>
         ) : null}
       </div>
     </header>

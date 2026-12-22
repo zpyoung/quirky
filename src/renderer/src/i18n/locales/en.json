@@ -2685,14 +2685,7 @@
         "noWorkspaceYet": "None yet"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Start workspace from issue",
-        "a4fcc57522": "No comments yet.",
-        "fde849b2b6": "Comments",
-        "9dc54172db": "Close · Esc",
-        "0190b760c1": "Open on Linear",
-        "04a442f796": "Preview and edit the selected Linear issue.",
         "d369841269": "Send comment",
-        "2fcff829a8": "Add a comment…",
         "2820f0f0f0": "Leave a comment...",
         "6ab35eafd5": "Failed to add comment",
         "367f828482": "No labels found",
@@ -2709,16 +2702,8 @@
         "64bfffc4dd": "Labels",
         "dd304de85a": "Properties",
         "0be31fef8e": "Estimate must be a non-negative integer",
-        "48e17e8cbd": "Unknown",
-        "858d0630da": "Close preview",
-        "39883467f4": "Linear issue",
         "fda549766e": "{{value0}} to comment",
-        "d71cd3003e": "+ Assignee",
-        "commentTooLarge": "Comment is too large to submit safely.",
-        "openAttachedWorkspace": "Open workspace attached to issue",
-        "openWorkspace": "Open workspace",
-        "moreWorkspaceActions": "More issue workspace actions",
-        "startNewWorkspace": "Start new workspace"
+        "commentTooLarge": "Comment is too large to submit safely."
       },
       "NewWorkspaceComposerCard": {
         "reuseExistingBranch": "Reuse branch",

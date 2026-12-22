@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HeaderIconButton } from '@/components/header-icon-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
@@ -35,46 +34,29 @@ export function GitHubLinkButtons({ item }: { item: GitHubWorkItem }): React.JSX
     }
   }
   const copyLabel = translate('auto.components.PullRequestPage.347034903a', 'Copy GitHub link')
-  const openLabel = translate('auto.components.PullRequestPage.8ecda455a0', 'Open on GitHub')
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => void copyLink()}
-            aria-label={copyLabel}
-          >
-            {copiedAt !== null ? (
-              <Check className="size-4 text-status-success-foreground" />
-            ) : (
-              <Copy className="size-4" />
-            )}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {copiedAt !== null
-            ? translate('auto.components.PullRequestPage.3b6886b2ee', 'Copied')
-            : copyLabel}
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => window.api.shell.openUrl(item.url)}
-            aria-label={openLabel}
-          >
-            <ExternalLink className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {openLabel}
-        </TooltipContent>
-      </Tooltip>
+      <HeaderIconButton
+        label={copyLabel}
+        tooltip={
+          copiedAt === null
+            ? copyLabel
+            : translate('auto.components.PullRequestPage.3b6886b2ee', 'Copied')
+        }
+        onClick={() => void copyLink()}
+      >
+        {copiedAt === null ? (
+          <Copy className="size-4" />
+        ) : (
+          <Check className="size-4 text-status-success-foreground" />
+        )}
+      </HeaderIconButton>
+      <HeaderIconButton
+        label={translate('auto.components.PullRequestPage.8ecda455a0', 'Open on GitHub')}
+        onClick={() => window.api.shell.openUrl(item.url)}
+      >
+        <ExternalLink className="size-4" />
+      </HeaderIconButton>
     </>
   )
 }

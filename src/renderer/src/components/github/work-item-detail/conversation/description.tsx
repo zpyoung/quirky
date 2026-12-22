@@ -68,7 +68,9 @@ export function ConversationDescription({
   return (
     <div className="rounded-lg border border-border/50 bg-card shadow-xs">
       <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{item.author ?? 'unknown'}</span>
+        <span className="font-medium text-foreground">
+          {item.author ?? translate('auto.components.PullRequestPage.77d9388fb0', 'unknown')}
+        </span>
         <span>
           {translate('auto.components.PullRequestPage.169a93b29a', 'updated')}{' '}
           {formatRelativeTime(item.updatedAt)}

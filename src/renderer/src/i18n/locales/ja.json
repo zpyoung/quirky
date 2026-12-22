@@ -1849,14 +1849,7 @@
         "noWorkspaceYet": "まだありません"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Issue からワークスペースを開始",
-        "a4fcc57522": "コメントはまだありません。",
-        "fde849b2b6": "コメント",
-        "9dc54172db": "閉じる・Esc",
-        "0190b760c1": "Linear で開く",
-        "04a442f796": "選択した Linear Issue をプレビューして編集します。",
         "d369841269": "コメントを送信",
-        "2fcff829a8": "コメントを追加…",
         "2820f0f0f0": "コメントを残してください…",
         "6ab35eafd5": "コメントの追加に失敗しました",
         "367f828482": "ラベルが見つかりません",
@@ -1873,16 +1866,8 @@
         "64bfffc4dd": "ラベル",
         "dd304de85a": "プロパティ",
         "0be31fef8e": "推定値は負でない整数でなければなりません",
-        "48e17e8cbd": "不明",
-        "858d0630da": "プレビューを閉じる",
-        "39883467f4": "Linear Issue",
         "fda549766e": "コメントするには{{value0}}",
-        "d71cd3003e": "+ 担当者",
-        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。",
-        "openAttachedWorkspace": "Issue にリンクされたワークスペースを開く",
-        "openWorkspace": "ワークスペースを開く",
-        "moreWorkspaceActions": "Issue ワークスペースのその他の操作",
-        "startNewWorkspace": "新規ワークスペースを開始"
+        "commentTooLarge": "コメントが大きすぎるため安全に送信できません。"
       },
       "NewWorkspaceComposerCard": {
         "cbb47ee0dc": "ローカル Git プロジェクトでのみ使用できます。",

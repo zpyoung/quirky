@@ -10,8 +10,8 @@ import {
   prFilesDiffScrollTopCache,
   prFilesDiffViewStateCache
 } from '../pull-request-page/cache/files-diff-view'
-import { PRFilesCombinedDiffViewer } from '../pull-request-page/files/combined-diff-viewer'
 import {
+  ReviewFilesViewer,
   reviewHostFixture,
   originalContent,
   modifiedContent
@@ -165,7 +165,7 @@ it('reveals keyboard navigation through the actual PR Files host', async () => {
   reviewHostFixture.configureViewport = configureViewport
   render(
     <TooltipProvider>
-      <PRFilesCombinedDiffViewer
+      <ReviewFilesViewer
         files={[
           { path: 'file.ts', status: 'modified', additions: 1, deletions: 1, isBinary: false }
         ]}

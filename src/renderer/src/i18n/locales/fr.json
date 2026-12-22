@@ -1974,14 +1974,7 @@
         "noWorkspaceYet": "Aucun pour l'instant"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Démarrer un espace de travail à partir de l'issue",
-        "a4fcc57522": "Aucun commentaire pour le moment.",
-        "fde849b2b6": "Commentaires",
-        "9dc54172db": "Fermer · Esc",
-        "0190b760c1": "Ouvrir dans Linear",
-        "04a442f796": "Prévisualisez et modifiez le ticket Linear sélectionné.",
         "d369841269": "Envoyer le commentaire",
-        "2fcff829a8": "Ajouter un commentaire…",
         "2820f0f0f0": "Laisser un commentaire...",
         "6ab35eafd5": "Échec de l'ajout du commentaire",
         "367f828482": "Aucun label trouvé",
@@ -1998,16 +1991,8 @@
         "64bfffc4dd": "Étiquettes",
         "dd304de85a": "Propriétés",
         "0be31fef8e": "L'estimation doit être un entier non négatif",
-        "48e17e8cbd": "Inconnu",
-        "858d0630da": "Fermer l'aperçu",
-        "39883467f4": "Ticket Linear",
         "fda549766e": "{{value0}} pour commenter",
-        "d71cd3003e": "+ Assigné",
-        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque.",
-        "openAttachedWorkspace": "Ouvrir l'espace de travail associé à l'issue",
-        "openWorkspace": "Ouvrir l'espace de travail",
-        "moreWorkspaceActions": "Plus d'actions d'espace de travail pour l'issue",
-        "startNewWorkspace": "Démarrer un nouvel espace de travail"
+        "commentTooLarge": "Le commentaire est trop volumineux pour être envoyé sans risque."
       },
       "NewWorkspaceComposerCard": {
         "reuseExistingBranch": "Réutiliser la branche",

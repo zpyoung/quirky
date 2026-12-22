@@ -1848,14 +1848,7 @@
         "noWorkspaceYet": "Ninguno todavía"
       },
       "LinearItemDrawer": {
-        "04008e6c46": "Iniciar espacio de trabajo desde el issue",
-        "a4fcc57522": "Aún no hay comentarios.",
-        "fde849b2b6": "Comentarios",
-        "9dc54172db": "Cerrar · Esc",
-        "0190b760c1": "Abrir en Linear",
-        "04a442f796": "Previsualiza y edita el issue de Linear seleccionado.",
         "d369841269": "Enviar comentario",
-        "2fcff829a8": "Añade un comentario…",
         "2820f0f0f0": "Deja un comentario...",
         "6ab35eafd5": "No se pudo agregar el comentario",
         "367f828482": "No se encontraron etiquetas",
@@ -1872,16 +1865,8 @@
         "64bfffc4dd": "Etiquetas",
         "dd304de85a": "Propiedades",
         "0be31fef8e": "La estimación debe ser un número entero no negativo",
-        "48e17e8cbd": "Desconocido",
-        "858d0630da": "Cerrar vista previa",
-        "39883467f4": "Issue de Linear",
         "fda549766e": "{{value0}} para comentar",
-        "d71cd3003e": "+ Asignado",
-        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura.",
-        "openAttachedWorkspace": "Abrir el espacio de trabajo vinculado al issue",
-        "openWorkspace": "Abrir espacio de trabajo",
-        "moreWorkspaceActions": "Más acciones del espacio de trabajo del issue",
-        "startNewWorkspace": "Iniciar un espacio de trabajo nuevo"
+        "commentTooLarge": "El comentario es demasiado grande para enviarlo de forma segura."
       },
       "NewWorkspaceComposerCard": {
         "cbb47ee0dc": "Solo disponible para proyectos Git locales.",
