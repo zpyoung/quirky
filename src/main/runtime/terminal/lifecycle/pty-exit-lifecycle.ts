@@ -243,6 +243,14 @@ export abstract class QuirkyRuntimeWithOnPtyExit extends QuirkyRuntimeWithOnClie
         this.resolvePtyExitWaiters(pty, ptyId)
         this.pruneDisconnectedPtyTranscript(pty)
       }
+      // publishing a still-connected leaf re-records the dead pty as live; ssh relay loss keeps it
+      if (preservesIntentionallyStoppedSurface || !preservesAbnormalSshSurface) {
+        for (const leaf of this.getLeavesForPty(ptyId)) {
+          leaf.connected = false
+          leaf.writable = false
+          leaf.lastExitCode = exitCode
+        }
+      }
       if (preservesIntentionallyStoppedSurface || preservesAbnormalSshSurface) {
         // Why: relay loss is recoverable; keep the HUB-owned pane addressable through the bounded reconnect grace.
         this.touchMobileSessionSnapshotsForPty(ptyId, { immediate: true })
