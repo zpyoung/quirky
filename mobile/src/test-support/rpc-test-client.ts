@@ -31,7 +31,14 @@ export function rpcTestClient(answer: Answer | readonly RpcResponse[]) {
     return next
   }
   return {
-    sendRequest: vi.fn<RpcClient['sendRequest']>(async (method, params) => respond(method, params)),
+    // not async: an extra wrapper would settle later than the reply the suite resolved
+    sendRequest: vi.fn<RpcClient['sendRequest']>((method, params) => {
+      try {
+        return Promise.resolve(respond(method, params))
+      } catch (error) {
+        return Promise.reject(error)
+      }
+    }),
     subscribe: vi.fn<RpcClient['subscribe']>(() => () => {}),
     updateTerminalSubscriptionViewport: vi.fn<RpcClient['updateTerminalSubscriptionViewport']>(),
     getState: vi.fn<RpcClient['getState']>(() => 'connected'),
