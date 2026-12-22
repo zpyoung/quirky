@@ -1,5 +1,5 @@
 import { vitestRecordingScheduler } from './vitest-recording-scheduler'
-import type { RecordingScheduler } from './recording-scenario'
+import type { RecordingScheduler, Rejection } from './recording-scenario'
 import type { ConnectionState, RpcResponse } from '../../transport/types'
 import type { RpcClient } from '../../transport/rpc-client'
 import { buildDirectRpcWireRequest } from '../../transport/rpc-envelope-fields'
@@ -14,7 +14,6 @@ import {
   type Settlement
 } from './recording-values'
 import { createWriteOrdinal, type WriteOrdinal } from './write-ordinal'
-import type { Rejection } from './recording-scenario'
 
 /** What a product stream listener threw on one delivered frame. */
 type FrameListenerCrash = { readonly error: unknown }
