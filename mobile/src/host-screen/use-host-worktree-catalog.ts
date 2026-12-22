@@ -220,5 +220,3 @@ export function useHostWorktreeCatalog(args: {
 
   return { fetchWorktrees, onRefresh, refreshing }
 }
-
-export type HostWorktreeCatalog = ReturnType<typeof useHostWorktreeCatalog>
