@@ -311,6 +311,8 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
     expect(structuredSendWithOutcome).toHaveBeenCalledWith('look')
     expect(sendWithOutcome).not.toHaveBeenCalled()
     expect(client.sendRequest).not.toHaveBeenCalled()
+    // A host that never advertised the status feed must not be asked for it.
+    expect(client.subscribe).not.toHaveBeenCalled()
   })
 
   it("leaves a command the chat's own agent runs to its session, though Codex's host claims it", async () => {

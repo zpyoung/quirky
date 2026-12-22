@@ -515,6 +515,22 @@ describe('MobileNativeChatComposer on a structured chat', () => {
     expect(onAttachImage).toHaveBeenCalledTimes(1)
   })
 
+  it('offers paste in the + sheet only while a clipboard can be read into an editable draft', async () => {
+    const chat = structured()
+    const clipboard = { contents: vi.fn(), readText: vi.fn(), readImage: vi.fn() }
+    const pasteRows = () =>
+      renderer!.root.findAll(
+        (node) => node.type === 'Text' && node.props.children === 'Paste from clipboard'
+      )
+    await mount({ agent: 'claude', structured: chat, clipboard })
+    await press(labelled('Add to message')[0]!)
+    expect(pasteRows()).toHaveLength(1)
+    await redraw({ agent: 'claude', structured: chat })
+    expect(pasteRows()).toHaveLength(0)
+    await redraw({ agent: 'claude', structured: chat, clipboard, disabled: true })
+    expect(pasteRows()).toHaveLength(0)
+  })
+
   it('holds Send while a file is still uploading, and sends a stored file alone', async () => {
     const file = { id: 'f1', name: 'spec.pdf', mime: 'application/pdf', byteLength: 10 }
     const props = (value: string, path: string | null) => ({
