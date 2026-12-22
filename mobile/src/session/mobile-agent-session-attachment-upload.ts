@@ -4,7 +4,7 @@ import {
   base64DecodedByteLength,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../src/shared/agent-session-attachments'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 
 // A file the phone attaches to a structured chat, pumped into the host's attachment store: open a
@@ -17,46 +17,30 @@ const storedAttachmentSchema = z.looseObject({
   byteLength: z.number()
 })
 
-const attachmentUploadStart = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent-session-attachment.upload-start',
-    method: 'agentSessionAttachment.uploadStart',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-session-attachment-upload-slot', uploadSlotSchema)
-  })
-)
+const attachmentUploadStart = rpcResultOrThrowMessage({
+  name: 'agent-session-attachment.upload-start',
+  method: 'agentSessionAttachment.uploadStart',
+  read: rpcResultVariant('agent-session-attachment-upload-slot', uploadSlotSchema)
+})
 
-const attachmentUploadAppend = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent-session-attachment.upload-append',
-    method: 'agentSessionAttachment.uploadAppend',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-session-attachment-chunk-appended', z.unknown())
-  })
-)
+const attachmentUploadAppend = rpcResultOrThrowMessage({
+  name: 'agent-session-attachment.upload-append',
+  method: 'agentSessionAttachment.uploadAppend',
+  read: rpcResultVariant('agent-session-attachment-chunk-appended', z.unknown())
+})
 
-const attachmentUploadCommit = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent-session-attachment.upload-commit',
-    method: 'agentSessionAttachment.uploadCommit',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-session-attachment-stored', storedAttachmentSchema)
-  })
-)
+const attachmentUploadCommit = rpcResultOrThrowMessage({
+  name: 'agent-session-attachment.upload-commit',
+  method: 'agentSessionAttachment.uploadCommit',
+  read: rpcResultVariant('agent-session-attachment-stored', storedAttachmentSchema)
+})
 
 /** Its own outcome is discarded: the failure that brought the caller here is the one to report. */
-const attachmentUploadAbort = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent-session-attachment.upload-abort-or-skip',
-    method: 'agentSessionAttachment.uploadAbort',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('agent-session-attachment-upload-aborted', z.unknown())
-  })
-)
+const attachmentUploadAbort = rpcResultOrSkip({
+  name: 'agent-session-attachment.upload-abort-or-skip',
+  method: 'agentSessionAttachment.uploadAbort',
+  read: rpcResultVariant('agent-session-attachment-upload-aborted', z.unknown())
+})
 
 type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadStart.request>[0]
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { worktreeSummaryReplySchema } from './worktree-metadata-reply-schema'
 
@@ -35,23 +35,15 @@ const worktreeSummarySchema: z.ZodType<MobileWorktreeSummary | null, unknown> =
     .catch(null)
 
 /** A refused show is a missing hint, not a failure: both callers fall back to another source. */
-export const worktreeSummaryRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.summary-or-skip',
-    method: 'worktree.show',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worktree-summary', worktreeSummarySchema)
-  })
-)
+export const worktreeSummaryRead = rpcResultOrSkip({
+  name: 'worktree.summary-or-skip',
+  method: 'worktree.show',
+  read: rpcResultVariant('worktree-summary', worktreeSummarySchema)
+})
 
 /** Persisting a review link. The payload is unread; only acceptance matters. */
-export const worktreeLinkSet = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'worktree.set-review-link',
-    method: 'worktree.set',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('link-accepted', z.unknown())
-  })
-)
+export const worktreeLinkSet = rpcResultOrThrowMessage({
+  name: 'worktree.set-review-link',
+  method: 'worktree.set',
+  read: rpcResultVariant('link-accepted', z.unknown())
+})

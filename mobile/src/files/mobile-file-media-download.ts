@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { decodeBase64Bytes } from '../transport/base64-byte-codec'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import type { MobileFileMedia } from './mobile-file-media'
@@ -30,42 +30,26 @@ const chunkResult = rpcResultVariant(
   })
 )
 
-const statRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.media-preview-stat',
-    method: 'files.stat',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: statResult
-  })
-)
-const chunkRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.media-preview-chunk',
-    method: 'files.readChunk',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: chunkResult
-  })
-)
-export const terminalStatRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.terminal-media-stat',
-    method: 'files.statTerminalArtifact',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: statResult
-  })
-)
-const terminalChunkRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.terminal-media-chunk',
-    method: 'files.readTerminalArtifactChunk',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: chunkResult
-  })
-)
+const statRead = rpcResultOrThrowMessage({
+  name: 'files.media-preview-stat',
+  method: 'files.stat',
+  read: statResult
+})
+const chunkRead = rpcResultOrThrowMessage({
+  name: 'files.media-preview-chunk',
+  method: 'files.readChunk',
+  read: chunkResult
+})
+export const terminalStatRead = rpcResultOrSkip({
+  name: 'files.terminal-media-stat',
+  method: 'files.statTerminalArtifact',
+  read: statResult
+})
+const terminalChunkRead = rpcResultOrThrowMessage({
+  name: 'files.terminal-media-chunk',
+  method: 'files.readTerminalArtifactChunk',
+  read: chunkResult
+})
 
 export type MobileMediaSink = {
   append(bytes: Uint8Array): void

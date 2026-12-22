@@ -9,32 +9,28 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { useClipboardWriter } from '../platform/clipboard'
 import { decodeBase64Bytes } from '../transport/base64-byte-codec'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { MobileNativeChatImageViewer } from './MobileNativeChatImageViewer'
 
-const attachmentChunk = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agent-session-attachment.read-chunk',
-    method: 'agentSessionAttachment.read',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'agent-session-attachment-chunk',
-      z.object({
-        contentBase64: z.string().max(AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS),
-        bytesRead: z.number().int().nonnegative(),
-        size: z.number().int().nonnegative(),
-        mtimeMs: z.number(),
-        ctimeMs: z.number(),
-        eof: z.boolean(),
-        mimeType: z.string().optional()
-      })
-    )
-  })
-)
+const attachmentChunk = rpcResultOrThrowMessage({
+  name: 'agent-session-attachment.read-chunk',
+  method: 'agentSessionAttachment.read',
+  read: rpcResultVariant(
+    'agent-session-attachment-chunk',
+    z.object({
+      contentBase64: z.string().max(AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS),
+      bytesRead: z.number().int().nonnegative(),
+      size: z.number().int().nonnegative(),
+      mtimeMs: z.number(),
+      ctimeMs: z.number(),
+      eof: z.boolean(),
+      mimeType: z.string().optional()
+    })
+  )
+})
 
 const PHONE_IMAGE_LIMIT = 4 * 1024 * 1024
 const PHONE_TEXT_LIMIT = 128 * 1024

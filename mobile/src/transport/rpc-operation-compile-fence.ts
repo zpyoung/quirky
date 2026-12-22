@@ -4,6 +4,7 @@ import {
   bindDeferredRpcOperation,
   captureRpcOperationSettlement,
   defineRpcOperation,
+  rpcResultOrSkip,
   runRpcOperation,
   startRpcOperation
 } from './rpc-operation'
@@ -207,15 +208,11 @@ export const fenceObjectWithoutReader: RpcOperation<
   barrier: 'on-settle'
 }
 
-const fenceDeferred = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'fence.deferred',
-    method: 'files.searchPaths',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: workspaceRowsReader
-  })
-)
+const fenceDeferred = rpcResultOrSkip({
+  name: 'fence.deferred',
+  method: 'files.searchPaths',
+  read: workspaceRowsReader
+})
 
 export function fenceDeferredArguments(): void {
   // @ts-expect-error required params must not be omitted

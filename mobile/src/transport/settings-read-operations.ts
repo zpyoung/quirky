@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from './rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from './rpc-operation'
 import type { RpcCompatibleReader } from './rpc-operation-contract'
 import {
   mobileTerminalHostSettings,
@@ -49,26 +49,18 @@ const botOverridesReader: RpcCompatibleReader<unknown, 'bot-logins', string[]> =
 }
 
 /** Submit, task hydration/create and home providers: a null result throws the settings read. */
-export const settingsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.member-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: settingsReader
-  })
-)
+export const settingsRead = rpcResultOrSkip({
+  name: 'settings.member-or-skip',
+  method: 'settings.get',
+  read: settingsReader
+})
 
 /** Workspace context, history resume and repo metadata: a null result reads as absent settings. */
-export const optionalSettingsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.optional-member-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: optionalSettingsReader
-  })
-)
+export const optionalSettingsRead = rpcResultOrSkip({
+  name: 'settings.optional-member-or-skip',
+  method: 'settings.get',
+  read: optionalSettingsReader
+})
 
 // New-tab checks the sibling's refusal before touching settings, but after its own refusal.
 const newTabSettingsReader: RpcCompatibleReader<
@@ -82,15 +74,11 @@ const newTabSettingsReader: RpcCompatibleReader<
   salvage: { droppedPaths: [], droppedCount: 0 }
 })
 
-export const newTabSettingsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.new-tab-message-error',
-    method: 'settings.get',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: newTabSettingsReader
-  })
-)
+export const newTabSettingsRead = rpcResultOrThrowMessage({
+  name: 'settings.new-tab-message-error',
+  method: 'settings.get',
+  read: newTabSettingsReader
+})
 
 const terminalDisplaySettingsReader: RpcCompatibleReader<
   unknown,
@@ -110,15 +98,11 @@ const terminalDisplaySettingsReader: RpcCompatibleReader<
   }
 }
 
-export const terminalDisplaySettingsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.terminal-copy-trims-gutter-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: terminalDisplaySettingsReader
-  })
-)
+export const terminalDisplaySettingsRead = rpcResultOrSkip({
+  name: 'settings.terminal-copy-trims-gutter-or-skip',
+  method: 'settings.get',
+  read: terminalDisplaySettingsReader
+})
 
 type HostListSettings = {
   showPinnedWorktreesInGroups: boolean
@@ -147,22 +131,14 @@ const hostListSettingsReader: RpcCompatibleReader<
 }
 
 /** The desktop settings the workspace list mirrors: pinned placement, Card layout and card style. */
-export const hostListSettingsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.host-list-settings-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: hostListSettingsReader
-  })
-)
+export const hostListSettingsRead = rpcResultOrSkip({
+  name: 'settings.host-list-settings-or-skip',
+  method: 'settings.get',
+  read: hostListSettingsReader
+})
 
-export const botOverridesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.bot-logins-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: botOverridesReader
-  })
-)
+export const botOverridesRead = rpcResultOrSkip({
+  name: 'settings.bot-logins-or-skip',
+  method: 'settings.get',
+  read: botOverridesReader
+})

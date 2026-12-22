@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { pushDeliveryTestResultSchema } from './notification-reply-schema'
 
@@ -10,12 +10,8 @@ import { pushDeliveryTestResultSchema } from './notification-reply-schema'
  * the refusal stays at the call site. Separate from the registration sends, which keep this
  * device's push route current and have no screen to report on.
  */
-export const pushDeliveryTest = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'notifications.test-push-or-skip',
-    method: 'notifications.testPush',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('push-test-result', pushDeliveryTestResultSchema)
-  })
-)
+export const pushDeliveryTest = rpcResultOrSkip({
+  name: 'notifications.test-push-or-skip',
+  method: 'notifications.testPush',
+  read: rpcResultVariant('push-test-result', pushDeliveryTestResultSchema)
+})

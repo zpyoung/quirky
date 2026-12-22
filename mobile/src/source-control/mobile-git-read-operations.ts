@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
@@ -22,15 +22,11 @@ import type { MobileGitStatusResult } from './mobile-git-status'
  * Changes screen renders today, so sharing the projecting reader would change what it shows.
  * Unifying the two is a product decision with its own expectation, not part of this migration.
  */
-export const gitStatusHostPayloadRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.status-host-payload',
-    method: 'git.status',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('host-status-payload', gitStatusHostPayloadSchema)
-  })
-)
+export const gitStatusHostPayloadRead = rpcResultOrThrowMessage({
+  name: 'git.status-host-payload',
+  method: 'git.status',
+  read: rpcResultVariant('host-status-payload', gitStatusHostPayloadSchema)
+})
 
 /**
  * Shared with the session's branch-context read, which wants the same projection under a skip.
@@ -45,52 +41,32 @@ export const gitStatusProjectionReader: RpcCompatibleReader<
 > = rpcResultVariant('normalized-status', gitStatusProjectionSchema)
 
 /** git.status, second reader: the normalized projection hosted-review preparation reads. */
-export const gitStatusProjectionRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.status-normalized',
-    method: 'git.status',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: gitStatusProjectionReader
-  })
-)
+export const gitStatusProjectionRead = rpcResultOrThrowMessage({
+  name: 'git.status-normalized',
+  method: 'git.status',
+  read: gitStatusProjectionReader
+})
 
-export const gitHistoryRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.history-page',
-    method: 'git.history',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('history-page', gitHistoryResultSchema)
-  })
-)
+export const gitHistoryRead = rpcResultOrThrowMessage({
+  name: 'git.history-page',
+  method: 'git.history',
+  read: rpcResultVariant('history-page', gitHistoryResultSchema)
+})
 
-export const gitCommitCompareRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.commit-compare-entries',
-    method: 'git.commitCompare',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('commit-compare', gitCommitCompareResultSchema)
-  })
-)
+export const gitCommitCompareRead = rpcResultOrThrowMessage({
+  name: 'git.commit-compare-entries',
+  method: 'git.commitCompare',
+  read: rpcResultVariant('commit-compare', gitCommitCompareResultSchema)
+})
 
-export const gitBranchCompareRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.branch-compare',
-    method: 'git.branchCompare',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('branch-compare', gitBranchCompareResultSchema)
-  })
-)
+export const gitBranchCompareRead = rpcResultOrThrowMessage({
+  name: 'git.branch-compare',
+  method: 'git.branchCompare',
+  read: rpcResultVariant('branch-compare', gitBranchCompareResultSchema)
+})
 
-export const gitBranchDiffRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.branch-diff',
-    method: 'git.branchDiff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('branch-diff', gitDiffResultSchema)
-  })
-)
+export const gitBranchDiffRead = rpcResultOrThrowMessage({
+  name: 'git.branch-diff',
+  method: 'git.branchDiff',
+  read: rpcResultVariant('branch-diff', gitDiffResultSchema)
+})

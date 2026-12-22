@@ -1,4 +1,4 @@
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   notificationUnreadReplySchema,
@@ -11,23 +11,15 @@ import {
 // chain whose answer is only ever "did this land", and a refusal means the stored records stay as
 // they are until the next reconcile. Neither has a screen to show a host message on.
 
-export const pushRouteRegister = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'notifications.register-push-or-skip',
-    method: 'notifications.registerPush',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('push-registration', pushRouteRegistrationSchema)
-  })
-)
+export const pushRouteRegister = rpcResultOrSkip({
+  name: 'notifications.register-push-or-skip',
+  method: 'notifications.registerPush',
+  read: rpcResultVariant('push-registration', pushRouteRegistrationSchema)
+})
 
 /** The reply body is unread: a fulfilled unregister is the whole answer. */
-export const pushRouteUnregister = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'notifications.unregister-push-or-skip',
-    method: 'notifications.unregisterPush',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('push-unregistered', notificationUnreadReplySchema)
-  })
-)
+export const pushRouteUnregister = rpcResultOrSkip({
+  name: 'notifications.unregister-push-or-skip',
+  method: 'notifications.unregisterPush',
+  read: rpcResultVariant('push-unregistered', notificationUnreadReplySchema)
+})

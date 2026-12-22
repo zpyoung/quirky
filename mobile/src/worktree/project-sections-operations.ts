@@ -6,7 +6,7 @@ import {
   type ServedProjectSections
 } from '../../../src/shared/project-section-catalog-schema'
 import { salvagingArray } from '../../../src/shared/zod-salvage'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { isMobileMethodUnavailableError } from '../transport/mobile-method-unavailable'
 import type { RpcResponse } from '../transport/types'
@@ -14,34 +14,26 @@ import type { RpcResponse } from '../transport/types'
 export type { ServedProjectSections }
 
 /** The sidebar's Project grouping inputs; null until a desktop window has published them. */
-export const projectSectionsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'mobileRelay.projectSections-or-skip',
-    method: MOBILE_PROJECT_SECTIONS_METHOD,
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'project-sections',
-      z
-        .object({ catalog: ProjectSectionCatalogSchema.nullable() })
-        .transform(({ catalog }) => catalog)
-    )
-  })
-)
+export const projectSectionsRead = rpcResultOrSkip({
+  name: 'mobileRelay.projectSections-or-skip',
+  method: MOBILE_PROJECT_SECTIONS_METHOD,
+  read: rpcResultVariant(
+    'project-sections',
+    z
+      .object({ catalog: ProjectSectionCatalogSchema.nullable() })
+      .transform(({ catalog }) => catalog)
+  )
+})
 
 /** A host's own project groups, which a feed-built list files folder workspaces under. */
-export const hostProjectGroupsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'projectGroup.host-groups-or-skip',
-    method: 'projectGroup.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'project-groups',
-      z.object({ groups: salvagingArray(ProjectGroupSchema) }).transform(({ groups }) => groups)
-    )
-  })
-)
+export const hostProjectGroupsRead = rpcResultOrSkip({
+  name: 'projectGroup.host-groups-or-skip',
+  method: 'projectGroup.list',
+  read: rpcResultVariant(
+    'project-groups',
+    z.object({ groups: salvagingArray(ProjectGroupSchema) }).transform(({ groups }) => groups)
+  )
+})
 
 /**
  * The desktop's sidebar catalog: absent (null) on a desktop that predates the read, and left

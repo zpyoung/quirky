@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip, rpcResultOrThrowMessage } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 
 // Opening a file from the Changes list. Neither open reply's payload is read: the tab arrives over
@@ -7,26 +7,18 @@ import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 // honest schema for a payload with no reader, not a holdout.
 const unreadPayload = z.unknown()
 
-export const sourceFileDiffOpenRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.open-diff-tab',
-    method: 'files.openDiff',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('diff-tab-opened', unreadPayload)
-  })
-)
+export const sourceFileDiffOpenRun = rpcResultOrThrowMessage({
+  name: 'files.open-diff-tab',
+  method: 'files.openDiff',
+  read: rpcResultVariant('diff-tab-opened', unreadPayload)
+})
 
 /** The fallback when a host is too old to offer a diff tab. */
-export const sourceFileOpenRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.open-edit-tab',
-    method: 'files.open',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('edit-tab-opened', unreadPayload)
-  })
-)
+export const sourceFileOpenRun = rpcResultOrThrowMessage({
+  name: 'files.open-edit-tab',
+  method: 'files.open',
+  read: rpcResultVariant('edit-tab-opened', unreadPayload)
+})
 
 /**
  * One candidate tab from `session.tabs.list`.
@@ -62,12 +54,8 @@ const sessionFileTabListSchema: z.ZodType<
   .catch(null)
 
 /** A refused list means poll again, so refusal is a skip rather than the end of the reveal. */
-export const sessionFileTabListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'session.file-tab-list-or-skip',
-    method: 'session.tabs.list',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('session-file-tabs', sessionFileTabListSchema)
-  })
-)
+export const sessionFileTabListRead = rpcResultOrSkip({
+  name: 'session.file-tab-list-or-skip',
+  method: 'session.tabs.list',
+  read: rpcResultVariant('session-file-tabs', sessionFileTabListSchema)
+})

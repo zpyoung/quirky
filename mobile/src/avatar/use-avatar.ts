@@ -5,14 +5,14 @@ import {
   avatarSessionStateSchema,
   inboxItemSchema
 } from '../../../src/shared/avatar/avatar-schema'
-import type { AvatarRule, InboxItem } from '../../../src/shared/avatar/avatar-types'
+import type { AvatarRule } from '../../../src/shared/avatar/avatar-types'
 import type {
   AvatarStateResult,
   AvatarThreadResult
 } from '../../../src/shared/rpc-contract/avatar-params'
 import { readHostMethodReply } from '../host-screen/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc-client'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import { rpcResultOrSkip } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { ConnectionState, RpcResponse } from '../transport/types'
 import { recordAvatarCapability } from './avatar-host-store'
@@ -35,65 +35,35 @@ const rulesResultSchema = z.looseObject({ rules: z.array(avatarRuleSchema) })
 
 // A host without the avatar answers method_not_found, or forbidden from an older mobile allowlist;
 // either means "no avatar", never an error.
-const avatarStateRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.state-or-skip',
-    method: 'avatar.state',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-state', stateResultSchema)
-  })
-)
+const avatarStateRead = rpcResultOrSkip({
+  name: 'avatar.state-or-skip',
+  method: 'avatar.state',
+  read: rpcResultVariant('avatar-state', stateResultSchema)
+})
 
-const avatarThreadRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.thread-or-skip',
-    method: 'avatar.thread',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-thread', threadResultSchema)
-  })
-)
+const avatarThreadRead = rpcResultOrSkip({
+  name: 'avatar.thread-or-skip',
+  method: 'avatar.thread',
+  read: rpcResultVariant('avatar-thread', threadResultSchema)
+})
 
-const avatarRulesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.rules-or-skip',
-    method: 'avatar.rules',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-rules', rulesResultSchema)
-  })
-)
+const avatarRulesRead = rpcResultOrSkip({
+  name: 'avatar.rules-or-skip',
+  method: 'avatar.rules',
+  read: rpcResultVariant('avatar-rules', rulesResultSchema)
+})
 
-const avatarAnswerRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.answer-or-skip',
-    method: 'avatar.answer',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-answer', z.looseObject({ item: inboxItemSchema }))
-  })
-)
+const avatarRuleConfirmRun = rpcResultOrSkip({
+  name: 'avatar.ruleConfirm-or-skip',
+  method: 'avatar.ruleConfirm',
+  read: rpcResultVariant('avatar-rule', z.looseObject({ rule: avatarRuleSchema }))
+})
 
-const avatarRuleConfirmRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.ruleConfirm-or-skip',
-    method: 'avatar.ruleConfirm',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-rule', z.looseObject({ rule: avatarRuleSchema }))
-  })
-)
-
-const avatarRuleRemoveRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'avatar.ruleRemove-or-skip',
-    method: 'avatar.ruleRemove',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('avatar-rule-removed', z.unknown())
-  })
-)
+const avatarRuleRemoveRun = rpcResultOrSkip({
+  name: 'avatar.ruleRemove-or-skip',
+  method: 'avatar.ruleRemove',
+  read: rpcResultVariant('avatar-rule-removed', z.unknown())
+})
 
 /** `loading` until the first read lands; `absent` when the host has no avatar for this phone. */
 export type AvatarAvailability = 'loading' | 'absent' | 'ready'
@@ -107,12 +77,6 @@ export type AvatarView = {
   refresh: () => void
 }
 
-export type AvatarAnswerOutcome =
-  | { kind: 'answered'; item: InboxItem }
-  | { kind: 'on-source'; hostId: string }
-  | { kind: 'unavailable' }
-  | { kind: 'failed'; message: string | null }
-
 export type AvatarRuleWrite = { kind: 'done' } | { kind: 'unavailable' } | { kind: 'failed' }
 
 type HostAvatarRead = {
@@ -124,14 +88,6 @@ type HostAvatarRead = {
 
 function emptyRead(hostId: string | null): HostAvatarRead {
   return { hostId, availability: 'loading', state: null, thread: null }
-}
-
-function errorData(reply: RpcResponse): Record<string, unknown> {
-  if (reply.ok) {
-    return {}
-  }
-  const { data } = reply.error
-  return typeof data === 'object' && data !== null ? Object.fromEntries(Object.entries(data)) : {}
 }
 
 /**
@@ -207,30 +163,6 @@ export function useAvatar(args: {
     state: current.state,
     thread: current.thread,
     refresh
-  }
-}
-
-/** Your answer to an item; a remote decision, escalation or approval is answered on its own host. */
-export async function answerAvatarItem(
-  client: RpcClient,
-  params: { itemId: string; optionId?: string; text?: string }
-): Promise<AvatarAnswerOutcome> {
-  try {
-    const reply = await avatarAnswerRun.request(client, params)
-    const data = errorData(reply)
-    if (data.reason === 'item_answer_on_source' && typeof data.hostId === 'string') {
-      return { kind: 'on-source', hostId: data.hostId }
-    }
-    const read = readHostMethodReply(reply, avatarAnswerRun.interpret)
-    if (read.kind === 'answered') {
-      return { kind: 'answered', item: read.value.item }
-    }
-    if (read.kind === 'unavailable') {
-      return read
-    }
-    return { kind: 'failed', message: reply.ok ? null : reply.error.message }
-  } catch {
-    return { kind: 'failed', message: null }
   }
 }
 
