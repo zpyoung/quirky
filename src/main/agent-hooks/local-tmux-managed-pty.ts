@@ -28,15 +28,12 @@ export function createLocalTmuxManagedPtyResolver(options: {
     return pending
   }
   return async (paneKey) => {
-    if (process.platform === 'win32') {
-      return null
-    }
     const id = options.getPtyId(paneKey)
     if (!id) {
       return null
     }
     const row = (await read()).find((entry) => entry.id === id)
-    if (!row?.rootProcessId || !row.incarnationId || !row.worktreeId || row.wslDistro) {
+    if (!row?.rootProcessId || !row.incarnationId || !row.worktreeId) {
       return null
     }
     if (options.getPtyId(paneKey) !== id) {

@@ -1,9 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as WslTranscriptFsAccess from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-error'
 import Database from '../sqlite/sync-database'
 import { detectOpenCodeCredentialBackend } from '../opencode/opencode-credential-backend'
 import {
@@ -35,13 +34,13 @@ const ENVIRONMENT_KEYS = [
 
 // Lets a test fail the data-directory listing with an error the host filesystem cannot portably produce.
 const readdirFailure = vi.hoisted((): { error: unknown } => ({ error: null }))
-vi.mock('../native-chat/wsl-transcript-fs-access', async (importOriginal) => {
-  const actual = await importOriginal<typeof WslTranscriptFsAccess>()
-  return {
-    ...actual,
-    wslGatedReaddir: (...args: Parameters<typeof actual.wslGatedReaddir>) =>
-      readdirFailure.error ? Promise.reject(readdirFailure.error) : actual.wslGatedReaddir(...args)
-  }
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const readdir = vi.fn(actual.readdir)
+  readdir.mockImplementation((...args) =>
+    readdirFailure.error ? Promise.reject(readdirFailure.error) : actual.readdir(...args)
+  )
+  return { ...actual, readdir }
 })
 
 describe('resolveOpenCodeGoApiKey', () => {
@@ -108,7 +107,7 @@ describe('resolveOpenCodeGoApiKey', () => {
       const onFsError = vi.fn()
 
       await expect(
-        listOpenCodeDatabases(undefined, onFsError, undefined, {
+        listOpenCodeDatabases(onFsError, undefined, {
           XDG_DATA_HOME: dataHome,
           OPENCODE_DB: override
         })
@@ -124,7 +123,7 @@ describe('resolveOpenCodeGoApiKey', () => {
     const onFsError = vi.fn()
 
     await expect(
-      listOpenCodeDatabases(undefined, onFsError, undefined, { XDG_DATA_HOME: dataHome })
+      listOpenCodeDatabases(onFsError, undefined, { XDG_DATA_HOME: dataHome })
     ).resolves.toEqual([])
     expect(onFsError).toHaveBeenCalledWith(join(dataHome, 'opencode'), error)
   })
@@ -139,7 +138,7 @@ describe('resolveOpenCodeGoApiKey', () => {
       const onFsError = vi.fn()
 
       await expect(
-        listOpenCodeDatabases(undefined, onFsError, controller.signal, {
+        listOpenCodeDatabases(onFsError, controller.signal, {
           XDG_DATA_HOME: dataHome,
           OPENCODE_DB: override
         })
@@ -156,14 +155,14 @@ describe('resolveOpenCodeGoApiKey', () => {
     const onFsError = vi.fn()
 
     await expect(
-      listOpenCodeDatabasesInDirectory(dataHome, undefined, controller.signal, onFsError)
+      listOpenCodeDatabasesInDirectory(dataHome, controller.signal, onFsError)
     ).rejects.toBe(reason)
     expect(onFsError).not.toHaveBeenCalled()
   })
 
   it('reads auth.json from XDG_DATA_HOME, which OpenCode uses on every platform', () => {
     expect(getOpenCodeAuthFilePath({ XDG_DATA_HOME: '/data' })).toBe('/data/opencode/auth.json')
-    // OpenCode's global-roots.ts falls back to os.homedir() + .local/share even on Windows.
+    // OpenCode's global-roots.ts falls back to os.homedir() + .local/share.
     expect(getOpenCodeAuthFilePath({}, '/home/person')).toBe(
       join('/home/person', '.local', 'share', 'opencode', 'auth.json')
     )
@@ -256,18 +255,6 @@ describe('resolveOpenCodeGoApiKey', () => {
   it('still falls back to OPENCODE_API_KEY when the data directory does not exist', async () => {
     process.env.OPENCODE_API_KEY = ENVIRONMENT_KEY
     delete process.env.OPENCODE_DB
-
-    await expect(resolveOpenCodeGoApiKey({})).resolves.toEqual({
-      status: 'found',
-      key: ENVIRONMENT_KEY,
-      tier: 'environment'
-    })
-  })
-
-  it('still falls back to OPENCODE_API_KEY when the WSL gate refuses the listing', async () => {
-    process.env.OPENCODE_API_KEY = ENVIRONMENT_KEY
-    delete process.env.OPENCODE_DB
-    readdirFailure.error = new WslTranscriptFsError('timeout', 'slow')
 
     await expect(resolveOpenCodeGoApiKey({})).resolves.toEqual({
       status: 'found',

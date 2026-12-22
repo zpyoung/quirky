@@ -58,9 +58,6 @@ function readRegistryOrNull(): CodexPaneAccountRegistryFile | null {
   const parsedRegistry = parseRegistryJson(rawRegistry)
   cachedRegistryIsAuthoritative = isAuthoritativeRegistry(parsedRegistry)
   cachedRegistry = parseRegistry(parsedRegistry)
-  if (!cachedRegistryIsAuthoritative) {
-    cachedRegistry.legacyWslAttributionUnknown = true
-  }
   return cachedRegistry
 }
 
@@ -99,15 +96,12 @@ function isAuthoritativeRegistry(parsed: unknown): boolean {
   }
   const panes = (parsed as Partial<CodexPaneAccountRegistryFile>).panes
   const version = (parsed as Partial<CodexPaneAccountRegistryFile>).version
-  const legacyWslAttributionUnknown = (parsed as Partial<CodexPaneAccountRegistryFile>)
-    .legacyWslAttributionUnknown
   return (
     version === 2 &&
     Boolean(panes) &&
     typeof panes === 'object' &&
     !Array.isArray(panes) &&
-    Object.values(panes).every(isPaneAccountRecord) &&
-    (legacyWslAttributionUnknown === undefined || legacyWslAttributionUnknown === true)
+    Object.values(panes).every(isPaneAccountRecord)
   )
 }
 
@@ -119,9 +113,6 @@ function parseRegistry(parsed: unknown): CodexPaneAccountRegistryFile {
   const panes = (parsed as Partial<CodexPaneAccountRegistryFile>).panes
   if (!panes || typeof panes !== 'object' || Array.isArray(panes)) {
     return empty
-  }
-  if ((parsed as Partial<CodexPaneAccountRegistryFile>).legacyWslAttributionUnknown === true) {
-    empty.legacyWslAttributionUnknown = true
   }
   for (const [ptyId, record] of Object.entries(panes)) {
     if (isPaneAccountRecord(record)) {
@@ -156,10 +147,7 @@ function readPaneHomeRoute(value: unknown): CodexPaneHomeRoute | undefined {
   if (value === 'custom-home') {
     return 'shared-home'
   }
-  return value === 'real-home' ||
-    value === 'shared-home' ||
-    value === 'account-home' ||
-    value === 'wsl-home'
+  return value === 'real-home' || value === 'shared-home' || value === 'account-home'
     ? value
     : undefined
 }
@@ -219,15 +207,15 @@ export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | nul
 export function isCodexPaneHomeRouteProvenAwayFromSharedHome(
   route: CodexPaneHomeRoute | undefined
 ): boolean {
-  return route === 'real-home' || route === 'account-home' || route === 'wsl-home'
+  return route === 'real-home' || route === 'account-home'
 }
 
 /**
  * Reports the lane each given PTY launched from, omitting panes with no record.
  *
  * Why the renderer needs this: an account switch has to know which panes the
- * change could have stranded, and this key was written from the shell, cwd and
- * distro the spawn actually resolved. Re-deriving it from current settings
+ * change could have stranded, and this key was written from what the spawn
+ * actually resolved. Re-deriving it from current settings
  * answers for a launch that never happened once the user edits those settings.
  */
 export function listRecordedCodexPaneLanes(ptyIds: readonly string[]): Record<string, string> {
@@ -266,41 +254,6 @@ export function hasRecordedLegacySharedCodexPane(): boolean {
   )
 }
 
-/** True when a retained WSL pane may still read the retired per-distro runtime home. */
-export function hasRecordedLegacyWslCodexPane(selectionKey: string): boolean {
-  const registry = readRegistryOrThrow()
-  return (
-    Boolean(registry.legacyWslAttributionUnknown) ||
-    Object.values(registry.panes).some(
-      (record) =>
-        (wslSelectionKeysMatch(record.selectionKey, selectionKey) ||
-          record.selectionKey === 'wsl:__default__') &&
-        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
-    )
-  )
-}
-
-function wslSelectionKeysMatch(left: string, right: string): boolean {
-  return (
-    left.startsWith('wsl:') &&
-    right.startsWith('wsl:') &&
-    left.slice('wsl:'.length).toLowerCase() === right.slice('wsl:'.length).toLowerCase()
-  )
-}
-
-/** True when startup should reconcile a retained legacy WSL record with daemon inventory. */
-export function hasAnyRecordedLegacyWslCodexPane(): boolean {
-  const registry = readRegistry()
-  return (
-    Boolean(registry.legacyWslAttributionUnknown) ||
-    Object.values(registry.panes).some(
-      (record) =>
-        record.selectionKey.startsWith('wsl:') &&
-        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
-    )
-  )
-}
-
 /** True when startup may need to repair hooks for a retained managed host pane. */
 export function hasRecordedManagedHostCodexPane(): boolean {
   return Object.values(readRegistry().panes).some(
@@ -324,13 +277,6 @@ export function reconcileCodexPaneAccountsWithLivePtys(livePtyIds: readonly stri
   }
   const livePtyIdSet = new Set(livePtyIds)
   let changed = false
-  if (
-    registry.legacyWslAttributionUnknown &&
-    livePtyIds.every((ptyId) => ptyId in registry.panes)
-  ) {
-    delete registry.legacyWslAttributionUnknown
-    changed = true
-  }
   for (const ptyId of Object.keys(registry.panes)) {
     if (!livePtyIdSet.has(ptyId)) {
       delete registry.panes[ptyId]

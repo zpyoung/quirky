@@ -25,7 +25,7 @@ it('shares concurrent probes and isolates executable, host and environment ident
   expect(results[0].pluginApi).toBe('v1')
   expect(runProcess).toHaveBeenCalledTimes(1)
   await probeOpenCodeCliVersion({ ...options, executablePath: '/other/opencode' })
-  await probeOpenCodeCliVersion({ ...options, hostIdentity: 'wsl:ubuntu' })
+  await probeOpenCodeCliVersion({ ...options, hostIdentity: 'ssh:ubuntu' })
   await probeOpenCodeCliVersion({ ...options, env: { ...options.env, XDG_CONFIG_HOME: '/two' } })
   expect(runProcess).toHaveBeenCalledTimes(4)
   expect(runProcess).toHaveBeenCalledWith(
@@ -54,7 +54,7 @@ it('shares a bounded execution-host callback without probing the native machine'
   const execute = vi
     .fn()
     .mockResolvedValue({ code: 0, timedOut: false, stdout: 'opencode v2.0.16' })
-  const options = { executablePath: 'opencode', env: {}, hostIdentity: 'wsl:private', execute }
+  const options = { executablePath: 'opencode', env: {}, hostIdentity: 'ssh:private', execute }
   const results = await Promise.all([
     probeOpenCodeCliVersion(options),
     probeOpenCodeCliVersion(options)

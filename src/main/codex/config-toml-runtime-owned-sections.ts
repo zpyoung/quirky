@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { stripCodexDaemonOverride } from './codex-daemon-socket-path-guard'
 import {
   createTomlLineScanState,
@@ -11,8 +12,6 @@ import { CODEX_HOOK_TRUST_KEY, parseHookStateTomlHeaderKey } from './config-toml
 import {
   codexHookSourcePathsEqual,
   getCodexExplicitHomeHookSourcePath,
-  normalizeCodexProjectPathForLookup,
-  normalizeCodexProjectPathForRevocationLookup,
   parseCodexProjectHeaderPath
 } from './config-toml-trust'
 
@@ -100,8 +99,8 @@ export function isRuntimePreservedTomlSection(header: string): boolean {
 
 export function isRuntimeHookTrustTomlSection(header: string): boolean {
   const table = parseTomlTableHeaderPath(header)
-  // Why: Codex's config writer materializes the parent table on Windows. It is
-  // part of runtime-owned trust and must survive the next config mirror too.
+  // Why: Codex's config writer can materialize the parent table. It is part of
+  // runtime-owned trust and must survive the next config mirror too.
   // Its `["hooks"."state"]` spelling is the same table (#22592).
   return !!table && !table.isArray && table.segments[0] === 'hooks' && table.segments[1] === 'state'
 }
@@ -114,8 +113,7 @@ export function classifyHookTrustKey(key: string, homeDir: string): 'home-scoped
     return 'home-scoped'
   }
   const homeFiles = ['hooks.json', 'config.toml'].flatMap((file) => {
-    // Why: not path.join; a WSL home is a Linux path even when Quirky runs on Windows.
-    const logicalPath = `${homeDir.replace(/[\\/]+$/, '')}/${file}`
+    const logicalPath = join(homeDir, file)
     return [logicalPath, getCodexExplicitHomeHookSourcePath(logicalPath)]
   })
   return homeFiles.some((homeFile) => codexHookSourcePathsEqual(sourcePath, homeFile))
@@ -168,22 +166,9 @@ export function getMcpServerTomlSectionName(header: string): string | null {
 
 export function getTomlSectionHeaderKey(header: string): string {
   const projectPath = parseCodexProjectHeaderPath(header)
-  return projectPath === null
-    ? header.trim()
-    : `project:${normalizeCodexProjectPathForLookup(projectPath)}`
+  return projectPath === null ? header.trim() : `project:${projectPath}`
 }
 
-// Why: configs written before WSL tails compared case-sensitively can hold a
-// revocation under drifted casing; match it loosely so trust is not resurrected.
-export function getRevocationTomlSectionHeaderKey(header: string): string {
-  const projectPath = parseCodexProjectHeaderPath(header)
-  return projectPath === null
-    ? header.trim()
-    : `project:${normalizeCodexProjectPathForRevocationLookup(projectPath)}`
-}
-
-// Why: hook upsert already removes both quote representations, while its paired
-// Windows slash variants are required for Codex 0.140 and must remain distinct.
 export function deduplicateProjectTomlSections(sections: TomlSection[]): TomlSection[] {
   const deduplicated: TomlSection[] = []
   const projectIndexes = new Map<string, number>()

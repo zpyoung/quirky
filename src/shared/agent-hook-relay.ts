@@ -258,12 +258,3 @@ export type AgentHookInstallManagedHooksParams = {
   /** Execution-host Claude version; absent means retain the legacy hook set. */
   claudeVersion?: string
 }
-
-/** Opt-out env var for the Windows WSL agent-hook relay, read on each relay start; set "0" to
- *  disable. */
-export const QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV = 'QUIRKY_FEATURE_REMOTE_AGENT_HOOKS' as const
-
-export function isWslAgentHookRelayEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  const raw = env[QUIRKY_FEATURE_REMOTE_AGENT_HOOKS_ENV]
-  return raw === undefined || !['', '0'].includes(raw.trim())
-}

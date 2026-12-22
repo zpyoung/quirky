@@ -168,7 +168,7 @@ export function decideAgentLaunchMode(args: {
     // This host is the one that will run the agent, so its own registrations answer.
     hostStructuredAgents: REGISTERED_STRUCTURED_AGENTS,
     // The host resolves the floating workspace to its configured directory; create-support still
-    // answers for the resolved workspace, including whether it uses WSL.
+    // answers for the resolved workspace.
     ...(placement.workspaceKind ? { workspaceKind: placement.workspaceKind } : {}),
     // Mirrors the renderer's own route input (`agent-launch-route-input.ts`): a cwd is terminal-only
     // when it names somewhere other than the workspace root, by the same shared rule.
@@ -233,7 +233,7 @@ async function readStructuredCreateSupport(
 }
 
 /**
- * Applies the executing host's `agentSession.createSupport` answer, which is the authority on WSL,
+ * Applies the executing host's `agentSession.createSupport` answer, which is the authority on
  * remoteness and per-agent support for the resolved workspace.
  */
 export function refuseUnsupportedChatLaunch(

@@ -10,7 +10,6 @@ const record = (
   overrides: {
     provider?: string
     host?: ExecutionHostId
-    wslDistro?: string | null
     dir?: string
   } = {}
 ): AgentSessionRecord =>
@@ -18,8 +17,7 @@ const record = (
     sessionId,
     provider: overrides.provider ?? 'claude',
     location: {
-      executionHostId: overrides.host ?? LOCAL_EXECUTION_HOST_ID,
-      wslDistro: overrides.wslDistro ?? null
+      executionHostId: overrides.host ?? LOCAL_EXECUTION_HOST_ID
     },
     ...(overrides.dir ? { launchDirectory: overrides.dir } : {})
   })
@@ -45,7 +43,7 @@ describe('prewarming the Claude version check at startup', () => {
       record('a', { dir: '/scratch/a' }),
       record('codex', { provider: 'codex', dir: '/scratch/codex' }),
       record('remote', { host: 'ssh:box', dir: '/scratch/remote' }),
-      record('wsl', { wslDistro: 'Ubuntu', dir: '/scratch/wsl' }),
+      record('wsl', { dir: '/scratch/wsl' }),
       record('b', { dir: '/scratch/b' }),
       record('unpinned'),
       record('c', { dir: '/scratch/c' }),

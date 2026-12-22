@@ -1,11 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseMuseSettingsText } from './hook-config-json'
 import { MuseHookService } from './hook-service'
-import { MUSE_HOOK_EVENTS, buildMuseManagedHooksFile, getMuseManagedCommand } from './hook-settings'
-import { wrapWindowsHookCommand } from '../agent-hooks/windows-hook-command'
+import { MUSE_HOOK_EVENTS } from './hook-settings'
 import { createAgentHookMemorySftp } from '../agent-hooks/agent-hook-memory-sftp.test-fixture'
 
 // Why: getSharedManagedScriptPath() writes under homedir()/.quirky and the
@@ -49,13 +48,7 @@ afterEach(() => {
 
 const configPath = (): string => join(home, '.config', 'muse', 'settings.json')
 const managedHooksPath = (): string => join(home, '.quirky', 'agent-hooks', 'muse-hooks.json')
-const scriptPath = (): string =>
-  join(
-    home,
-    '.quirky',
-    'agent-hooks',
-    process.platform === 'win32' ? 'muse-hook.cmd' : 'muse-hook.sh'
-  )
+const scriptPath = (): string => join(home, '.quirky', 'agent-hooks', 'muse-hook.sh')
 
 describe('MuseHookService', () => {
   it('reports not_installed before install', () => {
@@ -75,16 +68,14 @@ describe('MuseHookService', () => {
     expect(settings?.managed_hooks_env_vars).toContain('QUIRKY_PANE_KEY')
 
     const managedText = readFileSync(managedHooksPath(), 'utf-8')
-    expect(managedText).toContain(process.platform === 'win32' ? 'muse-hook.cmd' : 'muse-hook.sh')
+    expect(managedText).toContain('muse-hook.sh')
     expect(MUSE_HOOK_EVENTS.every((event) => managedText.includes(`"${event}"`))).toBe(true)
     // The managed script must exist and POST to the muse hook endpoint.
     const script = readFileSync(scriptPath(), 'utf-8')
     expect(script).toContain('/hook/muse')
     // Why: payload is piped to curl via stdin so it never lands on the curl
     // command line (EDR oversized-command-line false positive).
-    expect(script).toContain(
-      process.platform === 'win32' ? 'payload@-' : 'printf \'%s\' "$payload" | curl'
-    )
+    expect(script).toContain('printf \'%s\' "$payload" | curl')
   })
 
   it('keeps user settings when installing, then drops only the pointer on remove', () => {
@@ -157,29 +148,6 @@ describe('MuseHookService', () => {
     expect(service.getStatus().state).toBe('partial')
   })
 
-  it.skipIf(process.platform !== 'win32')(
-    'upgrades encoded registrations once during refresh',
-    async () => {
-      const service = new MuseHookService()
-      service.install()
-      const settings = readFileSync(configPath(), 'utf8')
-      writeFileSync(
-        managedHooksPath(),
-        buildMuseManagedHooksFile(wrapWindowsHookCommand(scriptPath()))
-      )
-      await service.refreshManagedScripts()
-      const upgraded = readFileSync(managedHooksPath(), 'utf8')
-      expect(upgraded).toBe(buildMuseManagedHooksFile(getMuseManagedCommand(scriptPath())))
-      expect(upgraded).toContain(getMuseManagedCommand(scriptPath()))
-      const modified = statSync(managedHooksPath()).mtimeMs
-      await service.refreshManagedScripts()
-      expect(readFileSync(managedHooksPath(), 'utf8')).toBe(upgraded)
-      expect(statSync(managedHooksPath()).mtimeMs).toBe(modified)
-      expect(readFileSync(configPath(), 'utf8')).toBe(settings)
-      expect(service.getStatus().state).toBe('installed')
-    }
-  )
-
   it('refresh never registers absent hooks or replaces a user-owned pointer', async () => {
     const service = new MuseHookService()
     await service.refreshManagedScripts()
@@ -194,15 +162,13 @@ describe('MuseHookService', () => {
     ).toBe('/user/hooks.json')
   })
 
-  it('installs POSIX hooks on the SSH host even from a Windows client', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  it('installs POSIX hooks on the SSH host', async () => {
     const remote = createAgentHookMemorySftp()
     const service = new MuseHookService()
     expect((await service.installRemote(remote.sftp, '/home/alice smith')).state).toBe('installed')
     const remoteHooksPath = '/home/alice smith/.quirky/agent-hooks/muse-hooks.json'
     const installed = remote.fs.files.get(remoteHooksPath)
     expect(installed).toContain('/home/alice smith/.quirky/agent-hooks/muse-hook.sh')
-    expect(installed).not.toMatch(/powershell|EncodedCommand|muse-hook.cmd/)
     expect(remote.fs.files.get('/home/alice smith/.quirky/agent-hooks/muse-hook.sh')).toContain(
       '#!/bin/sh'
     )

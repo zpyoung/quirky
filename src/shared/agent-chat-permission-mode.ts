@@ -222,8 +222,7 @@ export function normalizeAgentNativeChatPermissionModes(
 /** Seeded once when absent, then stored; an unknown value asks. */
 export function loadedChatPermissionSetting(
   saved: unknown,
-  terminal: Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'terminalWindowsShell'>>,
-  platform: NodeJS.Platform
+  terminal: Partial<Pick<GlobalSettings, 'agentDefaultArgs'>>
 ): AgentChatPermissionMode {
   if (saved !== undefined) {
     return isAgentChatPermissionMode(saved) ? saved : 'ask'
@@ -236,7 +235,7 @@ export function loadedChatPermissionSetting(
   }
   // Seed from each agent's arguments; the all-agent summary can reflect unrelated overrides.
   const bypasses = (agent: 'claude' | 'codex'): boolean =>
-    resolvedTuiAgentArgsBypassPermissions(agent, terminal, platform)
+    resolvedTuiAgentArgsBypassPermissions(agent, terminal)
   return bypasses('claude') && bypasses('codex') ? 'full-access' : 'ask'
 }
 
@@ -245,12 +244,9 @@ export function loadedChatPermissionSetting(
  *  the new-chat setting. */
 export function preModeChatGetsFullAccess(
   agent: TuiAgent,
-  settings: Partial<
-    Pick<GlobalSettings, 'agentDefaultArgs' | 'terminalWindowsShell' | 'nativeChatPermissionMode'>
-  >,
-  platform: NodeJS.Platform
+  settings: Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'nativeChatPermissionMode'>>
 ): boolean {
   return agent in YOLO_TUI_AGENT_ARGS
-    ? resolvedTuiAgentArgsBypassPermissions(agent, settings, platform)
+    ? resolvedTuiAgentArgsBypassPermissions(agent, settings)
     : settings.nativeChatPermissionMode === 'full-access'
 }

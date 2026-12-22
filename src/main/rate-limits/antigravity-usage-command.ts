@@ -39,9 +39,8 @@ export const ANTIGRAVITY_USAGE_TIMEOUT_MS = 30_000
 /**
  * Added to every probe's environment.
  *
- * Why: a due update check makes agy start `--bg-updater`, whose own console child opens a visible
- * window on Windows and takes focus (#27390); a background quota read must not update the CLI
- * either. Verified on agy 1.4.2: only `true` disables it (`1` still spawns the updater).
+ * Why: a due update check makes agy start `--bg-updater`, and a background quota read must not
+ * update the CLI. Verified on agy 1.4.2: only `true` disables it (`1` still spawns the updater).
  */
 export const ANTIGRAVITY_PROBE_ENV = { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } as const
 

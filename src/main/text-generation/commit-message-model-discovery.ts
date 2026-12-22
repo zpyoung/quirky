@@ -1,6 +1,5 @@
 import { isMissingProviderExecutable } from '../provider-process/provider-executable-missing'
 import { mergeCommandEnvironment } from '../../shared/command-environment'
-import type { CommandTemplateBackslash } from '../../shared/commit-message-prompt'
 import {
   getAgentModelProbeSpec,
   type AgentModelProbeSpec
@@ -33,7 +32,6 @@ import type {
 
 export type CommitMessageModelDiscoveryLocalOptions = {
   cwd?: string
-  wslDistro?: string
 }
 
 type DiscoverModelsLocalInput = {
@@ -41,7 +39,6 @@ type DiscoverModelsLocalInput = {
   env: NodeJS.ProcessEnv | undefined
   agentCommandOverride?: string
   options: CommitMessageModelDiscoveryLocalOptions
-  backslash: CommandTemplateBackslash
   spawnAgent: SpawnSourceControlAgent
   /** The command actually spawned, when the caller replaces the plan's; a missing one is typed. */
   binary?: string
@@ -58,21 +55,17 @@ export async function discoverModelsLocal(
     return staticModelDiscoveryResult(spec)
   }
 
-  const planned = planModelDiscovery(spec, input.agentCommandOverride, input.backslash)
+  const planned = planModelDiscovery(spec, input.agentCommandOverride)
   if (!planned.ok) {
     return { success: false, error: planned.error }
   }
-  const env = mergeCommandEnvironment(
-    input.env,
-    planned.plan.env,
-    input.options.wslDistro ? 'linux' : process.platform
-  )
+  const env = mergeCommandEnvironment(input.env, planned.plan.env)
   const attempt = await runClaudeBackgroundAttempts({
     agentId: input.agentId,
     run: (strictMcp): ReturnType<typeof discoverModelsOnce> => {
       const rebuilt = strictMcp
         ? planned
-        : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
+        : planModelDiscovery(spec, input.agentCommandOverride, strictMcp)
       return rebuilt.ok
         ? discoverModelsOnce(input, spec, rebuilt.plan, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
@@ -110,12 +103,8 @@ async function discoverModelsOnce(
         child = input.spawnAgent({
           binary,
           args: plan.args,
-          cwd: input.options.cwd,
-          env: input.options.wslDistro ? input.env : env,
-          commandEnv: plan.env,
-          wslDistro: input.options.wslDistro,
-          stdinMode: plan.stdinPayload === null ? 'ignore' : 'pipe',
-          useCwdForNative: false
+          env: env,
+          stdinMode: plan.stdinPayload === null ? 'ignore' : 'pipe'
         })
         if (plan.stdinPayload !== null) {
           child.stdin?.on?.('error', () => {})
@@ -235,10 +224,7 @@ async function discoverModelsOnce(
     return { result, processClosed }
   }
   const result = await (input.agentId === 'codex'
-    ? runCodexProcessWithHomeLock(
-        resolveCodexHomeProcessLockKeyForSpawnEnv(env, input.options.wslDistro, plan.env),
-        startDiscovery
-      )
+    ? runCodexProcessWithHomeLock(resolveCodexHomeProcessLockKeyForSpawnEnv(env), startDiscovery)
     : startDiscovery().result)
   return { result, failedExit }
 }

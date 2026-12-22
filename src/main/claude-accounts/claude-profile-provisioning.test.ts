@@ -44,11 +44,8 @@ afterEach(() => {
   }
 })
 
-// Why: these create real symlinks, which Windows needs privilege for.
-const itLinks = it.skipIf(process.platform === 'win32')
-
 describe('Claude profile refresh from the default home', () => {
-  itLinks('links resources, keeps private directories and sees later global installs', async () => {
+  it('links resources, keeps private directories and sees later global installs', async () => {
     const f = fixture()
     const linked = [
       'skills',
@@ -78,34 +75,29 @@ describe('Claude profile refresh from the default home', () => {
       expect(fs.readFileSync(join(f.profileHome, name, 'mine.md'), 'utf8')).toBe('private')
     }
   })
-  itLinks(
-    'shares personal rules, themes and workflows that later appear in the default home',
-    async () => {
-      const f = fixture()
-      await provision(f)
-      fs.mkdirSync(join(f.source, 'rules'))
-      fs.writeFileSync(join(f.source, 'rules/style.md'), 'use tabs')
-      fs.mkdirSync(join(f.source, 'themes'))
-      fs.writeFileSync(join(f.source, 'themes/dusk.json'), '{"base":"dark"}')
-      fs.mkdirSync(join(f.source, 'workflows'))
-      fs.writeFileSync(join(f.source, 'workflows/review.js'), 'export const meta = {}')
-      const report = await provision(f)
-      expect(report.surfaces).toMatchObject({
-        rules: 'linked',
-        themes: 'linked',
-        workflows: 'linked'
-      })
-      expect(fs.readFileSync(join(f.profileHome, 'rules/style.md'), 'utf8')).toBe('use tabs')
-      expect(fs.readFileSync(join(f.profileHome, 'themes/dusk.json'), 'utf8')).toBe(
-        '{"base":"dark"}'
-      )
-      expect(fs.readFileSync(join(f.profileHome, 'workflows/review.js'), 'utf8')).toBe(
-        'export const meta = {}'
-      )
-      fs.writeFileSync(join(f.profileHome, 'workflows/saved.js'), 'saved in profile')
-      expect(fs.readFileSync(join(f.source, 'workflows/saved.js'), 'utf8')).toBe('saved in profile')
-    }
-  )
+  it('shares personal rules, themes and workflows that later appear in the default home', async () => {
+    const f = fixture()
+    await provision(f)
+    fs.mkdirSync(join(f.source, 'rules'))
+    fs.writeFileSync(join(f.source, 'rules/style.md'), 'use tabs')
+    fs.mkdirSync(join(f.source, 'themes'))
+    fs.writeFileSync(join(f.source, 'themes/dusk.json'), '{"base":"dark"}')
+    fs.mkdirSync(join(f.source, 'workflows'))
+    fs.writeFileSync(join(f.source, 'workflows/review.js'), 'export const meta = {}')
+    const report = await provision(f)
+    expect(report.surfaces).toMatchObject({
+      rules: 'linked',
+      themes: 'linked',
+      workflows: 'linked'
+    })
+    expect(fs.readFileSync(join(f.profileHome, 'rules/style.md'), 'utf8')).toBe('use tabs')
+    expect(fs.readFileSync(join(f.profileHome, 'themes/dusk.json'), 'utf8')).toBe('{"base":"dark"}')
+    expect(fs.readFileSync(join(f.profileHome, 'workflows/review.js'), 'utf8')).toBe(
+      'export const meta = {}'
+    )
+    fs.writeFileSync(join(f.profileHome, 'workflows/saved.js'), 'saved in profile')
+    expect(fs.readFileSync(join(f.source, 'workflows/saved.js'), 'utf8')).toBe('saved in profile')
+  })
   it('copies top-level files over the profile copy, edited or not', async () => {
     const f = fixture()
     const source = join(f.source, 'keybindings.json')
@@ -158,23 +150,20 @@ describe('Claude profile refresh from the default home', () => {
     await provision(f)
     expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ effortLevel: 'high' })
   })
-  itLinks(
-    'does not restore a deliberately removed key and leaves a linked settings file alone',
-    async () => {
-      const f = fixture()
-      f.json(join(f.source, 'settings.json'), { model: 'a', theme: 'x' })
-      await provision(f)
-      f.json(join(f.profileHome, 'settings.json'), { theme: 'x' })
-      await provision(f)
-      expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ theme: 'x' })
-      const elsewhere = join(f.root, 'elsewhere.json')
-      f.json(elsewhere, { mine: true })
-      fs.rmSync(join(f.profileHome, 'settings.json'))
-      fs.symlinkSync(elsewhere, join(f.profileHome, 'settings.json'))
-      expect((await provision(f)).surfaces['settings.json']).toBe('user-owned')
-      expect(f.read(elsewhere)).toEqual({ mine: true })
-    }
-  )
+  it('does not restore a deliberately removed key and leaves a linked settings file alone', async () => {
+    const f = fixture()
+    f.json(join(f.source, 'settings.json'), { model: 'a', theme: 'x' })
+    await provision(f)
+    f.json(join(f.profileHome, 'settings.json'), { theme: 'x' })
+    await provision(f)
+    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ theme: 'x' })
+    const elsewhere = join(f.root, 'elsewhere.json')
+    f.json(elsewhere, { mine: true })
+    fs.rmSync(join(f.profileHome, 'settings.json'))
+    fs.symlinkSync(elsewhere, join(f.profileHome, 'settings.json'))
+    expect((await provision(f)).surfaces['settings.json']).toBe('user-owned')
+    expect(f.read(elsewhere)).toEqual({ mine: true })
+  })
   it('copies state except the login, caches and install ids, and never copies credentials', async () => {
     const f = fixture()
     fs.writeFileSync(join(f.source, '.credentials.json'), 'SOURCE_CREDENTIAL_BYTES')
@@ -237,66 +226,61 @@ describe('Claude profile refresh from the default home', () => {
       'PROFILE_CREDENTIAL_BYTES'
     )
   })
-  itLinks(
-    "shares user content, never Claude's runtime state, live sessions or login files",
-    async () => {
-      const f = fixture()
-      const unsharedDirs = [
-        'daemon',
-        'jobs',
-        'state',
-        'sessions',
-        'teams',
-        'ide',
-        'remote-control',
-        'shares',
-        'uploads',
-        'storage-v2',
-        'downloads',
-        'scratch',
-        'agent-memory-local',
-        '.hidden-dir'
-      ]
-      for (const name of [...unsharedDirs, 'skills', 'plugins', 'my-own-dir']) {
-        fs.mkdirSync(join(f.source, name))
-      }
-      const unsharedFiles = [
-        'daemon.status.json',
-        '.credentials.json',
-        '.session_ingress_token',
-        'hfi-auth.json',
-        'server-sessions.json',
-        'active-time.json',
-        'computer-use.lock',
-        'gh-pr-status-cache.json',
-        'loop.md',
-        'policy-limits.json',
-        'mcp-needs-auth-cache.json',
-        'stats-cache.json',
-        '.last-update-check',
-        '.config.json',
-        '.claude.json',
-        '.claude.json.backup.1'
-      ]
-      for (const name of unsharedFiles) {
-        fs.writeFileSync(join(f.source, name), 'x')
-      }
-      // The account's own runtime file is never overwritten from the default home.
-      fs.writeFileSync(join(f.profileHome, 'server-sessions.json'), 'mine')
-      await provision(f)
-      for (const name of ['skills', 'plugins', 'my-own-dir']) {
-        expect(fs.realpathSync(join(f.profileHome, name))).toBe(
-          fs.realpathSync(join(f.source, name))
-        )
-      }
-      for (const name of [...unsharedDirs, ...unsharedFiles].filter(
-        (name) => name !== 'server-sessions.json'
-      )) {
-        expect(fs.existsSync(join(f.profileHome, name))).toBe(false)
-      }
-      expect(fs.readFileSync(join(f.profileHome, 'server-sessions.json'), 'utf8')).toBe('mine')
+  it("shares user content, never Claude's runtime state, live sessions or login files", async () => {
+    const f = fixture()
+    const unsharedDirs = [
+      'daemon',
+      'jobs',
+      'state',
+      'sessions',
+      'teams',
+      'ide',
+      'remote-control',
+      'shares',
+      'uploads',
+      'storage-v2',
+      'downloads',
+      'scratch',
+      'agent-memory-local',
+      '.hidden-dir'
+    ]
+    for (const name of [...unsharedDirs, 'skills', 'plugins', 'my-own-dir']) {
+      fs.mkdirSync(join(f.source, name))
     }
-  )
+    const unsharedFiles = [
+      'daemon.status.json',
+      '.credentials.json',
+      '.session_ingress_token',
+      'hfi-auth.json',
+      'server-sessions.json',
+      'active-time.json',
+      'computer-use.lock',
+      'gh-pr-status-cache.json',
+      'loop.md',
+      'policy-limits.json',
+      'mcp-needs-auth-cache.json',
+      'stats-cache.json',
+      '.last-update-check',
+      '.config.json',
+      '.claude.json',
+      '.claude.json.backup.1'
+    ]
+    for (const name of unsharedFiles) {
+      fs.writeFileSync(join(f.source, name), 'x')
+    }
+    // The account's own runtime file is never overwritten from the default home.
+    fs.writeFileSync(join(f.profileHome, 'server-sessions.json'), 'mine')
+    await provision(f)
+    for (const name of ['skills', 'plugins', 'my-own-dir']) {
+      expect(fs.realpathSync(join(f.profileHome, name))).toBe(fs.realpathSync(join(f.source, name)))
+    }
+    for (const name of [...unsharedDirs, ...unsharedFiles].filter(
+      (name) => name !== 'server-sessions.json'
+    )) {
+      expect(fs.existsSync(join(f.profileHome, name))).toBe(false)
+    }
+    expect(fs.readFileSync(join(f.profileHome, 'server-sessions.json'), 'utf8')).toBe('mine')
+  })
   it('merges trusted folders and MCP servers per entry, never untrusting an account folder', async () => {
     const f = fixture()
     f.json(join(f.userHome, '.claude.json'), {
@@ -367,41 +351,28 @@ describe('Claude profile refresh from the default home', () => {
     fs.writeFileSync(join(f.profileHome, 'CLAUDE.md'), 'edited in the profile')
     expect((await provision(f)).surfaces['CLAUDE.md']).toBe('synced')
   })
-  itLinks(
-    "shares from the user's own CLAUDE_CONFIG_DIR, copying its CLAUDE.md and state",
-    async () => {
-      const f = fixture()
-      const userConfigDir = join(f.userHome, 'custom-claude')
-      fs.mkdirSync(join(userConfigDir, 'skills'), { recursive: true })
-      fs.writeFileSync(join(userConfigDir, 'CLAUDE.md'), 'custom instructions')
-      f.json(join(userConfigDir, 'settings.json'), { model: 'custom' })
-      f.json(join(userConfigDir, '.claude.json'), { theme: 'custom' })
-      f.json(join(f.userHome, '.claude.json'), { theme: 'home' })
-      f.json(join(f.profileHome, '.claude.json'), { userID: 'p', oauthAccount: LOGIN })
-      await provisionClaudeProfile({ ...f, userConfigDir, platform: 'linux' })
-      expect(fs.realpathSync(join(f.profileHome, 'skills'))).toBe(join(userConfigDir, 'skills'))
-      expect(fs.readFileSync(join(f.profileHome, 'CLAUDE.md'), 'utf8')).toBe('custom instructions')
-      expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ model: 'custom' })
-      expect(f.read(join(f.profileHome, '.claude.json')).theme).toBe('custom')
-    }
-  )
-  itLinks("links to the default home's own entry, not where a user link of it points", async () => {
+  it("shares from the user's own CLAUDE_CONFIG_DIR, copying its CLAUDE.md and state", async () => {
+    const f = fixture()
+    const userConfigDir = join(f.userHome, 'custom-claude')
+    fs.mkdirSync(join(userConfigDir, 'skills'), { recursive: true })
+    fs.writeFileSync(join(userConfigDir, 'CLAUDE.md'), 'custom instructions')
+    f.json(join(userConfigDir, 'settings.json'), { model: 'custom' })
+    f.json(join(userConfigDir, '.claude.json'), { theme: 'custom' })
+    f.json(join(f.userHome, '.claude.json'), { theme: 'home' })
+    f.json(join(f.profileHome, '.claude.json'), { userID: 'p', oauthAccount: LOGIN })
+    await provisionClaudeProfile({ ...f, userConfigDir, platform: 'linux' })
+    expect(fs.realpathSync(join(f.profileHome, 'skills'))).toBe(join(userConfigDir, 'skills'))
+    expect(fs.readFileSync(join(f.profileHome, 'CLAUDE.md'), 'utf8')).toBe('custom instructions')
+    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ model: 'custom' })
+    expect(f.read(join(f.profileHome, '.claude.json')).theme).toBe('custom')
+  })
+  it("links to the default home's own entry, not where a user link of it points", async () => {
     const f = fixture()
     fs.mkdirSync(join(f.root, 'dotfiles-skills'))
     fs.symlinkSync(join(f.root, 'dotfiles-skills'), join(f.source, 'skills'))
     expect((await provision(f)).surfaces.skills).toBe('linked')
     expect(fs.readlinkSync(join(f.profileHome, 'skills'))).toBe(join(f.source, 'skills'))
     expect((await provision(f)).surfaces.skills).toBe('unchanged')
-  })
-  it('uses Windows junctions through platform injection (native Windows remains unverified)', async () => {
-    const f = fixture()
-    fs.mkdirSync(join(f.source, 'skills'))
-    await provisionClaudeProfile({ ...f, platform: 'win32' })
-    expect(fs.symlinkSync).toHaveBeenCalledWith(
-      join(f.source, 'skills'),
-      join(f.profileHome, 'skills'),
-      'junction'
-    )
   })
   it('leaves malformed profile state unchanged', async () => {
     const f = fixture()

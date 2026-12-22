@@ -51,11 +51,8 @@ function fixture() {
   return { root, defaultHome, dataRoot, service, installHooks, setup }
 }
 
-// Why: setup runs as 'linux', so it creates real symlinks, which Windows needs privilege for.
-const itLinks = it.skipIf(process.platform === 'win32')
-
 describe('Claude account profile setup', () => {
-  itLinks('prepares, shares history, provisions and installs hooks in one call', async () => {
+  it('prepares, shares history, provisions and installs hooks in one call', async () => {
     const f = fixture()
     mkdirSync(join(f.defaultHome, 'skills'))
     writeFileSync(join(f.defaultHome, 'settings.json'), '{"model":"opus"}')
@@ -83,7 +80,7 @@ describe('Claude account profile setup', () => {
     expect(existsSync(join(home, '.credentials.json'))).toBe(false)
     expect((await f.setup()).warnings).toEqual([])
   })
-  itLinks('marks the folder set up only after its last step', async () => {
+  it('marks the folder set up only after its last step', async () => {
     const f = fixture()
     const marker = join(f.dataRoot, 'claude-profiles/a/profile.json')
     let markedDuringHooks: boolean | undefined
@@ -101,7 +98,7 @@ describe('Claude account profile setup', () => {
     expect(markedDuringHooks).toBe(false)
     expect(existsSync(marker)).toBe(true)
   })
-  itLinks("brings the user's later hooks into an account set up while they had none", async () => {
+  it("brings the user's later hooks into an account set up while they had none", async () => {
     const f = fixture()
     const settings = join(f.defaultHome, 'settings.json')
     writeFileSync(settings, '{"model":"opus"}')
@@ -117,7 +114,7 @@ describe('Claude account profile setup', () => {
     expect(hooks.Notification).toContainEqual(mine)
     expect(hooks.Stop).toEqual(quirky.Stop)
   })
-  itLinks('refuses another account in the same slot without creating anything', async () => {
+  it('refuses another account in the same slot without creating anything', async () => {
     const f = fixture()
     await f.setup()
     writeFileSync(
@@ -132,32 +129,14 @@ describe('Claude account profile setup', () => {
     ])
     expect(existsSync(join(f.dataRoot, 'claude-profiles/a/home'))).toBe(false)
   })
-  itLinks('refuses a data root linked into the default home before writing there', async () => {
+  it('refuses a data root linked into the default home before writing there', async () => {
     const f = fixture()
     mkdirSync(join(f.defaultHome, 'inner'))
     symlinkSync(join(f.defaultHome, 'inner'), join(f.dataRoot, 'claude-profiles'))
     expect((await f.setup()).outcome).toBe('refused')
     expect(existsSync(join(f.defaultHome, 'inner', 'a'))).toBe(false)
   })
-  it('refuses a WSL profile on the Windows host side', async () => {
-    fixture()
-    const report = await provisionClaudeAccountProfile({
-      dataRoot: '/home/u/.local/share/quirky',
-      profile: describeClaudeProfile('/home/u/.local/share/quirky', 'a', {
-        runtime: 'wsl',
-        distro: 'Ubuntu',
-        executionHostId: 'local'
-      }),
-      userHome: state.home,
-      installHooks: null,
-      platform: 'win32'
-    })
-    expect(report.outcome).toBe('refused')
-    expect(report.warnings).toEqual([
-      expect.objectContaining({ surface: 'profile', code: 'invalid-profile' })
-    ])
-  })
-  itLinks('reports skipped and failed hook installs without failing the rest', async () => {
+  it('reports skipped and failed hook installs without failing the rest', async () => {
     const f = fixture()
     const skipped = await provisionClaudeAccountProfile({
       dataRoot: f.dataRoot,

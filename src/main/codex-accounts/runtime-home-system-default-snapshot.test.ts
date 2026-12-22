@@ -60,16 +60,14 @@ describe('CodexRuntimeHomeService', () => {
     expect(
       existsSync(join(testState.userDataDir, 'codex-runtime-home', 'system-default-auth.json'))
     ).toBe(true)
-    if (process.platform !== 'win32') {
-      expect(
-        statSync(join(testState.userDataDir, 'codex-runtime-home', 'system-default-auth.json'))
-          .mode & 0o777
-      ).toBe(0o600)
-    }
+    expect(
+      statSync(join(testState.userDataDir, 'codex-runtime-home', 'system-default-auth.json')).mode &
+        0o777
+    ).toBe(0o600)
   })
 
   it('refuses to read runtime auth back into a duplicate account while a home is unreadable', async () => {
-    if (process.platform === 'win32' || process.getuid?.() === 0) {
+    if (process.getuid?.() === 0) {
       return
     }
     const runtimeAuthPath = getRuntimeCodexAuthPath()

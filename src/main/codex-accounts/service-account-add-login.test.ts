@@ -367,8 +367,6 @@ describe('CodexAccountService config sync', () => {
         createCodexAuthJson('account-wsl@example.com', 'provider-wsl', 'refresh-wsl')
       ),
       managedHomeRuntime: 'wsl' as const,
-      wslDistro: 'Ubuntu',
-      wslLinuxHomePath: '/home/test/.local/share/quirky/codex-accounts/account-wsl/home',
       providerAccountId: 'provider-wsl',
       workspaceLabel: null,
       workspaceAccountId: 'provider-wsl',
@@ -402,7 +400,7 @@ describe('CodexAccountService config sync', () => {
           activeCodexManagedAccountIdsByRuntime: {
             ...current.activeCodexManagedAccountIdsByRuntime!,
             host: null,
-            wsl: { Ubuntu: null }
+            wsl: {}
           }
         })
         if (testCase.outcome === 'login-failure') {
@@ -462,23 +460,21 @@ describe('CodexAccountService config sync', () => {
     if (result) {
       expect(result.activeAccountIdsByRuntime).toEqual({
         host: testCase.expectedActiveAccountId,
-        wsl: { Ubuntu: null }
+        wsl: {}
       })
     }
     expect(store.getSettings()).toMatchObject({
       activeCodexManagedAccountId: testCase.expectedActiveAccountId,
       activeCodexManagedAccountIdsByRuntime: {
         host: testCase.expectedActiveAccountId,
-        wsl: { Ubuntu: null }
+        wsl: {}
       }
     })
     const completedLogin = testCase.outcome !== 'login-failure'
     expect(runtimeHome.syncForCurrentSelection).toHaveBeenCalledTimes(completedLogin ? 1 : 0)
     if (completedLogin) {
       expect(runtimeHome.syncForCurrentSelection).toHaveBeenCalledWith({ runtime: 'host' })
-      expect(rateLimits.refreshForCodexAccountChange).toHaveBeenCalledWith(undefined, {
-        runtime: 'host'
-      })
+      expect(rateLimits.refreshForCodexAccountChange).toHaveBeenCalledWith(undefined)
     }
     expect(rateLimits.refreshForCodexAccountChange).toHaveBeenCalledTimes(completedLogin ? 1 : 0)
     expect(store.updateSettings).toHaveBeenCalledTimes(testCase.expectedUpdateCount)

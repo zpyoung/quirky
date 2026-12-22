@@ -29,14 +29,14 @@ export function launchPermissionChoices(agent: TuiAgent, chat: boolean, autoSupp
 }
 
 export function terminalLaunchPermissionMode(agent: TuiAgent, args: string): string {
-  if (tuiAgentArgsBypassPermissions(agent, args, 'posix')) {
+  if (tuiAgentArgsBypassPermissions(agent, args)) {
     return 'full-access'
   }
   if (args.trim() === AUTO_TUI_AGENT_ARGS[agent]) {
     return 'auto'
   }
   if (isClaude(agent)) {
-    const parsed = tokenizeStartupCommand(args, 'posix')
+    const parsed = tokenizeStartupCommand(args)
     if (parsed.ok) {
       if (
         removeAgentArgOption(
@@ -71,7 +71,7 @@ export function applyAgentLaunchPermissionArgs(
   if (!launchPermissionChoices(agent, false, true).some(({ value }) => value === permissionMode)) {
     throw new Error(`Unsupported launch permission mode for ${agent}.`)
   }
-  const parsed = tokenizeStartupCommand(args, 'posix')
+  const parsed = tokenizeStartupCommand(args)
   if (!parsed.ok) {
     // Invalid CLI arguments cannot safely carry an explicit permission choice.
     throw new Error('Fix the agent’s CLI arguments before choosing a permission mode.')
@@ -97,7 +97,5 @@ export function applyAgentLaunchPermissionArgs(
         : claude
           ? `--permission-mode ${permissionMode === 'accept-edits' ? 'acceptEdits' : permissionMode === 'plan' ? 'plan' : 'default'}`
           : '--ask-for-approval on-request --sandbox workspace-write'
-  return [preset, ...tokens.map((token) => quoteStartupArg(token, 'posix'))]
-    .filter(Boolean)
-    .join(' ')
+  return [preset, ...tokens.map((token) => quoteStartupArg(token))].filter(Boolean).join(' ')
 }

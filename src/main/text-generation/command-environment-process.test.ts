@@ -40,7 +40,6 @@ process.stdin.on('end', () => {
 )
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
-// Forward slashes remain valid Windows paths and avoid POSIX command-template escaping.
 const override = `QUIRKY_COMMAND_VALUE='${literal}' "${process.execPath.replaceAll('\\', '/')}" "${script.replaceAll('\\', '/')}"`
 const target = {
   kind: 'local',
@@ -78,7 +77,6 @@ describe('environment-prefixed commands with real child processes', () => {
               env: target.env,
               agentCommandOverride: command,
               options: { cwd: folder },
-              backslash: process.platform === 'win32' ? 'literal' : 'escape',
               spawnAgent
             })
       try {

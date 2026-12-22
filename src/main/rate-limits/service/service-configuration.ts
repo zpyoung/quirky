@@ -3,32 +3,24 @@ import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
-import {
-  type CodexAccountSelectionTarget,
-  type CodexHomePathResolver,
-  type KimiHomeResolver,
-  type ClaudeAccountSelectionTarget,
-  type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
-  type AntigravityUsageEnabledResolver,
-  type ZcodePlanRateLimitConfig,
-  type GeminiCliOAuthEnabledResolver,
-  type InactiveCodexAccountInfo,
-  type InactiveClaudeAccountInfo,
-  type RateLimitState,
-  normalizeCodexAccountSelectionTarget,
-  normalizeClaudeAccountSelectionTarget,
-  type NetworkProxySettings
+import type {
+  CodexHomePathResolver,
+  KimiHomeResolver,
+  ClaudeAuthPreparationResolver,
+  OpenCodeGoRateLimitConfig,
+  MiniMaxRateLimitConfig,
+  AntigravityUsageEnabledResolver,
+  ZcodePlanRateLimitConfig,
+  GeminiCliOAuthEnabledResolver,
+  InactiveCodexAccountInfo,
+  InactiveClaudeAccountInfo,
+  RateLimitState,
+  NetworkProxySettings
 } from './service-types'
 
 export abstract class RateLimitServiceConfiguration extends RateLimitServiceAccountRefresh {
   setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
     this.codexHomePathResolver = resolver
-  }
-
-  setCodexFetchTarget(target?: CodexAccountSelectionTarget): void {
-    this.codexFetchTarget = normalizeCodexAccountSelectionTarget(target)
   }
 
   setKimiHomeResolver(resolver: KimiHomeResolver): void {
@@ -37,10 +29,6 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
 
   setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
     this.claudeAuthPreparationResolver = resolver
-  }
-
-  setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
-    this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
   }
 
   async setClaudeOAuthUsageEnabled(enabled: boolean): Promise<void> {
@@ -180,8 +168,9 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
       opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
       grokAuthConfigured: this.grokAuthConfigured,
       cursorAuthConfigured: this.cursorAuthConfigured,
-      claudeTarget: this.claudeFetchTarget,
-      codexTarget: this.codexFetchTarget,
+      // Why still sent: renderers and paired clients key usage by the target they read.
+      claudeTarget: { runtime: 'host', wslDistro: null },
+      codexTarget: { runtime: 'host', wslDistro: null },
       inactiveClaudeAccounts: this.buildInactiveArray(
         this.inactiveClaudeCache,
         this.inactiveClaudeFetching

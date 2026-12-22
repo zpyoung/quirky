@@ -12,11 +12,6 @@ describe('retired config directory recognition', () => {
     expect(isOpenCodeLegacySharedConfigDir(`${path}-custom`, root)).toBe(false)
     expect(isOpenCodeLegacySharedConfigDir(undefined, root)).toBe(false)
   })
-  it.skipIf(process.platform !== 'win32')('handles Windows casing and separators', () => {
-    expect(isOpenCodeLegacySharedConfigDir('C:/QUIRKY/opencode-hooks/shared/', 'c:\\quirky')).toBe(
-      true
-    )
-  })
 })
 
 describe('isOpenCodeLegacySharedConfigDir', () => {

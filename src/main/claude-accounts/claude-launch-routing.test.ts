@@ -71,13 +71,11 @@ async function launchHomes(f: ReturnType<typeof coveredAccount>) {
   const chatEnv: Record<string, string> = {}
   return {
     terminal: (await f.router.prepareLaunch()).configDir,
-    terminalEnv: withClaudeProfileTerminalEnv<Record<string, string>>({}, { runtime: 'host' })
-      .CLAUDE_CONFIG_DIR,
+    terminalEnv: withClaudeProfileTerminalEnv<Record<string, string>>({}).CLAUDE_CONFIG_DIR,
     chat: await resolveClaudeStructuredLaunchHome(f.router, chatEnv, '/recorded'),
     chatEnv: chatEnv.CLAUDE_CONFIG_DIR,
     chatRecord: resolveStructuredClaudeAccountHomePath({
       launchEnv: {},
-      wslDistro: null,
       getClaudeConfigDirectory: () => f.router.systemDefaultHome()
     }),
     chatAuth: claudeStructuredAuthPolicyForSettings(f.settings),
@@ -113,7 +111,7 @@ describe('one router decision for every Claude launch', () => {
     })
   })
 
-  // The shell function's half is in claude-shell-function.test.ts; WSL's in the WSL router test.
+  // The shell function's half is in claude-shell-function.test.ts.
   it.each(['signed-in account', 'System default fallback'])(
     "keeps a shell proxy's key with its address on every launch: %s",
     async (scenario) => {

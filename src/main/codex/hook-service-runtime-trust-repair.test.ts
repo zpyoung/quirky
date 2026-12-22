@@ -2,12 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
-import { computeTrustedHash, getCodexExplicitHomeHookSourcePath } from './config-toml-trust'
-import {
-  escapeTomlBasicString,
-  hookTrustHeader,
-  setupCodexHookHomes
-} from './hook-service-test-harness'
+import { computeTrustedHash } from './config-toml-trust'
+import { hookTrustHeader, setupCodexHookHomes } from './hook-service-test-harness'
 
 const { getPathMock, homedirMock } = vi.hoisted(() => ({
   getPathMock: vi.fn<(name: string) => string>(),
@@ -35,11 +31,7 @@ const homes = setupCodexHookHomes(homedirMock, getPathMock)
 describe('CodexHookService', () => {
   it('removes managed trust entries when userData resolves through a symlink', async () => {
     const linkedUserDataDir = join(homes.tmpHome, 'linked-user-data')
-    symlinkSync(
-      homes.userDataDir,
-      linkedUserDataDir,
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    symlinkSync(homes.userDataDir, linkedUserDataDir, 'dir')
     process.env.QUIRKY_USER_DATA_PATH = linkedUserDataDir
 
     const service = new CodexHookService()
@@ -125,44 +117,6 @@ describe('CodexHookService', () => {
     expect(trustConfig).toContain(':permission_request:0:0')
     expect(trustConfig).not.toContain('model = "runtime-model"')
   })
-
-  it.skipIf(process.platform !== 'win32')(
-    'reports legacy forward-slash runtime trust keys as not approved, and canonicalizes them on reinstall',
-    async () => {
-      const service = new CodexHookService()
-      expect((await service.install()).state).toBe('installed')
-
-      const managedCodexHome = join(homes.userDataDir, 'codex-runtime-home', 'home')
-      const managedHooksPath = join(managedCodexHome, 'hooks.json')
-      const runtimeTomlPath = join(managedCodexHome, 'config.toml')
-      const canonicalPermissionHeader = hookTrustHeader(
-        `${managedHooksPath}:permission_request:0:0`
-      )
-      const legacyPermissionHeader = `[hooks.state."${escapeTomlBasicString(
-        `${getCodexExplicitHomeHookSourcePath(managedHooksPath).replace(/\\/g, '/')}:permission_request:0:0`
-      )}"]`
-      const installedToml = readFileSync(runtimeTomlPath, 'utf-8')
-      expect(installedToml).toContain(canonicalPermissionHeader)
-
-      writeFileSync(
-        runtimeTomlPath,
-        installedToml.replace(canonicalPermissionHeader, legacyPermissionHeader),
-        'utf-8'
-      )
-
-      const legacyToml = readFileSync(runtimeTomlPath, 'utf-8')
-      expect(legacyToml).toContain(legacyPermissionHeader)
-      // Why partial: Codex on Windows reads only the backslash key, so it would ask to review this hook.
-      expect(service.getStatus(managedCodexHome).state).toBe('partial')
-
-      expect((await service.install()).state).toBe('installed')
-
-      const repairedToml = readFileSync(runtimeTomlPath, 'utf-8')
-      expect(repairedToml).not.toContain(legacyPermissionHeader)
-      expect(repairedToml).toContain(canonicalPermissionHeader)
-      expect(service.getStatus(managedCodexHome).state).toBe('installed')
-    }
-  )
 
   it('repairs duplicate managed PermissionRequest trust tables on restart install', async () => {
     const systemCodexHome = join(homes.tmpHome, '.codex')

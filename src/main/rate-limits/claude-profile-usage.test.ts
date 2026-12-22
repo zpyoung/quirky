@@ -227,7 +227,7 @@ it('reports a host problem as unavailable usage, never as a signed-out account',
     await fetchActiveClaudeRateLimits({
       authPreparation: {
         ...f.options.authPreparation,
-        usageError: 'Could not read the home folder of WSL distro Ubuntu.'
+        usageError: 'Could not read the account home folder.'
       }
     })
   ).toMatchObject({ status: 'error', usageMetadata: { failureKind: 'usage-unavailable' } })

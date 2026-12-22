@@ -40,26 +40,6 @@ describe('isAgentScratchWorktreePath', () => {
     )
   })
 
-  it('matches Windows path separators and casing', () => {
-    expect(
-      isAgentScratchWorktreePath(
-        'C:\\Users\\dev\\app',
-        'c:\\USERS\\dev\\app\\.Claude\\Worktrees\\agent-a04ccaaa',
-        []
-      )
-    ).toBe(true)
-  })
-
-  it('matches WSL UNC paths', () => {
-    expect(
-      isAgentScratchWorktreePath(
-        '//wsl$/Ubuntu/home/dev/app',
-        '//wsl.localhost/Ubuntu/home/dev/app/.claude/worktrees/agent-a04ccaaa',
-        []
-      )
-    ).toBe(true)
-  })
-
   it('preserves case-sensitive POSIX and WSL tool segments', () => {
     expect(
       isAgentScratchWorktreePath(repoPath, '/Users/dev/app/.Claude/Worktrees/agent-a04ccaaa', [])
@@ -141,11 +121,6 @@ describe('isAgentScratchRepoRootPath', () => {
   it('matches scratch worktree containers used as repo roots', () => {
     expect(isAgentScratchRepoRootPath('/Users/dev/app/.claude/worktrees/agent-a04ccaaa')).toBe(true)
     expect(isAgentScratchRepoRootPath('/Users/dev/app/.gsd-workspaces/phase-1')).toBe(true)
-  })
-
-  it('matches Windows separators and casing', () => {
-    expect(isAgentScratchRepoRootPath('C:\\Users\\Dev\\.codex-tmp\\Capsule-X')).toBe(true)
-    expect(isAgentScratchRepoRootPath('C:\\Users\\Dev\\.Claude\\Skills\\foo')).toBe(true)
   })
 
   it('does not match ordinary user repos', () => {

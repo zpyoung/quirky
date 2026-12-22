@@ -52,7 +52,6 @@ export type CommitMessageGenerationTarget =
       kind: 'local'
       cwd: string
       env?: NodeJS.ProcessEnv
-      wslDistro?: string
       /** Separates runs that share an operation and cwd, so canceling one never reaches another. */
       laneId?: string
     }
@@ -113,11 +112,7 @@ export type SourceControlAgentSpawnInput = {
   args: string[]
   cwd?: string
   env?: NodeJS.ProcessEnv
-  wslDistro?: string
-  // WSL applies these in the guest; native callers already merge them into env.
-  commandEnv?: Record<string, string>
   stdinMode: 'ignore' | 'pipe'
-  useCwdForNative: boolean
 }
 
 export type SpawnSourceControlAgent = (

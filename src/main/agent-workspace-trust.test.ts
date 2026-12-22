@@ -50,7 +50,6 @@ const WORKSPACE = '/workspace/app'
 const local: AgentTrustLaunchContext = {
   env: {},
   claudeAuth: null,
-  wslDistro: null,
   connectionId: null
 }
 

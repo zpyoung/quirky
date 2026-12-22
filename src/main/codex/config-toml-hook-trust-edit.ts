@@ -2,13 +2,9 @@ import type { CodexTrustEntry } from './config-toml-trust'
 import {
   computeCodexTrustedHash,
   computeCodexTrustKey,
-  normalizeCodexHookTrustLookupKey,
-  normalizeCodexTrustSourcePath,
-  parseCodexTrustKey,
-  usesWindowsCodexPathSeparators
+  normalizeCodexHookTrustLookupKey
 } from './codex-trust-identity'
 import {
-  ensureHooksStateParentTable,
   findAllHookTrustBlocks,
   findHookTrustBlockRanges,
   type HookTrustBlockRange
@@ -21,15 +17,11 @@ export function upsertHookTrustContent(
   entries: readonly CodexTrustEntry[]
 ): string {
   const existing = repairQuirkyDuplicateTrustTables(stripLeadingBom(existingContent))
-  let updated = entries.some((entry) =>
-    usesWindowsCodexPathSeparators(normalizeCodexTrustSourcePath(entry.sourcePath))
-  )
-    ? ensureHooksStateParentTable(existing)
-    : existing
+  let updated = existing
   for (const entry of entries) {
     updated = upsertTrustBlocks(
       updated,
-      getTrustKeyWriteVariants(computeCodexTrustKey(entry)),
+      computeCodexTrustKey(entry),
       entry.trustedHash ?? computeCodexTrustedHash(entry),
       entry.enabled
     )
@@ -78,19 +70,11 @@ export function moveHookTrustContent(
     ...moves.map(({ oldKey }) => oldKey),
     ...moves.map(({ newKey }) => newKey)
   ])
-  if (
-    bodies.some(({ newKey }) =>
-      usesWindowsCodexPathSeparators(parseCodexTrustKey(newKey)?.sourcePath ?? '')
-    )
-  ) {
-    updated = ensureHooksStateParentTable(updated)
-  }
   return appendHookTrustBlocks(
     updated,
-    bodies.flatMap(({ newKey, body }) =>
-      getTrustKeyWriteVariants(newKey).map(
-        (key) => `[hooks.state.${formatHookStateTableKey(key)}]${body ? `\n${body}` : ''}`
-      )
+    bodies.map(
+      ({ newKey, body }) =>
+        `[hooks.state.${formatHookStateTableKey(newKey)}]${body ? `\n${body}` : ''}`
     )
   )
 }
@@ -127,19 +111,16 @@ function appendHookTrustBlocks(content: string, blocks: readonly string[]): stri
 
 function upsertTrustBlocks(
   content: string,
-  keys: readonly string[],
+  key: string,
   hash: string,
   explicitEnabled?: boolean
 ): string {
-  const ranges = findHookTrustBlockRanges(
-    content,
-    new Set(keys.map(normalizeCodexHookTrustLookupKey))
-  )
+  const ranges = findHookTrustBlockRanges(content, new Set([normalizeCodexHookTrustLookupKey(key)]))
   if (ranges.length === 0) {
-    return appendHookTrustBlocks(content, [buildTrustBlocks(keys, hash, explicitEnabled ?? true)])
+    return appendHookTrustBlocks(content, [buildTrustBlock(key, hash, explicitEnabled ?? true)])
   }
   const enabled = explicitEnabled ?? !ranges.some((range) => isBlockDisabled(content, range))
-  const block = buildTrustBlocks(keys, hash, enabled)
+  const block = buildTrustBlock(key, hash, enabled)
   let cursor = 0
   let deduped = ''
   ranges.forEach((range, index) => {
@@ -158,10 +139,6 @@ function isBlockDisabled(content: string, range: HookTrustBlockRange): boolean {
   return enabledMatch?.[1] === 'false'
 }
 
-function buildTrustBlocks(keys: readonly string[], hash: string, enabled: boolean): string {
-  return keys.map((key) => buildTrustBlock(key, hash, enabled)).join('\n\n')
-}
-
 function buildTrustBlock(key: string, hash: string, enabled: boolean): string {
   return [
     `[hooks.state.${formatHookStateTableKey(key)}]`,
@@ -171,24 +148,7 @@ function buildTrustBlock(key: string, hash: string, enabled: boolean): string {
 }
 
 function formatHookStateTableKey(key: string): string {
-  const parsed = parseCodexTrustKey(key)
-  if (parsed && usesWindowsCodexPathSeparators(parsed.sourcePath) && !key.includes("'")) {
-    return `'${key}'`
-  }
   return `"${escapeTomlBasicString(key)}"`
-}
-
-/** Every spelling Quirky writes `key` under: both separators for a Windows path, else the key itself. */
-export function getTrustKeyWriteVariants(key: string): string[] {
-  const parsed = parseCodexTrustKey(key)
-  if (!parsed || !usesWindowsCodexPathSeparators(parsed.sourcePath)) {
-    return [key]
-  }
-  const suffix = `:${parsed.eventLabel}:${parsed.groupIndex}:${parsed.handlerIndex}`
-  return [
-    `${parsed.sourcePath.replace(/\//g, '\\')}${suffix}`,
-    `${parsed.sourcePath.replace(/\\/g, '/')}${suffix}`
-  ].filter((variant, index, variants) => variants.indexOf(variant) === index)
 }
 
 function stripLeadingBom(content: string): string {

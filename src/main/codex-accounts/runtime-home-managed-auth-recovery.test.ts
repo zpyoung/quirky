@@ -75,8 +75,6 @@ describe('CodexRuntimeHomeService', () => {
           email: 'wsl@example.com',
           managedHomePath: wslManagedHomePath,
           managedHomeRuntime: 'wsl',
-          wslDistro: 'Ubuntu',
-          wslLinuxHomePath: '/home/alice/.local/share/quirky/codex-accounts/wsl-account/home',
           createdAt: 2,
           updatedAt: 2,
           lastAuthenticatedAt: 2
@@ -149,7 +147,7 @@ describe('CodexRuntimeHomeService', () => {
     expect(store.getSettings().activeCodexManagedAccountId).toBeNull()
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
       host: null,
-      wsl: { Ubuntu: 'wsl-account' }
+      wsl: {}
     })
     expect(store.getSettings().codexManagedAccounts).toHaveLength(2)
     expect(store.updateSettings).toHaveBeenCalledWith(

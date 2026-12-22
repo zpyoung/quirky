@@ -73,10 +73,10 @@ beforeEach(async () => {
   vi.stubEnv(OPENCODE_STARTUP_PROMPT_SHA256_ENV, digest)
   vi.stubEnv(OPENCODE_STARTUP_PROMPT_BODY_ENV, prompt)
   vi.stubEnv(OPENCODE_STARTUP_PROMPT_NONCE_ENV, 'single-use-nonce')
-  const endpoint = join(dir, 'endpoint.cmd')
+  const endpoint = join(dir, 'endpoint.env')
   writeFileSync(
     endpoint,
-    'set QUIRKY_AGENT_HOOK_PORT=12345\nset QUIRKY_AGENT_HOOK_TOKEN=private-token\nset QUIRKY_AGENT_HOOK_ENV=test\nset QUIRKY_AGENT_HOOK_VERSION=1\n'
+    'QUIRKY_AGENT_HOOK_PORT=12345\nQUIRKY_AGENT_HOOK_TOKEN=private-token\nQUIRKY_AGENT_HOOK_ENV=test\nQUIRKY_AGENT_HOOK_VERSION=1\n'
   )
   vi.stubEnv(OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV, endpoint)
   claim = vi.fn(async () => ({ ok: true, json: async () => ({ allowed: true }) }))
@@ -641,8 +641,8 @@ describe('installed-version native prompt intent plugin', () => {
         throw new Error('missing loopback address')
       }
       writeFileSync(
-        join(dir, 'endpoint.cmd'),
-        `set QUIRKY_AGENT_HOOK_PORT=${address.port}\nset QUIRKY_AGENT_HOOK_TOKEN=private-token\nset QUIRKY_AGENT_HOOK_ENV=test\nset QUIRKY_AGENT_HOOK_VERSION=1\n`
+        join(dir, 'endpoint.env'),
+        `QUIRKY_AGENT_HOOK_PORT=${address.port}\nQUIRKY_AGENT_HOOK_TOKEN=private-token\nQUIRKY_AGENT_HOOK_ENV=test\nQUIRKY_AGENT_HOOK_VERSION=1\n`
       )
       const f = fixture()
       const dispose = await setup(f.ctx)

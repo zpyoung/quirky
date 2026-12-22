@@ -13,12 +13,6 @@ const FORM_MARKER = /quirky-agent-hook-form=(\d+)/
 // Why literals, not the shared hook constants: a change there must not move these bytes.
 const POSIX_STDIN_DRAIN = '{ command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :'
 
-// Why: a path of only these runs bare under every Windows host Codex uses
-// (PowerShell 7 or 5.1 from the turn's shell, else %COMSPEC% /C); any other
-// character takes the cmd spelling. Neither spelling can carry a marker, so
-// later forms change the script, never these bytes.
-const WINDOWS_BARE_PATH = /^[A-Za-z0-9_.:/~-]+$/
-
 function buildPosixCommand(): string {
   const rootScript = '"${QUIRKY_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh"'
   const sharedScript = '"${HOME-}/.quirky/agent-hooks/codex-hook.sh"'
@@ -33,52 +27,8 @@ function buildPosixCommand(): string {
   ].join(' ')
 }
 
-// Why an absolute, unquoted, backslashed cmd.exe: PowerShell resolves a bare `cmd`
-// through PATH (a cmd.bat earlier on PATH runs instead), reads a quoted first
-// token as an expression, and cmd.exe parses a forward-slash argv0 as switches.
-const WINDOWS_DIRECTORY = /^[A-Za-z]:(?:\/[A-Za-z0-9_.~-]+)+$/
-const COMSPEC_IN_SYSTEM32 = /^(.+)\/system32\/cmd\.exe$/i
-// Why: still absolute when neither variable names a directory it can spell unquoted.
-const DEFAULT_WINDOWS_DIRECTORY = 'C:/Windows'
-
-type WindowsDirectoryEnv = Readonly<Record<string, string | undefined>>
-
-function toForwardSlashDirectory(path: string | undefined): string {
-  return (path ?? '').replaceAll('\\', '/').replace(/\/+$/, '')
-}
-
-function resolveWindowsDirectory(env: WindowsDirectoryEnv): string {
-  const systemRoot = toForwardSlashDirectory(env.SystemRoot)
-  if (WINDOWS_DIRECTORY.test(systemRoot)) {
-    return systemRoot
-  }
-  const comSpecRoot = COMSPEC_IN_SYSTEM32.exec(toForwardSlashDirectory(env.ComSpec))?.[1] ?? ''
-  return WINDOWS_DIRECTORY.test(comSpecRoot) ? comSpecRoot : DEFAULT_WINDOWS_DIRECTORY
-}
-
-function buildWindowsCommand(scriptPath: string, env: WindowsDirectoryEnv): string {
-  const forwardSlashPath = scriptPath.replaceAll('\\', '/')
-  if (WINDOWS_BARE_PATH.test(forwardSlashPath)) {
-    return forwardSlashPath
-  }
-  // Why: `--%` passes the rest to cmd.exe verbatim under PowerShell, /v:off keeps
-  // a registry-enabled delayed expansion from expanding a `!NAME!` pair in the path,
-  // and the `@` stops cmd.exe stripping the quotes around a path holding & or ^.
-  const cmdExe = `${resolveWindowsDirectory(env)}/System32/cmd.exe`.replaceAll('/', '\\')
-  return `${cmdExe} --% /d /v:off /c @"${forwardSlashPath}"`
-}
-
-/**
- * `scriptPath` is the shared script at `~/.quirky/agent-hooks`; only Windows forms
- * embed it. On Windows the bytes depend only on it and on %SystemRoot% (else
- * %ComSpec%), both fixed per machine.
- */
-export function buildCodexHookCommand(
-  scriptPath: string,
-  platform: NodeJS.Platform = process.platform,
-  env: WindowsDirectoryEnv = process.env
-): string {
-  return platform === 'win32' ? buildWindowsCommand(scriptPath, env) : buildPosixCommand()
+export function buildCodexHookCommand(): string {
+  return buildPosixCommand()
 }
 
 /**

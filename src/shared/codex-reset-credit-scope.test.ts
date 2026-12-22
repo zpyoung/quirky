@@ -7,7 +7,6 @@ const account: CodexManagedAccountSummary = {
   id: 'account-host',
   email: 'dev@example.com',
   managedHomeRuntime: 'host',
-  wslDistro: null,
   createdAt: 10,
   updatedAt: 20,
   lastAuthenticatedAt: 20
@@ -112,8 +111,8 @@ describe('buildCodexResetCreditExpectedScope', () => {
     },
     {
       name: 'unknown WSL distro',
-      target: { runtime: 'wsl', wslDistro: null } as const,
-      candidate: { ...account, managedHomeRuntime: 'wsl' as const, wslDistro: 'Ubuntu' },
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu' } as const,
+      candidate: { ...account, managedHomeRuntime: 'wsl' as const },
       candidateLimits: limits
     },
     {
@@ -125,7 +124,7 @@ describe('buildCodexResetCreditExpectedScope', () => {
     {
       name: 'WSL distro mismatch',
       target: { runtime: 'wsl', wslDistro: 'Ubuntu' } as const,
-      candidate: { ...account, managedHomeRuntime: 'wsl' as const, wslDistro: 'Debian' },
+      candidate: { ...account, managedHomeRuntime: 'wsl' as const },
       candidateLimits: limits
     }
   ])('fails closed for $name', ({ target, candidate, candidateLimits }) => {

@@ -30,7 +30,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       // mirror, so include the real root for both directly-routed host lanes.
       homes.push(getSystemCodexHomePath())
     }
-    // Why: account-scoped rollouts live in each account's own home, including WSL.
+    // Why: account-scoped rollouts live in each account's own home.
     for (const perAccountHome of this.getManagedAccountHomesForSessionDiscovery()) {
       homes.push(perAccountHome)
     }
@@ -39,8 +39,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
 
   /**
    * The account-owned CODEX_HOME the current HOST selection runs against, or
-   * null when the selection is not routed to one (system default, or a WSL
-   * account, whose home lives inside the distro).
+   * null when the selection is not routed to one (system default).
    *
    * Read-only on purpose: session discovery ranks homes with this before any
    * launch prep, so it must create no directories and sync no auth.
@@ -133,35 +132,6 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     syncLegacySharedCodexConfigForRetainedPanes()
   }
 
-  // Why: copies only while the recorded baseline is null (Quirky's copy's login never
-  // came from ~/.codex); recording it as the baseline, copied or not, ends that.
-  protected copyMirrorLoginIntoEmptySystemHome(): void {
-    if (process.platform !== 'win32') {
-      return
-    }
-    try {
-      const provenance = this.resolveSharedRuntimeAuthProvenanceStatus()
-      const runtimeAuth = this.readRuntimeAuthForProvenance()
-      if (
-        provenance.kind !== 'committed' ||
-        provenance.provenance.owner !== 'system-default' ||
-        provenance.provenance.authJson !== null ||
-        runtimeAuth === null
-      ) {
-        return
-      }
-      const copied = this.writeSystemDefaultAuth(runtimeAuth, { expectedContents: null })
-      // Why even when declined: a null baseline would let a later ~/.codex logout
-      // pull this stale login in; it also keeps retained panes in step (#5370).
-      this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: runtimeAuth })
-      if (copied) {
-        this.captureSystemDefaultSnapshot({ force: true })
-      }
-    } catch (error) {
-      console.warn('[codex-runtime-home] Failed to copy the mirror login into ~/.codex:', error)
-    }
-  }
-
   // Why: `null` is a real value here — it means "use the system-default lane".
   // A skipped poll needs its own channel or the fetcher silently retargets the
   // user's real ~/.codex (#STA-4422).
@@ -183,7 +153,6 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       this.clearSelfContainedManagedSelection(selfContainedAccount)
     }
     if (this.isHostSystemDefaultRealHomeSelected()) {
-      this.copyMirrorLoginIntoEmptySystemHome()
       if (hasRecordedLegacySharedCodexPane()) {
         this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
       }

@@ -1,6 +1,4 @@
 import { join } from 'node:path'
-import type { WindowsHostInteractiveLoginSpawn } from '../../shared/windows-interactive-login-spawn'
-import { buildWindowsHostInteractiveLoginSpawn } from '../../shared/windows-interactive-login-spawn'
 import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/codex-auth-errors'
 import { resolveCodexCommand } from '../codex-cli/command'
@@ -17,8 +15,6 @@ import type { HostAccountSignInChannel } from '../../shared/host-account-sign-in
 // minutes, and the old 120s deadline failed those users mid-flow.
 const LOGIN_TIMEOUT_MS = 180_000
 const MAX_LOGIN_OUTPUT_CHARS = 4_000
-const WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS = 500
-const WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS = 5_000
 
 type LoginOutputStream = {
   on(event: 'data', listener: (chunk: Buffer) => void): unknown
@@ -42,15 +38,12 @@ export type CodexLoginSpawnRequest = {
   command: string
   args: string[]
   env: NodeJS.ProcessEnv
-  stdio: WindowsHostInteractiveLoginSpawn['stdio'] | ['ignore', 'pipe', 'pipe']
+  stdio: ['ignore', 'pipe', 'pipe']
 }
 
 type CodexLoginSessionDependencies = {
   spawn: (request: CodexLoginSpawnRequest) => CodexLoginChild
-  killProcessTree: (
-    child: CodexLoginChild,
-    interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
-  ) => void
+  killProcessTree: (child: CodexLoginChild) => void
   /** Registers the handle that abandons this login; the caller clears it. */
   setCancel: (cancel: () => boolean) => void
   /** The browser link codex printed, published as soon as it is complete. */
@@ -95,8 +88,7 @@ async function runCodexLoginProcess(
   cancellation: LoginCancellation
 ): Promise<void> {
   // Why: reauthentication starts with an existing auth.json. Only new auth
-  // bytes prove this login completed; existence alone would kill the
-  // Windows OAuth flow five seconds after it opened.
+  // bytes prove this login completed.
   const initialAuthSnapshot = readLoginAuthSnapshot(join(managedHomePath, 'auth.json'))
   if (cancellation.isCancelled()) {
     throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
@@ -109,9 +101,7 @@ async function runCodexLoginProcess(
       command: spawnConfig.command,
       args: spawnConfig.args,
       env: spawnConfig.env,
-      stdio: spawnConfig.interactiveLogin
-        ? spawnConfig.interactiveLogin.stdio
-        : ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe']
     })
 
     let settled = false
@@ -148,29 +138,17 @@ async function runCodexLoginProcess(
     }
 
     let timeout: ReturnType<typeof setTimeout> | null = null
-    let authWatchInterval: ReturnType<typeof setInterval> | null = null
-    let postAuthExitTimeout: ReturnType<typeof setTimeout> | null = null
-    let loginTreeKilledAfterAuth = false
     const authJsonPath = join(managedHomePath, 'auth.json')
     const cleanupListeners = (): void => {
       if (timeout) {
         clearTimeout(timeout)
         timeout = null
       }
-      if (authWatchInterval) {
-        clearInterval(authWatchInterval)
-        authWatchInterval = null
-      }
-      if (postAuthExitTimeout) {
-        clearTimeout(postAuthExitTimeout)
-        postAuthExitTimeout = null
-      }
       child.stdout?.off('data', appendOutput)
       child.stdout?.off('data', publishAuthUrl)
       child.stderr?.off('data', appendOutput)
       child.off('error', onError)
       child.off('close', onClose)
-      spawnConfig.interactiveLogin?.cleanup?.()
     }
 
     const settle = (callback: () => void): void => {
@@ -193,7 +171,7 @@ async function runCodexLoginProcess(
       if (settled || alreadyAuthenticated) {
         return false
       }
-      dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+      dependencies.killProcessTree(child)
       settle(() => rejectPromise(new Error(CODEX_LOGIN_CANCELLED_MESSAGE)))
       return true
     })
@@ -201,31 +179,11 @@ async function runCodexLoginProcess(
     const timeoutError = new Error('Codex sign-in took too long to finish. Please try again.')
     timeout = setTimeout(
       () => {
-        dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+        dependencies.killProcessTree(child)
         settle(() => rejectPromise(timeoutError))
       },
       deviceAuth ? CODEX_DEVICE_AUTH_TIMEOUT_MS : LOGIN_TIMEOUT_MS
     )
-
-    // Why: on Windows the codex login CLI can linger after writing auth.json,
-    // and its open handles on the managed home (log/codex-login.log) make the
-    // post-login file operations fail with ENOTEMPTY. Once auth.json exists,
-    // give the tree a short grace period to exit, then force it down.
-    if (process.platform === 'win32') {
-      authWatchInterval = setInterval(() => {
-        if (!loginAuthChanged(initialAuthSnapshot, readLoginAuthSnapshot(authJsonPath))) {
-          return
-        }
-        if (authWatchInterval) {
-          clearInterval(authWatchInterval)
-          authWatchInterval = null
-        }
-        postAuthExitTimeout = setTimeout(() => {
-          loginTreeKilledAfterAuth = true
-          dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-        }, WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS)
-      }, WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS)
-    }
 
     const onError = (error: Error): void => {
       settle(() => {
@@ -243,17 +201,7 @@ async function runCodexLoginProcess(
 
     const onClose = (code: number | null): void => {
       settle(() => {
-        // Why: the post-auth tree kill is a success path — auth.json already
-        // exists and codex only failed to exit on its own, so the forced
-        // non-zero exit must not surface as a login failure.
-        // Why: the kill only arms after the watcher observed new credential
-        // bytes, so an unreadable auth.json here is a lock, not a failed login.
-        // Only a definitive absence may revoke that verdict — reading a lock as
-        // failure sends the caller's rollback at a home that just authenticated.
-        if (
-          code === 0 ||
-          (loginTreeKilledAfterAuth && readLoginAuthSnapshot(authJsonPath) !== null)
-        ) {
+        if (code === 0) {
           resolvePromise()
           return
         }
@@ -284,23 +232,12 @@ function createHostLoginSpawn(
   args: string[]
   env: NodeJS.ProcessEnv
   codexCommand: string
-  interactiveLogin: WindowsHostInteractiveLoginSpawn | null
 } {
   const codexCommand = resolveCodexCommand()
-  // Why: Windows host login needs a real console; otherwise inherit/hide
-  // leaves the child unable to read a paste-code / device-auth prompt.
-  const interactiveLogin =
-    process.platform === 'win32'
-      ? buildWindowsHostInteractiveLoginSpawn(codexCommand, ['login'])
-      : null
-  const { spawnCmd, spawnArgs } = interactiveLogin
-    ? { spawnCmd: interactiveLogin.command, spawnArgs: interactiveLogin.args }
-    : { spawnCmd: codexCommand, spawnArgs: deviceAuth ? ['login', '--device-auth'] : ['login'] }
   return {
-    command: spawnCmd,
-    args: spawnArgs,
+    command: codexCommand,
+    args: deviceAuth ? ['login', '--device-auth'] : ['login'],
     env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: managedHomePath }),
-    codexCommand,
-    interactiveLogin
+    codexCommand
   }
 }

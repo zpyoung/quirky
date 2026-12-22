@@ -87,7 +87,7 @@ describe('Codex backfill recovery app-server supervision', () => {
   })
 })
 
-describe.runIf(process.platform !== 'win32')('supervised Codex backfill recovery processes', () => {
+describe('supervised Codex backfill recovery processes', () => {
   it.concurrent('stops the whole recovery group when the recovery is aborted', async ({
     expect,
     onTestFinished

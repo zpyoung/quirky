@@ -17,7 +17,7 @@ export function saveSignInModels(
   const { models } = options.read()
   if (models.length > 0) {
     agentModelCatalogStore.recordSuccess(
-      agentModelCatalogFingerprint({ agent: spec.agent, accountHome, wslDistro: null }),
+      agentModelCatalogFingerprint({ agent: spec.agent, accountHome }),
       spec.agent,
       { models, origin: 'live-session' },
       'live'

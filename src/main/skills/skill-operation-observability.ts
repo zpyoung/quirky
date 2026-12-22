@@ -15,7 +15,7 @@ function boundedNumber(value: number): number {
 }
 
 function platformLabel(): string {
-  return ['darwin', 'linux', 'win32'].includes(process.platform) ? process.platform : 'other'
+  return ['darwin', 'linux'].includes(process.platform) ? process.platform : 'other'
 }
 
 /**
@@ -25,7 +25,7 @@ function platformLabel(): string {
  */
 export function recordSkillDeleteOperation(input: {
   operationId: string
-  hostKind: 'native-host' | 'wsl'
+  hostKind: 'native-host'
   skills: readonly { status: string }[]
   rootIds: readonly string[]
 }): void {

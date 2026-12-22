@@ -36,7 +36,7 @@ import {
 } from './codex-reset-credit-scope-validation'
 
 function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
-  return left.runtime === right.runtime && left.wslDistro === right.wslDistro
+  return left.runtime === right.runtime
 }
 
 type CodexResetCreditCoordinatorDependencies = {
@@ -110,7 +110,7 @@ export class CodexResetCreditCoordinator {
     const initialRateLimits = this.dependencies.rateLimits.getState()
     const initialTarget = { ...initialRateLimits.codexTarget }
     const initialSettings = this.dependencies.store.getSettings()
-    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, initialTarget)
+    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings)
     if (selectedAccountId) {
       const account = initialSettings.codexManagedAccounts.find(
         (candidate) => candidate.id === selectedAccountId
@@ -150,7 +150,7 @@ export class CodexResetCreditCoordinator {
       if (!sameTarget(target, initialTarget)) {
         throw new Error('The active Codex rate-limit target changed before reset.')
       }
-      if (getSelectedCodexAccountIdForTarget(this.dependencies.store.getSettings(), target)) {
+      if (getSelectedCodexAccountIdForTarget(this.dependencies.store.getSettings())) {
         throw new Error('The selected Codex account changed before reset.')
       }
       if (this.ledger.hasPendingForTarget(target)) {
@@ -164,7 +164,6 @@ export class CodexResetCreditCoordinator {
       }
       return this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
         idempotencyKey: randomUUID(),
-        target,
         codexHomePath: homeResolution.codexHomePath
       })
     })
@@ -211,7 +210,6 @@ export class CodexResetCreditCoordinator {
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
-            target: expectedScope.target,
             codexHomePath: validation.managedHomePath
           })
         // Why: queued account selection may start as soon as this mutation resolves;

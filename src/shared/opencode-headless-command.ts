@@ -1,6 +1,5 @@
 import { extractLeadingEnvAssignments } from './command-environment'
 import { getCommandTokenPathBasename } from './command-token-scanner'
-import type { AgentStartupShell } from './tui-agent-startup-shell'
 
 const RUN_VALUE_FLAGS = new Set([
   '--log-level',
@@ -44,13 +43,7 @@ function envCommandPosition(tokens: readonly string[], offset: number): number {
   return tokens.length - extractLeadingEnvAssignments(tokens.slice(index)).rest.length
 }
 
-function openCodeCommandPosition(tokens: readonly string[], shell: AgentStartupShell): number {
-  if (shell === 'powershell' && tokens[0] === '&') {
-    return 1
-  }
-  if (shell !== 'posix') {
-    return 0
-  }
+function openCodeCommandPosition(tokens: readonly string[]): number {
   let index = tokens.length - extractLeadingEnvAssignments(tokens.slice()).rest.length
   if (getCommandTokenPathBasename(tokens[index] ?? '') === 'env') {
     index = envCommandPosition(tokens, index + 1)
@@ -59,14 +52,11 @@ function openCodeCommandPosition(tokens: readonly string[], shell: AgentStartupS
 }
 
 export function findOpenCodeRunCommand(
-  tokens: readonly string[],
-  shell: AgentStartupShell = 'posix'
+  tokens: readonly string[]
 ): { runIndex: number; messageSeparatorIndex: number | null } | null {
-  const commandPosition = openCodeCommandPosition(tokens, shell)
+  const commandPosition = openCodeCommandPosition(tokens)
   if (commandPosition > 0) {
-    const binary = getCommandTokenPathBasename(tokens[commandPosition] ?? '')
-      .toLowerCase()
-      .replace(/\.(?:exe|cmd)$/, '')
+    const binary = getCommandTokenPathBasename(tokens[commandPosition] ?? '').toLowerCase()
     if (binary !== 'opencode' && binary !== 'opencode2') {
       return null
     }
@@ -97,9 +87,6 @@ export function findOpenCodeRunCommand(
 }
 
 // OpenCode run's process lifetime is its turn; v1 still reports through its plugin.
-export function isOpenCodeRunCommand(
-  tokens: readonly string[],
-  shell: AgentStartupShell = 'posix'
-): boolean {
-  return findOpenCodeRunCommand(tokens, shell) !== null
+export function isOpenCodeRunCommand(tokens: readonly string[]): boolean {
+  return findOpenCodeRunCommand(tokens) !== null
 }

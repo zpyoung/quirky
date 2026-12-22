@@ -70,11 +70,7 @@ export function createEncryptedAntigravityAccountStore(path: string): Antigravit
       requireProtection()
       try {
         const stat = lstatSync(path)
-        if (
-          !stat.isFile() ||
-          stat.size > MAX_VAULT_BYTES ||
-          (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)
-        ) {
+        if (!stat.isFile() || stat.size > MAX_VAULT_BYTES || (stat.mode & 0o077) !== 0) {
           throw new Error('unsafe vault')
         }
         const value: unknown = JSON.parse(getSecretStore().decryptString(readFileSync(path)))
@@ -138,7 +134,7 @@ export function createEncryptedAntigravityAccountStore(path: string): Antigravit
           throw new Error('vault exceeds readable size')
         }
         writeCredentialFileAtomic(path, encrypted)
-        if (process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0) {
+        if ((statSync(path).mode & 0o077) !== 0) {
           throw new Error('unsafe permissions')
         }
       } catch {

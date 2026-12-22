@@ -345,11 +345,7 @@ describe('skill discovery', () => {
     await writeFile(join(codexSkills, 'review', 'SKILL.md'), '# review')
     await mkdir(join(home, '.agents'), { recursive: true })
     // Shared root is a symlink onto the Codex root: one canonical file, two roots.
-    await symlink(
-      codexSkills,
-      join(home, '.agents', 'skills'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(codexSkills, join(home, '.agents', 'skills'), 'dir')
 
     const result = await discoverSkills({ homeDir: home, repos: [], includeCwd: false })
 
@@ -368,11 +364,7 @@ describe('skill discovery', () => {
     await writeFile(join(claudeSkills, 'orchestration', 'SKILL.md'), '# orchestration')
     // `npx skills add --global` links a provider home onto an existing install.
     await mkdir(join(home, '.grok'), { recursive: true })
-    await symlink(
-      claudeSkills,
-      join(home, '.grok', 'skills'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(claudeSkills, join(home, '.grok', 'skills'), 'dir')
 
     const result = await discoverSkills({ homeDir: home, repos: [], includeCwd: false })
 
@@ -529,7 +521,7 @@ describe('skill discovery', () => {
     await mkdir(realSkill, { recursive: true })
     await mkdir(join(home, '.agents', 'skills'), { recursive: true })
     await writeFile(join(realSkill, 'SKILL.md'), '# Quirky CLI\n\nUse the Quirky CLI.')
-    await symlink(realSkill, linkedSkill, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(realSkill, linkedSkill, 'dir')
 
     const result = await discoverSkills({
       homeDir: home,
@@ -549,7 +541,7 @@ describe('skill discovery', () => {
     await mkdir(realSkill, { recursive: true })
     await mkdir(join(home, '.pi', 'agent', 'skills'), { recursive: true })
     await writeFile(join(realSkill, 'SKILL.md'), '# orchestration\n\nCoordinate agents.')
-    await symlink(realSkill, linkedSkill, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(realSkill, linkedSkill, 'dir')
 
     const result = await discoverSkills({
       homeDir: home,
@@ -637,7 +629,7 @@ describe('skill discovery', () => {
     await mkdir(realSkill, { recursive: true })
     await mkdir(join(worktree, '.agents', 'skills'), { recursive: true })
     await writeFile(join(realSkill, 'SKILL.md'), '# ref-oss\n\nUse local OSS reference repos.')
-    await symlink(realSkill, linkedSkill, process.platform === 'win32' ? 'junction' : 'dir')
+    await symlink(realSkill, linkedSkill, 'dir')
 
     const result = await discoverSkills({
       homeDir: home,
@@ -685,11 +677,7 @@ describe('skill discovery', () => {
     const home = join(root, 'home')
     const skillRoot = join(home, '.agents', 'skills')
     await mkdir(skillRoot, { recursive: true })
-    await symlink(
-      skillRoot,
-      join(skillRoot, 'loop'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
+    await symlink(skillRoot, join(skillRoot, 'loop'), 'dir')
 
     const result = await discoverSkills({
       homeDir: home,

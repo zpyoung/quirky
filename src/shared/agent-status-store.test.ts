@@ -101,7 +101,7 @@ describe('AgentStatusStore', () => {
     const store = createAgentStatusStore({ epoch: 'epoch-a', mode: 'authority' })
     const subjects = [
       subject(),
-      subject({ wslDistro: 'Ubuntu' }),
+      subject({}),
       subject({ executionHostId: 'ssh:host-a' }),
       subject({ executionHostId: 'runtime:peer-a' }),
       subject({ workspaceId: 'folder-1', workspaceKind: 'folder' })

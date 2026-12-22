@@ -59,17 +59,6 @@ describe('hook trust recognises Codex quoted hooks.state spellings', () => {
     )
   })
 
-  it('does not add a bare parent table beside a quoted one for Windows hooks', () => {
-    const windowsEntry = { ...hookEntry, sourcePath: 'C:\\Users\\me\\.codex\\hooks.json' }
-    const original = ['["hooks"."state"]', ''].join('\n')
-
-    const updated = upsertHookTrustEntriesInContent(original, [windowsEntry])
-
-    expect(updated.startsWith('["hooks"."state"]\n')).toBe(true)
-    expect(updated).not.toContain('[hooks.state]')
-    expect(findDuplicateTomlDeclarations(updated)).toEqual([])
-  })
-
   it('treats a quoted hook table as runtime-owned trust in the config mirror', () => {
     const runtimeHomePath = join(tmpDir, 'runtime')
     const systemHomePath = join(tmpDir, 'system')

@@ -73,7 +73,7 @@ describe('native account verification before agy launch', () => {
       connectionId: 'ssh-owner',
       hostOwnedFreshLaunch: true
     })
-    await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity', isWsl: true })
+    await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity' })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'codex' })
     expect(existsSync).not.toHaveBeenCalled()
     expect(getAntigravityAccountService).not.toHaveBeenCalled()

@@ -12,9 +12,7 @@ const MAXIMUM_DECLARED_SKILL_ROOTS = 64
 // declaration prunes the rest of that plugin, so a wrong guess hides real skills; with
 // no manifest the ordinary walk still finds them.
 const PLUGIN_MANIFEST_DIRECTORIES = ['.codex-plugin', '.claude-plugin'] as const
-const MANIFEST_OPEN_FLAGS =
-  constants.O_RDONLY |
-  (process.platform === 'win32' ? 0 : constants.O_NONBLOCK | constants.O_NOFOLLOW)
+const MANIFEST_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK | constants.O_NOFOLLOW)
 
 function errorCode(error: unknown): string | null {
   return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'

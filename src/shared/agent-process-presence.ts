@@ -42,7 +42,7 @@ export function readAgentProcessIdentity(value: unknown): AgentProcessIdentity |
     !Number.isSafeInteger(pid) ||
     pid <= 1 ||
     pid > 0xffffffff ||
-    (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') ||
+    (platform !== 'darwin' && platform !== 'linux') ||
     typeof startTime !== 'string' ||
     startTime.length === 0 ||
     startTime.length > 160

@@ -79,13 +79,13 @@ describe('one copy of each chat-picked flag', () => {
     expect(result.command).toBe("claude '--model' 'opus' '--effort' 'high' '--add-dir' 'x'")
   })
 
-  it.each(['posix', 'powershell', 'cmd'] as const)(
+  it.each(['posix'] as const)(
     'preserves picks when a Docker override has a memory flag on %s',
     (shell) => {
       const result = launch({
         agent: 'codex',
         shell,
-        platform: shell === 'posix' ? 'linux' : 'win32',
+        platform: 'linux',
         cmdOverrides: { codex: 'docker run --rm -m 4g agent-image codex' },
         sessionOptions: { model: 'gpt-5.5', effort: 'high' }
       })

@@ -5,7 +5,7 @@ type CodexTerminalServerIsolationSettings =
   | null
   | undefined
 
-// Why this name: the codex shell wrapper (codex-shell-launch-preflight.ts) reads it to skip --no-daemon.
+// Why this name: the codex shell wrapper (codex-shell-function.ts) reads it to skip --no-daemon.
 const CODEX_ISOLATE_ENV = 'QUIRKY_CODEX_ISOLATE'
 
 export function isCodexTerminalServerIsolationEnabled(

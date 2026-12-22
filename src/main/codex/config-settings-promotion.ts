@@ -1,9 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { observeAgentStateFile } from './codex-path-observation'
 import { resolvePromotionWriteTarget } from './config-settings-promotion-write-target'
 import { writeFileAtomically } from '../codex-accounts/fs-utils'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import { getQuirkyManagedCodexHomePath, getSystemCodexHomePath } from './codex-home-paths'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 import {
@@ -86,8 +85,6 @@ export function snapshotCodexRuntimeSettingsBaseline(
 export type CodexSettingsPromotionHomes = {
   runtimeHomePath: string
   systemHomePath: string
-  /** Linux spelling of the source config directory when its host path is a drvfs drive. */
-  systemConfigDir?: string
 }
 
 export type CodexSettingsPromotionPlan = {
@@ -107,8 +104,8 @@ function getHostPromotionHomes(): CodexSettingsPromotionHomes {
 
 /**
  * Promotes in-Codex setting changes from the runtime config.toml into ~/.codex/config.toml.
- * Runs before the config mirror so promoted values survive it instead of reverting.
- * WSL callers pass explicit per-distro homes; default is the host runtime home and ~/.codex.
+ * Runs before the config mirror so promoted values survive it instead of reverting. Defaults to the
+ * host runtime home and ~/.codex.
  */
 export function promoteCodexRuntimeSettingsToSystem(
   homes?: CodexSettingsPromotionHomes
@@ -190,7 +187,6 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (writeTargetObservation.kind === 'indeterminate') {
     throw writeTargetObservation.error
   }
-  const targetExists = writeTargetObservation.kind === 'present'
   // Why: seeding a brand-new ~/.codex/config.toml from the promoted keys alone
   // would leave a skeleton the next mirror treats as authoritative, deleting
   // every other runtime setting (mcp_servers, features). With no system config
@@ -213,11 +209,6 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     )
   )
   if (nextContent === systemContent) {
-    return { conflicts, runtimeValuesToPreserve, mirroredMcpServers, mirroredMcpServerRoot }
-  }
-  if (targetExists && parseWslUncPath(writeTarget.path)) {
-    // Why: \\wsl$ 9P symlink metadata is unreliable; write through the existing file to preserve the WSL-side inode.
-    writeFileSync(writeTarget.path, nextContent, 'utf-8')
     return { conflicts, runtimeValuesToPreserve, mirroredMcpServers, mirroredMcpServerRoot }
   }
   writeFileAtomically(writeTarget.path, nextContent, {

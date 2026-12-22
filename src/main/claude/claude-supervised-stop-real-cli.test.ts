@@ -20,10 +20,7 @@ import {
 // Opt-in only: spends a real (haiku) turn per case. Needs QUIRKY_REAL_CLAUDE_BIN; set
 // QUIRKY_REAL_CLAUDE_SETTINGS only when auth lives in a settings file outside the Claude home.
 const CLAUDE_BIN = process.env.QUIRKY_REAL_CLAUDE_BIN ?? ''
-const enabled =
-  process.env.QUIRKY_REAL_CLAUDE_SUPERVISED_STOP === '1' &&
-  process.platform !== 'win32' &&
-  CLAUDE_BIN.length > 0
+const enabled = process.env.QUIRKY_REAL_CLAUDE_SUPERVISED_STOP === '1' && CLAUDE_BIN.length > 0
 const FRAMES_OUT = process.env.QUIRKY_REAL_CLAUDE_FRAMES_OUT
 // Launch and transcript lookup share one home, as production acquisition does.
 const home = realClaudeLaunchHome()

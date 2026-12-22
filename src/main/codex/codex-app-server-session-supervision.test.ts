@@ -10,7 +10,6 @@ import {
 import type { CodexAppServerSpawn } from './codex-app-server-process-tree-kill'
 import { CodexAppServerTimeoutError, runCodexAppServerSession } from './codex-app-server-session'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from '../provider-process/provider-spawn-failure-report'
-import { classifyCodexTrustGrantError } from './codex-trust-grant-classification'
 import { alive, createSupervisedProbeRig, waitFor } from './supervised-probe-owner.test-fixture'
 
 // Answers initialize, then nothing; it ignores its stdin end, as a wedged Codex can.
@@ -120,28 +119,9 @@ describe('short-lived Codex app-server session spawn', () => {
     expect(String(error)).toContain('spawn /bin/codex ENOENT')
     expect(String(error)).not.toContain(PROVIDER_SPAWN_FAILURE_MARKER)
   })
-
-  it('spawns a Windows session directly, as before', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const { spawnImpl, calls } = captureSpawn()
-
-    await expect(
-      runCodexAppServerSession(
-        { command: 'C:\\codex.exe', cliPath: null, args: ['app-server'], timeoutMs: 1_000 },
-        async () => null,
-        spawnImpl
-      )
-    ).rejects.toThrow('spawn captured')
-
-    const [{ program, args, options }] = calls
-    expect(decodedSupervisorSpec(options.env)).toBeNull()
-    expect(program).toBe('C:\\codex.exe')
-    expect(args).toEqual(['app-server'])
-    expect(options).not.toHaveProperty('detached')
-  })
 })
 
-describe.runIf(process.platform !== 'win32')('supervised Codex app-server sessions', () => {
+describe('supervised Codex app-server sessions', () => {
   it.concurrent('stops a wedged session at its deadline with SIGTERM to its whole group', async ({
     expect,
     onTestFinished
@@ -226,6 +206,5 @@ describe.runIf(process.platform !== 'win32')('supervised Codex app-server sessio
     ).catch((caught: unknown) => caught)
 
     expect(error).toMatchObject({ code: 'ENOENT' })
-    expect(classifyCodexTrustGrantError(error)).toBe('binary-missing')
   })
 })

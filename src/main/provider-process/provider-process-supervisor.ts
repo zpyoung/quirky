@@ -296,7 +296,6 @@ export function supervisedPosixLaunch(
 export function createProviderSpawnSpec(
   launch: ProviderProcessLaunch,
   baseEnv: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
   { lifetime, closeRequest }: Pick<ProviderSupervisorOptions, 'lifetime' | 'closeRequest'> = {}
 ): {
   program: string
@@ -310,20 +309,17 @@ export function createProviderSpawnSpec(
   groupReportStdio: [] | ['ipc']
 } {
   const childEnv = resolveProviderChildEnv(launch, baseEnv)
-  const supervisor =
-    platform === 'win32'
-      ? null
-      : supervisedPosixLaunch(
-          { command: launch.command, args: launch.args, cwd: launch.cwd },
-          childEnv,
-          { lifetime, closeRequest }
-        )
+  const supervisor = supervisedPosixLaunch(
+    { command: launch.command, args: launch.args, cwd: launch.cwd },
+    childEnv,
+    { lifetime, closeRequest }
+  )
   return {
     program: supervisor?.command ?? launch.command,
     args: supervisor?.args ?? launch.args,
     env: supervisor?.env ?? childEnv,
     cwd: launch.cwd ?? process.cwd(),
-    detached: platform !== 'win32',
+    detached: true,
     supervised: supervisor !== null,
     groupReportStdio: supervisor ? ['ipc'] : []
   }

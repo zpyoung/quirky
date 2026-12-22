@@ -73,7 +73,7 @@ export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Pr
 }
 
 /**
- * The same for another home Quirky edits in place, such as a managed account's on a WSL host:
+ * The same for another home Quirky edits in place, such as a managed account's on a quirkyd host:
  * only Quirky's entry and its approvals change.
  */
 export async function reconcileCodexHookEntriesInHome(

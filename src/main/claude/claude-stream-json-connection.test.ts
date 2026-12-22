@@ -434,8 +434,7 @@ describe('Claude stream-json connection', () => {
         item.body.kind === 'status' && item.body.providerFrame ? [item.body.providerFrame.kind] : []
       )
     ).toEqual([])
-    // The journal owns a SQLite connection now; afterEach removes this temp root and an open
-    // handle blocks that on Windows.
+    // The journal owns a SQLite connection now; close it before afterEach removes this temp root.
     await journal.close()
   })
 
@@ -642,15 +641,10 @@ describe('Claude stream-json connection', () => {
     const closed = await connection.close()
     expect(connection.exitVerdict.root).toBe('exited')
     expect(['exited', 'unverifiable']).toContain(connection.exitVerdict.tree)
-    if (process.platform === 'win32') {
-      // The self-exit is the close, unless a reap racing it already forced the tree.
-      expect(closed || connection.exitVerdict.tree === 'unverifiable').toBe(true)
-    } else {
-      expect(closed).toBe(connection.exitVerdict.tree === 'exited')
-    }
+    expect(closed).toBe(connection.exitVerdict.tree === 'exited')
   })
 
-  it.runIf(process.platform !== 'win32')(
+  it.runIf(true)(
     'proves a natural SDK exit and cleans up its descendant before recovery',
     async () => {
       const scenario = scriptScenario([
@@ -686,7 +680,7 @@ describe('Claude stream-json connection', () => {
     20_000
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reports a missing CLI under the supervisor as a root exit that names the spawn error',
     async () => {
       const scenario = scriptScenario([HOLD_OPEN])
@@ -712,41 +706,6 @@ describe('Claude stream-json connection', () => {
       expect(connection.executableMissing).toBe(true)
       // A first-hand root exit, which releases the lease like a processless start did.
       expect(connection.exitVerdict.root).toBe('exited')
-    }
-  )
-
-  it.skipIf(process.platform !== 'win32')(
-    'settles a spawn error followed by close as processless and closes idempotently',
-    async () => {
-      const scenario = scriptScenario([HOLD_OPEN])
-      const missingCli = join(scenario.cwd, 'claude-that-does-not-exist')
-      let fault: Error | null = null
-      let exit: Error | null = null
-      const connection = await open(
-        { ...launchFor(scenario), pathToClaudeCodeExecutable: missingCli },
-        {
-          onFault: (error) => {
-            fault = error
-          },
-          onExit: (error) => {
-            exit = error
-          }
-        }
-      )
-
-      await until(
-        () => (connection.exitVerdict.processless === true ? connection.exitVerdict : null),
-        'the processless spawn settlement'
-      )
-      expect(connection.pid).toBeUndefined()
-      expect(fault).toBeInstanceOf(Error)
-      expect(exit).toBeNull()
-      await expect(Promise.all([connection.close(), connection.close()])).resolves.toEqual([
-        true,
-        true
-      ])
-      await expect(connection.close()).resolves.toBe(true)
-      expect(connection.exitVerdict).toEqual({ root: 'exited', tree: 'exited', processless: true })
     }
   )
 

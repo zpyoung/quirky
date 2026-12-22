@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { removeTreeSync } from '../../shared/tree-removal'
+import { describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { runProcess } from '@quirky/process-host'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { createServer } from 'node:http'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
-import { runProcess } from '@quirky/process-host'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
 vi.mock('os', async () => {
@@ -15,7 +15,7 @@ vi.mock('os', async () => {
 })
 
 import { JcodeHookService } from './hook-service'
-import { getJcodeConfigPath, getJcodeManagedScriptPath, JCODE_HOOK_EVENTS } from './hook-settings'
+import { getJcodeManagedScriptPath, JCODE_HOOK_EVENTS } from './hook-settings'
 
 /** Installs the managed hook into a throwaway home and returns the script path. */
 function installManagedScript(): { scriptPath: string; cleanup: () => void } {
@@ -33,7 +33,7 @@ function installManagedScript(): { scriptPath: string; cleanup: () => void } {
   }
 }
 
-describe.runIf(process.platform !== 'win32')('jcode managed hook as jcode runs it', () => {
+describe('jcode managed hook as jcode runs it', () => {
   it('drains the gate stdin before exiting on a missing Quirky environment', () => {
     const { scriptPath, cleanup } = installManagedScript()
     try {
@@ -70,79 +70,8 @@ describe.runIf(process.platform !== 'win32')('jcode managed hook as jcode runs i
   })
 })
 
-describe('the Windows managed hook', () => {
-  // Why these run everywhere: Windows is the platform this PR could not exercise on
-  // real hardware, so the generated script's shape is pinned from any host.
-  afterEach(() => vi.restoreAllMocks())
-
-  function windowsScript(): string {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const { scriptPath, cleanup } = installManagedScript()
-    try {
-      return readFileSync(scriptPath, 'utf8')
-    } finally {
-      cleanup()
-    }
-  }
-
-  it('drains the gate stdin, but only after the Quirky environment check', () => {
-    const script = windowsScript()
-    const guardIndex = script.indexOf('if "%QUIRKY_PANE_KEY%"==""')
-    const drainIndex = script.indexOf('if "%JCODE_HOOK_EVENT%"=="pre_tool"')
-    expect(guardIndex).toBeGreaterThan(-1)
-    expect(drainIndex).toBeGreaterThan(guardIndex)
-    // Why this order is inverted from the POSIX script: outside an Quirky pane the
-    // caller abandons stdin instead of closing it, so a hook that reads it hangs
-    // forever and strands a console window (#11549). Exiting early instead costs
-    // only jcode's own 5s pre_tool timeout, which fails open.
-    expect(script).toContain('more.com')
-  })
-
-  it('posts jcode\u2019s payload, which never reaches stdin on Windows', () => {
-    const script = windowsScript()
-    // Why: the shared builder reads `payload@-`, but the gate has already drained
-    // stdin and observer hooks get a null one — so the payload has to come from the
-    // env var via a temp file, or the server sees no event name and drops everything.
-    expect(script).toContain('setlocal EnableDelayedExpansion')
-    expect(script).toContain('echo(!JCODE_HOOK_PAYLOAD!')
-    expect(script).toMatch(/<"%QUIRKY_JCODE_PAYLOAD_FILE%" .*curl\.exe/)
-    expect(script).not.toContain(' | ')
-    expect(script).toContain('hook_event_name=%JCODE_HOOK_EVENT%')
-    expect(script).toContain('del "%QUIRKY_JCODE_PAYLOAD_FILE%"')
-  })
-
-  it('is a CRLF batch file that always exits 0', () => {
-    const script = windowsScript()
-    expect(script.startsWith('@echo off\r\n')).toBe(true)
-    expect(script.includes('\r\n')).toBe(true)
-    expect(script).toContain('exit /b 0')
-    // Why: jcode parses the hook command shell-style but executes it directly, so
-    // the file has to be runnable on its own.
-    expect(script).not.toContain('#!/bin/sh')
-  })
-
-  it('refreshes an existing Windows pipeline hook without editing config', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const { scriptPath, cleanup } = installManagedScript()
-    try {
-      const script = readFileSync(scriptPath, 'utf8')
-      const configPath = getJcodeConfigPath()
-      const config = readFileSync(configPath, 'utf8')
-      writeFileSync(
-        scriptPath,
-        script.replace('<"%QUIRKY_JCODE_PAYLOAD_FILE%"', 'type "%QUIRKY_JCODE_PAYLOAD_FILE%" |')
-      )
-      await new JcodeHookService().refreshManagedScripts()
-      expect(readFileSync(scriptPath, 'utf8')).toBe(script)
-      expect(readFileSync(configPath, 'utf8')).toBe(config)
-    } finally {
-      cleanup()
-    }
-  })
-})
-
-describe.runIf(process.platform === 'win32')('Windows jcode hook payload delivery', () => {
-  it('delivers all six events and drains large gate input without a pipeline', async () => {
+describe('jcode hook payload delivery', () => {
+  it('delivers all six events and drains large gate input', async () => {
     const { scriptPath, cleanup } = installManagedScript()
     const posts: {
       path: string | undefined
@@ -170,14 +99,15 @@ describe.runIf(process.platform === 'win32')('Windows jcode hook payload deliver
       if (!address || typeof address === 'string') {
         throw new Error('Expected a TCP listener')
       }
-      for (const event of JCODE_HOOK_EVENTS) {
+      for (const [index, event] of JCODE_HOOK_EVENTS.entries()) {
         const payload = JSON.stringify({ event, tool_input: 'quotes " & pipe | bang ! %PATH% < >' })
         const result = await runProcess({
-          program: scriptPath,
+          program: '/bin/sh',
+          args: [scriptPath],
           env: {
             ...process.env,
-            QUIRKY_BACKGROUND_LAUNCH: '1',
             QUIRKY_AGENT_HOOK_ENDPOINT: '',
+            QUIRKY_AGENT_HOOK_TRANSPORT: '',
             QUIRKY_AGENT_HOOK_PORT: String(address.port),
             QUIRKY_AGENT_HOOK_TOKEN: 'jcode-delivery-token',
             QUIRKY_PANE_KEY: 'jcode:leaf',
@@ -190,15 +120,13 @@ describe.runIf(process.platform === 'win32')('Windows jcode hook payload deliver
           timeoutMs: 10_000
         })
         expect(result).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+        // the gate posts detached, so the script can exit before the listener has the body
+        await vi.waitFor(() => expect(posts).toHaveLength(index + 1))
         const post = posts.at(-1)
-        expect(posts).toHaveLength(JCODE_HOOK_EVENTS.indexOf(event) + 1)
         expect(post?.path).toBe('/hook/jcode')
         expect(post?.token).toBe('jcode-delivery-token')
-        expect(post?.form.get('payload')).toBe(`${payload}\r\n`)
-        expect(post?.form.get('hook_event_name')).toBe(event)
+        expect(post?.form.get('payload')).toBe(payload)
         expect(post?.form.get('paneKey')).toBe('jcode:leaf')
-        expect(post?.form.get('session_id')).toBe('jcode-session')
-        expect(post?.form.get('cwd')).toBe(dirname(scriptPath))
       }
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -207,7 +135,7 @@ describe.runIf(process.platform === 'win32')('Windows jcode hook payload deliver
   }, 30_000)
 })
 
-describe.runIf(process.platform !== 'win32')('managed script shape', () => {
+describe('managed script shape', () => {
   it('writes an executable script jcode can exec directly', () => {
     const { scriptPath, cleanup } = installManagedScript()
     try {

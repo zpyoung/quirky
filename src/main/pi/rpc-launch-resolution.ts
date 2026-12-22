@@ -129,7 +129,7 @@ export async function samePiDirectory(left: string, right: string): Promise<bool
   const canonical = async (value: string): Promise<string> =>
     realpath(value).catch(() => normalize(value))
   const [a, b] = await Promise.all([canonical(left), canonical(right)])
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+  return a === b
 }
 
 /** The binary and environment a Pi child runs under for the account directory `accountDir`: a

@@ -36,7 +36,7 @@ function fakeChild(pid: number | null = 9_999_999) {
 function rootOnly(fixture: ReturnType<typeof fakeChild>) {
   return spawnManagedProviderProcess(
     { command: 'fixture-provider', args: [] },
-    { spawnImpl: fixture.spawn, platform: 'win32', site: 'fixture-provider-teardown' }
+    { spawnImpl: fixture.spawn, platform: 'linux', site: 'fixture-provider-teardown' }
   )
 }
 

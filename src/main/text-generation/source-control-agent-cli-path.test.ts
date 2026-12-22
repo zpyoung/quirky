@@ -21,7 +21,7 @@ function writeAgent(home: string, folder: string, output: string): void {
   chmodSync(file, 0o755)
 }
 
-describe.runIf(process.platform !== 'win32')('chat naming CLI discovery', () => {
+describe.runIf(true)('chat naming CLI discovery', () => {
   it('finds an nvm Codex when a GUI process PATH omits its bin directory', async () => {
     const home = mkdtempSync(join(tmpdir(), 'quirky-naming-nvm-'))
     homes.push(home)

@@ -394,8 +394,7 @@ describe('Grok status: the structured session is the only producer', () => {
         env: { GROK_HOME: '/home/user/.grok' },
         envToDelete: STRUCTURED_CHILD_ENV_TO_DELETE
       },
-      inherited,
-      'win32'
+      inherited
     )
     expect(Object.keys(spec.env).filter((key) => key.startsWith('QUIRKY_'))).toEqual([])
     expect(spec.env).toMatchObject({ PATH: '/usr/bin', GROK_HOME: '/home/user/.grok' })

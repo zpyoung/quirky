@@ -205,7 +205,7 @@ describe('upstream-written ZCode v2 stores', () => {
     })
     for (const changed of [
       { home: '/other/home' },
-      { platform: 'win32' },
+      { platform: 'darwin' },
       { username: 'other-user' }
     ]) {
       expect(readZcodeV2PlanCredential({ ...fallback, ...changed })).toEqual({ status: 'error' })
@@ -282,7 +282,7 @@ describe('external v2 file boundaries', () => {
     expect(readZcodeV2PlanCredential(host).status).toBe('error')
   })
 
-  it.skipIf(process.platform === 'win32').each([
+  it.skipIf(false).each([
     { name: 'provider_config.json', replace: false },
     { name: 'credentials.json', replace: false },
     { name: 'provider_config.json', replace: true },

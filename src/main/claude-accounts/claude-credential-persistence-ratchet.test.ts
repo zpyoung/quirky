@@ -42,17 +42,15 @@ const fsAllowances: Record<string, readonly string[]> = {
   // The which-account file.
   'claude-accounts/claude-profile-router.ts': ['mkdirSync', 'rmSync', 'writeFileAtomically'],
   // Removing an account deletes its folder, links first.
-  'claude-accounts/claude-account-folder.ts': ['rmSync', 'rmdirSync', 'unlinkSync'],
+  'claude-accounts/claude-account-folder.ts': ['rmSync', 'unlinkSync'],
   'claude-accounts/claude-profile-prompt-history.ts': [
     'appendFileSync',
-    'linkSync',
     'openSync',
     'renameSync',
     'rmSync',
     'symlinkSync',
     'unlinkSync',
-    'writeFileSync',
-    'writeFileAtomically'
+    'writeFileSync'
   ],
   'claude-accounts/claude-profile-provisioning.ts': [
     'publishFileWithoutOverwrite',
@@ -71,9 +69,7 @@ const fsAllowances: Record<string, readonly string[]> = {
     'writeFileAtomically'
   ],
   // The BROWSER stand-in a hidden sign-in hands its link through; holds no login.
-  'claude-accounts/claude-sign-in-browser.ts': ['rm', 'writeFile'],
-  // The guest helper answers the host on stdout.
-  'claude-accounts/claude-profile-wsl-entry.ts': ['write']
+  'claude-accounts/claude-sign-in-browser.ts': ['rm', 'writeFile']
 }
 const mutation =
   /^(?:write(?:File|Json|Sync|v|.*Credentials|.*Keychain)?$|write(?:File|Json)|appendFile|copyFile|cp(?:Sync)?$|rename(?:Sync)?$|unlink(?:Sync)?$|rm(?:dir)?(?:Sync)?$|truncate(?:Sync)?$|createWriteStream|symlink(?:Sync)?$|link(?:Sync)?$|chmod(?:Sync)?$|mkdir(?:Sync)?$|mkdtemp(?:Sync)?$|open(?:Sync)?$|delete.*Keychain|refreshClaudeOauth)/

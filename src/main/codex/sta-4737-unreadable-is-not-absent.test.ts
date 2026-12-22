@@ -97,7 +97,7 @@ const { syncSystemConfigIntoLegacySharedCodexHome, syncSystemConfigIntoManagedCo
   await import('./codex-config-mirror')
 const { promoteCodexRuntimeSettingsToSystem, snapshotCodexRuntimeSettingsBaseline } =
   await import('./config-settings-promotion')
-const { syncCodexGlobalInstructionsIntoManagedHome } = await import('./codex-home-paths')
+const { syncSystemCodexResourcesIntoManagedHome } = await import('./codex-home-paths')
 const { markCopiedResource } = await import('./codex-managed-home-resource-copy-marker')
 
 let fakeHomeDir: string
@@ -276,10 +276,7 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
     denials.deny(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
-      systemHomePath: systemHome(),
-      managedHomePath: runtimeHome()
-    })
+    syncSystemCodexResourcesIntoManagedHome(runtimeHome())
 
     // Before the fix, `existsSync` reported the denied source as gone and the
     // managed copy was deleted on the next launch.
@@ -289,14 +286,10 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
 
   it('keeps the mirrored copy when the source becomes unreadable after stat', () => {
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
-    // A Windows sharing violation can leave metadata readable while content
-    // reads fail; stat success must not authorize deleting the fallback copy.
+    // Metadata can stay readable while content reads fail; stat success must not authorize deleting the fallback copy.
     denials.denyReads(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
-      systemHomePath: systemHome(),
-      managedHomePath: runtimeHome()
-    })
+    syncSystemCodexResourcesIntoManagedHome(runtimeHome())
 
     expect(realFs.readFileSync(targetPath, 'utf-8')).toBe(MIRRORED)
   })
@@ -306,10 +299,7 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     realFs.writeFileSync(sourcePath, '# updated system instructions\n', 'utf-8')
     denials.deny(targetPath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
-      systemHomePath: systemHome(),
-      managedHomePath: runtimeHome()
-    })
+    syncSystemCodexResourcesIntoManagedHome(runtimeHome())
 
     expect(realFs.readFileSync(targetPath, 'utf-8')).toBe(MIRRORED)
   })
@@ -318,10 +308,7 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
     realFs.rmSync(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
-      systemHomePath: systemHome(),
-      managedHomePath: runtimeHome()
-    })
+    syncSystemCodexResourcesIntoManagedHome(runtimeHome())
 
     // Why: removing Quirky's own copy of a resource the user deleted is the
     // point of this path. Refusing here would strand stale instructions.

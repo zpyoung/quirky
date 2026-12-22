@@ -1,8 +1,7 @@
 import { runClaudeBackgroundAttempts } from '../../shared/claude-background-run-isolation'
 import {
   cleanGeneratedText,
-  stripPrefilledReasoningPreamble,
-  type CommandTemplateBackslash
+  stripPrefilledReasoningPreamble
 } from '../../shared/commit-message-prompt'
 import { isCustomAgentId } from '../../shared/commit-message-agent-spec'
 import {
@@ -24,13 +23,6 @@ import type {
 
 type GenerateParams = ResolvedSourceControlAiGenerationParams
 
-export function commandBackslashMode(
-  target: CommitMessageGenerationTarget,
-  platform: NodeJS.Platform = process.platform
-): CommandTemplateBackslash {
-  return platform === 'win32' && target.kind === 'local' && !target.wslDistro ? 'literal' : 'escape'
-}
-
 function claudeEffortRefused(failure: AgentGenerationFailureOutput | undefined): boolean {
   return (
     typeof failure?.exitCode === 'number' &&
@@ -47,7 +39,7 @@ export async function runGenerationRequest(input: {
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
 }): Promise<InternalTextGenerationResult> {
-  const params = { ...input.params, backslash: commandBackslashMode(input.target) }
+  const { params } = input
   const planned = planCommitMessageGeneration(params, input.prompt)
   if (!planned.ok) {
     return { success: false, error: planned.error }

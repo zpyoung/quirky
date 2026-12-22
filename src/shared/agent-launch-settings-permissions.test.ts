@@ -9,8 +9,7 @@ describe('agent permission presets and new chats', () => {
   ] as const)('uses %s as the terminal preset and %s as the new chat default', (mode, expected) => {
     const updates = agentLaunchSettingsMutationUpdates(
       { nativeChatPermissionMode: 'accept-edits' },
-      { type: 'permissions', syncNativeChat: true, mode },
-      'linux'
+      { type: 'permissions', syncNativeChat: true, mode }
     )
     expect(updates.nativeChatPermissionMode).toBe(expected)
     for (const agent of ['claude', 'codex'] as const) {
@@ -25,11 +24,11 @@ describe('agent permission presets and new chats', () => {
         nativeChatPermissionMode,
         agentNativeChatPermissionModes: { grok: 'ask' as const }
       }
-      const updates = agentLaunchSettingsMutationUpdates(
-        before,
-        { type: 'permissions', syncNativeChat: true, mode: 'auto' },
-        'linux'
-      )
+      const updates = agentLaunchSettingsMutationUpdates(before, {
+        type: 'permissions',
+        syncNativeChat: true,
+        mode: 'auto'
+      })
       const after = { ...before, ...updates }
       expect(updates).not.toHaveProperty('nativeChatPermissionMode')
       expect(after.agentNativeChatPermissionModes).toEqual({
@@ -50,8 +49,7 @@ describe('agent permission presets and new chats', () => {
   it('keeps the separate chat default when editing terminal arguments', () => {
     const updates = agentLaunchSettingsMutationUpdates(
       { nativeChatPermissionMode: 'accept-edits' },
-      { type: 'arguments', agent: 'claude', value: '--permission-mode auto' },
-      'linux'
+      { type: 'arguments', agent: 'claude', value: '--permission-mode auto' }
     )
     expect(updates).not.toHaveProperty('nativeChatPermissionMode')
   })
@@ -64,11 +62,7 @@ it.each(['manual', 'yolo', 'auto'] as const)(
       nativeChatPermissionMode: 'accept-edits' as const,
       agentNativeChatPermissionModes: { codex: 'auto' as const }
     }
-    const updates = agentLaunchSettingsMutationUpdates(
-      before,
-      { type: 'permissions', mode },
-      'linux'
-    )
+    const updates = agentLaunchSettingsMutationUpdates(before, { type: 'permissions', mode })
     expect(updates).not.toHaveProperty('nativeChatPermissionMode')
     expect(updates).not.toHaveProperty('agentNativeChatPermissionModes')
     expect({ ...before, ...updates }.nativeChatPermissionMode).toBe('accept-edits')

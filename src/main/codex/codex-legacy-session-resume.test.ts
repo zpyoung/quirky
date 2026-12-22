@@ -125,7 +125,6 @@ describe('prepareLegacySharedCodexSessionResume', () => {
   it.each([
     ['per-account home', join(rootPlaceholder(), 'codex-accounts', 'account-1', 'home'), 'local'],
     ['custom home', join(rootPlaceholder(), 'custom-codex-home'), 'local'],
-    ['WSL home', '\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex', 'local'],
     ['SSH session', rootPlaceholder(), 'ssh:server-1']
   ])(
     'preserves %s without materializing it',
@@ -328,27 +327,6 @@ describe('per-account resume repin', () => {
         executionHostId: 'ssh:server-1' as 'local'
       },
       repinOptions()
-    )
-
-    expect(result).toEqual({ useRealCodexHome: false })
-  })
-
-  it('does not consult the host selection while resuming a WSL account session', async () => {
-    const wslHome =
-      '\\\\wsl.localhost\\Ubuntu\\home\\me\\.local\\share\\quirky\\codex-accounts\\account-1\\home'
-    const result = await prepareLegacySharedCodexSessionResume(
-      {
-        agent: 'codex',
-        filePath: `${wslHome}\\sessions\\2026\\07\\20\\rollout-session.jsonl`,
-        codexHome: wslHome,
-        executionHostId: 'local'
-      },
-      {
-        ...repinOptions(),
-        getSelectedHostAccountCodexHomePath: () => {
-          throw new Error('host lane must not be consulted')
-        }
-      }
     )
 
     expect(result).toEqual({ useRealCodexHome: false })

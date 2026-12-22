@@ -10,11 +10,26 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as NodeFsPromises from 'node:fs/promises'
 import {
   removeGrokHookConfigIfUnchanged,
   writeGrokHookConfigIfUnchanged
 } from './grok-hook-config-file'
+
+// Stands in for a writer that publishes a new config right after the old one is moved aside.
+const editAfterHold = vi.hoisted((): { contents: string | null } => ({ contents: null }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  const rename: typeof actual.rename = async (from, to) => {
+    await actual.rename(from, to)
+    if (editAfterHold.contents !== null) {
+      await actual.writeFile(from, editAfterHold.contents)
+      editAfterHold.contents = null
+    }
+  }
+  return { ...actual, rename }
+})
 
 describe('guarded Grok hook config mutation', () => {
   const dirs: string[] = []
@@ -26,6 +41,7 @@ describe('guarded Grok hook config mutation', () => {
   }
 
   afterEach(() => {
+    editAfterHold.contents = null
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -70,14 +86,10 @@ describe('guarded Grok hook config mutation', () => {
     const installed = '{"hooks":{"SessionStart":[]}}\n'
     const userEdit = '{"hooks":{"Notification":[]}}\n'
     writeFileSync(configPath, installed)
+    editAfterHold.contents = userEdit
 
     await expect(
-      writeGrokHookConfigIfUnchanged(configPath, installed, '{"hooks":{}}\n', {
-        shouldCommit: async () => {
-          writeFileSync(configPath, userEdit)
-          return true
-        }
-      })
+      writeGrokHookConfigIfUnchanged(configPath, installed, '{"hooks":{}}\n')
     ).resolves.toBe(false)
     expect(readFileSync(configPath, 'utf8')).toBe(userEdit)
   })
@@ -87,57 +99,10 @@ describe('guarded Grok hook config mutation', () => {
     const installed = '{"hooks":{"SessionStart":[]}}\n'
     const userEdit = '{"hooks":{"Notification":[]}}\n'
     writeFileSync(configPath, installed)
+    editAfterHold.contents = userEdit
 
-    await expect(
-      removeGrokHookConfigIfUnchanged(configPath, installed, {
-        shouldCommit: async () => {
-          writeFileSync(configPath, userEdit)
-          return true
-        }
-      })
-    ).resolves.toBe(false)
+    await expect(removeGrokHookConfigIfUnchanged(configPath, installed)).resolves.toBe(false)
     expect(readFileSync(configPath, 'utf8')).toBe(userEdit)
-  })
-
-  it('restores the original config when ownership blocks cleanup', async () => {
-    const configPath = makeConfigPath()
-    const installed = '{"hooks":{"SessionStart":[]}}\n'
-    writeFileSync(configPath, installed)
-
-    await expect(
-      removeGrokHookConfigIfUnchanged(configPath, installed, {
-        shouldCommit: async () => false
-      })
-    ).resolves.toBe(false)
-    expect(readFileSync(configPath, 'utf8')).toBe(installed)
-    expect(statSync(configPath).nlink).toBe(1)
-  })
-
-  it('keeps the live config in place while the ownership probe is pending', async () => {
-    const configPath = makeConfigPath()
-    const installed = '{"hooks":{"SessionStart":[]}}\n'
-    writeFileSync(configPath, installed)
-    let finishProbe!: (allowed: boolean) => void
-    const probe = new Promise<boolean>((resolve) => {
-      finishProbe = resolve
-    })
-    let probeStarted!: () => void
-    const started = new Promise<void>((resolve) => {
-      probeStarted = resolve
-    })
-
-    const cleanup = removeGrokHookConfigIfUnchanged(configPath, installed, {
-      beforeHold: async () => {
-        probeStarted()
-        return await probe
-      }
-    })
-    await started
-
-    expect(readFileSync(configPath, 'utf8')).toBe(installed)
-    expect(readdirSync(dirname(configPath))).toEqual(['quirky-status.json'])
-    finishProbe(false)
-    await expect(cleanup).resolves.toBe(false)
   })
 
   it('preserves the existing file mode on replacement', async () => {

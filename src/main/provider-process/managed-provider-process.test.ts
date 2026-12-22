@@ -32,7 +32,7 @@ function fakeChild(pid: number | null = 9_999_999) {
   return { child, spawn }
 }
 
-function launch(fixture: ReturnType<typeof fakeChild>, platform: NodeJS.Platform = 'win32') {
+function launch(fixture: ReturnType<typeof fakeChild>, platform: NodeJS.Platform = 'linux') {
   return spawnManagedProviderProcess(
     { command: 'fixture-provider', args: ['serve'], cwd: '/workspace' },
     {

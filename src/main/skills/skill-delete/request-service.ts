@@ -36,8 +36,7 @@ async function serviceInput(
     // discovery root set, which is wider than the installable-provider roots the
     // factory would seed.
     filesystem: nativeSkillInstallFilesystem,
-    stateDirectory: join(dependencies.userDataPath, 'skill-installs'),
-    wslDistro: null
+    stateDirectory: join(dependencies.userDataPath, 'skill-installs')
   }
 }
 

@@ -50,7 +50,7 @@ function readPrivateAuth(path: string): string | null {
 }
 
 function readStoredLogin(account: CodexManagedAccount) {
-  if (account.managedHomeRuntime === 'wsl' || !account.providerAccountId) {
+  if (!account.providerAccountId) {
     return null
   }
   try {
@@ -129,7 +129,7 @@ export async function resolveCodexTerminalAutoRoute(args: {
   if (!args.command || !args.cwd || args.signal?.aborted || !isTerminalAutoSwitchEnabled()) {
     return null
   }
-  const command = tokenizeStartupCommand(args.command, 'posix')
+  const command = tokenizeStartupCommand(args.command)
   if (
     !command.ok ||
     command.tokens.length !== 1 ||

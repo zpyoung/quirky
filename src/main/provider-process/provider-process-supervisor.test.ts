@@ -58,9 +58,13 @@ describe('structured provider supervision', () => {
   })
 
   it('carries a one-shot lifetime through the spawn spec', () => {
-    const spec = createProviderSpawnSpec(launch, { PATH: '/bin' }, 'darwin', {
-      lifetime: 'one-shot'
-    })
+    const spec = createProviderSpawnSpec(
+      launch,
+      { PATH: '/bin' },
+      {
+        lifetime: 'one-shot'
+      }
+    )
 
     expect(spec).toMatchObject({
       program: process.execPath,
@@ -80,8 +84,7 @@ describe('structured provider supervision', () => {
         PATH: '/bin',
         NODE_OPTIONS: '--inherited',
         NODE_REPL_EXTERNAL_MODULE: '/repl.js'
-      },
-      'linux'
+      }
     )
 
     expect(spec.env).not.toHaveProperty('NODE_OPTIONS')
@@ -100,7 +103,6 @@ describe('structured provider supervision', () => {
     const spec = createProviderSpawnSpec(
       { command: '/opt/agent', args: ['--print', prompt] },
       { PATH: '/bin' },
-      'linux',
       { lifetime: 'one-shot' }
     )
     const strings = [
@@ -133,8 +135,8 @@ describe('structured provider supervision', () => {
     expect(sigterm(PROVIDER_SIGTERM_GRACE_MS + 1)).toThrow(RangeError)
   })
 
-  it('uses direct provider spawning on Windows because the job owns the tree', () => {
-    expect(createProviderSpawnSpec(launch, { PATH: '/bin' }, 'win32')).toEqual({
+  it('spawns the provider directly without a supervisor by default', () => {
+    expect(createProviderSpawnSpec(launch, { PATH: '/bin' })).toEqual({
       program: '/opt/codex',
       args: ['app-server', '--flag'],
       env: { PATH: '/bin', CODEX_HOME: '/tmp/codex' },
@@ -145,9 +147,9 @@ describe('structured provider supervision', () => {
     })
   })
 
-  it.each(['win32', 'darwin', 'linux'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'applies launch environment overrides and deletions on %s',
-    (platform) => {
+    () => {
       const baseEnv = {
         PATH: '/bin',
         AGENT_HOME: '/inherited',
@@ -165,8 +167,7 @@ describe('structured provider supervision', () => {
           env: overlay,
           envToDelete: ['PARENT_AGENT']
         },
-        baseEnv,
-        platform
+        baseEnv
       )
 
       expect(spec.env).toMatchObject({

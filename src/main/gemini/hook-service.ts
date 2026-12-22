@@ -5,7 +5,6 @@ import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared
 import {
   buildManagedCommandHook,
   createManagedCommandMatcher,
-  buildWindowsAgentHookPostCommand,
   getSharedManagedScriptPath,
   MANAGED_HOOK_TIMEOUT_MILLISECONDS,
   readHooksJson,
@@ -15,7 +14,6 @@ import {
   writeManagedScript,
   type HookDefinition
 } from '../agent-hooks/installer-utils'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readHooksJsonRemote,
@@ -24,9 +22,7 @@ import {
 } from '../agent-hooks/installer-utils-remote'
 import {
   buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 
 // Why: Gemini has no permission-prompt hook (approvals are inline UI), so Quirky can't show a waiting state — upstream limitation.
@@ -38,7 +34,7 @@ function getConfigPath(): string {
 }
 
 function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'gemini-hook.cmd' : 'gemini-hook.sh'
+  return 'gemini-hook.sh'
 }
 
 function getManagedScriptPath(): string {
@@ -46,9 +42,7 @@ function getManagedScriptPath(): string {
 }
 
 function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : getPosixManagedCommand(scriptPath)
+  return getPosixManagedCommand(scriptPath)
 }
 
 // The script answers {} before any guard, so the skipped-script path answers the same.
@@ -56,23 +50,7 @@ function getPosixManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{}' })
 }
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal',
-      // Why: emit `{}` first so Gemini never stalls parsing stdout, even if the guards below exit early.
-      'echo {}',
-      // Why: source the endpoint file so a surviving PTY reaches the current server. See claude/hook-service.ts.
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('gemini'),
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     // Why: emit `{}` first so Gemini never stalls parsing stdout, even if the guards below exit early.
@@ -257,8 +235,8 @@ export class GeminiHookService {
       config.hooks = nextHooks
 
       // Why: write the script before settings.json so an interrupted install never points at a missing script.
-      // Why: SSH remotes always use POSIX `.sh` paths even when Quirky runs on Windows.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      // Why: SSH remotes always use POSIX `.sh` paths.
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       await writeHooksJsonRemote(sftp, remoteConfigPath, config)
 
       return {

@@ -104,7 +104,7 @@ export function parseCodexRolloutThreadId(
 }
 
 function lastPathSegment(filePath: string): string {
-  return filePath.split(/[\\/]/).at(-1) ?? ''
+  return filePath.split('/').at(-1) ?? ''
 }
 
 async function readProcessedHealThreads(paths: CodexSessionIndexHealPaths): Promise<{
@@ -209,7 +209,7 @@ export function isHealMarkerCurrent(
       unsupportedAt?: unknown
       retryableFailureAt?: unknown
     }
-    // Why: one Windows directory has several spellings (drive case, separators),
+    // Why: one directory has several spellings (trailing or repeated separators),
     // so a raw compare re-drives the whole heal for what is the same target.
     if (
       marker.version !== CODEX_SESSION_INDEX_HEAL_VERSION ||

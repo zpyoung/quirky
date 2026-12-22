@@ -1,15 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import path from 'node:path'
 import type { SkillDeletePlacement } from '../../../shared/skill-delete-contract'
-import { nativeSkillPathSemantics } from '../../../shared/skill-path-containment'
 import type { SkillDeleteJournalMove } from './recovery'
 import type { SkillInstallFilesystem } from '../skill-install-filesystem'
 import { SKILL_FILE_NAME } from '../skill-root-file-walk'
 import { skillDeleteStagedName } from './staging-names'
-
-function api(): typeof pathPosix {
-  return nativeSkillPathSemantics().sep === '\\' ? pathWin32 : pathPosix
-}
 
 /**
  * Aliases stage before the canonical directory, so plain reversal of the move
@@ -30,10 +25,8 @@ const STAGING_ORDER: Record<SkillDeletePlacement['kind'], number> = {
  * which fails with `EBUSY` and is reported per placement.
  */
 export function planSkillDeleteMoves(
-  placements: readonly SkillDeletePlacement[],
-  toFilesystemPath: (path: string) => string
+  placements: readonly SkillDeletePlacement[]
 ): SkillDeleteJournalMove[] {
-  const path = api()
   return [...placements]
     .sort((left, right) => STAGING_ORDER[left.kind] - STAGING_ORDER[right.kind])
     .map((placement) => {
@@ -42,8 +35,8 @@ export function planSkillDeleteMoves(
       // anything besides that symlink.
       const source =
         placement.kind === 'alias-file'
-          ? path.join(toFilesystemPath(placement.path), SKILL_FILE_NAME)
-          : toFilesystemPath(placement.path)
+          ? path.join(placement.path, SKILL_FILE_NAME)
+          : placement.path
       return {
         sourcePath: source,
         stagedPath: path.join(
@@ -111,7 +104,6 @@ export async function removeStagedSkillDeleteMoves(
   moves: readonly SkillDeleteJournalMove[],
   filesystem: SkillInstallFilesystem
 ): Promise<SkillDeleteRemovalOutcome> {
-  const path = api()
   const removedPaths: string[] = []
   const unremoved: string[] = []
   for (const move of moves) {

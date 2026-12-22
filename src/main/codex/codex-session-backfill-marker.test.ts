@@ -18,7 +18,7 @@ import type {
   CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
 
-const WINDOWS_ROOT = 'C:\\Users\\Me\\.codex\\sessions'
+const SESSIONS_ROOT = '/Users/me/.codex/sessions'
 const TODAY = getCodexSessionBackfillDate()
 const LAUNCH_DATE: CodexSessionBackfillDate = ['2026', '08', '05']
 
@@ -80,30 +80,19 @@ afterEach(() => {
 })
 
 describe('codex session backfill marker', () => {
-  it('treats Windows spellings of one directory as the same target', () => {
-    writeFullBaseline(WINDOWS_ROOT)
-
-    for (const alias of ['C:/Users/Me/.codex/sessions', 'c:\\users\\me\\.codex\\sessions']) {
-      expect(hasCompletedCodexSessionBackfillMarker(markerPath, alias)).toBe(true)
-    }
-    expect(
-      hasCompletedCodexSessionBackfillMarker(markerPath, 'C:\\Users\\Me\\other-codex\\sessions')
-    ).toBe(false)
-  })
-
   it('reads a legacy v3 marker as a certified baseline with nothing pending', () => {
     writeFileSync(
       markerPath,
       `${JSON.stringify({
         version: 3,
-        systemSessionsRoot: WINDOWS_ROOT,
+        systemSessionsRoot: SESSIONS_ROOT,
         completedAt: Date.now(),
         summary: { scannedFiles: 12 }
       })}\n`,
       'utf-8'
     )
 
-    expect(readCodexSessionBackfillBaseline(markerPath, 'c:/users/me/.codex/sessions')).toEqual({
+    expect(readCodexSessionBackfillBaseline(markerPath, '/Users/me//.codex/sessions/')).toEqual({
       pendingScanDates: []
     })
   })
@@ -113,66 +102,68 @@ describe('codex session backfill marker', () => {
       markerPath,
       `${JSON.stringify({
         version: 3,
-        systemSessionsRoot: WINDOWS_ROOT,
+        systemSessionsRoot: SESSIONS_ROOT,
         summary: { scannedFiles: 0 }
       })}\n`,
       'utf-8'
     )
 
-    expect(readCodexSessionBackfillBaseline(markerPath, WINDOWS_ROOT)).toBeNull()
+    expect(readCodexSessionBackfillBaseline(markerPath, SESSIONS_ROOT)).toBeNull()
   })
 
   it('does not treat a bounded pass that scanned nothing as an empty source', () => {
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
     writeCodexSessionBackfillMarker(
       markerPath,
-      WINDOWS_ROOT,
+      SESSIONS_ROOT,
       createSummary(0),
       captureCodexSessionBackfillMarkerGeneration(),
       { coverage: 'bounded', coveredScanDates: [LAUNCH_DATE] }
     )
 
     expect(readMarker()).toMatchObject({ baselineScannedFiles: 3 })
-    expect(hasCompletedCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT)).toBe(true)
+    expect(hasCompletedCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT)).toBe(true)
   })
 
   it('refuses to let a bounded pass invent a baseline it never verified', () => {
     writeCodexSessionBackfillMarker(
       markerPath,
-      WINDOWS_ROOT,
+      SESSIONS_ROOT,
       createSummary(),
       captureCodexSessionBackfillMarkerGeneration(),
       { coverage: 'bounded', coveredScanDates: [LAUNCH_DATE] }
     )
 
-    expect(hasCompletedCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT)).toBe(false)
+    expect(hasCompletedCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT)).toBe(false)
   })
 
   it('records a launch date without destroying the historical baseline', () => {
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
 
-    markCodexSessionBackfillMarkerPending(markerPath, 'C:/Users/Me/.codex/sessions', [LAUNCH_DATE])
+    markCodexSessionBackfillMarkerPending(markerPath, '/Users/me//.codex/sessions/', [LAUNCH_DATE])
 
     expect(readMarker()).toMatchObject({ coverage: 'full', pendingScanDates: [LAUNCH_DATE] })
-    expect(readCodexSessionBackfillBaseline(markerPath, WINDOWS_ROOT)).toEqual({
+    expect(readCodexSessionBackfillBaseline(markerPath, SESSIONS_ROOT)).toEqual({
       pendingScanDates: [LAUNCH_DATE]
     })
   })
 
   it('leaves a marker for a different history untouched', () => {
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
 
-    markCodexSessionBackfillMarkerPending(markerPath, 'D:\\other\\.codex\\sessions', [LAUNCH_DATE])
+    markCodexSessionBackfillMarkerPending(markerPath, '/Users/me/other/.codex/sessions', [
+      LAUNCH_DATE
+    ])
 
-    expect(readMarker()).toMatchObject({ systemSessionsRoot: WINDOWS_ROOT, pendingScanDates: [] })
+    expect(readMarker()).toMatchObject({ systemSessionsRoot: SESSIONS_ROOT, pendingScanDates: [] })
   })
 
   it('keeps a racing launch date pending when an older pass publishes', () => {
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
     const staleGeneration = captureCodexSessionBackfillMarkerGeneration()
-    markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, [LAUNCH_DATE])
+    markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, [LAUNCH_DATE])
 
-    writeCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT, createSummary(), staleGeneration, {
+    writeCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT, createSummary(), staleGeneration, {
       coverage: 'bounded',
       coveredScanDates: [LAUNCH_DATE]
     })
@@ -181,48 +172,48 @@ describe('codex session backfill marker', () => {
   })
 
   it('keeps the pane date pending while the pane is still live', () => {
-    writeFullBaseline(WINDOWS_ROOT, { coveredScanDates: [LAUNCH_DATE], retain: true })
+    writeFullBaseline(SESSIONS_ROOT, { coveredScanDates: [LAUNCH_DATE], retain: true })
 
     expect(readMarker()).toMatchObject({ launchActive: true, pendingScanDates: [LAUNCH_DATE] })
   })
 
   it('settles every pending date once a full walk covers them', () => {
-    writeFullBaseline(WINDOWS_ROOT)
-    markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, [LAUNCH_DATE])
+    writeFullBaseline(SESSIONS_ROOT)
+    markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, [LAUNCH_DATE])
 
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
 
     // The walk looked at every date, so nothing is left to revisit.
     expect(readMarker()).toMatchObject({ pendingScanDates: [] })
   })
 
   it('demands a full walk once the pending window outgrows its bound', () => {
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
 
     expect(
-      markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, overflowingDates())
+      markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, overflowingDates())
     ).toBe(true)
 
     expect(readMarker()).toMatchObject({ needsFullScan: true, pendingScanDates: [] })
-    expect(hasCompletedCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT)).toBe(false)
+    expect(hasCompletedCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT)).toBe(false)
   })
 
   it('keeps owing that full walk when the next launch records its own date', () => {
-    writeFullBaseline(WINDOWS_ROOT)
-    markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, overflowingDates())
+    writeFullBaseline(SESSIONS_ROOT)
+    markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, overflowingDates())
 
-    expect(markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, [TODAY])).toBe(true)
+    expect(markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, [TODAY])).toBe(true)
 
     expect(readMarker()).toMatchObject({ needsFullScan: true, pendingScanDates: [] })
-    expect(hasCompletedCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT)).toBe(false)
+    expect(hasCompletedCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT)).toBe(false)
   })
 
   it('keeps the full-walk demand when a later launch overtook the walk', () => {
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
     const staleGeneration = captureCodexSessionBackfillMarkerGeneration()
-    markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, overflowingDates())
+    markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, overflowingDates())
 
-    writeCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT, createSummary(), staleGeneration, {
+    writeCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT, createSummary(), staleGeneration, {
       coverage: 'full',
       coveredScanDates: []
     })
@@ -232,19 +223,19 @@ describe('codex session backfill marker', () => {
   })
 
   it('clears the full-walk demand only once a full walk certifies the tree', () => {
-    writeFullBaseline(WINDOWS_ROOT)
-    markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, overflowingDates())
+    writeFullBaseline(SESSIONS_ROOT)
+    markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, overflowingDates())
 
-    writeFullBaseline(WINDOWS_ROOT)
+    writeFullBaseline(SESSIONS_ROOT)
 
     expect(readMarker()).toMatchObject({ needsFullScan: false, pendingScanDates: [] })
-    expect(hasCompletedCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT)).toBe(true)
+    expect(hasCompletedCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT)).toBe(true)
   })
 
   it('persists a launch date even before any baseline exists', () => {
-    markCodexSessionBackfillMarkerPending(markerPath, WINDOWS_ROOT, [TODAY])
+    markCodexSessionBackfillMarkerPending(markerPath, SESSIONS_ROOT, [TODAY])
 
     expect(readMarker()).toMatchObject({ coverage: 'bounded', pendingScanDates: [TODAY] })
-    expect(hasCompletedCodexSessionBackfillMarker(markerPath, WINDOWS_ROOT)).toBe(false)
+    expect(hasCompletedCodexSessionBackfillMarker(markerPath, SESSIONS_ROOT)).toBe(false)
   })
 })

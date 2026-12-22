@@ -6,7 +6,7 @@
  * "opencode-blinker" (⊃ "opencode") or "openclaude" (⊃ "claude"), painting a
  * Codex/OpenClaude tab as the wrong agent whenever the title fell back to the
  * bare directory name. The boundary guard `(?<![\w./\\-])…(?![\w./\\-])` rejects
- * path separators (POSIX and Windows) and hyphenated compounds on both sides.
+ * path separators and hyphenated compounds on both sides.
  */
 
 // Why: for OSC-title detection only. Intentionally narrower than the full set
@@ -32,23 +32,14 @@ export const AGENT_NAMES = [
   'jcode'
 ]
 
-// Why: Windows agent titles can surface launcher process names such as
-// `openclaude.exe`; still reject arbitrary dotted path fragments.
-const WINDOWS_EXECUTABLE_SUFFIX_RE = String.raw`(?:\.(?:exe|cmd|bat|ps1))`
-
 export function buildAgentNameRe(name: string): RegExp {
-  return new RegExp(
-    `(?<![\\w./\\\\-])${name}(?:${WINDOWS_EXECUTABLE_SUFFIX_RE})?(?![\\w./\\\\-])`,
-    'i'
-  )
+  return new RegExp(`(?<![\\w./\\\\-])${name}(?![\\w./\\\\-])`, 'i')
 }
 
 const AGENT_NAME_RE_BY_NAME = new Map(AGENT_NAMES.map((name) => [name, buildAgentNameRe(name)]))
 
 const ANY_LEGACY_AGENT_NAME_RE = new RegExp(
-  AGENT_NAMES.map(
-    (name) => `(?<![\\w./\\\\-])${name}(?:${WINDOWS_EXECUTABLE_SUFFIX_RE})?(?![\\w./\\\\-])`
-  ).join('|'),
+  AGENT_NAMES.map((name) => `(?<![\\w./\\\\-])${name}(?![\\w./\\\\-])`).join('|'),
   'i'
 )
 

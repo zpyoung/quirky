@@ -131,8 +131,7 @@ function nativeChatModesForPreset(
 
 export function agentLaunchSettingsMutationUpdates(
   settings: AgentLaunchSettingsSource,
-  mutation: AgentLaunchSettingsMutation,
-  platform: NodeJS.Platform
+  mutation: AgentLaunchSettingsMutation
 ): AgentLaunchSettingsSource {
   switch (mutation.type) {
     case 'default':
@@ -247,10 +246,7 @@ export function agentLaunchSettingsMutationUpdates(
       const env = { ...resolveTuiAgentLaunchEnv(mutation.agent, settings.agentDefaultEnv) }
       // Windows environment names are case insensitive on the execution host.
       for (const name of Object.keys(env)) {
-        if (
-          name === mutation.name ||
-          (platform === 'win32' && name.toLowerCase() === mutation.name.toLowerCase())
-        ) {
+        if (name === mutation.name) {
           delete env[name]
         }
       }

@@ -96,10 +96,4 @@ describe('OpenCode model catalog validation', () => {
     })
     expect(await probeOpenCodeModelAvailability(options)).toBe(true)
   })
-  it('refuses WSL until its exact guest launch environment is available', async () => {
-    expect(await probeOpenCodeModelAvailability({ ...options, wsl: { distro: 'Ubuntu' } })).toBe(
-      false
-    )
-    expect(runProcess).not.toHaveBeenCalled()
-  })
 })

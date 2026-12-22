@@ -1,7 +1,7 @@
-export type CodexPaneHomeRoute = 'real-home' | 'shared-home' | 'account-home' | 'wsl-home'
+export type CodexPaneHomeRoute = 'real-home' | 'shared-home' | 'account-home'
 
 export type CodexPaneAccountRecord = {
-  /** 'host' or 'wsl:<distro>' — the selection lane this pane launched from. */
+  /** The selection lane this pane launched from: 'host', or 'wsl:<distro>' in older records. */
   selectionKey: string
   /** Managed account id, or null for the system-default account. */
   accountId: string | null
@@ -14,6 +14,4 @@ export type CodexPaneAccountRecord = {
 export type CodexPaneAccountRegistryFile = {
   version: 2
   panes: Record<string, CodexPaneAccountRecord>
-  /** Set after record loss until daemon inventory proves no unattributed pane remains. */
-  legacyWslAttributionUnknown?: true
 }

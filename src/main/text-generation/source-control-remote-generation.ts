@@ -1,10 +1,6 @@
 import type { CommitMessagePlan } from '../../shared/commit-message-plan'
 import { isSshRequestOutcomeUnverifiable } from '../ssh/ssh-channel-multiplexer'
-import { WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR } from '../../shared/windows-batch-spawn'
-import {
-  finalizeFromAgentOutput,
-  userFacingUnsafeWindowsBatchArgs
-} from './source-control-agent-failure'
+import { finalizeFromAgentOutput } from './source-control-agent-failure'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
 import { promptFilePlanAsStdin } from './source-control-prompt-files'
 import type {
@@ -40,9 +36,6 @@ export async function runRemoteSourceControlPlan(input: {
     }
   }
   if (result.spawnError) {
-    if (result.spawnError === WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR) {
-      return { success: false, error: userFacingUnsafeWindowsBatchArgs(plan.label) }
-    }
     if (/ENOENT/i.test(result.spawnError)) {
       return {
         success: false,

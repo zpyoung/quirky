@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { dirname } from 'node:path'
 import type { Repo } from '../../../shared/repo-types'
 import type {
   SkillDeletePlan,
@@ -8,7 +8,6 @@ import type {
   SkillDeleteResult,
   SkillDeleteResultEntry
 } from '../../../shared/skill-delete-contract'
-import { nativeSkillPathSemantics } from '../../../shared/skill-path-containment'
 import { buildSkillDeletePlan, type ResolvedSkillDeletePlan } from './plan'
 import {
   recoverSkillDeleteTransaction,
@@ -40,7 +39,6 @@ export type SkillDeleteServiceInput = {
   filesystem: SkillInstallFilesystem
   /** `<userData>/skill-installs` — the same state root install and remove use. */
   stateDirectory: string
-  wslDistro?: string | null
   homeDir?: string
   /** Mirrors install's own knob; the shared 5s default applies when unset. */
   lockTimeoutMs?: number
@@ -99,19 +97,15 @@ async function deleteOneSkill(
   resolved: ResolvedSkillDeletePlan,
   input: SkillDeleteServiceInput
 ): Promise<SkillDeleteResultEntry> {
-  const api = nativeSkillPathSemantics().sep === '\\' ? pathWin32 : pathPosix
   const canonical = entry.placements.find((placement) => placement.kind === 'canonical')
-  // The lock key is the canonical placement's own LITERAL directory path, in the
-  // filesystem's spelling — not `canonicalPath`'s dirname. Install hashes the
+  // The lock key is the canonical placement's own LITERAL directory path — not `canonicalPath`'s dirname. Install hashes the
   // literal destination without realpath'ing it, so a symlinked component (a
   // symlinked home, macOS `/tmp`) would hash to a different, uncontended lock.
   //
   // With no canonical placement (a tool-managed skill linked in from outside the
   // roots) no install could have created one, so any stable key excludes
   // correctly; prefer a path Quirky owns over the out-of-root canonical.
-  const lockKeyPath = resolved.toFilesystemPath(
-    canonical?.path ?? entry.placements[0]?.path ?? api.dirname(entry.canonicalPath)
-  )
+  const lockKeyPath = canonical?.path ?? entry.placements[0]?.path ?? dirname(entry.canonicalPath)
   let releaseLock: (() => Promise<void>) | undefined
   try {
     releaseLock = await acquireSkillInstallLock({
@@ -141,7 +135,7 @@ async function runStagedDeletion(
   input: SkillDeleteServiceInput,
   lockKeyPath: string
 ): Promise<SkillDeleteResultEntry> {
-  const moves = planSkillDeleteMoves(entry.placements, resolved.toFilesystemPath)
+  const moves = planSkillDeleteMoves(entry.placements)
   const journal = (
     phase: SkillDeleteJournalV1['phase'],
     movedCount: number
@@ -150,8 +144,7 @@ async function runStagedDeletion(
     operation: 'delete',
     phase,
     canonicalPath: lockKeyPath,
-    wslDistro: input.wslDistro ?? null,
-    allowedRoots: resolved.rootPaths.map(resolved.toFilesystemPath),
+    allowedRoots: resolved.rootPaths,
     movedCount,
     moves
   })
