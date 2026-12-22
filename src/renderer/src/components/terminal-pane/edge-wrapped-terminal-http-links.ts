@@ -4,6 +4,7 @@ import type {
   TerminalLinkBuffer,
   TerminalLinkBufferLine
 } from '../../../../shared/terminal-link-buffer'
+import { isAsciiWordCode } from './terminal-http-url-extraction'
 
 const HTTP_SCHEME_PATTERN = /https?:\/\//i
 const HTTP_SCHEME_START_PATTERN = /^https?:\/\//i
@@ -59,15 +60,6 @@ function firstCellWidth(row: TrimmedTranslatedLine, padding: number): number {
   }
   const nextColumn = row.columns.find((column) => column > firstColumn)
   return nextColumn === undefined ? 0 : nextColumn - firstColumn
-}
-
-function isAsciiWordCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    code === 95 ||
-    (code >= 97 && code <= 122)
-  )
 }
 
 function findHttpSchemeIndex(text: string): number {

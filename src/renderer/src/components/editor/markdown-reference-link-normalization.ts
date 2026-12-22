@@ -78,7 +78,8 @@ function forEachReferenceDefinitionLine(
   }
 }
 
-function isEscaped(content: string, index: number): boolean {
+/** Whether an odd run of backslashes precedes `index`. */
+export function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
   for (let cursor = index - 1; cursor >= 0 && content[cursor] === '\\'; cursor -= 1) {
     backslashCount += 1

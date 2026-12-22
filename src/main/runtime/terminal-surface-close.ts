@@ -4,10 +4,7 @@ import {
   hasClosedTerminalTabRecord,
   recordClosedTerminalTabTombstone
 } from '../../shared/closed-terminal-tab-tombstones'
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode
-} from '../../shared/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '../../shared/terminal-tab-types'
 import type { TerminalSurfaceCloseTarget } from '../../shared/terminal-surface-close-target'
 import {
   closeTerminalTabInWorkspaceSession,
@@ -22,21 +19,10 @@ import {
   isSamePersistedTerminalTabCopy,
   type PersistedTerminalTabCopy
 } from './workspace-session-terminal-tab-retirement-identity'
+import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-pane-tree'
 
 /** Where a pane close lands: its own removal, its tab's last pane, or a pane the copy lacks. */
 export type PaneCloseResolution = 'pane' | 'last-pane' | 'absent'
-
-export function collectTerminalLayoutLeafIds(
-  node: TerminalPaneLayoutNode | null | undefined
-): string[] {
-  if (!node) {
-    return []
-  }
-  if (node.type === 'leaf') {
-    return [node.leafId]
-  }
-  return [...collectTerminalLayoutLeafIds(node.first), ...collectTerminalLayoutLeafIds(node.second)]
-}
 
 /**
  * Resolves a pane close against the panes one copy records. Only a copy that positively shows this
@@ -67,14 +53,14 @@ export type TerminalCloseLayoutCopies = {
 function readLayoutOwnerLeafIds(copies: TerminalCloseLayoutCopies): readonly string[] | null {
   const published =
     copies.snapshotRows
-      .map((row) => collectTerminalLayoutLeafIds(row.parentLayout?.root))
+      .map((row) => collectLayoutLeafIdsInOrder(row.parentLayout?.root))
       .find((leafIds) => leafIds.length > 0) ?? []
   const rows = copies.snapshotRows.map((row) => row.leafId)
   // Why: main's saved layout lacks a renderer split whose PTY binding has not committed yet;
   // the published layout outranks the graph, which relay recovery can leave with stale panes.
   const ownerCopies = copies.rendererListsTab
     ? [published, copies.graphLeafIds, rows]
-    : [collectTerminalLayoutLeafIds(copies.sessionLayout?.root), published, rows]
+    : [collectLayoutLeafIdsInOrder(copies.sessionLayout?.root), published, rows]
   // Why: a layout saved before its pane mounted (or a graph before its panes register) is empty.
   return ownerCopies.find((leafIds) => leafIds.length > 0) ?? null
 }
@@ -117,7 +103,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
   if (target.kind === 'pane') {
     const layout = session.terminalLayoutsByTabId[target.tabId]
     const resolution = resolvePaneClose(
-      layout ? collectTerminalLayoutLeafIds(layout.root) : null,
+      layout ? collectLayoutLeafIdsInOrder(layout.root) : null,
       target.leafId
     )
     // Why: the exit may already have retired this pane, leaving only live siblings to lose.

@@ -5,7 +5,6 @@ import {
   type AgentStatusEntry,
   type MigrationUnsupportedPtyEntry
 } from '../../../../shared/agent-status-types'
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard-text'
 import type {
@@ -13,6 +12,7 @@ import type {
   WorkspaceSpaceWorktree
 } from '../../../../shared/workspace-space-types'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
+import { getPaneKeyTabId } from '../../../../shared/pane-key-tab-id'
 
 export type WorkspaceSpaceSortKey = 'size' | 'name' | 'repo' | 'activity'
 export type WorkspaceSpaceSortDirection = 'asc' | 'desc'
@@ -46,26 +46,6 @@ export type WorkspaceSpaceAgentActivityInputs = {
   runtimePaneTitlesByTabId: Record<string, Record<number, string>>
   ptyIdsByTabId: Record<string, string[]>
   now: number
-}
-
-export function getPaneKeyTabId(paneKey: string): string | null {
-  const parsed = parsePaneKey(paneKey)
-  if (parsed) {
-    return parsed.tabId
-  }
-
-  // Why: older hydrated snapshots can still carry `tabId:numericPaneId`.
-  // Delete readiness only needs tab ownership, so preserve the conservative
-  // "workspace is in use" signal instead of treating the row as deletable.
-  const separatorIndex = paneKey.indexOf(':')
-  if (
-    separatorIndex <= 0 ||
-    separatorIndex !== paneKey.lastIndexOf(':') ||
-    separatorIndex === paneKey.length - 1
-  ) {
-    return null
-  }
-  return paneKey.slice(0, separatorIndex)
 }
 
 function isActiveAgentState(entry: Pick<AgentStatusEntry, 'state'>): boolean {

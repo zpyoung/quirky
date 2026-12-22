@@ -14,13 +14,13 @@ import type {
 } from '@/attention/agent-attention-contract'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'
 import {
-  getPaneKeyTabId,
   hasLivePtyForNotification,
   isCurrentKnownPaneKey,
   isCurrentLivePaneKey
 } from './terminal-notification-state'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/hooks/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
+import { getPaneKeyTabId } from '../../../../shared/pane-key-tab-id'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
 

@@ -20,23 +20,9 @@ import {
   selectParkVerdictPinnedTabIds,
   type ParkVerdictFlipRecord
 } from './terminal-park-verdict-flip-telemetry'
+import { setsEqual } from '../../../../shared/set-membership'
 
 const EMPTY_TAB_IDS: ReadonlySet<string> = new Set()
-
-export function haveSameTerminalTabIds(
-  left: ReadonlySet<string>,
-  right: ReadonlySet<string>
-): boolean {
-  if (left.size !== right.size) {
-    return false
-  }
-  for (const id of left) {
-    if (!right.has(id)) {
-      return false
-    }
-  }
-  return true
-}
 
 /**
  * Returns the park verdict with flip-pinned tabs removed, and records churn on
@@ -90,7 +76,7 @@ export function useTerminalParkVerdictPin(args: {
       tabIds: liveTabIds,
       nowMs
     })
-    if (!haveSameTerminalTabIds(pinnedTabIdsRef.current, nextPinnedTabIds)) {
+    if (!setsEqual(pinnedTabIdsRef.current, nextPinnedTabIds)) {
       pinnedTabIdsRef.current = nextPinnedTabIds
       setPinnedTabIds(nextPinnedTabIds)
     }

@@ -1,18 +1,5 @@
-import type {
-  TerminalLayoutSnapshot,
-  TerminalPaneLayoutNode,
-  TerminalTab
-} from './terminal-tab-types'
-
-function collectLeafIds(node: TerminalPaneLayoutNode | null): string[] {
-  if (!node) {
-    return []
-  }
-  if (node.type === 'leaf') {
-    return [node.leafId]
-  }
-  return [...collectLeafIds(node.first), ...collectLeafIds(node.second)]
-}
+import type { TerminalLayoutSnapshot, TerminalTab } from './terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from './workspace-layout/terminal-pane-tree'
 
 function normalizeTitle(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
@@ -58,7 +45,7 @@ export function sanitizeTerminalLayoutPaneTitlesForLabels(
   }
 
   const titleEntries = Object.entries(titles)
-  const leafIds = collectLeafIds(layout.root)
+  const leafIds = collectLayoutLeafIdsInOrder(layout.root)
   const isSinglePaneLayout =
     leafIds.length <= 1 &&
     titleEntries.length <= 1 &&

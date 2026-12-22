@@ -10,6 +10,7 @@ import {
   parseSubmoduleExpansionKey,
   type SubmoduleStatusState
 } from './submodule-expansion'
+import { toggleSetMember } from '../../../../../../shared/set-membership'
 
 export type UseSourceControlSubmoduleStatusInput = {
   activeWorktreeId: string | null | undefined
@@ -126,15 +127,7 @@ export function useSourceControlSubmoduleStatus(
 
   const toggleSubmodule = useCallback((entry: Pick<GitStatusEntry, 'area' | 'path'>) => {
     const expansionKey = getSubmoduleExpansionKey(entry)
-    setExpandedSubmoduleKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(expansionKey)) {
-        next.delete(expansionKey)
-      } else {
-        next.add(expansionKey)
-      }
-      return next
-    })
+    setExpandedSubmoduleKeys((prev) => toggleSetMember(prev, expansionKey))
   }, [])
 
   // Why: (re)load inner status only for currently-expanded submodules. Re-runs

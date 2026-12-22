@@ -18,22 +18,10 @@ import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import type { TerminalPaneLayoutNode } from '../../../../shared/terminal-tab-types'
+import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
+import { getPaneKeyTabId } from '../../../../shared/pane-key-tab-id'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
-
-export function getPaneKeyTabId(paneKey: string): string | null {
-  const parsed = parsePaneKey(paneKey)
-  if (parsed) {
-    return parsed.tabId
-  }
-
-  const sepIdx = paneKey.indexOf(':')
-  if (sepIdx <= 0 || sepIdx !== paneKey.lastIndexOf(':') || sepIdx === paneKey.length - 1) {
-    return null
-  }
-  return paneKey.slice(0, sepIdx)
-}
 
 function isSuppressedPtyHint(state: StoreSnapshot, ptyId: string | null | undefined): boolean {
   return Boolean(ptyId && state.suppressedPtyExitIds?.[ptyId])
@@ -68,19 +56,6 @@ export function hasLivePtyForNotification(
   return hasLivePtyForWorktree(state, worktreeId) || hasLivePtyForPaneKey(state, paneKey)
 }
 
-function layoutContainsLeaf(
-  node: TerminalPaneLayoutNode | null | undefined,
-  leafId: string
-): boolean {
-  if (!node) {
-    return false
-  }
-  if (node.type === 'leaf') {
-    return node.leafId === leafId
-  }
-  return layoutContainsLeaf(node.first, leafId) || layoutContainsLeaf(node.second, leafId)
-}
-
 export function isCurrentLivePaneKey(
   state: StoreSnapshot,
   worktreeId: string,
@@ -111,7 +86,7 @@ export function isCurrentLivePaneKey(
     return true
   }
 
-  if (!layoutContainsLeaf(layout.root, parsed.leafId)) {
+  if (!layoutContainsLeafId(layout.root, parsed.leafId)) {
     return false
   }
 
@@ -147,7 +122,7 @@ export function isCurrentKnownPaneKey(
   }
 
   const layout = state.terminalLayoutsByTabId?.[parsed.tabId]
-  if (layout?.root && !layoutContainsLeaf(layout.root, parsed.leafId)) {
+  if (layout?.root && !layoutContainsLeafId(layout.root, parsed.leafId)) {
     return false
   }
 

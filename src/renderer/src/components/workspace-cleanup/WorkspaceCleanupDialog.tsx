@@ -54,8 +54,9 @@ import { useWorkspaceCleanupBulkSelection } from './use-workspace-cleanup-bulk-s
 import { useWorkspaceCleanupSpaceScan } from './use-workspace-cleanup-space-scan'
 import { useWorkspaceCleanupIgnore } from './use-workspace-cleanup-ignore'
 import { openWorkspaceCleanupForgetLocally } from './workspace-cleanup-forget-locally-button'
-import { getLiveDeletableCandidates, toggleSetMember } from './workspace-cleanup-selection-model'
+import { getLiveDeletableCandidates } from './workspace-cleanup-selection-model'
 import { useWorkspaceCleanupFilterSelectionPrune } from './use-workspace-cleanup-filter-selection-prune'
+import { toggleSetMember } from '../../../../shared/set-membership'
 
 export default function WorkspaceCleanupDialog(): React.JSX.Element | null {
   const lifecycle = useWorkspaceCleanupDialogLifecycle()
