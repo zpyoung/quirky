@@ -82,7 +82,7 @@ export const CODEX_MANAGED_EVENT_LABELS = new Set<CodexEventLabel>(
  * asking Codex: the stopgap while Codex has not answered.
  */
 export function computeQuirkyCodexHookHashes(
-  command: string = getManagedCommand(getManagedScriptPath())
+  command: string = getManagedCommand()
 ): CodexHookHashes {
   return Object.fromEntries(
     CODEX_EVENTS.map((eventName) => {
@@ -113,8 +113,8 @@ export function getManagedScriptPath(): string {
   return getSharedManagedScriptPath(getCodexManagedScriptFileName())
 }
 
-export function getManagedCommand(scriptPath: string): string {
-  return buildCodexHookCommand(scriptPath)
+export function getManagedCommand(): string {
+  return buildCodexHookCommand()
 }
 
 export type CodexManagedHookInstallMaterial = {
@@ -133,14 +133,14 @@ export function getCodexManagedHookInstallMaterial(): CodexManagedHookInstallMat
     events: CODEX_EVENTS,
     eventLabel: CODEX_EVENT_LABEL,
     scriptPath,
-    command: getManagedCommand(scriptPath),
+    command: getManagedCommand(),
     script: getManagedScript()
   }
 }
 
 export function wrapReadablePosixHookCommand(scriptPath: string): string {
   const quoted = quotePosixShell(scriptPath)
-  // Why: WSL hooks are written from Windows over UNC where the exec bit is unreliable; a missing script must still own stdin.
+  // Why: invoked through /bin/sh so it needs no exec bit; a missing script must still own stdin.
   return `if [ -f ${quoted} ] && [ -r ${quoted} ]; then /bin/sh ${quoted}; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
 }
 

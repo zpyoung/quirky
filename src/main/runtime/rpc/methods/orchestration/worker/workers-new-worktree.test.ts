@@ -339,7 +339,7 @@ describe('orchestration new-worktree workers', () => {
       worktree: 'new-top-level',
       repo: 'id:repo-explicit',
       baseBranch: 'origin/release',
-      displayName: 'Windows release audit',
+      displayName: 'Linux release audit',
       comment: 'Created for a supervised audit',
       setup: 'skip'
     })
@@ -348,7 +348,7 @@ describe('orchestration new-worktree workers', () => {
       expect.objectContaining({
         repoSelector: 'id:repo-explicit',
         baseBranch: 'origin/release',
-        displayName: 'Windows release audit',
+        displayName: 'Linux release audit',
         displayNameKind: 'user',
         comment: 'Created for a supervised audit',
         setupDecision: 'skip',

@@ -15,21 +15,17 @@ const fixtureRoot = mkdtempSync(path.join(os.tmpdir(), 'quirky-terminal-send-age
 const fixtureReport = path.join(fixtureRoot, 'report.json')
 const fixtureMarker = `QUIRKY_TERMINAL_SEND_E2E_${process.pid}`
 const fixtureScript = path.join(process.cwd(), 'tests', 'tools', 'repro-terminal-send-submit.mjs')
-const fakeCodex = path.join(fixtureRoot, process.platform === 'win32' ? 'codex.cmd' : 'codex')
+const fakeCodex = path.join(fixtureRoot, 'codex')
 const fakeCodexCommand = buildFakeAgentCommandOverride(fakeCodex)
 // Outlast the submission-effect budget so a swallowed Enter fails as a timeout, not a flake.
 const swallowedEnterFixtureTimeoutMs = AGENT_PROMPT_EFFECT_TIMEOUT_MS + 30_000
 
 writeFileSync(
   fakeCodex,
-  process.platform === 'win32'
-    ? `@echo off\r\n"${process.execPath}" "${fixtureScript}" --fake-agent --report "%QUIRKY_FAKE_AGENT_REPORT%" --marker "%QUIRKY_FAKE_AGENT_MARKER%" --allow-unframed-paste %*\r\n`
-    : `#!/usr/bin/env sh\n"${process.execPath}" "${fixtureScript}" --fake-agent --report "$QUIRKY_FAKE_AGENT_REPORT" --marker "$QUIRKY_FAKE_AGENT_MARKER" "$@"\n`,
+  `#!/usr/bin/env sh\n"${process.execPath}" "${fixtureScript}" --fake-agent --report "$QUIRKY_FAKE_AGENT_REPORT" --marker "$QUIRKY_FAKE_AGENT_MARKER" "$@"\n`,
   'utf8'
 )
-if (process.platform !== 'win32') {
-  chmodSync(fakeCodex, 0o755)
-}
+chmodSync(fakeCodex, 0o755)
 
 test.afterAll(() => {
   rmSync(fixtureRoot, { recursive: true, force: true })
@@ -49,9 +45,7 @@ async function createFakeCodexTerminal(
     )
     return listed.result.worktrees.find((worktree) => {
       const candidatePath = path.resolve(worktree.path)
-      return process.platform === 'win32'
-        ? candidatePath.toLowerCase() === expectedPath.toLowerCase()
-        : candidatePath === expectedPath
+      return candidatePath === expectedPath
     })
   }
   await expect.poll(async () => Boolean(await findWorktree()), { timeout: 60_000 }).toBe(true)
@@ -130,8 +124,8 @@ test('CLI text plus Enter waits for a slow agent composer before submitting', as
     contractOk: true,
     submitted: true,
     prematureEnters: 0,
-    pasteFramingRequired: process.platform !== 'win32',
-    ...(process.platform === 'win32' ? {} : { hasBracketedPasteFrame: true }),
+    pasteFramingRequired: true,
+    hasBracketedPasteFrame: true,
     markerReceived: true
   })
 })

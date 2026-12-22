@@ -84,37 +84,6 @@ export function getZcodePlanApiKeyProtection(): SecretAtRestProtection | null {
   }
 }
 
-function rollbackPlaintextEnvelope(
-  keyPath: string,
-  attemptedEnvelope: string,
-  previousEnvelope: Buffer | null
-): void {
-  const attempted = Buffer.from(attemptedEnvelope, 'utf8')
-  try {
-    if (!readFileSync(keyPath).equals(attempted)) {
-      return
-    }
-    if (previousEnvelope) {
-      try {
-        writeSecureFile(keyPath, previousEnvelope.toString('utf8'), {
-          shouldPublish: () => readFileSync(keyPath).equals(attempted)
-        })
-      } catch {
-        // A failed restore may already have published the previous envelope.
-      }
-    }
-    const currentEnvelope = readFileSync(keyPath)
-    if (
-      currentEnvelope.equals(attempted) &&
-      (!previousEnvelope || !currentEnvelope.equals(previousEnvelope))
-    ) {
-      rmSync(keyPath, { force: true })
-    }
-  } catch {
-    // Unreadable current bytes do not establish ownership of the rejected write.
-  }
-}
-
 export function saveZcodePlanApiKey(key: string): void {
   const trimmed = key.trim()
   if (!trimmed) {
@@ -134,25 +103,10 @@ export function saveZcodePlanApiKey(key: string): void {
   console.warn(
     '[zcode] safeStorage encryption unavailable — storing GLM Coding Plan API key in plaintext'
   )
-  const keyPath = getZcodePlanApiKeyPath()
-  // Why: capture the previous envelope — writeSecureFile has already replaced
-  // the file by the time it reports that restriction failed, and deleting the
-  // result must not take the user's previous working key with it.
-  let previousEnvelope: Buffer | null = null
-  if (existsSync(keyPath)) {
-    try {
-      previousEnvelope = readFileSync(keyPath)
-    } catch {
-      previousEnvelope = null
-    }
-  }
-  const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
-  const wroteRestricted = writeSecureFile(keyPath, attemptedEnvelope)
-  // Why: an unrestricted plaintext credential must never be reported as saved.
-  if (!wroteRestricted) {
-    rollbackPlaintextEnvelope(keyPath, attemptedEnvelope, previousEnvelope)
-    throw new Error('GLM Coding Plan API key could not be stored securely on this device')
-  }
+  writeSecureFile(
+    getZcodePlanApiKeyPath(),
+    encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+  )
   cachedZcodePlanApiKey = trimmed
 }
 
@@ -164,7 +118,7 @@ export function readZcodePlanApiKey(): string | null {
   if (!existsSync(keyPath)) {
     return null
   }
-  // Why: keep hardening out of the decode/decrypt try below so a chmod/ACL
+  // Why: keep hardening out of the decode/decrypt try below so a chmod
   // failure isn't misreported as a decrypt failure (matches hasZcodePlanApiKey).
   try {
     hardenExistingSecureFile(keyPath)

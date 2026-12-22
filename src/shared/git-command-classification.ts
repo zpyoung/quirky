@@ -1,18 +1,4 @@
-/**
- * Decide whether a git invocation is a plain read that can run without a shell.
- *
- * Why: WSL-routed git otherwise goes through the distro user's interactive login
- * shell, purely to inherit their PATH. That shell also runs the distro's rc/motd
- * and writes it to the stdout callers parse. Reads need none of it -- the direct
- * route supplies PATH and HOME explicitly and starts no shell at all.
- *
- * Writes and network operations stay on the login shell: they can depend on
- * credential helpers, ssh-agent and other environment only the user's profile
- * sets up.
- */
-
-// Subcommands that only ever read. `status` is here for completeness; its
-// callers already opted in explicitly.
+// Subcommands that only ever read.
 const ALWAYS_READ_SUBCOMMANDS = new Set([
   'blame',
   'cat-file',
@@ -112,7 +98,8 @@ export function findGitSubcommandIndex(args: readonly string[]): number {
   return -1
 }
 
-export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
+/** Whether a git invocation only reads, so a stuck one can be timed out without losing work. */
+function isGitReadCommand(args: readonly string[]): boolean {
   const subcommandIndex = findGitSubcommandIndex(args)
   if (subcommandIndex === -1) {
     return false
@@ -141,8 +128,7 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
     if (!action) {
       return BARE_FORM_IS_READ.has(subcommand)
     }
-    // `remote show` queries the transport unless -n is given, so the queried
-    // form has to keep the profile's SSH and credential setup.
+    // `remote show` queries the transport unless -n is given.
     if (subcommand === 'remote' && action === 'show') {
       return rest.includes('-n')
     }
@@ -178,5 +164,5 @@ export function classifyGitCommand(args: readonly string[]): GitCommandClass {
   ) {
     return 'network'
   }
-  return isWslDirectGitReadCommand(args) ? 'read' : 'other'
+  return isGitReadCommand(args) ? 'read' : 'other'
 }

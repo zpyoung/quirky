@@ -62,11 +62,10 @@ import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
   computeQuirkyCodexHookHashes,
-  getManagedCommand,
-  getManagedScriptPath
+  getManagedCommand
 } from './codex-hook-definition'
 import { CODEX_DAEMON_OVERRIDE_MARKER } from './codex-daemon-socket-path-guard'
-import { writeCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger'
+import { seedCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger.test-fixture'
 import { getCodexHookTrustSignature } from './codex-hook-identity'
 
 // Why this file: a managed CODEX_HOME's approval for Quirky's entry is Codex's
@@ -97,7 +96,7 @@ function managedKey(eventLabel: CodexEventLabel, groupIndex: number): string {
     eventLabel,
     groupIndex,
     handlerIndex: 0,
-    command: getManagedCommand(getManagedScriptPath())
+    command: getManagedCommand()
   })
 }
 
@@ -145,7 +144,7 @@ function useCodexHashes(): void {
 
 const timedOut: CodexHookAnswer = { kind: 'pending', failure: 'timed out' }
 
-const command = (): string => getManagedCommand(getManagedScriptPath())
+const command = (): string => getManagedCommand()
 
 describe('managed-home Codex hook approval', () => {
   it("approves Quirky's entry with Codex's hash, enabled, only in the events Codex lists", async () => {
@@ -596,8 +595,7 @@ describe('managed-home Codex hook approval', () => {
       upsertHookTrustEntries(join(managedHome(), 'config.toml'), [
         { ...entry, trustedHash: 'sha256:main-granted' }
       ])
-      writeCodexTrustGrantLedgerHome(managedHome(), {
-        binary: null,
+      seedCodexTrustGrantLedgerHome(managedHome(), {
         entries: {
           [computeTrustKey(entry)]: {
             signature: getCodexHookTrustSignature(entry),

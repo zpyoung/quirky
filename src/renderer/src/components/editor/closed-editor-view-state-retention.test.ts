@@ -137,29 +137,3 @@ it.each([
   await reopened.undo()
   expect(reopened.getValue()).toBe('original')
 })
-
-// Guards the construction/comparison symmetry: the disposal lookup and the still-open ownership
-// check must normalize a path the same way, or closing one tab drops a model another tab is editing.
-it('keeps a Windows-path model that a second open tab still owns', async () => {
-  const filePath = 'C:\\repo\\shared.ts'
-  const editing: OpenFile = {
-    id: 'tab-a',
-    worktreeId: 'fixture',
-    filePath,
-    relativePath: filePath,
-    mode: 'edit',
-    language: 'plaintext',
-    isDirty: false
-  }
-  const modelUri = monaco.Uri.parse(toEditorModelUri(filePath))
-  const model = monaco.editor.createModel('live', 'plaintext', modelUri)
-  const store = createStore(() => ({ openFiles: [editing, { ...editing, id: 'tab-b' }] }))
-  const bridge = createEditorModelRegistry()
-  disposeOwners.push(bridge.register(monaco), attachClosedEditorTabCleanup(store, bridge))
-
-  store.setState({ openFiles: [editing] })
-  await Promise.resolve()
-
-  expect(model.isDisposed()).toBe(false)
-  expect(monaco.editor.getModel(modelUri)).toBe(model)
-})

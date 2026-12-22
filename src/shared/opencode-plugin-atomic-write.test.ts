@@ -14,7 +14,6 @@ import {
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as retryOps from './windows-retry-file-operations'
 import {
   resolveCanonicalPluginWritePath,
   writeCanonicalOpenCodePluginAtomically,
@@ -28,6 +27,7 @@ const { fsMock } = vi.hoisted(() => {
   return {
     fsMock: {
       writeFileSync: vi.fn(),
+      renameSync: vi.fn(),
       getRealWrite: (): WriteFileSyncFn | undefined => realWrite,
       setRealWrite: (fn: WriteFileSyncFn): void => {
         realWrite = fn
@@ -42,8 +42,12 @@ vi.mock('node:fs', async (importOriginal) => {
   fsMock.writeFileSync.mockImplementation((...args: Parameters<WriteFileSyncFn>) =>
     actual.writeFileSync(...args)
   )
+  fsMock.renameSync.mockImplementation((...args: Parameters<typeof actual.renameSync>) =>
+    actual.renameSync(...args)
+  )
   return {
     ...actual,
+    renameSync: fsMock.renameSync,
     writeFileSync: fsMock.writeFileSync
   }
 })
@@ -94,9 +98,6 @@ describe('opencode-plugin-atomic-write', () => {
   })
 
   it('preserves symlink and updates underlying target in canonical mode', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const realWrite = fsMock.getRealWrite()
     expect(realWrite).toBeDefined()
     if (!realWrite) {
@@ -124,9 +125,6 @@ describe('opencode-plugin-atomic-write', () => {
   })
 
   it('preserves dangling symlink and creates destination target in canonical mode', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const testDir = mkdtempSync(join(tmpdir(), 'opencode-dangling-symlink-'))
     const pluginsDir = join(testDir, 'plugins')
     mkdirSync(pluginsDir, { recursive: true })
@@ -150,9 +148,6 @@ describe('opencode-plugin-atomic-write', () => {
   })
 
   it('preserves existing file permissions when updating plugin', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const realWrite = fsMock.getRealWrite()
     if (!realWrite) {
       return
@@ -179,7 +174,7 @@ describe('opencode-plugin-atomic-write', () => {
     }
     realWrite(pluginPath, 'original content', 'utf8')
 
-    vi.spyOn(retryOps, 'renameFileWithWindowsRetry').mockImplementation(() => {
+    fsMock.renameSync.mockImplementationOnce(() => {
       throw new Error('EPERM: file locked')
     })
 
@@ -193,9 +188,6 @@ describe('opencode-plugin-atomic-write', () => {
   })
 
   it('replaces symlink in overlay mode without mutating user target file', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const realWrite = fsMock.getRealWrite()
     expect(realWrite).toBeDefined()
     if (!realWrite) {
@@ -233,9 +225,6 @@ describe('opencode-plugin-atomic-write', () => {
   })
 
   it('resolves long dangling symlink chains and creates target without replacing intermediate links', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const testDir = mkdtempSync(join(tmpdir(), 'opencode-long-symlinks-'))
     const missingTarget = join(testDir, 'final-target.js')
     let current = missingTarget
@@ -259,9 +248,6 @@ describe('opencode-plugin-atomic-write', () => {
   })
 
   it('throws on symlink loop without replacing intermediate symlinks', () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const testDir = mkdtempSync(join(tmpdir(), 'opencode-loop-symlinks-'))
     const linkA = join(testDir, 'link-a.js')
     const linkB = join(testDir, 'link-b.js')

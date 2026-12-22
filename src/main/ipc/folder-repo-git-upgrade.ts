@@ -7,7 +7,6 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/ex
 import { isFolderRepo } from '../../shared/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
-import { isWslUncPath } from '../../shared/wsl-paths'
 import { inspectFolderToGitConversion } from '../folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
@@ -52,15 +51,14 @@ const untrustedMarkers = new Map<
   { signature: string; retryAtMs: number; retryDelayMs: number }
 >()
 
-// Why: `git init` on an SSH host or behind a WSL UNC root is not observable with a
+// Why: `git init` on an SSH host or behind a UNC root is not observable with a
 // local stat, and those roots are exactly the ones the base watcher already refuses
 // to poll natively. Desktop-local folder projects are the reported case (#11477).
 function isUpgradeCandidate(repo: Repo): boolean {
   return (
     isFolderRepo(repo) &&
     !repo.connectionId &&
-    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-    !isWslUncPath(repo.path)
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
 }
 

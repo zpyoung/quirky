@@ -13,7 +13,7 @@ export async function waitForRestoredTerminalInputReady(
   timeoutMs = 15_000
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
-  // Why: ConPTY echo can lag behind the poll interval, so retain every marker
+  // Why: PTY echo can lag behind the poll interval, so retain every marker
   // sent to the current concrete pane instead of chasing only the newest one.
   let pendingAttempts: readonly ReadinessAttempt[] = []
 

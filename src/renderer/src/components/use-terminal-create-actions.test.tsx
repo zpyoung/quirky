@@ -141,12 +141,12 @@ describe('useTerminalCreateActions creation gates', () => {
       setTabBarOrder
     }
     mocks.createTab.mockImplementation(
-      (_worktreeId: string, _groupId: undefined, _shell: string, options: { id: string }) => {
+      (_worktreeId: string, _groupId: undefined, _shell: undefined, options: { id: string }) => {
         terminals.push({ id: options.id })
       }
     )
-    renderActions().handleNewTab('/bin/zsh')
-    expect(mocks.createTab).toHaveBeenCalledWith(WORKTREE_ID, undefined, '/bin/zsh', {
+    renderActions().handleNewTab()
+    expect(mocks.createTab).toHaveBeenCalledWith(WORKTREE_ID, undefined, undefined, {
       id: expect.any(String)
     })
     const tabId = mocks.createTab.mock.calls[0][3].id

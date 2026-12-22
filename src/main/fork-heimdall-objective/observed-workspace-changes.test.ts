@@ -197,34 +197,31 @@ describe('objective observed workspace changes', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'rejects an ignored symlink that resolves outside the workspace',
-    async () => {
-      const root = await gitRepositoryWithIgnore(
-        'quirky-objective-observed-ignored-symlink-',
-        'generated/*.json'
-      )
-      const outside = await temporaryDirectory('quirky-objective-observed-ignored-outside-')
-      await writeFile(join(outside, 'outside.json'), '{"outside":true}\n')
-      const target = gitTarget(root)
-      await captureObjectiveWorkspaceBaseline(target, 'ignored-symlink-attempt')
-      await mkdir(join(root, 'generated'))
-      await symlink(join(outside, 'outside.json'), join(root, 'generated', 'link.json'))
+  it.skipIf(false)('rejects an ignored symlink that resolves outside the workspace', async () => {
+    const root = await gitRepositoryWithIgnore(
+      'quirky-objective-observed-ignored-symlink-',
+      'generated/*.json'
+    )
+    const outside = await temporaryDirectory('quirky-objective-observed-ignored-outside-')
+    await writeFile(join(outside, 'outside.json'), '{"outside":true}\n')
+    const target = gitTarget(root)
+    await captureObjectiveWorkspaceBaseline(target, 'ignored-symlink-attempt')
+    await mkdir(join(root, 'generated'))
+    await symlink(join(outside, 'outside.json'), join(root, 'generated', 'link.json'))
 
-      await expect(
-        validateObjectiveWorkspaceChanges({
-          target,
-          attemptFingerprint: 'ignored-symlink-attempt',
-          reportedFiles: ['generated/link.json'],
-          writeTerritory: ['generated/**']
-        })
-      ).resolves.toEqual({
-        ok: false,
-        reason: 'reported-files-do-not-match-observed-changes',
-        observedFiles: []
+    await expect(
+      validateObjectiveWorkspaceChanges({
+        target,
+        attemptFingerprint: 'ignored-symlink-attempt',
+        reportedFiles: ['generated/link.json'],
+        writeTerritory: ['generated/**']
       })
-    }
-  )
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'reported-files-do-not-match-observed-changes',
+      observedFiles: []
+    })
+  })
 
   it('does not accept an unchanged tracked path merely because it matches an ignore rule', async () => {
     const root = await gitRepository('quirky-objective-observed-tracked-ignore-')
@@ -249,7 +246,7 @@ describe('objective observed workspace changes', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reports a Git executable-mode-only change even when file content is unchanged',
     async () => {
       const root = await temporaryDirectory('quirky-objective-observed-mode-')
@@ -301,7 +298,7 @@ describe('objective observed workspace changes', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reports a tracked file-to-symlink type change even when the Git object content is unchanged',
     async () => {
       const root = await temporaryDirectory('quirky-objective-observed-type-')
@@ -544,7 +541,7 @@ describe('objective observed workspace changes', () => {
     ).resolves.toEqual({ ok: true, changedPaths: ['src/added.ts'] })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'observes a dirty symlink that points at a missing file instead of failing on it',
     async () => {
       const root = await gitRepository('quirky-objective-observed-broken-link-')
@@ -567,7 +564,7 @@ describe('objective observed workspace changes', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'reports a retargeted symlink whose old and new targets hold identical content',
     async () => {
       const root = await gitRepository('quirky-objective-observed-retarget-')

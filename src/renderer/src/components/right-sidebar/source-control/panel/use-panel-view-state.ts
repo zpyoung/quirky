@@ -66,7 +66,7 @@ export function useSourceControlPanelViewState({
     })
   }, [settings, sourceControlViewMode, updateSettings])
 
-  // Why: reset during render instead of key-remounting on switch (which caused a Windows IPC storm).
+  // Why: reset during render instead of key-remounting on switch (which caused an IPC storm).
   const [viewStateWorktreeId, setViewStateWorktreeId] = useState(activeWorktreeId)
   if (viewStateWorktreeId !== activeWorktreeId) {
     setViewStateWorktreeId(activeWorktreeId)

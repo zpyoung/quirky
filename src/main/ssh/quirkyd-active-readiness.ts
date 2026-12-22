@@ -7,17 +7,15 @@ import {
   quirkydLivenessProbeCommand,
   parseQuirkydLiveness,
   type QuirkydLaunchSpec,
-  type QuirkydReadinessParse
+  type QuirkydReadinessParse,
+  readQuirkydReadinessCommand
 } from '../managed-server/install/quirkyd-remote-launch'
 import {
   execQuirkydRemote,
   launchQuirkydAndAwaitReadiness,
   type QuirkydRemoteExecTarget
 } from '../managed-server/install/quirkyd-remote-runtime-control'
-import {
-  parseQuirkydReadinessWaitOutput,
-  readQuirkydReadinessNowCommand
-} from '../managed-server/install/quirkyd-remote-readiness-wait'
+import { parseQuirkydReadinessWaitOutput } from '../managed-server/install/quirkyd-remote-readiness-wait'
 import type { ServeReadiness } from '../server/serve-readiness'
 import { withQuirkydLogTail } from '../managed-server/install/quirkyd-remote-log-tail'
 
@@ -69,17 +67,13 @@ function gatedReadiness(
 }
 
 /**
- * A slot proves terminals only when its daemon's self-test spawned a PTY, or completed the
- * handshake on a platform whose daemon never spawn-probes. A build that predates the coverage
- * field keeps the identity gate alone, so an older slot is not stranded.
+ * A slot proves terminals only when its daemon's self-test spawned a PTY. A build that predates the
+ * coverage field keeps the identity gate alone, so an older slot is not stranded.
  */
 export function quirkydDaemonCoverageRefusal(readiness: ServeReadiness): string | null {
   const health = readiness.health
   const coverage = health?.terminalDaemon?.selfTest?.coverage
   if (!health || coverage === undefined || coverage === 'pty-spawn') {
-    return null
-  }
-  if (coverage === 'handshake' && health.platform === 'win32') {
     return null
   }
   return (
@@ -94,10 +88,7 @@ export async function probeActiveQuirkydReadiness(
   expectation: QuirkydActivationExpectation
 ): Promise<ServeReadiness> {
   const liveness = parseQuirkydLiveness(
-    await execQuirkydRemote(
-      target,
-      quirkydLivenessProbeCommand(target.host, target.remoteInstallDir)
-    )
+    await execQuirkydRemote(target, quirkydLivenessProbeCommand(target.remoteInstallDir))
   )
   if (liveness === 'DEAD') {
     throw new QuirkydActiveReadinessError(
@@ -118,11 +109,7 @@ export async function probeActiveQuirkydReadiness(
     )
   }
   const parsed = parseQuirkydReadinessWaitOutput(
-    target.host,
-    await execQuirkydRemote(
-      target,
-      readQuirkydReadinessNowCommand(target.host, target.remoteInstallDir)
-    )
+    await execQuirkydRemote(target, readQuirkydReadinessCommand(target.remoteInstallDir))
   )
   return gatedReadiness(parsed, expectation, 'The active quirkyd')
 }

@@ -39,9 +39,9 @@ function params(agent: StructuredAgentId, transcriptPath: string): AgentSessionA
     },
     location: {
       executionHostId: 'local',
+      wslDistro: null,
       workspaceId: 'folder',
-      workspaceKind: 'folder',
-      wslDistro: null
+      workspaceKind: 'folder'
     },
     agent,
     provider: agent,
@@ -134,10 +134,8 @@ it('creates from the host hook path when Claude filename differs, then checks ac
   })
 
   const foreign = await file(join(root, 'foreign.jsonl'), [])
-  const escaped = process.platform === 'win32' ? foreign : join(root, 'projects', 'escaped.jsonl')
-  if (process.platform !== 'win32') {
-    await symlink(foreign, escaped)
-  }
+  const escaped = join(root, 'projects', 'escaped.jsonl')
+  await symlink(foreign, escaped)
   await expect(
     resolveStructuredAgentSessionAdoptionForCreate({
       settings: {},
@@ -191,7 +189,7 @@ it('judges the lookup and its re-admission against one store resolved once per a
   expect(admission.mock.calls[0]?.[0].store).toBe(join(root, 'projects'))
 })
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(false)(
   'reports a not-yet-saved conversation under a linked account folder as unsaved',
   async () => {
     const linked = join(root, 'linked-account')

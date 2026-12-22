@@ -56,17 +56,9 @@ export const ProjectHostSetupExistingFolderIpcArgs = z.object({
   setupMethod: z.enum(['imported-existing-folder', 'cloned']).optional()
 })
 
-const LocalWindowsRuntimePreferenceIpcArgs = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('inherit-global') }),
-  z.object({ kind: z.literal('windows-host') }),
-  z.object({ kind: z.literal('wsl'), distro: z.string().min(1) })
-])
-
 export const ProjectUpdateIpcArgs = z.object({
   projectId: z.string().min(1),
-  updates: z.object({
-    localWindowsRuntimePreference: LocalWindowsRuntimePreferenceIpcArgs.optional()
-  })
+  updates: z.object({})
 })
 
 const IpcExecutionHostId = z

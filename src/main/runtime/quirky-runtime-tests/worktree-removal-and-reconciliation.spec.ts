@@ -1,19 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   QuirkyRuntimeService,
-  addWorktree,
   assertWorktreeCleanForRemoval,
   closeLocalWatcherForWorktreePathMock,
   computeWorktreePathMock,
   deleteWorktreeHistoryDirMock,
-  describeCreatedWorktree,
   ensurePathWithinWorkspaceMock,
   findExistingWorktreeSymlinkPathsMock,
   forgetLocalWatcherRemovalSnapshotMock,
-  getBranchConflictKind,
   getEffectiveHooks,
-  getPRForBranchMock,
-  gitRunner,
   invalidateAuthorizedRootsCacheMock,
   listWorktrees,
   loadHooks,
@@ -22,7 +17,6 @@ import {
   removeWorktreeLinkedPathsMock,
   restoreLocalWatcherAfterFailedRemovalMock,
   runHook,
-  setPlatform,
   unregisterLocalPtyMemoryRow
 } from '../quirky-runtime-test-mocks.spec'
 import {
@@ -301,173 +295,6 @@ describe('QuirkyRuntimeService', () => {
     expect(result.worktree.createdAt).toBeLessThanOrEqual(after)
     // Both fields must share the same now so grace-window math (max(lastActivityAt, createdAt + GRACE_MS)) is well-defined.
     expect(result.worktree.createdAt).toBe(result.worktree.lastActivityAt)
-  })
-
-  it('routes runtime worktree creation through the selected WSL project runtime', async () => {
-    setPlatform('win32')
-    const runtimeStore = {
-      ...store,
-      getProjects: () => [
-        {
-          id: 'project-1',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          sourceRepoIds: [TEST_REPO_ID],
-          localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-          createdAt: 0,
-          updatedAt: 0
-        }
-      ],
-      getSettings: () => ({
-        ...store.getSettings(),
-        localWindowsRuntimeDefault: { kind: 'windows-host' }
-      })
-    }
-    const runtime = new QuirkyRuntimeService(runtimeStore as never)
-    const createdWorktree = {
-      path: '/tmp/workspaces/runtime-wsl',
-      head: 'def',
-      branch: 'refs/heads/runtime-wsl',
-      isBare: false,
-      isMainWorktree: false
-    }
-    computeWorktreePathMock.mockReturnValue(createdWorktree.path)
-    ensurePathWithinWorkspaceMock.mockReturnValue(createdWorktree.path)
-    vi.mocked(describeCreatedWorktree).mockResolvedValue(createdWorktree)
-    const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args) => {
-      if (args[0] === 'for-each-ref' && args.includes('--format=%(refname)%00%(symref)')) {
-        return { stdout: 'refs/remotes/origin/HEAD\0refs/remotes/origin/main\n', stderr: '' }
-      }
-      if (args[0] === 'rev-parse' && args.includes('refs/heads/runtime-wsl^{commit}')) {
-        throw new Error('missing local branch')
-      }
-      if (args[0] === 'rev-parse' && args[1] === '--path-format=absolute') {
-        return { stdout: `${TEST_REPO_PATH}/.git\n`, stderr: '' }
-      }
-      if (args[0] === 'rev-parse' && args.includes('refs/remotes/origin/main^{commit}')) {
-        return { stdout: 'base-sha\n', stderr: '' }
-      }
-      if (args[0] === 'remote' && args.length === 1) {
-        return { stdout: 'origin\n', stderr: '' }
-      }
-      if (args[0] === 'remote' && args[1] === 'get-url') {
-        return { stdout: 'git@github.com:stablyai/orca.git\n', stderr: '' }
-      }
-      return { stdout: '', stderr: '' }
-    })
-
-    const inventoryCallsBefore = vi.mocked(listWorktrees).mock.calls.length
-    try {
-      const result = await runtime.createManagedWorktree({
-        repoSelector: 'id:repo-1',
-        name: 'runtime-wsl',
-        pushTarget: {
-          remoteName: 'pr-contributor-quirky',
-          branchName: 'contributor/runtime-wsl',
-          remoteUrl: 'git@github.com:contributor/quirky.git'
-        }
-      })
-
-      expect(result.worktree).toMatchObject({
-        path: createdWorktree.path,
-        branch: 'refs/heads/runtime-wsl'
-      })
-      expect(gitSpy).toHaveBeenCalledWith(
-        [
-          'for-each-ref',
-          '--format=%(refname)%00%(symref)',
-          'refs/remotes/origin/HEA[D]',
-          'refs/remotes/origin/mai[n]',
-          'refs/remotes/origin/maste[r]',
-          'refs/heads/mai[n]',
-          'refs/heads/maste[r]'
-        ],
-        { cwd: TEST_REPO_PATH, timeout: 15_000, wslDistro: 'Ubuntu' }
-      )
-      expect(getBranchConflictKind).toHaveBeenCalledWith(
-        TEST_REPO_PATH,
-        'runtime-wsl',
-        'origin/main',
-        { wslDistro: 'Ubuntu' },
-        expect.any(Function),
-        true
-      )
-      // Why: the lazy adoption callback is only invoked when the conflict probe
-      // sees a local ref, so drive it here to prove adoption also routes via WSL.
-      const adoptLocalBranch = vi
-        .mocked(getBranchConflictKind)
-        .mock.calls.findLast((call) => call[1] === 'runtime-wsl')?.[4]
-      await expect(adoptLocalBranch?.()).resolves.toBe(false)
-      expect(gitSpy).toHaveBeenCalledWith(
-        ['rev-parse', '--verify', '--quiet', 'refs/heads/runtime-wsl^{commit}'],
-        { cwd: TEST_REPO_PATH, wslDistro: 'Ubuntu' }
-      )
-      expect(getPRForBranchMock).toHaveBeenCalledWith(
-        TEST_REPO_PATH,
-        'runtime-wsl',
-        null,
-        null,
-        null,
-        { localGitExecOptions: { wslDistro: 'Ubuntu' } }
-      )
-      expect(addWorktree).toHaveBeenCalledWith(
-        TEST_REPO_PATH,
-        createdWorktree.path,
-        'runtime-wsl',
-        'origin/main',
-        false,
-        false,
-        {
-          remoteTrackingBase: {
-            base: 'origin/main',
-            branch: 'main',
-            ref: 'refs/remotes/origin/main',
-            remote: 'origin'
-          },
-          suggestLocalBaseRefUpdate: true,
-          wslDistro: 'Ubuntu'
-        }
-      )
-      // Why: a fork remote is deferred to first push/pull/fetch/fast-forward
-      // (#17828) instead of being added/fetched at create time, so the create
-      // path must not run check-ref-format, the fork fetch, or set-upstream-to
-      // -- the metadata is persisted untouched for on-demand materialization.
-      expect(gitSpy).not.toHaveBeenCalledWith(
-        ['check-ref-format', '--branch', 'contributor/runtime-wsl'],
-        expect.anything()
-      )
-      expect(gitSpy).not.toHaveBeenCalledWith(
-        [
-          'fetch',
-          'pr-contributor-quirky',
-          '+refs/heads/contributor/runtime-wsl*:refs/remotes/pr-contributor-quirky/contributor/runtime-wsl*'
-        ],
-        expect.anything()
-      )
-      expect(gitSpy).not.toHaveBeenCalledWith(
-        [
-          'branch',
-          '--set-upstream-to',
-          'pr-contributor-quirky/contributor/runtime-wsl',
-          'runtime-wsl'
-        ],
-        expect.anything()
-      )
-      expect(result.worktree.pushTarget).toEqual({
-        remoteName: 'pr-contributor-quirky',
-        branchName: 'contributor/runtime-wsl',
-        remoteUrl: 'git@github.com:contributor/quirky.git'
-      })
-      expect(describeCreatedWorktree).toHaveBeenCalledWith(
-        TEST_REPO_PATH,
-        createdWorktree.path,
-        'runtime-wsl',
-        { wslDistro: 'Ubuntu' }
-      )
-      expect(listWorktrees).toHaveBeenCalledTimes(inventoryCallsBefore)
-    } finally {
-      gitSpy.mockRestore()
-    }
   })
 
   it('skips archive hooks for CLI worktree removal by default', async () => {

@@ -39,37 +39,14 @@ function result(scannedAt: number): SkillDiscoveryResult {
   return { skills: [], sources: [], scannedAt }
 }
 
-const resolvedWslProjectRuntime = {
+const resolvedLocalProjectRuntime = {
   status: 'resolved' as const,
   runtime: {
-    kind: 'wsl' as const,
-    hostPlatform: 'wsl' as const,
+    kind: 'local-host' as const,
+    hostPlatform: 'darwin' as const,
     projectId: 'repo-1',
-    distro: 'Ubuntu',
-    reason: 'project-override' as const,
-    cacheKey: 'repo-1:wsl:Ubuntu'
-  }
-}
-
-const resolvedHostProjectRuntime = {
-  status: 'resolved' as const,
-  runtime: {
-    kind: 'windows-host' as const,
-    hostPlatform: 'win32' as const,
-    projectId: 'repo-1',
-    reason: 'project-override' as const,
-    cacheKey: 'repo-1:windows-host'
-  }
-}
-
-const repairProjectRuntime = {
-  status: 'repair-required' as const,
-  repair: {
-    projectId: 'repo-1',
-    preferredRuntime: { kind: 'wsl' as const, distro: null },
-    reason: 'wsl-distro-required' as const,
-    source: 'project-override' as const,
-    cacheKey: 'repo-1:repair:wsl-distro-required:default'
+    reason: 'non-windows' as const,
+    cacheKey: 'repo-1:local-host'
   }
 }
 
@@ -85,7 +62,7 @@ describe('installed agent skill discovery lifecycle', () => {
     const discover = discoverSkillsForRuntimeTarget
     discover.mockReturnValueOnce(staleScan.promise)
     discover.mockReturnValueOnce(freshScan.promise)
-    const target = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    const target = { names: ['computer-use'] }
 
     const staleRequest = discoverInstalledAgentSkills(false, target)
     invalidateInstalledAgentSkillDiscovery()
@@ -180,60 +157,43 @@ describe('installed agent skill discovery lifecycle', () => {
     await expect(joinedRequest).resolves.toEqual(result(2))
   })
 
-  it('normalizes every target shape before it reaches discovery', async () => {
+  it('forwards only the inventory filters of a client target', async () => {
     const discover = discoverSkillsForRuntimeTarget
     discover.mockResolvedValue(result(1))
 
-    await discoverInstalledAgentSkills(false, { runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(discover).toHaveBeenLastCalledWith(LOCAL, { runtime: 'wsl', wslDistro: 'Ubuntu' })
+    await discoverInstalledAgentSkills(false, { runtime: 'host' })
+    expect(discover).toHaveBeenLastCalledWith(LOCAL, undefined)
 
-    await discoverInstalledAgentSkills(false, { projectRuntime: resolvedWslProjectRuntime })
-    expect(discover).toHaveBeenLastCalledWith(LOCAL, {
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu',
-      projectRuntime: resolvedWslProjectRuntime
+    await discoverInstalledAgentSkills(false, {
+      projectRuntime: resolvedLocalProjectRuntime,
+      names: [' Orchestration ']
     })
-
-    await discoverInstalledAgentSkills(false, { projectRuntime: resolvedHostProjectRuntime })
-    expect(discover).toHaveBeenLastCalledWith(LOCAL, {
-      runtime: 'host',
-      projectRuntime: resolvedHostProjectRuntime
-    })
-
-    await discoverInstalledAgentSkills(false, { projectRuntime: repairProjectRuntime })
-    expect(discover).toHaveBeenLastCalledWith(LOCAL, { projectRuntime: repairProjectRuntime })
+    expect(discover).toHaveBeenLastCalledWith(LOCAL, { names: ['orchestration'] })
   })
 
-  it('keys targets by runtime and project identity', () => {
+  it('keys every client host target as the host', () => {
     expect(getSkillDiscoveryTargetKey(undefined)).toBe('host')
-    expect(getSkillDiscoveryTargetKey({ runtime: 'wsl', wslDistro: 'Ubuntu' })).toBe('wsl:Ubuntu')
-    expect(getSkillDiscoveryTargetKey({ projectRuntime: resolvedHostProjectRuntime })).toBe(
-      'repo-1:windows-host'
-    )
-    expect(getSkillDiscoveryTargetKey({ projectRuntime: repairProjectRuntime })).toBe(
-      'repo-1:repair:wsl-distro-required:default'
-    )
+    expect(getSkillDiscoveryTargetKey({ runtime: 'host' })).toBe('host')
+    expect(getSkillDiscoveryTargetKey({ projectRuntime: resolvedLocalProjectRuntime })).toBe('host')
   })
 
   it('normalizes effective filters into local, project, and environment keys', () => {
     const target = {
-      projectRuntime: resolvedWslProjectRuntime,
+      projectRuntime: resolvedLocalProjectRuntime,
       names: [' Computer-Use ', 'orchestration', 'computer-use'],
       sourceKinds: ['home' as const]
     }
     const normalizedFilters = [['computer-use', 'orchestration'], ['home']]
 
-    expect(getSkillDiscoveryTargetKey(target)).toBe(
-      JSON.stringify(['repo-1:wsl:Ubuntu', ...normalizedFilters])
-    )
+    expect(getSkillDiscoveryTargetKey(target)).toBe(JSON.stringify(['host', ...normalizedFilters]))
     expect(getRuntimeScopedSkillDiscoveryKey(remote('env-a'), target)).toBe(
       JSON.stringify(['runtime:env-a', ...normalizedFilters])
     )
     expect(getSkillDiscoveryTargetKey(target, [], [])).toBe(
-      JSON.stringify(['repo-1:wsl:Ubuntu', ...normalizedFilters])
+      JSON.stringify(['host', ...normalizedFilters])
     )
     expect(getSkillDiscoveryTargetKey(target, ['ORCHESTRATION'], [])).toBe(
-      JSON.stringify(['repo-1:wsl:Ubuntu', ['orchestration'], ['home']])
+      JSON.stringify(['host', ['orchestration'], ['home']])
     )
   })
 
@@ -242,12 +202,10 @@ describe('installed agent skill discovery lifecycle', () => {
     // module, so pin that getRuntimeScopedSkillDiscoveryKey stays the producer —
     // keying off getSkillDiscoveryTargetKey would bound remotes under 'host'.
     expect(getRuntimeScopedSkillDiscoveryKey(remote('env-a'), undefined)).toBe('runtime:env-a')
-    expect(
-      getRuntimeScopedSkillDiscoveryKey(remote('env-a'), { runtime: 'wsl', wslDistro: 'Ubuntu' })
-    ).toBe('runtime:env-a')
-    expect(getRuntimeScopedSkillDiscoveryKey(LOCAL, { runtime: 'wsl', wslDistro: 'Ubuntu' })).toBe(
-      'wsl:Ubuntu'
+    expect(getRuntimeScopedSkillDiscoveryKey(remote('env-a'), { runtime: 'host' })).toBe(
+      'runtime:env-a'
     )
+    expect(getRuntimeScopedSkillDiscoveryKey(LOCAL, { runtime: 'host' })).toBe('host')
 
     const discover = discoverSkillsForRuntimeTarget
     discover.mockResolvedValueOnce(result(1))
@@ -281,14 +239,10 @@ describe('installed agent skill discovery lifecycle', () => {
     const discover = discoverSkillsForRuntimeTarget
     discover.mockResolvedValue(result(1))
 
+    await discoverInstalledAgentSkills(false, { runtime: 'host' }, remote('env-a'))
     await discoverInstalledAgentSkills(
       false,
-      { runtime: 'wsl', wslDistro: 'Ubuntu' },
-      remote('env-a')
-    )
-    await discoverInstalledAgentSkills(
-      false,
-      { projectRuntime: resolvedWslProjectRuntime },
+      { projectRuntime: resolvedLocalProjectRuntime },
       remote('env-a')
     )
     await discoverInstalledAgentSkills(false, undefined, remote('env-a'))

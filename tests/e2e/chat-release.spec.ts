@@ -30,7 +30,7 @@ import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-vi
 import { expect } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 const UPDATED_VERSION = '9.9.0-e2e'
 const THROWING_VERSION = '9.9.1-e2e-throw'
@@ -212,9 +212,6 @@ async function crash(app: ElectronApplication): Promise<void> {
 }
 
 test.describe('chat releases', () => {
-  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
-  test.skip(process.platform === 'win32', 'Uses POSIX SIGKILL to simulate a crash')
-
   test.beforeAll(async () => {
     test.setTimeout(900_000)
     workDir = mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-chat-releases-'))

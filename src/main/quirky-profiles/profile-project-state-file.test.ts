@@ -57,8 +57,7 @@ describe('rebuildRepoBackedProjectState', () => {
         projects: [
           makeProject({
             id: originProjectId,
-            sourceRepoIds: ['r1'],
-            localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+            sourceRepoIds: ['r1']
           })
         ],
         projectHostSetups: [
@@ -75,8 +74,7 @@ describe('rebuildRepoBackedProjectState', () => {
 
     expect(rebuilt.projects).toEqual([
       expect.objectContaining({
-        id: 'git:git.example.com/acme/app-upstream',
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
+        id: 'git:git.example.com/acme/app-upstream'
       })
     ])
     expect(rebuilt.projectHostSetups.find((setup) => setup.id === 'app::gpu-vm')?.projectId).toBe(
@@ -90,8 +88,7 @@ describe('rebuildRepoBackedProjectState', () => {
         repos: [makeRepo({ gitRemoteIdentity: upstreamIdentity })],
         projects: [
           makeProject({
-            id: 'cloud-project',
-            localWindowsRuntimePreference: { kind: 'windows-host' }
+            id: 'cloud-project'
           })
         ],
         projectHostSetups: [

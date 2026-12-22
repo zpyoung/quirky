@@ -39,7 +39,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
         repo.path,
         args.number,
         getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -51,7 +51,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
       args.limit,
       repo.issueSourcePreference,
       getGitHubRepoConnectionId(repo),
-      ...getGitHubLocalGitOptionArgs(store, repo)
+      ...getGitHubLocalGitOptionArgs(repo)
     ).then((result) => result.items)
   })
 
@@ -73,7 +73,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
         repo.issueSourcePreference,
         getGitHubRepoConnectionId(repo),
         fields,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -100,7 +100,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
         repo.issueSourcePreference,
         getGitHubRepoConnectionId(repo),
         args.noCache,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -112,13 +112,13 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
       args.query,
       repo.issueSourcePreference,
       getGitHubRepoConnectionId(repo),
-      ...getGitHubLocalGitOptionArgs(store, repo)
+      ...getGitHubLocalGitOptionArgs(repo)
     )
   })
 
   ipcMain.handle('gh:workItem', (_event, args: WorkItemArgs) => {
     const repo = assertRegisteredGitHubRepo(args, store)
-    return dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
+    return dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(repo)[0])
   })
 
   ipcMain.handle(
@@ -141,7 +141,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
         args.number,
         args.type,
         getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -158,7 +158,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
           : args.ownerRepo
             ? (...params) => getWorkItemDetails(...params, args.ownerRepo)
             : getWorkItemDetails,
-        getGitHubLocalGitOptionArgs(store, repo)[0]
+        getGitHubLocalGitOptionArgs(repo)[0]
       )
     }
   )
@@ -207,7 +207,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
       return getPRFileContents({
         repoPath: repo.path,
         connectionId: getGitHubRepoConnectionId(repo),
-        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
+        localGitOptions: getGitHubLocalGitOptionArgs(repo)[0],
         prRepo: args.prRepo ?? null,
         prNumber: args.prNumber,
         path: args.path,

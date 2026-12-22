@@ -11,11 +11,8 @@ import { Label } from '../ui/label'
 import { ClaudeIcon } from '../status-bar/icons'
 import { SearchableSetting } from './SearchableSetting'
 import { ClaudeRunningSessionSwitchSetting } from './claude-running-session-switch-setting'
-import {
-  getProviderAccountRuntime,
-  providerAccountIsActiveInView
-} from './provider-account-visibility'
-import { formatAccountTimestamp, getClaudeAccountRuntimeLabel } from './accounts-pane-runtime'
+import { formatAccountTimestamp } from './accounts-pane-runtime'
+import { getProviderAccountActiveId } from './provider-account-active-id'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import {
   canOfferClaudeSignInLink,
@@ -29,28 +26,22 @@ import { SavedAccountRoster } from './SavedAccountRoster'
 
 export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
   const {
-    accountRuntime,
+    accountRuntimeLabel,
     accountUsage,
     canEditPresentation,
     accountRuntimeSentenceLabel,
-    accountRuntimeUnavailable,
-    accountVisibilityOptions,
     claudeAccounts,
     claudeAction,
     isRemoteAccountScope,
     remoteAccountScopeNotice,
     runClaudeAccountAction,
-    setRemoveClaudeTarget,
+    setRemoveClaudeAccountId,
     settings,
     accountOwner,
     systemClaudeActive,
-    updateSettings,
-    visibleClaudeAccounts,
-    wslCapabilitiesLoading
+    updateSettings
   } = model
-  // Why host only: the host reads its own System default, never a WSL distro's.
-  const systemDefaultEmail =
-    accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  const systemDefaultEmail = claudeAccounts.systemDefaultEmail
   // Why the copy evidence: saving your own login as an account too is normal and needs no warning.
   const systemDefaultIsSaved =
     !!systemDefaultEmail &&
@@ -59,14 +50,13 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
     claudeAccounts.accounts.some(
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
-  const addDisabled = claudeAction !== 'idle' || wslCapabilitiesLoading || accountRuntimeUnavailable
+  const addDisabled = claudeAction !== 'idle'
   const addClaudeAccount = (copyLink: boolean): Promise<void> =>
     runClaudeAccountAction('adding', () =>
       withCopiedClaudeLink(
         copyLink,
         window.api.claudeAccounts.add({
-          runtime: accountRuntime.runtime,
-          wslDistro: accountRuntime.wslDistro,
+          runtime: 'host',
           copyLink
         })
       )
@@ -144,7 +134,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                   )}
                   {translate('auto.components.settings.AccountsPane.b0e948a4f9', 'Add Account')}
                 </Button>
-                {canOfferClaudeSignInLink(accountRuntime.runtime) ? (
+                {canOfferClaudeSignInLink() ? (
                   <ClaudeSignInLinkMenu
                     variant="outline"
                     disabled={addDisabled}
@@ -175,12 +165,11 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
               void runClaudeAccountAction('select:system', () =>
                 selectClaudeProviderAccount(accountOwner, {
                   accountId: null,
-                  runtime: accountRuntime.runtime,
-                  wslDistro: accountRuntime.wslDistro
+                  runtime: 'host'
                 })
               )
             }
-            disabled={claudeAction !== 'idle' || accountRuntimeUnavailable}
+            disabled={claudeAction !== 'idle'}
             className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2.5 text-left transition-colors ${
               systemClaudeActive
                 ? 'border-foreground/20 bg-accent/15'
@@ -239,7 +228,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
               </Button>
             </div>
           ) : null}
-          {visibleClaudeAccounts.length === 0 ? (
+          {claudeAccounts.accounts.length === 0 ? (
             <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
               {isRemoteAccountScope
                 ? translate(
@@ -256,29 +245,20 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
           ) : (
             <SavedAccountRoster
               key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
-              accounts={visibleClaudeAccounts}
+              accounts={claudeAccounts.accounts}
               renderRow={(account, index, filtering) => {
-                const isActive = providerAccountIsActiveInView(
-                  account,
-                  claudeAccounts,
-                  accountRuntime,
-                  accountVisibilityOptions
-                )
+                const isActive = getProviderAccountActiveId(claudeAccounts) === account.id
                 const isReauthing = claudeAction === `reauth:${account.id}`
-                const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
-                const accountRuntimeView = getProviderAccountRuntime(account)
+                const isBusy = claudeAction !== 'idle'
                 const reauthenticate = (copyLink: boolean): Promise<void> =>
-                  runClaudeAccountAction(
-                    `reauth:${account.id}`,
-                    () =>
-                      withCopiedClaudeLink(
-                        copyLink,
-                        window.api.claudeAccounts.reauthenticate({
-                          accountId: account.id,
-                          copyLink
-                        })
-                      ),
-                    accountRuntimeView
+                  runClaudeAccountAction(`reauth:${account.id}`, () =>
+                    withCopiedClaudeLink(
+                      copyLink,
+                      window.api.claudeAccounts.reauthenticate({
+                        accountId: account.id,
+                        copyLink
+                      })
+                    )
                   )
 
                 return (
@@ -294,14 +274,11 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                       <button
                         type="button"
                         onClick={() => {
-                          void runClaudeAccountAction(
-                            `select:${account.id}`,
-                            () =>
-                              selectClaudeProviderAccount(accountOwner, {
-                                accountId: account.id,
-                                ...accountRuntimeView
-                              }),
-                            accountRuntimeView
+                          void runClaudeAccountAction(`select:${account.id}`, () =>
+                            selectClaudeProviderAccount(accountOwner, {
+                              accountId: account.id,
+                              runtime: 'host'
+                            })
                           )
                         }}
                         disabled={isBusy || account.needsSignIn}
@@ -315,7 +292,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                             variant="outline"
                             className="h-4 shrink-0 rounded px-1.5 text-[10px] font-medium leading-none text-foreground/70"
                           >
-                            {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}
+                            {accountRuntimeLabel}
                           </Badge>
                           {isActive ? (
                             <Badge
@@ -344,7 +321,6 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                           state={accountUsage}
                           provider="claude"
                           accountId={account.id}
-                          accountRuntime={accountRuntimeView}
                           active={isActive}
                         />
                       </button>
@@ -367,7 +343,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                             )}
                             {translate('accounts.claude.signInAgain', 'Sign in again')}
                           </Button>
-                          {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
+                          {canOfferClaudeSignInLink() ? (
                             <ClaudeSignInLinkMenu
                               variant="ghost"
                               disabled={isRemoteAccountScope || isBusy}
@@ -380,10 +356,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                           size="xs"
                           onClick={(event) => {
                             event.stopPropagation()
-                            setRemoveClaudeTarget({
-                              id: account.id,
-                              runtime: getProviderAccountRuntime(account)
-                            })
+                            setRemoveClaudeAccountId(account.id)
                           }}
                           disabled={isBusy}
                           className="h-6 px-2 text-muted-foreground hover:text-destructive"
@@ -395,7 +368,7 @@ export function renderClaudeAccountsSection(model: AccountsPaneSectionModel): Re
                           <AccountPresentationMenu
                             account={account}
                             first={filtering || index === 0}
-                            last={filtering || index === visibleClaudeAccounts.length - 1}
+                            last={filtering || index === claudeAccounts.accounts.length - 1}
                             disabled={isBusy}
                             onEdit={(edit) =>
                               void runClaudeAccountAction(`presentation:${account.id}`, () =>

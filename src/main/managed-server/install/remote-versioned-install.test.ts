@@ -32,7 +32,6 @@ import { acquireInstallLock } from './remote-install-lock'
 import {
   isRelayGcClaimed,
   relayGcClaimPath,
-  releaseRelayGcClaim,
   tryAcquireRelayGcClaim,
   waitForRelayGcClaimRelease
 } from './remote-install-gc-claim'
@@ -43,11 +42,6 @@ const conn = {} as SshConnection
 const mockExec = vi.mocked(execCommand)
 const mockExists = vi.mocked(existsSync)
 const mockRead = vi.mocked(readFileSync)
-
-function decodePowerShellCommand(command: string): string {
-  const match = command.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)/)
-  return match ? Buffer.from(match[1], 'base64').toString('utf16le') : ''
-}
 
 describe('readLocalFullVersion', () => {
   beforeEach(() => {
@@ -420,30 +414,6 @@ describe('relay GC claim', () => {
     expect(mockExec).toHaveBeenCalledTimes(5)
   })
 
-  it('writes and conditionally releases the Windows sibling claim owner token', async () => {
-    const windows = getRemoteHostPlatform('win32-x64')
-    mockExec.mockResolvedValueOnce('OK').mockResolvedValueOnce('').mockResolvedValueOnce('RELEASED')
-
-    const token = await tryAcquireRelayGcClaim(conn, 'C:/relay/version', windows)
-    expect(token).toEqual(expect.any(String))
-    await expect(releaseRelayGcClaim(conn, 'C:/relay/version', token!, windows)).resolves.toBe(
-      'released'
-    )
-
-    const ownerScript = decodePowerShellCommand(mockExec.mock.calls[1]?.[1] ?? '')
-    const releaseScript = decodePowerShellCommand(mockExec.mock.calls[2]?.[1] ?? '')
-    expect(ownerScript).toContain('Set-Content -LiteralPath')
-    expect(ownerScript).toContain('.gc-claim/.gc-owner')
-    expect(releaseScript).toContain('Get-Content -LiteralPath')
-    expect(releaseScript).toContain('-cne')
-    expect(releaseScript).toContain('Remove-Item -LiteralPath')
-    expect(releaseScript).toContain("'RELEASED'")
-    expect(releaseScript).toContain("'LOST'")
-    expect(releaseScript).toContain("'UNKNOWN'")
-    expect(releaseScript).not.toContain('}; elseif')
-    expect(releaseScript).not.toContain('{;')
-  })
-
   it('conditionally releases a claim when the owner write reply is lost', async () => {
     mockExec
       .mockResolvedValueOnce('OK')
@@ -535,21 +505,6 @@ describe('gcOldRemoteInstallVersions', () => {
     expect(removeCommands).toEqual([
       "rm -rf '/home/u/.quirky-remote/quirkyd-0.1.0+abc.gc-tombstone.123.456'"
     ])
-  })
-
-  it('cleans only strict Windows orphan tombstones even with no candidates', async () => {
-    const windows = getRemoteHostPlatform('win32-x64')
-    mockExec
-      .mockResolvedValueOnce(
-        'quirkyd-v0.1.0.gc-tombstone.123.456\nquirkyd-v0.1.0.gc-tombstone.latest.456\n'
-      )
-      .mockResolvedValueOnce('')
-
-    await collectOldVersions('C:/Users/u', 'C:/Users/u/.quirky-remote/quirkyd-0.1.0+bbb', windows)
-
-    const removeScript = decodePowerShellCommand(mockExec.mock.calls[1]?.[1] ?? '')
-    expect(removeScript).toContain('quirkyd-v0.1.0.gc-tombstone.123.456')
-    expect(removeScript).not.toContain('quirkyd-v0.1.0.gc-tombstone.latest.456')
   })
 
   it('retries orphan tombstone cleanup on a later GC pass', async () => {

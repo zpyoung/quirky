@@ -28,8 +28,6 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 const execFileSyncMock = vi.mocked(execFileSync)
-
-const WINDOWS_SHORT_WORKTREE = 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\e2e-golden-file-save-1'
 const WINDOWS_LONG_WORKTREE = 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\e2e-golden-file-save-1'
 
 type GitCall = { args: string[]; cwd?: string }
@@ -68,34 +66,11 @@ describe('goldenWorktreePathsMatch', () => {
     realpathSyncNativeMock.mockImplementation((value: string) => value)
   })
 
-  it('matches a Windows 8.3 tmpdir alias to the long path Git lists', () => {
-    realpathSyncNativeMock.mockImplementation((value: string) =>
-      String(value).includes('RUNNER~1') ? WINDOWS_LONG_WORKTREE : String(value)
-    )
-
-    expect(goldenWorktreePathsMatch(WINDOWS_SHORT_WORKTREE, WINDOWS_LONG_WORKTREE, 'win32')).toBe(
-      true
-    )
-    expect(realpathSyncNativeMock).toHaveBeenCalledWith(WINDOWS_SHORT_WORKTREE)
-    expect(realpathSyncNativeMock).toHaveBeenCalledWith(WINDOWS_LONG_WORKTREE)
-  })
-
-  it('still folds slashes and case on Windows when realpath is a no-op', () => {
-    expect(
-      goldenWorktreePathsMatch(
-        'C:\\Users\\RUNNERADMIN\\AppData\\Local\\Temp\\wt',
-        'C:/Users/runneradmin/AppData/Local/Temp/wt',
-        'win32'
-      )
-    ).toBe(true)
-  })
-
   it('does not match distinct worktrees after canonicalization', () => {
     expect(
       goldenWorktreePathsMatch(
         'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\e2e-golden-a',
-        'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\e2e-golden-b',
-        'win32'
+        'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\e2e-golden-b'
       )
     ).toBe(false)
   })

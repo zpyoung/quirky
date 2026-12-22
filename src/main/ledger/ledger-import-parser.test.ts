@@ -89,34 +89,6 @@ describe('legacy ledger import parser', () => {
     expect(result.records.map((record) => record.legacyId)).toEqual(['BUG-2', 'BUG-3'])
   })
 
-  it('keeps Windows paths and nested headings/code in field content', () => {
-    const result = parseLedgerImportSources(
-      [
-        {
-          path: 'BUGS.md',
-          content: [
-            '## BUG-4: Windows',
-            'Title: Windows',
-            'File: C:\\repo\\src\\a.ts:9',
-            'Description: before',
-            '### Implementation note',
-            '  ```ts',
-            '  const value = "x"',
-            '  ```',
-            'after',
-            'Severity: low'
-          ].join('\n')
-        }
-      ],
-      base
-    )
-    expect(result.skipped).toEqual([])
-    expect(result.records[0].content).toMatchObject({
-      file: { path: 'C:\\repo\\src\\a.ts', line: 9 }
-    })
-    expect(result.records[0].content.description).toContain('Implementation note')
-  })
-
   it('skips non-ADR records without explicit ids and duplicate table headers', () => {
     const result = parseLedgerImportSources(
       [

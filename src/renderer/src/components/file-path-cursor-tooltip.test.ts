@@ -42,13 +42,6 @@ describe('splitTrailingSegment', () => {
     expect(splitTrailingSegment('/foo')).toEqual({ directory: '/', filename: 'foo' })
   })
 
-  it('preserves Windows separators', () => {
-    expect(splitTrailingSegment('C:\\repo\\src\\a.ts')).toEqual({
-      directory: 'C:\\repo\\src\\',
-      filename: 'a.ts'
-    })
-  })
-
   it('returns no directory for a bare filename', () => {
     expect(splitTrailingSegment('README.md')).toEqual({ directory: '', filename: 'README.md' })
   })

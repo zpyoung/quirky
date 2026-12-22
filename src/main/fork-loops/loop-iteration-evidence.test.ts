@@ -76,7 +76,6 @@ function contextWith(config: LoopConfig, kind: 'git' | 'folder' = 'folder'): Ite
       workspace: {
         kind,
         workspacePath: '/work',
-        pathFlavor: 'posix',
         fs: {
           readFile: async () => ({ content: '', isBinary: false }),
           writeFile: async () => undefined,
@@ -400,7 +399,6 @@ describe('gatherIterationEvidence checkpoint commits', () => {
       const workspace = {
         kind: 'git' as const,
         workspacePath: root,
-        pathFlavor: 'posix' as const,
         fs: createLocalLoopFilesystem(),
         runGit
       }

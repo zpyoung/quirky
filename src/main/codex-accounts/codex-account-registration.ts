@@ -17,11 +17,9 @@ import type { CodexConfigMirror } from './codex-config-mirror'
 import type { CodexManagedHomeLifecycle } from './codex-managed-home-lifecycle'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 import {
-  getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
   normalizeCodexRuntimeSelection,
-  setSelectedCodexAccountIdForTarget,
-  type CodexAccountSelectionTarget
+  setSelectedCodexAccountIdForTarget
 } from './runtime-selection'
 
 type CodexAccountRegistrationDependencies = {
@@ -83,10 +81,8 @@ export class CodexAccountRegistration {
     const account = this.dependencies.selection.requireAccount(accountId)
     const managedHomePath =
       await this.dependencies.managedHomePaths.ensureForReauthentication(account)
-    const accountTarget = getCodexSelectionTargetForAccount(account)
     const selectedAccountId = getSelectedCodexAccountIdForTarget(
-      this.dependencies.store.getSettings(),
-      accountTarget
+      this.dependencies.store.getSettings()
     )
     // Why: decided from the pre-login capture, never a post-login read — the
     // runtime-home poll runs outside the mutation queue and can clear this lane
@@ -118,8 +114,7 @@ export class CodexAccountRegistration {
     )
     const activeSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(settings),
-      activateAfterLogin ? accountId : selectedAccountId,
-      accountTarget
+      activateAfterLogin ? accountId : selectedAccountId
     )
 
     // Why: login can transiently clear this runtime's selection; unrelated runtime validation must remain authoritative.
@@ -130,14 +125,14 @@ export class CodexAccountRegistration {
     })
     this.dependencies.configMirror.safeSyncToManagedHomes()
     this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
-    this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
+    this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: re-auth can change the underlying Codex identity, so force a fresh read to avoid showing stale quota.
-    this.startQuotaRefresh(undefined, accountTarget)
+    this.startQuotaRefresh(undefined)
     return this.dependencies.selection.snapshot()
   }
 
   private prepareManagedHomeForLogin(managedHomePath: string, accountId: string): void {
-    const canonicalConfig = this.dependencies.configMirror.readForManagedHome(managedHomePath)
+    const canonicalConfig = this.dependencies.configMirror.readHostConfig()
     this.dependencies.configMirror.assertOAuthAccountAddAllowed(canonicalConfig)
     this.dependencies.configMirror.safeSyncIntoManagedHome(
       managedHomePath,
@@ -160,8 +155,6 @@ export class CodexAccountRegistration {
       email: identity.email,
       managedHomePath: managedHome.managedHomePath,
       managedHomeRuntime: managedHome.managedHomeRuntime,
-      wslDistro: managedHome.wslDistro,
-      wslLinuxHomePath: managedHome.wslLinuxHomePath,
       providerAccountId: identity.providerAccountId,
       workspaceLabel: identity.workspaceLabel,
       workspaceAccountId: identity.workspaceAccountId,
@@ -183,22 +176,18 @@ export class CodexAccountRegistration {
       throw new Error('This Codex account is already added.')
     }
     const selection = normalizeCodexRuntimeSelection(settings)
-    const targetSelection = getCodexSelectionTargetForAccount(account)
     this.dependencies.store.updateSettings({
       codexManagedAccounts: [...settings.codexManagedAccounts, account],
-      activeCodexManagedAccountId: targetSelection.runtime === 'host' ? account.id : selection.host,
+      activeCodexManagedAccountId: account.id,
       activeCodexManagedAccountIdsByRuntime: setSelectedCodexAccountIdForTarget(
         selection,
-        account.id,
-        targetSelection
+        account.id
       )
     })
     try {
       this.dependencies.configMirror.safeSyncToManagedHomes()
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(account.id)
-      // Why: pass the account's selection target so a WSL account syncs the WSL
-      // runtime home instead of the default host target.
-      this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
+      this.dependencies.runtimeHome.syncForCurrentSelection()
     } catch (error) {
       // Why: settings were already written; if a post-write step fails, restore the
       // previous account/selection so the caller's managed-home cleanup cannot leave
@@ -211,7 +200,7 @@ export class CodexAccountRegistration {
       // Why: a failed post-write step must restore both persisted selection and
       // the runtime home it drives before the new managed home is removed.
       try {
-        this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
+        this.dependencies.runtimeHome.syncForCurrentSelection()
       } catch (rollbackError) {
         console.warn(
           '[codex-accounts] Failed to restore runtime home during rollback:',
@@ -221,24 +210,21 @@ export class CodexAccountRegistration {
       throw error
     }
 
-    const outgoingAccountId = getSelectedCodexAccountIdForTarget(settings, targetSelection)
+    const outgoingAccountId = getSelectedCodexAccountIdForTarget(settings)
     // Why: switching activates the new account, so cache the outgoing account's usage for the
     // switcher — in the background, since the probe must never block or fail a durable add.
-    this.startQuotaRefresh(outgoingAccountId, targetSelection)
+    this.startQuotaRefresh(outgoingAccountId)
     return this.dependencies.selection.snapshot()
   }
 
-  private startQuotaRefresh(
-    outgoingAccountId: string | null | undefined,
-    target: CodexAccountSelectionTarget | undefined
-  ): void {
+  private startQuotaRefresh(outgoingAccountId: string | null | undefined): void {
     // Why: quota probes against a cold per-account CODEX_HOME can take 10–25s
     // (RPC + HTTP fallback) and queue behind an in-flight global usage refresh.
     // The refresh synchronously flips usage to "fetching" before its first await,
     // so the switcher updates immediately; the probe itself must never block or
     // fail the already-durable account mutation.
     void this.dependencies.rateLimits
-      .refreshForCodexAccountChange(outgoingAccountId, target)
+      .refreshForCodexAccountChange(outgoingAccountId)
       .catch((error) => {
         console.error('[codex-accounts] Quota refresh after account change failed:', error)
       })

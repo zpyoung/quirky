@@ -31,29 +31,16 @@ export function ghRateLimitScopeKey(runtime: string, host: string): string {
   return `${runtime}:${host.toLowerCase()}`
 }
 
-export type GhRateLimitScopeParts =
-  | { runtime: 'native'; host: string }
-  | { runtime: 'wsl'; wslDistro: string; host: string }
+export type GhRateLimitScopeParts = { runtime: 'native'; host: string }
 
-// Why: the reset probe must spawn gh against the tripping scope's runtime and
-// host. Parsing lives next to the builder so the key format stays private to
-// this module instead of being string-split at call sites.
+// Why: the reset probe must spawn gh against the tripping scope's host. Parsing lives next to the
+// builder so the key format stays private to this module instead of being string-split at call sites.
 export function parseGhRateLimitScopeKey(scope: string): GhRateLimitScopeParts | null {
-  if (scope.startsWith('native:')) {
-    const host = scope.slice('native:'.length)
-    return host ? { runtime: 'native', host } : null
+  if (!scope.startsWith('native:')) {
+    return null
   }
-  if (scope.startsWith('wsl:')) {
-    // Hosts may carry a port (host:port), so only the first colon after the
-    // distro is a separator.
-    const rest = scope.slice('wsl:'.length)
-    const sep = rest.indexOf(':')
-    if (sep <= 0 || sep === rest.length - 1) {
-      return null
-    }
-    return { runtime: 'wsl', wslDistro: rest.slice(0, sep), host: rest.slice(sep + 1) }
-  }
-  return null
+  const host = scope.slice('native:'.length)
+  return host ? { runtime: 'native', host } : null
 }
 
 const DEFAULT_SCOPE = ghRateLimitScopeKey('native', 'github.com')

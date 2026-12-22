@@ -10,17 +10,13 @@ import {
   stopQuirkyRuntime,
   type CliResult
 } from './computer-cli-driver'
-import { quotePowerShellLiteral } from '../../../src/shared/powershell-native-argument'
 
 const execFileAsync = promisify(execFile)
 let textEditTempDir: string | null = null
 let safariDraftTempDir: string | null = null
 let safariDraftTitle: string | null = null
 let linuxTempDir: string | null = null
-let windowsTempDir: string | null = null
 let geditProcess: ChildProcess | null = null
-let notepadProcess: ChildProcess | null = null
-let notepadAppSelector: string | null = null
 
 export {
   ensureQuirkyRuntimeLaunched,
@@ -183,46 +179,6 @@ export async function killGedit(): Promise<void> {
   }
 }
 
-export async function ensureNotepadLaunched(): Promise<void> {
-  await killNotepad()
-  windowsTempDir = await mkdtemp(join(tmpdir(), 'quirky-computer-windows-e2e-'))
-  const filePath = join(windowsTempDir, `quirky-notepad-${Date.now()}.txt`)
-  await writeFile(filePath, 'seed', 'utf8')
-  await execFileAsync('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    `Start-Process notepad.exe -ArgumentList ${quotePowerShellLiteral(filePath)}`
-  ])
-  notepadAppSelector = `pid:${await findNotepadWindowPid(filePath)}`
-}
-
-export async function killNotepad(): Promise<void> {
-  const notepadPid = notepadAppSelector?.startsWith('pid:')
-    ? Number.parseInt(notepadAppSelector.slice(4), 10)
-    : notepadProcess?.pid
-  if (notepadPid) {
-    try {
-      await execFileAsync('taskkill.exe', ['/PID', String(notepadPid), '/T', '/F'])
-    } catch {
-      // The test-owned Notepad process may already be closed.
-    }
-    notepadProcess = null
-    notepadAppSelector = null
-  }
-  if (windowsTempDir) {
-    await rm(windowsTempDir, { force: true, recursive: true })
-    windowsTempDir = null
-  }
-}
-
-export function getNotepadAppSelector(): string {
-  if (!notepadAppSelector) {
-    throw new Error('Notepad has not been launched')
-  }
-  return notepadAppSelector
-}
-
 export function findRoleIndex(treeText: string, role: string | RegExp): number {
   const matcher =
     typeof role === 'string'
@@ -234,37 +190,6 @@ export function findRoleIndex(treeText: string, role: string | RegExp): number {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-async function findNotepadWindowPid(filePath: string): Promise<number> {
-  const targetName = filePath.split(/[\\/]/).at(-1) ?? filePath
-  const script = [
-    `$targetName = ${quotePowerShellLiteral(targetName)}`,
-    '$deadline = (Get-Date).AddSeconds(15)',
-    '$target = $null',
-    'while ((Get-Date) -lt $deadline -and $null -eq $target) {',
-    '  Start-Sleep -Milliseconds 250',
-    '  $target = Get-Process Notepad -ErrorAction SilentlyContinue |',
-    '    Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like "*$targetName*" } |',
-    '    Sort-Object StartTime -Descending |',
-    '    Select-Object -First 1',
-    '}',
-    'if ($null -eq $target) {',
-    '  $target = Get-Process Notepad -ErrorAction SilentlyContinue |',
-    '    Where-Object { $_.MainWindowHandle -ne 0 } |',
-    '    Sort-Object StartTime -Descending |',
-    '    Select-Object -First 1',
-    '}',
-    'if ($null -eq $target) { throw "No visible Notepad window found for $targetName" }',
-    'Write-Output $target.Id'
-  ].join('\n')
-  const result = await execFileAsync('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    script
-  ])
-  return Number.parseInt(result.stdout.trim(), 10)
 }
 
 function escapeAppleScript(value: string): string {

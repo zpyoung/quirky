@@ -1,9 +1,7 @@
 import type { ProviderRateLimits } from '../../../shared/rate-limit-types'
 import type { ZcodePlanSite } from '../../../shared/zcode-plan-sites'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth-service'
-import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/runtime-selection'
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
-import type { CodexAccountSelectionTarget } from '../../codex-accounts/runtime-selection'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home-service'
 
 export type {
@@ -17,16 +15,6 @@ export type { InactiveClaudeAccountInfo } from '../claude-fetcher'
 export type { ClaudeStatusLineRateLimits } from '../../../shared/claude-statusline-rate-limits'
 export type { NetworkProxySettings } from '../../../shared/network-proxy'
 export type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth-service'
-export type {
-  ClaudeAccountSelectionTarget,
-  NormalizedClaudeAccountSelectionTarget
-} from '../../claude-accounts/runtime-selection'
-export { normalizeClaudeAccountSelectionTarget } from '../../claude-accounts/runtime-selection'
-export type {
-  CodexAccountSelectionTarget,
-  NormalizedCodexAccountSelectionTarget
-} from '../../codex-accounts/runtime-selection'
-export { normalizeCodexAccountSelectionTarget } from '../../codex-accounts/runtime-selection'
 export type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home-service'
 
 export type InactiveCodexAccountInfo = {
@@ -34,13 +22,11 @@ export type InactiveCodexAccountInfo = {
   resolveHome: () => { kind: 'ready'; managedHomePath: string } | { kind: 'skip' }
 }
 
-export type CodexHomePathResolver = (
-  target?: CodexAccountSelectionTarget
-) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
+export type CodexHomePathResolver = () =>
+  | CodexRateLimitHomeResolution
+  | Promise<CodexRateLimitHomeResolution>
 export type KimiHomeResolver = () => Promise<KimiHomeResolution>
-export type ClaudeAuthPreparationResolver = (
-  target?: ClaudeAccountSelectionTarget
-) => Promise<ClaudeRuntimeAuthPreparation>
+export type ClaudeAuthPreparationResolver = () => Promise<ClaudeRuntimeAuthPreparation>
 
 export type OpenCodeGoRateLimitConfig = {
   sessionCookie: string
@@ -157,7 +143,7 @@ export function toErrorMessage(error: unknown): string {
 }
 
 export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Why: normalize mixed Windows separators for path attribution; preserve Linux case sensitivity.
+  // Why: normalize separators for path attribution; preserve Linux case sensitivity.
   const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
   return trimmed || null
 }

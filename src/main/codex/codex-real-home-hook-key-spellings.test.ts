@@ -71,7 +71,7 @@ async function reconcile(): Promise<void> {
 function linkCodexHomeToDotfiles(): string {
   const target = join(home, 'dotfiles-codex')
   mkdirSync(target)
-  symlinkSync(target, codexHome(), process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(target, codexHome(), 'dir')
   return join(realpathSync.native(target), 'hooks.json')
 }
 
@@ -108,7 +108,7 @@ describe('both spellings of a symlinked ~/.codex', () => {
 
   it('resolves the key through a symlinked HOME before ~/.codex exists', () => {
     const linkedHome = join(root, 'linked-home')
-    symlinkSync(home, linkedHome, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(home, linkedHome, 'dir')
     homedirMock.mockReturnValue(linkedHome)
 
     expect(getRealHomeHookKeySourcePaths()).toEqual([

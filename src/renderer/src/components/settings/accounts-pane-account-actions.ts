@@ -12,16 +12,12 @@ import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/codex-session-restart'
-import {
-  getProviderAccountActiveIdForView,
-  getProviderAccountRuntime
-} from './provider-account-visibility'
+import { getProviderAccountActiveId } from './provider-account-active-id'
 import type {
   ClaudeAccountAction,
   ClaudeAccountActionRunner,
   CodexAccountAction,
-  CodexAccountActionRunner,
-  LocalAccountRuntime
+  CodexAccountActionRunner
 } from './accounts-pane-types'
 import {
   getClaudeAccountErrorDescription,
@@ -36,7 +32,6 @@ type CodexActionContext = {
   settings: GlobalSettings
   /** Host whose roster the action writes. */
   accountOwner: RuntimeClientTarget
-  accountRuntime: LocalAccountRuntime
   isRemoteAccountScope: boolean
   codexAccounts: CodexRateLimitAccountsState
   setCodexAccounts: Dispatch<SetStateAction<CodexRateLimitAccountsState>>
@@ -53,7 +48,6 @@ export function createCodexAccountActionRunner(
 ): CodexAccountActionRunner {
   const {
     accountOwner,
-    accountRuntime,
     codexAccounts,
     fetchSettings,
     isCurrentAccountOwner,
@@ -75,10 +69,8 @@ export function createCodexAccountActionRunner(
     }
   }
 
-  // Why: remote Windows flattens host and WSL rows, so mutation follow-up must
-  // compare the selected row's runtime slot instead of the forced host view.
-  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    const previousActiveAccountId = getProviderAccountActiveIdForView(codexAccounts, actionRuntime)
+  return async (action, operation): Promise<void> => {
+    const previousActiveAccountId = getProviderAccountActiveId(codexAccounts)
     setCodexAction(action)
     try {
       const next = await operation()
@@ -87,7 +79,7 @@ export function createCodexAccountActionRunner(
         return
       }
       recordFeatureInteraction('codex-account-switching')
-      const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
+      const nextActiveAccountId = getProviderAccountActiveId(next)
       const shouldPromptRestart =
         action === 'adding' ||
         (action.startsWith('select:') && previousActiveAccountId !== nextActiveAccountId) ||
@@ -96,21 +88,6 @@ export function createCodexAccountActionRunner(
           action === `reauth:${nextActiveAccountId}`) ||
         (action.startsWith('remove:') && previousActiveAccountId !== nextActiveAccountId)
       if (shouldPromptRestart) {
-        // Why: `add` creates the managed home against the machine's own distro,
-        // so the slot it wrote is the created account's — not this row's, which
-        // may still say "WSL default". Found by diffing the roster rather than
-        // by the row's active id, which resolves to null once two distro slots
-        // are filled and would send the notice to the wrong lane.
-        const newAccounts =
-          action === 'adding'
-            ? next.accounts.filter(
-                (account) => !codexAccounts.accounts.some((prior) => prior.id === account.id)
-              )
-            : []
-        // Why exactly one: an unloaded prior roster makes every account look new,
-        // and picking one of those would aim the notice at an unrelated lane.
-        // Falling back to the row is the pre-existing behaviour, not a new risk.
-        const addedAccount = newAccounts.length === 1 ? newAccounts[0] : undefined
         void markLiveCodexSessionsForRestart({
           previousAccountLabel: resolveCodexRestartPromptAccountLabel(
             codexAccounts.accounts,
@@ -124,12 +101,8 @@ export function createCodexAccountActionRunner(
           // tell the store whether this switch lands back on the launch account.
           previousAccountId: previousActiveAccountId ?? null,
           nextAccountId: nextActiveAccountId ?? null,
-          // Why: the mutation wrote this row's slot only, so panes on any other
-          // lane still launch under the account they already had.
           owner: accountOwner,
-          target: addedAccount ? getProviderAccountRuntime(addedAccount) : actionRuntime,
-          // Why: clearing a distro-less WSL row nulls every distro slot at once.
-          clearsEveryWslDistro: action === 'select:system'
+          target: { runtime: 'host' }
         })
       }
     } catch (error) {
@@ -156,7 +129,6 @@ export function createCodexAccountActionRunner(
 type ClaudeActionContext = {
   /** Host whose roster the action writes. */
   accountOwner: RuntimeClientTarget
-  accountRuntime: LocalAccountRuntime
   isRemoteAccountScope: boolean
   claudeAccounts: ClaudeRateLimitAccountsState
   setClaudeAccounts: Dispatch<SetStateAction<ClaudeRateLimitAccountsState>>
@@ -172,7 +144,6 @@ export function createClaudeAccountActionRunner(
 ): ClaudeAccountActionRunner {
   const {
     accountOwner,
-    accountRuntime,
     claudeAccounts,
     fetchSettings,
     isCurrentAccountOwner,
@@ -190,8 +161,8 @@ export function createClaudeAccountActionRunner(
     }
   }
 
-  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    const previousActiveAccountId = getProviderAccountActiveIdForView(claudeAccounts, actionRuntime)
+  return async (action, operation): Promise<void> => {
+    const previousActiveAccountId = getProviderAccountActiveId(claudeAccounts)
     setClaudeAction(action)
     try {
       const next = await operation()
@@ -200,7 +171,7 @@ export function createClaudeAccountActionRunner(
         return
       }
       recordFeatureInteraction('claude-account-switching')
-      const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
+      const nextActiveAccountId = getProviderAccountActiveId(next)
       const switched = previousActiveAccountId !== nextActiveAccountId
       const showUpdatedToast = (): void => {
         toast.info(
@@ -226,7 +197,7 @@ export function createClaudeAccountActionRunner(
         // Why: the restart dialog and confirmation already name the new account.
         void handleRunningClaudeSessionsAfterSwitch({
           owner: accountOwner,
-          target: actionRuntime,
+          target: { runtime: 'host' },
           before: { state: claudeAccounts, accountId: previousActiveAccountId },
           after: { state: next, accountId: nextActiveAccountId }
         }).then((outcome) => {

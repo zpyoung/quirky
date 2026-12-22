@@ -1,17 +1,10 @@
-import { transcriptFileStat } from './wsl-transcript-fs-access'
-import { WslTranscriptFsError } from './wsl-transcript-fs-gate'
+import { transcriptFileStat } from './transcript-fs-access'
 
-export async function transcriptWatcherPathIsInstallable(
-  filePath: string,
-  signal?: AbortSignal
-): Promise<boolean> {
+export async function transcriptWatcherPathIsInstallable(filePath: string): Promise<boolean> {
   try {
-    await transcriptFileStat(filePath, 'exact', signal)
+    await transcriptFileStat(filePath)
     return true
-  } catch (error) {
-    if (error instanceof WslTranscriptFsError) {
-      throw error
-    }
+  } catch {
     return false
   }
 }

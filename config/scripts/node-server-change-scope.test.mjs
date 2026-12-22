@@ -163,7 +163,7 @@ it.each([
   'config/scripts/node-server-qualification.mjs',
   'config/scripts/node-server-native-compat-scope.mjs',
   'config/patches/node-pty@1.1.0.patch',
-  'native/windows-registry/src/addon.cc',
+  'native/macos-history-swipe/binding.gyp',
   '.github/actions/install-node-dependencies/action.yml',
   '.github/actions/restore-pnpm-verification/action.yml',
   '.github/actions/prepare-headless-compiler/action.yml',
@@ -282,20 +282,20 @@ it.each([
   { files: [], deferred: true, expected: 'should_run=true' },
   { files: ['package.json'], deferred: true, expected: 'should_run=true' },
   {
-    files: ['src/main/persistence/profile-state/profile-state-windows.ts'],
+    files: ['src/main/persistence/profile-state/profile-state-darwin.ts'],
     deferred: true,
     fullQualification: false,
     qualification: false,
-    runners: ['ubuntu-22.04'],
+    runners: ['ubuntu-22.04', 'macos-15'],
     expected: 'should_run=true'
   },
   {
-    files: ['src/main/persistence/profile-state/profile-state-windows.ts'],
+    files: ['src/main/persistence/profile-state/profile-state-darwin.ts'],
     deferred: true,
     expected: 'should_run=true'
   },
   {
-    files: ['src/main/providers/provider-windows.ts'],
+    files: ['src/main/providers/provider-darwin.ts'],
     deferred: true,
     fullQualification: false,
     expected: 'should_run=true'
@@ -397,7 +397,7 @@ it('keeps a Node harness smoke without widening it for an unrelated modified SSH
 
 it.each([
   ['src/main/daemon/daemon-authenticated-client-activity.test.ts', NODE_SERVER_RUNNERS, true],
-  ['src/main/daemon/daemon-endpoint-windows.test.ts', ['ubuntu-22.04'], false]
+  ['src/main/daemon/daemon-endpoint-darwin.test.ts', ['ubuntu-22.04', 'macos-15'], false]
 ])('retains daemon platform coverage: %s', async (daemon, runners, qualification) => {
   const root = qualificationTree({ [daemon]: 'throw Error("unselected")' })
   const diff = [registry, daemon, unrelatedSshUnit]

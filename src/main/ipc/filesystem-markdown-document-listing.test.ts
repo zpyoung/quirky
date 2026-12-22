@@ -11,17 +11,13 @@ import {
   resetFilesystemIpcMocks
 } from './filesystem-test-harness'
 
-const { listMarkdownDocumentsMock, localOptionsMock } = vi.hoisted(() => ({
-  listMarkdownDocumentsMock: vi.fn(),
-  localOptionsMock: vi.fn()
+const { listMarkdownDocumentsMock } = vi.hoisted(() => ({
+  listMarkdownDocumentsMock: vi.fn()
 }))
 
 vi.mock('./markdown-documents', async (importOriginal) => ({
   ...(await importOriginal<typeof MarkdownDocumentsModule>()),
   listMarkdownDocuments: listMarkdownDocumentsMock
-}))
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: localOptionsMock
 }))
 
 vi.mock('electron', async () => (await import('./filesystem-test-harness')).electronMock)
@@ -67,7 +63,6 @@ describe('registerFilesystemHandlers', () => {
   beforeEach(() => {
     resetFilesystemIpcMocks()
     listMarkdownDocumentsMock.mockReset().mockResolvedValue([])
-    localOptionsMock.mockReset().mockReturnValue({})
     // Reset module-level auth cache so each test starts with a fresh dirty
     // flag — prevents stale worktree data from a prior test's cache rebuild.
     invalidateAuthorizedRootsCache()
@@ -81,12 +76,7 @@ describe('registerFilesystemHandlers', () => {
     await expect(
       handlers.get('fs:listMarkdownDocuments')!(null, { rootPath: WORKTREE_FEATURE_PATH })
     ).resolves.toBe(documents)
-    expect(localOptionsMock).toHaveBeenCalledWith(
-      store,
-      WORKTREE_FEATURE_PATH,
-      WORKTREE_FEATURE_PATH
-    )
-    expect(listMarkdownDocumentsMock).toHaveBeenCalledWith(WORKTREE_FEATURE_PATH, {})
+    expect(listMarkdownDocumentsMock).toHaveBeenCalledWith(WORKTREE_FEATURE_PATH)
     expect(readdirMock).not.toHaveBeenCalled()
   })
 
@@ -137,7 +127,7 @@ describe('registerFilesystemHandlers', () => {
         name: 'Target'
       }
     ])
-    expect(listMarkdownDocumentsMock).toHaveBeenCalledWith(canonical, {})
+    expect(listMarkdownDocumentsMock).toHaveBeenCalledWith(canonical)
     await expect(
       handlers.get('fs:readFile')!(null, { filePath: path.join(alias, 'Target.md') })
     ).resolves.toEqual({ content: 'a'.repeat(10), isBinary: false })
@@ -159,6 +149,5 @@ describe('registerFilesystemHandlers', () => {
       })
     ).rejects.toThrow(SSH_HOST_NOT_SERVED_MESSAGE)
     expect(listMarkdownDocumentsMock).not.toHaveBeenCalled()
-    expect(localOptionsMock).not.toHaveBeenCalled()
   })
 })

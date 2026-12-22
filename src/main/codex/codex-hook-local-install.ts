@@ -71,7 +71,7 @@ export async function installCodexHooksExclusively(
 
   // Why: match by script filename (not exact command) so a fresh install sweeps stale entries from older builds or a different userData path.
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
-  const command = getManagedCommand(scriptPath)
+  const command = getManagedCommand()
   const hookPlan = getRuntimeHooksWithSystemUserHooks(config.hooks, isManagedCommand, configPath)
   if (!hookPlan) {
     return {

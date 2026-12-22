@@ -25,7 +25,6 @@
     "../src/renderer/src/components/terminal-pane/legacy-relay-bridge-panes.ts",
     "../src/preload/**/*",
     "../src/shared/**/*",
-    "../src/packages/process-host/src/__fixtures__/**/*",
     "../src/types/**/*"
   ],
   "compilerOptions": {

@@ -51,24 +51,6 @@ describe('PTY spawn health probe teardown', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('kills a cleanly exited Windows probe so its conout worker cannot hold the process open', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const proc = exitingPty(0)
-
-    await expect(runPtySpawnHealthProbe()).resolves.toBeUndefined()
-
-    expect(nodePty.spawn.mock.calls[0]![2]).toMatchObject({ useConptyDll: true })
-    expect(proc.kill).toHaveBeenCalledOnce()
-  })
-
-  it('kills a Windows probe that exits non-zero', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const proc = exitingPty(1)
-
-    await expect(runPtySpawnHealthProbe()).rejects.toThrow(/exited with code 1/)
-    expect(proc.kill).toHaveBeenCalledOnce()
-  })
-
   it('leaves a cleanly exited POSIX probe alone', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
     vi.stubEnv('BUN_BE_BUN', '1')

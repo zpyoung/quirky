@@ -191,13 +191,4 @@ describe('#8832 hard-wrapped path candidates glue next-line text into URLs', () 
     expect(opened).toBe(false)
     expect(url).toBeUndefined()
   })
-
-  it('opens only the HTTP URL when a Windows path shares the same row', () => {
-    const row0 = 'https://example.com/a C:\\Users\\demo\\file.txt'
-    const buffer = twoRowBuffer(row0, 'Description: more', { cols: 100 })
-    const { opened, url } = openUrlAt(buffer, 8, 1)
-
-    expect(opened).toBe(true)
-    expect(url).toBe('https://example.com/a')
-  })
 })

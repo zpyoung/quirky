@@ -1,5 +1,4 @@
 // Runs under the pinned Node: load the staged node-pty, open a PTY, echo, and exit.
-const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 
 const [nodePtyDir, expectedVersion, ...addons] = process.argv.slice(2)
@@ -15,15 +14,10 @@ const pty = require(nodePtyDir)
 for (const addon of addons) {
   require(addon)
 }
-if (process.platform === 'win32') {
-  // Loaded only by the non-DLL kill path; prove the shipped module still loads under this Node.
-  const { loadNativeModule } = require(join(nodePtyDir, 'lib', 'utils'))
-  loadNativeModule('conpty_console_list')
-}
 
 const token = 'quirky-prebuild-smoke-ok'
 
-function smokeSpawn(backend, windowsOptions) {
+function smokeSpawn(backend) {
   return new Promise((resolve) => {
     let output = ''
     let settled = false
@@ -36,8 +30,7 @@ function smokeSpawn(backend, windowsOptions) {
         cols: 80,
         rows: 24,
         cwd: tmpdir(),
-        env: process.env,
-        ...(process.platform === 'win32' ? windowsOptions : {})
+        env: process.env
       }
     )
     const timeout = setTimeout(() => {
@@ -69,11 +62,7 @@ function smokeSpawn(backend, windowsOptions) {
 }
 
 void (async () => {
-  await smokeSpawn('pty', { useConptyDll: true })
-  if (process.platform === 'win32') {
-    // node-pty picks winpty below build 18309 (#30906); `useConpty: false` forces it on this runner.
-    await smokeSpawn('winpty', { useConpty: false })
-  }
+  await smokeSpawn('pty')
   process.stdout.write(`${token} node=${process.version} napi=${process.versions.napi}\n`)
   process.exit(0)
 })()

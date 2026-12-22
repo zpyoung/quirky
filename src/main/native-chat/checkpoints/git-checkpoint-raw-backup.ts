@@ -55,8 +55,8 @@ export class RawWorkspaceBackup {
     const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
     const dir = path.join(parentDir, `quirky-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
     await mkdir(dir, { recursive: true })
-    // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
-    // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
+    // Stamp the start with the workspace's own filesystem clock (same device): file times can
+    // differ from Date.now(), which would flag files written just before rewind as edited.
     return new RawWorkspaceBackup(dir, (await lstat(dir, { bigint: true })).mtimeNs)
   }
 

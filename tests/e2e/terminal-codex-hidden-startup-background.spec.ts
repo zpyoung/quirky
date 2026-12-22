@@ -56,7 +56,7 @@ function codexLikeStartupCommand(marker: string): string {
     'setTimeout(render, 100);',
     'setInterval(() => {}, 1000);'
   ].join('')
-  // Why: delivered via a temp file — `node -e` quoting is not PowerShell-safe (#8521).
+  // Why: delivered via a temp file, which sidesteps `node -e` shell quoting.
   return stageNodeScriptForTerminal(script, { prefix: 'quirky-codex-startup-bg' }).command
 }
 

@@ -13,7 +13,7 @@ describe('matchNativeChatSplitShortcut', () => {
     expect(
       matchNativeChatSplitShortcut(
         { key: 'd', metaKey: false, ctrlKey: true, altKey: false, shiftKey: true },
-        'win32',
+        'linux',
         {}
       )
     ).toBe('right')

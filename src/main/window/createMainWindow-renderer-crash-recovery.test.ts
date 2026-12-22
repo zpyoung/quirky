@@ -23,24 +23,17 @@ vi.mock('../browser/browser-client-page-renderer-runtime', async () => {
 
 import { createMainWindow } from './createMainWindow'
 import { ipcMain } from 'electron'
-import { shouldRecoverRendererAfterProcessGone } from '../crash-reporting/process-gone-classification'
-import {
-  resetExpectedTeardownStateForTest,
-  resolveExpectedTeardownScope
-} from '../crash-reporting/expected-teardown-state'
 import {
   attachClientPageRendererMock,
   browserWindowMock,
   createRendererRecoveryWindowHarness,
   resetMainWindowMocks,
-  retireClientPageRendererMock,
-  withPlatform
+  retireClientPageRendererMock
 } from './createMainWindow-test-harness'
 
 describe('createMainWindow', () => {
   beforeEach(() => {
     resetMainWindowMocks()
-    resetExpectedTeardownStateForTest()
     vi.useRealTimers()
   })
 
@@ -388,46 +381,6 @@ describe('createMainWindow', () => {
     expect(browserWindowInstance.loadFile).toHaveBeenCalledTimes(2)
     expect(browserWindowInstance.loadURL).not.toHaveBeenCalled()
 
-    consoleError.mockRestore()
-  })
-
-  it('still preserves PTYs and reloads after Windows session-end', () => {
-    vi.useFakeTimers()
-
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { browserWindowInstance, windowHandlers } = createRendererRecoveryWindowHarness()
-    const onBeforeRecoveryReload = vi.fn()
-    const onRendererRecoveryExhausted = vi.fn()
-
-    withPlatform('win32', () => {
-      createMainWindow(null, {
-        onBeforeRecoveryReload,
-        onRendererRecoveryExhausted,
-        shouldRecoverRenderer: (details) =>
-          shouldRecoverRendererAfterProcessGone({
-            reason: details.reason,
-            expectedTeardown: resolveExpectedTeardownScope({
-              isQuitting: false,
-              isQuittingForUpdate: false,
-              isExpectedRendererReload: false,
-              includeSystemSessionEnd: false
-            })
-          })
-      })
-    })
-    windowHandlers['session-end']?.({} as never)
-    windowHandlers['render-process-gone']?.(
-      {} as never,
-      { reason: 'killed', exitCode: 1 } as Electron.RenderProcessGoneDetails
-    )
-    vi.advanceTimersByTime(250)
-
-    expect(onBeforeRecoveryReload).toHaveBeenCalledWith(143, 'automatic')
-    expect(browserWindowInstance.loadFile).toHaveBeenCalledTimes(2)
-    // Why the watchdog must stay quiet here: this reload is deliberate during logoff, and a process that
-    // outlives the session-end signal must not put a native modal on screen mid-teardown.
-    vi.runAllTimers()
-    expect(onRendererRecoveryExhausted).not.toHaveBeenCalled()
     consoleError.mockRestore()
   })
 

@@ -5,11 +5,6 @@ import {
   terminalOutputSchedulerDebugState as debugState
 } from './pane-terminal-output-scheduler-debug'
 import {
-  clearForegroundHoldSafety,
-  clearForegroundRelease,
-  isEntryDrainable
-} from './pane-terminal-foreground-queue-state'
-import {
   ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
   BACKGROUND_BACKLOG_WARNING,
   FOREGROUND_BACKLOG_WARNING,
@@ -28,7 +23,6 @@ export function discardDetachedQueueEntry(entry: QueueEntry): void {
   entry.chunkIndex = 0
   entry.queuedChars = 0
   entry.highPriority = false
-  clearForegroundRelease(entry)
 }
 
 export function queueCapExceeded(entry: QueueEntry): boolean {
@@ -58,7 +52,6 @@ export function replaceBacklogWithWarning(
       break
     }
   }
-  clearForegroundHoldSafety(entry)
   fireQueuedAckCredits(entry)
   const discarded = entry.chunks
   const startIndex = entry.chunkIndex
@@ -68,9 +61,7 @@ export function replaceBacklogWithWarning(
       retainedChars: warning.length,
       foreground: false,
       forceForegroundRefresh: false,
-      followupForegroundRefresh: false,
       shouldRefreshForegroundSynchronously: ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
-      stripTransientCursorShows: false,
       beforeWrite
     }
   ]
@@ -78,11 +69,9 @@ export function replaceBacklogWithWarning(
   entry.queuedChars = warning.length
   entry.backgroundBacklogDropped = true
   entry.highPriority = true
-  entry.foregroundHold = false
   if (debugEnabled && shouldNotify) {
     debugState.droppedBacklogCount++
   }
-  clearForegroundRelease(entry)
   recordQueueDebugPressure()
   entry.onBacklogReplaced?.(discarded, startIndex, shouldNotify)
 }
@@ -93,10 +82,7 @@ export function hasQueuedChunks(entry: QueueEntry): boolean {
 
 export function hasHighPriorityBacklog(): boolean {
   for (const entry of queuedByTerminal.values()) {
-    if (
-      isEntryDrainable(entry) &&
-      (entry.highPriority || entry.queuedChars > LARGE_BACKLOG_CHARS)
-    ) {
+    if (entry.highPriority || entry.queuedChars > LARGE_BACKLOG_CHARS) {
       return true
     }
   }

@@ -24,7 +24,7 @@ import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-a
 
 export type SshRemoteFileOptions = {
   hostPlatform?: RemoteHostPlatform
-  // Only uploadDirectory and writeFile honor this, and only on the non-Windows ssh2 branch.
+  // Only uploadDirectory and writeFile honor this, and only on the ssh2 branch.
   sftpNamespace?: SftpNamespacePathMapping
 }
 

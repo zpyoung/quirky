@@ -12,23 +12,19 @@
  * the process's whole life; redirecting means the deploy can disconnect and the supervisor
  * still owns a running service.
  */
-import type { QuirkydLaunchEnvEntry } from '../../ssh/quirkyd-host-transport'
 import {
   QUIRKYD_LAUNCHER_FILENAME,
   QUIRKYD_SERVER_ENTRY_FILENAME
 } from '../../../shared/quirkyd-artifacts'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import {
-  isWindowsRemoteHost,
   joinRemotePath,
   remoteBasename,
   remoteDirname,
   type RemoteHostPlatform
 } from '../../ssh/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
-import { QUIRKYD_WSL_HOST_ENV } from '../../ipc/wsl-guest-windows-drive-path'
 import {
-  assertPosixQuirkydHost as assertPosixHost,
   QUIRKYD_LOG_FILENAME,
   QUIRKYD_LAUNCH_MACHINE_COMMAND,
   QUIRKYD_PID_FILENAME,
@@ -40,7 +36,6 @@ import {
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { selectQuirkydSlotRuntimeCommand } from './quirkyd-remote-runtime'
 import { QUIRKYD_STOP_REQUEST_FILENAME } from '../../../shared/quirkyd-stop-request'
-import { quirkydWindowsSlotOpCommand } from './quirkyd-remote-windows-node'
 import {
   captureQuirkydLaunchSshSessionCommand,
   recordsQuirkydLaunchSshSession,
@@ -66,7 +61,7 @@ export type QuirkydLaunchSpec = {
 }
 
 /** Env a managed launch adds; an older quirkyd ignores both. */
-export function quirkydManagedLaunchEnv(
+function quirkydManagedLaunchEnv(
   spec: QuirkydLaunchSpec,
   env: NodeJS.ProcessEnv = process.env
 ): [string, string][] {
@@ -79,14 +74,6 @@ export function quirkydManagedLaunchEnv(
   ]
 }
 
-/**
- * How the candidate leaves the exec's session. `nohup … &` dies with its `wsl.exe --exec` session
- * on a distro without systemd, so a WSL slot starts in a session of its own.
- */
-export type QuirkydLaunchDetach = 'nohup' | 'setsid'
-
-const QUIRKYD_SETSID_PID_WAIT_TRIES = 100
-
 /** Halving V8's 16 MB semi-spaces saves ~30 MB idle RSS; a CLI flag because the heap cannot be resized later. */
 export const QUIRKYD_RUNTIME_V8_FLAGS = '--max-semi-space-size=8'
 
@@ -97,13 +84,7 @@ export const QUIRKYD_RUNTIME_V8_FLAGS = '--max-semi-space-size=8'
  * thing a future version can change. The deploy states the posture it intends rather than
  * inheriting whatever the installed build happens to default to.
  */
-export function quirkydLaunchCommand(
-  host: RemoteHostPlatform,
-  spec: QuirkydLaunchSpec,
-  detach: QuirkydLaunchDetach = 'nohup',
-  hostEnv: readonly QuirkydLaunchEnvEntry[] = []
-): string {
-  assertPosixHost(host)
+export function quirkydLaunchCommand(host: RemoteHostPlatform, spec: QuirkydLaunchSpec): string {
   const dir = quotePosixShell(spec.remoteInstallDir)
   // Relative to the `cd` below, which every use follows in the same shell: the slot path is most
   // of the sent bytes.
@@ -113,24 +94,22 @@ export function quirkydLaunchCommand(
   // Named once: the path is long, and every byte counts against the sent-command budget.
   const pidFile = '"$quirkyd_pid"'
   // Absolute: liveness matches the runtime's args against this path.
-  const entry = quotePosixShell(
-    joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME)
-  )
-  const baseDir = remoteDirname(spec.remoteInstallDir.replace(/\/+$/u, ''), host)
+  const entry = quotePosixShell(joinRemotePath(spec.remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME))
+  const baseDir = remoteDirname(spec.remoteInstallDir.replace(/\/+$/u, ''))
   // Only `~/.quirky-remote` itself; never tighten an unrelated parent a custom slot path names.
   const privateDirs = [
-    ...(remoteBasename(baseDir, host) === RELAY_REMOTE_DIR ? [baseDir] : []),
+    ...(remoteBasename(baseDir) === RELAY_REMOTE_DIR ? [baseDir] : []),
     spec.remoteInstallDir
   ]
   // Why in the launching shell: the detached list below runs in a subshell whose variables are lost.
-  const recordSession = detach === 'nohup' && recordsQuirkydLaunchSshSession(host)
+  const recordSession = recordsQuirkydLaunchSshSession(host)
   const launchEnv = [
     `QUIRKY_VERSION=${quotePosixShell(spec.fullVersion)}`,
     `QUIRKY_USER_DATA=${quotePosixShell(spec.userDataDir)}`,
     ...quirkydManagedLaunchEnv(spec).map(([name, value]) => `${name}=${quotePosixShell(value)}`)
   ]
   return [
-    `quirkyd_pid=${quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_PID_FILENAME))};`,
+    `quirkyd_pid=${quotePosixShell(joinRemotePath(spec.remoteInstallDir, QUIRKYD_PID_FILENAME))};`,
     // In the launching shell, so on the launched process's machine; empty where there is no boot id.
     `{ ${QUIRKYD_LAUNCH_MACHINE_COMMAND};}>"$quirkyd_pid${QUIRKYD_PID_MACHINE_FILENAME.slice(QUIRKYD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureQuirkydLaunchSshSessionCommand()] : []),
@@ -154,74 +133,22 @@ export function quirkydLaunchCommand(
     `{ chmod 600 ${pidFile} ${log} 2>/dev/null || :; } &&`,
     // A stop request the previous process never consumed must not stop this one.
     `rm -f ${quotePosixShell(QUIRKYD_STOP_REQUEST_FILENAME)} &&`,
-    ...(detach === 'setsid'
-      ? setsidLaunchTail(entry, spec, readiness, log, pidFile, launchEnv, hostEnv)
-      : [
-          // Why a group: its redirects open under 077 before the daemon gets the login umask back.
-          '{ umask "$quirkyd_login_umask" &&',
-          ...launchEnv,
-          // Keep $! equal to the runtime PID rather than a waiting shell's PID.
-          // Older clients identify the live PID by quirkyd.js; the pinned launcher loads the body in-place.
-          `exec nohup "$quirkyd_runtime" ${QUIRKYD_RUNTIME_V8_FLAGS} ${entry}`,
-          `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)};`,
-          `} > ${readiness} 2>> ${log} < /dev/null &`,
-          `echo $! > ${pidFile} &&`,
-          ...(recordSession
-            ? [`${writeQuirkydLaunchSshSessionCommand(host, spec.userDataDir)} &&`]
-            : []),
-          `cat ${pidFile}`
-        ])
+    // Why a group: its redirects open under 077 before the daemon gets the login umask back.
+    '{ umask "$quirkyd_login_umask" &&',
+    ...launchEnv,
+    // Keep $! equal to the runtime PID rather than a waiting shell's PID.
+    // Older clients identify the live PID by quirkyd.js; the pinned launcher loads the body in-place.
+    `exec nohup "$quirkyd_runtime" ${QUIRKYD_RUNTIME_V8_FLAGS} ${entry}`,
+    `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)};`,
+    `} > ${readiness} 2>> ${log} < /dev/null &`,
+    `echo $! > ${pidFile} &&`,
+    ...(recordSession ? [`${writeQuirkydLaunchSshSessionCommand(spec.userDataDir)} &&`] : []),
+    `cat ${pidFile}`
   ].join(' ')
 }
 
-/**
- * The forked child records its own PID (`$$` survives its exec into the runtime) because the
- * `setsid -f` parent exits at once. busybox `setsid` has no `-f`; backgrounding it is equivalent
- * there because a background child of a non-interactive shell never leads a process group.
- */
-function setsidLaunchTail(
-  entry: string,
-  spec: QuirkydLaunchSpec,
-  readiness: string,
-  log: string,
-  pidFile: string,
-  launchEnv: readonly string[],
-  hostEnv: readonly QuirkydLaunchEnvEntry[]
-): string[] {
-  return [
-    ...launchEnv,
-    // Only a setsid (WSL host) launch marks itself; SSH keeps its byte-for-byte command.
-    `${QUIRKYD_WSL_HOST_ENV}=1`,
-    ...hostEnv.map(([name, value]) => `${assertEnvName(name)}=${quotePosixShell(value)}`),
-    'sh -c \'quirkyd_detach() { if setsid -f true >/dev/null 2>&1; then setsid -f "$@"; ' +
-      'else setsid "$@" & fi; }; quirkyd_detach "$@"\' quirkyd-detach',
-    // The PID file is written under 077 before the daemon gets the login umask back.
-    `sh -c 'echo $$ > "$1" && umask "$2" && shift 2 && exec "$@"' quirkyd-launch ${pidFile}`,
-    '"$quirkyd_login_umask"',
-    `"$quirkyd_runtime" ${QUIRKYD_RUNTIME_V8_FLAGS} ${entry}`,
-    `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)}`,
-    `> ${readiness} 2>> ${log} < /dev/null &&`,
-    `quirkyd_wait=0; while [ ! -s ${pidFile} ] && [ "$quirkyd_wait" -lt ${QUIRKYD_SETSID_PID_WAIT_TRIES} ];`,
-    'do sleep 0.05; quirkyd_wait=$((quirkyd_wait + 1)); done;',
-    `cat ${pidFile}`
-  ]
-}
-
-function assertEnvName(name: string): string {
-  if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) {
-    throw new Error(`quirkyd_launch_env_name_invalid:${name}`)
-  }
-  return name
-}
-
-export function readQuirkydReadinessCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string
-): string {
-  assertPosixHost(host)
-  const readiness = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_READINESS_FILENAME)
-  )
+export function readQuirkydReadinessCommand(remoteInstallDir: string): string {
+  const readiness = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_READINESS_FILENAME))
   // One byte over the cap is enough to tell an oversized payload from a full one.
   return `head -c ${QUIRKYD_READINESS_MAX_BYTES + 1} ${readiness} 2>/dev/null || true`
 }
@@ -235,24 +162,11 @@ export function readQuirkydReadinessCommand(
  * neither a PID file nor a readiness file (which a launch creates first) answers
  * `NEVER_LAUNCHED`: nothing was ever started from it, so like `DEAD` it is proven exit.
  */
-export function quirkydLivenessProbeCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string
-): string {
-  if (isWindowsRemoteHost(host)) {
-    // Windows: PID plus process creation time (PIDs are reused); anything unanswerable is UNKNOWN, never DEAD.
-    return quirkydWindowsSlotOpCommand(host, remoteInstallDir, 'liveness', [remoteInstallDir])
-  }
-  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, QUIRKYD_PID_FILENAME))
-  const readiness = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_READINESS_FILENAME)
-  )
-  const launcher = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME)
-  )
-  const server = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_SERVER_ENTRY_FILENAME)
-  )
+export function quirkydLivenessProbeCommand(remoteInstallDir: string): string {
+  const pidFile = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_PID_FILENAME))
+  const readiness = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_READINESS_FILENAME))
+  const launcher = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME))
+  const server = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_SERVER_ENTRY_FILENAME))
   return [
     posixProcessAliveShellFunction({ refuseUnverifiable: true }),
     // A PID is no identity once reused: a process whose command line does not run this slot's
@@ -269,7 +183,7 @@ export function quirkydLivenessProbeCommand(
   ].join(' ')
 }
 
-export const QUIRKYD_NEVER_LAUNCHED = 'NEVER_LAUNCHED'
+const QUIRKYD_NEVER_LAUNCHED = 'NEVER_LAUNCHED'
 
 export type QuirkydLiveness = 'LIVE' | 'DEAD' | 'UNKNOWN' | typeof QUIRKYD_NEVER_LAUNCHED
 
@@ -351,11 +265,6 @@ function toServeReadiness(payload: Record<string, unknown>): ServeReadiness {
     boundEndpoint: typeof payload.boundEndpoint === 'string' ? payload.boundEndpoint : null,
     advertisedEndpoint:
       typeof payload.advertisedEndpoint === 'string' ? payload.advertisedEndpoint : null,
-    managedWslCliReconciliation:
-      payload.managedWslCliReconciliation === 'pending' ||
-      payload.managedWslCliReconciliation === 'failed'
-        ? payload.managedWslCliReconciliation
-        : 'settled',
     pairing: payload.pairing as ServeReadiness['pairing'],
     ...(payload.health ? { health: payload.health as ServeReadiness['health'] } : {})
   }

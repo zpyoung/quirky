@@ -12,7 +12,6 @@ import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
 import { ptySizes } from '../delivery/visibility-state'
 import { commitRuntimePtySize } from './spawn-commit-pty-size'
 import {
-  shouldSkipCodexHomeEnvForWindowsShell,
   recordCodexPaneAccountForSpawn,
   codexReattachedHomeRouteField
 } from '../host-env/codex-home'
@@ -27,10 +26,6 @@ import {
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
 import { seedResumeLaunchIdentityFromSpawn } from '../pane/resume-launch-identity'
 import { seedHeadlessTerminalFromSpawnResult } from '../pane/terminal-spawn-restore'
-import {
-  isNativeWindowsLocalPtySpawn,
-  markNativeWindowsConptyPty
-} from '../../../runtime/terminal-model-query-authority'
 import { toSshExecutionHostId } from '../../../../shared/execution-host'
 import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/terminal-session-state-save-failure'
 import { resolvePaneSpawnReservation } from '../pane/spawn-reservation'
@@ -57,15 +52,6 @@ async function commitReservedRuntimePtySpawn(ctx: RuntimePtySpawnState) {
   const correctStartupCwd = startupCwdFallback ? ctx.correctStartupCwd : undefined
   const savedStartupCwd = correctStartupCwd ?? ctx.requestedCwd
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(ctx.result)
-  if (
-    isNativeWindowsLocalPtySpawn({
-      connectionId: args.connectionId,
-      cwd: args.cwd,
-      shellOverride: ctx.daemonShellOverride
-    })
-  ) {
-    markNativeWindowsConptyPty(ctx.result.id)
-  }
   // Seed before the first disk await so live output appends to the restored history.
   seedHeadlessTerminalFromSpawnResult(ctx.deps.runtime, ctx.result, ctx.spawnIdentityPaneKey)
   seedTerminalRestoreRecordsFromSpawnResult(ctx.deps.runtime, ctx.result)
@@ -186,8 +172,7 @@ async function commitReservedRuntimePtySpawn(ctx: RuntimePtySpawnState) {
             ...(ctx.result.incarnationId ? { incarnationId: ctx.result.incarnationId } : {}),
             ...(providerReattachLaunchIdentity ? { providerReattachLaunchIdentity } : {})
           }
-        : undefined,
-      shouldSkipCodexHomeEnvForWindowsShell(ctx.daemonShellOverride, ctx.cwd)
+        : undefined
     )
     if (rejectedRegistration) {
       await rejectedRegistration

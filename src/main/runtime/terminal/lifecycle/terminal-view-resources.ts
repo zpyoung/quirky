@@ -41,8 +41,6 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
 
   protected readonly pairedRendererSessionOwnedPtyIds = new Set<string>()
 
-  protected wslDistroByPtyId = new Map<string, string>()
-
   protected titleObservationSequence = 0
 
   protected headlessTerminals = new Map<string, RuntimeHeadlessTerminal>()

@@ -6,13 +6,10 @@ import {
 
 describe('managed hook detection commands', () => {
   it('omits disabled agents and includes safe command overrides', () => {
-    const commands = buildManagedHookDetectionCommands(
-      {
-        disabledTuiAgents: ['claude'],
-        agentCmdOverrides: { codex: '/opt/codex custom' }
-      },
-      'linux'
-    )
+    const commands = buildManagedHookDetectionCommands({
+      disabledTuiAgents: ['claude'],
+      agentCmdOverrides: { codex: '/opt/codex custom' }
+    })
 
     expect(commands.some((command) => command.id === 'claude')).toBe(false)
     expect(commands).toContainEqual({ id: 'codex', cmd: '/opt/codex' })
@@ -23,7 +20,7 @@ describe('managed hook detection commands', () => {
   })
 
   it('requests a version only for Claude capability detection', () => {
-    const commands = buildManagedHookDetectionCommands(null, 'linux')
+    const commands = buildManagedHookDetectionCommands(null)
 
     expect(commands.find((command) => command.id === 'claude')).toMatchObject({
       reportVersion: true

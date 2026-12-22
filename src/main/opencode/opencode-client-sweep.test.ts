@@ -71,9 +71,11 @@ describe('parsePsCommLine', () => {
 
 describe('splitCommandLineArgv', () => {
   it('groups double-quoted spans', () => {
-    expect(
-      splitCommandLineArgv('"C:\\Program Files\\OpenCode\\opencode.exe" --session ses_1')
-    ).toEqual(['C:\\Program Files\\OpenCode\\opencode.exe', '--session', 'ses_1'])
+    expect(splitCommandLineArgv('"/Applications/Open Code/opencode" --session ses_1')).toEqual([
+      '/Applications/Open Code/opencode',
+      '--session',
+      'ses_1'
+    ])
   })
 
   it('splits plain argv on whitespace', () => {
@@ -93,11 +95,10 @@ describe('isOpenCodeClientArgv', () => {
   it('matches clients and rejects the serve daemon', () => {
     expect(isOpenCodeClientArgv(['opencode'])).toBe(true)
     expect(isOpenCodeClientArgv(['/opt/homebrew/bin/opencode', '--session', 'ses_1'])).toBe(true)
-    expect(isOpenCodeClientArgv(['C:\\tools\\opencode.exe'])).toBe(true)
-    expect(
-      isOpenCodeClientArgv(['C:\\Program Files\\OpenCode\\opencode.exe', '--session', 'ses_1'])
-    ).toBe(true)
-    expect(isOpenCodeClientArgv(['opencode.exe', 'serve', '--service'])).toBe(false)
+    expect(isOpenCodeClientArgv(['/Applications/Open Code/opencode', '--session', 'ses_1'])).toBe(
+      true
+    )
+    expect(isOpenCodeClientArgv(['opencode', 'serve', '--service'])).toBe(false)
     expect(isOpenCodeClientArgv(['node', 'server.js'])).toBe(false)
     expect(isOpenCodeClientArgv([])).toBe(false)
   })

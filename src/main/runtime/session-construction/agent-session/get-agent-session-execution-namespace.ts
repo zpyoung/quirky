@@ -1,7 +1,6 @@
 import { QuirkyRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
 import type { TerminalWorkspaceLaunchScope } from '../../runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
 import type {
   AgentLaunchPreferences,
   RuntimeAgentSessionRpcCaller,
@@ -15,7 +14,6 @@ import {
 } from '../../agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/tui-agent-startup'
-import { agentLaunchQuotingShell } from '../../../../shared/agent-launch-runtime'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withAgentSessionAccountEnv } from '../../agent-session-account-env'
 import {
@@ -33,15 +31,14 @@ export abstract class QuirkyRuntimeWithGetAgentSessionExecutionNamespace extends
       // legacy launch until an attested route can safely participate in claims.
       return null
     }
-    const wsl = parseWslUncPath(workspace.path)
     const principal =
       typeof process.getuid === 'function'
         ? `uid:${process.getuid()}`
         : `user:${process.env.USERNAME ?? ''}`
     return {
-      machine: wsl ? 'wsl-host' : `native:${process.platform}`,
+      machine: `native:${process.platform}`,
       principal,
-      container: wsl ? `wsl:${wsl.distro.toLocaleLowerCase('en-US')}` : 'native',
+      container: 'native',
       // Why: merging account roots is conservative (it may conflict) and can
       // never permit two TUIs to own one provider session.
       providerRoot: `profile-default:${agent}`
@@ -130,9 +127,9 @@ export abstract class QuirkyRuntimeWithGetAgentSessionExecutionNamespace extends
     if (!isTuiAgentEnabled(request.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
     }
-    const launchRuntime = this.resolveAgentLaunchRuntime(workspace, request.agent)
+    const launchRuntime = this.resolveAgentLaunchRuntime(workspace)
     const { platform } = launchRuntime
-    const shell = agentLaunchQuotingShell(launchRuntime)
+    const shell = 'posix'
     // Why: `workspace.repo` is display metadata and may be a row from another host; the launch
     // shape must match the PTY route this scope already resolved.
     const isRemote = Boolean(workspace.connectionId)

@@ -1,6 +1,5 @@
 import { app, nativeTheme } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { performance } from 'node:perf_hooks'
 import { is } from '@electron-toolkit/utils'
 import { AgentBrowserBridge } from '../browser/agent-browser-bridge'
 import { EmulatorBridge } from '../emulator/emulator-bridge'
@@ -11,8 +10,6 @@ import { BrowserExpectedUrlMismatch } from '../../shared/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/browser-client-page-command-failure'
 import { startPreGoneCrashSampling } from '../crash-reporting/process-gone-diagnostics'
 import { recordProcessGoneCrash } from './main-window-lifecycle-flags'
-import { handleGpuChildCrash } from './gpu-lifecycle'
-import { isGpuFallbackCrashCandidate } from '../crash-reporting/gpu-crash-fallback-decision'
 import { startCodexHooks } from '../codex/codex-hook-reconcile'
 import { hydrateAgentCliShellPath } from '../agent-hooks/local-agent-cli-presence'
 import { isAgentStatusHooksEnabledForAgent } from '../agent-hooks/managed-agent-hook-controls'
@@ -180,17 +177,6 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       systemErrorCode: details.systemErrorCode,
       type: details.type
     })
-    if (
-      isGpuFallbackCrashCandidate({
-        platform: process.platform,
-        processType: details.type,
-        reason: details.reason
-      })
-    ) {
-      const crashedAt = performance.now()
-      void state.gpuCrashDiagnostics?.record()
-      void handleGpuChildCrash(details.reason, details.exitCode ?? null, crashedAt)
-    }
   })
   // Switch point: awaited, as it queues behind in-flight writes and every later phase must read its tree.
   if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {

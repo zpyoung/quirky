@@ -45,8 +45,7 @@ export async function peekMigratedPaneRestoreCwd(
   requestedCwd: string | null | undefined,
   directoryUsable: (path: string) => Promise<boolean> = isSearchableDirectory
 ): Promise<string | null> {
-  // Hints are Linux paths for a WSL host; a Windows process never opens one.
-  if (requestedCwd?.trim() || workspace.connectionId || process.platform === 'win32') {
+  if (requestedCwd?.trim() || workspace.connectionId) {
     return null
   }
   let cwd: string | null

@@ -98,8 +98,7 @@ describe('prepareCodexAiVaultSessionResume', () => {
 
   it.each([
     ['no runtime home service', { runtimeHome: null }],
-    ['a rollout on another host', { executionHostId: 'runtime:paired' }],
-    ['a WSL home', { codexHome: String.raw`\\wsl.localhost\Ubuntu\home\u\.codex` }]
+    ['a rollout on another host', { executionHostId: 'runtime:paired' }]
   ] as const)('never looks for a fork home with %s', async (_name, overrides) => {
     const discovery = vi.fn(() => [peerHome, selectedHome])
 

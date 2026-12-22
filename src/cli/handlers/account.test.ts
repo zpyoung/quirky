@@ -12,7 +12,6 @@ const {
   resolveCliCommandMock,
   rmSyncMock,
   spawnMock,
-  stdioForWindowsInteractiveChildMock,
   writeKeychainMock
 } = vi.hoisted(() => ({
   deleteKeychainMock: vi.fn(),
@@ -21,12 +20,11 @@ const {
   resolveCliCommandMock: vi.fn(),
   rmSyncMock: vi.fn(),
   spawnMock: vi.fn(),
-  stdioForWindowsInteractiveChildMock: vi.fn(),
   writeKeychainMock: vi.fn()
 }))
 
 // Why: keep real temp-dir cleanup by default so leak assertions stay honest,
-// while allowing deterministic Windows EBUSY coverage.
+// while allowing deterministic EBUSY coverage.
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
   rmSyncMock.mockImplementation(actual.rmSync)
@@ -50,18 +48,10 @@ vi.mock('../../shared/node-cli-command-resolution', async (importOriginal) => ({
   getVersionManagerBinPaths: getVersionManagerBinPathsMock,
   resolveCliCommand: resolveCliCommandMock
 }))
-vi.mock('../../shared/windows-console-input', () => ({
-  stdioForWindowsInteractiveChild: stdioForWindowsInteractiveChildMock
-}))
 
 import { ACCOUNT_HANDLERS } from './account'
 import type { HandlerContext } from '../dispatch'
 import type { RuntimeClient } from '../runtime-client'
-import {
-  getCmdExePath,
-  WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR,
-  WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL
-} from '../../shared/windows-batch-spawn'
 import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
@@ -99,8 +89,6 @@ describe('account CLI handlers', () => {
   const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const originalElectronRunAsNode = process.env.ELECTRON_RUN_AS_NODE
   const originalPathAlias = process.env.Path
-  const originalWslDistroName = process.env.WSL_DISTRO_NAME
-  const originalBridgeDistro = process.env.QUIRKY_CLI_WSL_DISTRO
   const callMock = vi.fn()
   const client = { call: callMock } as unknown as RuntimeClient
   let logSpy: ReturnType<typeof vi.spyOn>
@@ -118,10 +106,6 @@ describe('account CLI handlers', () => {
   beforeEach(() => {
     Object.defineProperty(process, 'platform', originalPlatform)
     spawnMock.mockReset().mockImplementation(() => successfulChild())
-    stdioForWindowsInteractiveChildMock.mockReset().mockImplementation((json: boolean) => ({
-      stdio: ['inherit', json ? process.stderr : 'inherit', 'inherit'],
-      dispose: vi.fn()
-    }))
     resolveCliCommandMock.mockReset().mockImplementation((command: string) => command)
     getVersionManagerBinPathsMock.mockReset().mockReturnValue([])
     readKeychainMock.mockReset().mockResolvedValue(null)
@@ -146,10 +130,6 @@ describe('account CLI handlers', () => {
     )
     logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     process.env.ELECTRON_RUN_AS_NODE = '1'
-    // Why: a test run inside a real distro carries WSL_DISTRO_NAME, which would
-    // leak WSL attribution into every faked-win32 add below.
-    delete process.env.WSL_DISTRO_NAME
-    delete process.env.QUIRKY_CLI_WSL_DISTRO
   })
 
   afterEach(() => {
@@ -164,16 +144,6 @@ describe('account CLI handlers', () => {
       delete process.env.Path
     } else {
       process.env.Path = originalPathAlias
-    }
-    if (originalBridgeDistro === undefined) {
-      delete process.env.QUIRKY_CLI_WSL_DISTRO
-    } else {
-      process.env.QUIRKY_CLI_WSL_DISTRO = originalBridgeDistro
-    }
-    if (originalWslDistroName === undefined) {
-      delete process.env.WSL_DISTRO_NAME
-    } else {
-      process.env.WSL_DISTRO_NAME = originalWslDistroName
     }
   })
 
@@ -196,98 +166,6 @@ describe('account CLI handlers', () => {
     })
   })
 
-  it('passes Windows console device handles to the login child instead of inheriting Electron stdio', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const dispose = vi.fn()
-    stdioForWindowsInteractiveChildMock.mockReturnValue({
-      stdio: [11, 'inherit', 'inherit'],
-      dispose
-    })
-
-    await ACCOUNT_HANDLERS['account add'](context('codex'))
-
-    expect(spawnMock).toHaveBeenCalledWith(
-      'codex',
-      ['login', '--device-auth'],
-      expect.objectContaining({ stdio: [11, 'inherit', 'inherit'] })
-    )
-    expect(dispose).toHaveBeenCalledTimes(1)
-  })
-
-  it('disposes the Windows console input fd when spawn throws synchronously', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const dispose = vi.fn()
-    stdioForWindowsInteractiveChildMock.mockReturnValue({
-      stdio: [11, 'inherit', 'inherit'],
-      dispose
-    })
-    spawnMock.mockImplementationOnce(() => {
-      throw new Error('invalid stdio')
-    })
-
-    await expect(ACCOUNT_HANDLERS['account add'](context('codex'))).rejects.toThrow('invalid stdio')
-
-    expect(dispose).toHaveBeenCalledOnce()
-  })
-
-  it('keeps JSON login prompts off the CLI stdout envelope when console fds are attached', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    stdioForWindowsInteractiveChildMock.mockReturnValue({
-      stdio: [11, process.stderr, 'inherit'],
-      dispose: vi.fn()
-    })
-
-    await ACCOUNT_HANDLERS['account add'](context('codex', true))
-
-    expect(spawnMock).toHaveBeenCalledWith(
-      'codex',
-      ['login', '--device-auth'],
-      expect.objectContaining({ stdio: [11, process.stderr, 'inherit'] })
-    )
-  })
-
-  it('routes Windows package-manager shims through the safe cmd launcher', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    resolveCliCommandMock.mockReturnValue('C:\\tools\\codex.cmd')
-
-    await ACCOUNT_HANDLERS['account add'](context('codex'))
-
-    expect(spawnMock).toHaveBeenCalledWith(
-      getCmdExePath(),
-      ['/d', '/c', 'C:\\tools\\codex.cmd', 'login', '--device-auth'],
-      expect.objectContaining({ stdio: ['inherit', 'inherit', 'inherit'] })
-    )
-  })
-
-  it('launches a Windows shim installed under Program Files (x86)', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    const shim = 'C:\\Program Files (x86)\\nodejs\\codex.cmd'
-    resolveCliCommandMock.mockReturnValue(shim)
-
-    await ACCOUNT_HANDLERS['account add'](context('codex'))
-
-    expect(spawnMock).toHaveBeenCalledWith(
-      getCmdExePath(),
-      ['/d', '/c', shim, 'login', '--device-auth'],
-      expect.anything()
-    )
-  })
-
-  it('explains an unspawnable Windows shim path instead of leaking the error sentinel', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    resolveCliCommandMock.mockReturnValue('C:\\Users\\A&B\\codex.cmd')
-
-    const error = await ACCOUNT_HANDLERS['account add'](context('codex')).catch(
-      (thrown: unknown) => thrown
-    )
-
-    expect(spawnMock).not.toHaveBeenCalled()
-    const message = error instanceof Error ? error.message : String(error)
-    expect(message).not.toBe(WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR)
-    expect(message).toContain('C:\\Users\\A&B\\codex.cmd')
-    expect(message).toContain(WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL)
-  })
-
   it('adds version-manager Node paths to the login child environment', async () => {
     const nodeBin = '/home/test/.nvm/versions/node/v22.0.0/bin'
     getVersionManagerBinPathsMock.mockReturnValue([nodeBin])
@@ -298,58 +176,18 @@ describe('account CLI handlers', () => {
     expect(path.split(delimiter)[0]).toBe(nodeBin)
   })
 
-  it('updates the effective Windows PATH regardless of native environment casing', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    process.env.Path = 'C:\\stale'
-    const nodeBin = 'C:\\Users\\test\\.volta\\bin'
-    const effectivePathBefore = process.env.PATH ?? process.env.Path ?? ''
-    getVersionManagerBinPathsMock.mockReturnValue([nodeBin])
-
-    await ACCOUNT_HANDLERS['account add'](context('codex'))
-
-    const env = spawnMock.mock.calls[0]?.[2].env as NodeJS.ProcessEnv
-    const pathValues = Object.entries(env)
-      .filter(([key]) => key.toLowerCase() === 'path')
-      .map(([, value]) => value)
-    expect(pathValues).toContain(`${nodeBin}${delimiter}${effectivePathBefore}`)
-  })
-
   it('runs login in the final profile and never reads, writes or cleans up Keychain credentials', async () => {
     await ACCOUNT_HANDLERS['account add'](context('claude'))
     expect(spawnMock.mock.calls[0]?.[2].env.CLAUDE_CONFIG_DIR).toBe('/fake/final-profile')
     expect(callMock).toHaveBeenCalledWith(
       'accounts.finishClaudeSignIn',
-      { accountId: 'draft', runtime: 'host', wslDistro: undefined },
+      { accountId: 'draft', runtime: 'host' },
       { timeoutMs: 300000 }
     )
     expect(readKeychainMock).not.toHaveBeenCalled()
     expect(writeKeychainMock).not.toHaveBeenCalled()
     expect(deleteKeychainMock).not.toHaveBeenCalled()
   })
-
-  it('ignores an ambient WSL distro in a native Windows account add', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    process.env.WSL_DISTRO_NAME = 'stale-Windows-value'
-    await ACCOUNT_HANDLERS['account add'](context('codex', false, String.raw`C:\work`))
-    const sourceHome = spawnMock.mock.calls[0]?.[2].env.CODEX_HOME
-    expect(callMock).toHaveBeenCalledWith('accounts.addCodexFromHome', { sourceHome })
-  })
-
-  it.each(['linux', 'darwin'])(
-    'keeps host attribution when the CLI runs on %s',
-    async (platform) => {
-      // Why: a Linux CLI talks to a Linux runtime whose accounts are host-lane;
-      // WSL_DISTRO_NAME there names the CLI's own environment, not a target lane.
-      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-      process.env.WSL_DISTRO_NAME = 'Ubuntu-22.04'
-      process.env.QUIRKY_CLI_WSL_DISTRO = 'Ubuntu-22.04'
-
-      await ACCOUNT_HANDLERS['account add'](context('codex'))
-
-      const sourceHome = spawnMock.mock.calls[0]?.[2].env.CODEX_HOME
-      expect(callMock).toHaveBeenCalledWith('accounts.addCodexFromHome', { sourceHome })
-    }
-  )
 
   it('waits for physical child close before removing interrupted login credentials', async () => {
     // Why: deleting first lets the still-live login recreate credentials afterward.
@@ -603,26 +441,6 @@ describe('account CLI handlers', () => {
       'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, or `--agent devin`.'
     )
     expect(spawnMock).not.toHaveBeenCalled()
-  })
-
-  it('marks an account selected for WSL as active in human output', async () => {
-    callMock.mockResolvedValue({
-      id: 'test',
-      ok: true,
-      result: {
-        claude: {
-          accounts: [{ id: 'claude-wsl', email: 'claude@example.com' }],
-          activeAccountId: null,
-          activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'claude-wsl' } }
-        },
-        codex: { accounts: [], activeAccountId: null }
-      },
-      _meta: { runtimeId: 'test-runtime' }
-    })
-
-    await ACCOUNT_HANDLERS['account list']({ ...context('claude'), flags: new Map() })
-
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('claude@example.com (active)'))
   })
 
   it('tells the user which saved Claude accounts need a fresh sign-in', async () => {

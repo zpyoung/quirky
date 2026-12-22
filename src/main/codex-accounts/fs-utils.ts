@@ -1,14 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, linkSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  renameSync
+} from 'node:fs'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { nodeFileContentsEqualSync } from '../../shared/node-file-content-equality'
-import {
-  copyFileWithWindowsRetry,
-  renameFileWithWindowsRetry,
-  renameFileWithWindowsRetryAsync
-} from '../../shared/windows-retry-file-operations'
-
-export { copyFileWithWindowsRetry, renameFileWithWindowsRetry, renameFileWithWindowsRetryAsync }
 
 export function writeFileAtomically(
   targetPath: string,
@@ -18,7 +19,7 @@ export function writeFileAtomically(
   const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
   try {
     writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
-    renameFileWithWindowsRetry(tmpPath, targetPath)
+    renameSync(tmpPath, targetPath)
   } catch (error) {
     rmSync(tmpPath, { force: true })
     throw error
@@ -54,7 +55,7 @@ export function removeFileAtomicallyIfUnchanged(
     throw error
   }
   try {
-    renameFileWithWindowsRetry(targetPath, heldPath)
+    renameSync(targetPath, heldPath)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return false
@@ -159,7 +160,7 @@ function attemptGuardedAtomicWrite(
     }
     assertHardLinkPublicationSupported(tmpPath, targetPath)
     try {
-      renameFileWithWindowsRetry(targetPath, heldPath)
+      renameSync(targetPath, heldPath)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return false

@@ -2,7 +2,6 @@ import { getManagedStatusLineScript as getUpstreamStatusLineScript } from '../cl
 
 export const SESSION_INFO_STATUSLINE_CHAIN_ENV = 'QUIRKY_SESSION_INFO_STATUSLINE_CHAIN_ACTIVE'
 export const POSIX_STATUSLINE_CHAIN_RUNNER = 'claude-statusline-user.sh'
-export const WINDOWS_STATUSLINE_CHAIN_RUNNER = 'claude-statusline-user.cmd'
 
 function getPosixChainBlock(): string {
   return [
@@ -47,29 +46,8 @@ function getPosixChainBlock(): string {
   ].join('\n')
 }
 
-function getWindowsChainBlock(): string {
-  const runner = `%USERPROFILE%\\.quirky\\agent-hooks\\${WINDOWS_STATUSLINE_CHAIN_RUNNER}`
-  const output = '%TEMP%\\quirky-statusline-chain-%QUIRKY_STATUSLINE_PANE_ID%.out'
-  return [
-    `if not defined ${SESSION_INFO_STATUSLINE_CHAIN_ENV} if exist "${runner}" (`,
-    // the guard must be set before the child spawns so a user command that re-enters stops here
-    `  set "${SESSION_INFO_STATUSLINE_CHAIN_ENV}=1"`,
-    `  "%ComSpec%" /d /s /c ""${runner}" < "%QUIRKY_STATUSLINE_PAYLOAD_FILE%"" >"${output}" 2>nul`,
-    `  if not errorlevel 1 type "${output}" 2>nul`,
-    `  del "${output}" 2>nul`,
-    ')'
-  ].join('\r\n')
-}
-
 /** Include context telemetry for API-key sessions as well as subscriber rate limits. */
-function widenStatusLineTelemetryGate(script: string, windows: boolean): string {
-  if (windows) {
-    const argumentEscape = '\\'
-    return script.replace(
-      `/c:${argumentEscape}"rate_limits${argumentEscape}" "%QUIRKY_STATUSLINE_PAYLOAD_FILE%"`,
-      `/c:${argumentEscape}"rate_limits${argumentEscape}" /c:${argumentEscape}"context_window${argumentEscape}" "%QUIRKY_STATUSLINE_PAYLOAD_FILE%"`
-    )
-  }
+function widenStatusLineTelemetryGate(script: string): string {
   return script.replace(
     '  *\'"rate_limits"\'*) ;;',
     '  *\'"rate_limits"\'*|*\'"context_window"\'*) ;;'
@@ -77,17 +55,8 @@ function widenStatusLineTelemetryGate(script: string, windows: boolean): string 
 }
 
 /** Add fail-open user-command chaining to the upstream managed statusline script. */
-export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'): string {
-  const windows = target === 'local' && process.platform === 'win32'
-  const upstream = widenStatusLineTelemetryGate(getUpstreamStatusLineScript(target), windows)
-  if (windows) {
-    const anchor = 'set "QUIRKY_STATUSLINE_STAMP_FILE='
-    const index = upstream.indexOf(anchor)
-    if (index === -1) {
-      return upstream
-    }
-    return `${upstream.slice(0, index)}${getWindowsChainBlock()}\r\n${upstream.slice(index)}`
-  }
+export function getManagedStatusLineScript(): string {
+  const upstream = widenStatusLineTelemetryGate(getUpstreamStatusLineScript())
 
   const anchor = 'if [ -z "$payload" ]; then\n  exit 0\nfi\n'
   const index = upstream.indexOf(anchor)

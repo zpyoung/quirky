@@ -29,7 +29,6 @@ type PasteTerminalClipboardDeps = {
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
   onLocalImagePasted?: (filePath: string) => void
-  forceBracketedMultilineTextPaste?: boolean
   protectedMultilineTextPasteOptions?: TerminalPasteTextOptions
   onTextPasteError?: (error: unknown) => void
   onImagePasteError?: (error: unknown) => void
@@ -55,7 +54,6 @@ export async function pasteTerminalClipboard({
   pasteText,
   connectionId,
   runtimeEnvironmentId,
-  forceBracketedMultilineTextPaste = false,
   protectedMultilineTextPasteOptions,
   onTextPasteError,
   onImagePasteError,
@@ -75,7 +73,7 @@ export async function pasteTerminalClipboard({
     // Still try the image path so Cmd/Ctrl+V works for screenshots.
   }
   const copiedFilePaths = await copiedFilePathsRead
-  // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
+  // Unlabelled files beside a picture (screenshot tools, image files) keep the image path.
   if (
     copiedFiles &&
     copiedFilePaths.length > 0 &&
@@ -88,10 +86,9 @@ export async function pasteTerminalClipboard({
   }
   if (text) {
     try {
-      const textOptions =
-        protectedMultilineTextPasteOptions ??
-        (forceBracketedMultilineTextPaste ? { forceBracketedPasteForMultiline: true } : undefined)
-      const result = await (textOptions ? pasteText(text, textOptions) : pasteText(text))
+      const result = await (protectedMultilineTextPasteOptions
+        ? pasteText(text, protectedMultilineTextPasteOptions)
+        : pasteText(text))
       if (result === false) {
         return { status: 'skipped', reason: 'text-paste-rejected' }
       }

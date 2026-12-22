@@ -34,7 +34,7 @@ const store = {
     agentDefaultEnv: {} as Record<string, Record<string, string>>,
     activeRuntimeEnvironmentId: null as string | null
   },
-  projects: [{ id: 'repo-1', localWindowsRuntimePreference: { kind: 'inherit-global' as const } }],
+  projects: [{ id: 'repo-1' }],
   repos: [] as StoreRepo[],
   folderWorkspaces: [] as unknown[],
   projectGroups: [] as unknown[],

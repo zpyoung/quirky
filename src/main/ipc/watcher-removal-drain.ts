@@ -4,7 +4,7 @@
 
 export const WATCHER_REMOVAL_DRAIN_BUDGET_MS = 60_000
 // Why: the final live unsubscribe is the drain that actually releases the native handle. Earlier drains
-// leave it this slice so a slow-but-finishing unsubscribe on Windows/WSL isn't abandoned at ~0ms left.
+// leave it this slice so a slow-but-finishing unsubscribe isn't abandoned at ~0ms left.
 export const WATCHER_REMOVAL_FINAL_DRAIN_RESERVE_MS = 10_000
 
 export type WatcherRemovalDeadline = {

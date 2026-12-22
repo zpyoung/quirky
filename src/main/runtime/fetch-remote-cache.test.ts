@@ -92,7 +92,7 @@ describe('QuirkyRuntimeService.fetchRemoteWithCache', () => {
 
   it.each([undefined, 'Ubuntu'])(
     'inherits create priority through fetch adapters on %s',
-    async (wslDistro) =>
+    async () =>
       worktreeCreateGit.run(async () => {
         gitExecFileAsyncMock.mockImplementation(async (argv: string[]) => {
           expect(resolveGitAdmissionTier()).toBe('interactive')
@@ -102,7 +102,7 @@ describe('QuirkyRuntimeService.fetchRemoteWithCache', () => {
           }
         })
         const runtime = new QuirkyRuntimeService()
-        const options = wslDistro ? { wslDistro } : {}
+        const options = {}
         const base = await runtime.resolveRemoteTrackingBase(
           '/priority-repo',
           'origin/main',
@@ -261,9 +261,7 @@ describe('QuirkyRuntimeService.fetchRemoteWithCache', () => {
     async (base) => {
       const runtime = new QuirkyRuntimeService(null)
       await expect(runtime.resolveRemoteTrackingBase('/repo/e', base)).resolves.toBeNull()
-      await expect(
-        runtime.resolveRemoteTrackingBase('/repo/e', base, { wslDistro: 'Ubuntu' })
-      ).resolves.toBeNull()
+      await expect(runtime.resolveRemoteTrackingBase('/repo/e', base, {})).resolves.toBeNull()
       expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
     }
   )
@@ -285,7 +283,7 @@ describe('QuirkyRuntimeService.fetchRemoteWithCache', () => {
     async (base) => {
       gitExecFileAsyncMock.mockResolvedValue({ stdout: 'refs\n', stderr: '' })
       const runtime = new QuirkyRuntimeService(null)
-      for (const options of [{}, { wslDistro: 'Ubuntu' }]) {
+      for (const options of [{}, {}]) {
         await expect(
           runtime.resolveRemoteTrackingBase('/repo/e', base, options)
         ).resolves.toBeNull()

@@ -30,12 +30,11 @@ function directory(packs: number) {
   }
 }
 
-function args(wslDistro?: string) {
+function args() {
   const attributes: Record<string, unknown> = {}
   return {
-    repoPath: wslDistro ? '//wsl$/Ubuntu/repo' : '/repo',
-    commonDir: wslDistro ? String.raw`\\wsl.localhost\Ubuntu\repo\.git` : '/repo/.git',
-    ...(wslDistro ? { wslDistro } : {}),
+    repoPath: '/repo',
+    commonDir: '/repo/.git',
     signal: new AbortController().signal,
     canWrite: () => true,
     span: {
@@ -199,19 +198,6 @@ describe('idle pack index maintenance', () => {
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
-  it('walks the WSL share and runs Git on that execution host', async () => {
-    const options = args('Ubuntu')
-    await maintainRepoPackIndex(options)
-    expect(opendirMock).toHaveBeenCalledWith(
-      String.raw`\\wsl.localhost\Ubuntu\repo\.git\objects\pack`,
-      expect.anything()
-    )
-    expect(gitExecFileAsyncMock).toHaveBeenLastCalledWith(
-      ['multi-pack-index', 'write'],
-      expect.objectContaining({ cwd: '//wsl$/Ubuntu/repo', wslDistro: 'Ubuntu' })
-    )
-  })
-
   it('skips unchanged directory stamps but refreshes changed packs and periodically rechecks', async () => {
     const options = args()
     await maintainRepoPackIndex(options)
@@ -223,14 +209,6 @@ describe('idle pack index maintenance', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now + PACK_INDEX_FORCE_REFRESH_MS + 1)
     await expect(maintainRepoPackIndex(options)).resolves.toBe('written')
     vi.restoreAllMocks()
-  })
-
-  it('isolates directory stamps by the execution host', async () => {
-    const options = args()
-    await maintainRepoPackIndex(options)
-    await expect(maintainRepoPackIndex({ ...options, wslDistro: 'Ubuntu' })).resolves.toBe(
-      'written'
-    )
   })
 
   it('protects metadata discovered after the pack threshold during the final probe', async () => {

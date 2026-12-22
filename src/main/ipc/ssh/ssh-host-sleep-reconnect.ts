@@ -39,7 +39,7 @@ export function registerPowerMonitorReconnect(getUserDataPath?: () => string): v
   registeredGetUserDataPath = getUserDataPath
   const onResume = (): void => retrySshConnectionsAfterNetworkReturn()
   powerMonitor.on('resume', onResume)
-  // Why: macOS and Windows only; a lock without sleep can still drop a VPN route such as Tailscale's.
+  // Why: a lock without sleep can still drop a VPN route such as Tailscale's.
   powerMonitor.on('unlock-screen', onResume)
   powerMonitorUnsubscribe = () => {
     powerMonitor.off('resume', onResume)

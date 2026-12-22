@@ -60,7 +60,6 @@ export async function readManagedQuirkydLaunchSshSession(
     await execQuirkydRemote(
       { conn: context.connection, host: context.host },
       quirkydLaunchSshSessionProbeCommand(
-        context.host,
         managedQuirkydInstallDir(context, active),
         context.userDataDir
       )
@@ -127,10 +126,7 @@ export function restartManagedQuirkydEnvironment(
         return { outcome: 'not-restarted', reason: stopped.reason }
       }
       const session = parseQuirkydLaunchSshSession(
-        await execQuirkydRemote(
-          slot,
-          quirkydLaunchSshSessionProbeCommand(slot.host, dir, slot.userDataDir)
-        )
+        await execQuirkydRemote(slot, quirkydLaunchSshSessionProbeCommand(dir, slot.userDataDir))
       )
       if (session === 'exited') {
         return {

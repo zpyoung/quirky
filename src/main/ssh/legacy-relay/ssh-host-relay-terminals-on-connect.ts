@@ -9,16 +9,11 @@ import {
   type HostRelayEndpointCensus
 } from './ssh-host-relay-endpoint-census'
 import type { SshConnection } from '../connection/ssh-connection'
-import { censusWindowsHostRelays, windowsCensusNodePath } from './ssh-host-relay-windows-census'
 import { execCommand } from '../remote-exec/remote-exec-command'
 import { readRemoteHomeCommand } from '../ssh-remote-commands'
 import { resolveRemoteNodePath } from '../ssh-remote-node-resolution'
 import { detectRemoteHostPlatform } from '../ssh-remote-platform-detection'
-import {
-  isWindowsRemoteHost,
-  normalizeRemoteHome,
-  validateRemoteHome
-} from '../ssh-remote-platform'
+import { normalizeRemoteHome, validateRemoteHome } from '../ssh-remote-platform'
 import {
   assessQuirkydMigrationTerminals,
   terminalsRunElsewhere,
@@ -46,7 +41,7 @@ export async function relayTerminalsOnConnect(args: {
   }
 }
 
-/** Only a listing that found no endpoint, or only idle ones, proves exit; `unenumerable` does not. */
+/** Only a listing that found no endpoint, or only idle ones, proves exit. */
 export function hostTerminalProofFromCensus(
   census: HostRelayEndpointCensus
 ): HostRelayTerminalProof {
@@ -59,34 +54,22 @@ export function hostTerminalProofFromCensus(
 /** The census over the connect's bootstrap connection, before any relay session exists. */
 export async function censusSshHostRelaysBeforeSession(
   conn: SshConnection,
-  targetId: string,
   signal?: AbortSignal
 ): Promise<HostRelayEndpointCensus> {
   const host = await detectRemoteHostPlatform(conn, { signal })
   if (!host) {
     return { verdict: 'unverifiable', count: 0 }
   }
-  const windows = isWindowsRemoteHost(host)
   const remoteHome = normalizeRemoteHome(
-    await execCommand(conn, readRemoteHomeCommand(host), { signal, wrapCommand: !windows }),
-    host
+    await execCommand(conn, readRemoteHomeCommand(), { signal, wrapCommand: true })
   )
-  if (!validateRemoteHome(remoteHome, host)) {
+  if (!validateRemoteHome(remoteHome)) {
     return { verdict: 'unverifiable', count: 0 }
-  }
-  if (windows) {
-    return censusWindowsHostRelays(conn, {
-      host,
-      remoteHome,
-      targetId,
-      nodePath: () => windowsCensusNodePath(conn, host, remoteHome, signal),
-      signal
-    })
   }
   return censusHostRelayEndpoints(conn, {
     host,
     remoteHome,
-    fallbackNodePath: () => resolveRemoteNodePath(conn, host, { signal }),
+    fallbackNodePath: () => resolveRemoteNodePath(conn, { signal }),
     signal
   })
 }

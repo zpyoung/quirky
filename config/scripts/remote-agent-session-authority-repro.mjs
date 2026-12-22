@@ -311,11 +311,6 @@ try {
 
 function installFixtureAgent(targetDir) {
   const nodePath = process.execPath
-  if (process.platform === 'win32') {
-    const commandPath = path.join(targetDir, 'codex.cmd')
-    writeFileSync(commandPath, `@"${nodePath}" "${fixtureScript}" %*\r\n`)
-    return commandPath
-  }
   const commandPath = path.join(targetDir, 'codex')
   writeFileSync(
     commandPath,
@@ -326,9 +321,7 @@ function installFixtureAgent(targetDir) {
 }
 
 function quoteFixtureAgentCommand(commandPath) {
-  return process.platform === 'win32'
-    ? `"${commandPath.replaceAll('"', '""')}" ${agentSessionToken}`
-    : `${shellQuote(commandPath)} ${agentSessionToken}`
+  return `${shellQuote(commandPath)} ${agentSessionToken}`
 }
 
 function shellQuote(value) {
@@ -336,11 +329,6 @@ function shellQuote(value) {
 }
 
 function fixtureCommand(scriptPath, markerPath) {
-  if (process.platform === 'win32') {
-    return [process.execPath, scriptPath, markerPath]
-      .map((value) => `"${value.replaceAll('"', '""')}"`)
-      .join(' ')
-  }
   return [process.execPath, scriptPath, markerPath].map(shellQuote).join(' ')
 }
 
@@ -359,7 +347,7 @@ async function reservePort() {
 async function startServer(port) {
   const electronPath = await import('electron').then((module) => module.default)
   const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === 'path') ?? 'PATH'
-  const pathDelimiter = process.platform === 'win32' ? ';' : ':'
+  const pathDelimiter = ':'
   const env = {
     ...process.env,
     [pathKey]: `${binPath}${pathDelimiter}${process.env[pathKey] ?? ''}`,
@@ -382,7 +370,7 @@ async function startServer(port) {
       '--serve-pairing-address',
       `127.0.0.1:${port}`
     ],
-    { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }
+    { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'] }
   )
   childProcesses.add(server)
   let stderr = ''
@@ -444,8 +432,7 @@ async function callClient(pairingCode, method, params, responseMode) {
     }
     const child = spawn(process.execPath, args, {
       cwd: repoRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
+      stdio: ['ignore', 'pipe', 'pipe']
     })
     childProcesses.add(child)
     let stdout = ''

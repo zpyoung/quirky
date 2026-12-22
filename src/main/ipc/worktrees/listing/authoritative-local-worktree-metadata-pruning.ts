@@ -1,5 +1,4 @@
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import type { Repo } from '../../../../shared/repo-types'
 import {
@@ -7,7 +6,6 @@ import {
   splitWorktreeId
 } from '../../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
 import { agentHookServer } from '../../../agent-hooks/server'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
@@ -16,7 +14,6 @@ import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspace-space-a
 import { isLocalWorktreeScanGenerationCurrent } from '../../../local-worktree-scan-generation'
 import { localWorktreePathsExistOrAreUnverifiable } from '../../../local-worktree-path-presence'
 import { worktreeRetentionPathComparisonKey } from '../../../worktree-retention-path-comparison'
-import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/wsl-move-background-backoff'
 
 type AuthoritativeLocalMetadataPruneArgs = {
   store: Store
@@ -68,7 +65,6 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   const repoOwners = store.getRepos().filter((candidate) => candidate.id === repo.id)
   // Mid-move a scan can miss paths that still exist; nothing is pruned until the move settles.
   if (
-    isWslMoveRepoBlocked(repo) ||
     !generationCurrent() ||
     !isCallerCurrent() ||
     gitWorktrees.length === 0 ||
@@ -77,9 +73,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     repo.path !== scan.repo.path ||
     repo.connectionId ||
     isFolderRepo(repo) ||
-    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-    (platform === 'win32' &&
-      (isWslUncPath(repo.path) || gitWorktrees.some(({ path }) => isWslUncPath(path))))
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
   ) {
     return result([], generationCurrent())
   }
@@ -97,15 +91,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   const probeCandidates = removableCandidates.flatMap((metadata) => {
     const { worktreeId } = metadata
     const parsed = splitWorktreeId(worktreeId)
-    const nativeAbsolute = parsed
-      ? platform === 'win32'
-        ? isWindowsAbsolutePathLike(parsed.worktreePath)
-        : parsed.worktreePath.startsWith('/')
-      : false
+    const nativeAbsolute = parsed ? parsed.worktreePath.startsWith('/') : false
     if (
       parsed?.repoId !== repo.id ||
       !nativeAbsolute ||
-      isWslUncPath(parsed.worktreePath) ||
       worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) ||
       livePathKeys.has(worktreeRetentionPathComparisonKey(parsed.worktreePath, platform))
     ) {
@@ -128,7 +117,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   }
 
   // The path probe awaits, so a move may have started since the entry check.
-  if (!generationCurrent() || !isCallerCurrent() || isWslMoveRepoBlocked(repo)) {
+  if (!generationCurrent() || !isCallerCurrent()) {
     return result([], generationCurrent())
   }
   const removedIds = store.pruneSessionlessMissingLocalWorktreeMetadataForRepo(

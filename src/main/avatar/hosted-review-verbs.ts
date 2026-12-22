@@ -31,7 +31,6 @@ import {
   PR_CHECK_LOG_TAIL_JOB_LIMIT
 } from '../github/client/check/check-job-log-tails'
 import type { Store } from '../persistence'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { getHostedReviewForBranch } from '../source-control/hosted-review'
 
@@ -88,7 +87,6 @@ export async function buildAdHocHostedReviewDefinition(
     currentHeadOid: worktree.head || null,
     active: true,
     localGitExecOptions: {
-      ...getLocalProjectWorktreeGitOptions(store, repo),
       admissionTier: 'interactive'
     }
   })

@@ -22,7 +22,6 @@ function spawnArgs(overrides: Partial<Parameters<typeof applyAgentWorkspaceTrust
     settings: { agentWorkspaceTrustEnabled: true },
     env: { CLAUDE_CONFIG_DIR: '/cfg' },
     claudeAuth: null,
-    wslDistro: null,
     connectionId: null,
     spawnOptions: {},
     ...overrides
@@ -71,7 +70,6 @@ describe('applyAgentWorkspaceTrustToSpawn', () => {
       expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith(preset, expectedPath, {
         env: { CLAUDE_CONFIG_DIR: '/cfg' },
         claudeAuth: null,
-        wslDistro: null,
         connectionId: null
       })
     })
@@ -100,15 +98,6 @@ describe('applyAgentWorkspaceTrustToSpawn', () => {
         preset,
         '/srv/wt',
         expect.objectContaining({ connectionId: 'ssh-1' })
-      )
-    })
-
-    it('passes the WSL distro so the writer targets the guest or skips', async () => {
-      await applyAgentWorkspaceTrustToSpawn(spawnArgs({ launchAgent: agent, wslDistro: 'Ubuntu' }))
-      expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith(
-        preset,
-        '/repo/wt',
-        expect.objectContaining({ wslDistro: 'Ubuntu' })
       )
     })
   })

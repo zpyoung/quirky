@@ -22,9 +22,6 @@ import {
   quirkydSnapshotSpaceCommand,
   parseQuirkydSnapshotSpace
 } from './quirkyd-state-snapshot-space'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-
-const posix = getRemoteHostPlatform('linux-x64')
 const SHELL = process.env.QUIRKY_TEST_POSIX_SHELL ?? '/bin/sh'
 // Root reads a mode-000 file anyway, so the unreadable-state case only exists for other users.
 const ROOT = process.getuid?.() === 0
@@ -34,7 +31,7 @@ async function sh(command: string, path?: string): Promise<string> {
   return (await runProcess({ program: SHELL, args: ['-c', command], env })).stdout
 }
 
-describe.skipIf(process.platform === 'win32')('snapshot room on a real shell (#30491)', () => {
+describe.skipIf(false)('snapshot room on a real shell (#30491)', () => {
   let base: string
   let root: string
   let snapshots: string
@@ -63,7 +60,7 @@ describe.skipIf(process.platform === 'win32')('snapshot room on a real shell (#3
     chmodSync(join(root, 'profiles', 'p1', 'locked'), 0o000)
     const snapshot = join(snapshots, 'pre-0.2.0+cc03-4')
 
-    const output = await sh(captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase))
+    const output = await sh(captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase))
 
     expect(parseQuirkydSnapshotCapture(output)).toBe('failed')
     expect(quirkydSnapshotFailureReason(output)).toMatch(/Permission denied/u)
@@ -74,7 +71,7 @@ describe.skipIf(process.platform === 'win32')('snapshot room on a real shell (#3
   it('prunes earlier captures but keeps the named ones and every rollback rescue', async () => {
     const snapshot = join(snapshots, 'pre-0.2.0+cc03-4')
     const output = await sh(
-      captureQuirkydStateSnapshotCommand(posix, root, snapshot, remoteBase, {
+      captureQuirkydStateSnapshotCommand(root, snapshot, remoteBase, {
         snapshotsRoot: snapshots,
         keep: ['pre-0.1.0+bb02-2', 'pre-0.2.0+cc03-4']
       })
@@ -99,7 +96,7 @@ describe.skipIf(process.platform === 'win32')('snapshot room on a real shell (#3
     chmodSync(join(bin, 'df'), 0o755)
     const measure = async (keep: string[]) =>
       parseQuirkydSnapshotSpace(
-        await sh(quirkydSnapshotSpaceCommand(posix, root, snapshots, remoteBase, keep) ?? '', bin)
+        await sh(quirkydSnapshotSpaceCommand(root, snapshots, remoteBase, keep) ?? '', bin)
       )
 
     const keepAll = await measure(['pre-0.1.0+aa01-1', 'pre-0.1.0+bb02-2'])
@@ -138,10 +135,7 @@ describe.skipIf(process.platform === 'win32')('snapshot room on a real shell (#3
     )
     chmodSync(join(bin, 'timeout'), 0o755)
 
-    const output = await sh(
-      quirkydSnapshotSpaceCommand(posix, root, snapshots, remoteBase, []) ?? '',
-      bin
-    )
+    const output = await sh(quirkydSnapshotSpaceCommand(root, snapshots, remoteBase, []) ?? '', bin)
 
     expect(output.trim()).toBe('SNAPSHOT_SPACE UNMEASURED')
     expect(parseQuirkydSnapshotSpace(output)).toBeNull()

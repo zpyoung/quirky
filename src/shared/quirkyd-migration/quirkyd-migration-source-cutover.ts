@@ -10,7 +10,6 @@ import {
   parseQuirkydMigrationManifest
 } from './quirkyd-migration-manifest-validation'
 import type { QuirkydMigrationManifest } from './quirkyd-migration-manifest'
-import { isQuirkydMigrationLocalWslSource } from './quirkyd-migration-source-kind'
 
 export const QUIRKYD_MIGRATION_SOURCE_CUTOVER_VERSION = 1
 export const MAX_QUIRKYD_MIGRATION_SOURCE_CUTOVERS = 4
@@ -98,7 +97,7 @@ export function parseQuirkydMigrationSourceCutover(value: unknown): QuirkydMigra
   const record = CutoverRecordSchema.parse(value)
   const manifest = parseQuirkydMigrationManifest(record.manifest)
   // An SSH journal binds an SSH manifest; a WSL manifest here is a mismatch, never a fallback.
-  const source = isQuirkydMigrationLocalWslSource(manifest.source) ? null : manifest.source
+  const source = manifest.source
   if (
     manifest.migrationId !== record.migrationId ||
     manifest.manifestSha256 !== record.manifestSha256 ||

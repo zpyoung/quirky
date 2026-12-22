@@ -10,9 +10,7 @@ export function queuePreparedWorktreeTipRefresh(
   retire: () => void,
   beforeMaterialization?: Promise<void>
 ): Promise<void> {
-  const signal = entry.options.signal
-    ? AbortSignal.any([entry.options.signal, entry.controller.signal])
-    : entry.controller.signal
+  const { signal } = entry.controller
   const ready = entry.ready.then(async () => {
     signal.throwIfAborted()
     if (beforeMaterialization) {
@@ -24,10 +22,7 @@ export function queuePreparedWorktreeTipRefresh(
         entry.preparedPath,
         entry.canonicalBase,
         entry.lockReason,
-        {
-          ...entry.options,
-          signal
-        }
+        { signal }
       )
     )
   })

@@ -7,8 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildClaudeAgentTeamsLaunchPlan,
   ensureClaudeAgentTeamsShimDir,
-  resolveClaudeAgentTeamsShimBin,
-  windowsClaudeAgentTeamsShimScript
+  resolveClaudeAgentTeamsShimBin
 } from './claude-agent-teams-shim-env'
 
 const roots: string[] = []
@@ -35,12 +34,10 @@ describe('claude agent teams shim env', () => {
     // Why: the plan writes its tmux shim under ~/.quirky.
     vi.stubEnv('HOME', root)
     vi.stubEnv('USERPROFILE', root)
-    const cliName = process.platform === 'win32' ? 'quirky-dev.cmd' : 'quirky-dev'
+    const cliName = 'quirky-dev'
     const cliPath = join(root, cliName)
     await writeFile(cliPath, '#!/usr/bin/env sh\n', 'utf8')
-    if (process.platform !== 'win32') {
-      await chmod(cliPath, 0o755)
-    }
+    await chmod(cliPath, 0o755)
 
     let capturedShimBin = ''
     const plan = await buildClaudeAgentTeamsLaunchPlan({
@@ -57,21 +54,12 @@ describe('claude agent teams shim env', () => {
       }
     })
 
-    if (process.platform === 'win32') {
-      expect(plan).toMatchObject({
-        command: "claude --teammate-mode in-process 'hello'",
-        env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' }
-      })
-      expect(plan?.envToDelete).toBeUndefined()
-      expect(capturedShimBin).toBe('')
-    } else {
-      expect(plan).toMatchObject({
-        command: "claude --teammate-mode auto 'hello'",
-        env: expect.objectContaining({ TMUX_PANE: '%1' }),
-        envToDelete: ['TERM_PROGRAM']
-      })
-      expect(capturedShimBin).toBe(cliPath)
-    }
+    expect(plan).toMatchObject({
+      command: "claude --teammate-mode auto 'hello'",
+      env: expect.objectContaining({ TMUX_PANE: '%1' }),
+      envToDelete: ['TERM_PROGRAM']
+    })
+    expect(capturedShimBin).toBe(cliPath)
 
     await expect(
       buildClaudeAgentTeamsLaunchPlan({
@@ -86,12 +74,10 @@ describe('claude agent teams shim env', () => {
   it('resolves the dev CLI wrapper for the tmux callback binary', async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-agent-teams-cli-'))
     roots.push(root)
-    const cliName = process.platform === 'win32' ? 'quirky-dev.cmd' : 'quirky-dev'
+    const cliName = 'quirky-dev'
     const cliPath = join(root, cliName)
     await writeFile(cliPath, '#!/usr/bin/env sh\n', 'utf8')
-    if (process.platform !== 'win32') {
-      await chmod(cliPath, 0o755)
-    }
+    await chmod(cliPath, 0o755)
 
     expect(resolveClaudeAgentTeamsShimBin({ PATH: root })).toBe(cliPath)
   })
@@ -102,9 +88,7 @@ describe('claude agent teams shim env', () => {
     for (const name of ['quirky', 'quirky-ide', 'quirky.cmd']) {
       const path = join(root, name)
       await writeFile(path, '#!/usr/bin/env sh\n', 'utf8')
-      if (process.platform !== 'win32') {
-        await chmod(path, 0o755)
-      }
+      await chmod(path, 0o755)
     }
 
     expect(resolveClaudeAgentTeamsShimBin({ PATH: '.' })).toBeNull()
@@ -117,18 +101,6 @@ describe('claude agent teams shim env', () => {
       resolveClaudeAgentTeamsShimBin({ PATH: root, QUIRKY_AGENT_TEAMS_SHIM_BIN: 'quirky' })
     ).toBe(join(root, 'quirky'))
   })
-
-  it.skipIf(process.platform !== 'win32')(
-    'resolves through the Windows `Path` env spelling',
-    async () => {
-      const root = await mkdtemp(join(tmpdir(), 'quirky-agent-teams-cli-'))
-      roots.push(root)
-      const cliPath = join(root, 'quirky.cmd')
-      await writeFile(cliPath, '@echo off\r\n', 'utf8')
-
-      expect(resolveClaudeAgentTeamsShimBin({ Path: root })).toBe(cliPath)
-    }
-  )
 
   it('falls back to in-process teammates when no absolute CLI can be qualified', async () => {
     const createTeamEnv = (): Record<string, string> => {
@@ -148,7 +120,7 @@ describe('claude agent teams shim env', () => {
     })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'never runs a cwd-resolved quirky when the shim bin is unqualified',
     async () => {
       const root = await mkdtemp(join(tmpdir(), 'quirky-agent-teams-shim-'))
@@ -186,14 +158,4 @@ describe('claude agent teams shim env', () => {
       expect(qualified.stdout.trim()).toBe('ran agent-teams-tmux list-panes')
     }
   )
-
-  it('writes a Windows shim that rejects an unqualified shim bin', () => {
-    const script = windowsClaudeAgentTeamsShimScript()
-
-    expect(script).not.toMatch(/^set "QUIRKY_AGENT_TEAMS_SHIM_BIN=quirky/m)
-    expect(script).toContain('if "%QUIRKY_SHIM_BIN:~1,1%"==":" goto :run')
-    // Why: `call` would re-expand `%2`-style tmux pane args as batch parameters.
-    expect(script).toContain('\r\n"%QUIRKY_SHIM_BIN%" agent-teams-tmux %*\r\n')
-    expect(script).toContain('exit /b 127')
-  })
 })

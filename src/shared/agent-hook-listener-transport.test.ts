@@ -311,10 +311,8 @@ describe('shared agent-hook-listener', () => {
       expect(text).toContain('QUIRKY_AGENT_HOOK_VERSION=1')
       expect(text).toContain('QUIRKY_AGENT_HOOK_TRANSPORT=raw-json-v1')
       // POSIX 0o600 — owner read/write only.
-      if (process.platform !== 'win32') {
-        const mode = statSync(finalPath).mode & 0o777
-        expect(mode).toBe(0o600)
-      }
+      const mode = statSync(finalPath).mode & 0o777
+      expect(mode).toBe(0o600)
     })
 
     it('refuses unsafe values', () => {

@@ -12,35 +12,30 @@ import {
 } from './worktree-create-preparation'
 
 describe('worktree create preparation registry', () => {
-  it.each([undefined, 'Ubuntu'])(
-    'preserves create priority through claim probes on %s',
-    async (wslDistro) => {
-      const routing = wslDistro ? { wslDistro } : {}
-      mocks.getWorktreeOptions.mockReturnValue(routing)
-      await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-      expect(mocks.resolveBaseRef).toHaveBeenLastCalledWith(repo.path, 'origin/main', routing)
-      expect(mocks.prepareCheckout.mock.calls[0]?.[4]).not.toHaveProperty('admissionTier')
+  it('preserves create priority through claim probes', async () => {
+    await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
+    expect(mocks.resolveBaseRef).toHaveBeenLastCalledWith(repo.path, 'origin/main', {})
+    expect(mocks.prepareCheckout.mock.calls[0]?.[4]).not.toHaveProperty('admissionTier')
 
-      const options = { ...routing, admissionTier: 'interactive' as const }
-      await expect(
-        consumePreparedWorktreeCreate({
-          repoPath: repo.path,
-          workspaceRoot: '/workspace',
-          worktreePath: '/workspace/final',
-          branch: 'feature/test',
-          baseBranch: 'main',
-          options
-        })
-      ).resolves.toMatchObject({ status: 'hit', retargeted: true })
-      expect(mocks.resolveBaseRef).toHaveBeenLastCalledWith(repo.path, 'main', options)
-      expect(mocks.measureDivergence).toHaveBeenCalledWith(
-        repo.path,
-        'refs/remotes/origin/main',
-        'refs/heads/main',
+    const options = { admissionTier: 'interactive' as const }
+    await expect(
+      consumePreparedWorktreeCreate({
+        repoPath: repo.path,
+        workspaceRoot: '/workspace',
+        worktreePath: '/workspace/final',
+        branch: 'feature/test',
+        baseBranch: 'main',
         options
-      )
-    }
-  )
+      })
+    ).resolves.toMatchObject({ status: 'hit', retargeted: true })
+    expect(mocks.resolveBaseRef).toHaveBeenLastCalledWith(repo.path, 'main', options)
+    expect(mocks.measureDivergence).toHaveBeenCalledWith(
+      repo.path,
+      'refs/remotes/origin/main',
+      'refs/heads/main',
+      options
+    )
+  })
 
   it('starts the checkout only once the async workspace root resolves', async () => {
     let resolveRoot!: (root: string) => void
@@ -75,21 +70,6 @@ describe('worktree create preparation registry', () => {
     await Promise.all([first, second])
 
     expect(mocks.prepareCheckout).toHaveBeenCalledTimes(1)
-  })
-
-  it('namespaces native Windows preparation directories for long paths', async () => {
-    const originalPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-    try {
-      await prepareWorktreeCreateForRepo(store, { ...repo, path: 'C:\\repo' }, 'origin/main')
-
-      expect(mocks.mkdir).toHaveBeenCalledWith(
-        expect.stringMatching(/^\\\\\?\\C:\\workspace\\\.quirky-preparing/),
-        { recursive: true }
-      )
-    } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
-    }
   })
 
   it('deduplicates preparation for the same repo, base, runtime, and workspace root', async () => {
@@ -269,17 +249,6 @@ describe('worktree create preparation registry', () => {
 
     await expect(
       consumePreparedWorktreeCreate({
-        repoPath: repo.path,
-        workspaceRoot: '/workspace',
-        worktreePath: '/workspace/final',
-        branch: 'feature/test',
-        baseBranch: 'origin/main',
-        options: { wslDistro: 'Ubuntu' }
-      })
-    ).resolves.toEqual({ status: 'miss', reason: 'wsl_distro_mismatch' })
-
-    await expect(
-      consumePreparedWorktreeCreate({
         repoPath: '/other-repo',
         workspaceRoot: '/workspace',
         worktreePath: '/workspace/final',
@@ -309,40 +278,6 @@ describe('worktree create preparation registry', () => {
         baseBranch: 'origin/main'
       })
     ).resolves.toMatchObject({ status: 'hit' })
-  })
-
-  it('routes preparation and finalization through the selected WSL runtime', async () => {
-    const options = { wslDistro: 'Ubuntu' }
-    mocks.getWorktreeOptions.mockReturnValue(options)
-    await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-
-    await consumePreparedWorktreeCreate({
-      repoPath: repo.path,
-      workspaceRoot: '/workspace',
-      worktreePath: '/workspace/final',
-      branch: 'feature/test',
-      baseBranch: 'origin/main',
-      options
-    })
-
-    expect(mocks.prepareCheckout).toHaveBeenCalledWith(
-      repo.path,
-      expect.any(String),
-      'refs/remotes/origin/main',
-      expect.any(String),
-      { ...options, signal: expect.any(AbortSignal) },
-      undefined
-    )
-    expect(mocks.finalize).toHaveBeenCalledWith(
-      repo.path,
-      expect.any(String),
-      '/workspace/final',
-      'feature/test',
-      'origin/main',
-      undefined,
-      options,
-      mocks.prepareCheckout.mock.calls[0]?.[3]
-    )
   })
 
   it('retries stale cleanup after a transient listing failure', async () => {
@@ -392,14 +327,6 @@ describe('worktree create preparation registry', () => {
       expect(mocks.prepareCheckout).toHaveBeenCalledTimes(2)
       expect(mocks.listWorktreeGraph).toHaveBeenCalledTimes(1)
       expect(hasPendingStalePreparationCleanup()).toBe(true)
-      mocks.getWorktreeOptions.mockReturnValue({ wslDistro: 'Ubuntu' })
-      await prepareWorktreeCreateForRepo(store, repo, 'origin/main')
-      expect(mocks.prepareCheckout).toHaveBeenCalledTimes(3)
-      expect(mocks.listWorktreeGraph).toHaveBeenCalledTimes(2)
-      expect(mocks.listWorktreeGraph).toHaveBeenLastCalledWith(repo.path, {
-        wslDistro: 'Ubuntu',
-        includeCreatePreparations: true
-      })
       let resetFinished = false
       reset = _resetWorktreeCreatePreparationsForTests().then(() => {
         resetFinished = true

@@ -21,12 +21,6 @@ import { isRemovedFolderWorkspaceInstance } from '../../../folder-workspace-meta
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import {
-  isWslMoveSourceHost,
-  isWslMoveWorkspaceBlocked,
-  shouldDropWslMoveProjectUpdate,
-  wslMoveProjectRefForWorkspace
-} from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): void {
   const { mainWindow, store, runtime } = context
@@ -47,16 +41,6 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
           : parseExecutionHostId(args.executionHostId)?.id
       if (args.executionHostId !== undefined && !executionHostId) {
         throw new Error('Invalid execution host identity.')
-      }
-      if (
-        isWslMoveSourceHost(executionHostId) &&
-        shouldDropWslMoveProjectUpdate(
-          store,
-          wslMoveProjectRefForWorkspace(args.worktreeId),
-          args.updates
-        )
-      ) {
-        return null
       }
       const { addTags, removeTags, ...requestedUpdates } = args.updates
       const validatedUpdates = normalizeLinkedWorkItemFields(requestedUpdates)
@@ -153,12 +137,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     if (!Array.isArray(args?.orderedIds) || args.orderedIds.length === 0) {
       return
     }
-    writeWorktreeSortOrder(
-      store,
-      args,
-      (worktreeId) => isWslMoveWorkspaceBlocked(store, worktreeId),
-      Date.now()
-    )
+    writeWorktreeSortOrder(store, args, () => false, Date.now())
   })
 
   ipcMain.handle(

@@ -138,7 +138,7 @@ describe('AddRepoDialogStepContent nested imports', () => {
   })
 
   // Regression: a path left filled from an earlier pick on an SSH or paired host still browses.
-  it('opens the host browser for a filled path that Windows did not hand over', () => {
+  it('opens the host browser for a filled path', () => {
     const remote = {
       step: 'server-path' as const,
       isRuntimeEnvironmentActive: true,
@@ -147,7 +147,6 @@ describe('AddRepoDialogStepContent nested imports', () => {
     }
     const browser = 'Navigate to a directory and click Select to choose it.'
     expect(renderStepContent(remote)).toContain(browser)
-    expect(renderStepContent({ ...remote, serverPathPrefilled: true })).not.toContain(browser)
   })
 
   it('offers host browsing for remote clone destinations', () => {

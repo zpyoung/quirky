@@ -70,7 +70,7 @@ describe('discoverSkillsForRuntimeTarget', () => {
     await expect(
       discoverSkillsForRuntimeTarget(
         { kind: 'environment', environmentId: 'env-1' },
-        { runtime: 'wsl', wslDistro: 'Ubuntu' }
+        { runtime: 'wsl' }
       )
     ).resolves.toBe(result)
 
@@ -88,7 +88,6 @@ describe('discoverSkillsForRuntimeTarget', () => {
       { kind: 'environment', environmentId: 'env-1' },
       {
         runtime: 'wsl',
-        wslDistro: 'Ubuntu',
         names: ['orchestration'],
         sourceKinds: ['home']
       }
@@ -133,7 +132,7 @@ describe('discoverSkillsForRuntimeTarget', () => {
 
     await discoverSkillsForRuntimeTarget(
       { kind: 'environment', environmentId: 'env-1' },
-      { runtime: 'wsl', wslDistro: 'Ubuntu', refresh: true }
+      { runtime: 'wsl', refresh: true }
     )
 
     expect(runtimeEnvironmentCall).toHaveBeenCalledWith(

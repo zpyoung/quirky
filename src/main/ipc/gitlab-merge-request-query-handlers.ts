@@ -30,19 +30,14 @@ export function registerGitLabMergeRequestQueryHandlers(store: Store): void {
         args.branch,
         args.linkedMRIid ?? null,
         repoConnectionId(repo),
-        ...hostedReviewOptionArgs(store, repo)
+        ...hostedReviewOptionArgs()
       )
     }
   )
 
   ipcMain.handle('gitlab:mr', async (_event, args: GitLabRepoSelectorArgs & { iid: number }) => {
     const repo = assertRegisteredRepo(args, store)
-    return getMergeRequest(
-      repo.path,
-      args.iid,
-      repoConnectionId(repo),
-      ...hostedReviewOptionArgs(store, repo)
-    )
+    return getMergeRequest(repo.path, args.iid, repoConnectionId(repo), ...hostedReviewOptionArgs())
   })
 
   ipcMain.handle(
@@ -72,7 +67,7 @@ export function registerGitLabMergeRequestQueryHandlers(store: Store): void {
         repo.issueSourcePreference,
         normalizeGitLabSearchQuery(args.query),
         repoConnectionId(repo),
-        localGitOptionArgs(store, repo)[0] ?? {},
+        localGitOptionArgs()[0] ?? {},
         { involvement: normalizeGitLabMRInvolvement(args.involvement) }
       )
     }

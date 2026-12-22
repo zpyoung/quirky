@@ -169,16 +169,14 @@ async function localBranchHasNoUnmergedChanges(
     return execOptions?.discardWrittenObjects ? quarantine.run(run) : run(undefined)
   }
   const targetRefs = await getBranchCleanupTargetRefs(runGit, branchName)
-  return withLocalGitCapabilityCacheForExecution(
-    { cwd: repoPath, wslDistro: options.wslDistro, signal: options.signal },
-    (capabilities) =>
-      branchHasNoUnmergedChangesWithLazyTargetRefresh(
-        runGit,
-        branchName,
-        targetRefs,
-        capabilities,
-        branchOid
-      )
+  return withLocalGitCapabilityCacheForExecution((capabilities) =>
+    branchHasNoUnmergedChangesWithLazyTargetRefresh(
+      runGit,
+      branchName,
+      targetRefs,
+      capabilities,
+      branchOid
+    )
   )
 }
 
@@ -223,7 +221,7 @@ export async function forceDeleteLocalBranch(
     try {
       const args = ['update-ref', '--no-deref', `refs/heads/${branchName}`, expectedHead, '']
       await (options.signal
-        ? gitExecFileAsync(args, gitExecOptions(repoPath, { wslDistro: options.wslDistro }))
+        ? gitExecFileAsync(args, gitExecOptions(repoPath, {}))
         : runGit(args, repoPath))
     } catch (restoreError) {
       console.warn(

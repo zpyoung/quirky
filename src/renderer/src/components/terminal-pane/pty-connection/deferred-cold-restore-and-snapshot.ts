@@ -122,9 +122,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       ptyId,
       runtime: resolveTerminalPasteRuntime({
         platform: CLIENT_PLATFORM,
-        ptyId,
-        transport: session.transport,
-        isWindowsConpty: session.isNativeWindowsConpty
+        ptyId
       }),
       transport: session.transport,
       isTargetCurrent: isStartupPasteTargetCurrent

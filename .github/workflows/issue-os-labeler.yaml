@@ -32,7 +32,6 @@ jobs:
             const selectedOs = osMatch[1].trim().toLowerCase();
             const osLabelMap = {
               macos: "os:macos",
-              windows: "os:Windows",
               linux: "os:linux",
             };
 

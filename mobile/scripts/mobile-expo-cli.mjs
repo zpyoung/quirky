@@ -3,15 +3,9 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
-const expoBinNames =
-  process.platform === 'win32' ? ['expo.CMD', 'expo.cmd', 'expo.ps1', 'expo'] : ['expo']
-
-function expoBinPaths(mobileDir) {
-  return expoBinNames.map((binName) => path.join(mobileDir, 'node_modules', '.bin', binName))
-}
-
 export function getMobileExpoExecutablePath(mobileDir) {
-  return expoBinPaths(mobileDir).find((binPath) => existsSync(binPath)) ?? null
+  const binPath = path.join(mobileDir, 'node_modules', '.bin', 'expo')
+  return existsSync(binPath) ? binPath : null
 }
 
 function runPnpmInstall(mobileDir) {
@@ -19,7 +13,6 @@ function runPnpmInstall(mobileDir) {
     const install = spawn('pnpm', ['install', '--frozen-lockfile'], {
       cwd: mobileDir,
       env: process.env,
-      shell: process.platform === 'win32',
       stdio: 'inherit'
     })
     install.on('error', reject)

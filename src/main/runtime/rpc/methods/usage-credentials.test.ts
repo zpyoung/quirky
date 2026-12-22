@@ -264,7 +264,7 @@ describe('usage credential RPC methods', () => {
 
   it('refuses every call where the desktop owns this host’s accounts, storing nothing', async () => {
     const accounts = new RuntimeAccountController()
-    accounts.restoreHostLaunchEnv({ wslDistro: 'Ubuntu', claude: {}, terminal: {} }, () => {})
+    accounts.restoreHostLaunchEnv({ claude: {}, terminal: {} }, () => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above, backed by a real controller with no account services.
     const runtime = {
       getRuntimeId: () => 'runtime-a',
@@ -280,7 +280,7 @@ describe('usage credential RPC methods', () => {
     ] as const) {
       await expect(call(dispatcher, method, params)).resolves.toMatchObject({
         ok: false,
-        error: { message: hostAccountsManagedByDesktopMessage('Ubuntu') }
+        error: { message: hostAccountsManagedByDesktopMessage() }
       })
     }
     expect(existsSync(join(home.dir, '.quirky'))).toBe(false)

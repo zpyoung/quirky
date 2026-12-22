@@ -1,13 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -15,43 +6,23 @@ import { expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import {
   QUIRKYD_CLI_ENTRY_FILENAME,
-  QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
-  QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME
+  QUIRKYD_NODE_RUNTIME_MARKER_FILENAME
 } from '../../shared/quirkyd-artifacts'
 import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
 import { buildUnixCliLauncher } from '../cli/cli-dev-launcher'
-import {
-  QUIRKYD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME,
-  buildWindowsCliLauncherConfig
-} from './quirkyd-cli-launcher'
 import { resolveBundledQuirkydRuntime } from './quirkyd-bundled-runtime'
 import { skipForMissingInputs } from './quirkyd-node-slot-fixture'
 
 const slotDir = resolve('out/quirkyd')
 const cliEntry = join(slotDir, ...QUIRKYD_CLI_ENTRY_FILENAME.split('/'))
-const windowsLauncher = join(slotDir, ...QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/'))
 const runtime = existsSync(join(slotDir, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME))
   ? resolveBundledQuirkydRuntime(slotDir)
   : null
-const hasCli =
-  runtime !== null &&
-  existsSync(cliEntry) &&
-  (process.platform !== 'win32' || existsSync(windowsLauncher))
+const hasCli = runtime !== null && existsSync(cliEntry)
 const skip = skipForMissingInputs('artifact', hasCli ? [] : ['the packaged server CLI'])
 
 /** The launcher the server would hand its children, pinned to `userData`. */
 function serverCliLauncher(userData: string): string {
-  if (process.platform === 'win32') {
-    const binDir = join(userData, 'cli', 'bin')
-    const launcher = join(binDir, 'quirky.exe')
-    mkdirSync(binDir, { recursive: true })
-    copyFileSync(windowsLauncher, launcher)
-    writeFileSync(
-      join(binDir, QUIRKYD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME),
-      buildWindowsCliLauncherConfig(runtime!, cliEntry, userData)
-    )
-    return launcher
-  }
   const launcher = join(userData, 'quirky')
   writeFileSync(launcher, buildUnixCliLauncher(runtime!, cliEntry, userData, 'node'), {
     mode: 0o700
@@ -63,8 +34,7 @@ it.skipIf(skip)(
   'the packaged launcher delivers ask and resume RPCs to its owning host',
   async () => {
     const root = mkdtempSync(join(tmpdir(), 'cli-rpc-'))
-    const endpoint =
-      process.platform === 'win32' ? `\\\\.\\pipe\\cli-${randomUUID()}` : join(root, 'rpc')
+    const endpoint = join(root, 'rpc')
     const requests: { method: string; params: unknown }[] = []
     const server = createServer((socket) => {
       let buffer = ''
@@ -117,7 +87,7 @@ it.skipIf(skip)(
           pid: process.pid,
           startedAt: 1,
           authToken: 'fixture-token',
-          transports: [{ kind: process.platform === 'win32' ? 'named-pipe' : 'unix', endpoint }]
+          transports: [{ kind: 'unix', endpoint }]
         })
       )
       const home = join(root, 'home')
@@ -129,7 +99,7 @@ it.skipIf(skip)(
         LOCALAPPDATA: home,
         SystemRoot: process.env.SystemRoot,
         ComSpec: process.env.ComSpec,
-        PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin',
+        PATH: '/usr/bin:/bin',
         TEMP: root,
         TMP: root,
         TMPDIR: root,
@@ -137,8 +107,7 @@ it.skipIf(skip)(
         CLAUDE_CONFIG_DIR: join(home, 'claude'),
         QUIRKY_USER_DATA_PATH: root,
         QUIRKY_CLI_COMMAND: launcher,
-        QUIRKY_BACKGROUND_LAUNCH: '1',
-        ...(process.platform === 'win32' ? { QUIRKY_WINDOWS_PACKAGED_CLI_LAUNCHER: '1' } : {})
+        QUIRKY_BACKGROUND_LAUNCH: '1'
       }
       for (const [flag, value] of [
         ['--question', 'Proceed?'],

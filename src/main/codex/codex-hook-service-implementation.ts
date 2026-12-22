@@ -103,10 +103,7 @@ export class CodexHookService {
       const hashes =
         answer.kind === 'hashes'
           ? answer.hashes
-          : readStopgapQuirkyHashes(
-              getManagedCodexHookHome(runtimeHomePath),
-              getManagedCommand(getManagedScriptPath())
-            )
+          : readStopgapQuirkyHashes(getManagedCodexHookHome(runtimeHomePath), getManagedCommand())
       return installCodexHooksExclusively(runtimeHomePath, hashes, (homePath) =>
         readCodexHookHomeStatus(homePath, answer)
       )

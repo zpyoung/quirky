@@ -49,7 +49,6 @@ async function startQuirkyd(hostProfile: string): Promise<QuirkyRuntimeRpcServer
 async function publishedReadiness(server: QuirkyRuntimeRpcServer): Promise<ServeReadiness> {
   return {
     runtimeId: 'runtime-now',
-    managedWslCliReconciliation: 'settled',
     ...(await buildServePairingReadiness({ pairingAddress: '127.0.0.1' }, server))
   }
 }

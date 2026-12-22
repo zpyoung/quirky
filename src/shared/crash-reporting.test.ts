@@ -214,7 +214,7 @@ describe('crash-reporting shared helpers', () => {
     expect(text.indexOf('Check failure:')).toBeLessThan(text.indexOf('Details:'))
   })
 
-  it('decodes POSIX wait statuses in the exit code line and leaves Windows codes raw', () => {
+  it('decodes POSIX wait statuses in the exit code line', () => {
     const report = (overrides: Partial<CrashReportRecord>): CrashReportRecord => ({
       id: 'crash-wait-status',
       createdAt: '2026-08-14T09:32:19.696Z',
@@ -244,13 +244,6 @@ describe('crash-reporting shared helpers', () => {
     expect(
       formatCrashReportText(report({ platform: 'darwin', reason: 'crashed', exitCode: 5 }))
     ).toContain('Exit code: 5 (SIGTRAP)')
-    // Windows codes are not wait statuses; they must render byte-identical to before.
-    expect(formatCrashReportText(report({ platform: 'win32', exitCode: 1 }))).toContain(
-      'Exit code: 1\n'
-    )
-    expect(
-      formatCrashReportText(report({ platform: 'win32', reason: 'oom', exitCode: -536870904 }))
-    ).toContain('Exit code: -536870904\n')
     // launch-failed carries a Chromium launch error, not a wait status — never decode it.
     expect(formatCrashReportText(report({ reason: 'launch-failed', exitCode: 18 }))).toContain(
       'Exit code: 18\n'

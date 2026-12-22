@@ -8,8 +8,7 @@ export type RendererRecoveryCircuitBreakerOptions = {
 // Why: a deterministic per-load renderer fault (bad GPU driver, corrupt chunk,
 // AV interference) crashes on every load. Quirky auto-reloads recoverable
 // renderer deaths, so without a breaker it reloads every ~0.25-1.3s forever,
-// burning CPU and spamming breadcrumbs (Windows clusters F0BDRAZN55L /
-// F0BDPCL93UM). 3 reloads in 60s is well above any single transient crash but
+// burning CPU and spamming breadcrumbs. 3 reloads in 60s is well above any single transient crash but
 // far below a runaway loop.
 export const DEFAULT_RENDERER_RECOVERY_WINDOW_MS = 60_000
 export const DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES = 3

@@ -19,7 +19,7 @@ type CaffeinateProcess = {
 type CaffeinateSpawn = (
   command: string,
   args: string[],
-  options: { stdio: 'ignore'; windowsHide: true; shell?: false }
+  options: { stdio: 'ignore'; shell?: false }
 ) => CaffeinateProcess
 
 type MacosSystemSleepAssertionOptions = {
@@ -68,8 +68,7 @@ export class MacosSystemSleepAssertion {
     let child: CaffeinateProcess
     try {
       child = this.spawn('/usr/bin/caffeinate', ['-i', '-s'], {
-        stdio: 'ignore',
-        windowsHide: true
+        stdio: 'ignore'
       })
     } catch (error) {
       this.handleFailure('spawn-error', reason, error)

@@ -10,7 +10,6 @@ import type {
 import { MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT } from './worker-transcript-payload'
 import { redactWorkerTerminalLines } from './worker-terminal-redaction'
 import { readWorkerTranscript } from './worker-transcript-read'
-import { isWslHookRelayConnectionId } from '../../../shared/wsl-hook-relay-contract'
 import { captureStructuredWorkerArchive } from '../rpc/methods/orchestration-structured-worker-lifecycle'
 import type { WorkerStructuredJournalArchive } from './structured-worker-journal-archive'
 import { structuredWorkerAgent } from '../structured-worker-authority'
@@ -103,17 +102,15 @@ export async function captureWorkerOutputArchive(args: {
   let transcriptFallbackReason: OrchestrationWorkerReadFallbackReason = 'session_not_reported'
   if (session) {
     transcriptFallbackReason = 'transcript_unreadable'
-    const isWslSession = isWslHookRelayConnectionId(session.connectionId)
     // Why: this process serves no SSH filesystem, so an SSH worker's transcript is unreachable.
-    const isSshSession = Boolean(session.connectionId) && !isWslSession
-    if ((isWslSession && !session.wslDistro) || isSshSession) {
+    const isSshSession = Boolean(session.connectionId)
+    if (isSshSession) {
       transcriptFallbackReason = 'remote_capability_unavailable'
     } else {
       const snapshot = await readWorkerTranscript({
         agent: session.agent,
         sessionId: session.providerSession.id,
         transcriptPath: session.providerSession.transcriptPath,
-        wslDistro: session.wslDistro,
         limit: MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT
       }).catch(() => null)
       if (snapshot?.ok && snapshot.messages.length > 0) {

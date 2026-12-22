@@ -35,14 +35,12 @@ const {
     (
       repository: { host?: string } | null | undefined,
       bucket: 'core' | 'graphql' | 'search',
-      options?: { cwd?: string; wslDistro?: string }
+      options?: { cwd?: string }
     ) => RateLimitGuardResult
   >(() => ({ blocked: false })),
   noteRepositoryRateLimitSpendMock: vi.fn(),
   ghRepoExecOptionsMock: vi.fn((context) =>
-    context.connectionId
-      ? {}
-      : { cwd: context.repoPath, ...(context.wslDistro ? { wslDistro: context.wslDistro } : {}) }
+    context.connectionId ? {} : { cwd: context.repoPath }
   ),
   githubRepoContextMock: vi.fn((repoPath, connectionId, localGitOptions) => ({
     repoPath,
@@ -268,76 +266,22 @@ describe('getWorkItemDetails', () => {
     // Why: issue identities resolve hosted, pinned to github.com for dotcom.
     expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      'graphql',
-      { cwd: '/repo-root', host: 'github.com' }
+      'graphql'
     )
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
       'graphql',
-      1,
-      { cwd: '/repo-root', host: 'github.com' }
+      1
     )
     expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      'core',
-      { cwd: '/repo-root', host: 'github.com' }
+      'core'
     )
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
       'core',
-      1,
-      { cwd: '/repo-root', host: 'github.com' }
+      1
     )
-  })
-
-  it('scopes collapsed issue GraphQL accounting to an implicit WSL UNC runtime', async () => {
-    const repository = { owner: 'acme', repo: 'widgets' }
-    const repoPath = String.raw`\\wsl.localhost\Ubuntu\home\me\widgets`
-    getWorkItemMock.mockResolvedValueOnce({
-      id: 'issue:923',
-      type: 'issue',
-      number: 923,
-      title: 'Use upstream issues',
-      state: 'open',
-      url: 'https://github.com/acme/widgets/issues/923',
-      labels: [],
-      updatedAt: '2026-04-01T00:00:00Z',
-      author: 'issue-author'
-    })
-    getOwnerRepoForRemoteMock.mockResolvedValue(repository)
-    ghExecFileAsyncMock
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          data: {
-            repository: {
-              issue: {
-                body: 'WSL issue body',
-                assignees: { nodes: [] },
-                participants: { nodes: [] },
-                comments: { nodes: [] }
-              }
-            }
-          }
-        })
-      })
-      .mockResolvedValueOnce({ stdout: '' })
-
-    const details = await getWorkItemDetails(repoPath, 923, 'issue')
-
-    expect(details?.body).toBe('WSL issue body')
-    // Why: issue identities resolve hosted, pinned to github.com for dotcom.
-    expect(repositoryRateLimitGuardMock).toHaveBeenCalledWith(
-      { ...repository, host: 'github.com' },
-      'graphql',
-      { cwd: repoPath, host: 'github.com' }
-    )
-    expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
-      { ...repository, host: 'github.com' },
-      'graphql',
-      1,
-      { cwd: repoPath, host: 'github.com' }
-    )
-    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.cwd === repoPath)).toBe(true)
   })
 
   it('enriches a non-participating assignee avatar from the GraphQL assignees connection', async () => {
@@ -559,8 +503,7 @@ describe('getWorkItemDetails', () => {
     expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledWith(
       { owner: 'acme', repo: 'widgets', host: 'github.com' },
       'core',
-      2,
-      { cwd: '/repo-root', host: 'github.com' }
+      2
     )
     expect(details?.body).toBe('Issue body')
     expect(details?.participants).toEqual([])
@@ -614,100 +557,6 @@ describe('getWorkItemDetails', () => {
     )
     expect(ghExecFileAsyncMock.mock.calls[0][1]).toEqual({ host: 'github.com' })
     expect(details?.body).toBe('Remote issue body')
-  })
-
-  it('routes local WSL PR detail fan-out through the selected distro', async () => {
-    const localGitOptions = { wslDistro: 'Ubuntu' }
-    getWorkItemMock.mockResolvedValueOnce({
-      id: 'pr:42',
-      type: 'pr',
-      number: 42,
-      title: 'Review drawer WSL',
-      state: 'open',
-      url: 'https://github.com/acme/widgets/pull/42',
-      labels: [],
-      updatedAt: '2026-04-01T00:00:00Z',
-      author: 'pr-author'
-    })
-    // Why: PR detail resolution uses getOwnerRepoForRemote via origin repository lookup.
-    getOwnerRepoForRemoteMock.mockResolvedValue({ owner: 'acme', repo: 'widgets' })
-    getPRCommentsMock.mockResolvedValue([])
-    getPRChecksMock.mockResolvedValue([])
-    ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
-      const target = args.at(-1)
-      if (target === 'repos/acme/widgets/pulls/42') {
-        return {
-          stdout: JSON.stringify({
-            body: 'PR body',
-            head: { sha: 'head-sha' },
-            base: { sha: 'base-sha' }
-          })
-        }
-      }
-      if (target === 'repos/acme/widgets/pulls/42/files?per_page=100') {
-        return { stdout: '[]' }
-      }
-      const query = args.find((arg) => arg.startsWith('query=')) ?? ''
-      if (query.includes('viewerViewedState')) {
-        return {
-          stdout: JSON.stringify({
-            data: {
-              repository: {
-                pullRequest: {
-                  id: 'PR_kwDO123',
-                  files: { pageInfo: { hasNextPage: false }, nodes: [] }
-                }
-              }
-            }
-          })
-        }
-      }
-      if (query.includes('participants(first: 100)')) {
-        return {
-          stdout: JSON.stringify({
-            data: { repository: { pullRequest: { participants: { nodes: [] } } } }
-          })
-        }
-      }
-      return { stdout: JSON.stringify({ data: {} }) }
-    })
-
-    const details = await getWorkItemDetails('/repo-root', 42, 'pr', null, localGitOptions)
-
-    expect(details?.body).toBe('PR body')
-    expect(getWorkItemMock).toHaveBeenCalledWith(
-      '/repo-root',
-      42,
-      'pr',
-      null,
-      localGitOptions,
-      undefined
-    )
-    expect(getOwnerRepoForRemoteMock).toHaveBeenCalledWith(
-      '/repo-root',
-      'origin',
-      null,
-      localGitOptions
-    )
-    expect(getPRCommentsMock).toHaveBeenCalledWith(
-      '/repo-root',
-      42,
-      { prRepo: { owner: 'acme', repo: 'widgets', host: 'github.com' } },
-      null,
-      localGitOptions
-    )
-    expect(getPRChecksMock).toHaveBeenCalledWith(
-      '/repo-root',
-      42,
-      'head-sha',
-      { owner: 'acme', repo: 'widgets', host: 'github.com' },
-      undefined,
-      null,
-      localGitOptions
-    )
-    expect(ghExecFileAsyncMock.mock.calls.every((call) => call[1]?.wslDistro === 'Ubuntu')).toBe(
-      true
-    )
   })
 
   // Why: details open by number, so it must pin the same source as the list;

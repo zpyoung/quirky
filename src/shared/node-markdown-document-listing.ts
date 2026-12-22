@@ -1,7 +1,6 @@
 import type { ChildProcessHandle } from '@quirky/process-host/process-spec'
 import type { MarkdownDocument } from './filesystem-entry-types'
 import { RipgrepFilenameDecoder } from './ripgrep-filename-decoder'
-import { isRipgrepMissingCwdExit, ripgrepMissingCwdError } from './ripgrep-process-availability'
 import { abortSignalReason } from './abort-signal-reason'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
 import { joinSearchRoot } from './text-search-paths'
@@ -123,9 +122,7 @@ export function collectMarkdownDocuments(
       }
     }
     const onClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(ripgrepMissingCwdError(rootPath))
-      } else if (
+      if (
         signal ||
         (code !== 0 &&
           code !== 1 &&

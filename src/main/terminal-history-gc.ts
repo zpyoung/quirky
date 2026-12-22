@@ -1,11 +1,7 @@
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
-import {
-  getHistoryRoot,
-  listWslHistoryRoots,
-  PENDING_DELETE_DIR_NAME
-} from './terminal-history-paths'
+import { getHistoryRoot, PENDING_DELETE_DIR_NAME } from './terminal-history-paths'
 import {
   schedulePendingHistoryTreeRemovals,
   scheduleWorktreeHistoryTreeDeletion
@@ -162,23 +158,6 @@ async function executeHistoryGc(liveWorktreeIds: Set<string>, signal: AbortSigna
     }
     const main = await gcScanRoot(getHistoryRoot(), liveWorktreeIds, signal)
 
-    // Also scan WSL history directories (each distro has its own subdirectory).
-    const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
-    const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
-    for (const distroRoot of listWslHistoryRoots()) {
-      if (signal.aborted) {
-        break
-      }
-      await schedulePendingHistoryTreeRemovals(distroRoot)
-      const r = await gcScanRoot(distroRoot, liveWorktreeIds, signal)
-      wslTotals.totalDirs += r.totalDirs
-      wslTotals.orphaned += r.orphaned
-      wslTotals.pruned += r.pruned
-      for (const dir of r.fishHistoryDirs) {
-        liveFishHistoryDirs.add(dir)
-      }
-    }
-
     if (signal.aborted) {
       console.log('[pty:history:gc] Cancelled mid-scan')
       return
@@ -190,7 +169,7 @@ async function executeHistoryGc(liveWorktreeIds: Set<string>, signal: AbortSigna
     // one with nothing left to point at it. Collecting the dirs the live meta
     // files name covers a machine whose XDG_DATA_HOME changed between runs.
     const fishDirs = new Set([resolveFishHistoryDir()])
-    for (const dir of liveFishHistoryDirs) {
+    for (const dir of main.fishHistoryDirs) {
       fishDirs.add(dir)
     }
     const fishOrphans = sweepOrphanedFishHistoryFiles(
@@ -202,11 +181,9 @@ async function executeHistoryGc(liveWorktreeIds: Set<string>, signal: AbortSigna
       console.log(`[pty:history:gc] Swept ${fishOrphans} orphaned fish history file(s)`)
     }
 
-    const totalDirs = main.totalDirs + wslTotals.totalDirs
-    const orphaned = main.orphaned + wslTotals.orphaned
-    const pruned = main.pruned + wslTotals.pruned
-
-    console.log(`[pty:history:gc] totalDirs=${totalDirs} orphaned=${orphaned} pruned=${pruned}`)
+    console.log(
+      `[pty:history:gc] totalDirs=${main.totalDirs} orphaned=${main.orphaned} pruned=${main.pruned}`
+    )
   } catch (err) {
     console.warn(`[pty:history:gc] GC failed: ${err instanceof Error ? err.message : String(err)}`)
   }

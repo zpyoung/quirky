@@ -5,7 +5,7 @@ describe('htmlFilePathFromUrl', () => {
   it.each([
     ['file:///Users/me/report.html', '/Users/me/report.html'],
     ['file://localhost/home/me/report.htm', '/home/me/report.htm'],
-    ['FILE:///C:/My%20Reports/%E4%B8%AD.HTM', 'C:/My Reports/中.HTM'],
+    ['FILE:///home/My%20Reports/%E4%B8%AD.HTM', '/home/My Reports/中.HTM'],
     ['file:///home/me/percent%2520.html', '/home/me/percent%20.html']
   ])('decodes %s', (input, expected) => {
     expect(htmlFilePathFromUrl(input)).toBe(expected)

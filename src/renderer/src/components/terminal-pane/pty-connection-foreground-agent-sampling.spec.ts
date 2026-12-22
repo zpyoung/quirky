@@ -8,7 +8,6 @@ import {
   WRAPPER_RESOLVE_RETRY_MS,
   SECOND_WRAPPER_RETRY_MS
 } from './pty-connection-test-constants'
-import { temporarilySetNavigatorUserAgent } from './pty-connection-test-dom'
 import {
   LEAF_1,
   createMockTransport,
@@ -17,10 +16,7 @@ import {
   type ConnectCallbacks,
   type MockTransport
 } from './pty-connection-test-pane-fixtures'
-import {
-  resolveMockPaneWindowsShiftEnterEncoding,
-  type StoreState
-} from './pty-connection-test-store-state'
+import type { StoreState } from './pty-connection-test-store-state'
 import { buildPaneConnectionDeps } from './pty-connection-test-deps'
 import { createInitialStoreState } from './pty-connection-test-store-fixtures'
 import {
@@ -80,7 +76,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         binding: {
           noteVisibilityResume: () => void
           sampleForegroundAgentOnFocus: () => void
-          requestWindowsShiftEnterReconfirmation: () => void
         }
         deps: ReturnType<typeof createDeps>
         transport: MockTransport
@@ -118,7 +113,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         ) as unknown as {
           noteVisibilityResume: () => void
           sampleForegroundAgentOnFocus: () => void
-          requestWindowsShiftEnterReconfirmation: () => void
         }
         await vi.advanceTimersByTimeAsync(20)
         await flushAsyncTicks(20)
@@ -203,188 +197,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         expect(foregroundReadCallsFor(ptyId)).toHaveLength(0)
       })
 
-      it('does not confirm foreground routing for a Windows WSL pane', async () => {
-        vi.useFakeTimers()
-        const restoreUserAgent = temporarilySetNavigatorUserAgent(
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-        )
-        const ptyId = 'pty-wsl-no-confirm'
-        const tabId = `tab-${ptyId}`
-        mockStoreState.tabsByWorktree = {
-          'wt-1': [{ id: tabId, ptyId, shellOverride: 'wsl.exe' }]
-        }
-
-        try {
-          const { binding, cacheKey } = await connectRestoredPaneForForegroundSampling({
-            ptyId,
-            tabId
-          })
-          mockStoreState.paneForegroundAgentByPaneKey[cacheKey] = {
-            agent: 'droid',
-            routingTrusted: true,
-            shellForeground: false
-          }
-
-          binding.sampleForegroundAgentOnFocus()
-          await vi.advanceTimersByTimeAsync(10_000)
-
-          // Scope to this pane's pty id: a delayed confirm for another test's pane can fire during this advance.
-          expect(window.api.pty.confirmForegroundProcess).not.toHaveBeenCalledWith(ptyId)
-          expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-            agent: 'droid',
-            routingRevoked: true,
-            shellForeground: false
-          })
-          expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe(
-            'alt-enter'
-          )
-        } finally {
-          restoreUserAgent()
-        }
-      })
-
-      it('does not confirm foreground routing for a global Windows WSL shell', async () => {
-        vi.useFakeTimers()
-        const restoreUserAgent = temporarilySetNavigatorUserAgent(
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-        )
-        const ptyId = 'pty-global-wsl-no-confirm'
-        const tabId = `tab-${ptyId}`
-        mockStoreState.tabsByWorktree = {
-          'wt-1': [{ id: tabId, ptyId }]
-        }
-        mockStoreState.settings = {
-          ...mockStoreState.settings,
-          terminalWindowsShell: 'wsl.exe'
-        }
-
-        try {
-          const { binding, cacheKey } = await connectRestoredPaneForForegroundSampling({
-            ptyId,
-            tabId
-          })
-          mockStoreState.paneForegroundAgentByPaneKey[cacheKey] = {
-            agent: 'droid',
-            routingTrusted: true,
-            shellForeground: false
-          }
-
-          binding.sampleForegroundAgentOnFocus()
-          await vi.advanceTimersByTimeAsync(10_000)
-
-          expect(window.api.pty.confirmForegroundProcess).not.toHaveBeenCalledWith(ptyId)
-          expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-            agent: 'droid',
-            routingRevoked: true,
-            shellForeground: false
-          })
-          expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe(
-            'alt-enter'
-          )
-        } finally {
-          restoreUserAgent()
-        }
-      })
-
-      it('keeps trusted Droid routing through a rapid Shift+Enter burst', async () => {
-        vi.useFakeTimers()
-        const ptyId = 'pty-droid-shift-enter-burst'
-        const tabId = `tab-${ptyId}`
-        const { binding, cacheKey } = await connectRestoredPaneForForegroundSampling({
-          ptyId,
-          tabId
-        })
-        mockStoreState.paneForegroundAgentByPaneKey[cacheKey] = {
-          agent: 'droid',
-          routingTrusted: true,
-          shellForeground: false
-        }
-        mockStoreState.agentStatusByPaneKey[cacheKey] = {
-          state: 'working',
-          agentType: 'droid'
-        }
-        vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('droid')
-
-        binding.requestWindowsShiftEnterReconfirmation()
-        await vi.advanceTimersByTimeAsync(200)
-        binding.requestWindowsShiftEnterReconfirmation()
-        await vi.advanceTimersByTimeAsync(349)
-
-        expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-          agent: 'droid',
-          routingTrusted: true,
-          shellForeground: false
-        })
-
-        await vi.advanceTimersByTimeAsync(1)
-        expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-          agent: 'droid',
-          routingRevoked: true,
-          routingConfirmationPending: true,
-          shellForeground: false
-        })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('csi-u')
-
-        await vi.advanceTimersByTimeAsync(350)
-        await flushAsyncTicks()
-        expect(window.api.pty.confirmForegroundProcess).toHaveBeenCalledWith(ptyId)
-        expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-          agent: 'droid',
-          agentEvidence: 'process-read',
-          routingTrusted: true,
-          shellForeground: false
-        })
-
-        binding.requestWindowsShiftEnterReconfirmation()
-        await vi.advanceTimersByTimeAsync(700)
-        await flushAsyncTicks()
-        expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-          agent: 'droid',
-          agentEvidence: 'process-read',
-          routingTrusted: true,
-          shellForeground: false
-        })
-      })
-
-      it('revokes stale trusted Pi routing on focus before confirming the shell', async () => {
-        vi.useFakeTimers()
-        const ptyId = 'pty-pi-focus-after-exit'
-        const tabId = `tab-${ptyId}`
-        const { binding, cacheKey } = await connectRestoredPaneForForegroundSampling({
-          ptyId,
-          tabId
-        })
-        mockStoreState.paneForegroundAgentByPaneKey[cacheKey] = {
-          agent: 'pi',
-          routingTrusted: true,
-          shellForeground: false
-        }
-        mockStoreState.agentStatusByPaneKey[cacheKey] = {
-          state: 'working',
-          agentType: 'pi'
-        }
-        vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('cmd.exe')
-
-        binding.sampleForegroundAgentOnFocus()
-
-        expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-          agent: 'pi',
-          routingRevoked: true,
-          routingConfirmationPending: true,
-          shellForeground: false
-        })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('csi-u')
-
-        await vi.advanceTimersByTimeAsync(
-          VISIBLE_PTY_SETTLE_MS + WRAPPER_RESOLVE_RETRY_MS + SECOND_WRAPPER_RETRY_MS
-        )
-        await flushAsyncTicks()
-        expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
-          agent: null,
-          shellForeground: true
-        })
-      })
-
       it('samples once when an identityless hidden pane resumes visible', async () => {
         vi.useFakeTimers()
         const getForegroundProcess = vi.mocked(window.api.pty.getForegroundProcess)
@@ -402,7 +214,7 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         expect(foregroundReadCallsFor(ptyId)).toEqual([[ptyId]])
       })
 
-      it('confirms daemon launch identity before restoring warm-reattach routing', async () => {
+      it('confirms daemon launch identity before trusting a warm reattach', async () => {
         vi.useFakeTimers()
         vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('droid')
         const ptyId = 'pty-launch-identity-no-sample'
@@ -420,7 +232,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
           agentEvidence: 'launch-record',
           shellForeground: false
         })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
 
         binding.sampleForegroundAgentOnFocus()
         expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toEqual({
@@ -428,7 +239,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
           agentEvidence: 'launch-record',
           shellForeground: false
         })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
 
         await advanceVisibleForegroundRead()
 
@@ -438,7 +248,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
           routingTrusted: true,
           shellForeground: false
         })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('csi-u')
       })
 
       it("keeps this session's process read when a parked pane re-attaches to the same agent", async () => {
@@ -496,7 +305,7 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
 
       it('retires stale daemon launch identity when warm reattach finds the shell', async () => {
         vi.useFakeTimers()
-        vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('powershell.exe')
+        vi.mocked(window.api.pty.confirmForegroundProcess).mockResolvedValue('zsh')
         const ptyId = 'pty-stale-daemon-launch-identity'
         const tabId = `tab-${ptyId}`
         mockStoreState.tabsByWorktree = { 'wt-1': [{ id: tabId, ptyId }] }
@@ -506,7 +315,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
           tabId,
           launchAgent: 'droid'
         })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
 
         await vi.advanceTimersByTimeAsync(
           VISIBLE_PTY_SETTLE_MS + WRAPPER_RESOLVE_RETRY_MS + SECOND_WRAPPER_RETRY_MS
@@ -521,7 +329,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
           agent: null,
           shellForeground: true
         })
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
       })
 
       it('fails closed when a warm reattach has no persisted launch identity', async () => {
@@ -536,7 +343,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         })
 
         expect(mockStoreState.paneForegroundAgentByPaneKey[cacheKey]).toBeUndefined()
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
       })
 
       it('does not let persisted args spoof pane identity without an allowlisted command', async () => {
@@ -566,13 +372,12 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         expect(
           mockStoreState.agentLaunchConfigByPaneKey[cacheKey]?.identity?.agentType
         ).toBeUndefined()
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
       })
 
       it('does not re-scan stale launch metadata after the local ladder confirms shell', async () => {
         vi.useFakeTimers()
         const getForegroundProcess = vi.mocked(window.api.pty.getForegroundProcess)
-        getForegroundProcess.mockResolvedValue('powershell.exe')
+        getForegroundProcess.mockResolvedValue('zsh')
         const isVisibleRef = { current: false }
         const ptyId = 'pty-stale-launch-shell-settled'
         const tabId = `tab-${ptyId}`
@@ -596,8 +401,7 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
         })
         await vi.advanceTimersByTimeAsync(300)
         await flushAsyncTicks(20)
-        // Launch metadata starts confirmation but is never byte-routing authority.
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
+        // Launch metadata starts confirmation but never makes the identity trusted.
         isVisibleRef.current = true
         binding.noteVisibilityResume()
         await advanceVisibleForegroundRead()
@@ -615,7 +419,6 @@ export function registerPtyConnectionForegroundAgentSamplingTests(): void {
           agent: null,
           shellForeground: false
         }
-        expect(resolveMockPaneWindowsShiftEnterEncoding(mockStoreState, cacheKey)).toBe('alt-enter')
 
         vi.clearAllTimers()
         const settledReadCount = foregroundReadCallsFor(ptyId).length

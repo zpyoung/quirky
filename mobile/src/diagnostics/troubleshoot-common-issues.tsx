@@ -34,7 +34,6 @@ export const troubleshootCommonIssues: TroubleshootSection[] = [
     title: 'Firewall Blocking Port 6768',
     steps: [
       'macOS: System Settings → Network → Firewall — allow Quirky.',
-      'Windows: Defender Firewall → Allow app — enable Quirky for Private networks.',
       'Linux: sudo ufw allow 6768',
       'Corporate/school networks may block P2P — try a personal hotspot.'
     ]

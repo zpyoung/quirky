@@ -64,37 +64,6 @@ describe('generateCommitMessageFromContext', () => {
     })
   })
 
-  it('redacts UNC paths in CLI failure details', async () => {
-    const result = await generateCommitMessageFromContext(
-      {
-        branch: 'main',
-        stagedSummary: 'M\tREADME.md',
-        stagedPatch: '+hello'
-      },
-      {
-        agentId: 'custom',
-        model: '',
-        customAgentCommand: 'agent'
-      },
-      {
-        kind: 'remote',
-        cwd: '/repo',
-        missingBinaryLocation: 'remote PATH',
-        execute: async () => ({
-          stdout: '',
-          stderr: 'ERROR: failed at \\\\server\\share\\Brennan Repo\\secret\\file.ts',
-          exitCode: 1,
-          timedOut: false
-        })
-      }
-    )
-
-    expect(result).toEqual({
-      success: false,
-      error: 'agent CLI command failed with code 1: ERROR: failed at [path]'
-    })
-  })
-
   it('reports an empty result with the stderr excerpt when exit 0 produces no stdout', async () => {
     const result = await generateCommitMessageFromContext(
       {
@@ -212,36 +181,6 @@ describe('generateCommitMessageFromContext', () => {
         execute: async () => ({
           stdout: '',
           stderr: '401: {"message":"Invalid key loaded from /Users/name/.config/pi/auth.json"}',
-          exitCode: 1,
-          timedOut: false
-        })
-      }
-    )
-
-    expect(result).toEqual({
-      success: false,
-      error: 'Pi CLI command failed with code 1: 401: {"message":"Invalid key loaded from [path]"}'
-    })
-  })
-
-  it('redacts a Windows drive path with JSON-escaped backslashes in a payload', async () => {
-    const result = await generateCommitMessageFromContext(
-      {
-        branch: 'main',
-        stagedSummary: 'M\tREADME.md',
-        stagedPatch: '+hello'
-      },
-      {
-        agentId: 'pi',
-        model: 'github-copilot/gpt-5.5'
-      },
-      {
-        kind: 'remote',
-        cwd: '/repo',
-        missingBinaryLocation: 'remote PATH',
-        execute: async () => ({
-          stdout: '',
-          stderr: '401: {"message":"Invalid key loaded from C:\\\\Users\\\\name\\\\auth.json"}',
           exitCode: 1,
           timedOut: false
         })

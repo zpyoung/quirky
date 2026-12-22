@@ -1,5 +1,4 @@
 import type { MatchRange } from './palette-match/normalized-text'
-import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
 
 export type PathHeadElisionSplit = {
   head: string
@@ -18,10 +17,9 @@ export function splitPathHeadForElision(
   if (path.length <= MIN_ELISION_LENGTH) {
     return null
   }
-  const windowsPath = isWindowsAbsolutePathLike(path)
   const separators: number[] = []
   for (let index = 0; index < path.length; index += 1) {
-    if (path[index] === '/' || (windowsPath && path[index] === '\\')) {
+    if (path[index] === '/') {
       separators.push(index)
     }
   }
@@ -38,7 +36,7 @@ export function splitPathHeadForElision(
     tailStart = segmentSeparator ?? 0
   }
   const head = path.slice(0, tailStart)
-  if (!(windowsPath ? /[^/\\]/ : /[^/]/).test(head)) {
+  if (!/[^/]/.test(head)) {
     return null
   }
   return {

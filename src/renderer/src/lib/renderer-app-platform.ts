@@ -14,16 +14,7 @@ export function getRendererAppPlatform(): NodeJS.Platform {
     return preloadPlatform
   }
   const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent
-  if (userAgent.includes('Windows')) {
-    return 'win32'
-  }
-  if (userAgent.includes('Mac')) {
-    return 'darwin'
-  }
-  if (userAgent) {
-    return 'linux'
-  }
-  return 'win32'
+  return userAgent.includes('Mac') ? 'darwin' : 'linux'
 }
 
 /** Tests swap the window.api platform stub between cases; the real value never changes. */

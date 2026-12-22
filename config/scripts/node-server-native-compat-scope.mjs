@@ -4,7 +4,6 @@ export const NATIVE_COMPAT_ENTRY_POINTS = [
   'config/scripts/quirkyd-prebuild-smoke.mjs',
   'config/scripts/quirkyd-prebuild-smoke-child.cjs',
   // createRequire and the smoke subprocess do not expose these edges to esbuild.
-  'config/scripts/node-pty-job-ownership.cjs',
   'config/scripts/verify-linux-glibc-floor.cjs'
 ]
 

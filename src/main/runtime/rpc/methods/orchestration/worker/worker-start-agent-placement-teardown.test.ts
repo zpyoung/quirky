@@ -61,7 +61,7 @@ beforeEach(() => {
   setStructuredAgentSessionHost({
     subscribe: () => () => {},
     deps: {
-      store: { getRecord: () => ({ location: { executionHostId: 'local', wslDistro: null } }) }
+      store: { getRecord: () => ({ location: { executionHostId: 'local' } }) }
     }
   } as never)
 })

@@ -9,7 +9,7 @@ import { useAppStore } from '../../store'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/managed-account-types'
 import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
 import { defaultScopeHost } from '@/lib/default-creation-host'
-import { useActiveAccountOwner } from '@/runtime/use-worktree-runtime-target'
+import { useActiveWorkspaceOwnerTarget } from '@/runtime/use-worktree-runtime-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/runtime-client-target'
 import {
   fetchProviderAccountsSnapshot,
@@ -19,25 +19,11 @@ import { toast } from 'sonner'
 import { getClaudeAccountErrorDescription } from '../settings/accounts-pane-action-errors'
 import { translate } from '@/i18n/i18n'
 import {
-  getWindowsTerminalCapabilityOwnerKey,
-  useWindowsTerminalCapabilities
-} from '@/lib/windows-terminal-capabilities'
-import {
-  getCodexStatusRuntimeKey,
-  getStatusBarPreferredWslDistro,
-  shouldIncludeSettingsWslRuntime,
-  toCodexStatusRuntimeTarget,
-  type ClaudeStatusSwitchGroup,
-  type CodexStatusRuntimeTarget
-} from './status-bar-runtime-targets'
-import {
-  buildClaudeStatusSwitchGroups,
+  buildClaudeStatusSwitchTargets,
   getClaudeStatusActiveId,
-  normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/claude-account-switch-sessions'
-import { AccountRuntimeToggle } from './StatusBarAccountControls'
 import {
   InlineUsageBars,
   InlineUsageSignInAction,
@@ -78,27 +64,13 @@ export function ClaudeSwitcherMenu({
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const fetchSettings = useAppStore((s) => s.fetchSettings)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const refreshClaudeRateLimitsForTarget = useAppStore((s) => s.refreshClaudeRateLimitsForTarget)
   const fetchInactiveClaudeAccountUsage = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
   const inactiveClaudeAccounts = useAppStore((s) => s.rateLimits.inactiveClaudeAccounts)
-  const claudeTarget = useAppStore((s) => s.rateLimits.claudeTarget)
   const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   // Why: no host picker; the focused workspace's owner, else the default scope host.
-  const { target: runtimeTarget, wslHostDistro } = useActiveAccountOwner(defaultScopeHost(settings))
+  const runtimeTarget = useActiveWorkspaceOwnerTarget(defaultScopeHost(settings))
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
-  const providerAccountHostLabel = hasActiveRuntimeEnvironment
-    ? (runtimeEnvironments.find((environment) => environment.id === activeRuntimeEnvironmentId)
-        ?.name ??
-      translate('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
-    : undefined
-  const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
-    navigator.userAgent.includes('Windows') || hasActiveRuntimeEnvironment,
-    false,
-    getWindowsTerminalCapabilityOwnerKey(activeRuntimeEnvironmentId),
-    runtimeTarget
-  )
   const claudeAccountSyncKey = useAppStore((s) => getClaudeAccountSyncKey(s.settings))
   const accountState = resolveClaudeStatusAccountState(
     settings,
@@ -163,20 +135,16 @@ export function ClaudeSwitcherMenu({
     }
   }, [accountsExpanded, fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment])
 
-  const handleSelectAccount = async (
-    accountId: string | null,
-    target: CodexStatusRuntimeTarget
-  ): Promise<void> => {
+  const handleSelectAccount = async (accountId: string | null): Promise<void> => {
     if (isSwitching) {
       return
     }
-    const previousActiveAccountId = getClaudeStatusActiveId(accountState, target)
+    const previousActiveAccountId = getClaudeStatusActiveId(accountState)
     setIsSwitching(true)
     try {
       const next = await selectClaudeProviderAccount(runtimeTarget, {
         accountId,
-        runtime: target.runtime,
-        wslDistro: target.wslDistro
+        runtime: 'host'
       })
       recordFeatureInteraction('claude-account-switching')
       if (mountedRef.current) {
@@ -189,11 +157,11 @@ export function ClaudeSwitcherMenu({
       if (mountedRef.current) {
         setAccountsExpanded(false)
       }
-      const nextActiveAccountId = getClaudeStatusActiveId(next, target)
+      const nextActiveAccountId = getClaudeStatusActiveId(next)
       if (previousActiveAccountId !== nextActiveAccountId) {
         void handleRunningClaudeSessionsAfterSwitch({
           owner: runtimeTarget,
-          target,
+          target: { runtime: 'host' },
           before: { state: accountState, accountId: previousActiveAccountId },
           after: { state: next, accountId: nextActiveAccountId }
         })
@@ -233,42 +201,8 @@ export function ClaudeSwitcherMenu({
     }
   }
 
-  const handleSelectRuntime = async (group: ClaudeStatusSwitchGroup): Promise<void> => {
-    const currentKey = getCodexStatusRuntimeKey(
-      normalizeClaudeStatusRuntimeTarget(accountState, toCodexStatusRuntimeTarget(claudeTarget))
-    )
-    if (group.key === currentKey) {
-      return
-    }
-    setAccountsExpanded(false)
-    try {
-      await refreshClaudeRateLimitsForTarget(group.runtimeTarget)
-    } catch (error) {
-      console.error('Failed to switch Claude usage runtime:', error)
-    }
-  }
-
-  const selectedRuntimeKey = getCodexStatusRuntimeKey(
-    normalizeClaudeStatusRuntimeTarget(accountState, toCodexStatusRuntimeTarget(claudeTarget))
-  )
-  // A focused WSL host's accounts are this desktop's for its distro, so that group always shows.
-  const fallbackWslDistro =
-    wslHostDistro ??
-    getStatusBarPreferredWslDistro(settings, windowsTerminalCapabilities.wslDistros)
-  const switchGroups = buildClaudeStatusSwitchGroups(
-    accountState,
-    toCodexStatusRuntimeTarget(claudeTarget),
-    {
-      fallbackWslDistro,
-      includeFallbackWsl:
-        wslHostDistro !== null ||
-        (!hasActiveRuntimeEnvironment && shouldIncludeSettingsWslRuntime(settings)),
-      hostLabel: providerAccountHostLabel
-    }
-  )
-  const selectedGroup =
-    switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0]
-  const activeTarget = selectedGroup?.targets.find((target) => target.active)
+  const switchTargets = buildClaudeStatusSwitchTargets(accountState)
+  const activeTarget = switchTargets.find((target) => target.active)
 
   return (
     <ProviderDetailsMenu
@@ -281,17 +215,6 @@ export function ClaudeSwitcherMenu({
         'auto.components.status.bar.StatusBar.3dd7ddfae1',
         'Open Claude details and account switcher'
       )}
-      topContent={
-        <AccountRuntimeToggle
-          groups={switchGroups}
-          value={selectedGroup?.key ?? selectedRuntimeKey}
-          onChange={(group) => void handleSelectRuntime(group)}
-          ariaLabel={translate(
-            'auto.components.status.bar.StatusBar.11e2354daf',
-            'Claude usage runtime'
-          )}
-        />
-      }
       open={open}
       onOpenChange={handleOpenChange}
     >
@@ -320,12 +243,7 @@ export function ClaudeSwitcherMenu({
             {translate('auto.components.status.bar.StatusBar.9332ba8684', 'Switch to')}
           </div>
           <div className="max-h-[220px] overflow-y-auto rounded-md border border-border/60 bg-accent/5 p-1 scrollbar-sleek">
-            {selectedGroup?.targets.length === 0 ? (
-              <div className="px-2 py-1.5 text-[11px] text-muted-foreground">
-                {translate('auto.components.status.bar.StatusBar.c98ea88392', 'No other accounts')}
-              </div>
-            ) : null}
-            {selectedGroup?.targets.map((target) => {
+            {switchTargets.map((target) => {
               const inactiveUsage = target.id
                 ? inactiveClaudeAccounts.find((a) => a.accountId === target.id)
                 : null
@@ -334,7 +252,7 @@ export function ClaudeSwitcherMenu({
 
               return (
                 <DropdownMenuItem
-                  key={`${selectedGroup.key}:${target.id ?? 'system'}`}
+                  key={target.id ?? 'system'}
                   disabled={
                     isSwitching ||
                     signingInId !== null ||
@@ -345,7 +263,7 @@ export function ClaudeSwitcherMenu({
                     if (signInId) {
                       void handleSignIn(signInId)
                     } else if (!target.active) {
-                      void handleSelectAccount(target.id, target.runtimeTarget)
+                      void handleSelectAccount(target.id)
                     }
                   }}
                 >

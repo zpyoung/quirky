@@ -10,7 +10,6 @@ import {
 import {
   ANTIGRAVITY_EVENTS,
   ANTIGRAVITY_HOOK_BUNDLE_NAME,
-  ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES,
   type AntigravityEvent
 } from './hook-events'
 
@@ -32,10 +31,7 @@ export function hasManagedCommand(definitions: HookDefinition[], command: string
 }
 
 export function createAntigravityManagedCommandMatcher(): (command: string | undefined) => boolean {
-  const matchers = ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES.map((scriptFileName) =>
-    createManagedCommandMatcher(scriptFileName)
-  )
-  return (command) => matchers.some((matcher) => matcher(command))
+  return createManagedCommandMatcher('antigravity-hook.sh')
 }
 
 export function bundleHasStaleManagedCommand(

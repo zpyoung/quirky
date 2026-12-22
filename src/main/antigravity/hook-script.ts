@@ -1,39 +1,11 @@
 import {
   buildPosixHookPayloadCapture,
   POSIX_HOOK_JSON_STDIN,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildPosixHookSpoolLines
 } from '../agent-hooks/hook-stdin-contract'
 import { ANTIGRAVITY_PRE_TOOL_USE_DECISION } from './hook-events'
 
-export function getManagedScript(
-  target: 'local' | 'posix' = 'local',
-  windowsRuntimePath = process.execPath
-): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      // Why (#9358/#9941): inherited delayed expansion eats `!` out of the percent-expanded
-      // curl args, mangling paneKey and dropping worktreeId. `!` is legal in a Windows path.
-      'setlocal DisableDelayedExpansion',
-      'if /I "%QUIRKY_ANTIGRAVITY_EVENT%"=="Stop" (',
-      '  echo {"decision":""}',
-      ') else if /I "%QUIRKY_ANTIGRAVITY_EVENT%"=="PreToolUse" (',
-      `  echo ${ANTIGRAVITY_PRE_TOOL_USE_DECISION}`,
-      ') else (',
-      '  echo {}',
-      ')',
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      // The runtime path is fixed at installation; hook payloads stay on stdin.
-      'set "ELECTRON_RUN_AS_NODE=1"',
-      `if not defined QUIRKY_AGENT_HOOK_NODE set "QUIRKY_AGENT_HOOK_NODE=${windowsRuntimePath.replaceAll('%', '%%')}"`,
-      '"%QUIRKY_AGENT_HOOK_NODE%" "%~dp0antigravity-hook-post.cjs" >nul 2>nul',
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
+export function getManagedScript(): string {
   return [
     '#!/bin/sh',
     'case "$QUIRKY_ANTIGRAVITY_EVENT" in',
@@ -79,31 +51,4 @@ export function getManagedScript(
     'exit 0',
     ''
   ].join('\n')
-}
-
-export function getWindowsWrapperScript(eventName: string): string {
-  return [
-    '@echo off',
-    // Why (#9358/#9941): `!` is legal in the hooks path, and inherited delayed expansion
-    // eats it out of the percent-expanded `%~dp0` — the wrapper then misses the core and
-    // silently falls back on every event. Same reason the core disables it.
-    'setlocal DisableDelayedExpansion',
-    `set "QUIRKY_ANTIGRAVITY_EVENT=${eventName}"`,
-    'set "QUIRKY_ANTIGRAVITY_CORE=%~dp0antigravity-hook.cmd"',
-    'if exist "%QUIRKY_ANTIGRAVITY_CORE%" (',
-    '  call "%QUIRKY_ANTIGRAVITY_CORE%"',
-    '  exit /b 0',
-    ')',
-    'if /I "%QUIRKY_ANTIGRAVITY_EVENT%"=="Stop" (',
-    '  echo {"decision":""}',
-    ') else if /I "%QUIRKY_ANTIGRAVITY_EVENT%"=="PreToolUse" (',
-    `  echo ${ANTIGRAVITY_PRE_TOOL_USE_DECISION}`,
-    ') else (',
-    '  echo {}',
-    ')',
-    // Missing-core fallbacks obey the same outside-Quirky stdin guard as the core.
-    ...buildWindowsHookEnvironmentGuardLines(),
-    'exit /b 0',
-    ''
-  ].join('\r\n')
 }

@@ -9,10 +9,7 @@ import {
   stageWorktreeChanges
 } from '../../git/status'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
-import {
-  getLocalGitOptionsForRegisteredWorktree,
-  getLocalRepoForRegisteredWorktree
-} from '../local-worktree-runtime-options'
+import { getLocalRepoForRegisteredWorktree } from '../local-worktree-runtime-options'
 import { getWorktreeSharedLinkPaths } from '../../git/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../filesystem-path-containment'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
@@ -31,12 +28,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await stageFile(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      await stageFile(worktreePath, filePath, { admissionTier: 'interactive' })
     }
   )
 
@@ -49,12 +41,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await unstageFile(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      await unstageFile(worktreePath, filePath, { admissionTier: 'interactive' })
     }
   )
 
@@ -67,12 +54,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
-      await discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      await discardChanges(worktreePath, filePath, { admissionTier: 'interactive' })
     }
   )
 
@@ -85,13 +67,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       await bulkDiscardChanges(worktreePath, filePaths, {
-        ...gitOptions,
         admissionTier: 'interactive'
       })
     }
@@ -107,22 +83,15 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       if (scope) {
         const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
         await stageWorktreeChanges(worktreePath, scope, {
-          ...gitOptions,
           admissionTier: 'interactive',
           sharedLinkPaths: repo ? getWorktreeSharedLinkPaths(repo) : []
         })
         return
       }
       await bulkStageFiles(worktreePath, filePaths, {
-        ...gitOptions,
         admissionTier: 'interactive'
       })
     }
@@ -137,13 +106,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       await bulkUnstageFiles(worktreePath, filePaths, {
-        ...gitOptions,
         admissionTier: 'interactive'
       })
     }

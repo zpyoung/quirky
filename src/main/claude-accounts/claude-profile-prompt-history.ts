@@ -1,7 +1,6 @@
 import {
   appendFileSync,
   closeSync,
-  linkSync,
   lstatSync,
   openSync,
   readFileSync,
@@ -12,12 +11,11 @@ import {
   symlinkSync,
   unlinkSync,
   writeFileSync,
-  type BigIntStats,
-  type Stats
+  type Stats,
+  renameSync
 } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import { renameFileWithWindowsRetry, writeFileAtomically } from '../codex-accounts/fs-utils'
 import {
   ClaudeProfileSurfaceError,
   warnClaudeProfile,
@@ -28,8 +26,6 @@ import {
 export const CLAUDE_PROFILE_MERGE_SUFFIX = '.quirky-profile-merge'
 const HISTORY = 'history.jsonl'
 const PENDING = `${HISTORY}${CLAUDE_PROFILE_MERGE_SUFFIX}`
-// Windows only: identity of the shared file Quirky last hardlinked, so a replaced one is told apart.
-const LINK_RECORD = `${HISTORY}.quirky-profile-link`
 
 export function lstatIfPresent(file: string): Stats | undefined {
   try {
@@ -119,10 +115,6 @@ function nextFreePath(base: string): string {
   }
 }
 
-function fileIdentity(stats: BigIntStats): string {
-  return `${stats.dev}:${stats.ino}`
-}
-
 export function crossFilesystem(): ClaudeProfileSurfaceError {
   return new ClaudeProfileSurfaceError(
     'cross-filesystem',
@@ -130,29 +122,10 @@ export function crossFilesystem(): ClaudeProfileSurfaceError {
   )
 }
 
-/** Fails closed: an unreadable record must not read as "no link", which would drain a replaced default back. */
-function readLinkRecord(profile: string): string | null {
-  try {
-    return readFileSync(join(profile, LINK_RECORD), 'utf8').trim()
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw new ClaudeProfileSurfaceError(
-      'unreadable',
-      `Prompt history link record: ${String(error)}`
-    )
-  }
-}
-
-/**
- * Links the profile's `history.jsonl` to the shared one (a same-volume hardlink on Windows, which
- * needs no privilege) and appends its own lines.
- */
+/** Links the profile's `history.jsonl` to the shared one and appends its own lines. */
 export function mergeClaudeProfilePromptHistory(
   profile: string,
   home: string,
-  platform: NodeJS.Platform,
   report: ClaudeProfileReport
 ): ClaudeProfileSurfaceOutcome {
   const source = join(profile, HISTORY)
@@ -170,12 +143,7 @@ export function mergeClaudeProfilePromptHistory(
   }
   // Why: directory order is not creation order; generations keep prompts in the order they were written.
   pendings.sort((left, right) => left.generation - right.generation)
-  // Why: a cross-volume share is refused below; draining first would leak this account's prompts.
-  if (platform === 'win32' && pendings.length > 0) {
-    if (statSync(profile).dev !== statSync(destination).dev) {
-      throw crossFilesystem()
-    }
-  }
+
   for (const { name } of pendings) {
     try {
       drainHistory(join(profile, name), destination, shared)
@@ -191,53 +159,20 @@ export function mergeClaudeProfilePromptHistory(
   if (current && !current.isFile()) {
     return 'user-owned'
   }
-  const record = join(profile, LINK_RECORD)
-  let sharedIdentity: string | undefined
-  let replaced = false
-  if (platform === 'win32') {
-    sharedIdentity = fileIdentity(statSync(destination, { bigint: true }))
-    const identity = current ? fileIdentity(lstatSync(source, { bigint: true })) : undefined
-    if (identity === sharedIdentity) {
-      if (readLinkRecord(profile) !== sharedIdentity) {
-        writeFileAtomically(record, `${sharedIdentity}\n`, { mode: 0o600 })
-      }
-      return 'unchanged'
-    }
-    if (statSync(profile).dev !== statSync(destination).dev) {
-      throw crossFilesystem()
-    }
-    // Why: the old shared file still held under Quirky's link means the default was replaced or
-    // cleared; draining it would bring back history the user removed.
-    replaced = identity !== undefined && identity === readLinkRecord(profile)
-  }
   let aside: string | undefined
   if (current) {
-    aside = nextFreePath(join(profile, replaced ? `${HISTORY}.quirky-profile-conflict` : PENDING))
-    renameFileWithWindowsRetry(source, aside)
+    aside = nextFreePath(join(profile, PENDING))
+    renameSync(source, aside)
   }
   try {
-    if (sharedIdentity === undefined) {
-      symlinkSync(destination, source)
-    } else {
-      linkSync(destination, source)
-      try {
-        writeFileAtomically(record, `${sharedIdentity}\n`, { mode: 0o600 })
-      } catch (error) {
-        // Why: a link without its record would let a later default replacement drain the old copy back.
-        unlinkSync(source)
-        throw error
-      }
-    }
+    symlinkSync(destination, source)
   } catch (error) {
     if (aside && !lstatIfPresent(source)) {
-      renameFileWithWindowsRetry(aside, source)
+      renameSync(aside, source)
     }
     throw new ClaudeProfileSurfaceError('link-failed', String(error))
   }
-  if (aside && replaced) {
-    const detail = `Shared prompt history was replaced; the old copy is kept at ${aside}`
-    warnClaudeProfile(report, HISTORY, new ClaudeProfileSurfaceError('retained-conflict', detail))
-  } else if (aside) {
+  if (aside) {
     drainHistory(aside, destination, shared)
   }
   return 'linked'

@@ -4,7 +4,7 @@ import { LOCAL_COMMAND_FLAGS } from '../args'
 export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'hooks', 'prepare-codex'],
-    summary: "Prepare a WSL pane's Quirky-managed Codex home before a shell launch",
+    summary: 'Accept the Codex launch preflight that older pane wrappers still call',
     usage: 'quirky agent hooks prepare-codex',
     allowedFlags: [...LOCAL_COMMAND_FLAGS]
   },

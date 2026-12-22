@@ -24,12 +24,7 @@ import { createLaunchedAgentWriteGuard } from './launched-agent-write-guard'
 import { waitForWorktreeStartupDraft } from './runtime-worktree-startup-readiness'
 
 const PTY_ID = 'pty-1'
-// A function, not a ternary: the Windows-lane registration scan reads a const assigned from a
-// platform check as a Windows-only gate, and this suite runs everywhere but Windows.
 function findZsh(): string {
-  if (process.platform === 'win32') {
-    return ''
-  }
   return (spawnSync('sh', ['-c', 'command -v zsh'], { encoding: 'utf8' }).stdout ?? '').trim()
 }
 
@@ -120,7 +115,7 @@ async function launchStub(stub: keyof typeof STUBS, readyTimeoutMs: number) {
     }
   }
   const readForeground = (ptyId: string) =>
-    readLaunchedAgentForeground(controller, { remote: false, windows: false }, ptyId, 'claude')
+    readLaunchedAgentForeground(controller, false, ptyId, 'claude')
   const subscribe = (_ptyId: string, listener: (data: string) => void) => {
     listeners.add(listener)
     return () => listeners.delete(listener)

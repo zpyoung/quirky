@@ -419,8 +419,7 @@ describe('QuirkyRuntimeService', () => {
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-retry')
     const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
-      runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
-      shell: { family: 'posix', executable: 'wsl.exe' },
+      runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
         QUIRKY_ROOT_PATH: '/tmp/repo',
         QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-startup-setup-retry'
@@ -472,11 +471,11 @@ describe('QuirkyRuntimeService', () => {
       'repo-1',
       expect.any(String),
       expect.objectContaining({
-        runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
+        runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
         command: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`,
         envVars: expect.objectContaining({
           [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: expect.stringContaining(
-            'bash /mnt/c/tmp/repo/.git/quirky/setup-runner.sh'
+            'bash /tmp/repo/.git/quirky/setup-runner.sh'
           )
         })
       }),

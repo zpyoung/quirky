@@ -5,7 +5,7 @@
 // See: docs/ssh-relay-sftp-namespace.md
 
 import type { SFTPWrapper } from 'ssh2'
-import { assertSafeRemotePathSegment, isWindowsRemoteHost } from './ssh-remote-platform'
+import { assertSafeRemotePathSegment } from './ssh-remote-platform'
 import type { RemoteHostPlatform } from './ssh-remote-platform'
 import { redactRelayInstallMarkerTokens } from '../managed-server/install/remote-install-marker'
 
@@ -40,7 +40,7 @@ function assertAbsolutePosixPath(label: string, value: string): void {
     return
   }
   for (const segment of value.slice(1).split('/')) {
-    assertSafeRemotePathSegment(segment, 'posix')
+    assertSafeRemotePathSegment(segment)
   }
 }
 
@@ -51,7 +51,7 @@ function assertHomeRelativePosixPath(label: string, value: string): void {
     )
   }
   for (const segment of value.split('/')) {
-    assertSafeRemotePathSegment(segment, 'posix')
+    assertSafeRemotePathSegment(segment)
   }
 }
 
@@ -216,9 +216,8 @@ export type SftpTransferPathOptions = {
 }
 
 /**
- * Namespace-resolve a transfer path only when a mapping was supplied and the host
- * is not Windows, whose SFTP drive paths (`/C:/Users/...`) break the POSIX prefix
- * contract. Callers without a mapping issue no REALPATH or LSTAT.
+ * Namespace-resolve a transfer path only when a mapping was supplied. Callers without a mapping
+ * issue no REALPATH or LSTAT.
  */
 export function resolveSftpTransferPathIfMapped(
   sftp: SFTPWrapper,
@@ -226,21 +225,8 @@ export function resolveSftpTransferPathIfMapped(
   options?: SftpTransferPathOptions
 ): Promise<string> {
   const mapping = options?.sftpNamespace
-  if (
-    !mapping ||
-    (options?.hostPlatform && isWindowsRemoteHost(options.hostPlatform)) ||
-    (!options?.hostPlatform && isRecognizableWindowsAbsolutePath(shellAbsolutePath))
-  ) {
+  if (!mapping) {
     return Promise.resolve(shellAbsolutePath)
   }
   return resolveSftpTransferPath(sftp, shellAbsolutePath, mapping)
-}
-
-function isRecognizableWindowsAbsolutePath(value: string): boolean {
-  return (
-    /^[A-Za-z]:[\\/]/u.test(value) ||
-    value.startsWith('\\\\') ||
-    /^\/[A-Za-z]:\//u.test(value) ||
-    /^\/\/[^/]/u.test(value)
-  )
 }

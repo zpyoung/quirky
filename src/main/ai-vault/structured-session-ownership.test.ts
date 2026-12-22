@@ -277,18 +277,14 @@ describe('Session History ownership read from the agent registration', () => {
     ).rejects.toThrow('agent_session_conflict')
   })
 
-  it.each(
-    ['\\', '`', '^'].flatMap((mark) =>
-      ['\n', '\r', '\r\n'].map((lineBreak) => ({ mark, lineBreak }))
-    )
-  )(
-    'reads a command continued with $mark and a $lineBreak line break as one',
-    async ({ mark, lineBreak }) => {
+  it.each(['\n', '\r', '\r\n'])(
+    'reads a command continued with \\ and a %j line break as one',
+    async (lineBreak) => {
       installOwnership({ provider: 'claude' })
 
       await expect(
         assertLegacyAiVaultResumeCommandAllowed(
-          `claude ${mark}${lineBreak}  --resume ${PROVIDER_SESSION}`,
+          `claude \\${lineBreak}  --resume ${PROVIDER_SESSION}`,
           async () => undefined
         )
       ).rejects.toThrow('agent_session_conflict')
@@ -336,7 +332,7 @@ describe('Session History ownership read from the agent registration', () => {
 
   it.each([
     `/usr/local/bin/claude --resume ${PROVIDER_SESSION}`,
-    `C:\\bin\\CLAUDE.EXE -r ${PROVIDER_SESSION}`
+    `/opt/bin/CLAUDE -r ${PROVIDER_SESSION}`
   ])("recognises the registered binary by its path's last name: %s", async (command) => {
     installOwnership({ provider: 'claude' })
 

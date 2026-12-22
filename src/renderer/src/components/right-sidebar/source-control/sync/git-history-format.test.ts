@@ -13,9 +13,7 @@ describe('formatGitHistoryTimestamp', () => {
   })
 })
 
-// Node reads the OS timezone on Windows and ignores a runtime process.env.TZ change, so the
-// stub — and the precondition asserting it took — cannot work there.
-describe.skipIf(process.platform === 'win32')('formatGitHistoryTimestamp local-time zone', () => {
+describe('formatGitHistoryTimestamp local-time zone', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
   })

@@ -14,5 +14,5 @@ export function isAutoApprovedAntigravityPermission(
     return false
   }
   const args = launch.launchConfig.agentArgs
-  return tuiAgentArgsBypassPermissions('antigravity', args, 'posix')
+  return tuiAgentArgsBypassPermissions('antigravity', args)
 }

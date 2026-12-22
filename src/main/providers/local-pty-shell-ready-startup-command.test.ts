@@ -58,7 +58,7 @@ describe('writeStartupCommandWhenShellReady', () => {
     Object.defineProperty(process, 'platform', { value: origPlatform })
   })
 
-  it.each(['darwin', 'linux', 'win32'])('submits with CR on %s', async (platform) => {
+  it.each(['darwin', 'linux'])('submits with CR on %s', async (platform) => {
     Object.defineProperty(process, 'platform', { value: platform })
     const proc = createMockProc()
     const ready = Promise.resolve()

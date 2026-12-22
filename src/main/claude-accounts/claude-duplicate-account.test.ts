@@ -25,7 +25,6 @@ function makeCandidate(
     email: 'host@x.com',
     organizationUuid: null,
     managedAuthRuntime: 'host',
-    wslDistro: null,
     ...overrides
   }
 }
@@ -41,44 +40,6 @@ describe('findDuplicateClaudeAccount', () => {
     expect(
       findDuplicateClaudeAccount([account], makeCandidate({ organizationUuid: 'org-B' }))
     ).toBe(null)
-  })
-
-  it('returns null when a wsl candidate is compared against a host account', () => {
-    const account = makeAccount({ managedAuthRuntime: 'host', organizationUuid: 'org-A' })
-    expect(
-      findDuplicateClaudeAccount(
-        [account],
-        makeCandidate({ organizationUuid: 'org-A', managedAuthRuntime: 'wsl', wslDistro: 'Ubuntu' })
-      )
-    ).toBe(null)
-  })
-
-  it('returns null when both are wsl but on different distros', () => {
-    const account = makeAccount({
-      managedAuthRuntime: 'wsl',
-      wslDistro: 'Ubuntu',
-      organizationUuid: 'org-A'
-    })
-    expect(
-      findDuplicateClaudeAccount(
-        [account],
-        makeCandidate({ organizationUuid: 'org-A', managedAuthRuntime: 'wsl', wslDistro: 'Debian' })
-      )
-    ).toBe(null)
-  })
-
-  it('returns the account when both are wsl on the same distro', () => {
-    const account = makeAccount({
-      managedAuthRuntime: 'wsl',
-      wslDistro: 'Ubuntu',
-      organizationUuid: 'org-A'
-    })
-    expect(
-      findDuplicateClaudeAccount(
-        [account],
-        makeCandidate({ organizationUuid: 'org-A', managedAuthRuntime: 'wsl', wslDistro: 'Ubuntu' })
-      )?.id
-    ).toBe('existing-account')
   })
 
   it('matches a legacy account with undefined runtime against a host candidate', () => {

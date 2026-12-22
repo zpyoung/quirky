@@ -65,14 +65,6 @@ describe('deriveMobileAiVaultScopePaths', () => {
       '/repo/cafe\u0301',
       '/repo//café',
       '/repo/Café',
-      'C:\\Repo\\App',
-      'c:/repo/app/',
-      '\\\\server\\share\\App',
-      '//SERVER/share/app/',
-      '\\\\wsl.localhost\\Ubuntu\\home\\App',
-      '//wsl$/ubuntu/home/App/',
-      '//wsl$/ubuntu/home/app',
-      '//wsl$/Debian/home/App',
       '/repo/back\\slash',
       '/repo/back/slash',
       'relative/path',
@@ -82,11 +74,6 @@ describe('deriveMobileAiVaultScopePaths', () => {
     expect(deriveMobileAiVaultScopePaths('project', rows[0], rows)).toEqual([
       '/repo/café/',
       '/repo/Café',
-      'C:\\Repo\\App',
-      '\\\\server\\share\\App',
-      '\\\\wsl.localhost\\Ubuntu\\home\\App',
-      '//wsl$/ubuntu/home/app',
-      '//wsl$/Debian/home/App',
       '/repo/back\\slash',
       '/repo/back/slash'
     ])

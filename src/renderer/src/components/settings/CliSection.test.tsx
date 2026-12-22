@@ -1,16 +1,13 @@
 // @vitest-environment happy-dom
 
 import { renderToStaticMarkup } from 'react-dom/server'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/constants'
-import { QUIRKY_CLI_SKILL_INSTALL_COMMAND } from '@/lib/agent-feature-install-commands'
 import { CliSection } from './CliSection'
 
 type CapturedPanelProps = {
   command: string
   installedCommand: string
-  terminalRuntime?: { runtime: 'host' | 'wsl'; wslDistro?: string | null; label: string }
   freshnessSkillName?: string
   getPrerequisiteStatus?: () => Promise<unknown>
   onBeforeOpenTerminal?: () => Promise<void>
@@ -27,9 +24,6 @@ const capturedPanel = vi.hoisted(
     useInstalledAgentSkill: vi.fn()
   })
 )
-const toastError = vi.hoisted(() => vi.fn())
-
-vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
 
 vi.mock('@/hooks/useInstalledAgentSkills', () => ({
   GLOBAL_AGENT_SKILL_SOURCE_KINDS: ['global'],
@@ -52,7 +46,6 @@ capturedPanel.useInstalledAgentSkill.mockReturnValue({
 afterEach(() => {
   cleanup()
   capturedPanel.canUseLocalSkillFreshness = true
-  toastError.mockReset()
   vi.unstubAllGlobals()
 })
 
@@ -69,119 +62,13 @@ vi.mock('./CliRegistrationDialog', () => ({
   }
 }))
 
-vi.mock('./WslCliRegistration', () => ({
-  WslCliRegistration: function WslCliRegistration() {
-    return null
-  }
-}))
-
-describe('CliSection project runtime defaults', () => {
+describe('CliSection', () => {
   it('exposes freshness only for a resolved local host runtime', () => {
-    const settings = getDefaultSettings('/tmp')
-    renderToStaticMarkup(<CliSection currentPlatform="darwin" settings={settings} />)
+    renderToStaticMarkup(<CliSection currentPlatform="darwin" />)
     expect(capturedPanel.props?.freshnessSkillName).toBe('quirky-cli')
 
     capturedPanel.canUseLocalSkillFreshness = false
-    renderToStaticMarkup(<CliSection currentPlatform="darwin" settings={settings} />)
+    renderToStaticMarkup(<CliSection currentPlatform="darwin" />)
     expect(capturedPanel.props?.freshnessSkillName).toBeUndefined()
-
-    capturedPanel.canUseLocalSkillFreshness = true
-    renderToStaticMarkup(
-      <CliSection
-        currentPlatform="win32"
-        settings={{
-          ...settings,
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-        }}
-        wslSupportedPlatform
-        wslAvailable
-      />
-    )
-    expect(capturedPanel.props?.freshnessSkillName).toBeUndefined()
-  })
-
-  it('targets the default project WSL distro without registering the CLI', async () => {
-    const getWslInstallStatus = vi
-      .fn()
-      .mockResolvedValue({ supported: true, state: 'installed', pathConfigured: true })
-    vi.stubGlobal('window', {
-      api: {
-        cli: {
-          getInstallStatus: vi.fn(),
-          getWslInstallStatus,
-          installWsl: vi.fn()
-        },
-        shell: { openPath: vi.fn() }
-      }
-    })
-
-    renderToStaticMarkup(
-      <CliSection
-        currentPlatform="win32"
-        settings={{
-          ...getDefaultSettings('/tmp'),
-          localAgentRuntime: 'host',
-          localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' }
-        }}
-        wslSupportedPlatform
-        wslAvailable
-        wslCapabilitiesLoading={false}
-      />
-    )
-
-    expect(capturedPanel.useInstalledAgentSkill).toHaveBeenCalledWith(
-      'quirky-cli',
-      expect.objectContaining({
-        discoveryTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-        sourceKinds: ['global']
-      })
-    )
-    expect(capturedPanel.props?.command).toBe(QUIRKY_CLI_SKILL_INSTALL_COMMAND)
-    // `skills add` re-copies, so the panel reuses the install command as its update.
-    expect(capturedPanel.props?.installedCommand).toBeUndefined()
-    expect(capturedPanel.props?.terminalRuntime).toEqual({
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu',
-      label: 'WSL Ubuntu'
-    })
-    expect(capturedPanel.props?.getPrerequisiteStatus).toBeUndefined()
-    expect(capturedPanel.props?.onBeforeOpenTerminal).toBeUndefined()
-    expect(getWslInstallStatus).not.toHaveBeenCalled()
-  })
-
-  it('renders an inline unknown PATH state without offering a mutation', async () => {
-    const getInstallStatus = vi.fn().mockResolvedValue({
-      platform: 'win32',
-      commandName: 'quirky',
-      commandPath: 'C:\\Program Files\\Quirky\\resources\\bin\\quirky.exe',
-      pathDirectory: 'C:\\Program Files\\Quirky\\resources\\bin',
-      pathConfigured: null,
-      launcherPath: 'C:\\Program Files\\Quirky\\resources\\bin\\quirky.exe',
-      installMethod: 'wrapper',
-      supported: true,
-      state: 'installed',
-      currentTarget: 'C:\\Program Files\\Quirky\\resources\\bin\\quirky.exe',
-      unsupportedReason: null,
-      detail: 'Quirky could not read the Windows user PATH registry value.'
-    })
-    Object.assign(window, {
-      api: {
-        cli: {
-          getInstallStatus,
-          getWslInstallStatus: vi.fn(),
-          install: vi.fn(),
-          remove: vi.fn()
-        },
-        shell: { openPath: vi.fn() }
-      }
-    })
-
-    render(<CliSection currentPlatform="win32" settings={getDefaultSettings('/tmp')} />)
-
-    expect(await screen.findByText(/could not read the Windows user PATH/i)).toBeDefined()
-    const registrationSwitch = screen.getByRole('switch') as HTMLButtonElement
-    expect(registrationSwitch.disabled).toBe(true)
-    expect(registrationSwitch.getAttribute('aria-checked')).toBe('false')
-    expect(toastError).not.toHaveBeenCalled()
   })
 })

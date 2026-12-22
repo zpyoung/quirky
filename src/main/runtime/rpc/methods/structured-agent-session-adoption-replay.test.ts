@@ -217,7 +217,6 @@ describe('committed adopting create RPC replay', () => {
     const internal = runtime as unknown as {
       resolveStructuredAgentSessionLocation: () => Promise<{
         executionHostId: 'local'
-        wslDistro: null
         workspaceId: string
         workspaceKind: 'git-worktree'
       }>

@@ -99,18 +99,6 @@ describe('attachAiVaultScopeCwdAliases', () => {
     expect(listed.sessions).toEqual(rows)
   })
 
-  it('leaves unrelated, cwd-less and WSL rows untouched', async () => {
-    const scope = await resolveAiVaultScopeRealPaths([linkedRepo])
-    const rows = [
-      session('unrelated', join(root, 'elsewhere')),
-      session('no-cwd', null),
-      session('wsl', '/data/api', '\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex\\s.jsonl')
-    ]
-    const listed = attachAiVaultScopeCwdAliases(result(rows), scope)
-
-    expect(listed.sessions).toEqual(rows)
-  })
-
   it('returns the scan result unchanged when no scope path is a link', async () => {
     const scanned = result([session('real', realRepo)])
 

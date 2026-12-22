@@ -21,7 +21,6 @@ export type ProcessSpec = {
   killOnOutputLimit?: boolean
   signal?: AbortSignal
   detached?: boolean
-  windowsVerbatimArguments?: boolean
   stdio?: SpawnOptions['stdio']
   serialization?: SpawnOptions['serialization']
   terminationBarrier?: boolean | ProcessTerminationBarrier

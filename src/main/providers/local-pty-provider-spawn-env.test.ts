@@ -12,10 +12,7 @@ const {
   spawnMock,
   prepareMacosTccLoginShellMock,
   resolveAgentForegroundProcessMock,
-  readWindowsPtyJobProcessIdsMock,
   killWithDescendantSweepMock,
-  isWslAvailableAsyncMock,
-  wslUncDirectoryExistsAsyncMock,
   createShellPromptReadinessProbeMock
 } = vi.hoisted(() => ({
   existsSyncMock: vi.fn(),
@@ -26,10 +23,7 @@ const {
   spawnMock: vi.fn(),
   prepareMacosTccLoginShellMock: vi.fn(),
   resolveAgentForegroundProcessMock: vi.fn(),
-  readWindowsPtyJobProcessIdsMock: vi.fn(),
   killWithDescendantSweepMock: vi.fn(),
-  isWslAvailableAsyncMock: vi.fn(),
-  wslUncDirectoryExistsAsyncMock: vi.fn(),
   createShellPromptReadinessProbeMock: vi.fn()
 }))
 
@@ -69,27 +63,6 @@ vi.mock('./agent-foreground-process', () => ({
     resolveAgentForegroundProcessMock(...args)
 }))
 
-vi.mock('../wsl', () => ({
-  parseWslPath: (path: string) => {
-    const match = path.match(/^\\\\wsl\.localhost\\([^\\]+)(.*)$/)
-    if (!match) {
-      return null
-    }
-    return {
-      distro: match[1],
-      linuxPath: (match[2] || '').replace(/\\/g, '/') || '/'
-    }
-  },
-  toLinuxPath: (path: string) => path.replace(/^C:\\/i, '/mnt/c/').replace(/\\/g, '/'),
-  toWindowsWslPath: (path: string, distro: string) =>
-    `\\\\wsl.localhost\\${distro}${path.replace(/\//g, '\\')}`,
-  getDefaultWslDistro: () => 'Ubuntu',
-  isWslAvailableAsync: () => isWslAvailableAsyncMock(),
-  // Why: WSL worktree validation now asks the distro; these tests use WSL UNC
-  // cwds that are meant to exist, so report them present without spawning wsl.exe.
-  wslUncDirectoryExistsAsync: (...args: unknown[]) => wslUncDirectoryExistsAsyncMock(...args)
-}))
-
 vi.mock('../shell-prompt-readiness-probe', () => ({
   createShellPromptReadinessProbe: createShellPromptReadinessProbeMock
 }))
@@ -118,10 +91,7 @@ describe('LocalPtyProvider', () => {
       writeFileSyncMock,
       prepareMacosTccLoginShellMock,
       resolveAgentForegroundProcessMock,
-      readWindowsPtyJobProcessIdsMock,
       killWithDescendantSweepMock,
-      isWslAvailableAsyncMock,
-      wslUncDirectoryExistsAsyncMock,
       createShellPromptReadinessProbeMock
     })
 
@@ -244,7 +214,7 @@ describe('LocalPtyProvider', () => {
       const spawnCall = spawnMock.mock.calls.at(-1)!
       expect(spawnCall[2].env.NODE_ENV).toBeUndefined()
       const expectedEnv = { PATH: process.env.PATH ?? '' }
-      stripLegacyTerminalShimEnv(expectedEnv, process.platform)
+      stripLegacyTerminalShimEnv(expectedEnv)
       expect(spawnCall[2].env.PATH).toBe(expectedEnv.PATH)
     })
 
@@ -505,31 +475,6 @@ describe('LocalPtyProvider', () => {
       expect(spawnCall[1]).toEqual(['-l'])
       expect(spawnCall[2].env.ZDOTDIR).toMatch(/shell-ready[\\/]zsh/)
       expect(spawnCall[2].env.QUIRKY_SHELL_FEATURES).not.toContain('ready')
-    })
-
-    it('promotes the agent-teams shim onto the Windows `Path` spelling', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      provider.configure({
-        buildSpawnEnv: (_id, env) => {
-          // Why: host env collapses Windows PATH onto `Path` and prepends its own shim dir.
-          delete env.PATH
-          env.Path = `/tmp/quirky-stale:${env.Path ?? ''}`
-          return env
-        }
-      })
-
-      await provider.spawn({
-        cols: 80,
-        rows: 24,
-        env: {
-          Path: '/tmp/quirky-agent-teams-bin:/usr/bin',
-          QUIRKY_AGENT_TEAMS_TEAM_ID: 'team-test'
-        }
-      })
-
-      const spawnEnv = spawnMock.mock.calls.at(-1)![2].env
-      expect(Object.keys(spawnEnv).filter((key) => /^path$/i.test(key))).toEqual(['Path'])
-      expect(spawnEnv.Path.split(':')[0]).toBe('/tmp/quirky-agent-teams-bin')
     })
 
     it('does not inherit parent Quirky pane identity when caller omits pane env', async () => {

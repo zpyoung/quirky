@@ -3,7 +3,6 @@ import { getGeneralEditorSearchEntries } from './general-editor-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords, translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { getGeneralProjectRuntimeSearchEntries } from './general-project-runtime-search'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export { getGeneralEditorSearchEntries } from './general-editor-search'
@@ -262,10 +261,6 @@ export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-type GeneralPaneSearchOptions = {
-  includeProjectRuntime?: boolean
-}
-
 export const getGeneralImportSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.importFromOrca.settings.title', 'Import from Orca Dev'),
@@ -276,13 +271,10 @@ export const getGeneralImportSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export function getGeneralPaneSearchEntries(
-  options: GeneralPaneSearchOptions = {}
-): SettingsSearchEntry[] {
+export function getGeneralPaneSearchEntries(): SettingsSearchEntry[] {
   return [
     ...getGeneralWorkspaceSearchEntries(),
     ...getGeneralNavigationSearchEntries(),
-    ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
     ...getGeneralCliSearchEntries(),
     ...getGeneralUpdateSearchEntries(),

@@ -1,5 +1,5 @@
 import { tmpdir } from 'node:os'
-import { basename, join, win32 as pathWin32 } from 'node:path'
+import { basename, join } from 'node:path'
 import { statSync } from 'node:fs'
 import { getFishCodexShellLaunchPreflight } from '../../shared/codex-shell-function'
 import { getFishClaudeShellFunction } from '../../shared/claude-shell-function'
@@ -68,9 +68,6 @@ function shellReadyWrappersExist(): boolean {
 
 /** True when every wrapper file is present and non-empty afterwards. */
 function ensureShellReadyWrappers(): boolean {
-  if (process.platform === 'win32') {
-    return false
-  }
   const root = getShellReadyWrapperRoot()
   // Why existence alone decides, with no per-process flag: the root is keyed by
   // a hash of the exact bytes we would write, so a tree that is present and
@@ -108,7 +105,7 @@ export function resolveUnixPaneShellPath(
 }
 
 export function shellPathSupportsPtyStartupBarrier(shellPath: string): boolean {
-  const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  const shellName = basename(shellPath).toLowerCase()
   // Why fish: markerless, its startup command is written before fish's reader owns
   // the PTY and the launch is lost under slow prompts like Starship (STA-3417).
   return shellName === 'zsh' || shellName === 'bash' || shellName === 'fish'
@@ -139,7 +136,7 @@ export function getShellLaunchConfig(
     shellArgs?: readonly string[]
   }
 ): ShellLaunchConfig {
-  const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  const shellName = basename(shellPath).toLowerCase()
 
   if (shellName === 'zsh') {
     if (features.length === 0) {

@@ -34,7 +34,7 @@ function connectError(code: 'ECONNREFUSED' | 'ENOENT' | 'ECONNRESET', syscall: s
 
 describe('DaemonPtyRouter legacy socket that can never answer', () => {
   // Windows keeps failing closed: the router never treats a missing pid as proof there.
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'drops a refused or missing legacy socket and does not ask it again',
     async () => {
       const current = adapter('current', ['current-session'])
@@ -64,30 +64,27 @@ describe('DaemonPtyRouter legacy socket that can never answer', () => {
   )
 
   // #30486: the reattach inventory kept the dead daemon, so every unrouted pane stayed unverifiable.
-  it.skipIf(process.platform === 'win32')(
-    'lets a reattach prove absence once a legacy daemon has exited',
-    async () => {
-      const current = adapter('current', ['current-session'])
-      const exited = adapter('exited')
-      vi.mocked(exited.listProcesses).mockRejectedValue(connectError('ECONNREFUSED', 'connect'))
-      const router = new DaemonPtyRouter({ current, legacy: [exited] })
-      const attach = { cols: 80, rows: 24, sessionId: 'gone-session', attachOnly: true }
+  it.skipIf(false)('lets a reattach prove absence once a legacy daemon has exited', async () => {
+    const current = adapter('current', ['current-session'])
+    const exited = adapter('exited')
+    vi.mocked(exited.listProcesses).mockRejectedValue(connectError('ECONNREFUSED', 'connect'))
+    const router = new DaemonPtyRouter({ current, legacy: [exited] })
+    const attach = { cols: 80, rows: 24, sessionId: 'gone-session', attachOnly: true }
 
-      await expect(router.spawn(attach)).rejects.toBeInstanceOf(SessionNotFoundError)
-      // The current daemon is now the only owner, so it answers the next attach directly.
-      Object.assign(current, {
-        spawn: vi.fn(async () => {
-          throw new SessionNotFoundError('gone-session')
-        })
+    await expect(router.spawn(attach)).rejects.toBeInstanceOf(SessionNotFoundError)
+    // The current daemon is now the only owner, so it answers the next attach directly.
+    Object.assign(current, {
+      spawn: vi.fn(async () => {
+        throw new SessionNotFoundError('gone-session')
       })
-      await expect(router.spawn(attach)).rejects.toBeInstanceOf(SessionNotFoundError)
-      expect(current.spawn).toHaveBeenCalledOnce()
+    })
+    await expect(router.spawn(attach)).rejects.toBeInstanceOf(SessionNotFoundError)
+    expect(current.spawn).toHaveBeenCalledOnce()
 
-      expect(exited.listProcesses).toHaveBeenCalledOnce()
-      expect(exited.disconnectOnly).toHaveBeenCalledOnce()
-      expect(router.getLegacyAdapters()).toEqual([])
-    }
-  )
+    expect(exited.listProcesses).toHaveBeenCalledOnce()
+    expect(exited.disconnectOnly).toHaveBeenCalledOnce()
+    expect(router.getLegacyAdapters()).toEqual([])
+  })
 
   it('keeps a reattach unverifiable while the legacy socket answers, even with its pid gone', async () => {
     const current = adapter('current')

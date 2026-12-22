@@ -160,7 +160,7 @@ describe('buildClientPageAdoptionIntents', () => {
     })
 
     expect(intent?.executionHostKey).toBe(`native:${CURRENT_RUNTIME_ID}:1`)
-    // native/wsl keys embed the runtime id, so the inventory's key names the dead predecessor.
+    // native keys embed the runtime id, so the inventory's key names the dead predecessor.
     expect(intent?.executionHostKey).not.toBe(candidate.executionHostKey)
   })
 

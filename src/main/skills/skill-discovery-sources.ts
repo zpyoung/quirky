@@ -113,7 +113,7 @@ export function buildSkillDiscoverySources(
   // Why: HERMES_HOME moves the whole profile tree, so the default home path
   // finds nothing for `hermes -p <profile>`. Only this process's own host can
   // read it — a custom pathApi means the home belongs to another host, whose
-  // Hermes install is POSIX-shaped even when this process runs on Windows.
+  // Hermes install is POSIX-shaped.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHermesSkillsRoot() ?? resolveDefaultHermesSkillsRoot({ homeDir: home }))

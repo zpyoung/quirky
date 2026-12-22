@@ -56,11 +56,8 @@ function processUpdate(args: {
 }
 
 describe('processFileExplorerFsPayload update reconciliation', () => {
-  it('purges Windows descendants case-insensitively without folding remote POSIX paths', () => {
+  it('purges descendants without folding path case', () => {
     let cache: Record<string, DirCache> = {
-      'C:\\Repo\\Old': cacheWithChildren([]),
-      'c:\\repo\\OLD\\child': cacheWithChildren([]),
-      'C:\\Repo\\Keep': cacheWithChildren([]),
       '/srv/repo/Old': cacheWithChildren([]),
       '/srv/repo/Old/child': cacheWithChildren([]),
       '/srv/repo/old/keep': cacheWithChildren([])
@@ -70,46 +67,9 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
       cache = typeof update === 'function' ? update(cache) : update
     }
 
-    purgeDirCacheSubtrees(setDirCache, new Set(['C:\\repo\\old', '/srv/repo/Old']))
+    purgeDirCacheSubtrees(setDirCache, new Set(['/srv/repo/Old']))
 
-    expect(Object.keys(cache)).toEqual(['C:\\Repo\\Keep', '/srv/repo/old/keep'])
-  })
-
-  it('purges every Windows cache key even when the normalized path index collapses aliases', () => {
-    const root = 'C:\\Repo'
-    let cache: Record<string, DirCache> = {
-      [root]: cacheWithChildren([]),
-      'C:\\Repo\\Old': cacheWithChildren([]),
-      'c:\\repo\\OLD': cacheWithChildren([]),
-      'C:\\Repo\\New': cacheWithChildren([]),
-      'c:\\repo\\NEW': cacheWithChildren([]),
-      'C:\\Repo\\Keep': cacheWithChildren([])
-    }
-    type DirCacheUpdate = Parameters<Parameters<typeof purgeDirCacheSubtrees>[0]>[0]
-    processFileExplorerFsPayload({
-      payload: {
-        worktreePath: root,
-        events: [
-          {
-            kind: 'rename',
-            oldAbsolutePath: 'c:\\repo\\old',
-            absolutePath: 'c:\\repo\\new',
-            isDirectory: true
-          }
-        ]
-      },
-      currentWorktreePath: root,
-      worktreeId: 'wt-1',
-      cache,
-      expanded: new Set(),
-      setDirCache: (update: DirCacheUpdate) => {
-        cache = typeof update === 'function' ? update(cache) : update
-      },
-      setSelectedPath: vi.fn(),
-      refreshDir: vi.fn(),
-      refreshTree: vi.fn()
-    })
-    expect(Object.keys(cache)).toEqual([root, 'C:\\Repo\\Keep'])
+    expect(Object.keys(cache)).toEqual(['/srv/repo/old/keep'])
   })
 
   it('uses the newer cache when the functional purge runs after another update', () => {
@@ -158,34 +118,21 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
     expect(result['/repo/added']).toBe(newer['/repo/added'])
   })
 
-  it('refreshes a cached parent when Windows reports a new file as update', () => {
-    const root = 'C:\\Repo'
-    const refreshDir = processUpdate({
-      root,
-      absolutePath: 'c:\\repo\\new-file.txt',
-      isDirectory: false,
-      cache: { [root]: cacheWithChildren([`${root}\\existing.txt`]) }
-    })
-
-    expect(refreshDir).toHaveBeenCalledOnce()
-    expect(refreshDir).toHaveBeenCalledWith(root)
-  })
-
   it('does not reread a directory for an existing file content update', () => {
-    const root = 'C:\\Repo'
+    const root = '/repo'
     const refreshDir = processUpdate({
       root,
-      absolutePath: 'c:\\repo\\EXISTING.txt',
+      absolutePath: '/repo/existing.txt',
       isDirectory: false,
-      cache: { [root]: cacheWithChildren([`${root}\\existing.txt`]) }
+      cache: { [root]: cacheWithChildren([`${root}/existing.txt`]) }
     })
 
     expect(refreshDir).not.toHaveBeenCalled()
   })
 
   it('indexes cached children once for a large update batch', () => {
-    const root = 'C:\\Repo'
-    const paths = Array.from({ length: 1_000 }, (_, index) => `${root}\\file-${index}.txt`)
+    const root = '/repo'
+    const paths = Array.from({ length: 1_000 }, (_, index) => `${root}/file-${index}.txt`)
     let pathReads = 0
     const refreshDir = vi.fn()
 
@@ -194,7 +141,7 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
         worktreePath: root,
         events: paths.map((absolutePath) => ({
           kind: 'update' as const,
-          absolutePath: absolutePath.toLowerCase(),
+          absolutePath,
           isDirectory: false
         }))
       },
@@ -213,12 +160,12 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
   })
 
   it('indexes cached directory keys once for a maximum update batch', () => {
-    const root = 'C:\\Repo'
+    const root = '/repo'
     const entries: Record<string, DirCache> = {
       [root]: cacheWithChildren([])
     }
     for (let index = 0; index < 2_000; index++) {
-      entries[`${root}\\dir-${index}`] = cacheWithChildren([])
+      entries[`${root}/dir-${index}`] = cacheWithChildren([])
     }
     let cacheKeyReads = 0
     const cache = new Proxy(entries, {
@@ -234,7 +181,8 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
         worktreePath: root,
         events: Array.from({ length: 5_000 }, (_, index) => ({
           kind: 'update' as const,
-          absolutePath: `c:\\repo\\new-${index}.txt`,
+          // Uncached parents miss the direct key lookup, which is what builds the index.
+          absolutePath: index % 2 ? `/repo/new-${index}.txt` : `/repo/uncached-${index}/new.txt`,
           isDirectory: false
         }))
       },
@@ -254,12 +202,12 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
   })
 
   it('does not rescan expanded directories for each refreshed cached parent', () => {
-    const root = 'C:\\Repo'
+    const root = '/repo'
     const cache: Record<string, DirCache> = { [root]: cacheWithChildren([]) }
     const expandedPaths: string[] = []
     for (let index = 0; index < 2_000; index++) {
-      cache[`${root}\\dir-${index}`] = cacheWithChildren([])
-      expandedPaths.push(`c:\\repo\\DIR-${index}`)
+      cache[`${root}/dir-${index}`] = cacheWithChildren([])
+      expandedPaths.push(`/repo/dir-${index}`)
     }
     let expandedPathReads = 0
     const expanded = new Set(expandedPaths)
@@ -278,7 +226,7 @@ describe('processFileExplorerFsPayload update reconciliation', () => {
         worktreePath: root,
         events: Array.from({ length: 5_000 }, (_, index) => ({
           kind: 'create' as const,
-          absolutePath: `c:\\repo\\dir-${index % 2_000}\\new-${index}.txt`,
+          absolutePath: `/repo/dir-${index % 2_000}/new-${index}.txt`,
           isDirectory: false
         }))
       },

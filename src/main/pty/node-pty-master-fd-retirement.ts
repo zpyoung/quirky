@@ -3,7 +3,7 @@
  * gives up the handle (config/patches/node-pty@1.1.0.patch). Past that point every fd-addressed
  * answer is a stand-in rather than an error: the `process` getter names the spawn file instead of
  * whatever `tcgetpgrp` would have reported, so callers that need a real observation have to ask
- * about the descriptor first. Windows exposes no master fd, so it never reads as retired; an
+ * about the descriptor first. An
  * unpatched (relay-installed) node-pty never retires the number at all.
  */
 export function isRetiredPtyMaster(proc: unknown): boolean {

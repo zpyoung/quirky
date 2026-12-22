@@ -24,7 +24,7 @@ import {
  */
 
 const INTERVAL_MS = 20_000
-const CAN_DENY_READ = process.platform !== 'win32' && process.getuid?.() !== 0
+const CAN_DENY_READ = process.getuid?.() !== 0
 const FIRST = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 const SECOND = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff'
 const THIRD = 'cccccccc-dddd-4eee-8fff-000000000000'

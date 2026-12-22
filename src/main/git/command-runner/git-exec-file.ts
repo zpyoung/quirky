@@ -45,7 +45,6 @@ async function gitExecFileAsyncUnlocked(
         : await acquireGitAdmission({
             args,
             cwd: options.cwd,
-            wslDistro: options.wslDistro,
             tier: options.admissionTier,
             admissionClass: options.admissionClass,
             signal: options.admissionSignal ?? options.signal
@@ -151,8 +150,6 @@ async function gitExecFileAsyncBufferInSpan(
     timeout?: number
     timeoutMsForTest?: number
     env?: NodeJS.ProcessEnv
-    wslDistro?: string
-    preferWslDirectGit?: boolean
     admissionTier?: GitAdmissionTier
     signal?: AbortSignal
     stdin?: string
@@ -163,7 +160,6 @@ async function gitExecFileAsyncBufferInSpan(
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
-      wslDistro: options.wslDistro,
       tier: options.admissionTier,
       signal: options.signal
     })
@@ -236,8 +232,7 @@ export function gitExecFileSync(
       encoding: options.encoding ?? 'utf-8',
       env: untranslatedGitOutputEnv(),
       stdio: options.stdio ?? ['pipe', 'pipe', 'pipe'],
-      timeout: options.timeout ?? GIT_EXEC_SYNC_TIMEOUT_MS,
-      windowsHide: true
+      timeout: options.timeout ?? GIT_EXEC_SYNC_TIMEOUT_MS
     }) as string
   } finally {
     // Sync exec blocks the main thread for its whole duration — the cost issue #7576 flags.

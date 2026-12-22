@@ -1,5 +1,3 @@
-import { antigravityHookService } from '../antigravity/hook-service'
-import { getRelocatedDaemonHost } from '../daemon/daemon-host-relocation'
 import { app, ipcMain, powerMonitor, session } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import os from 'node:os'
@@ -59,7 +57,7 @@ import {
 } from './single-instance-lock'
 import { setAppEnvironment } from '../../shared/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
-import { installMainProcessTreeKillGate } from '../own-chromium-tree-kill-guard'
+import { installMainProcessTreeKillRecording } from '../process-tree-kill-recording'
 import { setSecretStore } from '../../shared/secret-store'
 import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './select-linux-keyring-backend'
@@ -98,11 +96,7 @@ import {
   hasUsableLinuxDisplay,
   missingLinuxDisplayMessage
 } from './ensure-virtual-display'
-import {
-  createGpuCrashDiagnosticsRecorder,
-  maybeApplyGpuFallbackForThisLaunch,
-  registerGpuLifecycleHandlers
-} from './gpu-lifecycle'
+import { registerGpuLifecycleHandlers } from './gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { initializeSyntheticTitleRuntime } from './synthetic-title-runtime'
 import { initializeBrowserProcessUserAgent } from '../browser/browser-process-user-agent'
@@ -136,7 +130,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   if (runProfileStateRecoveryPreflight()) {
     return false
   }
-  // Why: on Windows a CLI launch that lost ELECTRON_RUN_AS_NODE would boot the GUI and exit silently; redirect to node mode before the lock gate below.
+  // Why: a CLI-shaped launch must be redirected to node mode before the lock gate below.
   // The redirect runs before the serve-argv rewrite so it still matches on the launch argv verbatim.
   // A direct Linux `serve` is exec'd into the CLI here (same pid); it only continues in-process if exec fails.
   const cliLaunchRedirect = maybeRedirectCliLaunch({
@@ -191,7 +185,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   })
   patchPackagedProcessPath()
   // Why: the sync seed above covers early IPC (homebrew/nix); the async login-shell probe below (packaged only) then adds the user's rc PATH.
-  if (app.isPackaged && process.platform !== 'win32') {
+  if (app.isPackaged) {
     void hydrateShellPath().then((result) => {
       if (result.ok) {
         mergePathSegments(result.segments)
@@ -208,7 +202,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
   // Why before any spawn: `signalProcessTree` is shared with the CLI and relay, so
   // it can only reach the main-process guard and breadcrumb store once this is registered.
-  installMainProcessTreeKillGate()
+  installMainProcessTreeKillRecording()
   configureDevUserDataPath(is.dev)
   configureQuirkyUserDataPathEnv()
   // Why these four lines are one step (#16761): the two above decide where userData lives, and
@@ -222,9 +216,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // changes how userData resolves on a case-sensitive filesystem. See persistence.ts:20-28.
   initDataPath()
   startEventLoopDelayProbe('main', getCanonicalUserDataPath())
-  antigravityHookService.setWindowsRuntimePathProvider(
-    () => getRelocatedDaemonHost()?.execPath ?? process.execPath
-  )
 
   // Why: Electron resolves the macOS safeStorage Keychain service name from the app name before
   // ready. Dev pins userData above, so applying its name here cannot shift the captured path.
@@ -382,22 +373,17 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // first renderer spawns; a CHECK before this point is still exit-code-only.
   startCrashpadCapture()
   state.crashReports = CrashReportStore.fromUserData()
-  state.gpuCrashDiagnostics = createGpuCrashDiagnosticsRecorder()
   recordCrashBreadcrumb('app_started', {
     packaged: app.isPackaged,
     platform: process.platform,
     ...getMainProcessLifecycleIdentity()
   })
   disableUnsupportedChromiumFeatures()
-  // Why: unconditional — a GPU-fallback launch skips enableMainProcessGpuFeatures() below.
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
   enableRendererHeapHeadroom()
   configureLinuxDevShmUsage()
-  maybeApplyGpuFallbackForThisLaunch()
-  if (!state.gpuFallbackActiveThisLaunch) {
-    enableMainProcessGpuFeatures()
-  }
+  enableMainProcessGpuFeatures()
   // Why: headless serve's offscreen BrowserWindows need an X display (Xvfb) on Linux; the result gates whether the offscreen backend is installed.
   state.headlessBrowserDisplayAvailable = ensureVirtualDisplayForHeadlessServe({
     isServeMode: state.isServeMode

@@ -74,9 +74,6 @@ function readHostStamp(
   const hostId = boundedValue(env[ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV])
   const incarnation = boundedValue(env[ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV])
   const attachment = boundedValue(env[ORCHESTRATION_COMPATIBILITY_ATTACHMENT_ENV])
-  if (kind === 'wsl' && hostId && incarnation) {
-    return { kind, hostId, distro: incarnation }
-  }
   if (kind === 'ssh' && hostId && incarnation && attachment) {
     return {
       kind,

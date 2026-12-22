@@ -38,29 +38,6 @@ describe('worktree visibility sources', () => {
     expect(classify('/other/.claude/worktrees/review')).toBeNull()
   })
 
-  it('matches custom descendants with Windows and WSL comparison semantics', () => {
-    const windows = createWorktreeVisibilitySourceMatcher(
-      [],
-      [{ id: 'team', rootPath: 'C:\\Users\\Dev\\Team' }],
-      []
-    )
-    expect(windows('c:\\users\\dev\\team\\feature')).toEqual({
-      kind: 'custom',
-      id: 'team'
-    })
-
-    const wsl = createWorktreeVisibilitySourceMatcher(
-      [],
-      [{ id: 'linux', rootPath: '//wsl$/Ubuntu/home/dev/team' }],
-      []
-    )
-    expect(wsl('//wsl.localhost/Ubuntu/home/dev/team/feature')).toEqual({
-      kind: 'custom',
-      id: 'linux'
-    })
-    expect(wsl('//wsl.localhost/Ubuntu/home/Dev/team/feature')).toBeNull()
-  })
-
   it('yields a built-in root to a worktree base the project configured there', () => {
     const classify = createWorktreeVisibilitySourceMatcher(
       ['/repo'],
@@ -69,16 +46,6 @@ describe('worktree visibility sources', () => {
     )
     expect(classify('/repo/.claude/worktrees/review')).toBeNull()
     expect(classify('/repo/.gsd-workspaces/phase-1')).toEqual({ kind: 'built-in', id: 'gsd' })
-  })
-
-  it('preserves WSL path casing when a configured base supersedes a built-in root', () => {
-    const classify = createWorktreeVisibilitySourceMatcher(
-      ['//wsl$/Ubuntu/home/Dev/repo'],
-      [],
-      ['//wsl.localhost/Ubuntu/home/Dev/repo/.claude/worktrees']
-    )
-
-    expect(classify('//wsl.localhost/Ubuntu/home/Dev/repo/.claude/worktrees/review')).toBeNull()
   })
 
   it('keeps a built-in root a base merely contains', () => {
@@ -224,26 +191,5 @@ describe('worktree visibility sources', () => {
         custom: { team: 'hide', nope: 'invalid' }
       })
     ).toEqual({ builtIn: { claude: 'show' }, custom: { team: 'hide' } })
-  })
-
-  it('rejects drive-relative Windows roots and caps after validation', () => {
-    const invalid = Array.from({ length: 32 }, (_, index) => ({
-      id: `bad-${index}`,
-      rootPath: 'relative'
-    }))
-    expect(
-      normalizeCustomWorktreeVisibilitySources([...invalid, { id: 'team', rootPath: '/srv/team' }])
-    ).toEqual([{ id: 'team', rootPath: '/srv/team' }])
-    expect(
-      normalizeCustomWorktreeVisibilitySources([
-        { id: 'drive-relative', rootPath: 'C:Users\\dev\\team' },
-        { id: 'root-relative', rootPath: '\\Users\\dev\\team' },
-        { id: 'drive', rootPath: 'C:\\Users\\dev\\team' },
-        { id: 'unc', rootPath: '\\\\server\\share\\team' }
-      ])
-    ).toEqual([
-      { id: 'drive', rootPath: 'C:\\Users\\dev\\team' },
-      { id: 'unc', rootPath: '\\\\server\\share\\team' }
-    ])
   })
 })

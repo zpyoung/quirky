@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import os from 'node:os'
 import type { MemorySnapshotStore } from './collector'
 import { setAppEnvironment } from '../../shared/app-environment'
 
@@ -10,9 +9,8 @@ type AppMetricFixture = {
   memory: { workingSetSize: number }
 }
 
-const { appMetricsMock, runProcessMock, execMock, listRegisteredPtysMock } = vi.hoisted(() => ({
+const { appMetricsMock, execMock, listRegisteredPtysMock } = vi.hoisted(() => ({
   appMetricsMock: vi.fn<() => AppMetricFixture[]>(() => []),
-  runProcessMock: vi.fn(),
   execMock: vi.fn(),
   listRegisteredPtysMock: vi.fn()
 }))
@@ -20,13 +18,6 @@ const { appMetricsMock, runProcessMock, execMock, listRegisteredPtysMock } = vi.
 vi.mock('child_process', () => ({
   exec: (cmd: string, opts: unknown, cb: (err: Error | null, out: { stdout: string }) => void) =>
     execMock(cmd, opts, cb)
-}))
-
-// Why mock the chokepoint for the Windows sweep: maxBuffer, timeout and the
-// hidden console are its contract now, so the assertions below are about which
-// query runs, not how a process is started.
-vi.mock('@quirky/process-host', () => ({
-  runProcess: (spec: { program: string; args?: string[] }) => runProcessMock(spec)
 }))
 
 vi.mock('./pty-registry', () => ({
@@ -215,7 +206,6 @@ describe('collectMemorySnapshot', () => {
     vi.restoreAllMocks()
     appMetricsMock.mockReset()
     appMetricsMock.mockReturnValue([])
-    runProcessMock.mockReset()
     execMock.mockReset()
     listRegisteredPtysMock.mockReset()
     listRegisteredPtysMock.mockReturnValue([])
@@ -223,78 +213,9 @@ describe('collectMemorySnapshot', () => {
 
   function mockPsResponse(stdout: string) {
     execMock.mockImplementation((_cmd, _opts, cb) => cb(null, { stdout, stderr: '' }))
-    runProcessMock.mockImplementation((spec: { program: string }) =>
-      Promise.resolve({
-        code: 0,
-        signal: null,
-        stdout:
-          spec.program === 'typeperf.exe'
-            ? psFixtureToTypeperfOutput(stdout)
-            : psFixtureToWindowsProcessOutput(stdout),
-        stderr: '',
-        timedOut: false
-      })
-    )
-  }
-
-  function psFixtureToWindowsProcessOutput(stdout: string): string {
-    return stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [pid, ppid, _cpu, rssKb] = line.split(/\s+/, 4)
-        const memory = Number.parseInt(rssKb ?? '', 10)
-        return [
-          pid ?? '',
-          ppid ?? '',
-          Number.isFinite(memory) && memory > 0 ? memory * 1024 : 0,
-          '0',
-          '0',
-          '1'
-        ].join('\t')
-      })
-      .join('\r\n')
-  }
-
-  function psFixtureToTypeperfOutput(stdout: string): string {
-    const rows = stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line, index) => {
-        const [pid, ppid, _cpu, rssKb] = line.split(/\s+/, 4)
-        const memoryKb = Number.parseInt(rssKb ?? '', 10)
-        return {
-          instance: `fixture${index}`,
-          pid: pid ?? '',
-          ppid: ppid ?? '',
-          memory: Number.isFinite(memoryKb) && memoryKb > 0 ? memoryKb * 1024 : 0
-        }
-      })
-    const counterColumns = (counter: string): string[] =>
-      rows.map((row) => `"\\\\HOST\\Process(${row.instance})\\${counter}"`)
-    const valueColumns = (field: 'pid' | 'ppid' | 'memory'): string[] =>
-      rows.map((row) => `"${row[field]}"`)
-
-    return [
-      [
-        '"(PDH-CSV 4.0)"',
-        ...counterColumns('ID Process'),
-        ...counterColumns('Creating Process ID'),
-        ...counterColumns('Working Set')
-      ].join(','),
-      ['"time"', ...valueColumns('pid'), ...valueColumns('ppid'), ...valueColumns('memory')].join(
-        ','
-      )
-    ].join('\r\n')
   }
 
   function expectProcessSweepCount(count: number): void {
-    if (os.platform() === 'win32') {
-      expect(runProcessMock).toHaveBeenCalledTimes(count)
-      return
-    }
     expect(execMock).toHaveBeenCalledTimes(count)
   }
 
@@ -449,15 +370,6 @@ describe('collectMemorySnapshot', () => {
   it('returns an empty snapshot when process enumeration fails', async () => {
     execMock.mockImplementation((_cmd, _opts, cb) =>
       cb(new Error('process enumeration failed'), { stdout: '' })
-    )
-    runProcessMock.mockImplementation(() =>
-      Promise.resolve({
-        code: 1,
-        signal: null,
-        stdout: '',
-        stderr: 'process enumeration failed',
-        timedOut: false
-      })
     )
     listRegisteredPtysMock.mockReturnValue([])
 

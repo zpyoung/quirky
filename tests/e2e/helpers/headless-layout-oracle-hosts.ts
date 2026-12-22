@@ -49,10 +49,7 @@ export function quirkydNodeExecutable(): string | null {
     return packaged
   }
   const dir = `node-v${NODE_RUNTIME_PIN.version}-${process.platform}-${process.arch}`
-  const bin =
-    process.platform === 'win32'
-      ? path.resolve('out/node-runtime-cache', dir, 'node.exe')
-      : path.resolve('out/node-runtime-cache', dir, 'bin', 'node')
+  const bin = path.resolve('out/node-runtime-cache', dir, 'bin', 'node')
   return existsSync(bin) ? bin : null
 }
 
@@ -165,7 +162,7 @@ async function startElectronHost(scratch: string): Promise<StartedHost> {
 /** Unix sockets live in userData and macOS caps their path at 104 bytes; a short dir in $HOME fits. */
 function profileParent(): string {
   const tmp = os.tmpdir()
-  if (process.platform === 'win32' || tmp.length <= 32) {
+  if (tmp.length <= 32) {
     return tmp
   }
   const parent = path.join(os.homedir(), '.quirky-lo')

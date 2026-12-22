@@ -12,7 +12,6 @@ import {
 } from './persistence-test-harness'
 import { getDefaultPersistedState } from '../shared/constants'
 import { createProjectGroup } from '../shared/project-groups'
-import { normalizeRuntimePathSeparators } from '../shared/cross-platform-path'
 import { LoadedStateAdaptationOperations } from './persistence/loading-store/loaded-state-adaptation'
 
 vi.mock('electron', () => ({
@@ -195,11 +194,7 @@ describe('Flat folder-scan project groups adaptation', () => {
 
     expect(groups.map((group) => [group.name, group.parentGroupId, group.parentPath])).toEqual([
       ['Platform', null, parentPath],
-      [
-        'packages/shared',
-        'root',
-        normalizeRuntimePathSeparators(join(parentPath, 'packages', 'shared'))
-      ]
+      ['packages/shared', 'root', join(parentPath, 'packages', 'shared')]
     ])
     expect(store.getRepo('api')?.projectGroupId).toBe('root')
     expect(store.getRepo('api')?.projectGroupOrder).toBe(10)

@@ -4,7 +4,6 @@ import type {
 } from '../../shared/ai-vault-resume-preparation'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from './codex-home-paths'
 import { prepareLegacySharedCodexSessionResume } from './codex-legacy-session-resume'
@@ -74,12 +73,7 @@ async function readyForkLaunchHome(
   args: AiVaultPrepareSessionResumeArgs,
   options: CodexAiVaultResumeOptions
 ): Promise<void> {
-  if (
-    !options.runtimeHome ||
-    !args.codexHome ||
-    args.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    parseWslUncPath(args.codexHome) !== null
-  ) {
+  if (!options.runtimeHome || !args.codexHome || args.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return
   }
   // Only a home this host lists that holds this rollout: the proof a resume needs before it pins one.

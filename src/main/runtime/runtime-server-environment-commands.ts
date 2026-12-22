@@ -6,7 +6,6 @@ import type { DirEntry, FilesystemPathFlavor } from '../../shared/filesystem-ent
 import { sortDirEntries } from '../../shared/file-name-sort'
 import { probeGitAvailability } from '../git/git-availability'
 import { gitExecFileAsync } from '../git/runner'
-import { isServerDriveListRequest, listWindowsDrives } from './windows-drive-listing'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -46,9 +45,6 @@ export class RuntimeServerEnvironmentCommands {
     entries: DirEntry[]
     pathFlavor: FilesystemPathFlavor
   }> {
-    if (isServerDriveListRequest(pathValue)) {
-      return listWindowsDrives()
-    }
     const dirPath = resolveServerBrowsePath(pathValue)
     const dirStat = await stat(dirPath)
     if (!dirStat.isDirectory()) {
@@ -68,7 +64,7 @@ export class RuntimeServerEnvironmentCommands {
     return {
       resolvedPath: dirPath,
       entries: mapped,
-      pathFlavor: process.platform === 'win32' ? 'win32' : 'posix'
+      pathFlavor: 'posix'
     }
   }
 

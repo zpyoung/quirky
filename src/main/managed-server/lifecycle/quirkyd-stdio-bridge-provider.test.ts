@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { connect, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,22 +9,22 @@ import type { QuirkydStdioBridge } from '../../ssh/quirkyd-stdio-bridge'
 import { QUIRKYD_STDIO_BRIDGE_MAX_CHANNELS } from './quirkyd-stdio-bridge-listener'
 import { QuirkydStdioBridgePortForwardProvider } from './quirkyd-stdio-bridge-provider'
 import { spawnLocalBridgeChannel, startEchoServer } from './quirkyd-stdio-bridge-test-channel'
-import { QUIRKYD_WINDOWS_HOST_SCRIPT } from '../host-state/quirkyd-windows-host-script'
+import { quirkydPosixStdioBridgeCommand } from './quirkyd-stdio-bridge-script'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 
 let echo: { server: Server; port: number }
-let script: string
-let scratch: string
+let home: string
 const started: StartedPortForward[] = []
 const clients: Socket[] = []
 
 beforeAll(async () => {
   echo = await startEchoServer()
-  scratch = mkdtempSync(join(tmpdir(), 'quirkyd-stdio-provider-'))
-  script = join(scratch, 'quirkyd-host-script.js')
-  writeFileSync(script, QUIRKYD_WINDOWS_HOST_SCRIPT)
+  home = mkdtempSync(join(tmpdir(), 'quirkyd-stdio-provider-'))
+  const bin = join(home, '.quirky-remote', 'runtimes', 'node-abc', 'bin')
+  mkdirSync(bin, { recursive: true })
+  symlinkSync(process.execPath, join(bin, 'node'))
 })
 
 afterEach(async () => {
@@ -36,16 +36,19 @@ afterEach(async () => {
 
 afterAll(() => {
   echo.server.close()
-  rmSync(scratch, { recursive: true, force: true })
+  rmSync(home, { recursive: true, force: true })
 })
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the provider reads only getClient; exec goes through the injected openChannel.
 const conn = { getClient: () => ({}) } as unknown as SshConnection
-const bridge: QuirkydStdioBridge = { command: 'bridge', mode: 'base64', wrapCommand: false }
+const bridge: QuirkydStdioBridge = { command: 'bridge' }
 
-/** The real bridge, run locally through the Windows host script's base64 framing. */
+/** The real bridge command, run locally against a store holding this Node. */
 const localBridge = (): RemoteCommandChannel =>
-  spawnLocalBridgeChannel(process.execPath, [script, 'stdio-bridge', String(echo.port)])
+  spawnLocalBridgeChannel('/bin/sh', ['-c', quirkydPosixStdioBridgeCommand(echo.port)], {
+    ...process.env,
+    HOME: home
+  })
 
 async function startProvider(
   overrides: Partial<ConstructorParameters<typeof QuirkydStdioBridgePortForwardProvider>[0]> = {}

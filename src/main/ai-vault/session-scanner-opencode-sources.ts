@@ -1,12 +1,10 @@
 import { basename, dirname, join } from 'node:path'
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
-import type { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import { resolveOpenCodeStorageDirectory } from '../opencode/opencode-data-directory'
 import {
   listOpenCodeDatabases,
   listOpenCodeDatabasesInDirectory
 } from '../opencode-usage/opencode-database-discovery'
-import { recordSessionScanIssue } from './session-scan-issues'
 import { discoverOpenCodeSessions } from './session-scanner-opencode-sqlite-discovery'
 import { listOpenCode2SqliteSessionsViaWorker } from './session-scanner-opencode-sqlite-worker-spawn'
 import { isOpenCodeV2DatabaseName } from '../../shared/opencode-database-name'
@@ -20,11 +18,10 @@ type OpenCodeSource = {
 
 export function opencodeDiscoveries(
   options: AiVaultScanOptions,
-  wslHomeDirs: readonly string[],
   limit: number,
   issues: AiVaultScanIssue[]
 ): Promise<SessionFileDiscovery>[] {
-  return opencodeSources(options, wslHomeDirs, issues).flatMap((source) => {
+  return opencodeSources(options).flatMap((source) => {
     const { storageDir } = source
     const paths = source.dbPaths()
     return [
@@ -46,20 +43,11 @@ export function opencodeDiscoveries(
   })
 }
 
-function opencodeSources(
-  options: AiVaultScanOptions,
-  wslHomeDirs: readonly string[],
-  issues: AiVaultScanIssue[]
-): OpenCodeSource[] {
-  const onRefusal = (path: string, error: WslTranscriptFsError): void => {
-    recordSessionScanIssue(issues, { agent: 'opencode', path, message: error.message })
-  }
+function opencodeSources(options: AiVaultScanOptions): OpenCodeSource[] {
   const dataDirectorySource = (dataDirectory: string): OpenCodeSource => ({
     storageDir: join(dataDirectory, 'storage'),
     dbPaths: async () =>
-      options.opencodeDbPaths
-        ? []
-        : listOpenCodeDatabasesInDirectory(dataDirectory, onRefusal, options.signal)
+      options.opencodeDbPaths ? [] : listOpenCodeDatabasesInDirectory(dataDirectory, options.signal)
   })
   const storageDir = options.opencodeStorageDir ?? resolveOpenCodeStorageDirectory()
   const primary: OpenCodeSource = {
@@ -70,21 +58,15 @@ function opencodeSources(
       }
       // Custom storage roots still place SQLite databases in the parent data directory.
       return options.opencodeStorageDir
-        ? listOpenCodeDatabasesInDirectory(dirname(storageDir), onRefusal, options.signal)
-        : listOpenCodeDatabases(onRefusal, undefined, options.signal)
+        ? listOpenCodeDatabasesInDirectory(dirname(storageDir), options.signal)
+        : listOpenCodeDatabases(undefined, options.signal)
     }
   }
   // Managed accounts relocate XDG_DATA_HOME, so their stores are invisible to the default lookup.
   const accountDataDirs = (options.opencodeAccountDataDirs ?? []).filter(
     (dataDirectory) => dataDirectory !== dirname(storageDir)
   )
-  return [
-    primary,
-    ...[...new Set(accountDataDirs)].map(dataDirectorySource),
-    ...wslHomeDirs.map((homeDir) =>
-      dataDirectorySource(join(homeDir, '.local', 'share', 'opencode'))
-    )
-  ]
+  return [primary, ...[...new Set(accountDataDirs)].map(dataDirectorySource)]
 }
 
 async function discoverOpenCode2Sessions(

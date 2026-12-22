@@ -8,14 +8,11 @@ import { CodexRuntimeHomeService } from './codex-accounts/runtime-home-service'
 import { CodexAccountService } from './codex-accounts/service'
 import { ClaudeRuntimeAuthService } from './claude-accounts/runtime-auth-service'
 import { ClaudeAccountService } from './claude-accounts/service'
-import { getInitialCodexRateLimitTarget } from './rate-limits/codex-rate-limit-target'
-import { getInitialClaudeRateLimitTarget } from './rate-limits/claude-rate-limit-target'
-import { getKimiRuntimeTarget, resolveKimiHome } from './kimi/kimi-runtime-home'
+import { resolveKimiHome } from './kimi/kimi-runtime-home'
 import { readMiniMaxSessionCookie } from './minimax/minimax-cookie-store'
 import { readMiniMaxApiKey } from './minimax/minimax-api-key-store'
 import { readZcodePlanApiKey } from './zcode/zcode-plan-api-key-store'
 import { readOpenCodeGoApiKey } from './opencode/opencode-go-api-key-store'
-import { createAccountRuntimeTargetSettingsSync } from './rate-limits/account-runtime-target-sync'
 import { normalizeCodexRuntimeSelection } from './codex-accounts/runtime-selection'
 import { normalizeClaudeRuntimeSelection } from './claude-accounts/runtime-selection'
 import type { ClaudeStatusLineRateLimits } from '../shared/claude-statusline-rate-limits'
@@ -46,26 +43,14 @@ export function createProviderAccountServices(
   )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
-  rateLimits.setCodexHomePathResolver((target) => codexRuntimeHome.prepareForRateLimitFetch(target))
-  rateLimits.setCodexFetchTarget(getInitialCodexRateLimitTarget(store.getSettings()))
-  // Why: Kimi's CLI refreshes its OAuth token in whichever runtime it runs in, so the
-  // usage fetch must read the WSL-side credentials when that's the configured runtime (#12370).
-  rateLimits.setKimiHomeResolver(() => resolveKimiHome(getKimiRuntimeTarget(store.getSettings())))
-  rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
+  rateLimits.setCodexHomePathResolver(() => codexRuntimeHome.prepareForRateLimitFetch())
+  rateLimits.setKimiHomeResolver(() => resolveKimiHome())
   const applyClaudeUsagePolling = (enabled: boolean | undefined): void => {
     void rateLimits.setClaudeOAuthUsageEnabled(enabled !== false).catch((error: unknown) => {
       console.warn('[rate-limits] Failed to apply Claude polling preference:', error)
     })
   }
-  const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
-    rateLimits,
-    store.getSettings()
-  )
   store.onSettingsChanged((updates, settings) => {
-    // Why: auto is a live policy; retarget only providers whose settings-derived runtime changed.
-    void syncAccountRuntimeTargets(updates, settings).catch((error) =>
-      console.warn('[rate-limits] Failed to apply account runtime target:', error)
-    )
     if ('claudeOAuthUsageEnabled' in updates) {
       applyClaudeUsagePolling(settings.claudeOAuthUsageEnabled)
     }
@@ -105,9 +90,7 @@ export function createProviderAccountServices(
       })
     }
   })
-  rateLimits.setClaudeAuthPreparationResolver((target) =>
-    claudeRuntimeAuth.prepareForRateLimitFetch(target)
-  )
+  rateLimits.setClaudeAuthPreparationResolver(() => claudeRuntimeAuth.prepareForRateLimitFetch())
   // Why: live Claude sessions stream usage windows through their statusLine command; feeding them here avoids OAuth usage-endpoint polling (and its 429s).
   options.setClaudeStatusLineListener((event) => ingestPlanWindows(rateLimits, event))
   rateLimits.setOpenCodeGoConfigResolver(() => {
@@ -140,31 +123,19 @@ export function createProviderAccountServices(
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()
-    const activeIds = new Set(
-      [
-        normalizeClaudeRuntimeSelection(settings).host,
-        ...Object.values(normalizeClaudeRuntimeSelection(settings).wsl)
-      ].filter(Boolean)
-    )
+    const activeId = normalizeClaudeRuntimeSelection(settings).host
     return settings.claudeManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
+      .filter((account) => account.id !== activeId)
       .map((account) => ({
         id: account.id,
-        managedAuthRuntime: account.managedAuthRuntime,
-        wslDistro: account.wslDistro,
-        wslLinuxAuthPath: account.wslLinuxAuthPath
+        managedAuthRuntime: account.managedAuthRuntime
       }))
   })
   rateLimits.setInactiveCodexAccountsResolver(() => {
     const settings = store.getSettings()
-    const activeIds = new Set(
-      [
-        normalizeCodexRuntimeSelection(settings).host,
-        ...Object.values(normalizeCodexRuntimeSelection(settings).wsl)
-      ].filter(Boolean)
-    )
+    const activeId = normalizeCodexRuntimeSelection(settings).host
     return settings.codexManagedAccounts
-      .filter((account) => !activeIds.has(account.id))
+      .filter((account) => account.id !== activeId)
       .map((account) => ({
         id: account.id,
         resolveHome: () => {

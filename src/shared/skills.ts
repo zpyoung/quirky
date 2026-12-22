@@ -49,7 +49,6 @@ export type SkillDiscoveryResult = {
 
 export type SkillDiscoveryTarget = {
   runtime?: 'host' | 'wsl'
-  wslDistro?: string | null
   /** Workspace path whose local .agents/.claude skill roots should be scanned. */
   cwd?: string | null
   /** Lets the owning runtime resolve the project runtime from its own store
@@ -106,7 +105,6 @@ const RepairProjectRuntimeSchema = z.object({
 /** Both desktop IPC and runtime RPC parse the complete discovery target here. */
 export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = z.object({
   runtime: z.enum(['host', 'wsl']).optional(),
-  wslDistro: z.string().nullable().optional(),
   cwd: z.string().nullable().optional(),
   worktreeId: z.string().nullable().optional(),
   projectRuntime: z

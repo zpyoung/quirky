@@ -76,7 +76,6 @@ for (let repeat = 0; repeat < 4; repeat += 1) {
 }
 async function writeStdout(chunk) {
   await new Promise((resolve) => process.stdout.write(chunk, resolve))
-  if (process.platform === 'win32') await new Promise((resolve) => setTimeout(resolve, 8))
 }
 await writeStdout('\\x1b[?2026h\\x1b[2J\\x1b[H')
 for (const row of outputRows) {
@@ -198,7 +197,6 @@ function renderRow(cells) {
 }
 async function writeStdout(chunk) {
   await new Promise((resolve) => process.stdout.write(chunk, resolve))
-  if (process.platform === 'win32') await new Promise((resolve) => setTimeout(resolve, 8))
 }
 const parsedRows = table
   .split(/\\r?\\n/)
@@ -238,7 +236,6 @@ export function narrowSignerMarkdownTableScript(runId: string): string {
 const rows = ${JSON.stringify(repeatedRows)}
 async function writeStdout(chunk) {
   await new Promise((resolve) => process.stdout.write(chunk, resolve))
-  if (process.platform === 'win32') await new Promise((resolve) => setTimeout(resolve, 8))
 }
 await writeStdout('\\x1b[?2026h\\x1b[2J\\x1b[H')
 for (const row of rows) {

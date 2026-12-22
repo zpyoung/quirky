@@ -1,5 +1,4 @@
 import type { AiVaultSession } from '../../shared/ai-vault-types'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import type { SidecarEnrichment } from './session-scanner-sidecar-enrichment'
 import {
   asRecord,
@@ -20,15 +19,7 @@ export async function enrichDroidSessionFromSettings(
   }
   // Droid discovery only yields `.jsonl` transcripts.
   const settingsPath = `${transcriptPath.slice(0, -'.jsonl'.length)}.settings.json`
-  let record: Record<string, unknown> | null
-  try {
-    record = await readJsonObjectIfExists(settingsPath, signal)
-  } catch (error) {
-    if (!(error instanceof WslTranscriptFsError)) {
-      throw error
-    }
-    return { session: foldSession, refused: true }
-  }
+  const record = await readJsonObjectIfExists(settingsPath, signal)
   if (!record) {
     return { session: foldSession, refused: false }
   }

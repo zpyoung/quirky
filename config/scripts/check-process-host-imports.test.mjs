@@ -133,19 +133,6 @@ describe('process-host import boundary', () => {
     ).toContain(reason)
   })
 
-  it.each([
-    ['..\\..\\..\\main\\runtime', 'cannot import outside'],
-    ['.\\..\\..\\..\\main\\runtime', 'cannot import outside'],
-    ['C:\\repo\\src\\main\\runtime.ts', 'absolute path'],
-    ['\\\\server\\repo\\src\\main\\runtime.ts', 'absolute path'],
-    ['@renderer\\store', 'undeclared']
-  ])('rejects package dependence on Windows specifier %s', (specifier, reason) => {
-    expect(
-      assess({ [`${PACKAGE_SOURCE}runner.ts`]: `require(${JSON.stringify(specifier)})` })
-        .violations[0]
-    ).toContain(reason)
-  })
-
   it('permits Windows relative imports within package source and test fixture corpora', () => {
     const corpus = '..\\packages\\process-host\\src\\__fixtures__\\windows-argument-corpus'
     const traversal = '..\\packages\\process-host\\src\\__fixtures__\\..\\run-process'

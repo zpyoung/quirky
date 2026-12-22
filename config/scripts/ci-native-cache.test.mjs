@@ -71,7 +71,7 @@ describe('CI native cache ownership', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'separates runtime, Node/pnpm versions, architecture, image and libc hosts',
     () => {
       const baseline = resolveIdentity()
@@ -102,7 +102,7 @@ describe('CI native cache ownership', () => {
     expect(installer.runs.steps[prepare].if).toBe("inputs.native-runtime != 'none'")
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'rejects invalid runtime and missing resolved Node before cache restoration',
     () => {
       const early = installer.runs.steps.find((step) => step.name === 'Validate native runtime')
@@ -137,7 +137,7 @@ describe('CI native cache ownership', () => {
     expect(native.outputs['cache-key'].value).toBe('${{ steps.native-cache-scope.outputs.key }}')
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'keeps cache post-job paths when the nested step output context is absent',
     () => {
       const postContext = { steps: {} }
@@ -202,7 +202,7 @@ describe('CI native cache ownership', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32').each([false, true])(
+  it.skipIf(false).each([false, true])(
     'detects shared native action availability=%s for older dispatch refs',
     (available) => {
       const directory = mkdtempSync(join(tmpdir(), 'quirky-e2e-native-action-'))
@@ -238,7 +238,7 @@ describe('CI native cache ownership', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32').each([
+  it.skipIf(false).each([
     ['true', 'build-essential python3', '', 0, false],
     ['false', 'build-essential python3', '', 0, true],
     ['true', 'build-essential python3 xvfb', '', 0, true],

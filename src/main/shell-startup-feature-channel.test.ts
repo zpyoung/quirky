@@ -28,12 +28,12 @@ import {
 
 restoreUserDataPathAfterEach()
 
-const hasZsh = process.platform !== 'win32' && spawnSync('zsh', ['--version']).status === 0
+const hasZsh = spawnSync('zsh', ['--version']).status === 0
 const ZSH_PATH = hasZsh
   ? (spawnSync('sh', ['-c', 'command -v zsh'], { encoding: 'utf8' }).stdout || '').trim()
   : ''
 const itWithZsh = hasZsh ? it : it.skip
-const describePosix = process.platform === 'win32' ? describe.skip : describe
+const describePosix = describe
 
 const PLAIN_PANE = {
   hasStartupCommand: false,

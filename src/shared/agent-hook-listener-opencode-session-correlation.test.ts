@@ -92,20 +92,6 @@ describe('correlateOpenCodeSessionOwners', () => {
     expect(results).toEqual([])
   })
 
-  it('folds Windows case differences', () => {
-    const results = correlateOpenCodeSessionOwners({
-      sessions: [
-        { id: 'ses_1', directory: 'c:\\users\\repo', createdAtMs: NOW - 60_000, parentId: null }
-      ],
-      panes: [{ paneKey: 'pane-a', directory: 'C:\\Users\\Repo' }],
-      clients: [client('pane-a', NOW - 120_000)],
-      knownOwners: new Map()
-    })
-    expect(results).toEqual([
-      { sessionId: 'ses_1', paneKey: 'pane-a', basis: 'single-pane-directory' }
-    ])
-  })
-
   it('keeps POSIX backslashes literal', () => {
     const results = correlateOpenCodeSessionOwners({
       sessions: [

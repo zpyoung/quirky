@@ -26,7 +26,6 @@ const SESSION_ID = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'
 function record(overrides: {
   claimStatus?: AgentSessionRecord['lease']['claimStatus']
   executionHostId?: ExecutionHostId
-  wslDistro?: string | null
   runtimeFence?: number
 }): AgentSessionRecord {
   return {
@@ -34,7 +33,7 @@ function record(overrides: {
     sessionId: SESSION_ID,
     location: {
       executionHostId: overrides.executionHostId ?? 'local',
-      wslDistro: overrides.wslDistro ?? null,
+      wslDistro: null,
       workspaceId: 'wt_1',
       workspaceKind: 'git-worktree'
     },
@@ -163,12 +162,11 @@ describe('structured worker identity', () => {
     expect(sessionIdFromStructuredWorkerIncarnation('ptyid:3')).toBeNull()
   })
 
-  it('claims local authority only for a local, non-WSL session', () => {
+  it('claims local authority only for a local session', () => {
     expect(structuredWorkerHostScope(record({}).location)).toEqual({
       kind: 'local',
       hostId: 'local'
     })
-    expect(structuredWorkerHostScope(record({ wslDistro: 'Ubuntu' }).location)).toBeNull()
     expect(structuredWorkerHostScope(record({ executionHostId: 'ssh:host-1' }).location)).toBeNull()
   })
 

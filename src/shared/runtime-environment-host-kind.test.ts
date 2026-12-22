@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { classifyRuntimeEnvironmentHost } from './runtime-environment-host-kind'
 
 const tunnel = { sshTargetId: 't', sshTargetGeneration: 1, localPort: 1, remotePort: 2 }
-const wsl = { kind: 'wsl' as const, distro: 'Ubuntu', localPort: 1, remotePort: 2 }
 
 describe('classifyRuntimeEnvironmentHost', () => {
   it.each([
@@ -21,12 +20,5 @@ describe('classifyRuntimeEnvironmentHost', () => {
     ]
   ])('treats %s as an SSH-tunneled host', (_name, environment) => {
     expect(classifyRuntimeEnvironmentHost(environment)).toEqual({ kind: 'ssh', environment })
-  })
-
-  it('treats a WSL deployment as a WSL host and hands back its link', () => {
-    const environment = { quirkydDeployment: wsl }
-    const host = classifyRuntimeEnvironmentHost(environment)
-    expect(host).toEqual({ kind: 'wsl', environment, deployment: wsl })
-    expect(host.environment).toBe(environment)
   })
 })

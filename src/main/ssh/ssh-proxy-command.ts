@@ -38,40 +38,14 @@ export function resolveEffectiveProxy(
   return undefined
 }
 
-// Why: cmd.exe has no quoting that survives arbitrary values — `%VAR%` expands
-// inside quotes and `""` re-opens the unquoted state — so the only safe Windows
-// expansion is to reject metacharacters instead of pretending to escape them.
-// Hosts, ports and usernames never legitimately contain these.
-const CMD_UNSAFE_PATTERN = /["%&|<>^\r\n]/
-
-function cmdEscape(s: string): string {
-  if (CMD_UNSAFE_PATTERN.test(s)) {
-    throw new Error(
-      `ProxyCommand value cannot be safely expanded on Windows (unsupported characters): ${s}`
-    )
-  }
-  return `"${s}"`
-}
-
-type ShellSpawnConfig = { file: string; args: string[]; windowsVerbatimArguments: boolean }
+type ShellSpawnConfig = { file: string; args: string[] }
 
 // Why: ssh2 doesn't natively support ProxyCommand. When the SSH config
 // specifies one (e.g. `cloudflared access ssh --hostname %h`), we spawn
 // the command and bridge its stdin/stdout into a Duplex stream that ssh2
 // uses as its transport socket via `config.sock`.
 function getShellSpawnConfig(command: string): ShellSpawnConfig {
-  if (process.platform === 'win32') {
-    const comspec = process.env.ComSpec || 'cmd.exe'
-    // Why: mirror Node's own `shell: true` form. `/s` makes cmd.exe strip the
-    // outer quotes and take the rest verbatim; without verbatim arguments Node
-    // would backslash-escape inner quotes, which cmd.exe does not understand.
-    return {
-      file: comspec,
-      args: ['/d', '/s', '/c', `"${command}"`],
-      windowsVerbatimArguments: true
-    }
-  }
-  return { file: '/bin/sh', args: ['-c', command], windowsVerbatimArguments: false }
+  return { file: '/bin/sh', args: ['-c', command] }
 }
 
 // Why: ProxyJump takes a comma-separated chain, but `ssh -W host:port dest`
@@ -108,7 +82,7 @@ export function spawnProxyCommand(
           args: jumpHostSpawnArgs(proxy.jumpHost, host, port)
         })
       : (() => {
-          const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
+          const escape = quotePosixShell
           const values: Record<string, string> = { h: host, p: String(port), r: user }
           // one pass, escaping only tokens present: an unused unsafe user must not refuse the command, and a replacer function keeps `$&` in values literal
           const expanded = proxy.command.replace(/%([hpr])/g, (_token, key: string) =>
@@ -116,13 +90,9 @@ export function spawnProxyCommand(
           )
           const shell = getShellSpawnConfig(expanded)
           // Why not spawnProcess here: a ProxyCommand is a user-authored shell
-          // snippet, so it keeps its own verbatim command line. The console
-          // still has to be hidden -- a cmd.exe spawn from a GUI process always
-          // flashes and steals foreground otherwise (#10488).
+          // snippet, so it keeps its own verbatim command line.
           return spawn(shell.file, shell.args, {
-            stdio: ['pipe', 'pipe', 'pipe'],
-            windowsHide: true,
-            windowsVerbatimArguments: shell.windowsVerbatimArguments
+            stdio: ['pipe', 'pipe', 'pipe']
           })
         })()
 

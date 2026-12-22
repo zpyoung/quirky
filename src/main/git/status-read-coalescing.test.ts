@@ -69,25 +69,17 @@ describe('getStatus', () => {
     gitExecFileAsyncMock.mockResolvedValue({ stdout: '' })
   })
 
-  it('preserves status admission through the direct WSL stream without changing mutation options', async () => {
+  it('preserves status admission through the direct stream', async () => {
     readFileMock.mockResolvedValue('gitdir: /repo/.git/worktrees/feature\n')
     existsSyncMock.mockReturnValue(false)
 
-    await getStatus('/repo', { wslDistro: 'Ubuntu', admissionTier: 'interactive' })
-    await stageFile('/repo', 'src/file.ts', { wslDistro: 'Ubuntu' })
+    await getStatus('/repo', { admissionTier: 'interactive' })
 
     expect(gitStreamOptionsMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        admissionTier: 'interactive',
-        preferWslDirectGit: true,
-        wslDistro: 'Ubuntu'
+        admissionTier: 'interactive'
       })
     )
-    const addOptions = gitExecFileAsyncMock.mock.calls.find(([args]) =>
-      (args as string[]).includes('add')
-    )?.[1] as { preferWslDirectGit?: boolean } | undefined
-    expect(addOptions).toBeDefined()
-    expect(addOptions?.preferWslDirectGit).toBeUndefined()
   })
 
   it('coalesces identical in-flight status reads without caching after settle', async () => {
@@ -234,7 +226,6 @@ describe('getStatus', () => {
     const reads = [
       getStatus('/repo'),
       getStatus('/other-repo'),
-      getStatus('/repo', { wslDistro: 'Ubuntu' }),
       getStatus('/repo', { includeIgnored: true }),
       getStatus('/repo', { includeLineStats: false }),
       getStatus('/repo', { reuseLineStats: true }),
@@ -244,10 +235,10 @@ describe('getStatus', () => {
       getStatus('/repo', { admissionTier: 'interactive' })
     ]
 
-    await vi.waitFor(() => expect(statusCommandCalls).toBe(10))
+    await vi.waitFor(() => expect(statusCommandCalls).toBe(9))
     releases.splice(0).forEach((release) => release())
     await Promise.all(reads)
-    expect(statusCommandCalls).toBe(10)
+    expect(statusCommandCalls).toBe(9)
   })
 
   it('clears in-flight status reads when a mutation runs', async () => {

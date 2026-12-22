@@ -46,7 +46,7 @@ export function getNativeClipboardChordCommand(
       : null
   }
   if (event.ctrlKey && !event.metaKey && !event.altKey) {
-    // Ctrl+Shift+V also pastes on Windows/Linux; Ctrl+Shift+C and X are other browser shortcuts.
+    // Ctrl+Shift+V also pastes on Linux; Ctrl+Shift+C and X are other browser shortcuts.
     if (event.shiftKey) {
       return letterCommand === 'paste' ? 'paste' : null
     }

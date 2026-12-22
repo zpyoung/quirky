@@ -47,7 +47,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.title,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return ok
@@ -73,7 +73,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
         normalizePRHeadSha(args.expectedHeadSha) ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result
@@ -101,7 +101,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
         normalizePRHeadSha(args.expectedHeadSha) ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result
@@ -132,7 +132,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.updates,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result
@@ -161,7 +161,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.prNumber,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result
@@ -192,7 +192,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.prNumber,
         { headSha: args.headSha, failedOnly: args.failedOnly, prRepo: args.prRepo ?? null },
         getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -214,7 +214,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.reviewers,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result
@@ -238,7 +238,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.reviewers,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
       return result

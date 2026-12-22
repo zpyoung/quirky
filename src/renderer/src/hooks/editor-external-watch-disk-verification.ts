@@ -21,7 +21,6 @@ export type EditorExternalWatchNotification = {
   worktreePath: string
   relativePath: string
   runtimeEnvironmentId: string | null
-  allowLocalWindowsWslAliases?: true
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }

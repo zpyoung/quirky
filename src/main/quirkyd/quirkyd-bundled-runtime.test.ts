@@ -200,19 +200,12 @@ describe('bundled Quirky runtime handoff', () => {
         const listener = process
           .listeners(signal)
           .find((candidate) => !oldListeners.get(signal)?.includes(candidate))
-        if (signal === 'SIGHUP' && platform === 'win32') {
-          expect(listener).toBeUndefined()
-          continue
-        }
         expect(listener).toBeDefined()
         if (listener) {
           listener.call(process, signal)
         }
         if (signal === 'SIGHUP') {
           expect(child.kill).not.toHaveBeenCalledWith('SIGHUP')
-        } else if (platform === 'win32') {
-          expect(child.kill).not.toHaveBeenCalled()
-          expect(child.disconnect).toHaveBeenCalled()
         } else {
           expect(child.kill).toHaveBeenLastCalledWith(signal)
         }
@@ -265,14 +258,6 @@ describe('bundled Quirky runtime handoff', () => {
     child.emit('exit', null, 'SIGTERM')
     expect(process.kill).toHaveBeenCalledWith(process.pid, 'SIGTERM')
     expect(process.exit).not.toHaveBeenCalled()
-  })
-
-  it('preserves a signal exit without sending unsupported signals on Windows', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    handoffToBundledQuirkyd()
-    expect(() => child.emit('exit', null, 'SIGTERM')).toThrow('test process exit')
-    expect(process.exit).toHaveBeenCalledWith(143)
-    expect(process.kill).not.toHaveBeenCalled()
   })
 })
 

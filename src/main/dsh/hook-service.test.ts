@@ -9,29 +9,22 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DshHookService } from './hook-service'
 import { DSH_HOOK_EVENTS } from './hook-settings'
 
 // Why: getSharedManagedScriptPath() writes under homedir()/.quirky and the patch layer
 // resolves via DSH_HOME ?? ~/.dsh. Point the home env at a temp dir and clear DSH_HOME so
 // install/remove never touches the real ~/.quirky or a developer's own DSH home.
-// Why both names: os.homedir() reads $HOME on POSIX and %USERPROFILE% on Windows, and this
-// file asserts the Windows script name too — setting only HOME would let a Windows run edit
-// the developer's real home.
 let home: string
 let originalHome: string | undefined
-let originalUserProfile: string | undefined
 let originalDshHome: string | undefined
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'quirky-dsh-hook-'))
   originalHome = process.env.HOME
-  originalUserProfile = process.env.USERPROFILE
   originalDshHome = process.env.DSH_HOME
   process.env.HOME = home
-  process.env.USERPROFILE = home
   delete process.env.DSH_HOME
 })
 
@@ -40,11 +33,6 @@ afterEach(() => {
     delete process.env.HOME
   } else {
     process.env.HOME = originalHome
-  }
-  if (originalUserProfile === undefined) {
-    delete process.env.USERPROFILE
-  } else {
-    process.env.USERPROFILE = originalUserProfile
   }
   if (originalDshHome === undefined) {
     delete process.env.DSH_HOME
@@ -56,13 +44,7 @@ afterEach(() => {
 
 const configPath = (): string => join(home, '.dsh', 'cordis.patch.yml')
 const managedHooksPath = (): string => join(home, '.quirky', 'agent-hooks', 'dsh-hooks.json')
-const scriptPath = (): string =>
-  join(
-    home,
-    '.quirky',
-    'agent-hooks',
-    process.platform === 'win32' ? 'dsh-hook.cmd' : 'dsh-hook.sh'
-  )
+const scriptPath = (): string => join(home, '.quirky', 'agent-hooks', 'dsh-hook.sh')
 
 function readManagedHooks(): { hooks: Record<string, unknown[]> } {
   const parsed: { hooks: Record<string, unknown[]> } = JSON.parse(
@@ -107,22 +89,6 @@ describe('DshHookService', () => {
     expect(restoreAt).toBeGreaterThan(-1)
     expect(script).toContain('QUIRKY_AGENT_LAUNCH')
     expect(restoreAt).toBeLessThan(guardAt)
-  })
-
-  // Why: runs on every OS; windows-hook-payload-delivery.test.ts runs each form under DSH's shell.
-  it('registers the Windows batch hook command for every event', () => {
-    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    try {
-      expect(new DshHookService().install().state).toBe('installed')
-      const command = wrapWindowsBatchHookCommand(scriptPath())
-      for (const event of DSH_HOOK_EVENTS) {
-        expect(readManagedHooks().hooks[event]).toEqual([
-          { hooks: [expect.objectContaining({ command })] }
-        ])
-      }
-    } finally {
-      platform.mockRestore()
-    }
   })
 
   it('is idempotent', () => {
@@ -179,9 +145,7 @@ describe('DshHookService', () => {
     expect(status.detail).toContain('/somewhere/else.json')
   })
 
-  // Why POSIX-only: on Windows chmod toggles the read-only attribute, so `mode & 0o777`
-  // reads 0o666 for any writable file and the assertion cannot mean what it says.
-  it.skipIf(process.platform === 'win32')('keeps an owner-only patch file owner-only', () => {
+  it('keeps an owner-only patch file owner-only', () => {
     // CWE-732: the temp+rename replacement must not widen the file to the umask default.
     const userRows = '- id: llm-deepseek\n  config: {}\n'
     mkdirSync(join(home, '.dsh'), { recursive: true })

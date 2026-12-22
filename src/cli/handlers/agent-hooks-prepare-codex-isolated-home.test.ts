@@ -12,7 +12,6 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getManagedCommand } from '../../main/codex/codex-hook-definition'
-import { _internals as grantInternals } from '../../main/codex/codex-hook-trust-grant'
 
 const { homes, call } = vi.hoisted(() => ({
   homes: { current: '' },
@@ -36,16 +35,11 @@ vi.mock('../runtime-client', () => ({
 
 import { main } from '../index'
 
-const SCRIPT_NAME = process.platform === 'win32' ? 'codex-hook.cmd' : 'codex-hook.sh'
+const SCRIPT_NAME = 'codex-hook.sh'
 let root: string
 let appHome: string
 let realHome: string
 let managedHome: string
-
-// Why: stand in for a missing codex binary so no real app-server ever starts.
-function stubMissingCodexBinary(): never {
-  throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' })
-}
 
 function listTree(dir: string): Map<string, { bytes: string; mtimeMs: number }> {
   const files = new Map<string, { bytes: string; mtimeMs: number }>()
@@ -74,7 +68,7 @@ beforeEach(() => {
   managedHome = join(appUserData, 'codex-runtime-home', 'home')
   mkdirSync(managedHome, { recursive: true })
   // The app, running with its own HOME, installed the pane's home at spawn.
-  const appCommand = getManagedCommand(join(appHome, '.quirky', 'agent-hooks', SCRIPT_NAME))
+  const appCommand = getManagedCommand()
   writeFileSync(
     join(managedHome, 'hooks.json'),
     `${JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: appCommand }] }] } }, null, 2)}\n`
@@ -92,13 +86,10 @@ beforeEach(() => {
   vi.stubEnv('QUIRKY_USER_DATA_PATH', appUserData)
   vi.stubEnv('CODEX_HOME', managedHome)
   vi.stubEnv('QUIRKY_CODEX_HOME', managedHome)
-  vi.stubEnv('WSL_DISTRO_NAME', '')
-  grantInternals.setGrantSessionRunner(stubMissingCodexBinary)
 })
 
 afterEach(() => {
   call.mockReset()
-  grantInternals.setGrantSessionRunner(null)
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   process.exitCode = undefined

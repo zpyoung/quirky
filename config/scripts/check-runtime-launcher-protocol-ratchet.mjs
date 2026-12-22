@@ -28,9 +28,7 @@ export const RUNTIME_LAUNCHER_PATHS = [
   // Terminal daemon host launch: which executable the daemon child is forked from.
   'src/main/daemon/daemon-launched-child.ts',
   'src/main/daemon/daemon-launched-child-spawn.ts',
-  'src/main/daemon/daemon-out-of-process-launcher.ts',
-  'src/main/daemon/daemon-host-relocation.ts',
-  'src/main/daemon/daemon-host-manifest.ts'
+  'src/main/daemon/daemon-out-of-process-launcher.ts'
 ]
 
 export const RUNTIME_PROTOCOL_OVERRIDE_ENV = 'QUIRKY_ALLOW_RUNTIME_LAUNCHER_PROTOCOL_BUMP'

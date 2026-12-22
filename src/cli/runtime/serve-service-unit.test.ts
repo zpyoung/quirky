@@ -49,10 +49,6 @@ describe('renderServeService', () => {
     )
   })
 
-  it('refuses Windows', () => {
-    expect(() => renderServeService({ ...base, platform: 'win32' })).toThrow()
-  })
-
   it('quotes for systemd', () => {
     expect(systemdQuote('plain')).toBe('plain')
     expect(systemdQuote('50%')).toBe('50%%')

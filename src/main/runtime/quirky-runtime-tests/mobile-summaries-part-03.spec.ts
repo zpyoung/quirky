@@ -4,7 +4,6 @@ import {
   QuirkyRuntimeService,
   getDefaultWorkspaceSession,
   setPlatform,
-  win32,
   worktreePathComparison
 } from '../quirky-runtime-test-mocks.spec'
 import type { WorktreeMeta } from '../quirky-runtime-test-mocks.spec'
@@ -86,78 +85,6 @@ describe('QuirkyRuntimeService', () => {
     const summary = worktrees.find((worktree) => worktree.worktreeId === TEST_WORKTREE_ID)
 
     expect(summary?.agents).toEqual([expect.objectContaining({ prompt: 'unattributable pane' })])
-  })
-
-  it('keeps a WSL hook row while its tab is still in the session', async () => {
-    // Guards the WSL clause against over-filtering: local-tab evidence must
-    // rescue WSL rows exactly like null-connection rows.
-    const { runtimeStore } = makeRuntimeStoreWithWorkspaceSession({
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: {
-        [TEST_WORKTREE_ID]: [
-          {
-            id: 'open-wsl-tab',
-            ptyId: null,
-            worktreeId: TEST_WORKTREE_ID,
-            title: 'Codex',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      }
-    })
-    const now = Date.now()
-    const runtime = new QuirkyRuntimeService(runtimeStore as never, undefined, {
-      getAgentStatusSnapshot: () => [
-        {
-          paneKey: 'open-wsl-tab:99999999-9999-4999-8999-999999999997',
-          worktreeId: TEST_WORKTREE_ID,
-          tabId: 'open-wsl-tab',
-          state: 'working',
-          prompt: 'live in WSL',
-          agentType: 'codex',
-          connectionId: 'wsl:Ubuntu',
-          receivedAt: now,
-          stateStartedAt: now - 100
-        }
-      ]
-    })
-
-    const { worktrees } = await runtime.getWorktreePs()
-    const summary = worktrees.find((worktree) => worktree.worktreeId === TEST_WORKTREE_ID)
-
-    expect(summary?.agents).toEqual([expect.objectContaining({ prompt: 'live in WSL' })])
-  })
-
-  it('drops a hydrated WSL hook row after its local tab is closed', async () => {
-    // Why: WSL relay ids are transport provenance; the pane remains local.
-    const { runtimeStore } = makeRuntimeStoreWithWorkspaceSession({
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: {}
-    })
-    const now = Date.now()
-    const runtime = new QuirkyRuntimeService(runtimeStore as never, undefined, {
-      getAgentStatusSnapshot: () => [
-        {
-          paneKey: 'closed-wsl-tab:99999999-9999-4999-8999-999999999999',
-          worktreeId: TEST_WORKTREE_ID,
-          tabId: 'closed-wsl-tab',
-          state: 'done',
-          prompt: 'finished in WSL',
-          agentType: 'codex',
-          connectionId: 'wsl:Ubuntu',
-          receivedAt: now,
-          stateStartedAt: now - 60_000
-        }
-      ]
-    })
-
-    const { worktrees } = await runtime.getWorktreePs()
-    const summary = worktrees.find((worktree) => worktree.worktreeId === TEST_WORKTREE_ID)
-
-    expect(summary?.agents).toEqual([])
   })
 
   it('keeps remote hook rows whose tabs are only tracked on the remote host', async () => {
@@ -305,20 +232,18 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it.each([
-    ['relative', 'project', 'feature\\name', 'feature/name', 'feature\\name', true],
+    ['relative', 'project', 'feature\\name', 'feature/name', 'feature\\name'],
     [
       'absolute',
-      'C:\\remote',
+      '/remote',
       '/remote/feature\\name',
       '/remote/feature/name',
-      '/remote/feature\\name',
-      true
-    ],
-    ['Windows SSH alias', 'C:\\remote', 'feature\\name', 'feature/name', 'feature/name', false]
+      '/remote/feature\\name'
+    ]
   ] as const)(
     'handles %s worktree paths when projecting mobile agents',
-    async (_kind, repoPath, backslashPath, slashPath, projectedPath, includeSlashWorktree) => {
-      setPlatform('win32')
+    async (_kind, repoPath, backslashPath, slashPath, projectedPath) => {
+      setPlatform('linux')
       const remoteRepo = {
         id: 'repo-relative-ssh',
         path: repoPath,
@@ -339,10 +264,7 @@ describe('QuirkyRuntimeService', () => {
         path: slashPath,
         branch: 'refs/heads/slash'
       }
-      const storedMeta = storedWorktreeMeta(
-        remoteRepo.id,
-        includeSlashWorktree ? [backslashWorktree, slashWorktree] : [backslashWorktree]
-      )
+      const storedMeta = storedWorktreeMeta(remoteRepo.id, [backslashWorktree, slashWorktree])
       const runtimeStore = {
         ...store,
         getRepos: () => [remoteRepo],
@@ -377,17 +299,10 @@ describe('QuirkyRuntimeService', () => {
 
       expect(backslashSummary).toMatchObject({ hasHostSidebarActivity: true, status: 'working' })
       expect(backslashSummary?.agents).toHaveLength(100)
-      expect(slashSummary?.agents).toEqual(includeSlashWorktree ? [] : undefined)
-      const comparisonPlatform = repoPath.startsWith('C:') ? 'win32' : 'linux'
-      const backslashKey = worktreePathComparison.worktreePathComparisonKey(
-        backslashPath,
-        comparisonPlatform
-      )
-      const slashKey = worktreePathComparison.worktreePathComparisonKey(
-        slashPath,
-        comparisonPlatform
-      )
-      expect(backslashKey === slashKey).toBe(!includeSlashWorktree)
+      expect(slashSummary?.agents).toEqual([])
+      const backslashKey = worktreePathComparison.worktreePathComparisonKey(backslashPath, 'linux')
+      const slashKey = worktreePathComparison.worktreePathComparisonKey(slashPath, 'linux')
+      expect(backslashKey).not.toBe(slashKey)
     }
   )
 
@@ -402,7 +317,7 @@ describe('QuirkyRuntimeService', () => {
     }
     let pathReadCount = 0
     const remoteWorktrees = Array.from({ length: 100 }, (_, index) => {
-      const path = `C:relative\\feature-${String(index).padStart(3, '0')}`
+      const path = `relative/feature-${String(index).padStart(3, '0')}`
       return {
         get path() {
           pathReadCount += 1
@@ -427,7 +342,7 @@ describe('QuirkyRuntimeService', () => {
       getAgentStatusSnapshot: () =>
         remoteWorktrees.map((worktree, index) => ({
           paneKey: `pair-aware-tab:${String(index).padStart(8, '0')}-9999-4999-8999-999999999999`,
-          worktreeId: `${remoteRepo.id}::${win32.resolve(worktree.path)}`,
+          worktreeId: `${remoteRepo.id}::${worktree.path}/`,
           tabId: 'pair-aware-tab',
           state: 'working' as const,
           prompt: `pair-aware agent ${index}`,

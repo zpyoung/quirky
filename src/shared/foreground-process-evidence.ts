@@ -56,7 +56,7 @@ export type PosixFence = {
   process?: { pid: number; startTime: string }
 }
 
-export type WindowsFence = {
+type WindowsFence = {
   platform: 'windows'
   // Why SSH-to-Windows is always unverifiable: POSIX has a real foreground primitive
   // (the controlling terminal's foreground process group, tpgid/pgid), so the host can
@@ -129,34 +129,6 @@ function isPosixFence(value: unknown): value is PosixFence {
   )
 }
 
-function isWindowsFence(value: unknown): value is WindowsFence {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const input = value as Record<string, unknown>
-  if (
-    input.platform !== 'windows' ||
-    !Number.isSafeInteger(input.rootProcessId) ||
-    Number(input.rootProcessId) <= 0 ||
-    !isNonEmptyString(input.rootCreationTime) ||
-    !isNonEmptyString(input.sessionId)
-  ) {
-    return false
-  }
-  if (input.process === undefined) {
-    return true
-  }
-  if (typeof input.process !== 'object' || input.process === null) {
-    return false
-  }
-  const process = input.process as Record<string, unknown>
-  return (
-    Number.isSafeInteger(process.pid) &&
-    Number(process.pid) > 0 &&
-    isNonEmptyString(process.creationTime)
-  )
-}
-
 /** Runtime validator for the additive inspect-process evidence field. */
 export function isRemoteForegroundEvidence(value: unknown): value is RemoteForegroundEvidence {
   if (typeof value !== 'object' || value === null) {
@@ -169,7 +141,7 @@ export function isRemoteForegroundEvidence(value: unknown): value is RemoteForeg
   if (input.verdict === 'live') {
     return (
       (input.processName === null || typeof input.processName === 'string') &&
-      (isPosixFence(input.fence) || isWindowsFence(input.fence))
+      isPosixFence(input.fence)
     )
   }
   return (

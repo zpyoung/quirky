@@ -44,8 +44,8 @@ export async function resolveRuntimeGitHubWorktreeBase(
   }
   // Why the shared gate: a row may name its SSH host only as `executionHostId`.
   requireRepoLocalGitRoute(repo)
-  const localGitExecOptions = getLocalProjectGitExecOptions(deps.store, repo)
-  const localGhOptions = getLocalProjectGhExecOptions(deps.store, repo)
+  const localGitExecOptions = getLocalProjectGitExecOptions(repo)
+  const localGhOptions = getLocalProjectGhExecOptions(repo)
   const gitExec = (gitArgs: string[]) => gitExecFileAsync(gitArgs, localGitExecOptions)
   const resolveRemote = (): Promise<string> =>
     resolveGitHubReviewHeadRemote({

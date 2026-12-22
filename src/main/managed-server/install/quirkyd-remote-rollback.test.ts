@@ -93,7 +93,6 @@ function readyLine(version: string): string {
     runtimeId: 'r1',
     boundEndpoint: 'ws://127.0.0.1:7777',
     advertisedEndpoint: null,
-    managedWslCliReconciliation: 'settled',
     pairing: { available: false, reason: 'disabled_by_operator', guidance: 'n/a' },
     health: {
       buildHash: BUILD_HASH,

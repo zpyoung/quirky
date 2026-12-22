@@ -44,7 +44,7 @@ describe('digit-index shortcuts', () => {
       matchKeybindingDigitIndex('tab.selectByIndex', digitInput('3', { control: true }), 'darwin')
     ).toBe(2)
 
-    // Windows/Linux: workspace = Ctrl+1-9, tab = Alt+1-9.
+    // Linux: workspace = Ctrl+1-9, tab = Alt+1-9.
     expect(
       matchKeybindingDigitIndex(
         'workspace.selectByIndex',
@@ -82,25 +82,22 @@ describe('digit-index shortcuts', () => {
     }
   })
 
-  it.each(['linux', 'win32'] as const)(
-    'preserves composed Alt and AltGr input on %s',
-    (platform) => {
-      const input = { ...digitInput('2', { alt: true }), key: '™' }
-      expect(keybindingFromInputForAction('tab.selectByIndex', input, platform).ok).toBe(false)
-      expect(
-        matchKeybindingDigitIndex('tab.selectByIndex', input, platform, {
-          'tab.selectByIndex': ['Alt+1']
-        })
-      ).toBeNull()
-      const altGr = { ...input, control: true }
-      expect(keybindingFromInputForAction('tab.selectByIndex', altGr, platform).ok).toBe(false)
-      expect(
-        matchKeybindingDigitIndex('tab.selectByIndex', altGr, platform, {
-          'tab.selectByIndex': ['Mod+Alt+1']
-        })
-      ).toBeNull()
-    }
-  )
+  it.each(['linux'] as const)('preserves composed Alt and AltGr input on %s', (platform) => {
+    const input = { ...digitInput('2', { alt: true }), key: '™' }
+    expect(keybindingFromInputForAction('tab.selectByIndex', input, platform).ok).toBe(false)
+    expect(
+      matchKeybindingDigitIndex('tab.selectByIndex', input, platform, {
+        'tab.selectByIndex': ['Alt+1']
+      })
+    ).toBeNull()
+    const altGr = { ...input, control: true }
+    expect(keybindingFromInputForAction('tab.selectByIndex', altGr, platform).ok).toBe(false)
+    expect(
+      matchKeybindingDigitIndex('tab.selectByIndex', altGr, platform, {
+        'tab.selectByIndex': ['Mod+Alt+1']
+      })
+    ).toBeNull()
+  })
 
   it('keeps logical keys ahead of macOS Option digit codes', () => {
     const input = { ...digitInput('2', { alt: true }), key: '3' }

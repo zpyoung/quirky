@@ -211,7 +211,7 @@ describe('options without a selected model across client versions', () => {
       NewSessionResponseSchema.parse(
         JSON.parse(
           readFileSync(
-            new URL('../../../acp/fixtures/omp-v17-windows-new-no-model.json', import.meta.url),
+            new URL('../../../acp/fixtures/omp-v17-new-no-model.json', import.meta.url),
             'utf8'
           )
         )

@@ -87,7 +87,7 @@ export async function countWorkItemsForQuery(
       }
     }
   }
-  if (repositoryRateLimitGuard(ownerRepo, 'search', ghOptions).blocked) {
+  if (repositoryRateLimitGuard(ownerRepo, 'search').blocked) {
     return 0
   }
   const { stdout } = await ghExecFileAsync(
@@ -102,7 +102,7 @@ export async function countWorkItemsForQuery(
     ghOptions
   )
   // Why: over-counting cache hits is the safe direction — the next probe corrects the estimate.
-  noteRepositoryRateLimitSpend(ownerRepo, 'search', 1, ghOptions)
+  noteRepositoryRateLimitSpend(ownerRepo, 'search', 1)
   return Number.parseInt(stdout.trim(), 10) || 0
 }
 
@@ -137,12 +137,12 @@ export async function countWorkItems(
   }
 
   // Why: counts are decorative, so stop when the 30/min search budget is gone rather than spawn into 403s (getRateLimit is 30s-cached).
-  if (spendsSharedGitHubComQuota(ownerRepo, ghOptions)) {
+  if (spendsSharedGitHubComQuota(ownerRepo)) {
     await getRateLimit()
   }
   if (
     !usesGraphqlWorkItemSearch(ownerRepo, ghOptions) &&
-    repositoryRateLimitGuard(ownerRepo, 'search', ghOptions).blocked
+    repositoryRateLimitGuard(ownerRepo, 'search').blocked
   ) {
     return 0
   }

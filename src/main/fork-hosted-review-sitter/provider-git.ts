@@ -198,8 +198,8 @@ export async function resolveHostedReviewSitterGitExecution(
     throw new Error('Hosted review sitter Git target does not match its authorized enrollment.')
   }
   const localGitOptions =
-    executionHostId === LOCAL_EXECUTION_HOST_ID ? getLocalProjectGhExecOptions(store, repo) : {}
-  const target: RuntimeGitTarget = { worktree, repo, executionHostId, localGitOptions }
+    executionHostId === LOCAL_EXECUTION_HOST_ID ? getLocalProjectGhExecOptions(repo) : {}
+  const target: RuntimeGitTarget = { worktree, repo, executionHostId }
   requireLocalRuntimeGitRoute(target)
   const connectionId = getSshTargetIdForExecutionHost(executionHostId)
   const exec = async (
@@ -209,14 +209,12 @@ export async function resolveHostedReviewSitterGitExecution(
     throwIfAborted(signal)
     return gitExecFileAsync(args, {
       cwd: definition.repoPath,
-      ...localGitOptions,
       ...(signal ? { signal } : {})
     })
   }
   const getHostedStatus = async (signal?: AbortSignal): Promise<GitStatusResult> => {
     throwIfAborted(signal)
     return getStatus(definition.repoPath, {
-      ...localGitOptions,
       sharedLinkPaths: repo.symlinkPaths,
       ...(signal ? { signal } : {})
     })
@@ -239,11 +237,11 @@ export async function resolveHostedReviewSitterGitExecution(
     },
     stageFiles: async (paths, signal) => {
       throwIfAborted(signal)
-      return bulkStageFiles(definition.repoPath, paths, { ...localGitOptions, signal })
+      return bulkStageFiles(definition.repoPath, paths, { signal })
     },
     commit: async (message, signal) => {
       throwIfAborted(signal)
-      return commitChanges(definition.repoPath, message, { ...localGitOptions, signal })
+      return commitChanges(definition.repoPath, message, { signal })
     },
     reviewPushTarget,
     pushCommit: async (commitSha, expectedHeadSha, signal, assertLeaseHeld) => {
@@ -348,10 +346,7 @@ export async function resolveHostedReviewSitterGitExecution(
         worktreePath: definition.repoPath,
         pushRemote: pushTarget.remoteUrl
       }
-      const capabilities = getLocalGitCapabilityCache({
-        cwd: definition.repoPath,
-        wslDistro: localGitOptions.wslDistro
-      })
+      const capabilities = getLocalGitCapabilityCache()
       await assertLeaseHeld?.()
       return executeHostedReviewBranchUpdate(
         (args) => exec(args, signal),
@@ -361,7 +356,6 @@ export async function resolveHostedReviewSitterGitExecution(
         (args) =>
           gitExecFileAsync(args, {
             cwd: definition.repoPath,
-            ...localGitOptions,
             timeout: 30_000
           }),
         onMutationDispatched,
@@ -370,10 +364,7 @@ export async function resolveHostedReviewSitterGitExecution(
     },
     simulateConflicts: async (headSha, baseSha, signal) => {
       throwIfAborted(signal)
-      const capabilities = getLocalGitCapabilityCache({
-        cwd: definition.repoPath,
-        wslDistro: localGitOptions.wslDistro
-      })
+      const capabilities = getLocalGitCapabilityCache()
       return loadConflicts((args) => exec(args, signal), capabilities, headSha, baseSha).catch(
         () => 'unknown'
       )

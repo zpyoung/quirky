@@ -105,7 +105,7 @@ export async function settleSweepsForForcedRemoval(
   ].map(describeError)
   if (stillRunning) {
     // Force must never wedge, so the wait is bounded — but "we stopped waiting" is not
-    // "handles released", and on Windows/WSL that is the difference between a clean
+    // "handles released", and that can be the difference between a clean
     // removal and a half-deleted directory. Say so instead of implying the sweep finished.
     detail.push(
       `a sweep was still running after the ${ABANDONED_SWEEP_GRACE_MS}ms grace, so its PTY handles may outlive the delete`

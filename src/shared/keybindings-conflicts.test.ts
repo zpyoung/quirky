@@ -50,7 +50,7 @@ describe('keybindings', () => {
   it('keeps zoom reset on Mod+0 and focuses worktree list on a distinct chord', () => {
     // Why: both actions previously defaulted to Mod+0, so main-process zoom
     // reset always won and Focus worktree list was unreachable (#8584).
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       expect(getEffectiveKeybindingsForAction('zoom.reset', platform)).toEqual(['Mod+0'])
       expect(getEffectiveKeybindingsForAction('sidebar.focusWorktreeList', platform)).toEqual([
         'Mod+Shift+0'
@@ -282,7 +282,7 @@ describe('keybindings', () => {
   })
 
   it('keeps every default binding conflict-free on all platforms', () => {
-    for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    for (const platform of ['darwin', 'linux'] as const) {
       expect(
         findInterceptionConflicts(platform, undefined, {
           relevantActionIds: KEYBINDING_DEFINITIONS.map((definition) => definition.id)

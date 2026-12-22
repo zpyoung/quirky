@@ -5,13 +5,11 @@ export function notebookVenvParent(notebookPath: string, rootPath: string | null
   if (rootPath && isPathInsideOrEqual(rootPath, notebookPath)) {
     return rootPath
   }
-  const separator = Math.max(notebookPath.lastIndexOf('/'), notebookPath.lastIndexOf('\\'))
-  const parent = notebookPath.slice(0, separator)
-  // A notebook at a filesystem root keeps the root's separator: `/`, `C:\\`.
-  return parent === '' || /^[A-Za-z]:$/.test(parent) ? notebookPath.slice(0, separator + 1) : parent
+  // A notebook at the filesystem root keeps the root's `/`.
+  return notebookPath.slice(0, notebookPath.lastIndexOf('/')) || '/'
 }
 
 /** Path segments from a venv's folder to its interpreter. */
-export function venvInterpreterSegments(windows: boolean): string[] {
-  return windows ? ['Scripts', 'python.exe'] : ['bin', 'python']
+export function venvInterpreterSegments(): string[] {
+  return ['bin', 'python']
 }

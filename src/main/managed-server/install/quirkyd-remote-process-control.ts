@@ -5,11 +5,7 @@
  * current owner; SIGKILL would skip flushing state and releasing the instance lock.
  */
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import {
-  isWindowsRemoteHost,
-  joinRemotePath,
-  type RemoteHostPlatform
-} from '../../ssh/ssh-remote-platform'
+import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import {
   QUIRKYD_READINESS_FILENAME,
   QUIRKYD_PID_FILENAME,
@@ -20,7 +16,6 @@ import {
   QUIRKYD_STOP_REQUESTS_CAPABILITY
 } from '../../../shared/quirkyd-stop-request'
 import { selectQuirkydSlotRuntimeCommand } from './quirkyd-remote-runtime'
-import { quirkydWindowsSlotOpCommand } from './quirkyd-remote-windows-node'
 
 /**
  * Ask the quirkyd recorded in a version dir to stop, and wait for it to go.
@@ -29,7 +24,6 @@ import { quirkydWindowsSlotOpCommand } from './quirkyd-remote-windows-node'
  * request file, which only that quirkyd watches; older builds keep receiving SIGTERM. Both need
  * the readiness PID to corroborate the launcher's PID first, so a reused PID is never stopped.
  * `justLaunched` is only for this client's fixed exec launcher, including pre-readiness exits.
- * Windows has no graceful signal, so it only ever writes the request file.
  */
 export function stopQuirkydCommand(
   host: RemoteHostPlatform,
@@ -39,20 +33,10 @@ export function stopQuirkydCommand(
     | { justLaunched?: false; nodePath: string }
   )
 ): string {
-  if (isWindowsRemoteHost(host)) {
-    // Windows: stop-request file only; TerminateProcess skips durable shutdown and leaks the instance lock.
-    return quirkydWindowsSlotOpCommand(host, remoteInstallDir, 'stop', [
-      remoteInstallDir,
-      String(options.waitSeconds),
-      options.justLaunched === true ? '1' : '0'
-    ])
-  }
-  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, QUIRKYD_PID_FILENAME))
-  const readiness = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_READINESS_FILENAME)
-  )
+  const pidFile = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_PID_FILENAME))
+  const readiness = quotePosixShell(joinRemotePath(remoteInstallDir, QUIRKYD_READINESS_FILENAME))
   const requestFile = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, QUIRKYD_STOP_REQUEST_FILENAME)
+    joinRemotePath(remoteInstallDir, QUIRKYD_STOP_REQUEST_FILENAME)
   )
   const readRuntimePid = [
     `const r = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));`,
@@ -94,8 +78,6 @@ export type QuirkydStopOutcome =
   | 'no-pid'
   | 'still-running'
   | 'signal-failed'
-  /** Windows only: the build cannot be asked to stop, and terminating it would skip shutdown. */
-  | 'unsupported'
   /** Explicitly unknown before any stop was sent: nothing happened. */
   | 'unknown'
   /** Unknown or unparseable once a stop may have been sent: the host may still be changing. */
@@ -121,8 +103,6 @@ export function parseQuirkydStopOutcome(output: string): QuirkydStopOutcome {
       return 'still-running'
     case 'SIGNAL_FAILED':
       return 'signal-failed'
-    case 'UNSUPPORTED':
-      return 'unsupported'
     default:
       return 'unconfirmed'
   }

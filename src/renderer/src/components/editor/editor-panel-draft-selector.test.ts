@@ -80,28 +80,28 @@ describe('createEditorPanelDraftSelector', () => {
 
   it('includes overview conflict drafts and ignores unrelated draft replacements', () => {
     const conflictReview = makeFile('review', {
-      filePath: 'C:\\repo',
+      filePath: '/repo',
       mode: 'conflict-review',
       conflictReview: {
         source: 'live-summary',
         snapshotTimestamp: 1,
         entries: [
           { path: 'src/a.ts', conflictKind: 'both_modified' },
-          { path: 'src\\b.ts', conflictKind: 'both_modified' }
+          { path: 'src/b.ts', conflictKind: 'both_modified' }
         ]
       }
     })
     const selectDrafts = createEditorPanelDraftSelector(conflictReview)
     const editorDrafts = {
-      'C:\\repo\\src\\a.ts': 'draft a',
-      'C:\\repo\\src\\b.ts': '',
+      '/repo/src/a.ts': 'draft a',
+      '/repo/src/b.ts': '',
       unrelated: 'other draft'
     }
 
     const selection = selectDrafts({ editorDrafts, openFiles: [] })
     expect(selection).toEqual({
-      'C:\\repo\\src\\a.ts': 'draft a',
-      'C:\\repo\\src\\b.ts': ''
+      '/repo/src/a.ts': 'draft a',
+      '/repo/src/b.ts': ''
     })
 
     expect(

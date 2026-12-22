@@ -36,26 +36,6 @@ describe('applyWorktreeHeadIdentities', () => {
     })
   })
 
-  it('matches Windows-flavored paths that differ only by separators and casing', () => {
-    const updateWorktreeGitIdentity = vi.fn()
-    applyWorktreeHeadIdentities(
-      {
-        repoId: 'repo-1',
-        identities: [{ worktreePath: 'C:\\Repos\\Project\\wt-a', head: 'bbb222', branch: null }]
-      },
-      {
-        getWorktreesForRepo: () => [
-          makeWorktree({ id: 'repo-1::C:/repos/project/wt-a', path: 'C:/repos/project/wt-a' })
-        ],
-        updateWorktreeGitIdentity
-      }
-    )
-    expect(updateWorktreeGitIdentity).toHaveBeenCalledWith('repo-1::C:/repos/project/wt-a', {
-      head: 'bbb222',
-      branch: null
-    })
-  })
-
   it('skips identities whose worktree row does not exist', () => {
     const updateWorktreeGitIdentity = vi.fn()
     applyWorktreeHeadIdentities(

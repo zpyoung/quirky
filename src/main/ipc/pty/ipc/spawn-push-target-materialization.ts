@@ -2,7 +2,6 @@ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { triggerTerminalSpawnPushTargetMaterialization } from '../../../runtime/runtime-terminal-spawn-push-target-materialization'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/wsl-move-background-backoff'
 
 // Why (#17828): pty:spawn is the desktop GUI's own terminal path (new tab, split, reattach) --
 // raw git commands can run here before any Quirky-driven sync, so a deferred fork-PR remote must
@@ -24,10 +23,6 @@ export function triggerPtySpawnPushTargetMaterialization(
   // Why: never let a partial/fake Store (many pty:spawn unit tests supply a narrow one) or an
   // unexpected lookup failure turn this best-effort hook into a spawn-blocking exception.
   try {
-    // A host-qualified read migrates a legacy row the move must keep frozen.
-    if (isWslMoveWorktreeBlocked(args.worktreeId, LOCAL_EXECUTION_HOST_ID)) {
-      return
-    }
     // The local copy's own rows: a same-id twin on another host has its own push target.
     const pushTarget = (
       deps.store.getWorktreeMetaForHost

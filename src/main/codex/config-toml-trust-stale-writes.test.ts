@@ -52,17 +52,14 @@ describe('config.toml partial and stale writes', () => {
     expect(readdirSync(fixture.tmpDir).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves permissions across stale atomic writers',
-    () => {
-      const fixture = createTrustConfigFixture()
-      fixtures.push(fixture.tmpDir)
-      trustApi.writeConfigAtomically(fixture.configPath, 'model = "first"\n')
-      chmodSync(fixture.configPath, 0o600)
+  it('preserves permissions across stale atomic writers', () => {
+    const fixture = createTrustConfigFixture()
+    fixtures.push(fixture.tmpDir)
+    trustApi.writeConfigAtomically(fixture.configPath, 'model = "first"\n')
+    chmodSync(fixture.configPath, 0o600)
 
-      trustApi.writeConfigAtomically(fixture.configPath, 'model = "second"\n')
+    trustApi.writeConfigAtomically(fixture.configPath, 'model = "second"\n')
 
-      expect(statSync(fixture.configPath).mode & 0o777).toBe(0o600)
-    }
-  )
+    expect(statSync(fixture.configPath).mode & 0o777).toBe(0o600)
+  })
 })

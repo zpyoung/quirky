@@ -31,7 +31,6 @@ import {
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
-  ptyTerminationMode,
   ptyWorktreeId,
   startupIngressByPty
 } from './local-pty-provider-state'
@@ -100,10 +99,7 @@ export function activateLocalPtySession(args: {
   }
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
-    ownerBackend: resolvePtyOwnerBackend({
-      platform: process.platform,
-      shellPath: plan.shellPath
-    }),
+    ownerBackend: resolvePtyOwnerBackend(),
     write: (data) => proc.write(data),
     onEmission: emitIngressData
   })
@@ -140,18 +136,15 @@ export function activateLocalPtySession(args: {
       signal,
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
-    const wasTerminationRequested = ptyTerminationMode.has(id)
     ptyPhysicalExits.get(id)?.markExited()
     // Why: neutralize proc.kill before destroy — node-pty SIGHUPs on socket 'close', which can race here and signal a reaped/recycled pid.
-    if (process.platform !== 'win32') {
-      ;(proc as unknown as { kill: (sig?: string) => void }).kill = () => {}
-    }
+    ;(proc as unknown as { kill: (sig?: string) => void }).kill = () => {}
     readiness.prepareForExit()
     clearPtyState(id)
     startupIngress.drainAndClose()
     startupIngressByPty.delete(id)
     // Why: release the master ptmx fd on natural exit, else a clean exit leaks the fd until GC. See docs/fix-pty-fd-leak.md.
-    destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
+    destroyPtyProcess(proc)
     ptyReportsChildExitStatus.delete(id)
     const { onExit } = getOptions()
     onExit?.(id, exitCode, incarnationId, cause)
@@ -170,20 +163,13 @@ export function activateLocalPtySession(args: {
   const startupCommandDeliveredByWrapper =
     spawn.command !== undefined &&
     plan.shellReadyLaunch?.env[POSIX_SHELL_STARTUP_COMMAND_ENV] === spawn.command
-  if (
-    !exitedBeforeSpawnReply &&
-    spawn.command &&
-    !plan.startupCommandDeliveredInShellArgs &&
-    !startupCommandDeliveredByWrapper
-  ) {
+  if (!exitedBeforeSpawnReply && spawn.command && !startupCommandDeliveredByWrapper) {
     // Why: shells with bracketed paste armed take a multiline startup prompt literally; others use raw submit.
     const spawnedShellName = getSpawnedShellName(plan.shellPath).toLowerCase()
-    const bracketedPasteSafe =
-      process.platform !== 'win32' &&
-      isBracketedPasteSafeShell({
-        shellName: spawnedShellName,
-        waitsForShellReady: plan.shellReadyLaunch?.supportsReadyMarker === true
-      })
+    const bracketedPasteSafe = isBracketedPasteSafeShell({
+      shellName: spawnedShellName,
+      waitsForShellReady: plan.shellReadyLaunch?.supportsReadyMarker === true
+    })
     staging = stageStartupCommand({
       command: spawn.command,
       shellPath: plan.shellPath,

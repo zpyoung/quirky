@@ -245,8 +245,7 @@ class ComputerSidecarProcess {
         [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
           hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
       },
-      ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
-      ...(process.platform === 'win32' ? { windowsHide: true } : {})
+      ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {})
     })
 
     const onMessage = (message: unknown) => {

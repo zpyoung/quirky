@@ -103,128 +103,125 @@ function withHome(files: Record<string, string>, run: (home: string) => Promise<
   }
 }
 
-describe.skipIf(process.platform === 'win32')(
-  'worktree-scoped HISTFILE survives zsh startup',
-  () => {
-    itWithZsh(
-      'wraps a plain pane once Quirky injected a worktree HISTFILE',
-      withHome(USER_FILES, async (home) => {
-        const { features, launch } = launchPane(home, join(home, 'zsh_history'))
+describe('worktree-scoped HISTFILE survives zsh startup', () => {
+  itWithZsh(
+    'wraps a plain pane once Quirky injected a worktree HISTFILE',
+    withHome(USER_FILES, async (home) => {
+      const { features, launch } = launchPane(home, join(home, 'zsh_history'))
 
-        // The whole reason wrapping widened: this pane has no overlay env and no
-        // startup command, so before #15258 nothing pointed it at a wrapper.
-        expect(features).toEqual(['history'])
-        expect(launch.env.ZDOTDIR).toBeTruthy()
-        expect(launch.env.QUIRKY_SHELL_FEATURES).toBe('history')
+      // The whole reason wrapping widened: this pane has no overlay env and no
+      // startup command, so before #15258 nothing pointed it at a wrapper.
+      expect(features).toEqual(['history'])
+      expect(launch.env.ZDOTDIR).toBeTruthy()
+      expect(launch.env.QUIRKY_SHELL_FEATURES).toBe('history')
+    })
+  )
+
+  itWithClobber(
+    'keeps the injected path that the system zshrc would otherwise clobber',
+    withHome(USER_FILES, async (home) => {
+      const scoped = join(home, 'quirky-history', 'zsh_history')
+      const { env } = launchPane(home, scoped)
+
+      const { values } = await runZshPty({ env, report: ['HISTFILE'] })
+
+      expect(values.HISTFILE).toBe(scoped)
+    })
+  )
+
+  itWithZsh(
+    'hands ZDOTDIR back before the user’s own startup files load',
+    withHome(USER_FILES, async (home) => {
+      const { env, launch } = launchPane(home, join(home, 'quirky-history', 'zsh_history'))
+
+      const { values } = await runZshPty({
+        env,
+        report: [
+          'ZDOTDIR',
+          'QUIRKY_TEST_USER_ZSHENV',
+          'QUIRKY_TEST_USER_ZPROFILE',
+          'QUIRKY_TEST_USER_ZSHRC'
+        ]
       })
-    )
 
-    itWithClobber(
-      'keeps the injected path that the system zshrc would otherwise clobber',
-      withHome(USER_FILES, async (home) => {
-        const scoped = join(home, 'quirky-history', 'zsh_history')
-        const { env } = launchPane(home, scoped)
+      // Each user file is read from the user's own dir, exactly as unwrapped.
+      expect(values.QUIRKY_TEST_USER_ZSHENV).toBe('1')
+      expect(values.QUIRKY_TEST_USER_ZPROFILE).toBe('1')
+      expect(values.QUIRKY_TEST_USER_ZSHRC).toBe('1')
+      expect(values.ZDOTDIR).toBe(home)
+      expect(values.ZDOTDIR).not.toBe(launch.env.ZDOTDIR)
+    })
+  )
 
-        const { values } = await runZshPty({ env, report: ['HISTFILE'] })
+  itWithZsh(
+    'never leaves history inside Quirky’s own wrapper directory',
+    withHome(USER_FILES, async (home) => {
+      const { env, launch } = launchPane(home, join(home, 'quirky-history', 'zsh_history'))
 
-        expect(values.HISTFILE).toBe(scoped)
+      const { values } = await runZshPty({ env, report: ['HISTFILE'] })
+
+      // #11044's exact failure mode. It is now unreachable rather than repaired:
+      // /etc/zshrc derives HISTFILE from a ZDOTDIR that is already the user's.
+      expect(values.HISTFILE).not.toContain(launch.env.ZDOTDIR)
+    })
+  )
+
+  itWithZsh(
+    'consumes QUIRKY_HISTFILE so nothing the shell spawns can inherit it',
+    withHome(USER_FILES, async (home) => {
+      const scoped = join(home, 'quirky-history', 'zsh_history')
+      const { env } = launchPane(home, scoped)
+
+      const { values } = await runZshPty({
+        env,
+        report: ['QUIRKY_HISTFILE', 'QUIRKY_SHELL_FEATURES', 'HISTFILE']
       })
-    )
 
-    itWithZsh(
-      'hands ZDOTDIR back before the user’s own startup files load',
-      withHome(USER_FILES, async (home) => {
-        const { env, launch } = launchPane(home, join(home, 'quirky-history', 'zsh_history'))
+      // Root-cause fix for #11146: the variables no longer exist after use.
+      expect(values.QUIRKY_HISTFILE).toBe('UNSET')
+      expect(values.QUIRKY_SHELL_FEATURES).toBe('UNSET')
+      expect(values.HISTFILE).toBe(scoped)
+    })
+  )
 
-        const { values } = await runZshPty({
-          env,
-          report: [
-            'ZDOTDIR',
-            'QUIRKY_TEST_USER_ZSHENV',
-            'QUIRKY_TEST_USER_ZPROFILE',
-            'QUIRKY_TEST_USER_ZSHRC'
-          ]
-        })
-
-        // Each user file is read from the user's own dir, exactly as unwrapped.
-        expect(values.QUIRKY_TEST_USER_ZSHENV).toBe('1')
-        expect(values.QUIRKY_TEST_USER_ZPROFILE).toBe('1')
-        expect(values.QUIRKY_TEST_USER_ZSHRC).toBe('1')
-        expect(values.ZDOTDIR).toBe(home)
-        expect(values.ZDOTDIR).not.toBe(launch.env.ZDOTDIR)
+  itWithZsh(
+    'leaves HISTFILE exactly as an unwrapped zsh would when Quirky injects nothing',
+    withHome(USER_FILES, async (home) => {
+      // Why compared against an unwrapped run rather than asserted non-empty:
+      // what zsh defaults to is platform-specific. macOS /etc/zshrc assigns
+      // HISTFILE, so it is always set there; a stock Ubuntu zsh leaves it EMPTY.
+      // The contract is that Quirky's wrapper does not change it either way.
+      const overlayEnv = { QUIRKY_CODEX_HOME: join(home, 'codex') }
+      const features = selectShellStartupFeatures({
+        shellPath: ZSH_PATH,
+        env: { HOME: home, ...overlayEnv },
+        hasStartupCommand: false,
+        waitsForShellReady: false,
+        emitsStartupIdentity: false
       })
-    )
+      const launch = getShellLaunchConfig(ZSH_PATH, features)
 
-    itWithZsh(
-      'never leaves history inside Quirky’s own wrapper directory',
-      withHome(USER_FILES, async (home) => {
-        const { env, launch } = launchPane(home, join(home, 'quirky-history', 'zsh_history'))
-
-        const { values } = await runZshPty({ env, report: ['HISTFILE'] })
-
-        // #11044's exact failure mode. It is now unreachable rather than repaired:
-        // /etc/zshrc derives HISTFILE from a ZDOTDIR that is already the user's.
-        expect(values.HISTFILE).not.toContain(launch.env.ZDOTDIR)
+      const wrapped = await runZshPty({
+        env: {
+          PATH: '/usr/bin:/bin',
+          HOME: home,
+          ...overlayEnv,
+          ...launch.env,
+          QUIRKY_ORIG_ZDOTDIR: home
+        },
+        report: ['HISTFILE']
       })
-    )
-
-    itWithZsh(
-      'consumes QUIRKY_HISTFILE so nothing the shell spawns can inherit it',
-      withHome(USER_FILES, async (home) => {
-        const scoped = join(home, 'quirky-history', 'zsh_history')
-        const { env } = launchPane(home, scoped)
-
-        const { values } = await runZshPty({
-          env,
-          report: ['QUIRKY_HISTFILE', 'QUIRKY_SHELL_FEATURES', 'HISTFILE']
-        })
-
-        // Root-cause fix for #11146: the variables no longer exist after use.
-        expect(values.QUIRKY_HISTFILE).toBe('UNSET')
-        expect(values.QUIRKY_SHELL_FEATURES).toBe('UNSET')
-        expect(values.HISTFILE).toBe(scoped)
+      const unwrapped = await runZshPty({
+        env: { PATH: '/usr/bin:/bin', HOME: home },
+        report: ['HISTFILE']
       })
-    )
 
-    itWithZsh(
-      'leaves HISTFILE exactly as an unwrapped zsh would when Quirky injects nothing',
-      withHome(USER_FILES, async (home) => {
-        // Why compared against an unwrapped run rather than asserted non-empty:
-        // what zsh defaults to is platform-specific. macOS /etc/zshrc assigns
-        // HISTFILE, so it is always set there; a stock Ubuntu zsh leaves it EMPTY.
-        // The contract is that Quirky's wrapper does not change it either way.
-        const overlayEnv = { QUIRKY_CODEX_HOME: join(home, 'codex') }
-        const features = selectShellStartupFeatures({
-          shellPath: ZSH_PATH,
-          env: { HOME: home, ...overlayEnv },
-          hasStartupCommand: false,
-          waitsForShellReady: false,
-          emitsStartupIdentity: false
-        })
-        const launch = getShellLaunchConfig(ZSH_PATH, features)
+      expect(wrapped.values.HISTFILE).toBe(unwrapped.values.HISTFILE)
+    })
+  )
+})
 
-        const wrapped = await runZshPty({
-          env: {
-            PATH: '/usr/bin:/bin',
-            HOME: home,
-            ...overlayEnv,
-            ...launch.env,
-            QUIRKY_ORIG_ZDOTDIR: home
-          },
-          report: ['HISTFILE']
-        })
-        const unwrapped = await runZshPty({
-          env: { PATH: '/usr/bin:/bin', HOME: home },
-          report: ['HISTFILE']
-        })
-
-        expect(wrapped.values.HISTFILE).toBe(unwrapped.values.HISTFILE)
-      })
-    )
-  }
-)
-
-describe.skipIf(process.platform === 'win32')('the deferred hook delivers every feature', () => {
+describe('the deferred hook delivers every feature', () => {
   itWithZsh(
     'emits the identity, readiness and OSC 133 markers a startup command waits on',
     withHome(USER_FILES, async (home) => {
@@ -292,83 +289,80 @@ describe.skipIf(process.platform === 'win32')('the deferred hook delivers every 
   )
 })
 
-describe.skipIf(process.platform === 'win32')(
-  'the wrapper survives a hostile user zsh config',
-  () => {
-    /**
-     * Why these three cases and not the old degrade matrix: zsh's `sourcehome()`
-     * ignores ZDOTDIR once the shell is in sh/ksh emulation, which used to hide
-     * every wrapper file after the one that entered it — so emulation from
-     * `.zshenv` or `.zprofile` cost the pane all of Quirky's features. Only one
-     * wrapper file is read now, and it is read before any user file can change
-     * modes, so these are wins rather than degradations.
-     */
-    it.each([
-      ['.zshenv', 'emulate sh'],
-      ['.zshenv', 'emulate ksh'],
-      ['.zprofile', 'emulate sh'],
-      ['.zshrc', 'emulate sh'],
-      ['.zshrc', 'setopt no_unset'],
-      ['.zshrc', 'setopt ksharrays']
-    ])('still scopes history when the user %s runs `%s`', async (file, statement) => {
-      if (!hasZsh) {
-        return
-      }
-      const home = makeZshHome({
-        ...USER_FILES,
-        [file]: `${USER_FILES[file as keyof typeof USER_FILES]}${statement}\n`
-      })
-      try {
-        const scoped = join(home, 'quirky-history', 'zsh_history')
-        const { env } = launchPane(home, scoped)
-
-        const { values } = await runZshPty({ env, report: ['HISTFILE', 'QUIRKY_HISTFILE'] })
-
-        expect(values.HISTFILE).toBe(scoped)
-        expect(values.QUIRKY_HISTFILE).toBe('UNSET')
-      } finally {
-        rmSync(home, { recursive: true, force: true })
-      }
+describe('the wrapper survives a hostile user zsh config', () => {
+  /**
+   * Why these three cases and not the old degrade matrix: zsh's `sourcehome()`
+   * ignores ZDOTDIR once the shell is in sh/ksh emulation, which used to hide
+   * every wrapper file after the one that entered it — so emulation from
+   * `.zshenv` or `.zprofile` cost the pane all of Quirky's features. Only one
+   * wrapper file is read now, and it is read before any user file can change
+   * modes, so these are wins rather than degradations.
+   */
+  it.each([
+    ['.zshenv', 'emulate sh'],
+    ['.zshenv', 'emulate ksh'],
+    ['.zprofile', 'emulate sh'],
+    ['.zshrc', 'emulate sh'],
+    ['.zshrc', 'setopt no_unset'],
+    ['.zshrc', 'setopt ksharrays']
+  ])('still scopes history when the user %s runs `%s`', async (file, statement) => {
+    if (!hasZsh) {
+      return
+    }
+    const home = makeZshHome({
+      ...USER_FILES,
+      [file]: `${USER_FILES[file as keyof typeof USER_FILES]}${statement}\n`
     })
+    try {
+      const scoped = join(home, 'quirky-history', 'zsh_history')
+      const { env } = launchPane(home, scoped)
 
-    itWithZsh(
-      'still scopes history without leaking it when a config drops precmd_functions',
-      withHome({ ...USER_FILES, '.zshrc': 'precmd_functions=()\n' }, async (home) => {
-        const scoped = join(home, 'quirky-history', 'zsh_history')
-        const { env, launch } = launchPane(home, scoped)
+      const { values } = await runZshPty({ env, report: ['HISTFILE', 'QUIRKY_HISTFILE'] })
 
-        const report = ['HISTFILE', 'QUIRKY_HISTFILE', 'ZDOTDIR']
-        const { values } = await runZshPty({ env, report })
-        expect(values.HISTFILE).toBe(scoped)
-        expect(values.HISTFILE).not.toContain(launch.env.ZDOTDIR)
-        // QUIRKY_HISTFILE was consumed in .zshenv precisely so a dropped hook
-        // leaks nothing to the pane's children.
-        expect(values.QUIRKY_HISTFILE).toBe('UNSET')
+      expect(values.HISTFILE).toBe(scoped)
+      expect(values.QUIRKY_HISTFILE).toBe('UNSET')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  itWithZsh(
+    'still scopes history without leaking it when a config drops precmd_functions',
+    withHome({ ...USER_FILES, '.zshrc': 'precmd_functions=()\n' }, async (home) => {
+      const scoped = join(home, 'quirky-history', 'zsh_history')
+      const { env, launch } = launchPane(home, scoped)
+
+      const report = ['HISTFILE', 'QUIRKY_HISTFILE', 'ZDOTDIR']
+      const { values } = await runZshPty({ env, report })
+      expect(values.HISTFILE).toBe(scoped)
+      expect(values.HISTFILE).not.toContain(launch.env.ZDOTDIR)
+      // QUIRKY_HISTFILE was consumed in .zshenv precisely so a dropped hook
+      // leaks nothing to the pane's children.
+      expect(values.QUIRKY_HISTFILE).toBe('UNSET')
+      expect(values.ZDOTDIR).toBe(home)
+    })
+  )
+
+  itWithZsh(
+    'loads the user config even when a startup file writes an unrelated ZDOTDIR',
+    withHome(
+      { ...USER_FILES, '.zshenv': `${USER_FILES['.zshenv']}export ZDOTDIR="$HOME"\n` },
+      async (home) => {
+        const { env } = launchPane(home, join(home, 'quirky-history', 'zsh_history'))
+
+        const { values } = await runZshPty({
+          env,
+          report: ['ZDOTDIR', 'QUIRKY_TEST_USER_ZSHRC']
+        })
+
+        // A ZDOTDIR the user's own .zshenv exports is theirs by construction and
+        // needs no discovery machinery: zsh reads .zshrc through it directly.
         expect(values.ZDOTDIR).toBe(home)
-      })
+        expect(values.QUIRKY_TEST_USER_ZSHRC).toBe('1')
+      }
     )
-
-    itWithZsh(
-      'loads the user config even when a startup file writes an unrelated ZDOTDIR',
-      withHome(
-        { ...USER_FILES, '.zshenv': `${USER_FILES['.zshenv']}export ZDOTDIR="$HOME"\n` },
-        async (home) => {
-          const { env } = launchPane(home, join(home, 'quirky-history', 'zsh_history'))
-
-          const { values } = await runZshPty({
-            env,
-            report: ['ZDOTDIR', 'QUIRKY_TEST_USER_ZSHRC']
-          })
-
-          // A ZDOTDIR the user's own .zshenv exports is theirs by construction and
-          // needs no discovery machinery: zsh reads .zshrc through it directly.
-          expect(values.ZDOTDIR).toBe(home)
-          expect(values.QUIRKY_TEST_USER_ZSHRC).toBe('1')
-        }
-      )
-    )
-  }
-)
+  )
+})
 
 /**
  * The relay writes its own variant of the hook: no OSC 133 (its bash rcfile owns
@@ -378,7 +372,7 @@ describe.skipIf(process.platform === 'win32')(
  * spec flags, and this pins that the variant still works in a real shell.
  */
 
-describe.skipIf(process.platform === 'win32')('the real-zsh harness', () => {
+describe('the real-zsh harness', () => {
   itWithZsh(
     'waits for delayed first output before answering compinit and scoping history',
     withHome(

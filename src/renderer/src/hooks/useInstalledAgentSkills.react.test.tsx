@@ -9,7 +9,6 @@ import type {
   SkillDiscoverySource,
   SkillDiscoveryTarget
 } from '../../../shared/skills'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../shared/runtime-environments'
 import { createCompatibleRuntimeStatusResponseIfNeeded } from '@/runtime/runtime-compatibility-test-fixture'
@@ -90,18 +89,7 @@ function deferred<T>(): {
 }
 
 const LINEAR_AGENT_SKILL_NAMES = ['quirky-linear', 'linear-tickets'] as const
-
-const projectWslRuntime: ProjectExecutionRuntimeResolution = {
-  status: 'resolved',
-  runtime: {
-    kind: 'wsl',
-    hostPlatform: 'wsl',
-    projectId: 'repo-1',
-    distro: 'Ubuntu',
-    reason: 'project-override',
-    cacheKey: 'repo-1:wsl:Ubuntu'
-  }
-}
+const LEGACY_SKILL_NAMES = ['linear-tickets'] as const
 
 function runtimeEnvironment(
   overrides: Partial<PublicKnownRuntimeEnvironment> = {}
@@ -119,8 +107,14 @@ function runtimeEnvironment(
   }
 }
 
-function Probe({ discoveryTarget }: { discoveryTarget?: SkillDiscoveryTarget }): null {
-  latestState = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
+function Probe({
+  discoveryTarget,
+  skillNames = LINEAR_AGENT_SKILL_NAMES
+}: {
+  discoveryTarget?: SkillDiscoveryTarget
+  skillNames?: readonly string[]
+}): null {
+  latestState = useInstalledAgentSkillNames(skillNames, {
     discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
@@ -142,19 +136,25 @@ function ensureRoot(): Root {
   return root!
 }
 
-async function renderProbe(discoveryTarget?: SkillDiscoveryTarget): Promise<void> {
+async function renderProbe(
+  discoveryTarget?: SkillDiscoveryTarget,
+  skillNames?: readonly string[]
+): Promise<void> {
   const probeRoot = ensureRoot()
   await act(async () => {
-    probeRoot.render(<Probe discoveryTarget={discoveryTarget} />)
+    probeRoot.render(<Probe discoveryTarget={discoveryTarget} skillNames={skillNames} />)
   })
 }
 
-async function renderProbeUnderSuspense(discoveryTarget?: SkillDiscoveryTarget): Promise<void> {
+async function renderProbeUnderSuspense(
+  discoveryTarget?: SkillDiscoveryTarget,
+  skillNames?: readonly string[]
+): Promise<void> {
   const probeRoot = ensureRoot()
   await act(async () => {
     probeRoot.render(
       <Suspense fallback={null}>
-        <Probe discoveryTarget={discoveryTarget} />
+        <Probe discoveryTarget={discoveryTarget} skillNames={skillNames} />
       </Suspense>
     )
   })
@@ -277,24 +277,24 @@ describe('useInstalledAgentSkill', () => {
     expect(latestState?.error).toBeNull()
   })
 
-  it('ignores stale discovery results after the discovery target changes', async () => {
+  it('ignores stale discovery results after the scanned skill names change', async () => {
     const hostScan = deferred<SkillDiscoveryResult>()
-    const wslScan = deferred<SkillDiscoveryResult>()
+    const nextScan = deferred<SkillDiscoveryResult>()
     const discover = vi
       .fn<(target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>>()
       .mockReturnValueOnce(hostScan.promise)
-      .mockReturnValueOnce(wslScan.promise)
+      .mockReturnValueOnce(nextScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: { skills: { discover } }
     })
 
     await renderProbe()
-    await renderProbe({ runtime: 'wsl', wslDistro: 'Fedora' })
+    await renderProbe(undefined, LEGACY_SKILL_NAMES)
 
-    wslScan.resolve(discoveryResult([]))
+    nextScan.resolve(discoveryResult([]))
     await act(async () => {
-      await wslScan.promise
+      await nextScan.promise
     })
 
     expect(latestState?.installed).toBe(false)
@@ -310,9 +310,7 @@ describe('useInstalledAgentSkill', () => {
       sourceKinds: ['home']
     })
     expect(discover).toHaveBeenNthCalledWith(2, {
-      runtime: 'wsl',
-      wslDistro: 'Fedora',
-      names: ['quirky-linear', 'linear-tickets'],
+      names: ['linear-tickets'],
       sourceKinds: ['home']
     })
   })
@@ -388,53 +386,6 @@ describe('useInstalledAgentSkill', () => {
 
     expect(installed).toBe(true)
     expect(latestState?.installed).toBe(true)
-  })
-
-  it('detects a legacy Linear install through WSL skill discovery', async () => {
-    const discover = vi
-      .fn<(target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>>()
-      .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
-    Object.defineProperty(window, 'api', {
-      configurable: true,
-      value: { skills: { discover } }
-    })
-
-    await renderProbe({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    await act(async () => {
-      await Promise.resolve()
-    })
-
-    expect(latestState?.installed).toBe(true)
-    expect(discover).toHaveBeenCalledWith({
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu',
-      names: ['quirky-linear', 'linear-tickets'],
-      sourceKinds: ['home']
-    })
-  })
-
-  it('detects a legacy Linear install through project-runtime skill discovery', async () => {
-    const discover = vi
-      .fn<(target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>>()
-      .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
-    Object.defineProperty(window, 'api', {
-      configurable: true,
-      value: { skills: { discover } }
-    })
-
-    await renderProbe({ projectRuntime: projectWslRuntime })
-    await act(async () => {
-      await Promise.resolve()
-    })
-
-    expect(latestState?.installed).toBe(true)
-    expect(discover).toHaveBeenCalledWith({
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu',
-      projectRuntime: projectWslRuntime,
-      names: ['quirky-linear', 'linear-tickets'],
-      sourceKinds: ['home']
-    })
   })
 
   it('serves a focus rescan from cache so window switching does not walk disk', async () => {
@@ -571,13 +522,13 @@ describe('useInstalledAgentSkill', () => {
     expect(latestState?.loading).toBe(false)
   })
 
-  it('reports unsettled again when the discovery target changes', async () => {
+  it('reports unsettled again when the scanned skill names change', async () => {
     const hostScan = deferred<SkillDiscoveryResult>()
-    const wslScan = deferred<SkillDiscoveryResult>()
+    const nextScan = deferred<SkillDiscoveryResult>()
     const discover = vi
       .fn<(target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>>()
       .mockReturnValueOnce(hostScan.promise)
-      .mockReturnValueOnce(wslScan.promise)
+      .mockReturnValueOnce(nextScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: { skills: { discover } }
@@ -590,12 +541,12 @@ describe('useInstalledAgentSkill', () => {
     })
     expect(latestState?.settled).toBe(true)
 
-    await renderProbe({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    await renderProbe(undefined, LEGACY_SKILL_NAMES)
     expect(latestState?.settled).toBe(false)
 
-    wslScan.resolve(discoveryResult([]))
+    nextScan.resolve(discoveryResult([]))
     await act(async () => {
-      await wslScan.promise
+      await nextScan.promise
     })
     expect(latestState?.settled).toBe(true)
     expect(latestState?.installed).toBe(false)
@@ -722,12 +673,12 @@ describe('useInstalledAgentSkill', () => {
       value: { skills: { discover } }
     })
 
-    await renderProbe({ projectRuntime: projectWslRuntime })
+    await renderProbe({ cwd: '/repo' })
     await flushMicrotasks()
     expect(discover).toHaveBeenCalledTimes(1)
 
     for (let rebuild = 0; rebuild < 5; rebuild += 1) {
-      await renderProbe({ projectRuntime: { ...projectWslRuntime } })
+      await renderProbe({ cwd: '/repo' })
       await flushMicrotasks()
     }
 
@@ -871,7 +822,7 @@ describe('useInstalledAgentSkill', () => {
     const discardedRender = deferred<void>()
     suspendNextProbeRender = discardedRender.promise
     renderedStates.length = 0
-    await renderProbeUnderSuspense({ runtime: 'wsl', wslDistro: 'Fedora' })
+    await renderProbeUnderSuspense(undefined, LEGACY_SKILL_NAMES)
     expect(suspendNextProbeRender).toBeNull()
     discardedRender.resolve()
     await act(async () => {

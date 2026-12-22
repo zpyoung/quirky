@@ -68,16 +68,16 @@
     {
       "name": "quirky-emulator-android",
       "sourcePath": "skills/quirky-emulator-android",
-      "packageDigest": "e86fcc6d5ee8490e6bdd35dc614416e1f7817ab2df3d4e3f96633e7f5e1d4f87",
+      "packageDigest": "c1238945bd7e2e33200e74fb888944ff97ca43bef612d57cf5f56b6e391faf77",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 1917,
+          "size": 1907,
           "executable": false,
           "classification": "text",
-          "exactSha256": "339f4520540096c9d7b9e433081486eff615ec40f53b17408f15ac672bdf172f",
-          "textNormalizedSha256": "339f4520540096c9d7b9e433081486eff615ec40f53b17408f15ac672bdf172f",
-          "identitySha256": "339f4520540096c9d7b9e433081486eff615ec40f53b17408f15ac672bdf172f"
+          "exactSha256": "f233ca9dd5e2857850003dd5323ea5f212536107641245961d53f7935e5edf39",
+          "textNormalizedSha256": "f233ca9dd5e2857850003dd5323ea5f212536107641245961d53f7935e5edf39",
+          "identitySha256": "f233ca9dd5e2857850003dd5323ea5f212536107641245961d53f7935e5edf39"
         }
       ]
     },

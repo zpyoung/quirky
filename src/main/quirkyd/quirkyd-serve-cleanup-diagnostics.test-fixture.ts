@@ -130,7 +130,7 @@ export class ServeCleanupDiagnostics {
       ) {
         this.serveStartedAtMs ??= lock.startedAtMs
       }
-      snapshot.processEvidence = 'unverifiable: Windows native capture only'
+      snapshot.processEvidence = 'unverifiable: no native capture'
     } catch (error) {
       snapshot.diagnosticsUnavailable = errorDetails(error)
     } finally {
@@ -203,10 +203,7 @@ export class ServeCleanupDiagnostics {
       if (this.removed.size !== 2) {
         return false
       }
-      if (
-        process.env.QUIRKY_SERVE_CLEANUP_DIAGNOSTICS === '1' ||
-        (process.platform === 'win32' && process.env.CI)
-      ) {
+      if (process.env.QUIRKY_SERVE_CLEANUP_DIAGNOSTICS === '1') {
         this.report('cleanupComplete')
       }
       for (const remove of this.listeners) {

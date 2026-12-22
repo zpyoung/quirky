@@ -51,8 +51,7 @@ async function claudeGlobalConfigFile(env: NodeJS.ProcessEnv, home: string): Pro
       CLAUDE_CONFIG_DIR: readUserClaudeConfigDir(env),
       CLAUDE_CODE_CUSTOM_OAUTH_URL: env.CLAUDE_CODE_CUSTOM_OAUTH_URL
     },
-    homeDir: home,
-    style: 'posix' as const
+    homeDir: home
   }
   const legacy = resolveClaudeGlobalConfigFile({ ...args, exists: () => true })
   const present = await access(legacy).then(

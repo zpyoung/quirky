@@ -46,16 +46,13 @@ export function cookieEncryptionVersion(encryptedBuffer: Buffer): string | null 
 // Why: a named cause must carry only its exact count; tied causes fall back to unknown.
 export function buildUndecryptableWarning(counts: {
   decryptFailed: number
-  appBoundFailed: number
   keyringUnavailableFailed: number
 }): BrowserCookieImportSummary['warning'] {
   if (counts.decryptFailed === 0) {
     return undefined
   }
-  const unknownFailed =
-    counts.decryptFailed - counts.appBoundFailed - counts.keyringUnavailableFailed
+  const unknownFailed = counts.decryptFailed - counts.keyringUnavailableFailed
   const rankedCauses = [
-    { reason: 'app-bound-encryption' as const, count: counts.appBoundFailed },
     { reason: 'linux-keyring-unavailable' as const, count: counts.keyringUnavailableFailed },
     { reason: 'unknown' as const, count: unknownFailed }
   ].sort((left, right) => right.count - left.count)
@@ -87,10 +84,6 @@ export function decryptCookieValueRaw(
     return null
   }
 
-  if (keyResult.mode === 'aes-256-gcm') {
-    return decryptAes256Gcm(encryptedBuffer.subarray(3), keyResult.key, hostKey)
-  }
-
   // AES-128-CBC (macOS and Linux)
   const key = version === 'v10' || version === 'v11' ? keyResult.keysByVersion[version] : undefined
   if (!key) {
@@ -106,24 +99,6 @@ export function decryptCookieValueRaw(
     const iv = Buffer.alloc(16, ' ')
     const decipher = createDecipheriv('aes-128-cbc', key, iv)
     decipher.setAutoPadding(true)
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()])
-    return stripHmac(decrypted, hostKey)
-  } catch {
-    return null
-  }
-}
-
-function decryptAes256Gcm(payload: Buffer, key: Buffer, hostKey: string): Buffer | null {
-  // Why: Windows AES-256-GCM layout is: [12-byte nonce][ciphertext][16-byte auth tag]
-  if (payload.length < 12 + 16) {
-    return null
-  }
-  const nonce = payload.subarray(0, 12)
-  const authTag = payload.subarray(-16)
-  const ciphertext = payload.subarray(12, -16)
-  try {
-    const decipher = createDecipheriv('aes-256-gcm', key, nonce)
-    decipher.setAuthTag(authTag)
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()])
     return stripHmac(decrypted, hostKey)
   } catch {

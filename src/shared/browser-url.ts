@@ -13,8 +13,6 @@ const LOCAL_ADDRESS_PATTERN =
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
-const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[A-Za-z]:[\\/].*$/
-const WINDOWS_UNC_PATH_PATTERN = /^\\\\[^\s\\/]+[\\/][^\\/]+(?:[\\/].*)?$/
 const UNIX_ABSOLUTE_PATH_PATTERN = /^\/.*$/
 
 export type SearchEngine = 'google' | 'duckduckgo' | 'bing' | 'kagi'
@@ -260,32 +258,13 @@ export function looksLikeSearchQuery(input: string): boolean {
   return true
 }
 
-/** True for input shaped like an absolute filesystem path (POSIX, Windows drive, or UNC). */
+/** True for input shaped like an absolute filesystem path. */
 export function isAbsoluteFilesystemPathInput(input: string): boolean {
-  return (
-    UNIX_ABSOLUTE_PATH_PATTERN.test(input) ||
-    WINDOWS_ABSOLUTE_PATH_PATTERN.test(input) ||
-    WINDOWS_UNC_PATH_PATTERN.test(input)
-  )
+  return UNIX_ABSOLUTE_PATH_PATTERN.test(input)
 }
 
 function absolutePathToFileUrl(filePath: string): string {
-  const normalizedPath = filePath.replaceAll('\\', '/')
-  const segments = normalizedPath.split('/').map((segment, index) => {
-    if (index === 0 && /^[A-Za-z]:$/.test(segment)) {
-      return segment
-    }
-    return encodeURIComponent(segment)
-  })
-  return normalizedPath.startsWith('/')
-    ? `file://${segments.join('/')}`
-    : `file:///${segments.join('/')}`
-}
-
-function windowsUncPathToFileUrl(filePath: string): string {
-  const normalizedPath = filePath.replaceAll('\\', '/').replace(/^\/+/, '')
-  const [host, ...pathSegments] = normalizedPath.split('/')
-  return `file://${host}/${pathSegments.map(encodeURIComponent).join('/')}`
+  return `file://${filePath.split('/').map(encodeURIComponent).join('/')}`
 }
 
 export type BrowserNavigationTarget = {
@@ -308,11 +287,7 @@ export function resolveBrowserNavigationTarget(
     return { url: localDevAddress.toString(), isSearch: false }
   }
 
-  if (WINDOWS_UNC_PATH_PATTERN.test(trimmed)) {
-    return { url: windowsUncPathToFileUrl(trimmed), isSearch: false }
-  }
-
-  if (UNIX_ABSOLUTE_PATH_PATTERN.test(trimmed) || WINDOWS_ABSOLUTE_PATH_PATTERN.test(trimmed)) {
+  if (UNIX_ABSOLUTE_PATH_PATTERN.test(trimmed)) {
     return { url: absolutePathToFileUrl(trimmed), isSearch: false }
   }
 

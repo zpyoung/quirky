@@ -1,5 +1,5 @@
+import { openTranscriptReadStream } from '../native-chat/transcript-fs-access'
 import type { Hash } from 'node:crypto'
-import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-access'
 import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
 import {
   MAX_SESSION_TRANSCRIPT_RECORD_BYTES,
@@ -67,7 +67,7 @@ export async function consumeCompleteJsonlLines(args: {
   let discarding = false
   const skippedRecords: SkippedTranscriptRecord[] = []
 
-  const stream = openTranscriptReadStream(args.path, { start: args.start }, 'scan', args.signal)
+  const stream = openTranscriptReadStream(args.path, { start: args.start }, args.signal)
   let chunkStart = args.start
   for await (const chunk of stream as AsyncIterable<Buffer>) {
     // Per chunk, so a cancel stops a giant (or over-budget) record within one

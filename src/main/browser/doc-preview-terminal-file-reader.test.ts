@@ -70,35 +70,32 @@ beforeEach(() => {
 })
 
 describe('outside-workspace HTML preview', () => {
-  it.each(['/tmp/reports', 'C:\\reports'])(
-    'reads the full document on its owning host: %s',
-    async (root) => {
-      const filePath = root.startsWith('C:') ? `${root}\\report.html` : `${root}/report.html`
-      host({}, { ok: true, result: { content: '<h1>remote</h1>', isBinary: false } })
+  it.each(['/tmp/reports'])('reads the full document on its owning host: %s', async (root) => {
+    const filePath = root.startsWith('C:') ? `${root}\\report.html` : `${root}/report.html`
+    host({}, { ok: true, result: { content: '<h1>remote</h1>', isBinary: false } })
 
-      await expect(readDocPreviewFile(grant(root), 'report.html')).resolves.toEqual({
-        ok: true,
-        bytes: Buffer.from('<h1>remote</h1>'),
-        contentType: 'text/html; charset=utf-8'
-      })
-      expect(mocks.call).toHaveBeenCalledWith(
-        '/user-data',
-        'vps',
-        'files.resolveTerminalPath',
-        { worktree: 'id:source-workspace', pathText: filePath },
-        15_000,
-        12
-      )
-      expect(mocks.call).toHaveBeenLastCalledWith(
-        '/user-data',
-        'vps',
-        'files.readTerminalArtifactPreview',
-        { worktree: 'id:source-workspace', grantId: 'host-grant', absolutePath: filePath },
-        15_000,
-        12
-      )
-    }
-  )
+    await expect(readDocPreviewFile(grant(root), 'report.html')).resolves.toEqual({
+      ok: true,
+      bytes: Buffer.from('<h1>remote</h1>'),
+      contentType: 'text/html; charset=utf-8'
+    })
+    expect(mocks.call).toHaveBeenCalledWith(
+      '/user-data',
+      'vps',
+      'files.resolveTerminalPath',
+      { worktree: 'id:source-workspace', pathText: filePath },
+      15_000,
+      12
+    )
+    expect(mocks.call).toHaveBeenLastCalledWith(
+      '/user-data',
+      'vps',
+      'files.readTerminalArtifactPreview',
+      { worktree: 'id:source-workspace', grantId: 'host-grant', absolutePath: filePath },
+      15_000,
+      12
+    )
+  })
 
   it('does not resolve or read neighboring assets until their directory is approved', async () => {
     const page = grant()

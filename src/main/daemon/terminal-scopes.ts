@@ -1,6 +1,6 @@
 /**
  * On Linux each terminal runs in its own transient systemd scope, so a kernel OOM kill, a
- * systemd-oomd kill or a fork limit lands on that terminal alone, as on macOS and Windows. In the
+ * systemd-oomd kill or a fork limit lands on that terminal alone, as on macOS. In the
  * daemon's own scope, systemd stops the whole scope on any OOM kill, oomd kills the whole leaf
  * cgroup, and every terminal shares one TasksMax.
  *
@@ -9,8 +9,8 @@
  * serving while a terminal is at its limit. The slice is bound to the daemon's scope, so systemd
  * stops it with that scope for any reason, including ones that kill the death watch.
  *
- * `QUIRKY_TERMINAL_PROCESS_CEILING` sets TasksMax on each terminal's scope (Linux) or job
- * (Windows); it stays off by default. Opt-in memory limits: see terminal-memory-limits.ts.
+ * `QUIRKY_TERMINAL_PROCESS_CEILING` sets TasksMax on each terminal's scope; it stays off by
+ * default. Opt-in memory limits: see terminal-memory-limits.ts.
  */
 import { accessSync, constants, existsSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
@@ -111,7 +111,6 @@ type ResolveInput = {
   run?: Runner
   findExecutable?: (name: string) => string | null
   unifiedCgroup?: () => boolean
-  setWindowsLimit?: (limit: number) => boolean
 }
 
 /**
@@ -141,16 +140,6 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
       ceiling: ceilingOff(reason),
       scopes: timedOut ? { off: reason, timedOut } : { off: reason }
     })
-  if (input.platform === 'win32') {
-    // Memory limits are Linux-only; Windows jobs could hold one but nothing sets it yet.
-    return withMemory({
-      ceiling:
-        limit !== null && input.setWindowsLimit?.(limit)
-          ? { state: 'on', limit, mechanism: 'windows-job', unit: null }
-          : ceilingOff('native_unavailable'),
-      scopes: { off: 'unsupported_platform' }
-    })
-  }
   if (input.platform !== 'linux') {
     return off('unsupported_platform')
   }

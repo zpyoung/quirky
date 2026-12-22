@@ -1,7 +1,7 @@
+import { posix } from 'node:path'
 import { createHash } from 'node:crypto'
 import { chmod, mkdir } from 'node:fs/promises'
 import type { z } from 'zod'
-import { resolveLeasePathFlavor } from '../lease-host-filesystem'
 import { readHardenedReportBytes } from '../hardened-report-file-reader'
 import type { OwnerReportLocation } from './owner-report-location'
 
@@ -25,8 +25,7 @@ function reportFileName(wakeToken: string): string {
 
 /** The path the owner must write its intervention to for the given wake; deterministic, never trusted from the message. */
 export function ownerReportPathForWake(location: OwnerReportLocation, wakeToken: string): string {
-  const pathFlavor = resolveLeasePathFlavor(location.executionHostId, location.directory)
-  return pathFlavor.join(location.directory, reportFileName(wakeToken))
+  return posix.join(location.directory, reportFileName(wakeToken))
 }
 
 export async function issueOwnerReportPath(
@@ -53,7 +52,6 @@ export async function readOwnerReport<T>(
     return { ok: false, reason: 'path-mismatch' }
   }
   const read = await readHardenedReportBytes({
-    executionHostId: location.executionHostId,
     reportPath: expectedPath,
     authorityRoot: location.authorityRoot,
     maxBytes: MAX_OWNER_REPORT_BYTES

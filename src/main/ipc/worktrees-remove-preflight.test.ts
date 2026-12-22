@@ -282,11 +282,7 @@ describe('registerWorktreeHandlers', () => {
       await handlers['worktrees:remove'](null, {
         worktreeId: 'repo-1::/workspace/feature-wt'
       })
-      expect(unregister).toHaveBeenCalledExactlyOnceWith(
-        '/workspace/repo',
-        '/workspace/feature-wt',
-        {}
-      )
+      expect(unregister).toHaveBeenCalledExactlyOnceWith('/workspace/repo', '/workspace/feature-wt')
     } finally {
       unregister.mockRestore()
     }

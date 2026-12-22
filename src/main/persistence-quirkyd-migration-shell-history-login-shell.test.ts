@@ -47,9 +47,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-let desktopHistory: string
-
-// The WSL bridge's lone `bash_history`, written by whatever the distro's login shell is.
+// A lone `bash_history`, written by whatever the sender's login shell was.
 async function moveLoneBridgeHistory(
   content: string,
   paneShellPath?: () => string,
@@ -63,22 +61,18 @@ async function moveLoneBridgeHistory(
   stage(
     store,
     input,
-    await encodedHistories(desktopHistory, [
-      { worktreeId: DORMANT_WORKTREE_ID, file: 'bash_history', content }
-    ])
+    encodedHistories([{ worktreeId: DORMANT_WORKTREE_ID, file: 'bash_history', content }])
   )
   expect(await commitDurably(store, input)).toBe('committed')
 }
 
-describe('moved WSL history lands under the shell a host pane runs', () => {
+describe('moved history lands under the shell a host pane runs', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'quirky-migration-login-shell-'))
-    desktopHistory = mkdtempSync(join(tmpdir(), 'quirky-desktop-history-'))
   })
 
   afterEach(() => {
     rmSync(testState.dir, { recursive: true, force: true })
-    rmSync(desktopHistory, { recursive: true, force: true })
     rmSync(getHistoryRoot(), { recursive: true, force: true })
     missingShells.clear()
     presentShells.clear()
@@ -91,7 +85,7 @@ describe('moved WSL history lands under the shell a host pane runs', () => {
     expect(hostHistory(DORMANT_WORKTREE_ID, 'zsh_history')).toBe(ZSH)
     expect(hostHistory(DORMANT_WORKTREE_ID, 'bash_history')).toBeNull()
     const env: Record<string, string> = {}
-    const injected = injectHistoryEnv(env, DORMANT_WORKTREE_ID, '/usr/bin/zsh', '/srv/x')
+    const injected = injectHistoryEnv(env, DORMANT_WORKTREE_ID, '/usr/bin/zsh')
     expect(injected.histFile).toBe(join(hostHistoryDirectory(DORMANT_WORKTREE_ID), 'zsh_history'))
   })
 
@@ -112,31 +106,25 @@ describe('moved WSL history lands under the shell a host pane runs', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'a configured zsh that is not executable falls back as the spawn does, to bash',
-    async () => {
-      // Real pane resolution: SHELL names zsh, but no zsh exists, so the spawn falls back to bash.
-      vi.stubEnv('SHELL', '/usr/bin/zsh')
-      missingShells.add('/usr/bin/zsh')
-      missingShells.add('/bin/zsh')
-      await moveLoneBridgeHistory(BASH)
+  it('a configured zsh that is not executable falls back as the spawn does, to bash', async () => {
+    // Real pane resolution: SHELL names zsh, but no zsh exists, so the spawn falls back to bash.
+    vi.stubEnv('SHELL', '/usr/bin/zsh')
+    missingShells.add('/usr/bin/zsh')
+    missingShells.add('/bin/zsh')
+    await moveLoneBridgeHistory(BASH)
 
-      expect(hostHistory(DORMANT_WORKTREE_ID, 'bash_history')).toBe(BASH)
-      expect(hostHistory(DORMANT_WORKTREE_ID, 'zsh_history')).toBeNull()
-    }
-  )
+    expect(hostHistory(DORMANT_WORKTREE_ID, 'bash_history')).toBe(BASH)
+    expect(hostHistory(DORMANT_WORKTREE_ID, 'zsh_history')).toBeNull()
+  })
 
-  it.skipIf(process.platform === 'win32')(
-    "the host's default-shell setting wins over SHELL, as it does for a new pane",
-    async () => {
-      vi.stubEnv('SHELL', '/bin/bash')
-      presentShells.add('/usr/bin/zsh')
-      await moveLoneBridgeHistory(ZSH, undefined, '/usr/bin/zsh')
+  it("the host's default-shell setting wins over SHELL, as it does for a new pane", async () => {
+    vi.stubEnv('SHELL', '/bin/bash')
+    presentShells.add('/usr/bin/zsh')
+    await moveLoneBridgeHistory(ZSH, undefined, '/usr/bin/zsh')
 
-      expect(hostHistory(DORMANT_WORKTREE_ID, 'zsh_history')).toBe(ZSH)
-      expect(hostHistory(DORMANT_WORKTREE_ID, 'bash_history')).toBeNull()
-    }
-  )
+    expect(hostHistory(DORMANT_WORKTREE_ID, 'zsh_history')).toBe(ZSH)
+    expect(hostHistory(DORMANT_WORKTREE_ID, 'bash_history')).toBeNull()
+  })
 
   it('a worktree that sent both files keeps their own names', async () => {
     const input = manifest()
@@ -144,7 +132,7 @@ describe('moved WSL history lands under the shell a host pane runs', () => {
     stage(
       store,
       input,
-      await encodedHistories(desktopHistory, [
+      encodedHistories([
         { worktreeId: DORMANT_WORKTREE_ID, file: 'zsh_history', content: ZSH },
         { worktreeId: DORMANT_WORKTREE_ID, file: 'bash_history', content: BASH }
       ])

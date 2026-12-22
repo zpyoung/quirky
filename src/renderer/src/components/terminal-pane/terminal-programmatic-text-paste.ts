@@ -57,8 +57,7 @@ export async function handleTerminalProgrammaticTextPaste({
     ptyId,
     runtime: resolveTerminalPasteRuntime({
       platform: getShortcutPlatform(),
-      ptyId,
-      transport
+      ptyId
     }),
     transport,
     inputKind: 'driving',

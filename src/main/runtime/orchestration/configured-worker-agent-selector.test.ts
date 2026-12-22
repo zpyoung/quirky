@@ -12,24 +12,16 @@ it('requires explicit configuration instead of guessing a PATH command grammar',
   expect(resolveConfiguredWorkerAgent('codex-fugu', {})).toBeUndefined()
   expect(resolveConfiguredWorkerAgent('node', { codex: 'node vendor.js' })).toBeUndefined()
 })
-it('recognizes quoted native and Windows paths without changing the configured command', () => {
+it('recognizes quoted paths without changing the configured command', () => {
   expect(
-    resolveConfiguredWorkerAgent(
-      'opencode-private',
-      {
-        opencode: "'/tmp/agent directory/opencode-private'"
-      },
-      'darwin'
-    )
+    resolveConfiguredWorkerAgent('opencode-private', {
+      opencode: "'/tmp/agent directory/opencode-private'"
+    })
   ).toBe('opencode')
   expect(
-    resolveConfiguredWorkerAgent(
-      'codex-fugu',
-      {
-        codex: '"C:\\Agent Directory\\codex-fugu.exe"'
-      },
-      'win32'
-    )
+    resolveConfiguredWorkerAgent('codex-fugu', {
+      codex: '"/opt/Agent Directory/codex-fugu"'
+    })
   ).toBe('codex')
 })
 it('refuses ambiguous aliases instead of selecting a different provider grammar', () => {
@@ -47,34 +39,15 @@ it.each([
   '$(echo /tmp)/opencode-private',
   '`echo /tmp`/opencode-private'
 ])('refuses shell-divergent override %s', (opencode) => {
-  expect(resolveConfiguredWorkerAgent('opencode-private', { opencode }, 'linux')).toBeUndefined()
+  expect(resolveConfiguredWorkerAgent('opencode-private', { opencode })).toBeUndefined()
 })
-it('uses target POSIX grammar for an escaped-space guest executable', () => {
+it('uses POSIX grammar for an escaped-space executable', () => {
   const command = '/opt/My\\ Agent/opencode-private'
-  expect(resolveConfiguredWorkerAgent('opencode-private', { opencode: command }, 'linux')).toBe(
-    'opencode'
-  )
-  expect(
-    resolveConfiguredWorkerAgent('opencode-private', { opencode: command }, 'win32')
-  ).toBeUndefined()
+  expect(resolveConfiguredWorkerAgent('opencode-private', { opencode: command })).toBe('opencode')
 })
 
 it('refuses an assignment without an executable', () => {
   expect(
-    resolveConfiguredWorkerAgent(
-      'opencode-private',
-      { opencode: 'FOO=/tmp/opencode-private' },
-      'linux'
-    )
+    resolveConfiguredWorkerAgent('opencode-private', { opencode: 'FOO=/tmp/opencode-private' })
   ).toBeUndefined()
-})
-it('uses the actual native Windows Git Bash grammar', () => {
-  expect(
-    resolveConfiguredWorkerAgent(
-      'opencode-private',
-      { opencode: '/c/Agent\\ Directory/opencode-private.exe' },
-      'win32',
-      'posix'
-    )
-  ).toBe('opencode')
 })

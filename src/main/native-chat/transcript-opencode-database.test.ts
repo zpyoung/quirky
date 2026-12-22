@@ -2,21 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { OpenCodeTranscriptSignal } from './transcript-opencode-sqlite-query'
-import type { WslTranscriptFsError } from './wsl-transcript-fs-error'
 
 const mocks = vi.hoisted(() => ({
-  homes: vi.fn(async (): Promise<string[]> => []),
   native: vi.fn(async (): Promise<string[]> => []),
-  directory: vi.fn(
-    async (
-      _path: string,
-      _onRefusal?: (path: string, error: WslTranscriptFsError) => void
-    ): Promise<string[]> => []
-  ),
-  prepare: vi.fn(async () => []),
-  configure: vi.fn(),
-  access: vi.fn(async () => true),
-  wslPath: vi.fn((_path: string): { distro: string; linuxPath: string } | null => null),
+  access: vi.fn(async () => {}),
   readSignal: vi.fn(
     async (
       _args: { dbPath: string; sessionId: string },
@@ -24,19 +13,10 @@ const mocks = vi.hoisted(() => ({
     ): Promise<OpenCodeTranscriptSignal | null> => null
   )
 }))
-vi.mock('../ai-vault/cached-session-list', () => ({ getAiVaultWslHomeDirs: mocks.homes }))
-vi.mock('./wsl-transcript-fs-access', () => ({ wslGatedAccess: mocks.access }))
+vi.mock('node:fs/promises', () => ({ access: mocks.access }))
 vi.mock('../opencode-usage/opencode-database-discovery', () => ({
   listOpenCodeDatabases: mocks.native,
-  listOpenCodeDatabasesInDirectory: mocks.directory,
   compareOpenCodeClaimPriority: (a: string, b: string) => a.localeCompare(b)
-}))
-vi.mock('../ai-vault/opencode-wsl-runtime-preparation', () => ({
-  prepareOpenCodeWslReaders: mocks.prepare
-}))
-vi.mock('../ai-vault/session-scanner-opencode-wsl-client', () => ({
-  configureOpenCodeWslReaders: mocks.configure,
-  openCodeWslPath: mocks.wslPath
 }))
 vi.mock('../ai-vault/session-scanner-opencode-sqlite-worker-spawn', () => ({
   readOpenCodeTranscriptSignalViaWorker: mocks.readSignal,
@@ -60,46 +40,18 @@ describe('OpenCode transcript owning-host database discovery', () => {
     ).resolves.toBeNull()
     expect(mocks.readSignal).not.toHaveBeenCalled()
   })
-  it('opens a native ZCode session before an unresolved WSL lookup', async () => {
-    vi.useFakeTimers()
-    mocks.homes.mockImplementation(() => new Promise(() => {}))
+  it('opens a ZCode session from its own store without listing OpenCode databases', async () => {
     mocks.readSignal.mockResolvedValue({
       messageCount: 1,
       partCount: 1,
       maxMessageRowId: 1,
       maxPartTimeUpdated: 1
     })
-    const settled = vi.fn()
-    void openCodeTranscriptDefaultDeps
-      .resolveDbPath('z-session', undefined, 'zcode')
-      .then(settled, settled)
-    await vi.advanceTimersByTimeAsync(50)
-    expect(settled).toHaveBeenCalledWith(join(homedir(), '.zcode', 'cli', 'db', 'db.sqlite'))
-    expect(mocks.homes).not.toHaveBeenCalled()
+    await expect(
+      openCodeTranscriptDefaultDeps.resolveDbPath('z-session', undefined, 'zcode')
+    ).resolves.toBe(join(homedir(), '.zcode', 'cli', 'db', 'db.sqlite'))
     expect(mocks.native).not.toHaveBeenCalled()
   })
-
-  it.each(['homes', 'directory', 'prepare'] as const)(
-    'opens a matching native database without waiting for WSL %s',
-    async (stage) => {
-      vi.useFakeTimers()
-      mocks.native.mockResolvedValue(['native.db'])
-      mocks.homes.mockResolvedValue(['wsl-home'])
-      mocks[stage].mockImplementation(() => new Promise(() => {}))
-      mocks.readSignal.mockResolvedValue({
-        messageCount: 1,
-        partCount: 1,
-        maxMessageRowId: 1,
-        maxPartTimeUpdated: 1
-      })
-      const settled = vi.fn()
-      void resolveOpenCodeTranscriptDbPath('session').then(settled, settled)
-      await vi.advanceTimersByTimeAsync(50)
-      expect(settled).toHaveBeenCalledWith('native.db')
-      expect(mocks.readSignal).toHaveBeenCalledOnce()
-      expect(mocks.prepare).not.toHaveBeenCalled()
-    }
-  )
 
   it('caps candidate probes when a session is missing', async () => {
     mocks.native.mockResolvedValue(Array.from({ length: 40 }, (_, index) => `db-${index}`))
@@ -107,7 +59,7 @@ describe('OpenCode transcript owning-host database discovery', () => {
     expect(mocks.readSignal).toHaveBeenCalledTimes(32)
   })
 
-  it.each(['database is locked', 'file is not a database', 'Preparing the WSL SQLite reader…'])(
+  it.each(['database is locked', 'file is not a database'])(
     'continues to the next candidate after %s',
     async (message) => {
       mocks.native.mockResolvedValue(['a.db', 'b.db'])

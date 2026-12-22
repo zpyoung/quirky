@@ -13,7 +13,7 @@ export function createActiveWorkspaceTerminalActions(
   get: TerminalStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (target, shellOverride) => {
+    openNewTerminalTabInActiveWorkspace: async (target) => {
       const state = get()
       const { worktreeId, groupId } = resolveTabCreationTarget(state, target)
       if (!worktreeId) {
@@ -22,7 +22,7 @@ export function createActiveWorkspaceTerminalActions(
       if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
         // Floating terminals are local even while a paired workspace is selected.
         const id = createBrowserUuid()
-        get().createTab(worktreeId, groupId, shellOverride, { id })
+        get().createTab(worktreeId, groupId, undefined, { id })
         focusTerminalTabSurface(id, undefined, { allowUnscopedFallback: false })
         return id
       }
@@ -46,7 +46,6 @@ export function createActiveWorkspaceTerminalActions(
             worktreeId,
             environmentId: runtimeEnvironmentId,
             targetGroupId: groupId,
-            ...(shellOverride ? { shell: shellOverride } : {}),
             activate: true
           },
           {
@@ -60,9 +59,7 @@ export function createActiveWorkspaceTerminalActions(
       if (isWebClientLocation()) {
         return
       }
-      const terminal = shellOverride
-        ? get().createTab(worktreeId, groupId, shellOverride, { id: createBrowserUuid() })
-        : get().createTab(worktreeId, groupId)
+      const terminal = get().createTab(worktreeId, groupId)
       get().setActiveTab(terminal.id)
       get().setActiveTabType('terminal', worktreeId)
       const latest = get()

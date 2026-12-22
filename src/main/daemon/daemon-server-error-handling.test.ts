@@ -71,50 +71,47 @@ describe('daemon server error handling', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses to create a session on an endpoint it no longer owns',
-    async () => {
-      // Why this matters: publishing cannot be made atomic against a publisher preempted between
-      // proving an entry dead and replacing it, so this daemon can lose the endpoint at any
-      // moment. If it accepted a session in that window the session would be reachable by
-      // nobody — a terminal that acknowledges input and never runs it, which is the original
-      // bug. Refusing makes that outcome unreachable rather than merely short-lived.
-      server = new DaemonServer({
-        socketPath,
-        tokenPath,
-        spawnSubprocess: () => createMockSubprocess()
-      })
-      await server.start()
+  it.skipIf(false)('refuses to create a session on an endpoint it no longer owns', async () => {
+    // Why this matters: publishing cannot be made atomic against a publisher preempted between
+    // proving an entry dead and replacing it, so this daemon can lose the endpoint at any
+    // moment. If it accepted a session in that window the session would be reachable by
+    // nobody — a terminal that acknowledges input and never runs it, which is the original
+    // bug. Refusing makes that outcome unreachable rather than merely short-lived.
+    server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      spawnSubprocess: () => createMockSubprocess()
+    })
+    await server.start()
 
-      client = new DaemonClient({ socketPath, tokenPath })
-      await client.ensureConnected()
-      // Sanity: a session is creatable while ownership holds.
+    client = new DaemonClient({ socketPath, tokenPath })
+    await client.ensureConnected()
+    // Sanity: a session is creatable while ownership holds.
+    await expect(
+      client.request('createOrAttach', { sessionId: 'before', cols: 80, rows: 24 })
+    ).resolves.toMatchObject({ isNew: true })
+
+    // Another daemon takes the canonical name, exactly as a late publisher's rename would.
+    const usurper = createServer()
+    const usurperBind = join(dir, '.u')
+    await new Promise<void>((resolve) => usurper.listen(usurperBind, resolve))
+    try {
+      unlinkSync(socketPath)
+      linkSync(usurperBind, socketPath)
+
       await expect(
-        client.request('createOrAttach', { sessionId: 'before', cols: 80, rows: 24 })
-      ).resolves.toMatchObject({ isNew: true })
+        client.request('createOrAttach', { sessionId: 'after', cols: 80, rows: 24 })
+      ).rejects.toThrow(/no longer owns its endpoint/)
 
-      // Another daemon takes the canonical name, exactly as a late publisher's rename would.
-      const usurper = createServer()
-      const usurperBind = join(dir, '.u')
-      await new Promise<void>((resolve) => usurper.listen(usurperBind, resolve))
-      try {
-        unlinkSync(socketPath)
-        linkSync(usurperBind, socketPath)
-
-        await expect(
-          client.request('createOrAttach', { sessionId: 'after', cols: 80, rows: 24 })
-        ).rejects.toThrow(/no longer owns its endpoint/)
-
-        // And it stands down rather than lingering as an unreachable host.
-        const daemon = server as unknown as DaemonServerInternals
-        expect(daemon.lifecycle.retirementRequested).toBe(true)
-      } finally {
-        await new Promise<void>((resolve) => usurper.close(() => resolve()))
-      }
+      // And it stands down rather than lingering as an unreachable host.
+      const daemon = server as unknown as DaemonServerInternals
+      expect(daemon.lifecycle.retirementRequested).toBe(true)
+    } finally {
+      await new Promise<void>((resolve) => usurper.close(() => resolve()))
     }
-  )
+  })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  it.skipIf(process.getuid?.() === 0)(
     'keeps serving sessions when endpoint ownership cannot be read',
     async () => {
       // Why: an unreadable stat proves nothing. Refusing sessions on it would take a daemon that
@@ -140,7 +137,7 @@ describe('daemon server error handling', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'still attaches to a session it already hosts after losing the endpoint',
     async () => {
       // Why attach is exempt: it reaches a terminal already on this daemon, over a connection
@@ -182,50 +179,47 @@ describe('daemon server error handling', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'never reopens session creation after the endpoint was lost',
-    async () => {
-      // Why: retiring nulls the owned identity, so an ownership check inferred from it answers
-      // "not lost" forever after. A stream socket accepted before the takeover can then finish
-      // its hello, clear the pending retirement, and reopen creation on a daemon nothing can
-      // reach — reinstating the exact outcome the guard exists to prevent.
-      server = new DaemonServer({
-        socketPath,
-        tokenPath,
-        spawnSubprocess: () => createMockSubprocess()
-      })
-      await server.start()
-      client = new DaemonClient({ socketPath, tokenPath })
-      await client.ensureConnected()
-      // Keep one session alive: with nothing to drain the daemon now stands down the moment it
-      // loses the endpoint, which is correct but would end the test before it can assert.
-      await client.request('createOrAttach', { sessionId: 'draining', cols: 80, rows: 24 })
+  it.skipIf(false)('never reopens session creation after the endpoint was lost', async () => {
+    // Why: retiring nulls the owned identity, so an ownership check inferred from it answers
+    // "not lost" forever after. A stream socket accepted before the takeover can then finish
+    // its hello, clear the pending retirement, and reopen creation on a daemon nothing can
+    // reach — reinstating the exact outcome the guard exists to prevent.
+    server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      spawnSubprocess: () => createMockSubprocess()
+    })
+    await server.start()
+    client = new DaemonClient({ socketPath, tokenPath })
+    await client.ensureConnected()
+    // Keep one session alive: with nothing to drain the daemon now stands down the moment it
+    // loses the endpoint, which is correct but would end the test before it can assert.
+    await client.request('createOrAttach', { sessionId: 'draining', cols: 80, rows: 24 })
 
-      const usurper = createServer()
-      const usurperBind = join(dir, '.u3')
-      await new Promise<void>((resolve) => usurper.listen(usurperBind, resolve))
-      try {
-        unlinkSync(socketPath)
-        linkSync(usurperBind, socketPath)
+    const usurper = createServer()
+    const usurperBind = join(dir, '.u3')
+    await new Promise<void>((resolve) => usurper.listen(usurperBind, resolve))
+    try {
+      unlinkSync(socketPath)
+      linkSync(usurperBind, socketPath)
 
-        await expect(
-          client.request('createOrAttach', { sessionId: 'a', cols: 80, rows: 24 })
-        ).rejects.toThrow(/no longer owns its endpoint/)
+      await expect(
+        client.request('createOrAttach', { sessionId: 'a', cols: 80, rows: 24 })
+      ).rejects.toThrow(/no longer owns its endpoint/)
 
-        // Simulate a late client completing its handshake and clearing pending retirement.
-        const daemon = server as unknown as DaemonServerInternals
-        daemon.lifecycle.retirementRequested = false
+      // Simulate a late client completing its handshake and clearing pending retirement.
+      const daemon = server as unknown as DaemonServerInternals
+      daemon.lifecycle.retirementRequested = false
 
-        // The loss must still be remembered, so creation stays closed.
-        expect(daemon.endpoint.hasLostOwnership()).toBe(true)
-        await expect(
-          client.request('createOrAttach', { sessionId: 'b', cols: 80, rows: 24 })
-        ).rejects.toThrow(/no longer owns its endpoint/)
-      } finally {
-        await new Promise<void>((resolve) => usurper.close(() => resolve()))
-      }
+      // The loss must still be remembered, so creation stays closed.
+      expect(daemon.endpoint.hasLostOwnership()).toBe(true)
+      await expect(
+        client.request('createOrAttach', { sessionId: 'b', cols: 80, rows: 24 })
+      ).rejects.toThrow(/no longer owns its endpoint/)
+    } finally {
+      await new Promise<void>((resolve) => usurper.close(() => resolve()))
     }
-  )
+  })
 
   it('treats the endpoint-lost refusal as a reconnectable error', () => {
     // Why pinned: the server refuses so the client can reconnect to whoever owns the endpoint.
@@ -235,7 +229,7 @@ describe('daemon server error handling', () => {
     expect(isDaemonGoneError(new Error('something else entirely'))).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'stands down once drained even while a pre-takeover client stays connected',
     async () => {
       // Why connections stop counting after loss: retirement drains and then exits, but idleness
@@ -273,7 +267,7 @@ describe('daemon server error handling', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'still answers the refusal when losing the endpoint also begins shutdown',
     async () => {
       // Why: the guard retires synchronously, and with nothing to drain that begins shutdown
@@ -305,7 +299,7 @@ describe('daemon server error handling', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'records endpoint loss even when already retiring for another reason',
     async () => {
       // Why: a daemon can already be retiring because its last authenticated client dropped
@@ -344,7 +338,7 @@ describe('daemon server error handling', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'does not retire on losses separated by a demonstrably owned observation',
     async () => {
       // Why: the watchdog retires on CONSECUTIVE losses, but an admission-time ownership read is
@@ -462,7 +456,7 @@ describe('daemon server error handling', () => {
     expect(onAuthenticatedClientPair).toHaveBeenCalledOnce()
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'stands down instead of serving when the server errors while publication is in flight',
     async () => {
       // Why: publishing awaits a liveness probe, so a server error can land mid-flight and the

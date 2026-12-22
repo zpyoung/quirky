@@ -127,11 +127,7 @@ function bridgeFor(targetId: string): LegacyRelayTargetBridge | null {
         resume,
         cliServer,
         openTransport: async () =>
-          waitForSentinel(
-            await connection().exec(endpoint.connectCommand ?? '', {
-              wrapCommand: endpoint.wrapCommand
-            })
-          )
+          waitForSentinel(await connection().exec(endpoint.connectCommand ?? '', {}))
       }),
     endpointExited: (endpoint) => posixEndpointExited(connection(), endpoint),
     onPanesChanged: () => {

@@ -14,9 +14,7 @@ export const SERVER_TARGETS = [
   'linux-arm64-glibc',
   'linux-x64-glibc',
   'linux-arm64-musl',
-  'linux-x64-musl',
-  'win32-arm64',
-  'win32-x64'
+  'linux-x64-musl'
 ] as const
 
 export type ServerTarget = (typeof SERVER_TARGETS)[number]
@@ -33,12 +31,6 @@ export const COMPAT_SERVER_TARGET_BASES: Record<CompatServerTarget, ServerTarget
   'linux-x64-glibc217': 'linux-x64-glibc'
 }
 
-// Quirky is macOS-only and CI builds no win32 node-pty prebuild, so the template carries no
-// Windows slot.
-export const QUIRKYD_TEMPLATE_TARGETS: readonly ServerTarget[] = SERVER_TARGETS.filter(
-  (target) => !target.startsWith('win32-')
-)
-
 export type NodeRuntimePin = {
   version: string
   /** Electron whose embedded Node this pin tracks; the older/newer policy is open (design D1). */
@@ -46,11 +38,7 @@ export type NodeRuntimePin = {
   /** Highest N-API version the runtime supports (NODE_API_SUPPORTED_VERSION_MAX). */
   napi: number
   headers: { file: string; sha256: string }
-  /** node.lib per Windows target: node-gyp --nodedir links against it, and the headers tarball omits it. */
-  windowsImportLibs: Record<WindowsServerTarget, { file: string; sha256: string }>
 }
-
-export type WindowsServerTarget = Extract<ServerTarget, `win32-${string}`>
 
 /** unofficial-builds.nodejs.org publishes no SHASUMS signature, so its hash is trusted at pin time. */
 export type NodeRuntimeAssetSource = 'official' | 'unofficial'
@@ -71,16 +59,6 @@ export const NODE_RUNTIME_PIN: NodeRuntimePin = {
   headers: {
     file: 'node-v24.23.0-headers.tar.gz',
     sha256: '9e81fcb5095901cc019d786c8e7042f7e341937b378cb00f6aaa2d5dc5695d8c'
-  },
-  windowsImportLibs: {
-    'win32-arm64': {
-      file: 'win-arm64/node.lib',
-      sha256: '2c0c3215d59c09d7c136da4949696dae121a299e9bdfc64cd9130a58610af63d'
-    },
-    'win32-x64': {
-      file: 'win-x64/node.lib',
-      sha256: 'a0a84aa03917b578d286010b7521837e9ff1136ffb2e4a406c14316c33fd06f7'
-    }
   }
 }
 
@@ -119,20 +97,6 @@ export const NODE_RUNTIME_ASSETS: Record<ServerTarget, NodeRuntimeAsset> = {
     archiveSha256: '28d0aaedbfc74d2ffb543d98d6fe1f012d1ffbe3fa42f96761a566c70f566f80',
     executableSha256: '478f034cb2ef71291ad29b0b165e3eeb059d60ed8e6839d314ef32fc63c51519',
     executableSize: 132503440
-  },
-  'win32-arm64': {
-    source: 'official',
-    archive: 'node-v24.23.0-win-arm64.zip',
-    archiveSha256: 'aae1d7736df4a9ba8d29aa4e15690b067f3444d19c1988ffddc9edfa7e9fc348',
-    executableSha256: 'b0cb4f8d5abca68fcdca28271d3971b0619e7d395e44141b0171149b8d54e77d',
-    executableSize: 80474952
-  },
-  'win32-x64': {
-    source: 'official',
-    archive: 'node-v24.23.0-win-x64.zip',
-    archiveSha256: '7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772',
-    executableSha256: '1a86b01b32f129527aaf4226c334a8f75a0d318fd021c9f05112f3b8bac08c25',
-    executableSize: 91011912
   }
 }
 
@@ -194,12 +158,7 @@ export function nodeRuntimeHeadersUrl(pin: NodeRuntimePin = NODE_RUNTIME_PIN): s
   return nodeRuntimeReleaseUrl('official', pin.headers.file, pin.version)
 }
 
-export function isWindowsServerTarget(target: string): target is WindowsServerTarget {
-  return target === 'win32-x64' || target === 'win32-arm64'
-}
-
 /** Archive-relative path of the executable, e.g. node-v24.21.0-linux-x64/bin/node. */
-export function nodeRuntimeExecutablePath(target: NodeRuntimeTarget, archive: string): string {
-  const topLevel = archive.replace(/\.(?:tar\.gz|tar\.xz|zip)$/, '')
-  return target.startsWith('win32-') ? `${topLevel}/node.exe` : `${topLevel}/bin/node`
+export function nodeRuntimeExecutablePath(archive: string): string {
+  return `${archive.replace(/\.(?:tar\.gz|tar\.xz)$/, '')}/bin/node`
 }

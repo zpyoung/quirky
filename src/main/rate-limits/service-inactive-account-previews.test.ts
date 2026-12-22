@@ -134,39 +134,6 @@ describe('RateLimitService', () => {
     expect(service.getState().inactiveCodexAccounts).toEqual([])
   })
 
-  it('passes WSL Codex managed homes into inactive account rate-limit fetches', async () => {
-    const service = new RateLimitService()
-    const networkProxySettings = { httpProxyUrl: 'http://proxy.fixture.invalid:8080' }
-    service.setNetworkProxySettingsResolver(() => networkProxySettings)
-    const wslCodexHome =
-      '\\\\wsl.localhost\\Ubuntu\\home\\jin\\.local\\share\\quirky\\codex-accounts\\a\\home'
-    service.setInactiveCodexAccountsResolver(() => [
-      inactiveCodexAccount('account-1', wslCodexHome)
-    ])
-    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okProvider('codex', 33, Date.now()))
-
-    await service.fetchInactiveCodexAccountsOnOpen()
-
-    expect(fetchCodexRateLimits).toHaveBeenCalledWith(
-      expect.objectContaining({
-        codexHomePath: wslCodexHome,
-        networkProxySettings,
-        signal: expect.any(AbortSignal)
-      })
-    )
-    expect(service.getState().inactiveCodexAccounts).toEqual([
-      {
-        accountId: 'account-1',
-        rateLimits: expect.objectContaining({
-          provider: 'codex',
-          session: expect.objectContaining({ usedPercent: 33 })
-        }),
-        updatedAt: expect.any(Number),
-        isFetching: false
-      }
-    ])
-  })
-
   it('skips an unavailable inactive home without dropping its cache and recovers later', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-08-17T12:00:00Z'))

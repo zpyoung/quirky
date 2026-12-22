@@ -21,7 +21,7 @@ function runLocalProviderCommand(
 }
 
 export async function isExternalAutomationCommandOnPath(command: string): Promise<boolean> {
-  const finder = process.platform === 'win32' ? 'where' : 'which'
+  const finder = 'which'
   try {
     // Why: these probes run while loading Automations; a wedged PATH shim must
     // not keep the list IPC pending forever.

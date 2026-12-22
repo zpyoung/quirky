@@ -78,12 +78,7 @@ describe('useTerminalPaneProcessExitActions', () => {
 
   it('restarts a failed shell as a plain shell, not an agent', () => {
     const { result } = renderHook(() => useTerminalPaneProcessExitActions(createController()))
-    const processExit: PaneProcessExit = {
-      paneId: PANE.id,
-      exitCode: 1,
-      reason: 'process-failed',
-      startup: null
-    }
+    const processExit: PaneProcessExit = { paneId: PANE.id, exitCode: 1 }
 
     act(() => result.current.handleRestartExitedPane(processExit))
 

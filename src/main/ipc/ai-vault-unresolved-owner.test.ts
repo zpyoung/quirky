@@ -18,12 +18,6 @@ vi.mock('../ai-vault/session-scanner-service-spawn', async (importOriginal) => (
   scanAiVaultSessionsInService: mocks.scanLocalSessions
 }))
 
-vi.mock('../wsl', () => ({
-  listRunningWslDistrosAsync: vi.fn().mockResolvedValue([]),
-  listRunningWslHomeDirsAsync: vi.fn().mockResolvedValue([]),
-  hasCachedWslDistros: vi.fn(() => false)
-}))
-
 vi.mock('./ssh/ssh', () => ({
   getActiveSshAiVaultHostInfo: vi.fn(),
   getActiveSshAiVaultHostInfos: vi.fn(() => []),

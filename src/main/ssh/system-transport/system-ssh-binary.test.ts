@@ -46,24 +46,6 @@ describe('findSystemSsh', () => {
     expect(findSystemSsh()).toBeNull()
   })
 
-  it('finds a PATH-installed ssh.exe on Windows', () => {
-    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('PATH', 'C:\\Git\\usr\\bin;C:\\Tools')
-    existsSyncMock.mockReturnValue(false)
-    statSyncMock.mockImplementation((path: string) => {
-      if (path === 'C:\\Git\\usr\\bin\\ssh.exe') {
-        return { isFile: () => true }
-      }
-      throw new Error('missing')
-    })
-
-    try {
-      expect(findSystemSsh()).toBe('C:\\Git\\usr\\bin\\ssh.exe')
-    } finally {
-      platformSpy.mockRestore()
-    }
-  })
-
   it('finds an executable PATH-installed ssh on POSIX', () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     vi.stubEnv('PATH', '/nix/store/ssh/bin:/opt/tools')
@@ -78,20 +60,6 @@ describe('findSystemSsh', () => {
     try {
       expect(findSystemSsh()).toBe('/nix/store/ssh/bin/ssh')
       expect(accessSyncMock).toHaveBeenCalledWith('/nix/store/ssh/bin/ssh', expect.any(Number))
-    } finally {
-      platformSpy.mockRestore()
-    }
-  })
-
-  it('resolves Windows OpenSSH from the runtime system root', () => {
-    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('SystemRoot', 'D:\\Windows')
-    existsSyncMock.mockImplementation(
-      (path: string) => path === 'D:\\Windows\\System32\\OpenSSH\\ssh.exe'
-    )
-
-    try {
-      expect(findSystemSsh()).toBe('D:\\Windows\\System32\\OpenSSH\\ssh.exe')
     } finally {
       platformSpy.mockRestore()
     }

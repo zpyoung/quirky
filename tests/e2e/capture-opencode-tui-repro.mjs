@@ -121,7 +121,7 @@ mkdirSync(path.dirname(outputPath), { recursive: true })
 writeFileSync(harnessPath, harnessSource)
 
 const out = createWriteStream(outputPath)
-const command = process.platform === 'win32' ? 'bun.exe' : 'bun'
+const command = 'bun'
 const child = pty.spawn(command, ['run', './quirky-opencode-tui-repro.tsx'], {
   cwd: opencodePackagePath,
   cols: 120,

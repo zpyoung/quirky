@@ -58,8 +58,6 @@ export class PtyProcessListAdmission {
     const worktreeIdBytes = retainedOptionalStringBytes(value.worktreeId)
     const terminalHandleBytes = retainedOptionalStringBytes(value.terminalHandle)
     const paneKeyBytes = retainedOptionalStringBytes(value.paneKey)
-    const wslDistroBytes =
-      value.wslDistro === null ? 0 : retainedOptionalStringBytes(value.wslDistro)
     const evidenceBytes =
       value.foregroundProcessEvidence === undefined
         ? 0
@@ -76,7 +74,6 @@ export class PtyProcessListAdmission {
       worktreeIdBytes === null ||
       terminalHandleBytes === null ||
       paneKeyBytes === null ||
-      wslDistroBytes === null ||
       evidenceBytes === null ||
       (value.rootProcessId !== undefined &&
         (!Number.isSafeInteger(value.rootProcessId) || value.rootProcessId <= 0)) ||
@@ -113,7 +110,6 @@ export class PtyProcessListAdmission {
       worktreeIdBytes +
       terminalHandleBytes +
       paneKeyBytes +
-      wslDistroBytes +
       evidenceBytes +
       ownerBytes
     if (
@@ -143,7 +139,6 @@ export class PtyProcessListAdmission {
       ...(value.worktreeId !== undefined ? { worktreeId: value.worktreeId } : {}),
       ...(value.terminalHandle !== undefined ? { terminalHandle: value.terminalHandle } : {}),
       ...(value.paneKey !== undefined ? { paneKey: value.paneKey } : {}),
-      ...(value.wslDistro !== undefined ? { wslDistro: value.wslDistro } : {}),
       ...(value.exiting === true ? { exiting: true as const } : {}),
       ...(value.foregroundProcessEvidence !== undefined
         ? {

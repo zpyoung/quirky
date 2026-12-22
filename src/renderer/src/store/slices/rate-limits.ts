@@ -48,9 +48,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
 
   refreshClaudeRateLimitsForTarget: async (target) => {
     const current = get().rateLimits
-    const targetChanged =
-      current.claudeTarget.runtime !== target.runtime ||
-      current.claudeTarget.wslDistro !== target.wslDistro
+    const targetChanged = current.claudeTarget.runtime !== target.runtime
     set({
       rateLimits: {
         ...current,
@@ -78,9 +76,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
 
   refreshCodexRateLimitsForTarget: async (target) => {
     const current = get().rateLimits
-    const targetChanged =
-      current.codexTarget.runtime !== target.runtime ||
-      current.codexTarget.wslDistro !== target.wslDistro
+    const targetChanged = current.codexTarget.runtime !== target.runtime
     set({
       rateLimits: {
         ...current,

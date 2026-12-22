@@ -6,7 +6,7 @@ import {
   watchProviderAccounts,
   type ProviderAccountsSnapshot
 } from '@/runtime/runtime-provider-accounts-client'
-import { useActiveAccountOwner } from '@/runtime/use-worktree-runtime-target'
+import { useActiveWorkspaceOwnerTarget } from '@/runtime/use-worktree-runtime-target'
 import type { RateLimitState } from '../../../../shared/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { useAppStore } from '../../store'
@@ -59,7 +59,7 @@ export type OwnerUsageRateLimits = {
  */
 export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLimits {
   // Why: route by the focused workspace's owner, never by the Active Server setting.
-  const { target } = useActiveAccountOwner(LOCAL_TARGET)
+  const target = useActiveWorkspaceOwnerTarget(LOCAL_TARGET)
   const ownerId = runtimeTargetEnvironmentId(target)
   const ownerName = useAppStore(
     (s) => s.runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null

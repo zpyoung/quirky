@@ -3,12 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
-import { getTarProgram, getZipExtractorCommand } from './zip-extractor-command.mjs'
+import { getZipExtractorCommand } from './zip-extractor-command.mjs'
 
 const directories = []
 afterEach(() => {
   vi.unstubAllEnvs()
-  vi.restoreAllMocks()
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -27,27 +26,16 @@ function extract(bytes) {
 }
 
 describe('native archive extraction', () => {
-  it('pins Windows tar to the system tool even when Git Bash or an unzip override is present', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('SystemRoot', 'C:\\Windows')
-    vi.stubEnv('QUIRKY_UNZIP_BIN', 'custom-unzip')
-    expect(getTarProgram()).toBe(join('C:\\Windows', 'System32', 'tar.exe'))
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    expect(getTarProgram()).toBe('tar')
-  })
-
-  it('uses the system archive reader on Windows unless an override is configured', () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    vi.stubEnv('SystemRoot', 'C:\\Windows')
+  it('uses unzip unless an override is configured', () => {
     vi.stubEnv('QUIRKY_UNZIP_BIN', '')
     expect(getZipExtractorCommand('source.zip', 'output')).toEqual({
-      file: join('C:\\Windows', 'System32', 'tar.exe'),
-      args: ['-xf', 'source.zip', '-C', 'output'],
-      label: 'tar'
+      file: 'unzip',
+      args: ['-q', 'source.zip', '-d', 'output'],
+      label: 'unzip'
     })
-    vi.stubEnv('QUIRKY_UNZIP_BIN', 'C:\\tools\\unzip.exe')
+    vi.stubEnv('QUIRKY_UNZIP_BIN', '/opt/tools/unzip')
     expect(getZipExtractorCommand("source '$.zip", "output '$")).toEqual({
-      file: 'C:\\tools\\unzip.exe',
+      file: '/opt/tools/unzip',
       args: ['-q', "source '$.zip", '-d', "output '$"],
       label: 'unzip'
     })

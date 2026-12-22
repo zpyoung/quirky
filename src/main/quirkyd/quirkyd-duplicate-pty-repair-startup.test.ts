@@ -72,7 +72,13 @@ vi.mock('./quirkyd-plaintext-credential-migration', () => ({
   quirkydCredentialRoot: () => state.root,
   migratePlaintextCredentials: () => ({ sealed: 0, failed: 0 })
 }))
-vi.mock('./quirkyd-account-services', () => ({ createQuirkydAccountServices: () => null }))
+vi.mock('./quirkyd-account-services', () => ({
+  createQuirkydAccountServices: () => ({
+    runtimeDeps: {},
+    listCodexSessionHomes: () => [],
+    attachToRuntime() {}
+  })
+}))
 vi.mock('./quirkyd-browser-provider', () => ({ resolveQuirkydBrowserProvider: async () => null }))
 vi.mock('./quirkyd-instance-lock', () => ({
   acquireQuirkydInstanceLock: () => ({

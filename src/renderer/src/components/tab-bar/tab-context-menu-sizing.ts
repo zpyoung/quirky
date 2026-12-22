@@ -1,5 +1,5 @@
 // Why: a fixed menu width wraps labels onto a second line once the label or its
-// shortcut chip grows — worst on Windows/Linux, where `Ctrl+Alt+W` is far wider
+// shortcut chip grows — worst on Linux, where `Ctrl+Alt+W` is far wider
 // than `⌘⌥W`, and in locales with longer copy. Size to content instead, capped
 // so a long label still can't run off screen.
 export const TAB_CONTEXT_MENU_CONTENT_CLASS =

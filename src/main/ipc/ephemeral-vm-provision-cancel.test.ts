@@ -38,7 +38,7 @@ it('cancels source resolution before a provisioned-root recipe creates resources
   handleMock.mockImplementation((channel: string, handler: never) => handlers.set(channel, handler))
   writeRecipe(repoPath, createMarker)
   resolveProvisionedRootSourceMock.mockImplementation(
-    (_store, _repo, _ref, signal: AbortSignal | undefined) =>
+    (_repo, _ref, signal: AbortSignal | undefined) =>
       new Promise((resolve) =>
         signal?.addEventListener('abort', () => resolve(null), { once: true })
       )

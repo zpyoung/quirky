@@ -32,5 +32,5 @@ export function completeRuntimeSpawnResponse(ctx: RuntimePtySpawnState) {
       : { snapshotKittyKeyboardFlags: undefined }),
     isReattach: true
   })
-  return { ...ctx.result, ...response, wslDistro: ctx.result.wslDistro ?? undefined }
+  return { ...ctx.result, ...response }
 }

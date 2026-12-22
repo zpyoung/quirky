@@ -1,8 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../shared/absolute-dir-override'
-import { wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
 import { asRecord } from './session-scanner-record-value'
 import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
 
@@ -80,18 +79,11 @@ export async function readJsonObjectIfExists(
   signal?: AbortSignal
 ): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(await wslGatedReadFile(filePath, 'utf-8', 'scan', signal))
+    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf-8'))
     return asRecord(parsed)
-  } catch (error) {
+  } catch {
     // A cancel is not "no file": null here would be cached as the enrichment.
     throwIfAiVaultScanCancelled(signal)
-    // A missing or malformed file is genuinely "no enrichment", but a gate
-    // refusal must reach `parseSessionCandidate` as an issue — degrading it to
-    // null caches the un-enriched session under an unchanged mtime, and the
-    // non-resumable agents that use this never re-read it.
-    if (error instanceof WslTranscriptFsError) {
-      throw error
-    }
     return null
   }
 }

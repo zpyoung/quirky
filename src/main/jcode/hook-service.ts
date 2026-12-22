@@ -2,11 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallState, AgentHookInstallStatus } from '../../shared/agent-hook-types'
-import {
-  buildWindowsAgentHookPostCommand,
-  createManagedCommandMatcher,
-  writeManagedScript
-} from '../agent-hooks/installer-utils'
+import { createManagedCommandMatcher, writeManagedScript } from '../agent-hooks/installer-utils'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/hook-post-command'
 import {
@@ -14,12 +10,7 @@ import {
   writeManagedScriptRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installer-utils-remote'
-import {
-  buildWindowsHookEnvironmentGuardLines,
-  buildWindowsHookStdinDrainEpilogue,
-  POSIX_HOOK_STDIN_DRAIN_COMMAND,
-  WINDOWS_HOOK_STDIN_DRAIN_COMMAND
-} from '../agent-hooks/hook-stdin-contract'
+import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from '../agent-hooks/hook-stdin-contract'
 import {
   applyJcodeManagedHooks,
   parseJcodeHooksTable,
@@ -37,46 +28,7 @@ import {
   JCODE_HOOK_EVENTS
 } from './hook-settings'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    // Why a temp file rather than stdin: the shared builder posts `payload@-`, and on
-    // Windows jcode's payload never reaches stdin — the pre_tool gate has already
-    // drained it, and observer hooks are given a null stdin. Without this the server
-    // sees no event name and normalizeJcodeEvent drops every event, so a Windows pane
-    // would show no jcode status at all.
-    const payloadFile = '%QUIRKY_JCODE_PAYLOAD_FILE%'
-    return [
-      '@echo off',
-      // EnableDelayedExpansion so `!JCODE_HOOK_PAYLOAD!` is written verbatim: plain
-      // `%VAR%` expansion re-parses the JSON's quotes and `&` as batch syntax.
-      'setlocal EnableDelayedExpansion',
-      // Why: endpoint file holds the live port/token; a PTY that outlives an Quirky restart carries stale env, so `call` it to refresh (else PTY env).
-      'if defined QUIRKY_AGENT_HOOK_ENDPOINT if exist "%QUIRKY_AGENT_HOOK_ENDPOINT%" call "%QUIRKY_AGENT_HOOK_ENDPOINT%" 2>nul',
-      // Why the guard comes first here, unlike the POSIX script: on Windows a hook
-      // that owns stdin outside an Quirky pane can hang forever, because the caller
-      // abandons the pipe rather than closing it (#11549). A jcode gate that exits
-      // without draining costs at most jcode's own 5s pre_tool timeout, which fails
-      // open; a hung hook process costs a stranded window per event.
-      ...buildWindowsHookEnvironmentGuardLines(),
-      // Why: inside an Quirky pane, pre_tool is jcode's gate — it writes the tool input
-      // to our stdin and waits for us, so drain it before the POST or a tool input
-      // larger than the pipe buffer stalls the agent mid-write.
-      `if "%JCODE_HOOK_EVENT%"=="pre_tool" ${WINDOWS_HOOK_STDIN_DRAIN_COMMAND}`,
-      `set "QUIRKY_JCODE_PAYLOAD_FILE=%TEMP%\\quirky-jcode-hook-%RANDOM%%RANDOM%.json"`,
-      `>"${payloadFile}" echo(!JCODE_HOOK_PAYLOAD!`,
-      // Input redirection avoids spawning cmd's extra pipeline shells on every event.
-      `<"${payloadFile}" ${buildWindowsAgentHookPostCommand('jcode', [
-        '  --data-urlencode "hook_event_name=%JCODE_HOOK_EVENT%" ^',
-        '  --data-urlencode "session_id=%JCODE_HOOK_SESSION_ID%" ^',
-        '  --data-urlencode "cwd=%JCODE_HOOK_CWD%" ^'
-      ])}`,
-      `del "${payloadFile}" 2>nul`,
-      'exit /b 0',
-      ...buildWindowsHookStdinDrainEpilogue(),
-      ''
-    ].join('\r\n')
-  }
-
+function getManagedScript(): string {
   return [
     '#!/bin/sh',
     // Why: endpoint file holds the live port/token; PTYs that outlive an Quirky restart carry stale env, so source it to reach the new server (else PTY env).
@@ -212,7 +164,6 @@ export class JcodeHookService {
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    // Why: remote-Windows is out of scope for v1 (same as Devin); assume POSIX.
     const remoteConfigPath = getJcodeRemoteConfigPath(remoteHome)
     const remoteScriptFileName = getJcodePosixManagedScriptFileName()
     const remoteScriptPath = `${remoteHome.replace(/\/+$/, '')}/.quirky/agent-hooks/${remoteScriptFileName}`
@@ -230,7 +181,7 @@ export class JcodeHookService {
         }
       }
       // Why: write script before settings so a mid-install failure never leaves config referencing a missing script.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript())
       const edited = applyJcodeManagedHooks(
         content,
         JCODE_HOOK_EVENTS,

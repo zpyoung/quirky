@@ -4,9 +4,9 @@ import type { SshConnectionState } from '../../../shared/ssh-types'
 import type * as TuiAgentStartupModule from '@/lib/tui-agent-startup'
 
 const mocks = vi.hoisted(() => {
-  // Why declared: an inferred literal `'win32'` would reject the other client platforms.
+  // Why declared: an inferred literal `'darwin'` would reject the other client platforms.
   const mutable: { clientPlatform: NodeJS.Platform; store: Record<string, unknown> } = {
-    clientPlatform: 'win32',
+    clientPlatform: 'darwin',
     store: {}
   }
   return {
@@ -69,7 +69,7 @@ function runtimeStatus(hostPlatform?: NodeJS.Platform): RuntimeEnvironmentStatus
   }
 }
 
-function sshState(remotePlatform: 'linux' | 'win32'): SshConnectionState {
+function sshState(remotePlatform: 'linux' | 'darwin'): SshConnectionState {
   return { targetId: 'box', status: 'connected', error: null, reconnectAttempt: 0, remotePlatform }
 }
 
@@ -121,32 +121,32 @@ function startLinearIssue(): Promise<boolean> {
 
 const HOST_CASES: HostCase[] = [
   {
-    name: 'Windows client -> paired Linux Quirky server',
-    client: 'win32',
+    name: 'macOS client -> paired Linux Quirky server',
+    client: 'darwin',
     repo: { path: '/srv/repo', executionHostId: 'runtime:linux-box' },
     runtime: new Map([['linux-box', runtimeStatus('linux')]]),
     expected: 'linux'
   },
   {
-    name: 'Windows client -> Linux SSH host',
-    client: 'win32',
+    name: 'macOS client -> Linux SSH host',
+    client: 'darwin',
     repo: { path: '/home/alice/repo', connectionId: 'box' },
     ssh: new Map([['box', sshState('linux')]]),
     expected: 'linux'
   },
   {
-    name: 'Linux client -> paired Windows Quirky server',
+    name: 'Linux client -> paired macOS Quirky server',
     client: 'linux',
-    repo: { path: 'D:\\repo', executionHostId: 'runtime:win-box' },
-    runtime: new Map([['win-box', runtimeStatus('win32')]]),
-    expected: 'win32'
+    repo: { path: '/Users/alice/repo', executionHostId: 'runtime:mac-box' },
+    runtime: new Map([['mac-box', runtimeStatus('darwin')]]),
+    expected: 'darwin'
   },
   {
-    name: 'macOS client -> Windows SSH host',
-    client: 'darwin',
-    repo: { path: 'C:\\Users\\alice\\repo', connectionId: 'box' },
-    ssh: new Map([['box', sshState('win32')]]),
-    expected: 'win32'
+    name: 'Linux client -> macOS SSH host',
+    client: 'linux',
+    repo: { path: '/Users/alice/repo', connectionId: 'box' },
+    ssh: new Map([['box', sshState('darwin')]]),
+    expected: 'darwin'
   },
   {
     name: 'Linux client -> paired Linux Quirky server',
@@ -155,15 +155,8 @@ const HOST_CASES: HostCase[] = [
     runtime: new Map([['linux-box', runtimeStatus('linux')]]),
     expected: 'linux'
   },
-  {
-    name: 'Windows client -> paired Windows Quirky server',
-    client: 'win32',
-    repo: { path: 'D:\\repo', executionHostId: 'runtime:win-box' },
-    runtime: new Map([['win-box', runtimeStatus('win32')]]),
-    expected: 'win32'
-  },
   { name: 'local Linux', client: 'linux', repo: { path: '/repo' }, expected: 'linux' },
-  { name: 'local Windows', client: 'win32', repo: { path: 'C:\\repo' }, expected: 'win32' }
+  { name: 'local macOS', client: 'darwin', repo: { path: '/repo' }, expected: 'darwin' }
 ]
 
 describe('launchWorkItemDirect quotes for the execution host (#27971)', () => {
@@ -186,12 +179,6 @@ describe('launchWorkItemDirect quotes for the execution host (#27971)', () => {
     )
     const command: string = mocks.activateAndRevealWorktree.mock.calls[0]?.[1]?.startup?.command
     expect(command).toContain('Linked Linear issue: ENG-1')
-    if (hostCase.expected === 'win32') {
-      expect(command).toContain('`n')
-    } else {
-      // Why: a PowerShell "`n" draft leaves bash waiting at its continuation prompt.
-      expect(command).not.toContain('`n')
-    }
   })
 
   it("keeps the server's OS when the created worktree is not hydrated yet", async () => {
@@ -205,62 +192,10 @@ describe('launchWorkItemDirect quotes for the execution host (#27971)', () => {
     )
   })
 
-  it("quotes a Windows server's new WSL worktree for that distro", async () => {
-    setStore(HOST_CASES[5])
-    mocks.createWorktree.mockResolvedValue({
-      worktree: { id: 'wt-wsl', path: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\wt' }
-    })
-
-    await expect(startLinearIssue()).resolves.toBe(true)
-
-    expect(buildAgentDraftLaunchPlan).toHaveBeenCalledWith(
-      expect.objectContaining({ platform: 'linux' })
-    )
-  })
-
-  it("quotes a local Windows project's WSL runtime for that distro", async () => {
-    setStore({ name: 'wsl', client: 'win32', repo: { path: 'C:\\repo' }, expected: 'linux' })
-    mocks.store.projects = [
-      {
-        id: 'repo-1',
-        displayName: 'Repo',
-        badgeColor: '#000000',
-        sourceRepoIds: ['repo-1'],
-        createdAt: 1,
-        updatedAt: 1,
-        localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' }
-      }
-    ]
-    mocks.createWorktree.mockResolvedValue({
-      worktree: { id: 'repo-1::C:\\repo-wt', path: 'C:\\repo-wt' }
-    })
-
-    await expect(startLinearIssue()).resolves.toBe(true)
-
-    expect(buildAgentDraftLaunchPlan).toHaveBeenCalledWith(
-      expect.objectContaining({ platform: 'linux' })
-    )
-  })
-
-  it("applies this client's Windows shell only to a local launch", async () => {
-    setStore({ name: 'local', client: 'win32', repo: { path: 'C:\\repo' }, expected: 'win32' })
-    mocks.store.settings = {
-      defaultTuiAgent: 'claude',
-      agentCmdOverrides: {},
-      terminalWindowsShell: 'cmd.exe'
-    }
-
-    await expect(startLinearIssue()).resolves.toBe(true)
-
-    expect(buildAgentDraftLaunchPlan).toHaveBeenCalledWith(
-      expect.objectContaining({ platform: 'win32', shell: 'cmd' })
-    )
-  })
-
   it('stops before creating a workspace when the server has not reported its OS', async () => {
     setStore({
       name: 'unreported',
-      client: 'win32',
+      client: 'darwin',
       repo: { path: '/srv/repo', executionHostId: 'runtime:linux-box' },
       runtime: new Map([['linux-box', runtimeStatus()]]),
       expected: 'linux'

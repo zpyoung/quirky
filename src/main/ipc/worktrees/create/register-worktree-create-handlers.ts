@@ -27,7 +27,6 @@ import { createFolderWorkspace } from './folder-workspace-creation'
 import { findExactRepoOwner, isCapturedRepoCurrent } from '../listing/worktree-host-ownership'
 import { requireWorktreeCreateRoute } from '../../../worktree-create-execution-host-route'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import {
   beginWorkspaceCreateSession,
   type WorkspaceCreateSession
@@ -46,7 +45,6 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
         if (!repo) {
           throw new Error(`Repo not found: ${args.repoId}`)
         }
-        assertWslMoveRepoWritable(store, repo)
 
         const automationProvenance = resolveAutomationWorkspaceProvenance({
           authority: runtime,
@@ -135,7 +133,6 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
         if (!repo || isFolderRepo(repo)) {
           throw new Error('Provisioned-root repository ownership is missing or ambiguous.')
         }
-        assertWslMoveRepoWritable(store, repo)
         const automationProvenance = resolveAutomationWorkspaceProvenance({
           authority: runtime,
           repoSelector: args.repoId,

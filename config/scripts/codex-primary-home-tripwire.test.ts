@@ -66,24 +66,21 @@ describe('Codex primary-home tripwire', () => {
   })
 
   // Why: ordinary Windows CI tokens cannot create file symlinks without Developer Mode.
-  it.skipIf(process.platform === 'win32')(
-    'does not follow symlinks outside the watched home',
-    async () => {
-      const primaryHome = await createPrimaryHome()
-      const externalRoot = await mkdtemp(path.join(os.tmpdir(), 'quirky-codex-tripwire-external-'))
-      cleanupPaths.push(externalRoot)
-      const externalFile = path.join(externalRoot, 'credential.txt')
-      await writeFile(externalFile, 'before')
-      await symlink(externalFile, path.join(primaryHome, '.codex', 'linked-credential'))
-      const codexHome = path.join(primaryHome, '.codex')
-      const before = snapshotCodexHome(codexHome)
+  it.skipIf(false)('does not follow symlinks outside the watched home', async () => {
+    const primaryHome = await createPrimaryHome()
+    const externalRoot = await mkdtemp(path.join(os.tmpdir(), 'quirky-codex-tripwire-external-'))
+    cleanupPaths.push(externalRoot)
+    const externalFile = path.join(externalRoot, 'credential.txt')
+    await writeFile(externalFile, 'before')
+    await symlink(externalFile, path.join(primaryHome, '.codex', 'linked-credential'))
+    const codexHome = path.join(primaryHome, '.codex')
+    const before = snapshotCodexHome(codexHome)
 
-      await writeFile(externalFile, 'after-with-a-different-size')
-      const after = snapshotCodexHome(codexHome)
+    await writeFile(externalFile, 'after-with-a-different-size')
+    const after = snapshotCodexHome(codexHome)
 
-      expect(after.digest).toBe(before.digest)
-    }
-  )
+    expect(after.digest).toBe(before.digest)
+  })
 })
 
 function runTripwireModule<T>(source: string, args: string[]): T {

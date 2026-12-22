@@ -94,10 +94,7 @@ async function readRepositoryMergeMetadata(
   ghOptions: GhExecOptions,
   publish: (value: GitHubRepositoryMergeMetadata, ttlMs: number, authoritative: boolean) => void
 ): Promise<GitHubRepositoryMergeMetadata> {
-  if (
-    ghOptions.signal?.aborted ||
-    repositoryRateLimitGuard(ownerRepo, 'graphql', ghOptions).blocked
-  ) {
+  if (ghOptions.signal?.aborted || repositoryRateLimitGuard(ownerRepo, 'graphql').blocked) {
     return { mergeQueueRequired: null, autoMergeAllowed: null }
   }
   const query = (withRuleMergeMethods: boolean): string =>
@@ -125,7 +122,7 @@ async function readRepositoryMergeMetadata(
     }
   }`
   const runQuery = async (withRuleMergeMethods: boolean): Promise<string> => {
-    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
     const args = [
       'api',
       'graphql',

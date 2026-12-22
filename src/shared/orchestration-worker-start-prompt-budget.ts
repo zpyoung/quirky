@@ -1,4 +1,3 @@
-import { getMaxTerminalPasteBytesForIngestMs } from './agent-prompt-injection'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
@@ -12,11 +11,13 @@ import {
 const WORKER_START_PROMPT_INGEST_BUDGET_MS =
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS - AGENT_PROMPT_EFFECT_TIMEOUT_MS
 const WORKER_START_PREAMBLE_RESERVED_BYTES = TERMINAL_INPUT_CHUNK_MAX_BYTES * 4
+// not the paste drain rate: hosts and paired peers enforce the same ~1.2 MB task spec limit
+const WORKER_START_PROMPT_BYTES_PER_BUDGET_MS = 64
 
-/** Keeps worst-case Windows ingest plus effect settlement inside worker-start's fixed RPC grace. */
+/** Keeps prompt ingest plus effect settlement inside worker-start's fixed RPC grace. */
 export const ORCHESTRATION_WORKER_START_PROMPT_MAX_BYTES = Math.min(
   TERMINAL_INPUT_MAX_BYTES,
-  getMaxTerminalPasteBytesForIngestMs('win32', WORKER_START_PROMPT_INGEST_BUDGET_MS)
+  WORKER_START_PROMPT_INGEST_BUDGET_MS * WORKER_START_PROMPT_BYTES_PER_BUDGET_MS
 )
 
 /** Task body limit; the remaining prompt budget is reserved for Quirky's fixed dispatch preamble. */

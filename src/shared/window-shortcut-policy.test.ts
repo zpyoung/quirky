@@ -54,7 +54,7 @@ describe('resolveWindowShortcutAction', () => {
     expect(resolveWindowShortcutAction(input, 'darwin', { 'app.settings': [] })).toBeNull()
   })
 
-  it.each(['linux', 'win32'] as const)(
+  it.each(['linux'] as const)(
     'leaves Ctrl+, to terminal apps on %s unless explicitly rebound',
     (platform) => {
       const input = {
@@ -103,7 +103,7 @@ describe('resolveWindowShortcutAction', () => {
     ).toEqual({ type: 'jumpToTabIndex', index: 2 })
   })
 
-  it('uses Alt+number for tab jumps on Windows/Linux without stealing workspace jumps', () => {
+  it('uses Alt+number for tab jumps on Linux without stealing workspace jumps', () => {
     expect(
       resolveWindowShortcutAction(
         { code: 'Digit4', key: '4', meta: false, control: true, alt: false, shift: false },
@@ -121,7 +121,7 @@ describe('resolveWindowShortcutAction', () => {
     expect(
       resolveWindowShortcutAction(
         { code: 'Digit4', key: '4', meta: false, control: false, alt: true, shift: true },
-        'win32'
+        'linux'
       )
     ).toBeNull()
   })
@@ -320,14 +320,14 @@ describe('resolveWindowShortcutAction', () => {
     expect(
       resolveWindowShortcutAction(
         { code: 'KeyJ', key: 'j', meta: false, control: true, alt: false, shift: false },
-        'win32'
+        'linux'
       )
     ).toBeNull()
 
     expect(
       resolveWindowShortcutAction(
         { code: 'KeyJ', key: 'j', meta: false, control: true, alt: false, shift: true },
-        'win32'
+        'linux'
       )
     ).toEqual({ type: 'toggleWorktreePalette' })
   })
@@ -548,11 +548,11 @@ describe('resolveWindowShortcutAction', () => {
       )
     ).toEqual({ type: 'zoom', direction: 'reset' })
 
-    // Why: Ctrl+Shift+_ is PowerShell undo on Windows; zoom-out must not steal it.
+    // Why: Ctrl+Shift+_ is readline undo in terminals; zoom-out must not steal it.
     expect(
       resolveWindowShortcutAction(
         { key: '_', meta: false, control: true, alt: false, shift: true },
-        'win32'
+        'linux'
       )
     ).toBeNull()
   })

@@ -79,8 +79,7 @@ describe('OMP ACP launch resolution', () => {
         env: launch.env,
         envToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...launch.envToDelete]
       },
-      { QUIRKY_PANE_KEY: 'tab-1:pane-1' },
-      'darwin'
+      { QUIRKY_PANE_KEY: 'tab-1:pane-1' }
     ).env
     expect(child).toMatchObject(userEnv)
     // A pane's identity would let OMP's Quirky status extension report for this chat too.

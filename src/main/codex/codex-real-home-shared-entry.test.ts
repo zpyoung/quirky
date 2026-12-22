@@ -8,7 +8,7 @@ import {
   upsertHookTrustEntries,
   type CodexTrustEntry
 } from './config-toml-trust'
-import { writeCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger'
+import { seedCodexTrustGrantLedgerHome } from './codex-trust-grant-ledger.test-fixture'
 import { getCodexHookTrustSignature } from './codex-hook-identity'
 import { setupCodexHookHomes } from './hook-service-test-harness'
 import { _internals as lookupInternals } from './codex-hook-hash-lookup'
@@ -75,8 +75,7 @@ function seedSharedEntry(): void {
   }
   writeFileSync(join(systemCodexHome(), 'config.toml'), 'model = "user-model"\n')
   upsertHookTrustEntries(join(systemCodexHome(), 'config.toml'), [entry])
-  writeCodexTrustGrantLedgerHome(systemCodexHome(), {
-    binary: null,
+  seedCodexTrustGrantLedgerHome(systemCodexHome(), {
     entries: {
       [normalizeHookTrustKeyForLookup(computeTrustKey(entry))]: {
         signature: getCodexHookTrustSignature(entry),

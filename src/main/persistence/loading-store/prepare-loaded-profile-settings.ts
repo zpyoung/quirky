@@ -1,7 +1,6 @@
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { ProjectGroup } from '../../../shared/project-group-types'
-import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../shared/project-execution-runtime'
 import { normalizeTaskProviderSettings } from '../../../shared/task-providers'
 import { normalizeAutoRenameBranchFromWorkDefaultOn } from '../../../shared/auto-rename-branch-from-work-settings'
 import {
@@ -44,7 +43,6 @@ export type PreparedLoadedProfileSettings = {
     GlobalSettings,
     'agentDefaultArgs' | 'agentDefaultEnv' | 'agentYoloDefaultsMigrated'
   >
-  migratedWindowsRuntimeDefault: GlobalSettings['localWindowsRuntimeDefault']
   migratedLocalAccountRuntime: GlobalSettings['localAccountRuntime']
   loadedCompactWorktreeCards: boolean
   mobilePairingCustomAddress: GlobalSettings['mobilePairingCustomAddress']
@@ -149,25 +147,13 @@ export function prepareLoadedProfileSettings(
   ) {
     migratedDisabledTuiAgents.push('claude-agent-teams')
   }
-  const migratedWindowsRuntimeDefault =
-    parsed.settings?.localWindowsRuntimeDefault === undefined
-      ? deriveGlobalWindowsRuntimeDefaultFromLegacySettings(parsed.settings).defaultRuntime
-      : parsed.settings.localWindowsRuntimeDefault
-  if (
-    parsed.settings?.localWindowsRuntimeDefault === undefined &&
-    migratedWindowsRuntimeDefault.kind === 'wsl'
-  ) {
-    markNeedsSave()
-  }
-  // Why (#9537): migrate the indistinguishable legacy host default once so WSL-default users follow their runtime.
+  // Why (#9537): migrate the indistinguishable legacy host default once to the automatic runtime.
   const localAccountRuntimeAlreadyMigrated =
     parsed.settings?.localAccountRuntimeDefaultedToAutoForAllUsers === true
   const migratedLocalAccountRuntime: GlobalSettings['localAccountRuntime'] =
     localAccountRuntimeAlreadyMigrated
       ? (parsed.settings?.localAccountRuntime ?? defaults.settings.localAccountRuntime)
-      : parsed.settings?.localAccountRuntime === 'wsl'
-        ? 'wsl'
-        : 'auto'
+      : 'auto'
   if (!localAccountRuntimeAlreadyMigrated) {
     markNeedsSave()
   }
@@ -244,7 +230,6 @@ export function prepareLoadedProfileSettings(
     stampPrimarySelectionTerminalDefaults,
     migratedDisabledTuiAgents,
     migratedAgentYoloDefaults,
-    migratedWindowsRuntimeDefault,
     migratedLocalAccountRuntime,
     loadedCompactWorktreeCards,
     mobilePairingCustomAddress,

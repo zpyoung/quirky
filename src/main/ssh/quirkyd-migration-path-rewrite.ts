@@ -1,7 +1,7 @@
 /**
  * The export's path-rewrite stage over the fields in quirkyd-migration-path-fields.ts. A source whose
- * paths differ on the destination (a local WSL distro reached through `\\wsl.localhost`) supplies a
- * rewriter; the relay-era SSH host uses the identity, which leaves the payload byte-identical.
+ * paths differ on the destination supplies a rewriter; the relay-era SSH host uses the identity,
+ * which leaves the payload byte-identical.
  */
 import type { QuirkydMigrationCatalogPayload } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
 import { isRecord } from '../../shared/quirkyd-migration/quirkyd-migration-manifest-fields'

@@ -12,7 +12,7 @@ import {
 } from './id'
 
 describe('getRepoMainWorktreeId', () => {
-  it('round-trips through the id parsers on posix and Windows paths', () => {
+  it('round-trips through the id parsers, backslashes included', () => {
     for (const repo of [
       { id: 'repo-123', path: '/abs/path' },
       { id: 'repo-123', path: 'C:\\Users\\me\\repo' }
@@ -26,12 +26,7 @@ describe('getRepoMainWorktreeId', () => {
 
 describe('composeWorktreeId', () => {
   it('keeps the path spelling exactly as given', () => {
-    for (const path of [
-      '/srv/Repo/',
-      'C:\\Users\\me\\repo',
-      '//wsl$/Ubuntu/home/a',
-      '/private/tmp/x'
-    ]) {
+    for (const path of ['/srv/Repo/', '/srv/team\\repo', '//srv/home/a', '/private/tmp/x']) {
       expect(composeWorktreeId('repo-1', path)).toBe(`repo-1${WORKTREE_ID_SEPARATOR}${path}`)
     }
   })
@@ -124,12 +119,6 @@ describe('getWorktreePathBasenameFromId', () => {
     )
   })
 
-  it('returns the path basename for Windows worktree ids', () => {
-    expect(getWorktreePathBasenameFromId('repo-123::C:\\workspaces\\nightly-checks')).toBe(
-      'nightly-checks'
-    )
-  })
-
   it('returns the real folder basename for folder workspace instance ids', () => {
     expect(
       getWorktreePathBasenameFromId(
@@ -161,33 +150,8 @@ describe('worktreeIdentityKey path-spelling parity for id: selectors (#16243)', 
   })
 
   it('folds no more loosely than `path:` does', () => {
-    // A leading `//` is a UNC root, not a doubled separator.
-    expect(key('repo-123:://srv/workspaces/plugin')).not.toBe(key(canonical))
     // Dot segments are not canonicalized, so `id:` and `path:` still agree on refusing them.
     expect(key('repo-123::/srv/./workspaces/plugin')).not.toBe(key(canonical))
-  })
-
-  // #15598/#15616: the same Windows checkout is recorded with both separators.
-  it('folds Windows separator and drive-letter case, as `path:` already does', () => {
-    const windows = 'repo-123::D:/Agentic/game2'
-    expect(key('repo-123::D:\\Agentic\\game2')).toBe(key(windows))
-    expect(key('repo-123::d:/agentic/game2')).toBe(key(windows))
-    // A backslash is a valid POSIX filename character, so a POSIX path never folds it.
-    expect(key('repo-123::/srv\\workspaces')).not.toBe(key('repo-123::/srv/workspaces'))
-    // POSIX roots stay case-sensitive.
-    expect(key('repo-123::/srv/Workspaces')).not.toBe(key('repo-123::/srv/workspaces'))
-  })
-
-  it('keeps a UNC or WSL root distinct from a drive-letter location', () => {
-    // Different roots naming different filesystems must never collapse into one key.
-    expect(key('repo-123:://server/share/game2')).not.toBe(key('repo-123::D:/server/share/game2'))
-    expect(key('repo-123:://wsl.localhost/Ubuntu/home/dev/game2')).not.toBe(
-      key('repo-123::D:/home/dev/game2')
-    )
-    // The two UNC aliases Windows exposes for one WSL distro are the same location.
-    expect(key('repo-123:://wsl.localhost/Ubuntu/home/dev/game2')).toBe(
-      key('repo-123:://wsl$/Ubuntu/home/dev/game2')
-    )
   })
 
   it('never merges different repos, workspaces, or folder sessions', () => {

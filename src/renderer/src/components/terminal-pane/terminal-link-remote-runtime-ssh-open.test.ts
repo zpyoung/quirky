@@ -145,24 +145,6 @@ describe('handleOscLink', () => {
     )
   })
 
-  it('keeps WSL-looking paths literal for a direct SSH pane', async () => {
-    setPlatform('Windows')
-    vi.mocked(getConnectionId).mockReturnValue('ssh-1')
-    const literalPath = '//wsl.localhost/Ubuntu/repo/file.ts'
-
-    openDetectedFilePath(literalPath, null, null, {
-      worktreeId: 'wt-1',
-      worktreePath: '//wsl.localhost/Ubuntu/repo',
-      wslDistro: null
-    })
-    await flushAsyncWork()
-
-    expect(statMock).toHaveBeenCalledWith({ filePath: literalPath, connectionId: 'ssh-1' })
-    expect(openFileMock).toHaveBeenCalledWith(expect.objectContaining({ filePath: literalPath }), {
-      forceContentReload: true
-    })
-  })
-
   it('pins SSH links outside the worktree to their target host', async () => {
     setPlatform('Macintosh')
     vi.mocked(getConnectionId).mockReturnValue('ssh-1')
@@ -188,7 +170,7 @@ describe('handleOscLink', () => {
   })
 
   it('does not pin runtime-owned links to the worktree SSH target', async () => {
-    setPlatform('Windows')
+    setPlatform('Linux')
     vi.mocked(getConnectionId).mockReturnValue('ssh-1')
     runtimeEnvironmentCallMock.mockResolvedValueOnce({
       id: 'rpc-1',
@@ -197,16 +179,16 @@ describe('handleOscLink', () => {
       _meta: { runtimeId: 'remote-runtime' }
     })
 
-    openDetectedFilePath('//wsl.localhost/ubuntu/home/Alice/repo/src/main.ts', null, null, {
+    openDetectedFilePath('/home/alice/repo/src/main.ts', null, null, {
       worktreeId: 'wt-1',
-      worktreePath: '//wsl$/Ubuntu/home/Alice/repo',
+      worktreePath: '/home/alice/repo',
       runtimeEnvironmentId: 'env-1'
     })
     await flushAsyncWork()
 
     expect(openFileMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        filePath: '//wsl.localhost/ubuntu/home/Alice/repo/src/main.ts'
+        filePath: '/home/alice/repo/src/main.ts'
       }),
       { forceContentReload: true }
     )

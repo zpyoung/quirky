@@ -713,8 +713,7 @@ describe('buildDashboardSnapshot', () => {
       NOW
     )
 
-    expect(snapshot.cards[0].terminalInput?.windowsShiftEnterEncoding).toBe('alt-enter')
-    expect(snapshot.cards[0].terminalInput?.kittyKeyboardAdvertised).toBe(true)
+    expect(snapshot.cards[0].terminalInput?.hostPlatform).toBe('linux')
   })
 
   it('relays the idle-column setting in the serialized snapshot', () => {

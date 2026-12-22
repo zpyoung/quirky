@@ -14,9 +14,7 @@ export async function buildQuirkydServeReadiness(input: {
   return {
     runtimeId: input.runtimeId,
     ...(await buildServePairingReadiness(input.options, input.rpc)),
-    // Why 'settled': the WSL CLI reconciliation barrier is a desktop-launch concern.
-    // quirkyd never runs it, so there is no pending repair a client could race.
-    managedWslCliReconciliation: 'settled',
+
     // Why in the readiness payload: this is the one message a supervisor and a deploy
     // transaction both read, and a green quirkyd with a dead daemon is exactly the
     // looks-healthy-but-useless state they must not activate.

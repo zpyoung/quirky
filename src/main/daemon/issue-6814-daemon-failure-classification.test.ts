@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { DaemonServer } from './daemon-server'
 import { checkDaemonHealth } from './daemon-health'
 import { createNdjsonParser } from './ndjson'
@@ -71,9 +71,7 @@ function createMockSubprocess(): SubprocessHandle {
 }
 
 function daemonTestSocketPath(dir: string): string {
-  return process.platform === 'win32'
-    ? `\\\\.\\pipe\\${basename(dir)}-daemon.sock`
-    : join(dir, 'daemon.sock')
+  return join(dir, 'daemon.sock')
 }
 
 describe('issue #6814 repro: daemon failure-mode classification', () => {

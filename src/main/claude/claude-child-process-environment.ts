@@ -1,4 +1,4 @@
-import { CLAUDE_AUTH_ENV_VARS, applyClaudeEnvPatch } from '../claude-accounts/environment'
+import { applyClaudeEnvPatch } from '../claude-accounts/environment'
 import { CLAUDE_CHILD_SESSION_STAMP_ENV_KEYS } from '../../shared/claude-parent-session-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -17,12 +17,11 @@ function cloneProcessEnv(source: NodeJS.ProcessEnv): Record<string, string> {
 
 function stripEnvKeys(
   env: Record<string, string>,
-  keys: readonly string[],
-  platform: NodeJS.Platform
+  keys: readonly string[]
 ): Record<string, string> {
   for (const key of keys) {
     for (const envKey of Object.keys(env)) {
-      if (envKey === key || (platform === 'win32' && envKey.toUpperCase() === key)) {
+      if (envKey === key) {
         delete env[envKey]
       }
     }
@@ -30,49 +29,30 @@ function stripEnvKeys(
   return env
 }
 
-function stripClaudeChildSessionStamps(
-  env: Record<string, string>,
-  platform: NodeJS.Platform
-): Record<string, string> {
-  return stripEnvKeys(env, CLAUDE_CHILD_SESSION_STAMP_ENV_KEYS, platform)
+function stripClaudeChildSessionStamps(env: Record<string, string>): Record<string, string> {
+  return stripEnvKeys(env, CLAUDE_CHILD_SESSION_STAMP_ENV_KEYS)
 }
 
 export function buildClaudeChildProcessEnv(
   configuredEnv: Record<string, string> = {},
   options: {
     inheritedEnv?: NodeJS.ProcessEnv
-    platform?: NodeJS.Platform
     scrubConfiguredChildSessionStamps?: boolean
   } = {}
 ): Record<string, string> {
   const inheritedEnv = options.inheritedEnv ?? process.env
-  const platform = options.platform ?? process.platform
   const env = applyClaudeEnvPatch(
     cloneProcessEnv(inheritedEnv),
     {},
     {
-      stripAuthEnv: true,
-      platform
+      stripAuthEnv: true
     }
   )
-  if (platform === 'win32') {
-    const authKeys = new Set(CLAUDE_AUTH_ENV_VARS.map((key) => key.toUpperCase()))
-    for (const [key, value] of Object.entries(env)) {
-      const normalized = key.toUpperCase()
-      if (
-        authKeys.has(normalized) ||
-        (normalized === 'ANTHROPIC_CUSTOM_HEADERS' &&
-          /authorization|x-api-key|api-key|bearer/i.test(value))
-      ) {
-        delete env[key]
-      }
-    }
-  }
   // Only the launch names a chat's scratch folder: an inherited one belongs to another chat.
-  stripEnvKeys(env, [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV], platform)
+  stripEnvKeys(env, [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
   if (options.scrubConfiguredChildSessionStamps) {
-    return stripClaudeChildSessionStamps({ ...env, ...configuredEnv }, platform)
+    return stripClaudeChildSessionStamps({ ...env, ...configuredEnv })
   }
-  stripClaudeChildSessionStamps(env, platform)
+  stripClaudeChildSessionStamps(env)
   return { ...env, ...configuredEnv }
 }

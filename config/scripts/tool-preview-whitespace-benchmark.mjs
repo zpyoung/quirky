@@ -6,8 +6,7 @@ import { build } from 'esbuild'
 const file = 'src/shared/native-chat-tool-summary.ts'
 const baseline = process.argv[2] ?? '20ab9950654'
 const beforeSource = execFileSync('git', ['show', `${baseline}:${file}`], {
-  encoding: 'utf8',
-  windowsHide: true
+  encoding: 'utf8'
 })
 const afterSource = fs.readFileSync(file, 'utf8')
 async function load(contents) {

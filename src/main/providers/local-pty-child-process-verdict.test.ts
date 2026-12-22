@@ -2,7 +2,6 @@ import * as pty from 'node-pty'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { resolveForegroundMock } = vi.hoisted(() => ({ resolveForegroundMock: vi.fn() }))
-const jobMembers = vi.hoisted(() => vi.fn())
 
 const { confirmShellForegroundMock } = vi.hoisted(() => ({
   confirmShellForegroundMock: vi.fn()
@@ -77,9 +76,7 @@ async function registerRetiredPane(id: string): Promise<pty.IPty> {
 }
 
 beforeEach(() => {
-  // These fake foreground names model POSIX; Windows uses the owned-job fixture below.
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-  jobMembers.mockReset()
   resolveForegroundMock.mockReset()
   resolveForegroundMock.mockResolvedValue({ available: true, processName: '/bin/zsh' })
 })
@@ -90,9 +87,6 @@ afterEach(() => {
   ptyIncarnations.clear()
   ptyShellPath.clear()
 })
-
-// Windows has no master fd to retire, and `WindowsTerminal.process` answers from the spawn name.
-const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 
 describe('inspectLocalPtyChildProcesses', () => {
   it('reports unverifiable when the pty fd cannot be read', async () => {
@@ -136,7 +130,7 @@ describe('inspectLocalPtyChildProcesses', () => {
   })
 })
 
-describeOnPosix('inspectLocalPtyChildProcesses on a retired master', () => {
+describe('inspectLocalPtyChildProcesses on a retired master', () => {
   it('reports unverifiable rather than reading the spawn file as an idle shell', async () => {
     const term = await registerRetiredPane('pty-retired')
 
@@ -195,7 +189,7 @@ describe('inspectPtyProviderProcess child-process evidence', () => {
   })
 })
 
-describeOnPosix('inspectPtyProviderProcess on a retired master', () => {
+describe('inspectPtyProviderProcess on a retired master', () => {
   const provider = new LocalPtyProvider()
 
   it('carries unverifiable child evidence beside the foreground it could still read', async () => {

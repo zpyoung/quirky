@@ -22,10 +22,10 @@ export function cursorTooltipOffsets(
 
 /**
  * Splits a path for filename-first display, keeping the separator attached to
- * the directory so `/foo` renders `foo` + `/` and Windows paths keep `\`.
+ * the directory so `/foo` renders `foo` + `/`.
  */
 export function splitTrailingSegment(path: string): { directory: string; filename: string } {
-  const separatorIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  const separatorIndex = path.lastIndexOf('/')
 
   return separatorIndex === -1
     ? { directory: '', filename: path }

@@ -26,8 +26,7 @@ const ACCOUNT_HOME = { variable: 'CODEX_HOME', path: HOME } as const
 const FINGERPRINT = agentModelCatalogFingerprint({
   agent: 'codex',
   accountHomeVariable: 'CODEX_HOME',
-  accountHomePath: HOME,
-  wslDistro: null
+  accountHomePath: HOME
 })
 const SIGNED_OUT = { reason: 'notSignedIn', account: 'system' } as const
 

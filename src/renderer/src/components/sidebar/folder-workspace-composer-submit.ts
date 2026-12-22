@@ -32,7 +32,6 @@ import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/structured-agent-session-provisional-tab'
 import { getNewWorkspaceProjectGroupHostId } from '@/lib/new-workspace-project-options'
 import { useAppStore } from '@/store'
-import { resolveExecutionHostAgentStartupShell } from '@/lib/execution-host-facts'
 import {
   buildFolderWorkspaceLinkedStartupPlan,
   getFolderWorkspaceAgentLaunchFact,
@@ -71,7 +70,6 @@ type SubmitFolderWorkspaceCreateParams = {
   agentCmdOverrides: Record<string, string> | undefined
   agentArgs?: string | null
   agentEnv?: Record<string, string>
-  terminalWindowsShell?: string | null
   isRemote?: boolean
   launchSource?: LaunchSource
   runtimeEnvironmentId?: string | null
@@ -94,7 +92,6 @@ export async function submitFolderWorkspaceCreate({
   agentCmdOverrides,
   agentArgs: configuredAgentArgs,
   agentEnv,
-  terminalWindowsShell,
   launchSource = 'sidebar',
   runtimeEnvironmentId = null,
   createFolderWorkspace,
@@ -120,7 +117,6 @@ export async function submitFolderWorkspaceCreate({
   // Why: an SSH folder group runs the plain `quirky` relay shim, so the Linux-only
   // `quirky-ide` rename must not be applied for remote launches.
   const launchIsRemote = Boolean(projectGroup.connectionId)
-  const launchShell = resolveExecutionHostAgentStartupShell(launchHost, terminalWindowsShell)
   const terminalOptions =
     requestedSurface === 'chat' || launchIsRemote
       ? undefined
@@ -138,7 +134,7 @@ export async function submitFolderWorkspaceCreate({
           agentEnv,
           sessionOptions,
           platform: launchPlatform,
-          shell: launchShell,
+          shell: undefined,
           isRemote: launchIsRemote
         })
       : terminalAgent && launchPlatform
@@ -151,7 +147,7 @@ export async function submitFolderWorkspaceCreate({
             sessionOptions,
             ...(terminalOptions ? { includeSessionOptionCatalogDefaults: false } : {}),
             platform: launchPlatform,
-            shell: launchShell,
+            shell: undefined,
             isRemote: launchIsRemote,
             allowEmptyPromptLaunch: true
           })

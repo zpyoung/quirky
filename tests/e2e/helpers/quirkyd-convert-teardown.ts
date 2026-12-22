@@ -19,9 +19,7 @@ export async function decommissionConvertedHost({
   const environments = await window.api.runtimeEnvironments.list()
   const owned = environments.filter(
     (environment) =>
-      environment.id === environmentId &&
-      environment.quirkydDeployment?.kind !== 'wsl' &&
-      environment.quirkydDeployment?.sshTargetId === targetId
+      environment.id === environmentId && environment.quirkydDeployment?.sshTargetId === targetId
   )
   if (owned.length !== 1) {
     throw new Error('Converted host teardown could not verify its environment and SSH target')

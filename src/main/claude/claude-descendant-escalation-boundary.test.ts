@@ -70,7 +70,6 @@ async function sweep(
   const tree = createClaudeChildTreeReaper(
     { pid: ROOT_PID, kill: vi.fn(() => true) },
     {
-      platform: 'linux',
       exited: () => false,
       captureDescendants,
       terminateDescendants: (snapshot) =>

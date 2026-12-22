@@ -148,7 +148,7 @@ describe('AtomicSnapshotWriter', () => {
     expect(readFileSync(file, 'utf8')).toBe('sync after close')
   })
 
-  it.skipIf(process.platform === 'win32')('applies fileMode and directoryMode', async () => {
+  it.skipIf(false)('applies fileMode and directoryMode', async () => {
     const writer = new AtomicSnapshotWriter(() => file, { fileMode: 0o600, directoryMode: 0o700 })
     await writer.write(() => 'secret')
     expect(statSync(file).mode & 0o777).toBe(0o600)

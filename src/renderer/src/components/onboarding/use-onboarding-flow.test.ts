@@ -89,7 +89,7 @@ describe('remapOpenOnboardingLastCompletedStep', () => {
     expect(remapOpenOnboardingLastCompletedStep({ ...base, lastCompletedStep: 9 })).toBe(3)
   })
 
-  it('remaps versioned four-step open progress around the inserted Windows step', () => {
+  it('remaps versioned four-step open progress to the current flow', () => {
     const base = { ...getDefaultOnboardingState(), flowVersion: 3 }
 
     expect(remapOpenOnboardingLastCompletedStep({ ...base, lastCompletedStep: 3 })).toBe(3)

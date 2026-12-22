@@ -1,12 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import { join, win32 as pathWin32 } from 'node:path'
+import { join } from 'node:path'
 import { getMainHttpClient } from '../network/http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow,
   UsageRateLimitMetadata
 } from '../../shared/rate-limit-types'
-import { parseWslUncPath } from '../../shared/wsl-paths'
 import { getHostKimiHome, type KimiHomeResolution } from '../kimi/kimi-runtime-home'
 import {
   createAuthFilesystemOperation,
@@ -22,13 +21,6 @@ const CREDENTIALS_READ_TIMEOUT_MS = 5_000
 
 const SESSION_WINDOW_MINUTES = 300 // 5h
 const WEEKLY_WINDOW_MINUTES = 10080 // 7d
-
-function kimiHomePath(kimiHome: string, ...segments: string[]): string {
-  // WSL homes arrive as UNC paths, which only win32 join keeps intact.
-  return parseWslUncPath(kimiHome)
-    ? pathWin32.join(kimiHome, ...segments)
-    : join(kimiHome, ...segments)
-}
 
 type KimiCredentials = {
   access_token?: string
@@ -77,7 +69,7 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
     return existing
   }
   // Aborting an fs wait cannot cancel an issued read; share the in-flight operation.
-  const read = createAuthFilesystemOperation(path, async (): Promise<TextReadResult> => {
+  const read = createAuthFilesystemOperation(async (): Promise<TextReadResult> => {
     try {
       return { status: 'ok', raw: await readFile(path, 'utf-8') }
     } catch (err) {
@@ -99,7 +91,7 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
 async function readCredentials(kimiHome: string): Promise<CredentialsReadResult> {
   const signal = AbortSignal.timeout(CREDENTIALS_READ_TIMEOUT_MS)
   try {
-    const config = await getTextRead(kimiHomePath(kimiHome, 'config.toml')).wait(signal)
+    const config = await getTextRead(join(kimiHome, 'config.toml')).wait(signal)
     if (config.status === 'error') {
       return config
     }
@@ -109,9 +101,7 @@ async function readCredentials(kimiHome: string): Promise<CredentialsReadResult>
     if (signal.aborted) {
       throw signal.reason
     }
-    const file = await getTextRead(kimiHomePath(kimiHome, 'credentials', `${tokenName}.json`)).wait(
-      signal
-    )
+    const file = await getTextRead(join(kimiHome, 'credentials', `${tokenName}.json`)).wait(signal)
     if (file.status !== 'ok') {
       return file
     }
@@ -271,15 +261,12 @@ function mapUsageResponse(data: KimiUsageResponse): ProviderRateLimits {
 }
 
 // A bare "operation was aborted due to timeout" hides which machine stalled.
-function readErrorContext(home: KimiHomeResolution, error: string): string {
-  return home.runtime === 'wsl' ? `${error} (WSL ${home.wslDistro ?? 'default distro'})` : error
+function readErrorContext(error: string): string {
+  return error
 }
 
-function expiredSessionMessage(home: KimiHomeResolution): string {
-  const where =
-    home.runtime === 'wsl'
-      ? `inside WSL (${home.wslDistro ?? 'default distro'})`
-      : 'on the computer running Quirky'
+function expiredSessionMessage(): string {
+  const where = 'on the computer running Quirky'
   return `Kimi session expired — run kimi ${where}, then retry usage.`
 }
 
@@ -302,9 +289,7 @@ function result(
 /**
  * Read-only subscription usage for Kimi Code.
  *
- * `home` selects which machine's credentials to read: on Windows the Kimi CLI
- * often runs inside WSL, and only that copy is refreshed (#12370). Defaults to
- * the host home.
+ * `home` selects whose credentials to read. Defaults to the host home.
  *
  * The access token lives in `<kimi home>/credentials/<slot>.json`
  * and is refreshed by the Kimi CLI itself (15-min TTL, refresh-token rotation).
@@ -319,18 +304,17 @@ export async function fetchKimiRateLimits(options?: {
 }): Promise<ProviderRateLimits> {
   const home: KimiHomeResolution = options?.home ?? {
     runtime: 'host',
-    wslDistro: null,
     path: getHostKimiHome()
   }
   if (home.path === null) {
-    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`)
+    return result('error', 'Kimi home unavailable')
   }
   const readResult = await readCredentials(home.path)
   if (readResult.status === 'missing') {
     return result('unavailable', 'Not signed in to Kimi Code')
   }
   if (readResult.status === 'error') {
-    return result('error', readErrorContext(home, readResult.error))
+    return result('error', readErrorContext(readResult.error))
   }
   const creds = readResult.credentials
   if (typeof creds.access_token !== 'string' || creds.access_token.length === 0) {
@@ -340,7 +324,7 @@ export async function fetchKimiRateLimits(options?: {
     // Why: don't refresh — the CLI owns the token lifecycle. Report a transient
     // error so the rate-limit service keeps the last good snapshot (stale
     // policy) until the user next runs Kimi and the CLI refreshes the file.
-    return result('error', expiredSessionMessage(home), {
+    return result('error', expiredSessionMessage(), {
       failureKind: 'delegated-refresh-required',
       source: 'oauth'
     })

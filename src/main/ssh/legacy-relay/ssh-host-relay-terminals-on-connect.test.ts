@@ -47,9 +47,8 @@ describe('the connect-time relay terminal verdict', () => {
 
   it.each([
     ['incomplete', { verdict: 'unverifiable', count: 1 } as const],
-    ['could not list the endpoints', { verdict: 'unenumerable', count: 0 } as const],
     ['failed', new Error('connect refused')]
-  ])('reads unverifiable, never exited, when the census %s', async (_label, census) => {
+  ] as const)('reads unverifiable, never exited, when the census %s', async (_label, census) => {
     await expect(decide(census).verdict).resolves.toMatchObject({
       verdict: 'unverifiable',
       bridged: true

@@ -1,30 +1,14 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, readFile, readlink, unlink, writeFile } from 'node:fs/promises'
-import { join, win32 } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 const runtimeHostIdentity = `runtime:${randomUUID()}`
 const runtimeProcessIdentity = `runtime:${randomUUID()}`
 let hostIdentityPromise: Promise<string> | undefined
 let bootIdentityPromise: Promise<string | undefined> | undefined
-let selfProcessIdentityPromise: Promise<string | null | undefined> | undefined
 const HOST_TOKEN_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i
-const WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5_000
-
-function getWindowsPowerShellPath(): string {
-  return win32.join(
-    process.env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe'
-  )
-}
-
-function getWindowsRegistryPath(): string {
-  return win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
-}
 
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code
@@ -115,19 +99,6 @@ async function readHostIdentity(): Promise<string> {
     // but a later process gets a different identity and cannot steal its residue.
     return runtimeHostIdentity
   }
-  if (process.platform === 'win32') {
-    try {
-      const { stdout } = await promisify(execFile)(
-        getWindowsRegistryPath(),
-        ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
-        { encoding: 'utf8', timeout: 1_000, windowsHide: true }
-      )
-      const machineGuid = /^\s*MachineGuid\s+REG_\w+\s+(.+?)\s*$/im.exec(stdout)?.[1]
-      return machineGuid ? `win32:${machineGuid.toLowerCase()}` : runtimeHostIdentity
-    } catch {
-      return runtimeHostIdentity
-    }
-  }
   if (process.platform === 'darwin') {
     try {
       const { stdout } = await promisify(execFile)(
@@ -192,10 +163,6 @@ export function scopeManagedHookHostIdentity(
 export async function readManagedHookProcessIdentity(
   pid: number
 ): Promise<string | null | undefined> {
-  if (process.platform === 'win32' && pid === process.pid) {
-    selfProcessIdentityPromise ??= readProcessIdentity(pid)
-    return await selfProcessIdentityPromise
-  }
   return await readProcessIdentity(pid)
 }
 
@@ -216,33 +183,6 @@ async function readProcessIdentity(pid: number): Promise<string | null | undefin
         return null
       }
       return pid === process.pid ? runtimeProcessIdentity : undefined
-    }
-  }
-
-  if (process.platform === 'win32') {
-    try {
-      const { stdout } = await promisify(execFile)(
-        getWindowsPowerShellPath(),
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `$ErrorActionPreference = 'Stop'; ` +
-            `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; ` +
-            `if (!$p) { 'missing'; exit 0 }; ` +
-            `[string]([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds()`
-        ],
-        { encoding: 'utf8', timeout: WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS, windowsHide: true }
-      )
-      const startedAt = stdout.trim()
-      return startedAt === 'missing' ? null : startedAt ? `win32:${pid}:${startedAt}` : undefined
-    } catch {
-      try {
-        process.kill(pid, 0)
-        return pid === process.pid ? runtimeProcessIdentity : undefined
-      } catch (error) {
-        return hasCode(error, 'ESRCH') ? null : undefined
-      }
     }
   }
 

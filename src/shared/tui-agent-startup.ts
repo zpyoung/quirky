@@ -6,14 +6,12 @@ import {
   clearEnvCommand,
   commandSeparator,
   quoteStartupArg,
-  resolveStartupShell,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { TUI_AGENT_CONFIG } from './tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from './sleeping-agent-launch-config'
 import { planHermesStartupQuery } from './hermes-startup-query'
-import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from './tui-agent'
 import type { SessionOptionValue } from './native-chat-session-options'
 import { argvPromptSeparator } from './argv-prompt-separator'
@@ -55,7 +53,7 @@ export function buildAgentStartupPlan(args: {
   claudeSuppressionFlags?: string[] | null
 }): AgentStartupPlan | null {
   const { agent, prompt, cmdOverrides, platform, allowEmptyPromptLaunch = false } = args
-  const shell = resolveStartupShell(platform, args.shell)
+  const shell = args.shell ?? 'posix'
   const trimmedPrompt = prompt.trim()
   const config = TUI_AGENT_CONFIG[agent]
   const usesQuery = config.promptInjectionMode === 'hermes-query' && Boolean(trimmedPrompt)
@@ -75,7 +73,7 @@ export function buildAgentStartupPlan(args: {
     return null
   }
   const launchCommand =
-    agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
+    agent === 'omp' ? withFreshOmpLaunch(baseCommand.command) : baseCommand.command
   // Hermes query launches splice agentArgs themselves; record them anyway so a resume keeps them.
   const recordedCommand = usesQuery
     ? resolveAgentLaunchCommand({
@@ -111,15 +109,15 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  const quotedPrompt = quoteStartupArg(trimmedPrompt, shell)
+  const quotedPrompt = quoteStartupArg(trimmedPrompt)
 
   if (config.promptInjectionMode === 'argv') {
-    const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs)
     return {
       agent,
       launchCommand:
         agent === 'omp'
-          ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
+          ? withFreshOmpLaunch(baseCommand.command, `${promptSeparator} ${quotedPrompt}`)
           : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
@@ -148,10 +146,7 @@ export function buildAgentStartupPlan(args: {
       baseCommand: baseCommand.command,
       agentArgs: args.agentArgs,
       prompt: trimmedPrompt,
-      agentEnv: args.agentEnv,
-      platform,
-      shell,
-      isRemote: args.isRemote
+      agentEnv: args.agentEnv
     })
     if (!queryPlan) {
       return null
@@ -245,7 +240,7 @@ export function buildAgentDraftLaunchPlan(args: {
   isRemote?: boolean
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, cmdOverrides, platform } = args
-  const shell = resolveStartupShell(platform, args.shell)
+  const shell = args.shell ?? 'posix'
   const config = TUI_AGENT_CONFIG[agent]
   const trimmed = draft.trim()
   if (!trimmed) {
@@ -266,19 +261,15 @@ export function buildAgentDraftLaunchPlan(args: {
     return null
   }
   const launchCommand =
-    agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
+    agent === 'omp' ? withFreshOmpLaunch(baseCommand.command) : baseCommand.command
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
     // Why: see the new-session path above — resume must not replay picker flags.
     agentCommand: baseCommand.commandWithoutSessionOptions
   })
   let plan: AgentDraftLaunchPlan | null = null
-  if (config.draftPromptFlag && shell === 'cmd' && /[\r\n]/.test(trimmed)) {
-    // Why: cmd.exe cannot quote a newline, so each one would submit the line early; paste instead.
-    return null
-  }
   if (config.draftPromptFlag) {
-    const quoted = quoteStartupArg(trimmed, shell)
+    const quoted = quoteStartupArg(trimmed)
     plan = {
       agent,
       launchCommand: `${launchCommand} ${config.draftPromptFlag} ${quoted}`,
@@ -290,23 +281,20 @@ export function buildAgentDraftLaunchPlan(args: {
       ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   } else if (config.draftPromptEnvVar) {
-    const clearVar = clearEnvCommand(config.draftPromptEnvVar, shell)
+    const clearVar = clearEnvCommand(config.draftPromptEnvVar)
     plan = {
       agent,
       launchCommand:
         agent === 'omp' && isFreshOmpLaunchCommand(launchCommand)
-          ? withOmpDraftCleanup(launchCommand, shell)
-          : `${launchCommand}${commandSeparator(shell)}${clearVar}`,
+          ? withOmpDraftCleanup(launchCommand)
+          : `${launchCommand}${commandSeparator()}${clearVar}`,
       expectedProcess: config.expectedProcess,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       env: { ...args.agentEnv, [config.draftPromptEnvVar]: trimmed }
     }
   }
-  if (
-    !plan ||
-    !inlineAgentDraftFitsPlatform({ command: plan.launchCommand, env: plan.env, platform })
-  ) {
+  if (!plan) {
     return null
   }
   return plan
@@ -316,7 +304,6 @@ export { isShellProcess }
 export {
   buildShellCommandFromArgv,
   planAgentCliArgsSuffix,
-  quoteStartupArg,
-  resolveStartupShell
+  quoteStartupArg
 } from './tui-agent-startup-shell'
 export type { AgentCliArgsPlan, AgentStartupShell } from './tui-agent-startup-shell'

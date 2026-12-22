@@ -11,10 +11,7 @@ const {
   spawnMock,
   prepareMacosTccLoginShellMock,
   resolveAgentForegroundProcessMock,
-  readWindowsPtyJobProcessIdsMock,
   killWithDescendantSweepMock,
-  isWslAvailableAsyncMock,
-  wslUncDirectoryExistsAsyncMock,
   createShellPromptReadinessProbeMock,
   readProcessTableMock
 } = vi.hoisted(() => ({
@@ -27,10 +24,7 @@ const {
   spawnMock: vi.fn(),
   prepareMacosTccLoginShellMock: vi.fn(),
   resolveAgentForegroundProcessMock: vi.fn(),
-  readWindowsPtyJobProcessIdsMock: vi.fn(),
   killWithDescendantSweepMock: vi.fn(),
-  isWslAvailableAsyncMock: vi.fn(),
-  wslUncDirectoryExistsAsyncMock: vi.fn(),
   createShellPromptReadinessProbeMock: vi.fn()
 }))
 
@@ -77,27 +71,6 @@ vi.mock('./agent-foreground-process', () => ({
     resolveAgentForegroundProcessMock(...args)
 }))
 
-vi.mock('../wsl', () => ({
-  parseWslPath: (path: string) => {
-    const match = path.match(/^\\\\wsl\.localhost\\([^\\]+)(.*)$/)
-    if (!match) {
-      return null
-    }
-    return {
-      distro: match[1],
-      linuxPath: (match[2] || '').replace(/\\/g, '/') || '/'
-    }
-  },
-  toLinuxPath: (path: string) => path.replace(/^C:\\/i, '/mnt/c/').replace(/\\/g, '/'),
-  toWindowsWslPath: (path: string, distro: string) =>
-    `\\\\wsl.localhost\\${distro}${path.replace(/\//g, '\\')}`,
-  getDefaultWslDistro: () => 'Ubuntu',
-  isWslAvailableAsync: () => isWslAvailableAsyncMock(),
-  // Why: WSL worktree validation now asks the distro; these tests use WSL UNC
-  // cwds that are meant to exist, so report them present without spawning wsl.exe.
-  wslUncDirectoryExistsAsync: (...args: unknown[]) => wslUncDirectoryExistsAsyncMock(...args)
-}))
-
 vi.mock('../shell-prompt-readiness-probe', () => ({
   createShellPromptReadinessProbe: createShellPromptReadinessProbeMock
 }))
@@ -131,10 +104,7 @@ describe('LocalPtyProvider', () => {
       writeFileSyncMock,
       prepareMacosTccLoginShellMock,
       resolveAgentForegroundProcessMock,
-      readWindowsPtyJobProcessIdsMock,
       killWithDescendantSweepMock,
-      isWslAvailableAsyncMock,
-      wslUncDirectoryExistsAsyncMock,
       createShellPromptReadinessProbeMock
     })
 
@@ -173,27 +143,6 @@ describe('LocalPtyProvider', () => {
         kind: 'unknown',
         reason: 'stop_unverified'
       })
-    })
-
-    it('does not destroy after an intentional Windows shutdown kill', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const killSpy = vi.fn()
-      const destroySpy = vi.fn(() => {
-        killSpy()
-      })
-      spawnMock.mockReturnValue({
-        ...mockProc,
-        kill: killSpy,
-        destroy: destroySpy
-      })
-
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-      const shutdown = provider.shutdown(id, { immediate: true })
-      exitCb?.({ exitCode: -1 })
-      await shutdown
-
-      expect(killSpy).toHaveBeenCalledTimes(1)
-      expect(destroySpy).not.toHaveBeenCalled()
     })
 
     it('keeps shutdown and ownership pending until node-pty reports physical exit', async () => {
@@ -378,22 +327,6 @@ describe('LocalPtyProvider', () => {
       }
     })
 
-    it('does not double-kill ConPTY when destructive cleanup joins shutdown', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const killSpy = vi.fn()
-      mockProc.kill = killSpy
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-      const graceful = provider.shutdown(id, { immediate: false })
-      const immediate = provider.shutdown(id, { immediate: true })
-      expect(killSpy.mock.calls).toEqual([[]])
-
-      exitCb?.({ exitCode: 137 })
-      await Promise.all([graceful, immediate])
-      expect(killSpy).toHaveBeenCalledTimes(1)
-      expect(provider.hasPty(id)).toBe(false)
-    })
-
     it('rejects a physical-exit timeout but retains the owner for a successful retry', async () => {
       vi.useFakeTimers()
       try {
@@ -537,30 +470,6 @@ describe('LocalPtyProvider', () => {
       expect(terminateDescendants).not.toHaveBeenCalled()
     })
 
-    it('win32 immediate shutdown of a plain shell taskkills the descendant tree', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-      await provider.shutdown(id, { immediate: true })
-
-      // Why: an orphaned pnpm/node child otherwise keeps the ConPTY console alive and holds
-      // the worktree cwd; the sweep taskkill /T /F clears the tree so removal can proceed.
-      expect(killWithDescendantSweepMock).toHaveBeenCalledWith(
-        mockProc.pid,
-        expect.any(Function),
-        expect.objectContaining({ ownsRoot: expect.any(Function) })
-      )
-    })
-
-    it('win32 graceful shutdown of a plain shell does not taskkill the tree', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const { id } = await provider.spawn({ cols: 80, rows: 24 })
-
-      await provider.shutdown(id, { immediate: false })
-
-      expect(killWithDescendantSweepMock).not.toHaveBeenCalled()
-    })
-
     it('POSIX immediate shutdown sweeps detached OMP tools without startup recognition', async () => {
       const { id } = await provider.spawn({ cols: 80, rows: 24 })
 
@@ -628,24 +537,6 @@ describe('LocalPtyProvider', () => {
       provider.killAll()
 
       expect(killSpy).toHaveBeenCalledWith('SIGKILL')
-    })
-
-    it('does not destroy after intentional Windows orphan kills', async () => {
-      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-      const destroySpy = vi.fn()
-      const killSpy = vi.fn()
-      spawnMock.mockReturnValue({
-        ...mockProc,
-        kill: killSpy,
-        destroy: destroySpy
-      })
-
-      await provider.spawn({ cols: 80, rows: 24 })
-
-      provider.killAll()
-
-      expect(killSpy).toHaveBeenCalledTimes(1)
-      expect(destroySpy).not.toHaveBeenCalled()
     })
 
     it('settles an overlapping shutdown when app quit takes final ownership', async () => {

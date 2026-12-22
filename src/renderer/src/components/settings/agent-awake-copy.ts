@@ -3,8 +3,6 @@ import type { ComputerAwakeMode } from '../../../../shared/computer-awake-mode'
 import { searchKeywords } from './settings-search-keywords'
 
 const AGENT_AWAKE_TITLE_KEY = 'auto.components.settings.agent-awake-copy.modeTitle'
-const AGENT_AWAKE_DESCRIPTION_WINDOWS_KEY =
-  'auto.components.settings.agent-awake-copy.modeDescriptionWindows'
 const AGENT_AWAKE_DESCRIPTION_MAC_KEY =
   'auto.components.settings.agent-awake-copy.modeDescriptionMac'
 const AGENT_AWAKE_DESCRIPTION_DEFAULT_KEY =
@@ -27,12 +25,6 @@ export function getAgentAwakeModeLabel(mode: ComputerAwakeMode): string {
 export function getAgentAwakeDescription(
   userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent
 ): string {
-  if (userAgent.includes('Windows')) {
-    return translate(
-      AGENT_AWAKE_DESCRIPTION_WINDOWS_KEY,
-      "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings."
-    )
-  }
   // macOS caffeinate can't hold a closed lid awake; Linux blocks logind's lid switch.
   if (userAgent.includes('Mac')) {
     return translate(
@@ -50,12 +42,6 @@ export function getAgentAwakeDescription(
 export function getAgentAwakeLidNote(
   userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent
 ): string {
-  if (userAgent.includes('Windows')) {
-    return translate(
-      'auto.components.settings.agent-awake-copy.lidNoteWindows',
-      "Lid-close behavior follows this device's power settings."
-    )
-  }
   if (userAgent.includes('Mac')) {
     return translate(
       'auto.components.settings.agent-awake-copy.lidNoteMac',

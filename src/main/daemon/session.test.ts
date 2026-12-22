@@ -43,7 +43,6 @@ function fakePty() {
     resize: vi.fn(),
     pause: vi.fn(),
     resume: vi.fn(),
-    clear: vi.fn(),
     kill: vi.fn(() => void setTimeout(() => exit(0), 5)),
     forceKill: vi.fn((): void | Promise<void> => {}),
     signal: vi.fn(),
@@ -161,15 +160,15 @@ describe('I/O', () => {
   )
 
   it('takes a snapshot with geometry, sequence, cwd and drained records', async () => {
-    start({ wslDistro: 'Ubuntu' })
-    pty.emit('first', '🟢second\r\n', '\x1b]7;file://DESKTOP-QUIRKY/home/jin/repo\x07')
+    start()
+    pty.emit('first', '🟢second\r\n', '\x1b]7;file:///home/jin/repo\x07')
     await vi.advanceTimersByTimeAsync(10)
     const snapshot = session.getSnapshot()
     expect(snapshot).toMatchObject({ cols: 80, rows: 24 })
-    expect(session.getCwd()).toBe('\\\\wsl.localhost\\Ubuntu\\home\\jin\\repo')
+    expect(session.getCwd()).toBe('/home/jin/repo')
     const taken = session.takePendingOutput(true)
     expect(taken?.records).toEqual([])
-    const raw = 'first🟢second\r\n\x1b]7;file://DESKTOP-QUIRKY/home/jin/repo\x07'
+    const raw = 'first🟢second\r\n\x1b]7;file:///home/jin/repo\x07'
     expect(taken?.drainedRecords).toEqual([{ kind: 'output', data: raw }])
     expect(taken?.snapshot?.outputSequence).toBe(snapshot?.outputSequence)
     expect(snapshot?.outputSequence).toBe(raw.length)
@@ -200,9 +199,9 @@ describe('shell ownership', () => {
 
 describe('startup color queries', () => {
   it('classifies queries and cooked echoes before model, persistence and fanout', () => {
-    start({ ownerBackend: 'windows-conpty', startupIngress: COLORS })
+    start({ startupIngress: COLORS })
     const client = attach()
-    const echo = ']10;rgb:2e2e/3434/3434\\'
+    const echo = '^[]10;rgb:2e2e/3434/3434^[\\'
     pty.emit(FG_QUERY, echo, 'prompt')
     expect(sent()).toEqual(['\x1b]10;rgb:2e2e/3434/3434\x1b\\'])
     expect(client.onData.mock.calls).toEqual([
@@ -218,31 +217,28 @@ describe('startup color queries', () => {
   })
 
   it('releases a held cooked-echo prefix before taking a snapshot', () => {
-    start({ ownerBackend: 'windows-conpty', startupIngress: COLORS })
-    pty.emit(FG_QUERY, ']10;rgb:2e2e/')
+    start({ startupIngress: COLORS })
+    pty.emit(FG_QUERY, '^[]10;rgb:2e2e/')
     const snapshot = session.getSnapshot()
-    expect(snapshot?.snapshotAnsi).toContain(']10;rgb:2e2e/')
-    expect(snapshot?.outputSequence).toBe(`${FG_QUERY}]10;rgb:2e2e/`.length)
+    expect(snapshot?.snapshotAnsi).toContain('^[]10;rgb:2e2e/')
+    expect(snapshot?.outputSequence).toBe(`${FG_QUERY}^[]10;rgb:2e2e/`.length)
   })
 
-  it.each(['posix-pty', 'windows-conpty'] as const)(
-    'answers a late query itself on %s, so no view is asked',
-    (ownerBackend) => {
-      // Quirky's default theme: nothing reported colours for this session.
-      const reply = '\x1b]10;rgb:ecec/eeee/f2f2\x1b\\'
-      start({ ownerBackend })
-      session.closeStartupQueryAuthority()
-      const client = attach()
-      client.onData.mockImplementation((d: string) => d.includes(FG_QUERY) && session.write(reply))
-      pty.emit(FG_QUERY, 'prompt')
-      expect(sent()).toEqual([reply])
-      expect(client.onData.mock.calls).toEqual([
-        ['', FG_QUERY.length, true, FG_QUERY.length],
-        ['prompt']
-      ])
-      expect(session.getSnapshot()?.snapshotAnsi).not.toContain(']10;rgb')
-    }
-  )
+  it('answers a late query itself, so no view is asked', () => {
+    // Quirky's default theme: nothing reported colours for this session.
+    const reply = '\x1b]10;rgb:ecec/eeee/f2f2\x1b\\'
+    start({ ownerBackend: 'posix-pty' })
+    session.closeStartupQueryAuthority()
+    const client = attach()
+    client.onData.mockImplementation((d: string) => d.includes(FG_QUERY) && session.write(reply))
+    pty.emit(FG_QUERY, 'prompt')
+    expect(sent()).toEqual([reply])
+    expect(client.onData.mock.calls).toEqual([
+      ['', FG_QUERY.length, true, FG_QUERY.length],
+      ['prompt']
+    ])
+    expect(session.getSnapshot()?.snapshotAnsi).not.toContain(']10;rgb')
+  })
 
   it('answers from daemon-wide colours pushed after the session started', () => {
     start({ startupIngress: COLORS })

@@ -143,11 +143,11 @@ describe('Codex RPC exit diagnostics', () => {
 
   it('keeps the final failure after startup banners', async () => {
     const result = await runStub(
-      'Welcome to WSL\nLoading shell profile\nERROR: unknown option --obsolete\n',
+      'Welcome to Ubuntu\nLoading shell profile\nERROR: unknown option --obsolete\n',
       2
     )
 
-    expect(result.error).toContain('Welcome to WSL')
+    expect(result.error).toContain('Welcome to Ubuntu')
     expect(result.error).toContain('ERROR: unknown option --obsolete')
   })
 })

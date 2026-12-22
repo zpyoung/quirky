@@ -9,13 +9,11 @@ import { McpServersPane } from './mcp-servers/McpServersPane'
 import { VoicePane } from './voice/VoicePane'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
-import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
-import { wslHostDistroForTarget } from '@/lib/wsl-host-account-owner'
 import { translate } from '@/i18n/i18n'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 export function renderAgentsSettingsSection(context: SettingsRenderContext): React.JSX.Element {
-  const { model, navigation, terminal, view } = context
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="agents"
@@ -32,10 +30,6 @@ export function renderAgentsSettingsSection(context: SettingsRenderContext): Rea
             settings={model.settings}
             updateSettings={model.updateSettings}
             hostScope={model.settingsHostScope}
-            wslSupportedPlatform={terminal.localWslSupportedPlatform}
-            wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
-            wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
-            wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
           />
         </SettingsGroup>
       ) : null}
@@ -44,11 +38,7 @@ export function renderAgentsSettingsSection(context: SettingsRenderContext): Rea
 }
 
 export function renderAccountsSettingsSection(context: SettingsRenderContext): React.JSX.Element {
-  const { model, navigation, terminal, view } = context
-  const wslHostDistro = wslHostDistroForTarget(
-    model.settingsHostScope.target,
-    model.runtimeEnvironments
-  )
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="accounts"
@@ -64,27 +54,11 @@ export function renderAccountsSettingsSection(context: SettingsRenderContext): R
         <SettingsGroup bodyClassName="py-4">
           {!model.settingsHostScope.available ? (
             <SettingsHostScopeUnavailableNotice />
-          ) : wslHostDistro ? (
-            <AccountsPane
-              settings={model.settings}
-              updateSettings={model.updateSettings}
-              hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-              wslHostDistro={wslHostDistro}
-              wslSupportedPlatform={terminal.localWslSupportedPlatform}
-              wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
-              wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
-              wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
-            />
           ) : (
             <AccountsPane
               settings={model.settings}
               updateSettings={model.updateSettings}
               hostScope={model.settingsHostScope}
-              wslSupportedPlatform={terminal.runtimeWslSupportedPlatform}
-              wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-              wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-              wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-              accountOwnerPlatform={terminal.windowsTerminalCapabilities.hostPlatform}
             />
           )}
         </SettingsGroup>

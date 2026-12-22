@@ -79,16 +79,16 @@ function launchRecord(env: Record<string, string> = {}): string {
   const pidFile = join(dir, QUIRKYD_PID_FILENAME)
   return sh(
     `${captureQuirkydLaunchSshSessionCommand()} sleep 0 & echo $! > '${pidFile}' && ` +
-      `${writeQuirkydLaunchSshSessionCommand(mac, dir)} && cat '${pidFile}'`,
+      `${writeQuirkydLaunchSshSessionCommand(dir)} && cat '${pidFile}'`,
     env
   ).trim()
 }
 
 function probe(env: Record<string, string> = {}): string {
-  return parseQuirkydLaunchSshSession(sh(quirkydLaunchSshSessionProbeCommand(mac, dir, dir), env))
+  return parseQuirkydLaunchSshSession(sh(quirkydLaunchSshSessionProbeCommand(dir, dir), env))
 }
 
-describe.skipIf(process.platform === 'win32')('quirkyd launch SSH session', () => {
+describe.skipIf(false)('quirkyd launch SSH session', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'quirkyd-ssh-session-'))
     const bin = join(dir, 'bin')
@@ -119,7 +119,7 @@ describe.skipIf(process.platform === 'win32')('quirkyd launch SSH session', () =
     const pidFile = join(dir, QUIRKYD_PID_FILENAME)
     const out = sh(
       `${captureQuirkydLaunchSshSessionCommand()} sleep 0 & echo $! > '${pidFile}' && ` +
-        `${writeQuirkydLaunchSshSessionCommand(mac, dir)} && cat '${pidFile}'`
+        `${writeQuirkydLaunchSshSessionCommand(dir)} && cat '${pidFile}'`
     )
     const pid = out.trim()
     expect(pid).toMatch(/^\d+$/)
@@ -195,7 +195,7 @@ describe.skipIf(process.platform === 'win32')('quirkyd launch SSH session', () =
     const pidFile = join(dir, QUIRKYD_PID_FILENAME)
     sh(
       `${captureQuirkydLaunchSshSessionCommand()} sleep 0 & echo $! > '${pidFile}' && ` +
-        `${writeQuirkydLaunchSshSessionCommand(mac, data)}`
+        `${writeQuirkydLaunchSshSessionCommand(data)}`
     )
     expect(existsSync(join(data, QUIRKYD_LAUNCH_SSH_SESSION_FILENAME))).toBe(true)
   })
@@ -203,7 +203,7 @@ describe.skipIf(process.platform === 'win32')('quirkyd launch SSH session', () =
   it('removes an earlier record when this launch finds no session', () => {
     writeRecord('1', '1 500 Thu Oct 9 08:00:00 2026')
     sh(
-      `${captureQuirkydLaunchSshSessionCommand()} sleep 0 & ${writeQuirkydLaunchSshSessionCommand(mac, dir)}`,
+      `${captureQuirkydLaunchSshSessionCommand()} sleep 0 & ${writeQuirkydLaunchSshSessionCommand(dir)}`,
       {
         FAKE_PS_SHELL_PARENT: '300'
       }
@@ -257,7 +257,6 @@ describe('quirkyd launch command session record', () => {
     expect(quirkydLaunchCommand(mac, spec)).toContain(QUIRKYD_LAUNCH_SSH_SESSION_FILENAME)
     expect(quirkydLaunchCommand(mac, spec)).toMatch(/quirkyd_session=.* exec nohup /u)
     expect(quirkydLaunchCommand(linux, spec)).not.toContain('quirkyd_session')
-    expect(quirkydLaunchCommand(mac, spec, 'setsid')).not.toContain('quirkyd_session')
   })
 
   it('still prints the detached PID last', () => {

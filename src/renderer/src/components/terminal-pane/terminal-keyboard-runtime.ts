@@ -1,9 +1,12 @@
 import type { IDisposable } from '@xterm/xterm'
-import { TERMINAL_KITTY_SHIFT_ENTER_INPUT } from '../../../../shared/terminal-modified-enter-encoding'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from './pty-transport-types'
 import type { PaneCwdMap } from './resolve-split-cwd'
-import type { MacOptionAsAlt } from './terminal-shortcut-policy'
+import {
+  resolveTerminalShortcutAction,
+  type MacOptionAsAlt,
+  type TerminalShortcutEvent
+} from './terminal-shortcut-policy'
 import type {
   KeybindingOverrides,
   KeybindingPlatform,
@@ -13,38 +16,23 @@ import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/termin
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
 import { createOptionKeyLocationTracker } from '@/lib/keyboard-layout/option-key-location-state'
 import { createTerminalOptionKittyReleaseTracker } from './terminal-option-kitty-release'
-import {
-  createTerminalImeDeferredNewlineSender,
-  createTerminalImeModifiedEnterChordOwner,
-  getTerminalImeModifiedEnterKind
-} from './terminal-ime-deferred-newline'
+import { createTerminalImeDeferredNewlineSender } from './terminal-ime-deferred-newline'
 import { createTerminalImeDeferredChordSender } from './terminal-ime-deferred-chord'
 import {
   sendCapturedTerminalInput,
-  requestCapturedTerminalReconfirmation,
   type TerminalCapturedInputBinding
 } from './terminal-captured-input-dispatch'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
-import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
-import { hasCtrlEnterCsiUAuthorityForPane } from './terminal-ctrl-enter'
 import { titleHasExplicitAgentIdentity } from './title-agent-identity'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { resolveTerminalInputHostPlatform } from './terminal-input-host-platform'
-import { isLocalWindowsConptyPaneForCtrlArrow } from './terminal-ctrl-arrow-conpty'
-import { keyboardEventBelongsToScope } from './terminal-keyboard-scope'
-import {
-  isEditableTarget,
-  resolveTerminalKeyboardShortcutAction
-} from './terminal-keyboard-shortcut-matching'
 import { createTerminalNativeOnlyShortcutTracker } from './terminal-native-only-shortcut'
 
 type RuntimeOptions = {
   tabId: string
   worktreeId: string
   isMac: boolean
-  isWindows: boolean
   shortcutPlatform: KeybindingPlatform
   keyboardScopeRef: React.RefObject<HTMLElement | null>
   managerRef: React.RefObject<PaneManager | null>
@@ -61,16 +49,10 @@ type RuntimeOptions = {
 export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
   const {
     tabId,
-    worktreeId,
     isMac,
-    isWindows,
-    shortcutPlatform,
-    keyboardScopeRef,
     managerRef,
     paneTransportsRef,
     panePtyBindingsRef,
-    paneCwdRef,
-    fallbackCwd,
     macOptionAsAltRef,
     paneKittyKeyboardModesRef,
     keybindings,
@@ -78,102 +60,10 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
   } = options
   const optionKeyLocations = createOptionKeyLocationTracker()
   const optionKittyReleases = createTerminalOptionKittyReleaseTracker()
-  const heldImeEnterModifiers = new Set<'shift' | 'ctrl'>()
-  const terminalImeEnterModifierKeydowns = new Set<'shift' | 'ctrl'>()
   const nativeOnlyShortcutTracker = createTerminalNativeOnlyShortcutTracker()
   const deferredNewlineSender = createTerminalImeDeferredNewlineSender()
   const deferredChordSender = createTerminalImeDeferredChordSender()
-  const modifiedEnterChordOwner = createTerminalImeModifiedEnterChordOwner()
-  const observedEnterKeydownTimeStamps = new Map<string, number[]>()
 
-  const reconcileHeldImeEnterModifiers = (event: KeyboardEvent, preserve = false): void => {
-    for (const [kind, pressed] of [
-      ['shift', event.getModifierState('Shift')],
-      ['ctrl', event.getModifierState('Control')]
-    ] as const) {
-      const belongs =
-        preserve &&
-        modifiedEnterChordOwner.absorb({ kind, code: event.code, timeStamp: event.timeStamp })
-      if (!pressed && !belongs && heldImeEnterModifiers.delete(kind)) {
-        modifiedEnterChordOwner.release({ kind, code: event.code, timeStamp: event.timeStamp })
-      }
-    }
-  }
-  const getHeldImeEnterModifier = () =>
-    heldImeEnterModifiers.size === 1 ? (heldImeEnterModifiers.values().next().value ?? null) : null
-  const getImeEnterModifier = (event: KeyboardEvent) => {
-    const kind = getTerminalImeModifiedEnterKind(event)
-    if (kind || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
-      return kind
-    }
-    return getHeldImeEnterModifier()
-  }
-  const getModifiedEnterChord = (event: KeyboardEvent) => {
-    const kind = getImeEnterModifier(event)
-    return kind ? { kind, code: event.code, timeStamp: event.timeStamp } : null
-  }
-  const onModifierDown = (event: KeyboardEvent): void => {
-    reconcileHeldImeEnterModifiers(event, event.key === 'Enter' && event.keyCode === 13)
-    optionKeyLocations.keyDown(event)
-    if (isWindows && (event.key === 'Shift' || event.key === 'Control')) {
-      const manager = managerRef.current
-      const scope = keyboardScopeRef.current
-      const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
-      if (
-        pane &&
-        (!scope || keyboardEventBelongsToScope(event, scope)) &&
-        !isEditableTarget(event.target)
-      ) {
-        const kind = event.key === 'Shift' ? 'shift' : 'ctrl'
-        heldImeEnterModifiers.add(kind)
-        terminalImeEnterModifierKeydowns.add(kind)
-      }
-    }
-  }
-  const isLocalWindowsConptyPane = (): boolean => {
-    const manager = managerRef.current
-    const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
-    if (!pane) {
-      return false
-    }
-    return isLocalWindowsConptyPaneForCtrlArrow({
-      isWindows,
-      userAgent: navigator.userAgent,
-      state: useAppStore.getState(),
-      worktreeId,
-      tabId,
-      paneId: pane.id,
-      paneCwd: paneCwdRef.current,
-      fallbackCwd,
-      transport: paneTransportsRef.current.get(pane.id) ?? null
-    })
-  }
-  const getActivePaneWindowsShiftEnterEncoding = () => {
-    const manager = managerRef.current
-    const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
-    if (!pane) {
-      return 'alt-enter' as const
-    }
-    const state = useAppStore.getState()
-    const paneKey = makePaneKey(tabId, pane.leafId)
-    return resolveWindowsShiftEnterEncodingForPane(
-      state,
-      paneKey,
-      isLocalWindowsConptyPane() ? state.runtimePaneTitlesByTabId[tabId]?.[pane.id] : undefined
-    )
-  }
-  const isActivePaneWindowsTerminalHost = (): boolean => {
-    const manager = managerRef.current
-    const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
-    return (
-      resolveTerminalInputHostPlatform({
-        clientPlatform: shortcutPlatform,
-        state: useAppStore.getState(),
-        worktreeId,
-        transport: pane ? (paneTransportsRef.current.get(pane.id) ?? null) : null
-      }) === 'win32'
-    )
-  }
   const getKittyKeyboardFlagsActivePane = (): number => {
     const manager = managerRef.current
     const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
@@ -183,19 +73,6 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     const manager = managerRef.current
     const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
     return pane ? (paneKittyKeyboardModesRef?.current.get(pane.id)?.modifyOtherKeys ?? 0) : 0
-  }
-  const hasActivePaneCtrlEnterCsiUAuthority = (): boolean => {
-    const manager = managerRef.current
-    const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
-    if (!pane) {
-      return false
-    }
-    const state = useAppStore.getState()
-    return hasCtrlEnterCsiUAuthorityForPane(
-      state,
-      makePaneKey(tabId, pane.leafId),
-      isLocalWindowsConptyPane() ? state.runtimePaneTitlesByTabId[tabId]?.[pane.id] : undefined
-    )
   }
   const isActivePaneNonAgentFullScreen = (): boolean => {
     const manager = managerRef.current
@@ -218,23 +95,16 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     }
     return !titleHasExplicitAgentIdentity(state.runtimePaneTitlesByTabId[tabId]?.[pane.id] ?? '')
   }
-  const resolveShortcutEvent = (
-    event: Parameters<typeof resolveTerminalKeyboardShortcutAction>[0]
-  ) =>
-    resolveTerminalKeyboardShortcutAction(
+  const resolveShortcutEvent = (event: TerminalShortcutEvent) =>
+    resolveTerminalShortcutAction(
       event,
       isMac,
       macOptionAsAltRef.current,
       optionKeyLocations.get(),
-      isWindows,
       keybindings,
-      isLocalWindowsConptyPane,
       getKittyKeyboardFlagsActivePane,
       getLayoutCharacterForCode,
-      getActivePaneWindowsShiftEnterEncoding,
-      isActivePaneWindowsTerminalHost,
       terminalShortcutPolicy,
-      hasActivePaneCtrlEnterCsiUAuthority,
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen
     )
@@ -264,29 +134,15 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       })
       if (sent) {
         recordTerminalUserInputForLeaf(tabId, pane.leafId)
-        if (overrideData === TERMINAL_KITTY_SHIFT_ENTER_INPUT) {
-          requestCapturedTerminalReconfirmation(
-            panePtyBindingsRef.current.get(pane.id),
-            capturedBinding
-          )
-        }
       }
     }
   }
   return {
     optionKeyLocations,
     optionKittyReleases,
-    heldImeEnterModifiers,
-    terminalImeEnterModifierKeydowns,
     nativeOnlyShortcutTracker,
     deferredNewlineSender,
     deferredChordSender,
-    modifiedEnterChordOwner,
-    observedEnterKeydownTimeStamps,
-    reconcileHeldImeEnterModifiers,
-    getImeEnterModifier,
-    getModifiedEnterChord,
-    onModifierDown,
     resolveShortcutEvent,
     createCapturedInputSender
   }

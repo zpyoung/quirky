@@ -15,7 +15,6 @@ import type { Repo } from '../../shared/repo-types'
 
 type LocalGitExecOptions = {
   cwd: string
-  wslDistro?: string
 }
 
 // Why: mirrors fetchGitHubPullRequestHeadRef so both forges pin the durable head ref the same way.

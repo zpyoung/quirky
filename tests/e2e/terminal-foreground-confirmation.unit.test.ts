@@ -6,7 +6,6 @@ const { spawnMock, resolveForegroundMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('node-pty', () => ({ spawn: spawnMock }))
-vi.mock('../../src/main/pwsh', () => ({ isPwshAvailable: vi.fn(() => false) }))
 vi.mock('../../src/main/providers/agent-foreground-process', () => ({
   resolveAgentForegroundProcessWithAvailability: async (...args: unknown[]) => {
     const value = await resolveForegroundMock(...args)
@@ -19,11 +18,11 @@ vi.mock('../../src/main/providers/agent-foreground-process', () => ({
 import { createPtySubprocess } from '../../src/main/daemon/pty-subprocess'
 import { createPaneForegroundAgentTracker } from '../../src/renderer/src/components/terminal-pane/pane-foreground-agent-tracker'
 
-function mockWindowsPty() {
+function mockShellPty() {
   const exitListeners: ((event: { exitCode: number }) => void)[] = []
   return {
     pid: 12345,
-    process: 'powershell.exe',
+    process: 'zsh',
     write: vi.fn(),
     resize: vi.fn(),
     kill: vi.fn(),
@@ -43,7 +42,7 @@ describe('daemon foreground confirmation composes with pane tracking', () => {
     spawnMock.mockReset()
     resolveForegroundMock.mockReset()
     platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32' })
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
   })
 
   afterEach(() => {
@@ -66,7 +65,7 @@ describe('daemon foreground confirmation composes with pane tracking', () => {
   }
 
   it('keeps a restored Droid through a scan resolving after the old cache window', async () => {
-    spawnMock.mockReturnValue(mockWindowsPty())
+    spawnMock.mockReturnValue(mockShellPty())
     let resolveFresh!: (value: string) => void
     resolveForegroundMock.mockReturnValue(
       new Promise<string>((resolve) => {
@@ -93,8 +92,8 @@ describe('daemon foreground confirmation composes with pane tracking', () => {
   })
 
   it('clears launch identity after one fresh scan confirms a real shell exit', async () => {
-    spawnMock.mockReturnValue(mockWindowsPty())
-    resolveForegroundMock.mockResolvedValue('powershell.exe')
+    spawnMock.mockReturnValue(mockShellPty())
+    resolveForegroundMock.mockResolvedValue('zsh')
     const publish = vi.fn()
     const { tracker } = await createComposedTracker(publish)
 
@@ -106,10 +105,10 @@ describe('daemon foreground confirmation composes with pane tracking', () => {
   })
 
   it('fails closed without claiming shell when every fresh scan is unavailable', async () => {
-    spawnMock.mockReturnValue(mockWindowsPty())
+    spawnMock.mockReturnValue(mockShellPty())
     resolveForegroundMock.mockResolvedValue({
       available: false,
-      processName: 'powershell.exe'
+      processName: 'zsh'
     })
     const publish = vi.fn()
     const { tracker } = await createComposedTracker(publish)

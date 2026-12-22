@@ -1,4 +1,3 @@
-import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-ref'
@@ -22,7 +21,6 @@ import { hasWorktreeBaseCommitRef } from './worktree-base-ref-probe'
 import { withRepoRefMaintenancePaused } from './local-repo-ref-maintenance'
 import { gitExecFileAsync } from './runner'
 import { runWithGitReadCacheInvalidation } from './status'
-import { invalidateWslLinkedWorktreeGitRouting } from './wsl-linked-worktree-git-routing'
 import {
   unlockWorktreePreparation,
   unlockWorktreePreparationAtPath,
@@ -76,13 +74,7 @@ export async function prepareWorktreeCreateCheckout(
           }
           // Why: reset materializes files without running user post-checkout hooks before submit.
           await gitExecFileAsync(
-            [
-              ...(await checkoutWorkersArgs),
-              ...windowsLongPathGitArgs(worktreePath),
-              'reset',
-              '--hard',
-              materializationBase
-            ],
+            [...(await checkoutWorkersArgs), 'reset', '--hard', materializationBase],
             {
               ...gitExecOptions(worktreePath, options),
               admissionClass: 'checkout',
@@ -206,7 +198,7 @@ export async function finalizePreparedWorktree(
         await gitExecFileAsync(
           [
             ...(await checkoutWorkersGitArgs(preparedPath, finalizeGitOptions)),
-            ...windowsLongPathGitArgs(preparedPath),
+
             'reset',
             '--hard',
             targetHead
@@ -217,37 +209,16 @@ export async function finalizePreparedWorktree(
 
       let moved = false
       try {
-        try {
-          await verifyOwnership()
-          // Why: `-f -f` moves the locked preparation while preserving its lock reason (Git >=2.25).
-          await gitExecFileAsync(
-            [
-              ...windowsLongPathGitArgs(repoPath),
-              'worktree',
-              'move',
-              '-f',
-              '-f',
-              preparedPath,
-              worktreePath
-            ],
-            gitExecOptions(repoPath, finalizeGitOptions)
-          )
-          moved = true
-        } finally {
-          // The move rewrites both `.git` markers, and a failure can have rewritten one.
-          invalidateWslLinkedWorktreeGitRouting(preparedPath)
-          invalidateWslLinkedWorktreeGitRouting(worktreePath)
-        }
+        await verifyOwnership()
+        // Why: `-f -f` moves the locked preparation while preserving its lock reason (Git >=2.25).
+        await gitExecFileAsync(
+          ['worktree', 'move', '-f', '-f', preparedPath, worktreePath],
+          gitExecOptions(repoPath, finalizeGitOptions)
+        )
+        moved = true
         await verifyOwnership()
         await gitExecFileAsync(
-          [
-            ...windowsLongPathGitArgs(worktreePath),
-            'checkout',
-            '--no-track',
-            '-b',
-            branch,
-            targetHead
-          ],
+          ['checkout', '--no-track', '-b', branch, targetHead],
           gitExecOptions(worktreePath, finalizeGitOptions)
         )
         await verifyOwnership()

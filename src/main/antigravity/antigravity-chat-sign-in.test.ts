@@ -218,7 +218,7 @@ it("shows the helper's link, reads signed in only once a session starts, then re
     methodId: 'oauth-personal'
   })
   for (const path of [folder, join(folder, 'antigravity-acp')]) {
-    expect(process.platform === 'win32' || ((await stat(path)).mode & 0o777) === 0o700).toBe(true)
+    expect(((await stat(path)).mode & 0o777) === 0o700).toBe(true)
   }
   finishBrowser()
   expect(await stateAfter(flowId, 'waiting')).toEqual({ flowId, phase: 'verifying' })
@@ -280,8 +280,7 @@ it("saves the checking session's models as the chats' catalog, for the first cha
   expect(await stateAfter(flowId, 'verifying')).toEqual({ flowId, phase: 'signedIn' })
   const fingerprint = agentModelCatalogFingerprint({
     agent: 'antigravity',
-    accountHome: { variable: 'GEMINI_HOME', path: folder },
-    wslDistro: null
+    accountHome: { variable: 'GEMINI_HOME', path: folder }
   })
   expect(agentModelCatalogStore.get(fingerprint)?.live?.models.map((model) => model.id)).toEqual([
     'gemini-3.8-flash-high',

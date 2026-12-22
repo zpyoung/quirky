@@ -25,7 +25,7 @@ export async function getSubmoduleStatus(
   const submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
   const limit = resolveGitStatusLimit(options.limit)
   // Why: staged expansion only represents HEAD→index; scanning the submodule worktree is wasted work.
-  // These three reads are independent, so they run concurrently — on SSH/WSL each one is a real round trip.
+  // These three reads are independent, so they run concurrently — over SSH each one is a real round trip.
   const [workingResult, fromOid, toOid] = await Promise.all([
     options.staged
       ? Promise.resolve<GitStatusResult>({ entries: [], conflictOperation: 'unknown' })

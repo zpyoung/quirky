@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { shouldRenderDesktopWindowChrome } from './desktop-window-chrome'
 
 describe('shouldRenderDesktopWindowChrome', () => {
-  it('renders custom chrome for frameless desktop Linux and Windows windows', () => {
+  it('renders custom chrome for frameless desktop Linux windows', () => {
     expect(shouldRenderDesktopWindowChrome({ platform: 'linux', isWebClient: false })).toBe(true)
-    expect(shouldRenderDesktopWindowChrome({ platform: 'win32', isWebClient: false })).toBe(true)
   })
 
   it('keeps macOS on native traffic lights', () => {

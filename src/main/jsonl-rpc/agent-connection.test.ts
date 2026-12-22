@@ -2,7 +2,6 @@ import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@quirky/process-host/process-spec'
 import { createFakePipedChild } from '../../shared/__fixtures__/fake-spawned-child'
-import { ROOT_ONLY_GRACEFUL_EXIT_MS } from '../provider-process/provider-process-close'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../provider-process/provider-process-supervisor'
 import type { terminateProviderProcessTree } from '../provider-process/provider-process-teardown'
 import { JsonlRpcAgentConnection, type JsonlRpcAgentConnectionOptions } from './agent-connection'
@@ -14,8 +13,7 @@ vi.mock('../provider-process/provider-process-teardown', () => ({
   terminateProviderProcessTree: teardown
 }))
 const opened: { connection: JsonlRpcAgentConnection; exit: () => void }[] = []
-const grace =
-  process.platform === 'win32' ? ROOT_ONLY_GRACEFUL_EXIT_MS : PROVIDER_SUPERVISOR_MAX_STOP_MS
+const grace = PROVIDER_SUPERVISOR_MAX_STOP_MS
 
 function fixture(
   options: JsonlRpcAgentConnectionOptions = {},
@@ -64,7 +62,7 @@ describe('JSON-lines RPC process ownership', () => {
       expect.objectContaining({
         cwd: '/execution-host/folder',
         env: expect.objectContaining({ PI_CODING_AGENT_DIR: '/host/account' }),
-        stdio: ['pipe', 'pipe', 'pipe', ...(process.platform === 'win32' ? [] : ['ipc'])]
+        stdio: ['pipe', 'pipe', 'pipe', 'ipc']
       })
     )
     expect(spawn.mock.calls[0][0].env).not.toHaveProperty('STRIPPED')

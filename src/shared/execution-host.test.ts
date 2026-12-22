@@ -48,15 +48,11 @@ describe('execution host identity', () => {
 
   it('labels the local host by platform and by navigator detection', () => {
     expect(getLocalExecutionHostLabel('darwin')).toBe('Local Mac')
-    expect(getLocalExecutionHostLabel('win32')).toBe('Local Windows')
     expect(getLocalExecutionHostLabel('linux')).toBe('Local Linux')
     expect(getLocalExecutionHostLabel('freebsd')).toBe('This computer')
 
     // With no explicit platform, the label is derived from navigator.userAgent
     // (the path the live host-selector dialog uses).
-    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
-    expect(getLocalExecutionHostLabel()).toBe('Local Windows')
-
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })
     expect(getLocalExecutionHostLabel()).toBe('Local Linux')
 

@@ -75,7 +75,7 @@ export async function getPRByNumber(
     if (sidebarData) {
       return hydratePullRequestLookupData(ownerRepo, sidebarData, ghOptions, executionScope)
     }
-    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
+    noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1)
     const { stdout } = await ghExecFileAsync(
       [
         'pr',
@@ -164,7 +164,7 @@ export async function lookupPRByNumber(args: {
   }
 
   try {
-    noteRepositoryRateLimitSpend(null, 'graphql', 1, args.ghOptions)
+    noteRepositoryRateLimitSpend(null, 'graphql', 1)
     const { stdout } = await ghExecFileAsync(
       ['pr', 'view', String(args.number), '--json', PR_LOOKUP_JSON_FIELDS],
       args.ghOptions

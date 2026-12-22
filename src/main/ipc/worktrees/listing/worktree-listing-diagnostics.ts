@@ -18,7 +18,7 @@ const SCAN_FAILURE_REASON_MAX_CHARS = 240
 
 /**
  * The cause a retained-but-unscannable repo shows the user. The first two lines carry the
- * classifier's summary plus its `Wsl/Service/WSL_E_*` code; everything after is the raw command.
+ * classifier's summary and code; everything after is the raw command.
  */
 export function describeWorktreeScanFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)

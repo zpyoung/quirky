@@ -116,32 +116,6 @@ describe('resolveDocPreviewTargetPath', () => {
     expect(resolveDocPreviewTargetPath(grant, '../docs-private/secret.html')).toBeNull()
   })
 
-  it('keeps a Windows drive root addressable instead of turning it drive-relative', () => {
-    const grant = mintDocPreviewGrant({
-      owner: sshOwner,
-      root: 'C:\\',
-      entryRelativePath: 'index.html',
-      browserPageId: 'page-1'
-    })
-
-    expect(resolveDocPreviewTargetPath(grant, 'index.html')).toBe('C:\\index.html')
-  })
-
-  it('follows the owning host path flavor rather than this process platform', () => {
-    const windowsGrant = mintDocPreviewGrant({
-      owner: sshOwner,
-      root: 'C:\\srv\\repo\\docs',
-      entryRelativePath: 'index.html',
-      browserPageId: 'page-1'
-    })
-
-    expect(authorizeDocPreviewDirectory(windowsGrant.id, 'assets/logo.png')).toBe(true)
-    expect(resolveDocPreviewTargetPath(windowsGrant, 'assets/logo.png')).toBe(
-      'C:\\srv\\repo\\docs\\assets\\logo.png'
-    )
-    expect(resolveDocPreviewTargetPath(windowsGrant, '../secret.env')).toBeNull()
-  })
-
   it('normalizes a trailing separator on the root', () => {
     const grant = mintDocPreviewGrant({
       owner: sshOwner,
@@ -190,22 +164,6 @@ describe('resolveDocPreviewTargetPath', () => {
     expect(authorizeDocPreviewDirectory(grant.id, 'assets\\secret.txt')).toBe(false)
     expect(authorizeDocPreviewDirectory('0'.repeat(32), 'assets/chart.js')).toBe(false)
     expect(grant.authorizedRoots).toEqual([])
-  })
-
-  it('uses Windows semantics when authorizing a sibling directory', () => {
-    const grant = mintDocPreviewGrant({
-      owner: sshOwner,
-      requestBase: 'C:\\srv\\repo',
-      root: 'C:\\srv\\repo\\docs',
-      entryRelativePath: 'docs/report.html',
-      browserPageId: 'page-1'
-    })
-
-    expect(authorizeDocPreviewDirectory(grant.id, 'assets/chart.js')).toBe(true)
-    expect(resolveDocPreviewTargetPath(grant, 'assets/chart.js')).toBe(
-      'C:\\srv\\repo\\assets\\chart.js'
-    )
-    expect(authorizeDocPreviewDirectory(grant.id, '../outside/secret.txt')).toBe(false)
   })
 })
 
@@ -275,15 +233,7 @@ describe('toRuntimeWorktreeRelativePath', () => {
     expect(toRuntimeWorktreeRelativePath('/srv/repo', '/srv/repo')).toBeNull()
   })
 
-  it('uses Windows semantics for a Windows worktree root', () => {
-    expect(toRuntimeWorktreeRelativePath('C:\\srv\\repo', 'C:\\srv\\repo\\docs\\index.html')).toBe(
-      'docs/index.html'
-    )
-    expect(toRuntimeWorktreeRelativePath('C:\\srv\\repo', 'D:\\other\\index.html')).toBeNull()
-  })
-
   it('represents an explicitly authorized worktree root as the empty relative directory', () => {
     expect(toRuntimeWorktreeRelativeDirectoryPath('/srv/repo', '/srv/repo')).toBe('')
-    expect(toRuntimeWorktreeRelativeDirectoryPath('C:\\srv\\repo', 'C:\\srv\\repo')).toBe('')
   })
 })

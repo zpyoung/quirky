@@ -69,49 +69,25 @@ import {
 } from './managed-agent-hook-registry'
 import { ClaudeHookService } from '../claude/hook-service'
 
-async function withPlatform<T>(platform: NodeJS.Platform, run: () => T | Promise<T>): Promise<T> {
-  const original = Object.getOwnPropertyDescriptor(process, 'platform')
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  try {
-    return await run()
-  } finally {
-    if (original) {
-      Object.defineProperty(process, 'platform', original)
-    }
-  }
-}
-
-const STALE_WINDOWS_HOOK = [
-  '@echo off',
-  'setlocal',
-  'if "%QUIRKY_AGENT_HOOK_PORT%"=="" goto :quirky_agent_hook_drain_stdin',
-  ':quirky_agent_hook_drain_stdin',
-  '"%SystemRoot%\\System32\\more.com" >nul 2>nul',
-  'exit /b 0',
-  ''
-].join('\r\n')
+const STALE_HOOK = ['#!/bin/sh', 'exit 0', ''].join('\n')
 
 describe('refreshManagedScriptIfPresent', () => {
   it('rewrites an existing script and refuses to create a missing one', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'quirky-hook-refresh-unit-'))
     try {
-      const present = join(dir, 'present.cmd')
+      const present = join(dir, 'present.sh')
       writeFileSync(present, 'stale')
       expect(await refreshManagedScriptIfPresent(present, 'fresh')).toBe(true)
       expect(readFileSync(present, 'utf8')).toBe('fresh')
 
-      if (process.platform !== 'win32') {
-        chmodSync(present, 0o600)
-      }
+      chmodSync(present, 0o600)
       const fixedTime = new Date(1_000)
       utimesSync(present, fixedTime, fixedTime)
       expect(await refreshManagedScriptIfPresent(present, 'fresh')).toBe(true)
       expect(statSync(present).mtimeMs).toBe(fixedTime.getTime())
-      if (process.platform !== 'win32') {
-        expect(statSync(present).mode & 0o777).toBe(0o755)
-      }
+      expect(statSync(present).mode & 0o777).toBe(0o755)
 
-      const missing = join(dir, 'missing.cmd')
+      const missing = join(dir, 'missing.sh')
       expect(await refreshManagedScriptIfPresent(missing, 'fresh')).toBe(false)
       expect(existsSync(missing)).toBe(false)
     } finally {
@@ -129,17 +105,17 @@ describe('managed hook script refresh', () => {
       // CLI — and possibly no config dir Quirky may create. Seed only the script.
       const hooksDir = join(home, '.quirky', 'agent-hooks')
       mkdirSync(hooksDir, { recursive: true })
-      writeFileSync(join(hooksDir, 'claude-hook.cmd'), STALE_WINDOWS_HOOK)
+      writeFileSync(join(hooksDir, 'claude-hook.sh'), STALE_HOOK)
 
-      await withPlatform('win32', () => new ClaudeHookService().refreshManagedScripts())
+      await new ClaudeHookService().refreshManagedScripts()
 
-      const refreshed = readFileSync(join(hooksDir, 'claude-hook.cmd'), 'utf8')
-      expect(refreshed).toContain('if "%QUIRKY_AGENT_HOOK_PORT%"=="" exit /b 0')
-      expect(refreshed).not.toContain('if "%QUIRKY_AGENT_HOOK_PORT%"=="" goto')
+      const refreshed = readFileSync(join(hooksDir, 'claude-hook.sh'), 'utf8')
+      expect(refreshed).not.toBe(STALE_HOOK)
+      expect(refreshed).toContain('QUIRKY_AGENT_HOOK_PORT')
       // Why: refresh must not resurrect config for a CLI the user may have removed.
       expect(existsSync(join(home, '.claude'))).toBe(false)
       // Why: the statusline script was never installed here, so it must not appear.
-      expect(existsSync(join(hooksDir, 'claude-statusline.cmd'))).toBe(false)
+      expect(existsSync(join(hooksDir, 'claude-statusline.sh'))).toBe(false)
     } finally {
       homedirMock.mockImplementation(() => process.env.HOME ?? tmpdir())
       rmSync(home, { recursive: true, force: true })
@@ -157,11 +133,9 @@ describe('managed hook script refresh', () => {
     delete process.env.XDG_CONFIG_HOME
     try {
       // Why awaited: the Codex installer waits for Codex's hook hashes before it writes.
-      await withPlatform('win32', async () => {
-        for (const [, install] of MANAGED_AGENT_HOOK_INSTALLERS) {
-          await install()
-        }
-      })
+      for (const [, install] of MANAGED_AGENT_HOOK_INSTALLERS) {
+        await install()
+      }
       const hooksDir = join(home, '.quirky', 'agent-hooks')
       const files = readdirSync(hooksDir)
       expect(files.length).toBeGreaterThan(0)
@@ -207,11 +181,9 @@ describe('managed hook script refresh', () => {
     const home = mkdtempSync(join(tmpdir(), 'quirky-hook-refresh-empty-'))
     homedirMock.mockReturnValue(home)
     try {
-      await withPlatform('win32', async () => {
-        for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-          await expect(refresh(), `${agent} refresh on empty home`).resolves.toBeUndefined()
-        }
-      })
+      for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
+        await expect(refresh(), `${agent} refresh on empty home`).resolves.toBeUndefined()
+      }
       // Why: a refresh pass on a machine with no prior installs must be a strict no-op.
       expect(readdirSync(home)).toEqual([])
     } finally {

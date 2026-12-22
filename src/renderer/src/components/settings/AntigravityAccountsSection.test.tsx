@@ -134,14 +134,14 @@ describe('native Antigravity Accounts', () => {
     render(
       <AntigravityAccountsSection
         owner={{ kind: 'environment', environmentId: 'remote' }}
-        target={{ runtime: 'wsl', wslDistro: 'Ubuntu' }}
+        target={{ runtime: 'wsl' }}
         label="Remote Ubuntu"
       />
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('Unsupported owning distro')
     expect(callAntigravityAccounts).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'remote' },
-      { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      { runtime: 'wsl' },
       'List'
     )
     expect(screen.queryByRole('button', { name: 'Save current account' })).toBeNull()

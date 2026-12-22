@@ -36,8 +36,7 @@ export function createManagedHookLocalFilesystem(): SFTPWrapper {
       stat(path, (error, stats) => finish(callback, error, stats))
     },
     readdir(path: string, callback: Callback<{ filename: string }[]>): void {
-      // Why names only: Kiro lists its agent configs by name; attrs have no consumer,
-      // matching the WSL adapter's `{ filename }` entries.
+      // Why names only: Kiro lists its agent configs by name; attrs have no consumer.
       readdir(path, (error, names) =>
         finish(
           callback,

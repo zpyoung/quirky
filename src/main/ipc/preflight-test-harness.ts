@@ -7,14 +7,11 @@ export type HandlerMap = Record<string, (_event?: unknown, args?: unknown) => Pr
 export type PreflightMocks = {
   handleMock: Mock
   execFileAsyncMock: Mock
-  runWslProcessMock?: Mock
   hydrateShellPathMock: Mock
   mergePathSegmentsMock: Mock
   resolveCliCommandsMock: Mock
   isCommandOnLocalPathMock: Mock
   listLocalCommandPathsMock: Mock
-  mergePersistedWindowsPathAsyncMock: Mock
-  mergePersistedWindowsPathMock: Mock
 }
 
 /** Shared per-test reset: mock defaults, cleared cache, darwin platform, fresh handler map. */
@@ -22,19 +19,15 @@ export function resetPreflightMocks(mocks: PreflightMocks, handlers: HandlerMap)
   const {
     handleMock,
     execFileAsyncMock,
-    runWslProcessMock,
     hydrateShellPathMock,
     mergePathSegmentsMock,
     resolveCliCommandsMock,
     isCommandOnLocalPathMock,
-    listLocalCommandPathsMock,
-    mergePersistedWindowsPathAsyncMock,
-    mergePersistedWindowsPathMock
+    listLocalCommandPathsMock
   } = mocks
 
   handleMock.mockReset()
   execFileAsyncMock.mockReset()
-  runWslProcessMock?.mockReset()
   hydrateShellPathMock.mockReset()
   hydrateShellPathMock.mockResolvedValue({ segments: [], ok: false, failureReason: 'no_shell' })
   mergePathSegmentsMock.mockReset()
@@ -43,9 +36,6 @@ export function resetPreflightMocks(mocks: PreflightMocks, handlers: HandlerMap)
   // still assert on the command names they were written against.
   listLocalCommandPathsMock.mockReset()
   listLocalCommandPathsMock.mockResolvedValue([])
-  mergePersistedWindowsPathAsyncMock.mockReset()
-  mergePersistedWindowsPathAsyncMock.mockResolvedValue(undefined)
-  mergePersistedWindowsPathMock.mockReset()
   // Why: existing tests should keep treating `which` as the only source
   // unless a case explicitly exercises the install-dir fallback.
   resolveCliCommandsMock.mockReset()
@@ -57,7 +47,7 @@ export function resetPreflightMocks(mocks: PreflightMocks, handlers: HandlerMap)
   // drive detection identically without a real subprocess.
   isCommandOnLocalPathMock.mockReset()
   isCommandOnLocalPathMock.mockImplementation(async (command: string) => {
-    const finder = process.platform === 'win32' ? 'where' : 'which'
+    const finder = 'which'
     try {
       const { stdout } = await execFileAsyncMock(finder, [command])
       return String(stdout)

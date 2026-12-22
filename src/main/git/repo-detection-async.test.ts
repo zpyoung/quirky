@@ -89,35 +89,30 @@ describe('asynchronous repository detection with real Git', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'preserves newlines, dollar signs and trailing spaces in roots and linked identity',
-    async () => {
-      const repo = join(fixture, 'repo\nwith dollar$ and trailing space ')
-      const nested = join(repo, 'nested\n')
-      mkdirSync(nested, { recursive: true })
-      await git(repo, ['init', '--quiet'])
-      await git(repo, [
-        '-c',
-        'user.name=Quirky Test',
-        '-c',
-        'user.email=quirky@example.invalid',
-        'commit',
-        '--allow-empty',
-        '--quiet',
-        '-m',
-        'fixture'
-      ])
-      const linked = join(fixture, 'linked\n ')
-      await git(repo, ['worktree', 'add', '--quiet', '-b', 'edge-linked', linked])
-      for (const path of [repo, nested, linked]) {
-        await expectSameDetection(path)
-      }
-      expect((await inspectGitRepoForRegistrationAsync(nested)).rootPath).toBe(realpathSync(repo))
-      expect((await inspectGitRepoForRegistrationAsync(linked)).mainRepoPath).toBe(
-        realpathSync(repo)
-      )
+  it('preserves newlines, dollar signs and trailing spaces in roots and linked identity', async () => {
+    const repo = join(fixture, 'repo\nwith dollar$ and trailing space ')
+    const nested = join(repo, 'nested\n')
+    mkdirSync(nested, { recursive: true })
+    await git(repo, ['init', '--quiet'])
+    await git(repo, [
+      '-c',
+      'user.name=Quirky Test',
+      '-c',
+      'user.email=quirky@example.invalid',
+      'commit',
+      '--allow-empty',
+      '--quiet',
+      '-m',
+      'fixture'
+    ])
+    const linked = join(fixture, 'linked\n ')
+    await git(repo, ['worktree', 'add', '--quiet', '-b', 'edge-linked', linked])
+    for (const path of [repo, nested, linked]) {
+      await expectSameDetection(path)
     }
-  )
+    expect((await inspectGitRepoForRegistrationAsync(nested)).rootPath).toBe(realpathSync(repo))
+    expect((await inspectGitRepoForRegistrationAsync(linked)).mainRepoPath).toBe(realpathSync(repo))
+  })
 
   it('preserves symlink target identity and rejects its invalid nested marker without Git', async () => {
     const repo = join(fixture, 'target')
@@ -125,7 +120,7 @@ describe('asynchronous repository detection with real Git', () => {
     mkdirSync(nested, { recursive: true })
     await git(repo, ['init', '--quiet'])
     const alias = join(fixture, 'alias')
-    symlinkSync(nested, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    symlinkSync(nested, alias, 'dir')
     await expectSameDetection(alias)
     vi.spyOn(runner, 'gitExecFileSync').mockImplementation(() => {
       throw new Error('Git unavailable')

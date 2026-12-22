@@ -37,7 +37,7 @@ describe('native OpenCode startup submission intent', () => {
     expect(plan?.launchCommand).toContain("run -- 'task'")
   })
 
-  it.each(['posix', 'powershell', 'cmd'] as const)(
+  it.each(['posix'] as const)(
     'keeps run and its flags before a positional message in %s',
     (shell) => {
       for (const agent of ['opencode', 'opencode2'] as const) {
@@ -46,12 +46,12 @@ describe('native OpenCode startup submission intent', () => {
           agent,
           prompt,
           cmdOverrides: { [agent]: 'opencode --log-level debug run --standalone' },
-          platform: shell === 'posix' ? 'linux' : 'win32',
+          platform: 'linux',
           shell,
           agentEnv: { CUSTOM_CONFIG: 'kept' }
         })
         expect(plan).not.toBeNull()
-        const parsed = tokenizeStartupCommand(plan?.launchCommand ?? '', shell)
+        const parsed = tokenizeStartupCommand(plan?.launchCommand ?? '')
         expect(parsed.ok).toBe(true)
         if (!parsed.ok) {
           throw new Error(parsed.error)
@@ -71,25 +71,22 @@ describe('native OpenCode startup submission intent', () => {
     }
   )
 
-  it.each(['posix', 'powershell', 'cmd'] as const)(
-    'reuses an existing run message separator in %s',
-    (shell) => {
-      const plan = buildAgentStartupPlan({
-        agent: 'opencode',
-        prompt: '--literal task',
-        cmdOverrides: { opencode: 'opencode run --standalone --' },
-        platform: shell === 'posix' ? 'linux' : 'win32',
-        shell
-      })
-      const parsed = tokenizeStartupCommand(plan?.launchCommand ?? '', shell)
-      expect(parsed.ok).toBe(true)
-      if (!parsed.ok) {
-        throw new Error(parsed.error)
-      }
-      expect(parsed.tokens).toEqual(['opencode', 'run', '--standalone', '--', '--literal task'])
-      expect(plan?.env).toBeUndefined()
+  it.each(['posix'] as const)('reuses an existing run message separator in %s', (shell) => {
+    const plan = buildAgentStartupPlan({
+      agent: 'opencode',
+      prompt: '--literal task',
+      cmdOverrides: { opencode: 'opencode run --standalone --' },
+      platform: 'linux',
+      shell
+    })
+    const parsed = tokenizeStartupCommand(plan?.launchCommand ?? '')
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) {
+      throw new Error(parsed.error)
     }
-  )
+    expect(parsed.tokens).toEqual(['opencode', 'run', '--standalone', '--', '--literal task'])
+    expect(plan?.env).toBeUndefined()
+  })
 
   it('never gives an editable draft or empty launch an automatic submission intent', () => {
     const args = { agent: 'opencode' as const, cmdOverrides: {}, platform: 'linux' as const }
@@ -129,26 +126,6 @@ describe('wrapped OpenCode run startup', () => {
         expect(plan?.launchCommand).toBe(
           command.endsWith(' --') ? `${command} '--literal task'` : `${command} -- '--literal task'`
         )
-        expect(plan?.env).toEqual({ CUSTOM_CONFIG: 'kept' })
-        expect(plan?.followupPrompt).toBeNull()
-      }
-    }
-  )
-
-  it.each(['opencode', 'opencode2'] as const)(
-    'preserves %s PowerShell call syntax and its run separator',
-    (agent) => {
-      for (const separator of ['', ' --']) {
-        const command = `& "C:\\Program Files\\opencode\\opencode.exe" --log-level debug run --standalone${separator}`
-        const plan = buildAgentStartupPlan({
-          agent,
-          prompt: "--task's é",
-          cmdOverrides: { [agent]: command },
-          platform: 'win32',
-          shell: 'powershell',
-          agentEnv: { CUSTOM_CONFIG: 'kept' }
-        })
-        expect(plan?.launchCommand).toBe(`${command}${separator ? ' ' : ' -- '}'--task''s é'`)
         expect(plan?.env).toEqual({ CUSTOM_CONFIG: 'kept' })
         expect(plan?.followupPrompt).toBeNull()
       }

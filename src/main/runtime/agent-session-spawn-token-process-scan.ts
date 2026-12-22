@@ -3,7 +3,7 @@
  *
  * The token is the only PID-reuse-safe identity element a child is guaranteed to carry, and it
  * lives in the child's environment — which only Linux lets another process read (`/proc/<pid>/environ`).
- * macOS and Windows answer `null`, meaning "this host cannot enumerate", NEVER "no process carries
+ * macOS answers `null`, meaning "this host cannot enumerate", NEVER "no process carries
  * it": reporting an empty result there would free a reservation whose child is alive and hand a
  * second writer to the same provider session.
  */

@@ -134,7 +134,7 @@ async function readQuery(
   query: string,
   numberArgs: string[]
 ): Promise<PullRequestSidebarResponse> {
-  noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
+  noteRepositoryRateLimitSpend(repository, 'graphql', 1)
   const args = [
     'api',
     'graphql',

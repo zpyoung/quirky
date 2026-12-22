@@ -10,8 +10,6 @@
  * - macOS: FSEvents installs the watch but reports OS-canonical paths —
  *   symlinks resolved, each directory in its on-disk spelling — so events land
  *   outside the root the caller subscribed with.
- * - Windows: `GetFinalPathNameByHandle` behind `realpath` resolves junctions
- *   and substituted drives the same way.
  *
  * Both failures have the same visible symptom, because every consumer derives a
  * worktree-relative path from the subscribed root and silently drops whatever
@@ -26,47 +24,27 @@ import { realpathSync } from 'node:fs'
 
 export type WatcherEventPathRewriter = (eventPath: string) => string
 
-const CASE_INSENSITIVE_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32'])
-
 const identityWatcherEventPathRewriter: WatcherEventPathRewriter = (eventPath) => eventPath
 
-function isWindowsStyleRoot(rootPath: string, platform: NodeJS.Platform): boolean {
-  return (
-    /^[A-Za-z]:/.test(rootPath) ||
-    rootPath.startsWith('\\\\') ||
-    (platform === 'win32' && rootPath.startsWith('//'))
-  )
-}
-
-// Why: backslash is a legal POSIX filename character, so only Windows roots may
-// treat it as a separator.
-function splitRootSegments(value: string, windowsStyle: boolean): string[] {
-  const parts = windowsStyle ? value.split(/[\\/]+/) : value.split('/')
-  return parts.filter((part) => part.length > 0)
+function splitRootSegments(value: string): string[] {
+  return value.split('/').filter((part) => part.length > 0)
 }
 
 type RootPath = {
   value: string
   prefix: string
-  separator: '/' | '\\'
 }
 
-function describeRootPath(value: string, windowsStyle: boolean): RootPath {
-  const separator: '/' | '\\' = windowsStyle && !value.includes('/') ? '\\' : '/'
-  return {
-    value,
-    prefix: value.endsWith(separator) ? value : `${value}${separator}`,
-    separator
-  }
+function describeRootPath(value: string): RootPath {
+  return { value, prefix: value.endsWith('/') ? value : `${value}/` }
 }
 
 function matchingSuffix(
   rootSegments: readonly string[],
   candidate: string,
-  windowsStyle: boolean,
   foldSegment: (segment: string) => string
 ): string[] | null {
-  const candidateSegments = splitRootSegments(candidate, windowsStyle)
+  const candidateSegments = splitRootSegments(candidate)
   if (candidateSegments.length < rootSegments.length) {
     return null
   }
@@ -82,14 +60,13 @@ export function createRootPathRewriter(
   canonicalRoot: string,
   platform: NodeJS.Platform = process.platform
 ): WatcherEventPathRewriter {
-  const windowsStyle = isWindowsStyleRoot(requestedRoot, platform)
-  const requested = describeRootPath(requestedRoot, windowsStyle)
-  const canonical = describeRootPath(canonicalRoot, windowsStyle)
-  const canonicalSegments = splitRootSegments(canonicalRoot, windowsStyle)
+  const requested = describeRootPath(requestedRoot)
+  const canonical = describeRootPath(canonicalRoot)
+  const canonicalSegments = splitRootSegments(canonicalRoot)
   if (canonicalSegments.length === 0) {
     return identityWatcherEventPathRewriter
   }
-  const caseInsensitive = CASE_INSENSITIVE_PLATFORMS.has(platform)
+  const caseInsensitive = platform === 'darwin'
   // Why: fold per segment rather than over the whole path — NFC and case
   // folding both change length, so a folded-prefix length would slice the raw
   // event path mid-character and fabricate a path. Segment counts survive both.
@@ -109,13 +86,11 @@ export function createRootPathRewriter(
     if (eventPath.startsWith(canonical.prefix)) {
       return `${requested.prefix}${eventPath.slice(canonical.prefix.length)}`
     }
-    const suffix = matchingSuffix(foldedCanonicalSegments, eventPath, windowsStyle, foldSegment)
+    const suffix = matchingSuffix(foldedCanonicalSegments, eventPath, foldSegment)
     if (suffix === null) {
       return eventPath
     }
-    return suffix.length === 0
-      ? requested.value
-      : `${requested.prefix}${suffix.join(requested.separator)}`
+    return suffix.length === 0 ? requested.value : `${requested.prefix}${suffix.join('/')}`
   }
 }
 

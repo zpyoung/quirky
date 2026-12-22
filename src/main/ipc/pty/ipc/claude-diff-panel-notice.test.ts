@@ -93,8 +93,8 @@ it('judges a host pane by the config dir its claude sees, its Claude version and
   })
 })
 
-it('answers false for WSL, SSH and remotely owned panes without reading any config', async () => {
-  expect(await ask('pty-1', { runtime: 'wsl', wslDistro: 'Ubuntu' })).toBe(false)
+it('answers false for non-host, SSH and remotely owned panes without reading any config', async () => {
+  expect(await ask('pty-1', { runtime: 'wsl' })).toBe(false)
   expect(await ask(toAppSshPtyId('conn-1', 'pty-1'))).toBe(false)
   expect(await ask('remote:env-1@@pty-1')).toBe(false)
   mocks.ownership.set('pty-2', 'host-b')

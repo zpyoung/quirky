@@ -53,10 +53,8 @@ describe('writeTerminalRenderDesyncEvidence', () => {
     expect(JSON.parse(await readFile(result.metadataPath!, 'utf8'))).toEqual({
       bufferText: 'private terminal text'
     })
-    if (process.platform !== 'win32') {
-      expect((await stat(result.directory)).mode & 0o777).toBe(0o700)
-      expect((await stat(result.pngPath)).mode & 0o777).toBe(0o600)
-    }
+    expect((await stat(result.directory)).mode & 0o777).toBe(0o700)
+    expect((await stat(result.pngPath)).mode & 0o777).toBe(0o600)
   })
 
   it('rejects path traversal and non-PNG payloads', async () => {

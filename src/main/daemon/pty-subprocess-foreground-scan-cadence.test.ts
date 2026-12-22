@@ -1,7 +1,6 @@
 // Regression guard: bound the volume of whole-process-table scans the daemon
-// schedules for persisted sessions. On Windows each agent-foreground refresh
-// forks a powershell.exe/CIM whole-table scan (the daemon-side analogue of
-// #6288), so an idle shell with no agent identity and no recent output must
+// schedules for persisted sessions. Each agent-foreground refresh runs a
+// whole-table scan (the daemon-side analogue of #6288), so an idle shell with no agent identity and no recent output must
 // retry slowly no matter how often readers poll getForegroundProcess; PTY
 // output re-arms the fast retry so agent starts still resolve promptly, and
 // sessions with a cached agent identity keep the 1s refresh unrelaxed.
@@ -11,9 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type * as LocalPtyUtils from '../providers/local-pty-utils'
-const { spawnMock, isPwshAvailableMock, resolveAgentForegroundProcessMock } = vi.hoisted(() => ({
+const { spawnMock, resolveAgentForegroundProcessMock } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
-  isPwshAvailableMock: vi.fn(),
   resolveAgentForegroundProcessMock: vi.fn()
 }))
 
@@ -85,8 +83,6 @@ describe('daemon pty foreground scan cadence', () => {
 
   beforeEach(() => {
     spawnMock.mockReset()
-    isPwshAvailableMock.mockReset()
-    isPwshAvailableMock.mockReturnValue(false)
     resolveAgentForegroundProcessMock.mockReset()
     previousUserDataPath = process.env.QUIRKY_USER_DATA_PATH
     userDataPath = mkdtempSync(join(tmpdir(), 'daemon-pty-scan-cadence-test-'))
@@ -111,7 +107,7 @@ describe('daemon pty foreground scan cadence', () => {
 
   async function spawnShellSubprocess(
     shellProcessName: string,
-    targetPlatform: 'win32' | 'darwin'
+    targetPlatform: 'linux' | 'darwin'
   ) {
     Object.defineProperty(process, 'platform', { configurable: true, value: targetPlatform })
     const proc = mockPtyProcess(shellProcessName)
@@ -119,20 +115,6 @@ describe('daemon pty foreground scan cadence', () => {
     const handle = await createPtySubprocess({ sessionId: 'test', cols: 80, rows: 24 })
     return { proc, handle }
   }
-
-  it('keeps the fast identity refresh for a Windows session with a cached agent', async () => {
-    resolveAgentForegroundProcessMock.mockResolvedValue('codex')
-    const { handle } = await spawnShellSubprocess('powershell.exe', 'win32')
-
-    await readForegroundAt(handle, 0)
-    expect(await readForegroundAt(handle, 1_000)).toBe('codex')
-    await readForegroundAt(handle, 3_000)
-    await readForegroundAt(handle, 5_000)
-
-    // Every read past the 1s cache TTL refreshes (t=0s, 1s, 3s, 5s): agent-exit
-    // detection through the identity cache must not be relaxed by the idle tier.
-    expect(resolveAgentForegroundProcessMock).toHaveBeenCalledTimes(4)
-  })
 
   it('keeps the 5s retry for an idle POSIX shell with no output', async () => {
     resolveAgentForegroundProcessMock.mockResolvedValue('zsh')
@@ -146,7 +128,7 @@ describe('daemon pty foreground scan cadence', () => {
     expect(resolveAgentForegroundProcessMock).toHaveBeenCalledTimes(6)
   })
 
-  it.each(['darwin', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'keeps wrapped pi reads on the cached omp owner between bounded %s scans',
     async (targetPlatform) => {
       resolveAgentForegroundProcessMock.mockResolvedValue('omp')
@@ -171,7 +153,7 @@ describe('daemon pty foreground scan cadence', () => {
     }
   )
 
-  it.each(['darwin', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'keeps authoritative %s omp reads on the zero-scan path',
     async (targetPlatform) => {
       const { handle } = await spawnShellSubprocess('omp', targetPlatform)
@@ -183,7 +165,7 @@ describe('daemon pty foreground scan cadence', () => {
     }
   )
 
-  it.each(['darwin', 'win32'] as const)(
+  it.each(['darwin', 'linux'] as const)(
     'keeps the cached omp owner when a %s wrapper scan is unavailable',
     async (targetPlatform) => {
       resolveAgentForegroundProcessMock

@@ -4,7 +4,6 @@ import {
   getHookTrustTomlSectionKeys,
   getMcpServerTomlSectionName,
   getProjectTrustLevel,
-  getRevocationTomlSectionHeaderKey,
   getTomlSectionHeaderKey,
   getTomlSections,
   isRuntimePreservedTomlSection,
@@ -33,7 +32,7 @@ export function mergeSystemCodexConfigIntoRuntime(
   const systemUntrustedProjectHeaders = new Set(
     systemProjectSections
       .filter((section) => getProjectTrustLevel(section.block) === 'untrusted')
-      .map((section) => getRevocationTomlSectionHeaderKey(section.header))
+      .map((section) => getTomlSectionHeaderKey(section.header))
   )
   // Why: an exact-cased trusted entry in ~/.codex is the user's latest explicit
   // decision for that exact project; a loosely-matched (case-drifted) revocation
@@ -70,7 +69,7 @@ export function mergeSystemCodexConfigIntoRuntime(
       .filter(
         (section) =>
           !isRuntimeProjectTomlSection(section.header) ||
-          !systemUntrustedProjectHeaders.has(getRevocationTomlSectionHeaderKey(section.header)) ||
+          !systemUntrustedProjectHeaders.has(getTomlSectionHeaderKey(section.header)) ||
           systemTrustedProjectHeaders.has(getTomlSectionHeaderKey(section.header))
       )
       .map((section) => section.block)

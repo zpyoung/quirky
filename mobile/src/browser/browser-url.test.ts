@@ -23,13 +23,11 @@ describe('normalizeBrowserUrl', () => {
 })
 
 describe('compactMobileBrowserFileAddress', () => {
-  it('shows the decoded filename for local and Windows-style file URLs', () => {
+  it('shows the decoded filename for local file URLs', () => {
     expect(compactMobileBrowserFileAddress('file:///Users/me/reports/status%20report.html')).toBe(
       'file: …/status report.html'
     )
-    expect(compactMobileBrowserFileAddress('file:///C:/Users/me/report.htm')).toBe(
-      'file: …/report.htm'
-    )
+    expect(compactMobileBrowserFileAddress('file:///home/me/report.htm')).toBe('file: …/report.htm')
   })
 
   it('does not compact ordinary or malformed URLs', () => {

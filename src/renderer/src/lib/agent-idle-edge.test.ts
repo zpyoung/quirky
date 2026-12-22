@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusEntry } from '../../../shared/agent-status-types'
-import { idleEdgeSettledAtRest, isClaudeIdleEdge } from './agent-idle-edge'
+import { isClaudeIdleEdge } from './agent-idle-edge'
 
 const row = (agentType: string): AgentStatusEntry => ({
   state: 'done',
@@ -17,11 +17,5 @@ describe('agent idle edges', () => {
     expect(isClaudeIdleEdge('✳ Fix the parser', undefined)).toBe(true)
     expect(isClaudeIdleEdge('Fix the parser', row('claude'))).toBe(true)
     expect(isClaudeIdleEdge('Fix the parser', row('codex'))).toBe(false)
-  })
-
-  it("trusts the tracker's classification and reads the title only without one", () => {
-    expect(idleEdgeSettledAtRest('Fix the parser', { status: 'idle' })).toBe(true)
-    expect(idleEdgeSettledAtRest('✳ Claude Code', { status: 'permission' })).toBe(false)
-    expect(idleEdgeSettledAtRest('✳ Claude Code', undefined)).toBe(true)
   })
 })

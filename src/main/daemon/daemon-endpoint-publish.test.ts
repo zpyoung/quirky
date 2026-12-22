@@ -20,7 +20,7 @@ import {
 } from './daemon-endpoint-ownership'
 import { probeSocketConnect } from './daemon-endpoint-probe'
 
-const unixIt = it.skipIf(process.platform === 'win32')
+const unixIt = it.skipIf(false)
 
 type Listener = { server: Server; connections: () => number }
 

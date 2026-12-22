@@ -12,12 +12,11 @@ type LocationContext = {
   platform: 'win32' | 'posix'
   host: string
 }
-const winAbsolute = (value: string) => /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\')
 const posixAbsolute = (value: string) => value.startsWith('/')
 const positiveLine = (value: number): boolean => Number.isSafeInteger(value) && value >= 1
 
-function slash(value: string, platform: LocationContext['platform']): string {
-  return platform === 'win32' ? value.replaceAll('\\', '/') : value
+function slash(value: string): string {
+  return value
 }
 function cleanSegments(value: string): string {
   const out: string[] = []
@@ -38,7 +37,7 @@ function cleanSegments(value: string): string {
   return out.join('/')
 }
 function normalizePath(value: string, platform: LocationContext['platform']): string {
-  const path = slash(value, platform)
+  const path = slash(value)
   if (platform === 'posix') {
     return path.startsWith('/') ? `/${cleanSegments(path)}` : cleanSegments(path)
   }
@@ -60,8 +59,7 @@ function rootRelative(
 ): string | null {
   const normalizedPath = normalizePath(path, platform),
     normalizedRoot = normalizePath(root, platform).replace(/\/$/, '')
-  const fold =
-    platform === 'win32' ? (value: string) => value.toLowerCase() : (value: string) => value
+  const fold = (value: string) => value
   if (fold(normalizedPath) === fold(normalizedRoot)) {
     return ''
   }
@@ -70,9 +68,9 @@ function rootRelative(
   }
   return null
 }
-function relativeEscapesRoot(path: string, platform: LocationContext['platform']): boolean {
+function relativeEscapesRoot(path: string): boolean {
   let depth = 0
-  for (const part of slash(path, platform).split('/')) {
+  for (const part of slash(path).split('/')) {
     if (!part || part === '.') {
       continue
     }
@@ -99,8 +97,7 @@ function extractRawLine(input: string): { path: string; line?: number } {
   return { path: input.slice(0, -match[0].length), line }
 }
 function validateContext(context: LocationContext): void {
-  const absolute =
-    context.platform === 'win32' ? winAbsolute(context.rootPath) : posixAbsolute(context.rootPath)
+  const absolute = posixAbsolute(context.rootPath)
   if (!absolute || typeof context.host !== 'string' || !context.host.trim()) {
     throw new LedgerError('invalid-location', 'Location context requires an absolute root and host')
   }
@@ -120,21 +117,21 @@ export function normalizeLedgerLocation(
       : validateLedgerLocation(input)
   const original = supplied.path,
     root = normalizePath(context.rootPath, context.platform)
-  const absolute = context.platform === 'win32' ? winAbsolute(original) : posixAbsolute(original)
+  const absolute = posixAbsolute(original)
   if (supplied.external) {
     return { ...supplied, path: normalizePath(original, context.platform), host: supplied.host }
   }
-  if (!absolute && relativeEscapesRoot(original, context.platform)) {
+  if (!absolute && relativeEscapesRoot(original)) {
     return {
       ...supplied,
-      path: normalizePath(`${root}/${slash(original, context.platform)}`, context.platform),
+      path: normalizePath(`${root}/${slash(original)}`, context.platform),
       external: true,
       host: supplied.host ?? context.host
     }
   }
   const relative = absolute
     ? rootRelative(original, root, context.platform)
-    : cleanSegments(slash(original, context.platform))
+    : cleanSegments(slash(original))
   if (relative === null) {
     return {
       ...supplied,

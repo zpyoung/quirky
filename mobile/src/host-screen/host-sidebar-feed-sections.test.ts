@@ -120,7 +120,7 @@ describe('the phone list from the sidebar feed', () => {
   // The test process runs on its own platform, which plays the phone's here.
   it.each([
     ['darwin', 'Local Mac'],
-    ['win32', 'Local Windows'],
+    ['linux', 'Local Linux'],
     [null, 'This computer']
   ] as const)(
     'names a %s desktop’s own host "%s", never by the phone’s platform',

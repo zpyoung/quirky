@@ -2,42 +2,14 @@
 
 import { act, type ComponentProps, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/agent-feature-install-commands'
 import {
   LinearAgentSkillSetupPrompt,
   _linearAgentSkillSetupPromptInternalsForTests
 } from './LinearAgentSkillSetupPrompt'
-import type { LinearAgentSkillPromptSettings } from './linear-agent-skill-runtime'
-import { SKILLS_CLI_VERSION } from '../../../../shared/agent-feature-install-commands'
-import { QUIRKY_SKILLS_REPOSITORY_URL } from '../../../../shared/fork-skills-repository/skills-repository-url'
 
 const HOST_DISMISS_STORAGE_KEY = 'quirky.linearTicketsSkill.setupDismissed.host'
-const FEDORA_DISMISS_STORAGE_KEY = 'quirky.linearTicketsSkill.setupDismissed.wsl.Fedora'
-
-const projectHostRuntime: ProjectExecutionRuntimeResolution = {
-  status: 'resolved',
-  runtime: {
-    kind: 'windows-host',
-    hostPlatform: 'win32',
-    projectId: 'repo-1',
-    reason: 'project-override',
-    cacheKey: 'repo-1:windows-host'
-  }
-}
-
-const projectWslRuntime: ProjectExecutionRuntimeResolution = {
-  status: 'resolved',
-  runtime: {
-    kind: 'wsl',
-    hostPlatform: 'wsl',
-    projectId: 'repo-1',
-    distro: 'Ubuntu',
-    reason: 'project-override',
-    cacheKey: 'repo-1:wsl:Ubuntu'
-  }
-}
 
 const mocks = vi.hoisted(() => ({
   skillState: {
@@ -49,20 +21,12 @@ const mocks = vi.hoisted(() => ({
   },
   useInstalledAgentSkillNames: vi.fn(),
   getCliStatus: vi.fn(),
-  getWslCliStatus: vi.fn(),
   panelProps: [] as Record<string, unknown>[]
 }))
 
 vi.mock('@/hooks/useInstalledAgentSkills', async (importOriginal) => ({
   ...(await importOriginal()),
   useInstalledAgentSkillNames: mocks.useInstalledAgentSkillNames
-}))
-
-vi.mock('../settings/CliSkillRuntimeSetup', () => ({
-  buildSkillCommandForRuntime: (
-    command: string,
-    _runtime: { runtime: string; wslDistro?: string | null }
-  ) => command
 }))
 
 vi.mock('../settings/AgentSkillSetupPanel', () => ({
@@ -96,31 +60,12 @@ vi.mock('../settings/AgentSkillSetupPanel', () => ({
   }
 }))
 
-function wslSettings(distro: string): LinearAgentSkillPromptSettings {
-  return {
-    localAgentRuntime: 'wsl',
-    localAgentWslDistro: distro,
-    terminalWindowsShell: 'wsl.exe',
-    activeRuntimeEnvironmentId: null
-  }
-}
-
-function wslPromptProps(
-  distro: string,
-  surface: 'inline' | 'modal' = 'inline'
-): ComponentProps<typeof LinearAgentSkillSetupPrompt> {
-  return {
-    linked: true,
-    remote: false,
-    surface,
-    currentPlatform: 'win32',
-    settings: wslSettings(distro)
-  }
+function modalPromptProps(): ComponentProps<typeof LinearAgentSkillSetupPrompt> {
+  return { linked: true, remote: false, surface: 'modal' }
 }
 
 function expectNoCliStatusQuery(): void {
   expect(mocks.getCliStatus).not.toHaveBeenCalled()
-  expect(mocks.getWslCliStatus).not.toHaveBeenCalled()
 }
 
 let root: Root | null = null
@@ -207,7 +152,6 @@ describe('LinearAgentSkillSetupPrompt', () => {
     mocks.useInstalledAgentSkillNames.mockReset()
     mocks.useInstalledAgentSkillNames.mockReturnValue(mocks.skillState)
     mocks.getCliStatus.mockReset()
-    mocks.getWslCliStatus.mockReset()
     mocks.panelProps.length = 0
     installLocalStorageShim()
     window.localStorage.clear()
@@ -216,8 +160,7 @@ describe('LinearAgentSkillSetupPrompt', () => {
       configurable: true,
       value: {
         cli: {
-          getInstallStatus: mocks.getCliStatus,
-          getWslInstallStatus: mocks.getWslCliStatus
+          getInstallStatus: mocks.getCliStatus
         }
       }
     })
@@ -256,24 +199,20 @@ describe('LinearAgentSkillSetupPrompt', () => {
     expect(ready.textContent).not.toContain('Set up Linear agent skill')
   })
 
-  it.each([false, true])(
-    'treats installed skills as ready without registration (WSL: %s)',
-    async (managedWsl) => {
-      const props = managedWsl ? wslPromptProps('Fedora') : { linked: true, remote: false }
-      mocks.skillState.installed = true
+  it('treats installed skills as ready without registration', async () => {
+    mocks.skillState.installed = true
 
-      const inline = await renderPrompt(props)
-      expect(inline.textContent).not.toContain('Set up Linear agent skill')
+    const inline = await renderPrompt({ linked: true, remote: false })
+    expect(inline.textContent).not.toContain('Set up Linear agent skill')
 
-      await unmountPrompt()
+    await unmountPrompt()
 
-      await renderPrompt({ ...props, surface: 'modal' })
-      expect(document.body.textContent).not.toContain(
-        'Enable agents to read and edit the attached Linear ticket.'
-      )
-      expectNoCliStatusQuery()
-    }
-  )
+    await renderPrompt({ linked: true, remote: false, surface: 'modal' })
+    expect(document.body.textContent).not.toContain(
+      'Enable agents to read and edit the attached Linear ticket.'
+    )
+    expectNoCliStatusQuery()
+  })
 
   it('persists host dismissal forever for the host setup target', async () => {
     const rendered = await renderPrompt({ linked: true, remote: false })
@@ -292,11 +231,7 @@ describe('LinearAgentSkillSetupPrompt', () => {
     const rendered = await renderPrompt({
       linked: true,
       remote: true,
-      currentPlatform: 'win32',
       settings: {
-        localAgentRuntime: 'wsl',
-        localAgentWslDistro: 'Fedora',
-        terminalWindowsShell: 'wsl.exe',
         activeRuntimeEnvironmentId: 'runtime-1'
       }
     })
@@ -306,7 +241,6 @@ describe('LinearAgentSkillSetupPrompt', () => {
     expect(mocks.useInstalledAgentSkillNames).toHaveBeenCalledWith(
       LINEAR_AGENT_SKILL_NAMES,
       expect.objectContaining({
-        discoveryTarget: undefined,
         enabled: true,
         sourceKinds: ['home']
       })
@@ -320,103 +254,6 @@ describe('LinearAgentSkillSetupPrompt', () => {
 
     expect(window.localStorage.getItem(HOST_DISMISS_STORAGE_KEY)).toBe('1')
     expect(rendered.textContent).not.toContain('Set up Linear agent skill')
-  })
-
-  it('uses WSL skill discovery and commands without CLI registration', async () => {
-    const rendered = await renderPrompt({
-      linked: true,
-      remote: false,
-      currentPlatform: 'win32',
-      settings: wslSettings('Fedora')
-    })
-
-    expect(mocks.getCliStatus).not.toHaveBeenCalled()
-    expect(mocks.getWslCliStatus).not.toHaveBeenCalled()
-    expect(mocks.useInstalledAgentSkillNames).toHaveBeenCalledWith(
-      LINEAR_AGENT_SKILL_NAMES,
-      expect.objectContaining({
-        discoveryTarget: { runtime: 'wsl', wslDistro: 'Fedora' },
-        enabled: true,
-        sourceKinds: ['home']
-      })
-    )
-    expect(rendered.textContent).toContain('Linear agent skill is missing.')
-    expect(rendered.textContent).toContain('Install it for WSL agent handoffs')
-
-    const setupButton = Array.from(rendered.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Set up'
-    )
-    await act(async () => {
-      setupButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    await settleRender()
-
-    expect(document.body.textContent).toContain(`npx skills@${SKILLS_CLI_VERSION} add`)
-    expect(mocks.panelProps.at(-1)).toEqual(
-      expect.objectContaining({
-        installedCommand: `npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-linear --global`,
-        terminalShellOverride: 'powershell.exe',
-        terminalRuntime: expect.objectContaining({ runtime: 'wsl', wslDistro: 'Fedora' })
-      })
-    )
-    expect(mocks.panelProps.at(-1)?.getPrerequisiteStatus).toBeUndefined()
-    expect(mocks.panelProps.at(-1)?.preInstallNotice).toBeUndefined()
-
-    const installButton = Array.from(document.body.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Mock install'
-    )
-    await act(async () => {
-      installButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-  })
-
-  it('persists WSL dismissal by selected distro', async () => {
-    const rendered = await renderPrompt({
-      linked: true,
-      remote: false,
-      currentPlatform: 'win32',
-      settings: wslSettings('Fedora')
-    })
-
-    await act(async () => {
-      rendered
-        .querySelector<HTMLButtonElement>('button[aria-label="Dismiss Linear agent skill setup"]')
-        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-
-    expect(window.localStorage.getItem(FEDORA_DISMISS_STORAGE_KEY)).toBe('1')
-    expect(window.localStorage.getItem(HOST_DISMISS_STORAGE_KEY)).toBeNull()
-    expect(rendered.textContent).not.toContain('Set up Linear agent skill')
-  })
-
-  it('omits the WSL CLI distro request for default WSL setup', async () => {
-    await renderPrompt({
-      linked: true,
-      remote: false,
-      currentPlatform: 'win32',
-      settings: {
-        localAgentRuntime: 'wsl',
-        terminalWindowsShell: 'wsl.exe',
-        activeRuntimeEnvironmentId: null
-      }
-    })
-
-    expect(mocks.getWslCliStatus).not.toHaveBeenCalled()
-  })
-
-  it('keeps stale terminal WSL settings on host when project runtime is absent', async () => {
-    await renderPrompt({
-      linked: true,
-      remote: false,
-      currentPlatform: 'win32',
-      settings: {
-        terminalWindowsShell: 'wsl.exe',
-        activeRuntimeEnvironmentId: null
-      }
-    })
-
-    expect(container?.textContent).toContain('Install it for host agent handoffs')
-    expectNoCliStatusQuery()
   })
 
   it('keeps the prompt usable and loads the lazy setup dialog only when requested', async () => {
@@ -587,7 +424,7 @@ describe('LinearAgentSkillSetupPrompt', () => {
   })
 
   it('keeps the missing setup modal visible after a partial Re-check', async () => {
-    await renderPrompt(wslPromptProps('Fedora', 'modal'))
+    await renderPrompt(modalPromptProps())
 
     await act(async () => {
       findBodyButton('Re-check')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -602,7 +439,7 @@ describe('LinearAgentSkillSetupPrompt', () => {
   })
 
   it('keeps the modal mounted and the Re-check action loading during a slow modal check', async () => {
-    const props = wslPromptProps('Fedora', 'modal')
+    const props = modalPromptProps()
     await renderPrompt(props)
     let resolveSkillRefresh: () => void = () => {}
     mocks.skillState.refresh.mockImplementation(() => {
@@ -628,8 +465,8 @@ describe('LinearAgentSkillSetupPrompt', () => {
     expect(document.body.textContent).toContain('Linear ticket access is ready')
   })
 
-  it('does not keep a new runtime disabled while the previous skill refresh is pending', async () => {
-    await renderPrompt(wslPromptProps('Fedora', 'modal'))
+  it('follows the skill hook loading state while the previous refresh is pending', async () => {
+    await renderPrompt(modalPromptProps())
     let finishRefresh: () => void = () => {}
     mocks.skillState.refresh.mockImplementation(() => {
       mocks.skillState.loading = true
@@ -642,87 +479,13 @@ describe('LinearAgentSkillSetupPrompt', () => {
     })
     expect(mocks.panelProps.at(-1)).toEqual(expect.objectContaining({ loading: true }))
 
-    // The skill hook owns loading for the new target, independently of the old request.
+    // The skill hook owns loading, independently of the old request.
     mocks.skillState.loading = false
-    await updatePrompt(wslPromptProps('Ubuntu', 'modal'))
+    await updatePrompt(modalPromptProps())
     expect(mocks.panelProps.at(-1)).toEqual(expect.objectContaining({ loading: false }))
     finishRefresh()
     await settleRender()
     expect(document.body.textContent).not.toContain('Linear ticket access is ready')
-  })
-
-  it('uses WSL-specific success copy for a selected WSL runtime', async () => {
-    await renderPrompt({
-      linked: true,
-      remote: false,
-      surface: 'modal',
-      currentPlatform: 'win32',
-      settings: wslSettings('Fedora')
-    })
-
-    mocks.skillState.refresh.mockImplementationOnce(async () => {
-      mocks.skillState.installed = true
-    })
-
-    await act(async () => {
-      findBodyButton('Re-check')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    await settleRender()
-
-    expect(document.body.textContent).toContain(
-      'WSL agents can now use linked Linear tickets from this workspace.'
-    )
-  })
-
-  it('uses project host runtime for skill discovery when legacy settings still point at WSL', async () => {
-    await renderPrompt({
-      linked: true,
-      remote: false,
-      currentPlatform: 'win32',
-      projectRuntime: projectHostRuntime,
-      settings: wslSettings('Fedora')
-    })
-
-    expect(mocks.useInstalledAgentSkillNames).toHaveBeenLastCalledWith(
-      LINEAR_AGENT_SKILL_NAMES,
-      expect.objectContaining({
-        discoveryTarget: { projectRuntime: projectHostRuntime }
-      })
-    )
-    expectNoCliStatusQuery()
-  })
-
-  it('uses selected project WSL runtime for skill discovery without checking CLI status', async () => {
-    const rendered = await renderPrompt({
-      linked: true,
-      remote: false,
-      currentPlatform: 'win32',
-      projectRuntime: projectWslRuntime,
-      settings: {
-        localAgentRuntime: 'host',
-        terminalWindowsShell: 'powershell.exe',
-        activeRuntimeEnvironmentId: null
-      }
-    })
-
-    expect(mocks.useInstalledAgentSkillNames).toHaveBeenLastCalledWith(
-      LINEAR_AGENT_SKILL_NAMES,
-      expect.objectContaining({
-        discoveryTarget: { projectRuntime: projectWslRuntime }
-      })
-    )
-    expect(mocks.getWslCliStatus).not.toHaveBeenCalled()
-    expect(mocks.getCliStatus).not.toHaveBeenCalled()
-    await act(async () => {
-      Array.from(rendered.querySelectorAll('button'))
-        .find((button) => button.textContent === 'Set up')
-        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    await settleRender()
-    expect(mocks.panelProps.at(-1)?.command).toContain(`npx skills@${SKILLS_CLI_VERSION} add`)
-    expect(mocks.panelProps.at(-1)?.terminalRuntime).toEqual(
-      expect.objectContaining({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    )
   })
 
   it('uses remote-safe success copy for remote workspaces', async () => {

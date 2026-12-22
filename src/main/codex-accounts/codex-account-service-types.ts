@@ -8,7 +8,6 @@ import type { CodexRateLimitResetOutcome, RateLimitState } from '../../shared/ra
 
 export type CodexAccountAddTarget = {
   runtime?: 'host' | 'wsl'
-  wslDistro?: string | null
 }
 
 export type CodexAccountReauthenticateOptions = {
@@ -27,8 +26,6 @@ export type CodexAccountServiceLifecycle = {
 export type ManagedCodexHomeLocation = {
   managedHomePath: string
   managedHomeRuntime: 'host' | 'wsl'
-  wslDistro: string | null
-  wslLinuxHomePath: string | null
 }
 
 export type CodexResetCreditRejectedBeforeProviderReason =
@@ -67,7 +64,6 @@ export function toCodexManagedAccountSummary(
     email: account.email,
     ...(account.displayName ? { displayName: account.displayName } : {}),
     managedHomeRuntime: account.managedHomeRuntime ?? 'host',
-    wslDistro: account.wslDistro ?? null,
     providerAccountId: account.providerAccountId ?? null,
     workspaceLabel: account.workspaceLabel ?? null,
     workspaceAccountId: account.workspaceAccountId ?? null,

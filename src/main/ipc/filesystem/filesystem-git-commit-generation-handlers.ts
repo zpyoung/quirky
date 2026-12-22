@@ -11,7 +11,6 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../shared/commit-me
 import { getStagedCommitContext } from '../../git/status'
 import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import { withLinkedIssueDraftContext } from '../../../shared/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssue } from '../source-control-ai-linked-issue'
 import { prepareLocalCommitMessageAgentEnv } from '../../text-generation/commit-message-agent-environment'
@@ -65,15 +64,9 @@ export function registerFilesystemGitCommitGenerationHandlers(
         return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
       }
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
-        store,
-        args.worktreePath,
-        worktreePath
-      )
       let context
       try {
         context = await getStagedCommitContext(worktreePath, {
-          ...gitOptions,
           admissionTier: 'interactive'
         })
       } catch (error) {
@@ -93,7 +86,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
       const localEnv = await prepareLocalCommitMessageAgentEnv(
         resolvedSettings.params.agentId,
         commitMessageAgentEnv,
-        getLocalAgentRuntimeTarget(gitOptions)
+        getLocalAgentRuntimeTarget()
       )
       if (!localEnv.ok) {
         return { success: false, error: localEnv.error }
@@ -101,7 +94,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
       return generateCommitMessageFromContext(
         context,
         resolvedSettings.params,
-        getLocalTextGenerationTarget(worktreePath, gitOptions, localEnv.env)
+        getLocalTextGenerationTarget(worktreePath, localEnv.env)
       )
     }
   )

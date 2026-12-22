@@ -21,17 +21,12 @@ export function getFolderWorkspaceAgentLaunchFact(
     AppState,
     'sshConnectionStates' | 'sshStateByEnvironment' | 'runtimeStatusByEnvironmentId'
   >,
-  projectGroup: Pick<ProjectGroup, 'connectionId' | 'executionHostId' | 'parentPath'>
+  projectGroup: Pick<ProjectGroup, 'connectionId' | 'executionHostId'>
 ): ExecutionHostPlatformFact {
-  return resolveRepoExecutionHostPlatform(
-    state,
-    {
-      connectionId: projectGroup.connectionId,
-      executionHostId: projectGroup.executionHostId,
-      path: projectGroup.parentPath?.trim() ?? ''
-    },
-    () => undefined
-  )
+  return resolveRepoExecutionHostPlatform(state, {
+    connectionId: projectGroup.connectionId,
+    executionHostId: projectGroup.executionHostId
+  })
 }
 
 /** Resolve the linked context that should appear in the agent input without submitting. */

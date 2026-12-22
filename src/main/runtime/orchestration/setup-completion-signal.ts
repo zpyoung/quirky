@@ -1,45 +1,16 @@
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import {
-  resolveSetupRunnerCommand,
-  type SetupRunnerCommandPlatform,
-  type SetupRunnerShell
-} from '../../../shared/setup-runner-command'
+import { buildSetupRunnerCommand } from '../../../shared/setup-runner-command'
 
 const SETUP_COMPLETION_PREFIX = '__QUIRKY_SETUP_COMPLETE__:'
 const SETUP_COMPLETION_CARRY_LENGTH = SETUP_COMPLETION_PREFIX.length + 96
-const WINDOWS_SETUP_RUNNER_ENV = 'QUIRKY_SETUP_RUNNER_PATH'
 
 export function buildObservedSetupCommand(
   runnerScriptPath: string,
-  platform: SetupRunnerCommandPlatform,
-  completionToken: string,
-  // Why: the observed command must reuse the shell the runner was written for, or a
-  // WSL-routed Windows-drive runner gets Git Bash `/c/...` instead of `/mnt/c/...`.
-  shell?: SetupRunnerShell
+  completionToken: string
 ): { command: string; env?: Record<string, string> } {
-  const resolution = resolveSetupRunnerCommand(runnerScriptPath, platform, shell)
-  if (resolution.shell === 'windows') {
-    const script = [
-      `$runner = $env:${WINDOWS_SETUP_RUNNER_ENV}`,
-      '& $runner',
-      '$succeeded = $?',
-      '$status = $LASTEXITCODE',
-      'if ($null -eq $status) { $status = if ($succeeded) { 0 } else { 1 } }',
-      `Write-Output ('${completionPrefix(completionToken)}' + $status)`,
-      'exit $status'
-    ].join('; ')
-    return {
-      command: `powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(
-        script,
-        'utf16le'
-      ).toString('base64')}`,
-      env: { [WINDOWS_SETUP_RUNNER_ENV]: resolution.runnerScriptPathForShell }
-    }
-  }
-
   // Why no `( … )`: this is typed into the user's line editor, where autopair widgets corrupt it (#18059).
   const script = [
-    resolution.command,
+    buildSetupRunnerCommand(runnerScriptPath),
     'status=$?',
     `printf '\\n${completionPrefix(completionToken)}%s\\n' "$status"`,
     'exit "$status"'

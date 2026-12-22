@@ -5,7 +5,7 @@ describe('parseSparsePresetDirectories', () => {
   it('normalizes textarea input into unique repo-relative directories', () => {
     expect(
       parseSparsePresetDirectories(`
-        src\\renderer
+        src/renderer/
         packages/ui/
         src/renderer
       `)
@@ -37,13 +37,10 @@ describe('parseSparsePresetDirectories', () => {
     })
   })
 
-  it.each(['/Users/me/repo/packages/web', 'C:\\repo\\packages\\web', '\\\\server\\share\\repo'])(
-    'rejects absolute directory input before normalization: %s',
-    (entry) => {
-      expect(parseSparsePresetDirectories(entry)).toEqual({
-        directories: [],
-        error: 'Use repo-relative directories, not root, absolute paths, or parent segments.'
-      })
-    }
-  )
+  it('rejects absolute directory input before normalization', () => {
+    expect(parseSparsePresetDirectories('/Users/me/repo/packages/web')).toEqual({
+      directories: [],
+      error: 'Use repo-relative directories, not root, absolute paths, or parent segments.'
+    })
+  })
 })

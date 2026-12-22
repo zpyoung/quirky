@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/quit-teardown-deadline'
 import {
-  GRACEFUL_EXIT_MS as CLAUDE_WINDOWS_GRACEFUL_EXIT_MS,
+  GRACEFUL_EXIT_MS as CLAUDE_UNSUPERVISED_GRACEFUL_EXIT_MS,
   SUPERVISED_GRACEFUL_EXIT_MS
 } from '../../claude/claude-child-exit-proof-ladder'
-import { GRACEFUL_EXIT_MS as CODEX_WINDOWS_GRACEFUL_EXIT_MS } from '../../codex/codex-app-server-connection'
+import { GRACEFUL_EXIT_MS as CODEX_UNSUPERVISED_GRACEFUL_EXIT_MS } from '../../codex/codex-app-server-connection'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
 import { SNAPSHOT_DRAIN_TIMEOUT_MS } from './structured-agent-session-eviction'
 import {
@@ -52,9 +52,9 @@ describe('structured agent-session host teardown', () => {
     const closes = {
       claude: SUPERVISED_GRACEFUL_EXIT_MS,
       codex: PROVIDER_SUPERVISOR_MAX_STOP_MS,
-      // No supervisor on Windows, so its closes wait less than any supervised one.
-      claudeWindows: CLAUDE_WINDOWS_GRACEFUL_EXIT_MS,
-      codexWindows: CODEX_WINDOWS_GRACEFUL_EXIT_MS
+      // An unsupervised close waits less than any supervised one.
+      claudeUnsupervised: CLAUDE_UNSUPERVISED_GRACEFUL_EXIT_MS,
+      codexUnsupervised: CODEX_UNSUPERVISED_GRACEFUL_EXIT_MS
     }
     for (const closeMs of Object.values(closes)) {
       expect(SNAPSHOT_DRAIN_TIMEOUT_MS + closeMs + EVICTION_MARGIN_MS).toBeLessThanOrEqual(

@@ -16,8 +16,8 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp') }
 }))
 
-const WORKTREE = 'repo::G:\\git\\example'
-const ALIAS = 'repo::G:/git/example'
+const WORKTREE = 'repo::/git/example'
+const ALIAS = 'repo::/git//example'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const TAB = `tab::${LEAF}`
 
@@ -115,7 +115,7 @@ describe('session tab workspace path aliases', () => {
   )(
     'keeps live alias adoption within the execution host: %j',
     async ({ connectionId, ptyConnectionId, ownsSession, binding }) => {
-      const repo = { id: 'repo', path: 'G:\\git\\example', connectionId }
+      const repo = { id: 'repo', path: '/git/example', connectionId }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture only needs the registered repository's execution host.
       const runtime = new QuirkyRuntimeService({
         getRepo: () => repo,
@@ -171,7 +171,7 @@ describe('session tab workspace path aliases', () => {
     async ({ ptyId, ownsSession, binding }) => {
       const repo = {
         id: 'repo',
-        path: 'G:\\git\\example',
+        path: '/git/example',
         executionHostId: 'runtime:env-a',
         connectionId: 'nested-target'
       }
@@ -205,7 +205,7 @@ describe('session tab workspace path aliases', () => {
   )
 
   it('refuses alias adoption when repository rows disagree about the execution host', async () => {
-    const local = { id: 'repo', path: 'G:\\git\\example' }
+    const local = { id: 'repo', path: '/git/example' }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: duplicate repo rows model an ambiguous host without any external services.
     const runtime = new QuirkyRuntimeService({
       getRepo: () => local,
@@ -347,11 +347,9 @@ describe('session tab workspace path aliases', () => {
   it.each([
     [WORKTREE, ALIAS],
     [ALIAS, WORKTREE],
-    [WORKTREE, 'repo::g:/GIT/Example'],
     ['repo::/srv/project', 'repo::/srv/project/'],
     ['repo::/srv/project', 'repo::/srv//project'],
-    ['repo::/Users/dev/프로젝트', 'repo::/Users/dev/프로젝트'.normalize('NFD')],
-    ['repo::\\\\wsl$\\Ubuntu\\home\\dev\\project', 'repo:://wsl.localhost/ubuntu/home/dev/project']
+    ['repo::/Users/dev/프로젝트', 'repo::/Users/dev/프로젝트'.normalize('NFD')]
   ])('lists the existing tabs for %s via %s', async (worktree, alias) => {
     const runtime = liveRuntime(worktree)
     const original = await runtime.listMobileSessionTabs(`id:${worktree}`)
@@ -391,7 +389,7 @@ describe('session tab workspace path aliases', () => {
     async ({ connectionId, persistedHostId, ownsSession }) => {
       const repo = {
         id: 'repo',
-        path: 'G:\\git\\example',
+        path: '/git/example',
         displayName: 'example',
         badgeColor: 'blue',
         addedAt: 1,
@@ -443,7 +441,7 @@ describe('session tab workspace path aliases', () => {
   })
 
   it('refuses alias adoption of an unattributed remote PTY for a local repository', async () => {
-    const repo = { id: 'repo', path: 'G:\\git\\example' }
+    const repo = { id: 'repo', path: '/git/example' }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture only needs the local repository row.
     const runtime = new QuirkyRuntimeService({
       getRepo: () => repo,
@@ -466,12 +464,12 @@ describe('session tab workspace path aliases', () => {
 
   it('rejects an alias with multiple known spellings instead of choosing a session', async () => {
     const runtime = liveRuntime(WORKTREE, [snapshot(ALIAS)])
-    await expect(runtime.listMobileSessionTabs('id:repo::g:/GIT/Example')).rejects.toThrow(
+    await expect(runtime.listMobileSessionTabs('id:repo::/git/example/')).rejects.toThrow(
       'selector_ambiguous'
     )
   })
 
-  it.each(['other-repo::G:/git/example', 'repo::G:/git/another'])(
+  it.each(['other-repo::/git//example', 'repo::/git/another'])(
     'keeps %s separate',
     async (other) => {
       const listed = await liveRuntime().listMobileSessionTabs(`id:${other}`)

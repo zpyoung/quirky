@@ -51,8 +51,7 @@ const { mergeGitLabMRMock, parseQuirkyYaml, prepareLocalWorktreeRootForRepoMock 
 const { removeGitHubPRReviewersMock, removeWorktree } = mocks
 const { removeWorktreeLinkedPathsMock, reopenGitLabMRMock, requestGitHubPRReviewersMock } = mocks
 const { rerunGitHubPRChecksMock, resetPlatform, resolveGitHubReviewThreadMock } = mocks
-const { resolveGitLabMRDiscussionMock, resolveLocalGitUsernameMock, resolveSetupRunnerShell } =
-  mocks
+const { resolveGitLabMRDiscussionMock, resolveLocalGitUsernameMock } = mocks
 const { restoreLocalWatcherAfterFailedRemovalMock, restoreRemoteWatcherAfterFailedRemovalMock } =
   mocks
 const { retryGitLabJobMock, runHook, runResolvedHook, scanLocalRepoWorktreesForResolutionMock } =
@@ -127,11 +126,9 @@ function resetRuntimeTestMocks(): void {
   )
   scanLocalRepoWorktreesForResolutionMock
     .mockReset()
-    .mockImplementation(async (repoPath: string, options: { wslDistro?: string }) => {
+    .mockImplementation(async (repoPath: string) => {
       try {
-        const worktrees = options.wslDistro
-          ? await listWorktrees(repoPath, options)
-          : await listWorktrees(repoPath)
+        const worktrees = await listWorktrees(repoPath)
         return { ok: true, worktrees }
       } catch {
         return { ok: false, worktrees: [] }
@@ -154,7 +151,6 @@ function resetRuntimeTestMocks(): void {
   vi.mocked(getEffectiveHooksFromConfig).mockReset()
   vi.mocked(getDefaultTabsLaunch).mockReset()
   vi.mocked(loadHooks).mockReset()
-  vi.mocked(resolveSetupRunnerShell).mockReset()
   vi.mocked(hasHooksFile).mockReset()
   vi.mocked(parseQuirkyYaml).mockReset()
   vi.mocked(runHook).mockReset()
@@ -165,7 +161,6 @@ function resetRuntimeTestMocks(): void {
   vi.mocked(getEffectiveHooksFromConfig).mockReturnValue(null)
   vi.mocked(getDefaultTabsLaunch).mockReturnValue(undefined)
   vi.mocked(loadHooks).mockReturnValue(null)
-  vi.mocked(resolveSetupRunnerShell).mockReturnValue(undefined)
   vi.mocked(hasHooksFile).mockReturnValue(false)
   vi.mocked(parseQuirkyYaml).mockReturnValue(null)
   computeWorktreePathMock.mockReset()

@@ -308,9 +308,7 @@ export function registerPtyConnectionHookCompletionSideEffectsTests(): void {
         hookUpdateBeforeDispatch: 'new-turn'
       }
     ] as const)('$name', async ({ hookUpdateBeforeDispatch }) => {
-      const restoreUserAgent = temporarilySetNavigatorUserAgent(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-      )
+      const restoreUserAgent = temporarilySetNavigatorUserAgent('Mozilla/5.0 (X11; Linux x86_64)')
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('pty-crashed-codex')
       transportFactoryQueue.push(transport)

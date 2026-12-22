@@ -233,20 +233,17 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:
-      'quirky terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus'],
+      'quirky terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'title', 'focus'],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
-      'This creates a terminal and runs --command in it. To start an agent, use `quirky agent launch` (or `quirky worktree create --agent` for a new checkout), which starts the agent in a terminal, or a chat with --agent chat.',
-      '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',
-      'A host that cannot apply --shell refuses the create rather than quietly spawning its default shell: macOS and Linux execution hosts spawn the login shell, terminals routed over SSH resolve their shell on the SSH host, a --shell that contradicts the project execution runtime (WSL vs Windows host) is refused, and an Quirky host older than --shell is refused by the CLI.'
+      'This creates a terminal and runs --command in it. To start an agent, use `quirky agent launch` (or `quirky worktree create --agent` for a new checkout), which starts the agent in a terminal, or a chat with --agent chat.'
     ],
     examples: [
       'quirky terminal create --json',
       'quirky terminal create --worktree active --command "pnpm dev" --json',
       'quirky terminal create --worktree path:/projects/myapp --title "RUNNER" --command "npm test"',
-      'quirky terminal create --worktree path:/projects/myapp --command "pnpm dev" --focus',
-      'quirky terminal create --worktree path:C:/src/app --shell cmd.exe --json'
+      'quirky terminal create --worktree path:/projects/myapp --command "pnpm dev" --focus'
     ]
   },
   {

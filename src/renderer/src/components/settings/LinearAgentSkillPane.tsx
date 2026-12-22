@@ -82,12 +82,9 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         'Linear skill install terminal'
       )}
       terminalWorktreeId="settings-linear-skill-terminal"
-      terminalShellOverride={skillSetup.terminalShellOverride}
-      terminalRuntime={skillSetup.terminalRuntime}
       installed={skillSetup.skillInstalled}
       loading={skillSetup.skillLoading}
       error={skillSetup.error}
-      installDisabled={skillSetup.installDisabled}
       onRecheck={skillSetup.refreshSkill}
       freshnessSkillName={skillSetup.freshnessSkillName}
     />

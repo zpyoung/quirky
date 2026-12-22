@@ -124,7 +124,7 @@ async function runProbe(options: {
   }
 }
 
-describe.skipIf(process.platform === 'win32')('lsof supervisor lifecycle', () => {
+describe.skipIf(false)('lsof supervisor lifecycle', () => {
   it.each(['SIGTERM', 'SIGHUP', 'SIGINT'])(
     'owns lsof when %s arrives inside spawn',
     async (signal) => {

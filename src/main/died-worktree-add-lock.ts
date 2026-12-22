@@ -1,7 +1,6 @@
 import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { gitExecFileAsync } from './git/runner'
 import { gitExecOptions } from './git/worktree-operation-options'
-import type { LocalProjectWorktreeGitOptions } from './project-runtime-git-options'
 import type { WorktreeRemovalHomeAuthority } from './worktree-removal-home-guard'
 import { findRegisteredDeletableWorktree, isWorktreePathMissing } from './worktree-removal-safety'
 
@@ -13,8 +12,7 @@ export async function findRegisteredWorktreeReleasingDiedAddLock(
   repoPath: string,
   worktreePath: string,
   worktrees: readonly GitWorktreeInfo[],
-  home: WorktreeRemovalHomeAuthority,
-  options: LocalProjectWorktreeGitOptions
+  home: WorktreeRemovalHomeAuthority
 ): Promise<GitWorktreeInfo | null> {
   const worktree = findRegisteredDeletableWorktree(repoPath, worktreePath, worktrees, home)
   if (
@@ -24,10 +22,7 @@ export async function findRegisteredWorktreeReleasingDiedAddLock(
   ) {
     return worktree
   }
-  await gitExecFileAsync(
-    ['worktree', 'unlock', '--', worktree.path],
-    gitExecOptions(repoPath, options)
-  )
+  await gitExecFileAsync(['worktree', 'unlock', '--', worktree.path], gitExecOptions(repoPath))
   const { locked: _locked, lockReason: _lockReason, ...unlocked } = worktree
   return unlocked
 }

@@ -164,11 +164,7 @@ describe('attributePortToWorkspace', () => {
   it('keeps path case significant on case-sensitive platforms', () => {
     const owner = attributePortToWorkspace({ cwd: '/Repo/worktrees/feature' }, worktrees)
 
-    if (process.platform === 'win32') {
-      expect(owner).toMatchObject({ worktreeId: 'repo::/repo/worktrees/feature' })
-    } else {
-      expect(owner).toBeUndefined()
-    }
+    expect(owner).toBeUndefined()
   })
 
   it('does not guess when there is no worktree evidence', () => {
@@ -198,7 +194,6 @@ describe('scanWorkspacePorts attribution work', () => {
 
   it('normalizes worktree paths once per scan instead of once per port phase', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    const win32ResolveSpy = vi.spyOn(path.win32, 'resolve')
     const posixResolveSpy = vi.spyOn(path.posix, 'resolve')
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
       if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
@@ -230,13 +225,9 @@ describe('scanWorkspacePorts attribution work', () => {
     const scan = await scanWorkspacePorts(worktrees, urlWatcherStub())
 
     expect(scan.ports.filter((port) => port.kind === 'workspace')).toHaveLength(2)
-    const win32WorktreePathResolveCalls = win32ResolveSpy.mock.calls.filter(
-      ([input]) => input === '/repo' || input === '/repo/worktrees/feature'
-    )
     const posixWorktreePathResolveCalls = posixResolveSpy.mock.calls.filter(
       ([input]) => input === '/repo' || input === '/repo/worktrees/feature'
     )
-    expect(win32WorktreePathResolveCalls).toHaveLength(0)
     expect(posixWorktreePathResolveCalls).toHaveLength(worktrees.length)
   })
 })

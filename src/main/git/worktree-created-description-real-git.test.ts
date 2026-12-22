@@ -95,43 +95,36 @@ describe('describeCreatedWorktree against the real Git binary', () => {
     await expect(describeCreatedWorktree(repoPath, plainDir, 'feature')).resolves.toBeUndefined()
   })
 
-  // `ln` is absent from the Windows test PATH.
-  it.skipIf(process.platform === 'win32')(
-    'still recovers when the repo root reaches Git through a symlink',
-    async () => {
-      const linkedRepo = join(scratchDir, 'repo-link')
-      await execFileAsync('ln', ['-s', repoPath, linkedRepo])
+  it('still recovers when the repo root reaches Git through a symlink', async () => {
+    const linkedRepo = join(scratchDir, 'repo-link')
+    await execFileAsync('ln', ['-s', repoPath, linkedRepo])
 
-      // Why this case: comparing a single common-dir reading rejected every symlinked root, leaving
-      // the recovery inert exactly where the listing is most likely to have been the only witness.
-      await expect(
-        describeCreatedWorktree(linkedRepo, worktreePath, 'feature')
-      ).resolves.toMatchObject({ branch: 'refs/heads/feature' })
-    }
-  )
+    // Why this case: comparing a single common-dir reading rejected every symlinked root, leaving
+    // the recovery inert exactly where the listing is most likely to have been the only witness.
+    await expect(
+      describeCreatedWorktree(linkedRepo, worktreePath, 'feature')
+    ).resolves.toMatchObject({ branch: 'refs/heads/feature' })
+  })
 
   // `mkfifo` stands in for a `.git` on a hung mount: the read never rejects on its own.
-  it.skipIf(process.platform === 'win32')(
-    "settles with the unread witness named when the repo's .git blocks forever",
-    async () => {
-      const stalledRepo = join(scratchDir, 'stalled')
-      await mkdir(stalledRepo, { recursive: true })
-      const stalledDotGit = join(stalledRepo, '.git')
-      await execFileAsync('mkfifo', [stalledDotGit])
-      try {
-        // Rejecting, not resolving undefined: undefined becomes a bare "created worktree not found",
-        // which claims Git put the worktree somewhere else. A stalled mount proves no such thing.
-        const settledBy = Date.now() + 5_000
-        await expect(
-          describeCreatedWorktree(stalledRepo, worktreePath, 'feature', { timeout: 250 })
-        ).rejects.toThrow(/^repo common dir unverifiable: could not read .*\.git: /)
-        expect(Date.now()).toBeLessThan(settledBy)
-      } finally {
-        // Release the pending read so the fifo does not pin a threadpool thread for the whole run.
-        await writeFile(stalledDotGit, '')
-      }
+  it("settles with the unread witness named when the repo's .git blocks forever", async () => {
+    const stalledRepo = join(scratchDir, 'stalled')
+    await mkdir(stalledRepo, { recursive: true })
+    const stalledDotGit = join(stalledRepo, '.git')
+    await execFileAsync('mkfifo', [stalledDotGit])
+    try {
+      // Rejecting, not resolving undefined: undefined becomes a bare "created worktree not found",
+      // which claims Git put the worktree somewhere else. A stalled mount proves no such thing.
+      const settledBy = Date.now() + 5_000
+      await expect(
+        describeCreatedWorktree(stalledRepo, worktreePath, 'feature', { timeout: 250 })
+      ).rejects.toThrow(/^repo common dir unverifiable: could not read .*\.git: /)
+      expect(Date.now()).toBeLessThan(settledBy)
+    } finally {
+      // Release the pending read so the fifo does not pin a threadpool thread for the whole run.
+      await writeFile(stalledDotGit, '')
     }
-  )
+  })
 
   it('recovers a worktree created from a bare repo', async () => {
     const bareRepo = join(scratchDir, 'bare.git')
@@ -149,7 +142,7 @@ describe('describeCreatedWorktree against the real Git binary', () => {
   it('recovers on the Git 2.25 baseline, which ignores --path-format=absolute', async () => {
     // Forces the no-`--path-format` fallback against the real binary: it answers with paths Git has
     // not made absolute, so the readings only agree once they are canonicalized.
-    getLocalGitCapabilityCache({ cwd: repoPath }).rememberUnsupported('rev-parse-path-format')
+    getLocalGitCapabilityCache().rememberUnsupported('rev-parse-path-format')
     const listed = (await listWorktreesStrict(repoPath)).find(
       (worktree) => worktree.branch === 'refs/heads/feature'
     )
@@ -159,20 +152,16 @@ describe('describeCreatedWorktree against the real Git binary', () => {
     )
   })
 
-  // `ln` is absent from the Windows test PATH.
-  it.skipIf(process.platform === 'win32')(
-    'recovers a symlinked root on the Git 2.25 baseline',
-    async () => {
-      const linkedRepo = join(scratchDir, 'repo-link')
-      await execFileAsync('ln', ['-s', repoPath, linkedRepo])
-      getLocalGitCapabilityCache({ cwd: linkedRepo }).rememberUnsupported('rev-parse-path-format')
+  it('recovers a symlinked root on the Git 2.25 baseline', async () => {
+    const linkedRepo = join(scratchDir, 'repo-link')
+    await execFileAsync('ln', ['-s', repoPath, linkedRepo])
+    getLocalGitCapabilityCache().rememberUnsupported('rev-parse-path-format')
 
-      // Why this pair: without `--path-format=absolute` Git answers `.git`, which resolves against the
-      // symlink spelling the caller passed, while the worktree answers with the real root. Only
-      // canonicalizing both makes them the same object store.
-      await expect(
-        describeCreatedWorktree(linkedRepo, worktreePath, 'feature')
-      ).resolves.toMatchObject({ branch: 'refs/heads/feature' })
-    }
-  )
+    // Why this pair: without `--path-format=absolute` Git answers `.git`, which resolves against the
+    // symlink spelling the caller passed, while the worktree answers with the real root. Only
+    // canonicalizing both makes them the same object store.
+    await expect(
+      describeCreatedWorktree(linkedRepo, worktreePath, 'feature')
+    ).resolves.toMatchObject({ branch: 'refs/heads/feature' })
+  })
 })

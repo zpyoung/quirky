@@ -21,7 +21,7 @@ function pairingCode(endpoint = 'ws://127.0.0.1:6768', keyFill = 1): string {
 }
 
 describe('CLI runtime environments', () => {
-  const posixModeIt = process.platform === 'win32' ? it.skip : it
+  const posixModeIt = it
 
   it('saves, resolves, and removes a paired environment', () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-env-store-'))

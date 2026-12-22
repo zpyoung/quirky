@@ -30,8 +30,8 @@ type ActivationRecordTarget = {
   signal?: AbortSignal
 }
 
-export function quirkydActivationPath(host: RemoteHostPlatform, remoteHome: string): string {
-  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, QUIRKYD_ACTIVATION_FILENAME)
+export function quirkydActivationPath(remoteHome: string): string {
+  return joinRemotePath(remoteHome, RELAY_REMOTE_DIR, QUIRKYD_ACTIVATION_FILENAME)
 }
 
 /** A failed read rejects; it never reads as absent, because absence would admit a fresh deploy. */
@@ -40,7 +40,7 @@ async function readActivationRecordState(
 ): Promise<QuirkydActivationReadResult> {
   const read = await readBoundedQuirkydRemoteRecord(
     options,
-    quirkydActivationPath(options.host, options.remoteHome),
+    quirkydActivationPath(options.remoteHome),
     QUIRKYD_ACTIVATION_RECORD_MAX_BYTES
   )
   return read.state === 'absent' ? read : parseQuirkydActivationRecord(read.raw)
@@ -74,7 +74,7 @@ export async function writeQuirkydActivationRecord(
   }
   await writeAtomicQuirkydRemoteRecord(
     options,
-    quirkydActivationPath(options.host, options.remoteHome),
+    quirkydActivationPath(options.remoteHome),
     serializeQuirkydActivationRecord(record)
   )
 }

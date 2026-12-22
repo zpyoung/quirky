@@ -5,8 +5,7 @@
  * how every quirkyd host op already runs.
  *
  * A sentinel line comes first, so the client can skip whatever a login profile prints and tell a
- * running bridge from a host where it could not start. `base64` mode frames each chunk as one
- * ASCII line: a PowerShell DefaultShell re-decodes native output as text, which corrupts bytes.
+ * running bridge from a host where it could not start.
  */
 import {
   QUIRKYD_NODE_RUNTIME_DIR_PREFIX,
@@ -16,8 +15,6 @@ import {
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { RELAY_REMOTE_DIR } from '../../ssh/remote-exec/remote-frame-protocol'
 import { QUIRKYD_MACHINE_HOMES_DIRNAME } from '../host-state/quirkyd-machine-home'
-
-export type QuirkydStdioBridgeMode = 'raw' | 'base64'
 
 export const QUIRKYD_STDIO_BRIDGE_READY = 'QUIRKY-STDIO-BRIDGE READY'
 /** The bridge ran but quirkyd's port refused it: a dead server, not a missing bridge. */
@@ -29,8 +26,7 @@ const HALF_CLOSE_GRACE_MS = 30_000
 
 const text = JSON.stringify
 
-/** `quirkydStdioBridge(port, mode)`: shared by the POSIX `-e` script and the Windows host script. */
-export const QUIRKYD_STDIO_BRIDGE_FUNCTION = `function quirkydStdioBridge(port, mode) {
+const QUIRKYD_STDIO_BRIDGE_FUNCTION = `function quirkydStdioBridge(port) {
   const net = require('net')
   const out = process.stdout
   const exit = () => out.write('', () => process.exit(0))
@@ -49,30 +45,8 @@ export const QUIRKYD_STDIO_BRIDGE_FUNCTION = `function quirkydStdioBridge(port, 
       socket.end()
       setTimeout(() => socket.destroy(), ${HALF_CLOSE_GRACE_MS}).unref()
     })
-    if (mode !== 'base64') {
-      input.pipe(socket, { end: false })
-      socket.pipe(out, { end: false })
-      return
-    }
-    let pending = ''
-    input.setEncoding('latin1')
-    input.on('data', (chunk) => {
-      const lines = (pending + chunk).split('\\n')
-      pending = lines.pop()
-      for (const line of lines) {
-        const encoded = line.trim()
-        if (encoded && !socket.write(Buffer.from(encoded, 'base64'))) {
-          input.pause()
-          socket.once('drain', () => input.resume())
-        }
-      }
-    })
-    socket.on('data', (chunk) => {
-      if (!out.write(chunk.toString('base64') + '\\n')) {
-        socket.pause()
-        out.once('drain', () => socket.resume())
-      }
-    })
+    input.pipe(socket, { end: false })
+    socket.pipe(out, { end: false })
   })
 }`
 
@@ -82,7 +56,7 @@ export const QUIRKYD_STDIO_BRIDGE_FUNCTION = `function quirkydStdioBridge(port, 
  * start before the bridge execs it.
  */
 export function quirkydPosixStdioBridgeCommand(port: number): string {
-  const script = `${QUIRKYD_STDIO_BRIDGE_FUNCTION}\nquirkydStdioBridge(Number(process.argv[1]), 'raw')`
+  const script = `${QUIRKYD_STDIO_BRIDGE_FUNCTION}\nquirkydStdioBridge(Number(process.argv[1]))`
   const store = `${RELAY_REMOTE_DIR}/${QUIRKYD_RUNTIMES_DIRNAME}/${QUIRKYD_NODE_RUNTIME_DIR_PREFIX}`
   const executable = `/${QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE}`
   const machineStores = `${RELAY_REMOTE_DIR}/${QUIRKYD_MACHINE_HOMES_DIRNAME}/`

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as WslModule from '../wsl'
 
 const MANAGED_HOME = '/tmp/quirky-user-data/codex-runtime-home/home'
 
@@ -9,12 +8,6 @@ const MANAGED_HOME = '/tmp/quirky-user-data/codex-runtime-home/home'
 vi.mock('../codex/codex-home-paths', () => ({
   getQuirkyManagedCodexHomePath: vi.fn(() => MANAGED_HOME),
   resolveQuirkyManagedCodexHomePath: vi.fn(() => MANAGED_HOME)
-}))
-
-// Keeps the WSL fallback tier inert so this stays a host-roots test on any platform.
-vi.mock('../wsl', async (importOriginal) => ({
-  ...(await importOriginal<typeof WslModule>()),
-  listRunningWslHomeDirsAsync: vi.fn(async () => [])
 }))
 
 const scanned = vi.hoisted(() => ({ dirs: [] as string[] }))
@@ -29,12 +22,12 @@ import { join } from 'node:path'
 import { getQuirkyManagedCodexHomePath } from '../codex/codex-home-paths'
 import {
   configureHostReadableTranscriptPathSources,
-  resetHostReadableTranscriptPathCacheForTests
+  resetHostReadableTranscriptPathSourcesForTests
 } from './host-readable-transcript-path'
 import { resolveSessionFilePath } from './session-file-resolver'
 
 beforeEach(() => {
-  resetHostReadableTranscriptPathCacheForTests()
+  resetHostReadableTranscriptPathSourcesForTests()
   vi.mocked(getQuirkyManagedCodexHomePath).mockClear()
   scanned.dirs = []
 })
@@ -45,22 +38,6 @@ describe('codex sessions roots', () => {
 
     expect(scanned.dirs).toContain(join(MANAGED_HOME, 'sessions'))
     expect(vi.mocked(getQuirkyManagedCodexHomePath)).not.toHaveBeenCalled()
-  })
-
-  it('scans per-account homes after the default roots, leaving WSL shares to their tier', async () => {
-    const accountHome = '/home/u/.local/share/quirky/codex-accounts/a1/home'
-    configureHostReadableTranscriptPathSources({
-      getAdditionalCodexHomePaths: () => [accountHome, '\\\\wsl.localhost\\Ubuntu\\home\\u\\.codex']
-    })
-
-    await resolveSessionFilePath('codex', 'sess-1')
-
-    const accountDir = join(accountHome, 'sessions')
-    expect(scanned.dirs).toContain(accountDir)
-    expect(scanned.dirs.indexOf(accountDir)).toBeGreaterThan(
-      scanned.dirs.indexOf(join(MANAGED_HOME, 'sessions'))
-    )
-    expect(scanned.dirs.some((dir) => dir.startsWith('\\\\'))).toBe(false)
   })
 
   it('leaves per-account homes out when the caller names the roots', async () => {

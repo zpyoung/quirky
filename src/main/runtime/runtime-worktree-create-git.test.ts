@@ -1,43 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as GitHubClient from '../github/client'
+import { describe, expect, it, vi } from 'vitest'
 
-const getPRForBranchMock = vi.hoisted(() => vi.fn())
 const gitMock = vi.hoisted(() => vi.fn())
 const worktreesMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../git/runner', () => ({ gitExecFileAsync: gitMock }))
 vi.mock('../git/worktree', () => ({ listWorktrees: worktreesMock }))
 
-vi.mock('../github/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof GitHubClient>()),
-  getPRForBranch: getPRForBranchMock
-}))
-
-import {
-  canCheckoutExistingLocalBranch,
-  getLocalGitHubPrForBranch
-} from './runtime-worktree-create-git'
-
-beforeEach(() => {
-  getPRForBranchMock.mockReset()
-  getPRForBranchMock.mockResolvedValue(null)
-})
-
-describe('getLocalGitHubPrForBranch', () => {
-  it('routes the PR lookup through the WSL distro', async () => {
-    await getLocalGitHubPrForBranch('/repo', 'app', { wslDistro: 'Ubuntu' })
-
-    expect(getPRForBranchMock).toHaveBeenCalledWith('/repo', 'app', null, null, null, {
-      localGitExecOptions: { wslDistro: 'Ubuntu' }
-    })
-  })
-
-  it('uses the plain lookup without project git options', async () => {
-    await getLocalGitHubPrForBranch('/repo', 'app', {})
-
-    expect(getPRForBranchMock).toHaveBeenCalledWith('/repo', 'app')
-  })
-})
+import { canCheckoutExistingLocalBranch } from './runtime-worktree-create-git'
 
 describe('filesystem aliases of checked-out branches', () => {
   const nfcBranch = 'feature/수신'.normalize('NFC')

@@ -15,12 +15,11 @@ export type ForkSpec = {
 
 export function forkProcess(spec: ForkSpec): SpawnedProcess {
   const { modulePath, args, cwd, env, detached, stdio, execPath, execArgv, serialization } = spec
-  const options: ForkOptions & { windowsHide: boolean } = {
+  const options: ForkOptions = {
     cwd,
     env,
     detached,
-    stdio,
-    windowsHide: true
+    stdio
   }
   if (execPath) {
     options.execPath = execPath

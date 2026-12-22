@@ -539,27 +539,27 @@ describe('codex registration reconciliation isolates accounts and source homes',
     expect(readFileSync(baselinePath(accounts[0]!), 'utf-8')).toContain('marketplaces:ponytail')
   })
 
-  it('promotes a WSL-lane registration into that distro source home, never the host one', () => {
-    const wslSourceHome = join(userDataDir, 'wsl-home', '.codex')
-    const wslRuntimeHome = accountHome('wsl')
-    writeSystemConfig('model = "host"\n')
-    writeSystemConfig('model = "wsl"\n', wslSourceHome)
+  it('promotes a registration into its own source home, never the default one', () => {
+    const otherSourceHome = join(userDataDir, 'other-source-home', '.codex')
+    const otherRuntimeHome = accountHome('other')
+    writeSystemConfig('model = "default"\n')
+    writeSystemConfig('model = "other"\n', otherSourceHome)
     syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath: wslRuntimeHome,
-      systemHomePath: wslSourceHome
+      runtimeHomePath: otherRuntimeHome,
+      systemHomePath: otherSourceHome
     })
 
-    simulateCodexRegistrationWrite(MARKETPLACE_TABLE, wslRuntimeHome)
+    simulateCodexRegistrationWrite(MARKETPLACE_TABLE, otherRuntimeHome)
     for (let pass = 0; pass < 2; pass += 1) {
       syncSystemConfigIntoManagedCodexHome({
-        runtimeHomePath: wslRuntimeHome,
-        systemHomePath: wslSourceHome
+        runtimeHomePath: otherRuntimeHome,
+        systemHomePath: otherSourceHome
       })
     }
 
-    expect(readSystemConfig(wslSourceHome)).toContain('[marketplaces.ponytail]')
-    expect(readRuntimeConfig(wslRuntimeHome)).toContain('[marketplaces.ponytail]')
-    expect(readSystemConfig()).toBe('model = "host"\n')
+    expect(readSystemConfig(otherSourceHome)).toContain('[marketplaces.ponytail]')
+    expect(readRuntimeConfig(otherRuntimeHome)).toContain('[marketplaces.ponytail]')
+    expect(readSystemConfig()).toBe('model = "default"\n')
   })
 
   it('heals a registration held only by a runtime home still on the v2 baseline schema', () => {

@@ -1,4 +1,3 @@
-import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from './runner'
 import { addWorktree, unsetWorktreeCreationBase } from './worktree-add'
@@ -34,7 +33,7 @@ export async function addSparseWorktree(
     created = true
     // Why: `worktree add --no-checkout` writes no files, so these are the calls that
     // actually materialize the deep path and need the long-path escape hatch.
-    const longPathArgs = windowsLongPathGitArgs(worktreePath)
+    const longPathArgs = []
     const [checkoutWorkersArgs] = await Promise.all([
       checkoutWorkersGitArgs(worktreePath, options),
       gitExecFileAsync(['sparse-checkout', 'init', '--cone'], gitExecOptions(worktreePath, options))
@@ -66,8 +65,7 @@ export async function addSparseWorktree(
         await removeWorktree(repoPath, worktreePath, true, {
           deleteBranch: !options.checkoutExistingBranch,
           // Why: failed-creation rollback — the fresh branch has no user commits, so force-delete rather than orphan it.
-          forceBranchDelete: !options.checkoutExistingBranch,
-          ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+          forceBranchDelete: !options.checkoutExistingBranch
         })
       } catch {
         wrapped.cleanupFailed = true

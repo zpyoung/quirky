@@ -18,7 +18,7 @@ afterEach(() => {
 })
 
 describe('process table parsing on non-Linux hosts', () => {
-  it.each(['darwin', 'win32'])('only parses the requested view on %s', async (hostPlatform) => {
+  it.each(['darwin'])('only parses the requested view on %s', async (hostPlatform) => {
     Object.defineProperty(process, 'platform', { value: hostPlatform })
     resetProcessTableSnapshotForTests()
     const lenient = vi.spyOn(processTableFormat, 'parseProcessTableRows')

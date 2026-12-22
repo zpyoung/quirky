@@ -10,13 +10,9 @@
  *   `.<name>.quirky-placement-backup-<id>`    (skill-placement-transaction-controller)
  *   `.<name>.quirky-placement-staging-<id>`   (skill-placement-transaction-controller)
  *
- * Matched by shape rather than by an enumerated list so the native walker and
- * WSL's `find -prune` (which can only express a glob) cannot drift apart.
+ * Matched by shape rather than by an enumerated list.
  */
 export const SKILL_DELETE_STAGING_MARKER = '.quirky-skill-delete-'
-
-/** The `find -name` glob the WSL guest script prunes on. */
-export const SKILL_STAGING_GLOB = '.*.quirky-*'
 
 const SKILL_STAGING_NAME = /^\..+\.quirky-/u
 

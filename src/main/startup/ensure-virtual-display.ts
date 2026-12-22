@@ -16,7 +16,7 @@ import {
 // On Linux, Electron has no display platform without an X server and segfaults
 // when such a window loads a page (verified: --headless/--ozone-platform=headless
 // also crash; only a virtual display works). So before app.whenReady, ensure a
-// virtual X display via Xvfb when none is present. macOS/Windows need nothing.
+// virtual X display via Xvfb when none is present. macOS needs nothing.
 
 const XVFB_STARTUP_TIMEOUT_MS = 5_000
 const XVFB_POLL_INTERVAL_MS = 50

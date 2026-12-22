@@ -23,19 +23,4 @@ describe('repoIsRemote', () => {
   it('treats a paired server as remote so headless Linux servers launch plain quirky', () => {
     expect(repoIsRemote({ connectionId: null, executionHostId: 'runtime:vm-1' })).toBe(true)
   })
-
-  it('keeps a WSL workspace on a runtime host local-shaped', () => {
-    expect(
-      repoIsRemote({
-        connectionId: null,
-        executionHostId: 'runtime:vm-1',
-        path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo'
-      })
-    ).toBe(false)
-  })
-
-  it('keeps plain local and WSL rows local', () => {
-    expect(repoIsRemote({ connectionId: null, executionHostId: null })).toBe(false)
-    expect(repoIsRemote({ connectionId: null, executionHostId: 'local' })).toBe(false)
-  })
 })

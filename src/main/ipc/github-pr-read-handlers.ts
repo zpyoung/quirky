@@ -21,7 +21,7 @@ import {
 export function registerGitHubPRReadHandlers(store: Store): void {
   ipcMain.handle('gh:repoSlug', (_event, args: { repoPath: string }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
-    const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
+    const localGitOptions = getGitHubLocalGitOptionArgs(repo)[0]
     return localGitOptions
       ? getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
           localGitExecOptions: localGitOptions
@@ -31,7 +31,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
 
   ipcMain.handle('gh:repoUpstream', (_event, args: { repoPath: string }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
-    const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
+    const localGitOptions = getGitHubLocalGitOptionArgs(repo)[0]
     return localGitOptions
       ? getRepoUpstream(repo.path, getGitHubRepoConnectionId(repo), {
           localGitExecOptions: localGitOptions
@@ -61,7 +61,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
         args.prRepo ?? null,
         { noCache: args.noCache },
         getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -92,7 +92,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
           prRepo: args.prRepo ?? null
         },
         getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -116,7 +116,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
         args.prNumber,
         { noCache: args.noCache, prRepo: args.prRepo ?? null },
         getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -146,7 +146,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
         args.reacted,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )
@@ -171,7 +171,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
         args.resolve,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
+        ...getGitHubLocalGitOptionArgs(repo)
       )
     }
   )

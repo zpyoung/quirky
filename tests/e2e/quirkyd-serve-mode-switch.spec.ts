@@ -12,7 +12,6 @@
  *     --project electron-headless --workers=1
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { getDaemonPidPath } from '../../src/main/daemon/daemon-spawner'
@@ -58,9 +57,7 @@ test.beforeAll(async () => {
     'pnpm build:quirkyd must produce a packaged slot in out/quirkyd'
   ).toBeTruthy()
   // Short root: macOS caps a unix socket path at 104 bytes, and the daemon's lives in userData.
-  scratch = mkdtempSync(
-    path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'quirky-d7-')
-  )
+  scratch = mkdtempSync(path.join('/tmp', 'quirky-d7-'))
   clientScript = path.join(scratch, 'daemon-client.cjs')
   await buildDaemonSessionClient(clientScript)
 })

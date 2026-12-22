@@ -20,7 +20,6 @@ import {
 } from '../local-file-access-resolution'
 import { isPathAbsentError } from '../filesystem-path-containment'
 import { listMarkdownDocuments } from '../markdown-documents'
-import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import { recordCrashBreadcrumb } from '../../crash-reporting/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from '../readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
@@ -134,10 +133,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
       const rootPath = isFolderRoot
         ? await resolveDesktopAuthorizedPath(args.rootPath, store)
         : await resolveRegisteredWorktreePath(args.rootPath, store)
-      const documents = await listMarkdownDocuments(
-        rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, args.rootPath, rootPath)
-      )
+      const documents = await listMarkdownDocuments(rootPath)
       return rootPath === args.rootPath
         ? documents
         : markdownDocumentsFromRelativePaths(

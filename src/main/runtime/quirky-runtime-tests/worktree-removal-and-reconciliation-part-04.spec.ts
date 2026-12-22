@@ -606,7 +606,7 @@ describe('QuirkyRuntimeService', () => {
         'Worktree is no longer registered with Git but its directory remains.'
       )
       await expect(lstat(orphanPath)).resolves.toBeTruthy()
-      expect(removePathSpy).toHaveBeenCalledWith(orphanPath, {})
+      expect(removePathSpy).toHaveBeenCalledWith(orphanPath)
       expect(removeWorktreeMeta).not.toHaveBeenCalled()
       expect(gitSpy).not.toHaveBeenCalledWith(['worktree', 'prune'], expect.anything())
     } finally {
@@ -661,9 +661,7 @@ describe('QuirkyRuntimeService', () => {
     expect(runHook).toHaveBeenCalledWith(
       'archive',
       TEST_WORKTREE_PATH,
-      expect.objectContaining({ id: TEST_REPO_ID, path: TEST_REPO_PATH }),
-      undefined,
-      undefined
+      expect.objectContaining({ id: TEST_REPO_ID, path: TEST_REPO_PATH })
     )
     expect(removeWorktree).toHaveBeenCalledWith(
       TEST_REPO_PATH,
@@ -856,91 +854,5 @@ describe('QuirkyRuntimeService', () => {
     })
 
     expect(invalidateAuthorizedRootsCacheMock).toHaveBeenCalled()
-  })
-
-  it('preserves create-time metadata on later runtime listings when Windows path formatting differs', async () => {
-    const metaById: Record<string, WorktreeMeta> = {}
-    const runtimeStore = {
-      getRepo: (id: string) => runtimeStore.getRepos().find((repo) => repo.id === id),
-      getRepos: () => [
-        {
-          id: 'repo-1',
-          path: 'C:\\repo',
-          displayName: 'repo',
-          badgeColor: 'blue',
-          addedAt: 1
-        }
-      ],
-      addRepo: () => {},
-      updateRepo: () => undefined as never,
-      getAllWorktreeMeta: () => metaById,
-      getWorktreeMeta: (worktreeId: string) => metaById[worktreeId],
-      setWorktreeMeta: ({ id: worktreeId }: HostWorktreeTarget, meta: Partial<WorktreeMeta>) => {
-        const existingMeta = metaById[worktreeId]
-        const nextMeta: WorktreeMeta = {
-          displayName: meta.displayName ?? existingMeta?.displayName ?? '',
-          comment: meta.comment ?? existingMeta?.comment ?? '',
-          linkedIssue: meta.linkedIssue ?? existingMeta?.linkedIssue ?? null,
-          linkedPR: meta.linkedPR ?? existingMeta?.linkedPR ?? null,
-          linkedLinearIssue: meta.linkedLinearIssue ?? existingMeta?.linkedLinearIssue ?? null,
-          linkedGitLabMR: meta.linkedGitLabMR ?? existingMeta?.linkedGitLabMR ?? null,
-          linkedGitLabIssue: meta.linkedGitLabIssue ?? existingMeta?.linkedGitLabIssue ?? null,
-          isArchived: meta.isArchived ?? existingMeta?.isArchived ?? false,
-          isUnread: meta.isUnread ?? existingMeta?.isUnread ?? false,
-          isPinned: meta.isPinned ?? existingMeta?.isPinned ?? false,
-          sortOrder: meta.sortOrder ?? existingMeta?.sortOrder ?? 0,
-          lastActivityAt: meta.lastActivityAt ?? existingMeta?.lastActivityAt ?? 0
-        }
-        metaById[worktreeId] = nextMeta
-        return nextMeta
-      },
-      removeWorktreeMeta: () => {},
-      getRetiredWorktreeNameRegistry: () => ({ exhaustedTiers: 0, names: [] }),
-      addRetiredWorktreeName: () => {},
-      mergeRetiredWorktreeNames: () => false,
-      getGitHubCache: () => undefined as never,
-      getSettings: () => ({
-        workspaceDir: 'C:\\workspaces',
-        nestWorkspaces: false,
-        refreshLocalBaseRefOnWorktreeCreate: false,
-        branchPrefix: 'none',
-        branchPrefixCustom: ''
-      })
-    }
-    computeWorktreePathMock.mockReturnValue('C:\\workspaces\\improve-dashboard')
-    ensurePathWithinWorkspaceMock.mockReturnValue('C:\\workspaces\\improve-dashboard')
-    vi.mocked(listWorktrees)
-      .mockResolvedValueOnce([
-        {
-          path: 'C:/workspaces/improve-dashboard',
-          head: 'abc',
-          branch: 'refs/heads/improve-dashboard',
-          isBare: false,
-          isMainWorktree: false
-        }
-      ])
-      .mockResolvedValueOnce([
-        {
-          path: 'C:/workspaces/improve-dashboard',
-          head: 'abc',
-          branch: 'refs/heads/improve-dashboard',
-          isBare: false,
-          isMainWorktree: false
-        }
-      ])
-
-    const runtime = new QuirkyRuntimeService(runtimeStore)
-    await runtime.createManagedWorktree({
-      repoSelector: 'id:repo-1',
-      name: 'Improve Dashboard'
-    })
-    const listed = await runtime.listManagedWorktrees('id:repo-1')
-
-    expect(listed.worktrees).toMatchObject([
-      {
-        id: 'repo-1::C:/workspaces/improve-dashboard',
-        displayName: 'Improve Dashboard'
-      }
-    ])
   })
 })

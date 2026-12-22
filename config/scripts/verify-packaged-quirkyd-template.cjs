@@ -14,7 +14,7 @@ const {
 } = require('../../src/shared/quirkyd-artifacts.ts')
 const {
   COMPAT_SERVER_TARGETS,
-  QUIRKYD_TEMPLATE_TARGETS,
+  SERVER_TARGETS,
   pinnedNodeRuntimeAsset
 } = require('../../src/shared/node-runtime-pin.ts')
 
@@ -151,7 +151,7 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion) {
 }
 
 /** `targets` narrows the inventory for a CI-only partial template; packaging checks them all. */
-function verifyPackagedQuirkydTemplate(resourcesDir, targets = QUIRKYD_TEMPLATE_TARGETS) {
+function verifyPackagedQuirkydTemplate(resourcesDir, targets = SERVER_TARGETS) {
   const templateDir = join(resourcesDir, 'quirkyd-template')
   const manifest = requireRecord(readManifest(templateDir), 'manifest')
   if (![TEMPLATE_SCHEMA_VERSION, 4].includes(manifest.schemaVersion)) {

@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import type { QuirkydMigrationBlobDescriptor } from '../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { QuirkydMigrationManifest } from '../shared/quirkyd-migration/quirkyd-migration-manifest'
 import { getQuirkydMigrationReceivedBlobPath } from './persistence/migrating-quirkyd-catalog/quirkyd-migration-blob-staging'
-import { buildWslMoveRestoreHintsBlob } from './persistence/moving-wsl-projects/wsl-move-restore-hints-blob'
 import {
   commitStagedQuirkydMigrationCatalogDurably,
   getQuirkydMigrationCatalogState
@@ -81,15 +80,12 @@ function encodedHints(): {
   descriptor: QuirkydMigrationBlobDescriptor
   bytes: Buffer
 } {
-  const blob = buildWslMoveRestoreHintsBlob([
+  const hints = [
     { paneKey: PANE, cwd: '/home/me/src' },
     { paneKey: OTHER_PANE, cwd: '/srv/app' },
     { paneKey: ABSENT_PANE, cwd: '/srv/gone' }
-  ])
-  if (!blob) {
-    throw new Error('expected a hints blob')
-  }
-  return blob
+  ]
+  return rawBlob(Buffer.from(JSON.stringify({ version: 1, hints })))
 }
 
 function rawBlob(bytes: Buffer): {

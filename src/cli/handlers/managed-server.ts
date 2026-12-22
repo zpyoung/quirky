@@ -25,7 +25,7 @@ import { reportAfterClosedConnection } from './managed-server-reconnect'
 const UNSUPPORTED_MESSAGE =
   'This Quirky runtime cannot manage servers over SSH. Run this on the computer whose Quirky desktop app deployed the server, after updating Quirky there.'
 
-// Why 20 minutes: the desktop runs the whole action inline, and a Windows runtime promotion (5 min)
+// Why 20 minutes: the desktop runs the whole action inline, and a runtime promotion (5 min)
 // plus a readiness wait (5 min) on a slow host already outlast the 60 s RPC default.
 export const MANAGED_SERVER_ACTION_TIMEOUT_MS = 20 * 60_000
 const READ_ONLY_METHODS = new Set(['managedServer.status'])

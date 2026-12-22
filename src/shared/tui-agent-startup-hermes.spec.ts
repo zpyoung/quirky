@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan } from './tui-agent-startup'
-import {
-  unwrapPosixShellScript,
-  unwrapPowerShellScript
-} from './tui-agent-startup-script.test-fixture'
+import { unwrapPosixShellScript } from './tui-agent-startup-script.test-fixture'
 
 // Hermes is the only agent whose launch Quirky rewrites token by token — it owns the startup query,
 // the TUI mode, and where an override's flags may sit relative to the chat subcommand. Its cases
@@ -22,29 +19,6 @@ describe('hermes startup plans', () => {
     const script = unwrapPosixShellScript(plan?.launchCommand)
     expect(script).toContain("'--provider' 'anthropic' '--yolo' '--tui'")
     expect(plan?.env?.QUIRKY_HERMES_STARTUP_QUERY).toBe('run privately')
-  })
-
-  it.each([
-    {
-      shell: 'powershell' as const,
-      override: '"C:\\Program Files\\Hermes\\hermes.exe" --tui',
-      expected: "& 'C:\\Program Files\\Hermes\\hermes.exe' 'chat'"
-    },
-    {
-      shell: 'cmd' as const,
-      override: 'C:\\Tools\\hermes.exe --tui',
-      expected: "& 'C:\\Tools\\hermes.exe' 'chat'"
-    }
-  ])('preserves Windows paths in Hermes command overrides on $shell', (testCase) => {
-    const plan = buildAgentStartupPlan({
-      agent: 'hermes',
-      prompt: 'run it',
-      cmdOverrides: { hermes: testCase.override },
-      platform: 'win32',
-      shell: testCase.shell
-    })
-
-    expect(unwrapPowerShellScript(plan?.launchCommand)).toContain(testCase.expected)
   })
 
   it('removes a configured duplicate chat subcommand', () => {
@@ -161,47 +135,6 @@ describe('hermes startup plans', () => {
         platform: 'linux'
       })
     ).toBeNull()
-  })
-
-  it('rejects Hermes queries that exceed the safe Windows environment limit', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'hermes',
-      prompt: 'x'.repeat(24_000),
-      cmdOverrides: {},
-      platform: 'win32'
-    })
-
-    expect(plan).toBeNull()
-  })
-
-  it.each(['quote "this"', 'print %PATH%', 'toggle !feature!', 'inspect C:\\repo\\'])(
-    'keeps a complex cmd Hermes query out of command text: %s',
-    (prompt) => {
-      const plan = buildAgentStartupPlan({
-        agent: 'hermes',
-        prompt,
-        cmdOverrides: {},
-        platform: 'win32',
-        shell: 'cmd'
-      })
-
-      expect(plan?.launchCommand).not.toContain(prompt)
-      expect(plan?.env?.QUIRKY_HERMES_STARTUP_QUERY).toBe(prompt)
-    }
-  )
-
-  it('uses the Windows remote default shell for SSH Hermes queries', () => {
-    const plan = buildAgentStartupPlan({
-      agent: 'hermes',
-      prompt: 'run remotely',
-      cmdOverrides: {},
-      platform: 'win32',
-      isRemote: true
-    })
-
-    expect(unwrapPowerShellScript(plan?.launchCommand)).toContain(
-      "& 'hermes' 'chat' \"--query=$quirkyHermesNativeQuery\" '--tui'"
-    )
   })
 
   it('measures POSIX Hermes query limits in UTF-8 bytes', () => {

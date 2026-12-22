@@ -43,7 +43,6 @@ import {
   formatBrowserClientHostIdArgument,
   readBrowserClientHostIdArgument
 } from '../../shared/browser-client-host-id-argument'
-import { resetExpectedTeardownStateForTest } from '../crash-reporting/expected-teardown-state'
 import {
   attachGuestPoliciesMock,
   attachRouteGuestMock,
@@ -59,7 +58,6 @@ import {
 describe('createMainWindow', () => {
   beforeEach(() => {
     resetMainWindowMocks()
-    resetExpectedTeardownStateForTest()
     vi.useRealTimers()
   })
 
@@ -151,10 +149,6 @@ describe('createMainWindow', () => {
     if (process.platform === 'darwin') {
       expect(browserWindowOptions).toMatchObject({
         titleBarStyle: 'hiddenInset'
-      })
-    } else if (process.platform === 'win32') {
-      expect(browserWindowOptions).toMatchObject({
-        titleBarStyle: 'hidden'
       })
     } else {
       // Linux: native frame is dropped so the renderer titlebar isn't stacked
@@ -329,7 +323,6 @@ describe('createMainWindow', () => {
   it('sets platform-specific titlebar and frame options for every desktop platform', () => {
     for (const [platform, expected] of [
       ['darwin', { titleBarStyle: 'hiddenInset', frame: undefined }],
-      ['win32', { titleBarStyle: 'hidden', frame: undefined }],
       ['linux', { titleBarStyle: undefined, frame: false }]
     ] satisfies [
       NodeJS.Platform,
@@ -377,7 +370,6 @@ describe('createMainWindow', () => {
   it('never requests macOS vibrancy or transparency when window blur is enabled (#8482)', () => {
     for (const [platform, expected] of [
       ['darwin', { backgroundMaterial: undefined }],
-      ['win32', { backgroundMaterial: 'acrylic' }],
       ['linux', { backgroundMaterial: undefined }]
     ] satisfies [NodeJS.Platform, { backgroundMaterial: string | undefined }][]) {
       browserWindowMock.mockReset()

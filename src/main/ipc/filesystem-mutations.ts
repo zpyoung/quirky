@@ -281,7 +281,7 @@ export function registerFilesystemMutationHandlers(
       // treated as a renderer error, not silently routed to the local branch.
       if (args.connectionId == null) {
         return {
-          resolvedPaths: resolveLocalDroppedPathsForAgent(args.paths, args.worktreePath),
+          resolvedPaths: resolveLocalDroppedPathsForAgent(args.paths),
           skipped: [],
           failed: []
         }

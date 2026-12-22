@@ -60,16 +60,6 @@ vi.mock('@/lib/launch-work-item-direct-preflight', async (importOriginal) => ({
 vi.mock('@/lib/ensure-hooks-confirmed', () => ({
   ensureHooksApproved: async () => ({ decision: 'run' })
 }))
-vi.mock('@/lib/windows-terminal-capabilities', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  hasCachedWindowsTerminalCapabilities: () => true,
-  getCachedWindowsTerminalCapabilities: () => ({
-    wslAvailable: true,
-    wslDistros: ['Ubuntu'],
-    pwshAvailable: false,
-    gitBashAvailable: false
-  })
-}))
 
 const load = perClientLoader(async () => ({
   launch: await import('@/lib/launch-agent-in-new-tab'),
@@ -220,7 +210,7 @@ describe('window-tab producers: the pty:spawn request a real pane sends', () => 
   // Why: the first import transforms the whole pane graph; keep that out of the first case.
   beforeAll(async () => {
     await load('darwin')
-    await load('win32')
+    await load('linux')
   }, 240_000)
 
   afterEach(async () => {

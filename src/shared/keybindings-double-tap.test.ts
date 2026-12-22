@@ -48,10 +48,10 @@ describe('keybindings', () => {
     expect(keybindingMatchesInput('DoubleTap+Mod', { doubleTapModifier: 'Cmd' }, 'darwin')).toBe(
       true
     )
-    expect(keybindingMatchesInput('DoubleTap+Mod', { doubleTapModifier: 'Ctrl' }, 'win32')).toBe(
+    expect(keybindingMatchesInput('DoubleTap+Mod', { doubleTapModifier: 'Ctrl' }, 'linux')).toBe(
       true
     )
-    expect(keybindingMatchesInput('DoubleTap+Mod', { doubleTapModifier: 'Cmd' }, 'win32')).toBe(
+    expect(keybindingMatchesInput('DoubleTap+Mod', { doubleTapModifier: 'Cmd' }, 'linux')).toBe(
       false
     )
     expect(keybindingMatchesInput('DoubleTap+Mod', { doubleTapModifier: 'Ctrl' }, 'darwin')).toBe(
@@ -91,10 +91,6 @@ describe('keybindings', () => {
       ok: true,
       value: 'DoubleTap+Mod'
     })
-    expect(keybindingFromInput({ doubleTapModifier: 'Ctrl' }, 'win32')).toEqual({
-      ok: true,
-      value: 'DoubleTap+Mod'
-    })
     // A non-primary modifier keeps its explicit token.
     expect(keybindingFromInput({ doubleTapModifier: 'Ctrl' }, 'darwin')).toEqual({
       ok: true,
@@ -120,8 +116,8 @@ describe('keybindings', () => {
     expect(formatKeybinding('DoubleTap+Shift', 'darwin')).toEqual(['⇧', '⇧'])
     expect(formatKeybinding('DoubleTap+Shift', 'linux')).toEqual(['Shift', 'Shift'])
     expect(formatKeybinding('DoubleTap+Mod', 'darwin')).toEqual(['⌘', '⌘'])
-    expect(formatKeybinding('DoubleTap+Mod', 'win32')).toEqual(['Ctrl', 'Ctrl'])
-    expect(formatKeybinding('DoubleTap+Cmd', 'win32')).toEqual(['Cmd', 'Cmd'])
+    expect(formatKeybinding('DoubleTap+Mod', 'linux')).toEqual(['Ctrl', 'Ctrl'])
+    expect(formatKeybinding('DoubleTap+Cmd', 'linux')).toEqual(['Cmd', 'Cmd'])
     expect(formatKeybinding('DoubleTap+Alt', 'darwin')).toEqual(['⌥', '⌥'])
     // Ctrl's glyph ⌃ diverges from Mod's ⌘ on Mac, so cover it explicitly.
     expect(formatKeybinding('DoubleTap+Ctrl', 'darwin')).toEqual(['⌃', '⌃'])

@@ -6,8 +6,6 @@ import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
 export type RegisteredOwner = {
   repoId: string
   listed: Set<string> | null
-  /** The WSL distro whose Git produced `listed`; undefined is host Git. */
-  listedWslDistro: string | undefined
   recovered: Set<string>
   aliases: Set<string>
   revision: number
@@ -18,7 +16,6 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
   return {
     repoId,
     listed: null,
-    listedWslDistro: undefined,
     recovered: new Set(),
     aliases: new Set(),
     revision,

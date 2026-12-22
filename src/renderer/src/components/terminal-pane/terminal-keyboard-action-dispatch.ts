@@ -9,10 +9,10 @@ import {
   markTerminalPinnedViewport,
   syncTerminalScrollIntentFromViewport
 } from '@/lib/pane-manager/terminal-scroll-intent'
-import type { resolveTerminalKeyboardShortcutAction } from './terminal-keyboard-shortcut-matching'
+import type { resolveTerminalShortcutAction } from './terminal-shortcut-policy'
 import { equalizeTerminalPanes } from './terminal-pane-layout-owner-commands'
 
-type TerminalShortcutAction = NonNullable<ReturnType<typeof resolveTerminalKeyboardShortcutAction>>
+type TerminalShortcutAction = NonNullable<ReturnType<typeof resolveTerminalShortcutAction>>
 
 type ActionDispatchContext = {
   tabId: string

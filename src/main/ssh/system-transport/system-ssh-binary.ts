@@ -1,21 +1,17 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 
-function systemSshPaths(platform: NodeJS.Platform): string[] {
-  if (platform !== 'win32') {
-    return ['/usr/bin/ssh', '/usr/local/bin/ssh', '/opt/homebrew/bin/ssh']
-  }
-  const systemRoot = process.env.SystemRoot || process.env.WINDIR
-  return systemRoot ? [win32.join(systemRoot, 'System32', 'OpenSSH', 'ssh.exe')] : []
+function systemSshPaths(): string[] {
+  return ['/usr/bin/ssh', '/usr/local/bin/ssh', '/opt/homebrew/bin/ssh']
 }
 
-function findSshOnPath(platform: NodeJS.Platform): string | null {
+function findSshOnPath(): string | null {
   const pathValue = process.env.PATH
   if (!pathValue) {
     return null
   }
-  const pathApi = platform === 'win32' ? win32 : posix
-  const executable = platform === 'win32' ? 'ssh.exe' : 'ssh'
+  const pathApi = posix
+  const executable = 'ssh'
   for (const entry of pathValue.split(pathApi.delimiter)) {
     const directory = entry.trim().replace(/^"|"$/g, '')
     if (!directory) {
@@ -26,9 +22,7 @@ function findSshOnPath(platform: NodeJS.Platform): string | null {
       if (!statSync(candidate).isFile()) {
         continue
       }
-      if (platform !== 'win32') {
-        accessSync(candidate, constants.X_OK)
-      }
+      accessSync(candidate, constants.X_OK)
       return candidate
     } catch {
       continue
@@ -44,10 +38,10 @@ export function findSystemSsh(): string | null {
   if (process.env.QUIRKY_SYSTEM_SSH_PATH) {
     return process.env.QUIRKY_SYSTEM_SSH_PATH
   }
-  for (const candidate of systemSshPaths(process.platform)) {
+  for (const candidate of systemSshPaths()) {
     if (existsSync(candidate)) {
       return candidate
     }
   }
-  return findSshOnPath(process.platform)
+  return findSshOnPath()
 }

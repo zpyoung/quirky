@@ -1,8 +1,5 @@
 import type { SshConnection } from './connection/ssh-connection'
 import { createSshOperationAbortError } from './connection/ssh-exec-options'
-import type { RemoteHostPlatform } from './ssh-remote-platform'
-import { isWindowsRemoteHost, normalizeWindowsRemotePath } from './ssh-remote-platform'
-import { powerShellCommand } from './ssh-remote-powershell'
 import {
   buildPosixNodeInstallGuidance,
   type RemoteNodeResolutionOptions
@@ -10,7 +7,6 @@ import {
 import { execCommand, isSshCommandExitError } from './remote-exec/remote-exec-command'
 import {
   buildPosixNodeToolchainProbe,
-  buildWindowsNodeToolchainProbe,
   nodeToolchainVersionsMeetRequirements
 } from './ssh-remote-node-toolchain-probe'
 import { isSshSessionLimitError } from './ssh-session-limit-error'
@@ -33,13 +29,8 @@ export class RemoteNodeNotFoundError extends Error {
 /** `strict` rethrows probes the host never answered, so a not-found is proof, not a lost channel. */
 export async function resolveRemoteNodePath(
   conn: SshConnection,
-  host?: RemoteHostPlatform,
   options?: ProbeOptions
 ): Promise<string> {
-  if (host && isWindowsRemoteHost(host)) {
-    return resolveRemoteWindowsNodePath(conn, options)
-  }
-
   // Strategy 1: probe well-known install directories for every common Node
   // version manager (nvm, fnm, mise, asdf, volta, n) plus system locations.
   // This doesn't depend on shell startup-file semantics — bash -lc skips
@@ -205,72 +196,6 @@ async function nodeToolchainMeetsRequirements(
   }
 }
 
-async function resolveRemoteWindowsNodePath(
-  conn: SshConnection,
-  options?: ProbeOptions
-): Promise<string> {
-  const script = [
-    '$paths = @()',
-    '$cmd = Get-Command node.exe -ErrorAction SilentlyContinue',
-    'if ($cmd -and $cmd.Source) { $paths += $cmd.Source }',
-    'if ($env:ProgramFiles) { $paths += (Join-Path $env:ProgramFiles "nodejs/node.exe") }',
-    'if (${env:ProgramFiles(x86)}) { $paths += (Join-Path ${env:ProgramFiles(x86)} "nodejs/node.exe") }',
-    'if ($env:LOCALAPPDATA) { $paths += (Join-Path $env:LOCALAPPDATA "Programs/nodejs/node.exe") }',
-    '$found = $false',
-    'foreach ($path in $paths) {',
-    '  if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {',
-    '    Write-Output $path',
-    '    $found = $true',
-    '  }',
-    '}',
-    'if ($found) { exit 0 }',
-    "Write-Error 'Node.js not found'",
-    'exit 1'
-  ].join('\n')
-
-  try {
-    const result = await execCommand(conn, powerShellCommand(script), {
-      wrapCommand: false,
-      signal: options?.signal
-    })
-    for (const line of result.split('\n')) {
-      const nodePath = line.trim()
-      if (!nodePath) {
-        continue
-      }
-      const normalized = normalizeWindowsRemotePath(nodePath)
-      if (await windowsNodeToolchainMeetsRequirements(conn, normalized, options)) {
-        console.log(`[ssh-relay] Found Windows node at: ${normalized}`)
-        return normalized
-      }
-    }
-  } catch (err) {
-    // Why: the script exits 1 when it finds nothing, so only an unanswered probe is unknown.
-    rethrowUnlessAnsweredMiss(err, options)
-    // Fall through to the shared error below.
-  }
-
-  throwWindowsNodeNotFound(options)
-}
-
-async function windowsNodeToolchainMeetsRequirements(
-  conn: SshConnection,
-  nodePath: string,
-  options?: ProbeOptions
-): Promise<boolean> {
-  try {
-    const versionOutput = await execCommand(
-      conn,
-      powerShellCommand(buildWindowsNodeToolchainProbe(nodePath)),
-      { wrapCommand: false, signal: options?.signal }
-    )
-    return nodeToolchainVersionsMeetRequirements(versionOutput)
-  } catch (err) {
-    rethrowUnlessAnsweredMiss(err, options)
-    return false
-  }
-}
-
 async function throwNodeNotFound(
   conn: SshConnection,
   options?: RemoteNodeResolutionOptions
@@ -279,25 +204,6 @@ async function throwNodeNotFound(
   const guidance = await buildPosixNodeInstallGuidance(conn, options)
   throwIfAborted(options)
   throw new RemoteNodeNotFoundError(guidance)
-}
-
-function throwWindowsNodeNotFound(options?: RemoteNodeResolutionOptions): never {
-  throwIfAborted(options)
-  throw new RemoteNodeNotFoundError(
-    [
-      'Node.js not found on remote host. Quirky relay requires Node.js 18+ and npm.',
-      '',
-      'Install Node.js 18+ on the remote host, then reconnect:',
-      '  winget install OpenJS.NodeJS.LTS',
-      '  choco install nodejs-lts',
-      '',
-      'Verify the remote runtime before reconnecting:',
-      '  node --version  # must be v18 or newer',
-      '  npm --version',
-      '',
-      'If those package managers are unavailable, install an LTS release from https://nodejs.org/.'
-    ].join('\n')
-  )
 }
 
 export function throwIfAborted(options?: RemoteNodeResolutionOptions): void {

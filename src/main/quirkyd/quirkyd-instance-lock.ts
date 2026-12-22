@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { linkSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { hostname, userInfo } from 'node:os'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
@@ -28,8 +28,7 @@ import {
 } from './quirkyd-process-start-time'
 import {
   assertQuirkydDataRootIsPrivate,
-  QuirkydInstanceLockError,
-  type QuirkydDataRootPrivacyHooks
+  QuirkydInstanceLockError
 } from './quirkyd-data-root-privacy'
 import { hasErrorCode, isProcessAlive } from '../daemon/daemon-process-inspection'
 import { profileStateAccessMachineIdentity } from '../persistence/profile-state/profile-state-access-identity'
@@ -62,7 +61,7 @@ const QuirkydLockRecordSchema = z.object({
    */
   linuxStartTicks: z.string().regex(/^\d+$/).max(32).optional().catch(undefined),
   bootId: z.string().min(1).max(255).optional().catch(undefined),
-  /** POSIX uid, or the Windows username. Compared as an opaque string. */
+  /** POSIX uid. Compared as an opaque string. */
   identity: z.string().min(1).max(1_024),
   version: z.string().min(1).max(255),
   acquiredAt: z.iso.datetime({ offset: true }),
@@ -93,7 +92,8 @@ export type QuirkydInstanceLock = {
   release(): void
 }
 
-export type QuirkydInstanceLockHooks = QuirkydDataRootPrivacyHooks & {
+export type QuirkydInstanceLockHooks = {
+  platform?: NodeJS.Platform
   identity?: () => string
   version?: () => string
   now?: () => Date
@@ -127,9 +127,7 @@ export type QuirkydInstanceLockHooks = QuirkydDataRootPrivacyHooks & {
 function defaultIdentity(): string {
   // Why uid and not the name on POSIX: two accounts can share a login name across a
   // container boundary while the uid is what the filesystem actually enforces.
-  return process.platform === 'win32'
-    ? (userInfo().username ?? 'unknown')
-    : String(process.getuid?.() ?? 'unknown')
+  return String(process.getuid?.() ?? 'unknown')
 }
 
 /** `null` for anything that is not a complete record; never a reason to treat a lock as free. */
@@ -176,7 +174,7 @@ export function acquireQuirkydInstanceLock(
   }
   // The desktop's profile keeps the permissions it was created with; quirkyd tightens its own.
   if (hooks.enforcePrivateDataRoot ?? (hooks.role ?? 'quirkyd') === 'quirkyd') {
-    assertQuirkydDataRootIsPrivate(dataRoot, hooks)
+    assertQuirkydDataRootIsPrivate(dataRoot)
   }
 
   const lockPath = join(dataRoot, QUIRKYD_LOCK_FILE_NAME)

@@ -19,6 +19,7 @@ import { createViteCacheRetentionPlugin } from '../build-plugins/vite-cache-rete
 import { reclaimViteCaches } from './reclaim-vite-caches.mjs'
 import {
   retainViteCache,
+  VITE_CACHE_HOST_ID,
   VITE_CACHE_USAGE_DIRECTORY,
   withViteCacheLock
 } from './vite-cache-activity.mjs'
@@ -110,13 +111,18 @@ it.each([false, true])(
         '-e',
         `import { retainViteCache } from ${JSON.stringify(moduleUrl)}; await retainViteCache(${JSON.stringify(options.cacheRoot)});`
       ],
-      env: foreign
-        ? { ...process.env, WSL_DISTRO_NAME: `${process.env.WSL_DISTRO_NAME ?? ''}-other` }
-        : process.env,
       timeoutMs: 10_000,
       terminationBarrier: true
     })
     expect(child.code, child.stderr).toBe(0)
+    if (foreign) {
+      const usage = join(options.cacheRoot, VITE_CACHE_USAGE_DIRECTORY)
+      const [owner] = await readdir(usage)
+      await rename(
+        join(usage, owner),
+        join(usage, owner.replace(VITE_CACHE_HOST_ID, '0'.repeat(64)))
+      )
+    }
     await age(options.cacheRoot)
     expect(await reclaimViteCaches({ ...options, apply: true })).toMatchObject({
       entries: foreign ? 0 : 1

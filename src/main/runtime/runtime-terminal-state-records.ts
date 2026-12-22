@@ -61,8 +61,6 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   worktreeInferredFromCwd?: true
   connectionId: string | null
   runtimeSessionOwned: boolean
-  isWsl: boolean | null
-  wslDistro: string | null
   tabId: string | null
   paneKey: string | null
   /** The QUIRKY_PANE_KEY the execution host reports this PTY's env exported; absent when unreported. */

@@ -4,8 +4,7 @@ const { join } = require('node:path')
 const {
   QUIRKYD_TEMPLATE_MANIFEST_FILENAME,
   QUIRKYD_TEMPLATE_TARGETS_DIR,
-  quirkydRipgrepArtifact,
-  quirkydTemplatePackagedRipgrep
+  quirkydRipgrepArtifact
 } = require('../../src/shared/quirkyd-artifacts.ts')
 const { verifyPackagedQuirkydTemplate } = require('./verify-packaged-quirkyd-template.cjs')
 
@@ -56,23 +55,4 @@ function compactPackagedQuirkydRipgrep(resourcesDir) {
   return removedBytes
 }
 
-/** Reseal only shared binaries explicitly returned by the Windows signer. */
-function resealSignedPackagedRipgrep(resourcesDir, signedResourcePaths) {
-  const templateDir = join(resourcesDir, 'quirkyd-template')
-  const manifestPath = join(templateDir, QUIRKYD_TEMPLATE_MANIFEST_FILENAME)
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const signed = new Set(signedResourcePaths)
-  for (const [target, entry] of Object.entries(manifest.targets)) {
-    const filename = quirkydTemplatePackagedRipgrep(
-      manifest.schemaVersion,
-      target,
-      entry.packagedRipgrep
-    )
-    if (filename?.startsWith('ripgrep/win32-') && signed.has(filename)) {
-      entry.files[filename] = sha256(join(resourcesDir, ...filename.split('/')))
-    }
-  }
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
-}
-
-module.exports = { compactPackagedQuirkydRipgrep, resealSignedPackagedRipgrep }
+module.exports = { compactPackagedQuirkydRipgrep }

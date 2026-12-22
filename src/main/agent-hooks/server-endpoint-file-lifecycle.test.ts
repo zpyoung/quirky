@@ -43,7 +43,7 @@ describe('Endpoint file lifecycle', () => {
       const contents = readFileSync(filePath!, 'utf8')
       const expectedPort = server.buildPtyEnv().QUIRKY_AGENT_HOOK_PORT
       const expectedToken = server.buildPtyEnv().QUIRKY_AGENT_HOOK_TOKEN
-      const prefix = process.platform === 'win32' ? 'set ' : ''
+      const prefix = ''
       expect(contents).toContain(`${prefix}QUIRKY_AGENT_HOOK_PORT=${expectedPort}`)
       expect(contents).toContain(`${prefix}QUIRKY_AGENT_HOOK_TOKEN=${expectedToken}`)
       expect(contents).toContain(`${prefix}QUIRKY_AGENT_HOOK_ENV=development`)
@@ -55,9 +55,6 @@ describe('Endpoint file lifecycle', () => {
   })
 
   it('writes the endpoint file with owner-only permissions on POSIX', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     try {
@@ -195,9 +192,6 @@ describe('Endpoint file lifecycle', () => {
   })
 
   it('endpoint file contents are re-parseable by /bin/sh', async () => {
-    if (process.platform === 'win32') {
-      return
-    }
     const server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     try {

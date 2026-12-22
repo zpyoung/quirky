@@ -81,7 +81,6 @@ export type AntigravityUsageDependencies = {
   runCommand?: typeof runProcess
   resolveCommand?: typeof resolveCommandOnLocalPath
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
-  platform?: NodeJS.Platform
   checkCredentialPresence?: (env: NodeJS.ProcessEnv) => Promise<CredentialPresence>
   now?: () => number
 }
@@ -156,14 +155,13 @@ export async function fetchAntigravityRateLimits(
   }
   const run = options.runCommand ?? runProcess
   const resolve = options.resolveCommand ?? resolveCommandOnLocalPath
-  const platform = options.platform ?? process.platform
   const resolveEnvironment = options.resolveEnvironment ?? (() => resolveLoginShellEnvironment())
 
   // Why the login shell's env: agy installs to ~/.local/bin, which is on the user's PATH but not on
   // the PATH an Electron app inherits from the window server or a desktop launcher.
   const env = { ...(await resolveEnvironment()), ...ANTIGRAVITY_PROBE_ENV }
   const command = antigravityCommandName()
-  const program = await resolve(command, { platform, env })
+  const program = await resolve(command, { env })
   if (!program) {
     return unavailable(
       `Antigravity usage is not available. The Antigravity CLI (\`${command}\`) was not found on this machine.`,

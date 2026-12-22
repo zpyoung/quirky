@@ -23,8 +23,7 @@ if (process.versions.bun) {
   }
 
   // Bun caches HOME and does not publish the write guard through syncBuiltinESMExports.
-  const homedir = () =>
-    (process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME) ?? os.homedir()
+  const homedir = () => process.env.HOME ?? os.homedir()
 
   vi.doMock('node:os', () => ({ ...os, homedir, default: { ...os, homedir } }))
   vi.doMock('node:fs', () => ({ ...fs, default: fs }))

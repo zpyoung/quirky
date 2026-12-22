@@ -19,13 +19,11 @@ import {
   type PreviewState
 } from './remote-file-browser-path-preview-resolver'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../shared/filesystem-entry-types'
 
 const PATH_DEBOUNCE_MS = 300
 
 export type RemoteFileBrowserPathPreviewArgs = {
   resolvedPath: string
-  pathFlavor: FilesystemPathFlavor
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
   inputRef: RefObject<HTMLInputElement | null>
@@ -47,7 +45,6 @@ export type RemoteFileBrowserPathPreview = {
 
 export function useRemoteFileBrowserPathPreview({
   resolvedPath,
-  pathFlavor,
   fetchListing,
   homePathRef,
   inputRef,
@@ -99,7 +96,6 @@ export function useRemoteFileBrowserPathPreview({
       await resolvePathInputAgainstListings({
         raw,
         resolvedPath,
-        pathFlavor,
         fetchListing,
         homePathRef,
         previewGenRef,
@@ -107,7 +103,7 @@ export function useRemoteFileBrowserPathPreview({
         setPreview
       })
     },
-    [resolvedPath, fetchListing, pathFlavor, homePathRef]
+    [resolvedPath, fetchListing, homePathRef]
   )
 
   // Filter-mode edits stay local; path-mode edits trigger a debounced resolve, but trailing-filter-only edits stay local too.
@@ -132,7 +128,7 @@ export function useRemoteFileBrowserPathPreview({
         return
       }
 
-      if (!isPathMode(raw, pathFlavor)) {
+      if (!isPathMode(raw)) {
         // Leaving path mode: drop preview immediately so the committed directory reappears without a flicker.
         if (preview) {
           setPreview(null)
@@ -145,7 +141,7 @@ export function useRemoteFileBrowserPathPreview({
         return
       }
 
-      const parsed = parsePathInput(raw, pathFlavor)
+      const parsed = parsePathInput(raw)
       // Fast path: unchanged committed prefix updates only the local filter, so intra-segment typing issues no browseDir call.
       if (
         parsed.mode === 'path' &&
@@ -167,7 +163,7 @@ export function useRemoteFileBrowserPathPreview({
         resolvePathInput(raw)
       }, PATH_DEBOUNCE_MS)
     },
-    [clearFileHint, preview, resolvePathInput, pathFlavor, setFilter]
+    [clearFileHint, preview, resolvePathInput, setFilter]
   )
 
   const handleInputPaste = useCallback(
@@ -189,12 +185,12 @@ export function useRemoteFileBrowserPathPreview({
           debounceTimerRef.current = null
         }
         const value = inputRef.current?.value ?? ''
-        if (!isRemoteFileBrowserPathResolveTextTooLarge(value) && isPathMode(value, pathFlavor)) {
+        if (!isRemoteFileBrowserPathResolveTextTooLarge(value) && isPathMode(value)) {
           resolvePathInput(value)
         }
       }, 0)
     },
-    [resolvePathInput, pathFlavor, inputRef]
+    [resolvePathInput, inputRef]
   )
 
   return {

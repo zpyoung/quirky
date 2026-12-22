@@ -25,7 +25,7 @@ function mayStillBecomeOpenCode(processName: string): boolean {
 type OpenCodeAgent = 'opencode' | 'opencode2'
 
 type Dependencies = {
-  /** Local PTYs only: SSH and WSL foregrounds cannot be read on this host. */
+  /** Local PTYs only: SSH foregrounds cannot be read on this host. */
   isObservablePty(ptyId: string): boolean
   /** The per-agent status switch the plugin install honours (#23667). */
   isStatusEnabled(agent: OpenCodeAgent): boolean

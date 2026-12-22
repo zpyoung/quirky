@@ -33,8 +33,7 @@ export abstract class QuirkyRuntimeWithReadKittyFile extends RuntimeWorkspaceSel
     const result = await readTerminalKittyFile(
       request,
       {
-        workspacePath,
-        wslDistro: this.wslDistroByPtyId.get(ptyId) ?? pty.wslDistro
+        workspacePath
       },
       signal
     )

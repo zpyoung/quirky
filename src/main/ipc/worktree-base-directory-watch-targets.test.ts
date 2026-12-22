@@ -200,33 +200,17 @@ describe('worktree base directory watch target resolution', () => {
     expect(new Set(targets.keys()).size).toBe(4)
   })
 
-  it('skips folder workspaces, unavailable SSH providers, and WSL UNC roots', async () => {
+  it('skips folder workspaces, unavailable SSH providers', async () => {
     const folder = makeRepo(0, { kind: 'folder' })
     const unavailableSsh = makeRepo(1, { connectionId: 'missing', path: '/srv/missing' })
-    const wslPath = '\\\\wsl.localhost\\Ubuntu\\home\\alice\\project'
-    const wsl = makeRepo(2, { path: wslPath, worktreeBasePath: wslPath })
 
     const targets = await buildWorktreeBaseDirectoryWatchTargets(
-      makeStore([folder, unavailableSsh, wsl]) as never
+      makeStore([folder, unavailableSsh]) as never
     )
 
     expect(targets.size).toBe(0)
     expect(statMock).not.toHaveBeenCalled()
     expect(getSshFilesystemProviderMock).toHaveBeenCalledWith('missing')
-  })
-
-  // A mirrored layout puts the working trees inside the distro while the gitdir
-  // stays on the Windows drive, so the UNC root skip must not take git-common with it.
-  it('keeps the Windows-side git-common watcher when only the workspace root is a WSL UNC path', async () => {
-    const repo = makeRepo(0, {
-      path: 'C:\\Users\\alice\\quirky',
-      worktreeBasePath: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\workspaces'
-    })
-
-    const targets = await buildWorktreeBaseDirectoryWatchTargets(makeStore([repo]) as never)
-
-    expect([...targets.values()].map((target) => target.kind)).toEqual(['git-common'])
-    expect([...targets.values()][0]?.path).toBe('C:/Users/alice/quirky/.git')
   })
 
   it('does not publish ordered partial targets when a repo resolver rejects unexpectedly', async () => {

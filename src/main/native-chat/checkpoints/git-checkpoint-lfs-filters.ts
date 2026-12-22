@@ -104,7 +104,7 @@ export function disableLfsFilterConfigArgs(filterNames: readonly string[]): stri
   return args
 }
 
-/** Split pathspec CLI arguments into byte-bounded chunks to stay well under Windows' 32 KiB CreateProcess limit. */
+/** Split pathspec CLI arguments into byte-bounded chunks to stay well under the OS argument-length limit. */
 export function chunkPathspecs(
   pathspecs: readonly string[],
   maxBytes = DEFAULT_CHUNK_MAX_BYTES

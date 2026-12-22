@@ -71,8 +71,7 @@ export async function handleLegacyAsk(args: {
         (match) => match.question.status === 'answered' && !match.answerAcknowledged
       )
       if (lostAnswer) {
-        const cliCommand =
-          params.compatibilityCliCommand ?? params.compatibilityWindowsCommand ?? 'quirky'
+        const cliCommand = params.compatibilityCliCommand ?? 'quirky'
         throw new OrchestrationError(
           'operation_unknown',
           `A matching legacy answer may have been accepted before the update. Run ${cliCommand} orchestration check --terminal ${principal.terminal_handle} before asking again.`
@@ -100,22 +99,6 @@ export async function handleLegacyAsk(args: {
     duplicate = committed.duplicate || Boolean(existingQuestionId)
     if (!duplicate) {
       runtime.notifyMessageArrived(committed.message.to_handle, committed.message.type)
-    }
-  }
-
-  if (params.compatibilityWindowsCommand && !params.resume) {
-    return {
-      answer: null,
-      messageId: questionId,
-      threadId: questionId,
-      timedOut: false,
-      cancelled: false,
-      connectionLost: false,
-      timeoutMs,
-      legacyCompatibility: {
-        resumeRequired: true,
-        resumeCommand: `${params.compatibilityWindowsCommand} orchestration ask --resume ${questionId}`
-      }
     }
   }
 

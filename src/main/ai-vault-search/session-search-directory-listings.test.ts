@@ -1,31 +1,28 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type * as NodeFsPromises from 'node:fs/promises'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SessionSearchDirectoryListings } from './session-search-directory-listings'
 
 const { readdir } = vi.hoisted(() => ({ readdir: vi.fn() }))
 
-vi.mock('../native-chat/wsl-transcript-fs-access', () => ({
-  wslGatedReaddir: readdir
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof NodeFsPromises>()),
+  readdir
 }))
 
 beforeEach(() => {
   readdir.mockReset()
 })
 
-// A WSL root is a UNC path into the distro, and reading it with raw `fs` is
-// what makes a stalled distro look like an empty directory. The gated primitive
-// is the same one discovery walks with, so a refusal arrives as an error the
-// walk treats as unverifiable rather than as "nothing here".
-it('reads through the gated primitive, on the scan lane', async () => {
-  const unc = '\\\\wsl$\\Ubuntu\\home\\me\\.claude\\projects'
+it('lists the entry names of a directory', async () => {
   readdir.mockResolvedValueOnce([{ name: 'one.jsonl' }])
   const listings = new SessionSearchDirectoryListings()
 
-  const listing = await listings.namesIn(unc)
+  const listing = await listings.namesIn('/home/me/.claude/projects')
 
-  expect(readdir).toHaveBeenCalledWith(unc, 'scan', undefined)
+  expect(readdir).toHaveBeenCalledWith('/home/me/.claude/projects', { withFileTypes: true })
   expect(listing).toEqual({ listed: true, names: new Set(['one.jsonl']) })
 })
 
@@ -50,7 +47,7 @@ it('reads a directory once per pass, error or not', async () => {
 
 it('is a real directory read when nothing is mocked out from under it', async () => {
   readdir.mockImplementation(async (path: string) => {
-    const { readdir: real } = await import('node:fs/promises')
+    const { readdir: real } = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
     return (await real(path, { withFileTypes: true })) as unknown
   })
   const root = join(tmpdir(), `ss-listings-${process.pid}`)

@@ -7,7 +7,7 @@ import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '../../shared/native-chat-visual-di
 import { nativeChatScratchFolderFor } from './native-chat-scratch-folder'
 import { nativeChatVisualRevision, readNativeChatVisualFile } from './native-chat-visual-file-read'
 
-const posixIt = process.platform === 'win32' ? it.skip : it
+const posixIt = it
 
 let stateDirectory: string
 let folder: string

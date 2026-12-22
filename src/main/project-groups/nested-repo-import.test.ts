@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createNestedProjectGroupResolver,
-  resolveNestedRepoImportPaths,
-  resolveNestedRepoSelection
+  resolveNestedRepoImportPaths
 } from './nested-repo-import'
 import type { ProjectGroup } from '../../shared/project-group-types'
 
@@ -205,62 +204,6 @@ describe('createNestedProjectGroupResolver', () => {
     expect(groups.map((group) => group.parentPath)).toEqual(['/'])
   })
 
-  it('preserves Windows drive roots when creating the root group', () => {
-    const groups: ProjectGroup[] = []
-    const resolver = createNestedProjectGroupResolver({
-      parentPath: 'C:\\',
-      groupName: 'C',
-      mode: 'group',
-      repoPaths: ['C:\\api', 'C:\\services\\api'],
-      createGroup: (input) => {
-        const group: ProjectGroup = {
-          id: `group-${groups.length}`,
-          name: input.name,
-          parentPath: input.parentPath ?? null,
-          parentGroupId: input.parentGroupId ?? null,
-          createdFrom: input.createdFrom,
-          tabOrder: groups.length,
-          isCollapsed: false,
-          color: null,
-          createdAt: 1,
-          updatedAt: 1
-        }
-        groups.push(group)
-        return group
-      }
-    })
-
-    resolver.getGroupForRepo('C:\\api')
-    resolver.getGroupForRepo('C:\\services\\api')
-
-    expect(groups.map((group) => group.parentPath)).toEqual(['C:/'])
-  })
-
-  it('creates sparse folder scopes for Windows repo paths', () => {
-    const { groups, createGroup } = createGroupRecorder()
-    const resolver = createNestedProjectGroupResolver({
-      parentPath: 'C:\\workspace\\platform',
-      groupName: 'Platform',
-      mode: 'group',
-      repoPaths: [
-        'C:\\workspace\\platform\\apps\\web',
-        'C:\\workspace\\platform\\packages\\shared\\repo1',
-        'C:\\workspace\\platform\\packages\\shared\\repo2'
-      ],
-      createGroup
-    })
-
-    const web = resolver.getGroupForRepo('C:\\workspace\\platform\\apps\\web')
-    const repo1 = resolver.getGroupForRepo('C:\\workspace\\platform\\packages\\shared\\repo1')
-
-    expect(web?.name).toBe('Platform')
-    expect(repo1?.name).toBe('packages/shared')
-    expect(groups.map((group) => [group.name, group.parentGroupId, group.parentPath])).toEqual([
-      ['Platform', null, 'C:/workspace/platform'],
-      ['packages/shared', 'group-0', 'C:/workspace/platform/packages/shared']
-    ])
-  })
-
   it('preserves SSH provenance on grouped folder scopes', () => {
     const { groups, createGroup } = createGroupRecorder()
     const resolver = createNestedProjectGroupResolver({
@@ -312,30 +255,6 @@ describe('createNestedProjectGroupResolver', () => {
     expect(groups.map((group) => group.name)).toEqual(['platform'])
   })
 
-  it('resolves Windows-style repo paths back to canonical scan output', () => {
-    const selection = resolveNestedRepoSelection({
-      scan: {
-        selectedPath: 'C:\\workspace',
-        selectedPathKind: 'non_git_folder',
-        repos: [
-          { path: 'C:\\workspace\\Services\\API', displayName: 'API', depth: 2 },
-          { path: 'C:\\workspace\\tools', displayName: 'tools', depth: 1 }
-        ],
-        truncated: false,
-        timedOut: false,
-        stopped: false,
-        durationMs: 1,
-        maxDepth: 3,
-        maxRepos: 100,
-        timeoutMs: null
-      },
-      projectPaths: ['c:/workspace/services/api', 'C:/workspace/services/api', 'D:/other/repo']
-    })
-
-    expect(selection.selectedPaths).toEqual(['C:\\workspace\\Services\\API'])
-    expect(selection.rejectedPaths).toEqual(['D:/other/repo'])
-  })
-
   it('accepts stopped-scan import paths inside the selected parent without rescanning', () => {
     const selection = resolveNestedRepoImportPaths({
       parentPath: '/workspace/platform',
@@ -383,18 +302,18 @@ describe('createNestedProjectGroupResolver', () => {
 
   it('normalizes accepted stopped-scan import paths before importing', () => {
     const selection = resolveNestedRepoImportPaths({
-      parentPath: 'C:\\workspace\\platform',
+      parentPath: '/workspace//platform/',
       projectPaths: [
-        'C:\\workspace\\platform\\api',
-        'C:\\workspace\\platform\\apps\\..\\tools',
-        'C:\\workspace\\outside'
+        '/workspace/platform//api/',
+        '/workspace/platform/apps/../tools',
+        '/workspace/outside'
       ]
     })
 
     expect(selection.selectedPaths).toEqual([
-      'C:/workspace/platform/api',
-      'C:/workspace/platform/tools'
+      '/workspace/platform/api',
+      '/workspace/platform/tools'
     ])
-    expect(selection.rejectedPaths).toEqual(['C:\\workspace\\outside'])
+    expect(selection.rejectedPaths).toEqual(['/workspace/outside'])
   })
 })

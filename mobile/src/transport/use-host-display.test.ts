@@ -31,8 +31,8 @@ describe('useHostDisplay', () => {
   it('keeps a label that arrives without identity fields above the live machine name', () => {
     // The web page receives only the app's resolved `name`, which may be the user's rename.
     recordHostDescriptor('desk', { machineName: 'm4airs-Air', platform: 'darwin' })
-    expect(renderDisplay({ id: 'desk', name: 'Windows-Low Spec' })).toEqual({
-      title: 'Windows-Low Spec',
+    expect(renderDisplay({ id: 'desk', name: 'Studio-Low Spec' })).toEqual({
+      title: 'Studio-Low Spec',
       descriptorLine: 'macOS · m4airs-Air'
     })
   })

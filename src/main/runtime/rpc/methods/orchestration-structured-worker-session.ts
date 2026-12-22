@@ -149,7 +149,7 @@ export async function createStructuredWorkerSession(args: {
     if (!record || !structuredWorkerHostScope(record.location)) {
       throw new OrchestrationError(
         'agent_unconfigured',
-        'A structured worker must run on the local execution host outside WSL.'
+        'A structured worker must run on the local execution host.'
       )
     }
     const disposeSubscription = await subscribeForRedrive(host, sessionId, args.onJournalActivity)

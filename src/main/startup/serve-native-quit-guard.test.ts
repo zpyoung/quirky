@@ -85,7 +85,7 @@ describe('installServeNativeQuitGuard', () => {
     expect(closeDesktopWindows).not.toHaveBeenCalled()
   })
 
-  it.each(['linux', 'win32'] as const)('installs nothing on %s', (platform) => {
+  it.each(['linux'] as const)('installs nothing on %s', (platform) => {
     installServeNativeQuitGuard({ platform, isQuittingForUpdate, closeDesktopWindows })
 
     expect(electron.beforeQuit).toHaveLength(0)

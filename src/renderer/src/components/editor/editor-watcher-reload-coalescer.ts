@@ -1,4 +1,4 @@
-// Why: under sustained writes watch batches can outpace slow (SSH/WSL) reads; restarting the
+// Why: under sustained writes watch batches can outpace slow (SSH) reads; restarting the
 // read on every batch supersedes each result before it lands, so the tab never updates.
 // Allow one watcher-triggered read per key and run exactly one follow-up with the latest change.
 

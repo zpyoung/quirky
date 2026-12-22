@@ -71,9 +71,7 @@ export async function writeHooksJsonRemote(
   )
 }
 
-/** Write the managed hook script to the remote and chmod 0o755. POSIX-only:
- *  the payload is a shell script and every path here is POSIX-joined, so a
- *  Windows SSH target would need a separate installer, not a tweak to this one. */
+/** Write the managed hook script to the remote and chmod 0o755. */
 export async function writeManagedScriptRemote(
   sftp: SFTPWrapper,
   remotePath: string,
@@ -351,8 +349,7 @@ async function mkdirpRemote(sftp: SFTPWrapper, remotePath: string): Promise<void
     return
   }
   // Why: walk the path top-down rather than bottom-up so an existing parent
-  // chain doesn't cost a full readdir per segment. POSIX-only — Windows-
-  // remote is out of scope for v1.
+  // chain doesn't cost a full readdir per segment.
   const segments = remotePath.split('/').filter((s) => s.length > 0)
   let current = remotePath.startsWith('/') ? '' : '.'
   for (const seg of segments) {

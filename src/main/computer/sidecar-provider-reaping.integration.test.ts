@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runProcess, spawnProcess } from '@quirky/process-host'
 
-describe.skipIf(process.platform === 'win32')('real sidecar exit reaping', () => {
+describe.skipIf(false)('real sidecar exit reaping', () => {
   let directory = ''
   let entry = ''
 

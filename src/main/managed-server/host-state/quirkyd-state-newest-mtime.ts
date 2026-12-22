@@ -1,7 +1,5 @@
 /** When the shared profile state was last written, which tells a rollback whether to restore. */
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import { isWindowsRemoteHost, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-import { quirkydWindowsHostOpCommand } from '../install/quirkyd-remote-windows-node'
 import { QUIRKYD_SNAPSHOT_MEMBERS } from './quirkyd-state-snapshot-members'
 
 /**
@@ -11,14 +9,7 @@ import { QUIRKYD_SNAPSHOT_MEMBERS } from './quirkyd-state-snapshot-members'
  * caller compares; an `UNKNOWN` becomes `null`, which `assessQuirkydRollback` treats as "yes,
  * assume writes".
  */
-export function newestStateMtimeCommand(
-  host: RemoteHostPlatform,
-  userDataDir: string,
-  baseDir: string
-): string {
-  if (isWindowsRemoteHost(host)) {
-    return quirkydWindowsHostOpCommand(host, baseDir, 'state-newest-mtime', [userDataDir])
-  }
+export function newestStateMtimeCommand(userDataDir: string): string {
   const root = quotePosixShell(userDataDir)
   const paths = QUIRKYD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`).join(
     ' '

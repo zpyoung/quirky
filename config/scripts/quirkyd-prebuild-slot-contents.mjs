@@ -8,7 +8,7 @@
  * Node and a host Node (design D2/D6 rung C).
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { DARWIN_SERVER_TARGET, isNodeRuntimeTarget } from '../../src/shared/node-runtime-pin.ts'
@@ -110,66 +110,23 @@ export function prebuildCompileGypi({ napi = SLOT_NAPI_VERSION, staticCxxRuntime
 /**
  * `node_api_*` symbol names in a binary other than the module export. Every function added
  * after N-API 8 uses that prefix (node_api_symbol_for, node_api_create_property_key_*, ...),
- * and import tables store names as plain ASCII in ELF, Mach-O and PE alike.
+ * and import tables store names as plain ASCII in ELF and Mach-O alike.
  */
 export function findPostBaselineNodeApiNames(binary) {
   const names = new Set(binary.toString('latin1').match(/node_api_[A-Za-z0-9_]+/g) ?? [])
   return [...names].filter((name) => !NODE_API_EXPORTS.has(name)).sort()
 }
 
-const WINDOWS_WINPTY_FILES = ['pty.node', 'winpty.dll', 'winpty-agent.exe']
-
 /**
  * Files a slot ships, as `[slot-relative path, source path]`.
- *
- * Windows: the patched build is conpty.node only (the patch deletes the winpty `pty` and
- * `conpty_console_list` gyp targets). conpty.node loads `conpty/conpty.dll` beside itself,
- * which starts `OpenConsole.exe` from the same directory; both come from node-pty's
- * third_party payload, as rebuild-native-deps.mjs restores them for the desktop.
- * `conpty_console_list.node` is upstream's N-API prebuild, the same file the desktop keeps:
- * lib/conpty_console_list_agent.js loads it, but only on the non-DLL kill path, which Quirky
- * never takes (it always passes useConptyDll on win32). Shipped so that path fails soft
- * rather than on a missing module.
- * `pty.node`, `winpty.dll` and `winpty-agent.exe` are upstream's winpty prebuilds, also kept by
- * the desktop: node-pty selects winpty below Windows build 18309 (Windows 10 1809 / Server 2019),
- * so without them quirkyd cannot open a terminal there (#30906).
  */
-export function slotSourceFiles({ platform, arch, buildDir, nodePtyDir }) {
-  if (platform === 'win32') {
-    const conptyRuntime = windowsConptyRuntimeDir(nodePtyDir, arch)
-    const upstream = join(nodePtyDir, 'prebuilds', `win32-${arch}`)
-    return [
-      ['conpty.node', join(buildDir, 'conpty.node')],
-      ['conpty_console_list.node', join(upstream, 'conpty_console_list.node')],
-      ['conpty/conpty.dll', join(conptyRuntime, 'conpty.dll')],
-      ['conpty/OpenConsole.exe', join(conptyRuntime, 'OpenConsole.exe')],
-      ...WINDOWS_WINPTY_FILES.map((file) => [file, join(upstream, file)])
-    ]
-  }
+export function slotSourceFiles({ platform, buildDir }) {
   // Why spawn-helper on macOS only: node-pty posix_spawns it there, and binding.gyp builds it
   // only under OS=="mac"; Linux forks directly.
   return [
     ['pty.node', join(buildDir, 'pty.node')],
     ...(platform === 'darwin' ? [['spawn-helper', join(buildDir, 'spawn-helper')]] : [])
   ]
-}
-
-/** The single versioned ConPTY payload node-pty vendors, e.g. third_party/conpty/1.23.251008001/win10-x64. */
-export function windowsConptyRuntimeDir(nodePtyDir, arch) {
-  const root = join(nodePtyDir, 'third_party', 'conpty')
-  const versions = existsSync(root)
-    ? readdirSync(root, { withFileTypes: true })
-        .filter(
-          (entry) => entry.isDirectory() && existsSync(join(root, entry.name, `win10-${arch}`))
-        )
-        .map((entry) => entry.name)
-    : []
-  if (versions.length !== 1) {
-    throw new Error(
-      `[quirkyd-prebuilds] expected exactly one ConPTY payload for win10-${arch} under ${root}, found ${versions.length}`
-    )
-  }
-  return join(root, versions[0], `win10-${arch}`)
 }
 
 export function readManifest(prebuildsDir) {

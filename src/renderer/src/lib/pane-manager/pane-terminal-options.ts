@@ -81,7 +81,7 @@ export function buildDefaultTerminalOptions(): ITerminalOptions {
     },
     // Why: advertise kitty keyboard protocol support so CLIs that probe
     // (CSI ? u) know Quirky accepts enhanced key reporting. Quirky still writes
-    // CSI-u for Shift+Enter on non-Windows platforms; programs that respect
+    // CSI-u for Shift+Enter; programs that respect
     // the handshake otherwise fall back to legacy encodings and miss it.
     // Matches VS Code's xtermTerminal.ts.
     vtExtensions: {

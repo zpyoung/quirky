@@ -5,8 +5,7 @@ import {
   buildJcodeRuntimeDir,
   buildJcodeRuntimeDirEnv,
   ensureJcodeRuntimeDir,
-  JCODE_RUNTIME_DIR_ENV_KEY,
-  shouldInjectJcodeRuntimeDir
+  JCODE_RUNTIME_DIR_ENV_KEY
 } from './jcode-runtime-dir'
 
 // Why: unix socket paths are capped at SUN_LEN (104 bytes); the socket file is
@@ -34,23 +33,18 @@ describe('shared jcode-runtime-dir', () => {
     expect(buildJcodeRuntimeDir('tab-a:leaf-1')).not.toBe(buildJcodeRuntimeDir('tab-a:leaf-2'))
   })
 
-  it('builds the env only on unix platforms', () => {
-    expect(buildJcodeRuntimeDirEnv('tab-a:leaf-b', 'darwin')).toEqual({
+  it('builds the env from the runtime dir', () => {
+    expect(buildJcodeRuntimeDirEnv('tab-a:leaf-b')).toEqual({
       [JCODE_RUNTIME_DIR_ENV_KEY]: buildJcodeRuntimeDir('tab-a:leaf-b')
     })
-    expect(buildJcodeRuntimeDirEnv('tab-a:leaf-b', 'linux')).toBeDefined()
-    expect(buildJcodeRuntimeDirEnv('tab-a:leaf-b', 'win32')).toBeUndefined()
-    expect(shouldInjectJcodeRuntimeDir('win32')).toBe(false)
   })
 
-  it('ensures the runtime dir exists and returns the env on unix', async () => {
+  it('ensures the runtime dir exists and returns the env', async () => {
     const paneKey = 'tab-a:leaf-c'
     const dir = buildJcodeRuntimeDir(paneKey)
-    const env = await ensureJcodeRuntimeDir(paneKey, 'darwin')
+    const env = await ensureJcodeRuntimeDir(paneKey)
     expect(env).toEqual({ [JCODE_RUNTIME_DIR_ENV_KEY]: dir })
     expect((await stat(dir)).isDirectory()).toBe(true)
-    // Why: unsupported platforms must stay no-ops (no dir, no env).
-    expect(await ensureJcodeRuntimeDir(paneKey, 'win32')).toBeUndefined()
     await rm(dir, { recursive: true, force: true })
   })
 })

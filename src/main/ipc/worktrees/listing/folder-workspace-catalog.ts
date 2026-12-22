@@ -1,10 +1,7 @@
-import { createHash } from 'node:crypto'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree, DetectedWorktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Store } from '../../../persistence/loading-store/store'
-import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-meta-write-normalization'
-import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/wsl-move-background-backoff'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import {
   hostWorktreeTargetForRepo,
@@ -35,25 +32,13 @@ import {
   orderFolderWorkspacesRouted
 } from '../../../local-modules/services/folder-workspace-order-service'
 
-// A project a WSL move is taking still lists, with its repairs projected in memory only.
+// A project a move is taking still lists, with its repairs projected in memory only.
 function folderMetaWriter(
   store: Store,
   repo: Repo
 ): (worktreeId: string, updates: Partial<WorktreeMeta>) => WorktreeMeta {
-  if (!isWslMoveRepoBlocked(repo)) {
-    return (worktreeId, updates) =>
-      store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), updates)
-  }
-  return (worktreeId, updates) => {
-    const existing = store.getWorktreeMeta(worktreeId)
-    // Nothing persists, so a minted root id would change on every listing; derive it instead.
-    const instanceId =
-      existing?.instanceId ??
-      (worktreeId === getFolderWorkspaceRootId(repo)
-        ? createHash('sha256').update(worktreeId).digest('hex').slice(0, 32)
-        : getFolderWorkspaceInstanceIdentity(repo, worktreeId))
-    return mergeWorktreeMetaForWrite(existing, { ...updates, instanceId })
-  }
+  return (worktreeId, updates) =>
+    store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), updates)
 }
 
 /** Folder workspaces in store order, with ownership repairs applied; ordering is left to the caller. */

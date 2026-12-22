@@ -37,7 +37,7 @@ function createRegistry(
   authorityStorageKey: string
 ): BrowserClientNetworkRouteRegistry {
   return new BrowserClientNetworkRouteRegistry({
-    // Why: native/WSL routes are admitted only under their own runtime's authority.
+    // Why: native routes are admitted only under their own runtime's authority.
     authority:
       host.kind === 'ssh' ? authority : { ...authority, authorityRuntimeId: host.runtimeId },
     authorityStorageKey,
@@ -152,36 +152,6 @@ describe('client-hosted route partition stability', () => {
     })
 
     expect(after).not.toBe(before)
-  })
-
-  it('separates WSL distros and separates WSL from native on one runtime', async () => {
-    const ubuntu = await partitionFor({
-      kind: 'wsl',
-      runtimeId: 'runtime-a',
-      revision: 1,
-      distro: 'Ubuntu'
-    })
-    const debian = await partitionFor({
-      kind: 'wsl',
-      runtimeId: 'runtime-a',
-      revision: 1,
-      distro: 'Debian'
-    })
-    const sameDistroRestartedRuntime = await partitionFor({
-      kind: 'wsl',
-      runtimeId: 'runtime-restarted',
-      revision: 99,
-      distro: 'Ubuntu'
-    })
-    const native = await partitionFor({
-      kind: 'native',
-      runtimeId: 'runtime-a',
-      revision: 1
-    })
-
-    expect(debian).not.toBe(ubuntu)
-    expect(sameDistroRestartedRuntime).toBe(ubuntu)
-    expect(native).not.toBe(ubuntu)
   })
 
   it('separates distinct environment records and never leaks raw host identity', async () => {

@@ -170,13 +170,13 @@ function writeCopilotTrustedFolders(state: CopilotTrustState, next: string[]): v
  * ~/.gemini/antigravity-cli/settings.json under `trustedWorkspaces`, a flat
  * array of absolute paths in native OS form.
  *
- * Verified empirically against agy 1.2.7 on Windows: accepting the CLI's
+ * Verified empirically against agy 1.2.7: accepting the CLI's
  * "Do you trust the contents of this project?" prompt for a freshly created
  * worktree appended exactly that worktree's path to this array. Note this is
  * NOT ~/.gemini/trustedFolders.json — that file belongs to the Gemini CLI and
  * agy does not consult it.
  *
- * Trust is exact-path and NOT inherited by subdirectories: `C:\Users\<you>`
+ * Trust is exact-path and NOT inherited by subdirectories: the home directory
  * was already present in the array, yet launching agy in a descendant still
  * raised the prompt and appended the descendant separately. Every new child
  * worktree therefore needs its own entry, which is precisely what this

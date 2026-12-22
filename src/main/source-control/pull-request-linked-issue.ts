@@ -12,7 +12,7 @@ export type PullRequestLinkedIssueMeta = {
   linkedWorkItem?: WorkspaceLinkedItem | null
 }
 
-type LocalGitOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
+type LocalGitOptions = Pick<GitRuntimeOptions, 'admissionTier'>
 
 function inferIssueProvider(
   meta: PullRequestLinkedIssueMeta,

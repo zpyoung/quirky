@@ -19,12 +19,9 @@ describe('keybindings', () => {
     expect(formatKeybindingList(['Mod+Shift+O'], 'darwin')).toBe('⌘⇧O')
   })
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
-    'binds editor word wrap to Alt+Z on %s',
-    (platform) => {
-      expect(getEffectiveKeybindingsForAction('editor.toggleWordWrap', platform)).toEqual(['Alt+Z'])
-    }
-  )
+  it.each(['darwin', 'linux'] as const)('binds editor word wrap to Alt+Z on %s', (platform) => {
+    expect(getEffectiveKeybindingsForAction('editor.toggleWordWrap', platform)).toEqual(['Alt+Z'])
+  })
 
   it('matches macOS Option+Z through its composed key', () => {
     expect(
@@ -50,9 +47,6 @@ describe('keybindings', () => {
     expect(getEffectiveKeybindingsForAction('editor.addReviewNote', 'linux')).toEqual([
       'Mod+Shift+A'
     ])
-    expect(getEffectiveKeybindingsForAction('editor.addReviewNote', 'win32')).toEqual([
-      'Mod+Shift+A'
-    ])
     expect(formatKeybindingList(['Mod+Shift+A'], 'darwin')).toBe('⌘⇧A')
     expect(formatKeybindingList(['Mod+Shift+A'], 'linux')).toBe('Ctrl+Shift+A')
 
@@ -67,7 +61,6 @@ describe('keybindings', () => {
     const ctrlChord = { ...macChord, meta: false, control: true }
     expect(keybindingMatchesAction('editor.addReviewNote', macChord, 'darwin')).toBe(true)
     expect(keybindingMatchesAction('editor.addReviewNote', ctrlChord, 'linux')).toBe(true)
-    expect(keybindingMatchesAction('editor.addReviewNote', ctrlChord, 'win32')).toBe(true)
 
     const oldCtrlAltChord = {
       key: 'n',
@@ -78,7 +71,6 @@ describe('keybindings', () => {
       shift: false
     }
     expect(keybindingMatchesAction('editor.addReviewNote', oldCtrlAltChord, 'linux')).toBe(false)
-    expect(keybindingMatchesAction('editor.addReviewNote', oldCtrlAltChord, 'win32')).toBe(false)
   })
 
   it('maps browser Find to Command on macOS and Control elsewhere', () => {
@@ -95,15 +87,12 @@ describe('keybindings', () => {
     expect(keybindingMatchesAction('browser.find', commandF, 'darwin')).toBe(true)
     expect(keybindingMatchesAction('browser.find', controlF, 'darwin')).toBe(false)
     expect(keybindingMatchesAction('browser.find', controlF, 'linux')).toBe(true)
-    expect(keybindingMatchesAction('browser.find', controlF, 'win32')).toBe(true)
     expect(keybindingMatchesAction('browser.find', commandF, 'linux')).toBe(false)
-    expect(keybindingMatchesAction('browser.find', commandF, 'win32')).toBe(false)
   })
 
   it('defines platform-native replace-in-editor shortcuts', () => {
     expect(getEffectiveKeybindingsForAction('editor.replace', 'darwin')).toEqual(['Mod+Alt+F'])
     expect(getEffectiveKeybindingsForAction('editor.replace', 'linux')).toEqual(['Mod+H'])
-    expect(getEffectiveKeybindingsForAction('editor.replace', 'win32')).toEqual(['Mod+H'])
     expect(formatKeybindingList(['Mod+Alt+F'], 'darwin')).toBe('⌘⌥F')
     expect(formatKeybindingList(['Mod+H'], 'linux')).toBe('Ctrl+H')
   })
@@ -111,7 +100,6 @@ describe('keybindings', () => {
   it('defines macOS-only rename shortcuts that stay conflict-free', () => {
     expect(getEffectiveKeybindingsForAction('tab.rename', 'darwin')).toEqual(['Mod+R'])
     expect(getEffectiveKeybindingsForAction('tab.rename', 'linux')).toEqual([])
-    expect(getEffectiveKeybindingsForAction('tab.rename', 'win32')).toEqual([])
     expect(getEffectiveKeybindingsForAction('workspace.rename', 'darwin')).toEqual(['Mod+Alt+R'])
     expect(getEffectiveKeybindingsForAction('workspace.rename', 'linux')).toEqual([])
     expect(formatKeybindingList(['Mod+Alt+R'], 'darwin')).toBe('⌘⌥R')
@@ -223,7 +211,7 @@ describe('keybindings', () => {
       'Mod+BracketRight'
     ])
     expect(getEffectiveKeybindingsForAction('browser.back', 'linux')).toEqual(['Alt+ArrowLeft'])
-    expect(getEffectiveKeybindingsForAction('browser.forward', 'win32')).toEqual(['Alt+ArrowRight'])
+    expect(getEffectiveKeybindingsForAction('browser.forward', 'linux')).toEqual(['Alt+ArrowRight'])
     expect(
       keybindingMatchesAction(
         'browser.back',
@@ -257,7 +245,6 @@ describe('keybindings', () => {
   it('binds close-all editor tabs to Mod+Alt+W beside tab.close', () => {
     expect(getEffectiveKeybindingsForAction('tab.closeAll', 'darwin')).toEqual(['Mod+Alt+W'])
     expect(getEffectiveKeybindingsForAction('tab.closeAll', 'linux')).toEqual(['Mod+Alt+W'])
-    expect(getEffectiveKeybindingsForAction('tab.closeAll', 'win32')).toEqual(['Mod+Alt+W'])
     expect(formatKeybindingList(['Mod+Alt+W'], 'darwin')).toBe('⌘⌥W')
     expect(formatKeybindingList(['Mod+Alt+W'], 'linux')).toBe('Ctrl+Alt+W')
 
@@ -338,7 +325,6 @@ describe('keybindings', () => {
 
     expect(getEffectiveKeybindingsForAction(maximizeAction, 'darwin')).toEqual(['Mod+Alt+Shift+A'])
     expect(getEffectiveKeybindingsForAction(maximizeAction, 'linux')).toEqual([])
-    expect(getEffectiveKeybindingsForAction(maximizeAction, 'win32')).toEqual([])
   })
 
   it('captures and round-trips the macOS Option-composed maximize chord', () => {
@@ -372,7 +358,6 @@ describe('keybindings', () => {
   it('defines a macOS-only default for the new agent tab shortcut', () => {
     expect(getEffectiveKeybindingsForAction('tab.newAgent', 'darwin')).toEqual(['Mod+Alt+T'])
     expect(getEffectiveKeybindingsForAction('tab.newAgent', 'linux')).toEqual([])
-    expect(getEffectiveKeybindingsForAction('tab.newAgent', 'win32')).toEqual([])
     expect(
       keybindingMatchesAction(
         'tab.newAgent',
@@ -391,7 +376,6 @@ describe('keybindings', () => {
       'Mod+Alt+Shift+E'
     ])
     expect(getEffectiveKeybindingsForAction('tab.newSimulator', 'linux')).toEqual([])
-    expect(getEffectiveKeybindingsForAction('tab.newSimulator', 'win32')).toEqual([])
     expect(formatKeybindingList(['Mod+Alt+Shift+E'], 'darwin')).toBe('⌘⌥⇧E')
 
     expect(
@@ -444,8 +428,8 @@ describe('keybindings', () => {
     ])
   })
 
-  // Ctrl+Shift+C is terminal copy on Linux and Windows, including web terminals inside a page.
-  it.each(['linux', 'win32'] as const)('leaves Ctrl+Shift+C to terminal copy on %s', (platform) => {
+  // Ctrl+Shift+C is terminal copy on Linux, including web terminals inside a page.
+  it.each(['linux'] as const)('leaves Ctrl+Shift+C to terminal copy on %s', (platform) => {
     const ctrlShiftC = {
       key: 'C',
       code: 'KeyC',

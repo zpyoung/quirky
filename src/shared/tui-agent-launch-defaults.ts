@@ -2,13 +2,8 @@ import type { SleepingAgentLaunchConfig } from './agent-session-resume'
 import type { GlobalSettings } from './global-settings-types'
 import { isTuiAgent } from './tui-agent-config'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
-import {
-  resolveStartupShell,
-  tokenizeStartupCommand,
-  type AgentStartupShell
-} from './tui-agent-startup-shell'
+import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import type { TuiAgent } from './tui-agent'
-import { resolveLocalWindowsAgentStartupShell } from './windows-terminal-shell'
 
 const UNSUPPORTED_TUI_AGENT_ARGS: Partial<Record<TuiAgent, readonly string[]>> = {
   opencode: ['--dangerously-skip-permissions'],
@@ -41,15 +36,14 @@ export function hasUnsupportedTuiAgentArgs(agent: TuiAgent, value: unknown): boo
  */
 export function tuiAgentArgsBypassPermissions(
   agent: TuiAgent,
-  value: string | null | undefined,
-  shell: AgentStartupShell
+  value: string | null | undefined
 ): boolean {
   const bypassArg = YOLO_TUI_AGENT_ARGS[agent]
   if (typeof value !== 'string' || bypassArg === undefined) {
     return false
   }
-  const tokenized = tokenizeStartupCommand(value, shell)
-  const bypass = tokenizeStartupCommand(bypassArg, shell)
+  const tokenized = tokenizeStartupCommand(value)
+  const bypass = tokenizeStartupCommand(bypassArg)
   if (!tokenized.ok || !bypass.ok || bypass.tokens.length === 0) {
     return false
   }
@@ -140,24 +134,11 @@ export function resolveTuiAgentLaunchArgs(
  */
 export function resolvedTuiAgentArgsBypassPermissions(
   agent: TuiAgent,
-  settings:
-    | Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'terminalWindowsShell'>>
-    | null
-    | undefined,
-  platform: NodeJS.Platform
+  settings: Partial<Pick<GlobalSettings, 'agentDefaultArgs'>> | null | undefined
 ): boolean {
-  const shell = resolveStartupShell(
-    platform,
-    resolveLocalWindowsAgentStartupShell({
-      platform,
-      isRemote: false,
-      terminalWindowsShell: settings?.terminalWindowsShell
-    })
-  )
   return tuiAgentArgsBypassPermissions(
     agent,
-    resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs),
-    shell
+    resolveTuiAgentLaunchArgs(agent, settings?.agentDefaultArgs)
   )
 }
 

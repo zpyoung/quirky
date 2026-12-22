@@ -63,38 +63,6 @@ describe('per-launch structured feasibility', () => {
     expect(support(overrides)).toEqual({ supported: false, blocker })
   })
 
-  it('blocks a WSL or repair-required project runtime', () => {
-    expect(
-      support({
-        projectRuntime: {
-          status: 'resolved',
-          runtime: {
-            kind: 'wsl',
-            hostPlatform: 'wsl',
-            projectId: 'repo-1',
-            distro: 'Ubuntu',
-            reason: 'project-override',
-            cacheKey: 'wsl'
-          }
-        }
-      })
-    ).toEqual({ supported: false, blocker: 'project-runtime' })
-    expect(
-      support({
-        projectRuntime: {
-          status: 'repair-required',
-          repair: {
-            projectId: 'repo-1',
-            preferredRuntime: { kind: 'wsl', distro: null },
-            reason: 'wsl-distro-required',
-            source: 'project-override',
-            cacheKey: 'repair'
-          }
-        }
-      })
-    ).toEqual({ supported: false, blocker: 'project-runtime' })
-  })
-
   // Why floating is supported: its configured directory resolves like any other workspace, so a
   // session can be filed under it. Workspace kind no longer refuses anything on its own.
   it.each(['folder', 'floating', 'git-worktree'] as const)(

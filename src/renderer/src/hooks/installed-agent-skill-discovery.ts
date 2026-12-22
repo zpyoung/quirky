@@ -83,30 +83,8 @@ function normalizeSkillDiscoveryTarget(
     ...(effectiveNames?.length ? { names: [...effectiveNames] } : {}),
     ...(effectiveSourceKinds?.length ? { sourceKinds: [...effectiveSourceKinds] } : {})
   }
-  const projectRuntime = target?.projectRuntime
-  if (projectRuntime) {
-    if (projectRuntime.status === 'repair-required') {
-      return { projectRuntime, ...filters }
-    }
-    if (projectRuntime.runtime.kind === 'wsl') {
-      return {
-        runtime: 'wsl',
-        wslDistro: projectRuntime.runtime.distro,
-        projectRuntime,
-        ...filters
-      }
-    }
-    return {
-      runtime: 'host',
-      projectRuntime,
-      ...filters
-    }
-  }
 
-  if (target?.runtime !== 'wsl') {
-    return Object.keys(filters).length > 0 ? filters : undefined
-  }
-  return { runtime: 'wsl', wslDistro: target.wslDistro?.trim() || null, ...filters }
+  return Object.keys(filters).length > 0 ? filters : undefined
 }
 
 function appendSkillDiscoveryFiltersToKey(
@@ -122,13 +100,8 @@ function appendSkillDiscoveryFiltersToKey(
     : runtimeKey
 }
 
-function getNormalizedSkillDiscoveryRuntimeKey(target: SkillDiscoveryTarget | undefined): string {
-  if (target?.projectRuntime) {
-    return target.projectRuntime.status === 'resolved'
-      ? target.projectRuntime.runtime.cacheKey
-      : target.projectRuntime.repair.cacheKey
-  }
-  return target?.runtime === 'wsl' ? `wsl:${target.wslDistro ?? ''}` : 'host'
+function getNormalizedSkillDiscoveryRuntimeKey(): string {
+  return 'host'
 }
 
 export function getSkillDiscoveryTargetKey(
@@ -137,16 +110,13 @@ export function getSkillDiscoveryTargetKey(
   sourceKinds?: readonly SkillSourceKind[]
 ): string {
   const normalizedTarget = normalizeSkillDiscoveryTarget(target, names, sourceKinds)
-  return appendSkillDiscoveryFiltersToKey(
-    getNormalizedSkillDiscoveryRuntimeKey(normalizedTarget),
-    normalizedTarget
-  )
+  return appendSkillDiscoveryFiltersToKey(getNormalizedSkillDiscoveryRuntimeKey(), normalizedTarget)
 }
 
 // Why: a connected remote runtime scans its own disk. Sharing the local key
 // would keep showing the client's skills after switching environments. The
-// caller's target is dropped for a remote scan (it describes the client's WSL /
-// project runtime), so it must not fragment the key either — otherwise the same
+// caller's target is dropped for a remote scan (it describes the client's own
+// host), so it must not fragment the key either — otherwise the same
 // remote gets rescanned once per client-side target shape.
 export function getRuntimeScopedSkillDiscoveryKey(
   runtimeTarget: RuntimeClientTarget,
@@ -158,7 +128,7 @@ export function getRuntimeScopedSkillDiscoveryKey(
   const runtimeKey =
     runtimeTarget.kind === 'environment'
       ? `runtime:${runtimeTarget.environmentId}`
-      : getNormalizedSkillDiscoveryRuntimeKey(normalizedTarget)
+      : getNormalizedSkillDiscoveryRuntimeKey()
   return appendSkillDiscoveryFiltersToKey(runtimeKey, normalizedTarget)
 }
 

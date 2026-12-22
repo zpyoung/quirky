@@ -69,7 +69,7 @@ test.describe('Tab strip tab render isolation', () => {
     expect(Math.max(...backgroundRetitle)).toBe(1)
 
     await waitForQuietStrip(quirkyPage)
-    // A node script, so the title is emitted the same way under PowerShell, cmd and POSIX shells.
+    // A node script, so the title does not depend on shell escape handling.
     // It stays alive until the title is read; a shell prompt would retitle the tab straight back.
     const retitle = await runNodeScriptInTerminal(
       quirkyPage,

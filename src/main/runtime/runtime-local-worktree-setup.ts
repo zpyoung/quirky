@@ -6,7 +6,7 @@ import type {
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { loadHooks, runResolvedHook } from '../hooks'
-import { createSetupRunnerScript, resolveSetupRunnerShell } from '../worktree-runner-script'
+import { createSetupRunnerScript } from '../worktree-runner-script'
 import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithoutCommands
@@ -34,7 +34,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   repo: Repo
   worktreePath: string
   settings: ReturnType<RuntimeStore['getSettings']>
-  runtimeTarget: { wslDistro?: string } | undefined
+  runtimeTarget: {} | undefined
   shouldUseSetupRunner: boolean
   warning?: string
   portBlock?: WorktreePortBlock | null
@@ -49,7 +49,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   shouldRunSetup: boolean
   didStartInProcessSetupHook: boolean
 }> {
-  const { request, repo, worktreePath, settings } = args
+  const { request, repo, worktreePath } = args
   let warning = args.warning
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = loadHooks(worktreePath)
@@ -107,8 +107,6 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
           repo,
           worktreePath,
           hooks.scripts.setup,
-          args.runtimeTarget,
-          resolveSetupRunnerShell(settings),
           yamlHooks?.setupAgentStartupPolicy,
           args.portBlock
         )

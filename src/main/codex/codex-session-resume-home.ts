@@ -12,7 +12,7 @@ import { ManagedCodexHomeTemporarilyUnavailableError } from '../codex-accounts/h
 const CLAIMED_CODEX_ROLLOUT_TAIL = String.raw`\d{4}/\d{2}/\d{2}/rollout-[^/]+\.jsonl(?:\.zst)?`
 const TRUSTED_CODEX_ROLLOUT_TAIL = String.raw`\d{4}/\d{2}/\d{2}/rollout-[^/:]+\.jsonl(?:\.zst)?`
 const ROLLOUT_RELATIVE_PATH = new RegExp(`^${TRUSTED_CODEX_ROLLOUT_TAIL}$`)
-// Why: case-insensitive because trusted-home matching folds Windows path case too.
+// Why: case-insensitive because the macOS filesystem usually is.
 const CODEX_ROLLOUT_LAYOUT_PATH = new RegExp(`(?:^|/)sessions/${CLAIMED_CODEX_ROLLOUT_TAIL}$`, 'i')
 
 /** `resume` pins CODEX_HOME to the account that owns the rollout. `fresh` means
@@ -25,26 +25,9 @@ export type CodexSessionResumePreparation =
   | { outcome: 'resume'; codexHomePath: string; reconcileSharedRuntimeAuth?: boolean }
   | { outcome: 'fresh'; claimedCodexProvenance: boolean }
 
-// Why: fold only Win32's extended drive spelling; \\.\ device namespaces and every other \\?\ form
-// (including \\?\UNC\, which is a network share rather than a device) stay unfolded here.
-function toCodexTrustedPathComparisonCopy(filePath: string): string | null {
-  if (filePath.startsWith('\\\\.\\')) {
-    return null
-  }
-  if (!filePath.startsWith('\\\\?\\')) {
-    return filePath
-  }
-  return filePath.match(/^\\\\\?\\([A-Za-z]:[\\/][\s\S]*)$/)?.[1] ?? null
-}
-
 function isCodexRolloutInsideSessionsRoot(sessionsRoot: string, filePath: string): boolean {
-  const comparisonSessionsRoot = toCodexTrustedPathComparisonCopy(sessionsRoot)
-  const comparisonFilePath = toCodexTrustedPathComparisonCopy(filePath)
-  if (!comparisonSessionsRoot || !comparisonFilePath) {
-    return false
-  }
-  const relativePath = relativePathInsideRoot(comparisonSessionsRoot, comparisonFilePath)
-  return Boolean(relativePath && ROLLOUT_RELATIVE_PATH.test(relativePath.replace(/\\/g, '/')))
+  const relativePath = relativePathInsideRoot(sessionsRoot, filePath)
+  return Boolean(relativePath && ROLLOUT_RELATIVE_PATH.test(relativePath))
 }
 
 function isRegularFile(filePath: string): boolean {
@@ -128,7 +111,7 @@ export function claimsCodexRolloutLayout(transcriptPath: string | undefined): bo
   if (!persistedPath) {
     return false
   }
-  return CODEX_ROLLOUT_LAYOUT_PATH.test(persistedPath.replace(/\\/g, '/'))
+  return CODEX_ROLLOUT_LAYOUT_PATH.test(persistedPath)
 }
 
 /**
@@ -236,7 +219,7 @@ function isSelectedAccountHome(selectedAccountHome: string | null, homePath: str
 
 /**
  * Why: `existsSync` reports false for *any* stat error, so a briefly locked
- * sessions tree (antivirus, backup, indexer) reads as "this rollout is not
+ * sessions tree (backup, indexer) reads as "this rollout is not
  * bridged here" and the scan moves on to the next ranked home. For the selected
  * account that silently resumes the session under a DIFFERENT account's
  * credentials while the UI still shows the selected one, so only a definitive

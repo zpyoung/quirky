@@ -1,16 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type * as BundledRipgrepPath from '../ripgrep/bundled-ripgrep-path'
 
-const {
-  spawnMock,
-  resolveAuthorizedPathMock,
-  bundledRipgrepCommandMock,
-  getLocalGitOptionsForRegisteredWorktreeMock
-} = vi.hoisted(() => ({
+const { spawnMock, resolveAuthorizedPathMock, bundledRipgrepCommandMock } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
   resolveAuthorizedPathMock: vi.fn(),
-  bundledRipgrepCommandMock: vi.fn(),
-  getLocalGitOptionsForRegisteredWorktreeMock: vi.fn()
+  bundledRipgrepCommandMock: vi.fn()
 }))
 
 vi.mock('child_process', () => ({
@@ -28,10 +22,6 @@ vi.mock('./filesystem-auth', () => ({
 vi.mock('../ripgrep/bundled-ripgrep-path', async (importOriginal) => ({
   ...(await importOriginal<typeof BundledRipgrepPath>()),
   bundledRipgrepCommand: bundledRipgrepCommandMock
-}))
-
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: getLocalGitOptionsForRegisteredWorktreeMock
 }))
 
 import { listQuickOpenFiles } from './filesystem-list-files'
@@ -82,10 +72,7 @@ describe('filesystem-list-files', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resolveAuthorizedPathMock.mockImplementation(async (path) => path)
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({})
-    bundledRipgrepCommandMock.mockImplementation((options?: { wsl?: boolean }) =>
-      options?.wsl ? '/bundled/linux/rg' : BUNDLED_RG
-    )
+    bundledRipgrepCommandMock.mockReturnValue(BUNDLED_RG)
   })
 
   it('skips a file name that is not valid UTF-8 and lists the rest', async () => {
@@ -156,19 +143,6 @@ describe('filesystem-list-files', () => {
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization and workspace lookup are mocked above.
     await expect(listQuickOpenFiles('/repo', {} as Store)).rejects.toThrow('EMFILE')
-  })
-
-  // Why close(97) and not a spawn error: this is the WSL wrapper's "cd failed" code. It is above
-  // rg's own 0/1/2, so a handler that checks it after the unavailable branch reports a broken
-  // install instead -- a regression this file would otherwise not catch.
-  it('names the unreachable root when the WSL wrapper cannot enter it', async () => {
-    const child = createMockProcess()
-    spawnMock.mockReturnValue(child)
-
-    const promise = listQuickOpenFiles('/mock/root', {} as unknown as Store)
-    setTimeout(() => child.emit('close', 97, null), 0)
-
-    await expect(promise).rejects.toThrow('Search root is not reachable: /mock/root')
   })
 
   it('stops after the primary rg pass fills the result budget', async () => {
@@ -263,41 +237,6 @@ describe('filesystem-list-files', () => {
       '.env.local',
       'dist/generated.js'
     ])
-  })
-
-  it('keeps the host rg for a Windows-drive worktree under a WSL runtime', async () => {
-    const p1 = createMockProcess()
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({ wslDistro: 'Ubuntu' })
-
-    spawnMock.mockReturnValue(p1)
-
-    const store: Store = Object.create(null)
-    const promise = listQuickOpenFiles('C:\\repo', store)
-
-    setTimeout(() => {
-      p1.stdout?.emit('data', 'src/index.ts\0')
-      p1.emit('close', 0, null)
-    }, 10)
-
-    await expect(promise).resolves.toEqual(['src/index.ts'])
-    expect(bundledRipgrepCommandMock).not.toHaveBeenCalledWith({ wsl: true })
-    expect(spawnMock.mock.calls.every((call) => call[0] === BUNDLED_RG)).toBe(true)
-  })
-
-  it('treats a WSL launcher exit 127 as the bundled rg failing to start', async () => {
-    const p1 = createMockProcess()
-    Object.defineProperty(p1, 'pid', { value: 1 })
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({ wslDistro: 'Ubuntu' })
-    spawnMock.mockReturnValue(p1)
-
-    const store: Store = Object.create(null)
-    const promise = listQuickOpenFiles('/repo', store)
-    setTimeout(() => {
-      p1.emit('close', 127, null)
-    }, 0)
-
-    await expect(promise).rejects.toThrow(BUNDLED_ERROR)
-    expect(spawnMock.mock.calls.some((call) => call[0] === 'git')).toBe(false)
   })
 
   it("rejects with the bundled-ripgrep error when a native launcher exits outside ripgrep's contract", async () => {

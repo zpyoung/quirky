@@ -61,7 +61,6 @@ export function createPreviewClipboardPaster(deps: {
         runtime: resolveTerminalPasteRuntime({ platform, ptyId: deps.ptyId })
       },
       forceBracketedPasteForMultiline: terminalInput?.forceBracketedMultilineTextPaste,
-      windowsInputRecordNewline: terminalInput?.windowsInputRecordPasteNewline,
       terminalBracketedPasteMode: pasteTerminal.modes.bracketedPasteMode
     })
     await executeTerminalPastePlan(plan, {

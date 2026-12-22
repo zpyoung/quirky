@@ -37,8 +37,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/a.ts', '/repo/b.ts'],
-      targetShell: 'posix'
+      paths: ['/repo/a.ts', '/repo/b.ts']
     })
 
     expect(result).toEqual({
@@ -64,8 +63,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/tmp/quirky-paste-1-abc.png'],
-      targetShell: 'posix'
+      paths: ['/tmp/quirky-paste-1-abc.png']
     })
 
     expect(result).toEqual({ sentAnyPath: true, targetCurrent: true, pathsWritten: 1 })
@@ -88,8 +86,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/tmp/drag/Screenshot 2026-09-28 at 4.03.11\u202fPM.png'],
-      targetShell: 'posix'
+      paths: ['/tmp/drag/Screenshot 2026-09-28 at 4.03.11\u202fPM.png']
     })
 
     // Why: pasted raw, Codex shlex-splits the ASCII spaces and keeps the path as text.
@@ -98,27 +95,6 @@ describe('terminal drop path writer', () => {
       wrapTerminalBracketedPasteText(
         '/tmp/drag/Screenshot\\ 2026-09-28\\ at\\ 4.03.11\u202fPM.png'
       ),
-      'driving',
-      { signal: expect.any(AbortSignal) }
-    )
-  })
-
-  it('pastes a spaced Windows image name as a double-quoted path', async () => {
-    const sendInput = vi.fn(() => true)
-    const sendInputAccepted = vi.fn(async () => true)
-    const { manager, pane } = createManager()
-    const transport = createTransport(sendInput, 'pty-1', sendInputAccepted)
-
-    await writeTerminalDropPathsToCapturedTarget({
-      dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
-      manager: manager as never,
-      paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['C:\\Users\\me\\My Pictures\\shot.png'],
-      targetShell: 'windows'
-    })
-
-    expect(sendInputAccepted).toHaveBeenCalledWith(
-      wrapTerminalBracketedPasteText('"C:\\Users\\me\\My Pictures\\shot.png"'),
       'driving',
       { signal: expect.any(AbortSignal) }
     )
@@ -134,8 +110,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/Screenshot 1.png', '/repo/Screenshot 2.png', '/repo/a.ts'],
-      targetShell: 'posix'
+      paths: ['/repo/Screenshot 1.png', '/repo/Screenshot 2.png', '/repo/a.ts']
     })
 
     expect(sendInputAccepted).toHaveBeenNthCalledWith(
@@ -165,8 +140,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/a.ts', '/repo/shot.png'],
-      targetShell: 'posix'
+      paths: ['/repo/a.ts', '/repo/shot.png']
     })
 
     expect(sendInputAccepted).toHaveBeenNthCalledWith(1, '/repo/a.ts ', 'driving', {
@@ -190,8 +164,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/shot.png', '/repo/a.ts'],
-      targetShell: 'posix'
+      paths: ['/repo/shot.png', '/repo/a.ts']
     })
 
     // Why: the image paste carries no trailing space of its own, so a following
@@ -217,8 +190,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/one.png', '/repo/two.png'],
-      targetShell: 'posix'
+      paths: ['/repo/one.png', '/repo/two.png']
     })
 
     // Why: bracketed pastes are self-delimiting; a stray space would land in the
@@ -247,8 +219,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/a.png; touch /tmp/pwned #.png'],
-      targetShell: 'posix'
+      paths: ['/repo/a.png; touch /tmp/pwned #.png']
     })
 
     // Why: the text stays escaped so a shell still gets one argument; the
@@ -271,8 +242,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/.quirky/drops/download (1).png'],
-      targetShell: 'posix'
+      paths: ['/repo/.quirky/drops/download (1).png']
     })
 
     // Why: browser download names like `download (1).png` were written as
@@ -295,8 +265,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/download (1).png', "/repo/it's.png", '/repo/shot.png'],
-      targetShell: 'posix'
+      paths: ['/repo/download (1).png', "/repo/it's.png", '/repo/shot.png']
     })
 
     // Why: a shell ignores paste boundaries, so without the space
@@ -331,8 +300,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/download (1).png', '/repo/a.ts'],
-      targetShell: 'posix'
+      paths: ['/repo/download (1).png', '/repo/a.ts']
     })
 
     expect(sendInputAccepted).toHaveBeenNthCalledWith(
@@ -346,27 +314,6 @@ describe('terminal drop path writer', () => {
     })
   })
 
-  it('pastes a quoted image path with Windows shell metacharacters', async () => {
-    const sendInput = vi.fn(() => true)
-    const sendInputAccepted = vi.fn(async () => true)
-    const { manager, pane } = createManager()
-    const transport = createTransport(sendInput, 'pty-1', sendInputAccepted)
-
-    await writeTerminalDropPathsToCapturedTarget({
-      dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
-      manager: manager as never,
-      paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['C:\\Users\\me\\Pictures\\a&b.png'],
-      targetShell: 'windows'
-    })
-
-    expect(sendInputAccepted).toHaveBeenCalledWith(
-      wrapTerminalBracketedPasteText('"C:\\Users\\me\\Pictures\\a&b.png"'),
-      'driving',
-      { signal: expect.any(AbortSignal) }
-    )
-  })
-
   it('separates an image paste from a following image path that must be shell escaped', async () => {
     const sendInput = vi.fn(() => true)
     const sendInputAccepted = vi.fn(async () => true)
@@ -377,8 +324,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/shot.png', '/repo/a.png; touch /tmp/pwned #.png'],
-      targetShell: 'posix'
+      paths: ['/repo/shot.png', '/repo/a.png; touch /tmp/pwned #.png']
     })
 
     expect(sendInputAccepted).toHaveBeenNthCalledWith(
@@ -405,8 +351,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/a\nb.png'],
-      targetShell: 'posix'
+      paths: ['/repo/a\nb.png']
     })
 
     // Why: the paste frame rewrites LF to CR and ESC to a symbol, changing the path.
@@ -428,7 +373,6 @@ describe('terminal drop path writer', () => {
         manager: manager as never,
         paneTransports: new Map([[pane.id, transport]]) as never,
         paths: ['/repo/a.ts'],
-        targetShell: 'posix',
         operationTimeoutMs: 25
       })
 
@@ -462,8 +406,7 @@ describe('terminal drop path writer', () => {
       dropTarget: { paneId: pane.id, leafId: pane.leafId, ptyId: 'pty-1', transport } as never,
       manager: manager as never,
       paneTransports: new Map([[pane.id, transport]]) as never,
-      paths: ['/repo/a.ts', '/repo/b.ts'],
-      targetShell: 'posix'
+      paths: ['/repo/a.ts', '/repo/b.ts']
     })
 
     expect(result).toEqual({

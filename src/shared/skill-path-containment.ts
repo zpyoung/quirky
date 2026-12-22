@@ -1,28 +1,19 @@
-import { posix, win32 } from 'node:path'
+import { posix } from 'node:path'
 
 /**
- * Path semantics of the host that owns the files, which is not always the host
- * running this process: a WSL runtime is POSIX and case-sensitive while the
- * process platform is `win32`, and a remote Quirky runtime has its own platform.
+ * Path semantics of the host that owns the files.
  */
-export type SkillPathSemantics = { caseSensitive: boolean; sep: '/' | '\\' }
+export type SkillPathSemantics = { caseSensitive: boolean; sep: '/' }
 
 export const POSIX_SKILL_PATH_SEMANTICS: SkillPathSemantics = { caseSensitive: true, sep: '/' }
-export const WINDOWS_SKILL_PATH_SEMANTICS: SkillPathSemantics = { caseSensitive: false, sep: '\\' }
 
 /** Semantics of the process's own filesystem. */
-export function nativeSkillPathSemantics(
-  platform: NodeJS.Platform = process.platform
-): SkillPathSemantics {
-  return platform === 'win32' ? WINDOWS_SKILL_PATH_SEMANTICS : POSIX_SKILL_PATH_SEMANTICS
-}
-
-function pathApi(semantics: SkillPathSemantics): typeof posix {
-  return semantics.sep === '\\' ? win32 : posix
+export function nativeSkillPathSemantics(): SkillPathSemantics {
+  return POSIX_SKILL_PATH_SEMANTICS
 }
 
 function comparable(path: string, semantics: SkillPathSemantics): string {
-  const resolved = pathApi(semantics).resolve(path)
+  const resolved = posix.resolve(path)
   return semantics.caseSensitive ? resolved : resolved.toLocaleLowerCase('en-US')
 }
 
@@ -58,13 +49,12 @@ export function skillPathDepthBelow(
 }
 
 function relativeInside(root: string, path: string, semantics: SkillPathSemantics): string | null {
-  const api = pathApi(semantics)
-  const child = api.relative(comparable(root, semantics), comparable(path, semantics))
+  const child = posix.relative(comparable(root, semantics), comparable(path, semantics))
   if (
     child === '' ||
     child === '..' ||
     child.startsWith(`..${semantics.sep}`) ||
-    api.isAbsolute(child)
+    posix.isAbsolute(child)
   ) {
     return null
   }

@@ -95,48 +95,45 @@ const NOISE: [string, string][] = [
   ['a bare terminal-title escape', '\u001b]0;t\u0007']
 ]
 
-describe.skipIf(process.platform === 'win32')(
-  'relay install over a noisy external SFTP server',
-  () => {
-    let localDir: string
-    let remoteRoot: string
-    beforeEach(async () => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
-      localDir = await realpath(await mkdtemp(join(tmpdir(), 'quirky-noisy-sftp-local-')))
-      remoteRoot = await realpath(await mkdtemp(join(tmpdir(), 'quirky-noisy-sftp-remote-')))
-      await mkdir(join(localDir, 'nested'))
-      await writeFile(join(localDir, 'nested', 'payload.bin'), Buffer.from([0, 1, 2, 255]))
-    })
-    afterEach(async () => {
-      await rm(localDir, { recursive: true, force: true })
-      await rm(remoteRoot, { recursive: true, force: true })
-    })
+describe.skipIf(false)('relay install over a noisy external SFTP server', () => {
+  let localDir: string
+  let remoteRoot: string
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    localDir = await realpath(await mkdtemp(join(tmpdir(), 'quirky-noisy-sftp-local-')))
+    remoteRoot = await realpath(await mkdtemp(join(tmpdir(), 'quirky-noisy-sftp-remote-')))
+    await mkdir(join(localDir, 'nested'))
+    await writeFile(join(localDir, 'nested', 'payload.bin'), Buffer.from([0, 1, 2, 255]))
+  })
+  afterEach(async () => {
+    await rm(localDir, { recursive: true, force: true })
+    await rm(remoteRoot, { recursive: true, force: true })
+  })
 
-    it.each(NOISE)(
-      'streams the install over exec stdin despite %s',
-      async (_name, noise) => {
-        const host = await startNoisyHost(noise)
-        const client = await connectClient(host.port)
-        try {
-          const conn = connectionWithClient(client)
-          const linux = getRemoteHostPlatform('linux-x64')
-          const remoteDir = join(remoteRoot, 'relay')
-          await uploadRelayDirectory(conn, localDir, remoteDir, linux)
-          await writeRelayFile(conn, linux, join(remoteDir, '.version'), '0.1.0+noisy')
+  it.each(NOISE)(
+    'streams the install over exec stdin despite %s',
+    async (_name, noise) => {
+      const host = await startNoisyHost(noise)
+      const client = await connectClient(host.port)
+      try {
+        const conn = connectionWithClient(client)
+        const linux = getRemoteHostPlatform('linux-x64')
+        const remoteDir = join(remoteRoot, 'relay')
+        await uploadRelayDirectory(conn, localDir, remoteDir, linux)
+        await writeRelayFile(conn, linux, join(remoteDir, '.version'), '0.1.0+noisy')
 
-          expect(await readFile(join(remoteDir, 'nested', 'payload.bin'))).toEqual(
-            Buffer.from([0, 1, 2, 255])
-          )
-          expect(await readFile(join(remoteDir, '.version'), 'utf8')).toBe('0.1.0+noisy')
-          // The corrupted handshake is a host verdict: the second write skips SFTP entirely.
-          expect(host.subsystems).toBe(1)
-          expect(host.execs).toBeGreaterThan(0)
-        } finally {
-          client.end()
-          await host.close()
-        }
-      },
-      15_000
-    )
-  }
-)
+        expect(await readFile(join(remoteDir, 'nested', 'payload.bin'))).toEqual(
+          Buffer.from([0, 1, 2, 255])
+        )
+        expect(await readFile(join(remoteDir, '.version'), 'utf8')).toBe('0.1.0+noisy')
+        // The corrupted handshake is a host verdict: the second write skips SFTP entirely.
+        expect(host.subsystems).toBe(1)
+        expect(host.execs).toBeGreaterThan(0)
+      } finally {
+        client.end()
+        await host.close()
+      }
+    },
+    15_000
+  )
+})

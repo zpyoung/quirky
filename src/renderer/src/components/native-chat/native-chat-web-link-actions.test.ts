@@ -12,7 +12,7 @@ vi.mock('@/lib/http-link-destinations', async (importOriginal) => ({
 }))
 
 function stubPlatform(isMac: boolean): void {
-  vi.stubGlobal('navigator', { userAgent: isMac ? 'Mac OS X' : 'Windows NT 10.0' })
+  vi.stubGlobal('navigator', { userAgent: isMac ? 'Mac OS X' : 'X11; Linux x86_64' })
 }
 
 type ClickInit = {

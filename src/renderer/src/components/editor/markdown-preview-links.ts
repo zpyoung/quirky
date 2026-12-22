@@ -1,9 +1,4 @@
-import {
-  filesystemPathHrefToFileUri,
-  filesystemPathToFileUri,
-  fileUriToFilesystemPath
-} from '../../../../shared/file-uri-path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
+import { filesystemPathToFileUri, fileUriToFilesystemPath } from '../../../../shared/file-uri-path'
 import type { HttpLinkSourceOwner, OpenHttpLinkOptions } from '@/lib/http-link-routing'
 
 function toFileUrl(filePath: string): string {
@@ -16,11 +11,6 @@ export function resolveMarkdownPreviewHref(rawUrl: string, filePath: string): UR
   }
 
   try {
-    if (isWindowsAbsolutePathLike(rawUrl)) {
-      // Why: URL treats `C:\...` as a custom `c:` scheme unless we first
-      // normalize the drive path into the file URL form markdown previews use.
-      return new URL(filesystemPathHrefToFileUri(rawUrl))
-    }
     return new URL(rawUrl, toFileUrl(filePath))
   } catch {
     return null
@@ -116,7 +106,7 @@ export function isMarkdownPreviewSystemBrowserModifier(
 // Why: Cmd/Ctrl+Shift-click is the escape hatch; every click routes through
 // openHttpLink so the "open links in Quirky" setting (and remote-runtime state)
 // decides the destination, with modifierHeld telling it the escape hatch fired.
-// Mac uses metaKey, Linux/Windows use ctrlKey per AGENTS.md.
+// Mac uses metaKey, Linux uses ctrlKey.
 export function resolveMarkdownPreviewHttpOpenOptions(
   event: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>,
   isMac: boolean,

@@ -14,11 +14,8 @@ import {
   stubStatusDisplay,
   stubTabInsertion,
   stubTabStripDragScroll
-} from './tab-bar-windows-shell-launch-render-stubs'
-import {
-  resetAppStoreSnapshot,
-  useAppStoreExport
-} from './tab-bar-windows-shell-launch-test-harness'
+} from './tab-bar-headless-render-stubs'
+import { resetAppStoreSnapshot, useAppStoreExport } from './tab-bar-app-store-test-harness'
 import type { ClientHostedBrowserRowSelection } from '@/lib/pane-manager/client-hosted-browser-row-state'
 
 vi.mock('react', async () => await stubHeadlessReact())

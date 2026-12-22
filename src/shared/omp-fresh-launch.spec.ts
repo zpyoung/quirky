@@ -6,7 +6,7 @@ describe('OMP fresh launch intent', () => {
   it.each(['omp', 'omp launch', 'omp --model provider/model', 'omp --config user.yml'])(
     '%s adds the final overlay',
     (command) => {
-      expect(withFreshOmpLaunch(command, 'posix')).toContain(
+      expect(withFreshOmpLaunch(command)).toContain(
         `${command} --config "$QUIRKY_OMP_FRESH_CONFIG"`
       )
     }
@@ -28,23 +28,12 @@ describe('OMP fresh launch intent', () => {
     'omp -- hello',
     'echo omp',
     'omp && echo hi',
+    'omp --model foo&',
     'omp --model foo;',
     'omp --model $(preferred-model)',
     'omp --model `preferred-model`'
   ])('preserves %s', (command) => {
-    expect(withFreshOmpLaunch(command, 'posix')).toBe(command)
-  })
-  it.each(['cmd', 'powershell'] as const)('preserves compound values in %s', (shell) => {
-    const command = 'omp --model foo&'
-    expect(withFreshOmpLaunch(command, shell)).toBe(command)
-  })
-  it('quotes the host config path for each Windows shell', () => {
-    expect(withFreshOmpLaunch('omp', 'powershell')).toContain(
-      'omp --config "$env:QUIRKY_OMP_FRESH_CONFIG"'
-    )
-    expect(withFreshOmpLaunch('omp', 'cmd')).toContain(
-      'omp --config "%~$QUIRKY_OMP_FRESH_CONFIG:!"'
-    )
+    expect(withFreshOmpLaunch(command)).toBe(command)
   })
   it('keeps fresh intent out of saved resume command and environment', () => {
     const plan = buildAgentStartupPlan({

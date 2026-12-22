@@ -1,5 +1,4 @@
 import { createServer, type Server } from 'node:net'
-import { randomUUID } from 'node:crypto'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,10 +47,7 @@ async function startRuntime(args: {
   installationId?: string
 }): Promise<FakeRuntime> {
   const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-source-fence-'))
-  const isWindows = process.platform === 'win32'
-  const endpoint = isWindows
-    ? `\\\\.\\pipe\\quirky-source-fence-${randomUUID()}`
-    : join(userDataPath, 'runtime.sock')
+  const endpoint = join(userDataPath, 'runtime.sock')
   const methods: string[] = []
   const expectations: unknown[] = []
   const server = createServer((socket) => {
@@ -89,7 +85,7 @@ async function startRuntime(args: {
     JSON.stringify({
       runtimeId: args.runtimeId,
       pid: 1,
-      transports: [{ kind: isWindows ? 'named-pipe' : 'unix', endpoint }],
+      transports: [{ kind: 'unix', endpoint }],
       authToken: 'token',
       startedAt: 1
     })

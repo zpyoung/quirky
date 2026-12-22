@@ -1,5 +1,5 @@
 // The resume and fork startups a terminal opens a saved conversation with, built from the host's
-// platform, shell and launch settings, so the desktop and the phone run one builder.
+// platform and launch settings, so the desktop and the phone run one builder.
 
 import { isAntigravityReferenceSession } from './antigravity-session-origin'
 import type { AiVaultAgent, AiVaultSession } from './ai-vault-types'
@@ -16,19 +16,13 @@ import {
 import { normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
 import { resolveTuiAgentLaunchArgs, resolveTuiAgentLaunchEnv } from './tui-agent-launch-defaults'
 import { buildAgentResumeStartupPlan } from './tui-agent-startup'
-import {
-  quoteStartupArg,
-  resolveStartupShell,
-  tokenizeStartupCommand,
-  type AgentStartupShell
-} from './tui-agent-startup-shell'
+import { quoteStartupArg, tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { getTuiAgentLaunchCommand, isTuiAgent, TUI_AGENT_CONFIG } from './tui-agent-config'
 import { findOptionOccurrence } from './command-option-occurrence'
 import { assertOpenCodeCopyUsesLocalStore } from './opencode-launch-command'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from './structured-agent-cli-conversation-adoption'
 import type { GlobalSettings } from './global-settings-types'
 import { managedDataAccountResumeEnv } from './managed-data-account-resume'
-import { parseWslUncPath } from './wsl-paths'
 import { splitHermesStateDbPath } from './hermes-state-db-path'
 
 export type AiVaultResumeCommandSession = Pick<
@@ -53,11 +47,10 @@ export type AiVaultResumeLaunchSettings = Partial<
   Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv'>
 >
 
-/** The platform and live shell a resume line is written for, and the Codex home it pins. */
+/** The platform a resume line is written for, and the Codex home it pins. */
 export type AiVaultResumeHostShell = {
   platform: NodeJS.Platform
   codexHome: string | null
-  liveShell: AgentStartupShell | undefined
 }
 
 type AiVaultResumeStartupArgs = {
@@ -65,18 +58,6 @@ type AiVaultResumeStartupArgs = {
   host: AiVaultResumeHostShell
   settings: AiVaultResumeLaunchSettings | null | undefined
   commandOverride?: string | null
-}
-
-export function getAiVaultResumeCodexHome(
-  codexHome: string | null,
-  platform: NodeJS.Platform
-): string | null {
-  // Why: WSL UNC Codex homes must be POSIX when invoking Linux commands.
-  // Keep original paths unchanged for non-Linux targets.
-  if (!codexHome || platform !== 'linux') {
-    return codexHome
-  }
-  return parseWslUncPath(codexHome)?.linuxPath ?? codexHome
 }
 
 export function getAiVaultAgentProviderSession(
@@ -122,9 +103,9 @@ export function buildAiVaultLocalResumeStartup(
   }
 ): AiVaultResumeStartup {
   const { session, settings, embedCwd, clearEnvNames } = args
-  const { platform, codexHome, liveShell } = args.host
+  const { platform, codexHome } = args.host
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
-  // Why: Pi resumes by transcript path, spelled for the shell it runs in (#24408).
+  // Why: Pi resumes by transcript path (#24408).
   const localProviderSession = getAiVaultAgentProviderSession({
     ...session,
     filePath: resumeFilePath
@@ -137,7 +118,6 @@ export function buildAiVaultLocalResumeStartup(
       providerSession: localProviderSession,
       cmdOverrides: resumeCommandOverrides(args),
       platform,
-      shell: liveShell,
       agentArgs:
         args.agentArgs ?? resolveTuiAgentLaunchArgs(session.agent, settings?.agentDefaultArgs),
       agentEnv: {
@@ -159,7 +139,6 @@ export function buildAiVaultLocalResumeStartup(
                 platform,
                 commandOverride: startupPlan.launchConfig.agentCommand,
                 codexHome,
-                shell: liveShell,
                 clearEnvNames
               })
             : buildAiVaultResumeShellCommand({
@@ -167,7 +146,6 @@ export function buildAiVaultLocalResumeStartup(
                 cwd,
                 platform,
                 codexHome,
-                shell: liveShell,
                 clearEnvNames
               }),
         ...(startupPlan.env ? { env: startupPlan.env } : {}),
@@ -184,16 +162,13 @@ export function buildAiVaultLocalResumeStartup(
       agent: session.agent,
       sessionId: session.sessionId,
       // Why: OMP resumes by absolute transcript path, so local rebuilds must
-      // forward it too — otherwise a custom OMP_CODING_AGENT_DIR / WSL-store
+      // forward it too — otherwise a custom OMP_CODING_AGENT_DIR
       // session would resume by id against the default store and miss.
       resumeFilePath,
       cwd,
       platform,
       commandOverride: args.commandOverride,
       codexHome,
-      // Why: non-resumable agents queue through this fallback too, so it must
-      // quote for the live Windows shell like the startup-plan branch above.
-      shell: liveShell,
       clearEnvNames
     }),
     ...startupCwd,
@@ -212,7 +187,7 @@ export function buildAiVaultForkStartup(
   args: AiVaultResumeStartupArgs
 ): AiVaultResumeStartup | null {
   const { session, settings } = args
-  const { platform, codexHome, liveShell } = args.host
+  const { platform, codexHome } = args.host
   const providerSession = getAiVaultAgentProviderSession({
     ...session,
     filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
@@ -225,7 +200,6 @@ export function buildAiVaultForkStartup(
     providerSession,
     cmdOverrides: resumeCommandOverrides(args),
     platform,
-    shell: liveShell,
     agentArgs: resolveTuiAgentLaunchArgs(session.agent, settings?.agentDefaultArgs),
     agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings?.agentDefaultEnv),
     resumeInLaunchCwd: true,
@@ -239,8 +213,7 @@ export function buildAiVaultForkStartup(
       resumeCommand: plan.launchCommand,
       cwd: null,
       platform,
-      codexHome,
-      shell: liveShell
+      codexHome
     }),
     ...(plan.env ? { env: plan.env } : {}),
     ...realHomeCodexResumeEnvDeletion(session),
@@ -255,12 +228,11 @@ export function resolveAiVaultCopiedSessionAgentArgs(
   args: AiVaultResumeStartupArgs & { sourceAgent: AiVaultAgent }
 ): string {
   const { session, settings, sourceAgent } = args
-  const { platform, liveShell } = args.host
-  const shell = resolveStartupShell(platform, liveShell)
+  const { platform } = args.host
   const configuredArgs = isTuiAgent(session.agent)
     ? resolveTuiAgentLaunchArgs(session.agent, settings?.agentDefaultArgs)
     : ''
-  const configured = tokenizeStartupCommand(configuredArgs, shell)
+  const configured = tokenizeStartupCommand(configuredArgs)
   if (!configured.ok) {
     throw new Error('This session cannot be opened in the CLI.')
   }
@@ -271,10 +243,7 @@ export function resolveAiVaultCopiedSessionAgentArgs(
     isTuiAgent(sourceAgent) &&
     !commandOverride &&
     !findOptionOccurrence(configured.tokens, ['--standalone'], true)
-      ? tokenizeStartupCommand(
-          getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[sourceAgent], platform),
-          shell
-        )
+      ? tokenizeStartupCommand(getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[sourceAgent], platform))
       : null
   if (mode && !mode.ok) {
     throw new Error('This session cannot be opened in the CLI.')
@@ -283,7 +252,7 @@ export function resolveAiVaultCopiedSessionAgentArgs(
     mode?.ok
       ? mode.tokens
           .slice(1)
-          .map((token) => quoteStartupArg(token, shell))
+          .map((token) => quoteStartupArg(token))
           .join(' ')
       : '',
     configuredArgs
@@ -299,15 +268,14 @@ export function assertAiVaultCopiedSessionStoreAllowed(args: AiVaultResumeStartu
   if (row !== 'opencode' && row !== 'opencode2') {
     return
   }
-  const { platform, liveShell } = args.host
+  const { platform } = args.host
   for (const agent of CLI_CONVERSATION_ADOPTING_AGENTS[row]) {
     const command =
       (agent === row ? args.commandOverride?.trim() : undefined) ||
       args.settings?.agentCmdOverrides?.[agent] ||
       getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[agent], platform)
     const parsed = tokenizeStartupCommand(
-      `${command} ${resolveTuiAgentLaunchArgs(agent, args.settings?.agentDefaultArgs)}`,
-      resolveStartupShell(platform, liveShell)
+      `${command} ${resolveTuiAgentLaunchArgs(agent, args.settings?.agentDefaultArgs)}`
     )
     if (!parsed.ok) {
       throw new Error('This session cannot be opened in the CLI.')

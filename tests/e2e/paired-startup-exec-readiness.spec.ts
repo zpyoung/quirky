@@ -15,8 +15,6 @@ import {
   installZshExecProfile
 } from './helpers/startup-exec-readiness-oracle'
 
-test.skip(process.platform === 'win32', 'Paired startup-exec readiness uses POSIX shells.')
-
 async function waitForWorktree(page: Page, id: string): Promise<void> {
   await expect
     .poll(

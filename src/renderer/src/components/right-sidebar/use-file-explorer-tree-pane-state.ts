@@ -157,7 +157,6 @@ export function useFileExplorerTreePaneState({
         : null,
     [activeRepo?.connectionId, ownerRuntimeEnvironmentId, activeWorktreeId, worktreePath]
   )
-  const isWindows = useMemo(() => navigator.userAgent.includes('Windows'), [])
 
   const statusByRelativePath = useMemo(() => buildStatusMap(entries), [entries])
   const folderStatusByRelativePath = useMemo(() => buildFolderStatusMap(entries), [entries])
@@ -167,8 +166,7 @@ export function useFileExplorerTreePaneState({
     openFiles,
     closeFile,
     refreshDir,
-    setSelectedPaths,
-    isWindows
+    setSelectedPaths
   })
 
   const dragDrop = useFileExplorerDragDrop({

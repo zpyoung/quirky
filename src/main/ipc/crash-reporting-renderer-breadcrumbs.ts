@@ -67,7 +67,7 @@ const RENDERER_BREADCRUMB_COALESCE_MS = 30_000
 //
 // terminal_safe_fit_retry_exhausted: every hidden (display:none) pane is 0x0 and
 // burns its whole retry budget, so one post-reload reattach wave fires once per
-// mounted pane within ~60ms. Windows crash F0BKR84AHEH lost 26-90% of its
+// mounted pane within ~60ms. Crash F0BKR84AHEH lost 26-90% of its
 // 30-entry ring to two such bursts. `suppressedSinceLast` keeps the pane count
 // — the only signal these carry — in one slot.
 const NAME_ONLY_COALESCED_BREADCRUMB_NAMES = new Set(['terminal_safe_fit_retry_exhausted'])

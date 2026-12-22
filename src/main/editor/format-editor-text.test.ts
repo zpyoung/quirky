@@ -108,7 +108,7 @@ describe('project formatter execution', () => {
     await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(false)(
     'rejects a linked file outside the workspace before starting the formatter',
     async () => {
       const outside = await mkdtemp(join(tmpdir(), 'quirky-formatter-outside-'))

@@ -22,7 +22,6 @@ import {
 } from './helpers/terminal'
 
 skipUnlessManagedDockerHost()
-test.skip(process.platform === 'win32', 'Owned POSIX host collision fixture')
 
 test('a managed terminal path link cannot switch to a desktop workspace at the same path', async ({
   testRepoPath

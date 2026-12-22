@@ -43,9 +43,7 @@ export class ClaudeRuntimeAuthService {
     return this.router.prepareLaunch()
   }
 
-  async prepareForRateLimitFetch(
-    _target?: ClaudeAccountSelectionTarget
-  ): Promise<ClaudeRuntimeAuthPreparation> {
+  async prepareForRateLimitFetch(): Promise<ClaudeRuntimeAuthPreparation> {
     try {
       return this.router.preparation()
     } catch (error) {
@@ -60,7 +58,7 @@ export class ClaudeRuntimeAuthService {
   }
 
   /** Rewrites the which-account file after the selection changed. */
-  async syncForCurrentSelection(_target?: ClaudeAccountSelectionTarget): Promise<void> {
+  async syncForCurrentSelection(): Promise<void> {
     await this.serializeMutation(async () => {
       this.router.publish()
     })
@@ -73,18 +71,12 @@ export class ClaudeRuntimeAuthService {
   }
 
   /** Creates and sets up an account's folder so Claude can sign in to it. */
-  async prepareAccountFolder(
-    accountId: string,
-    _target: ClaudeAccountSelectionTarget
-  ): Promise<ClaudeAccountFolder> {
+  async prepareAccountFolder(accountId: string): Promise<ClaudeAccountFolder> {
     const home = await this.router.prepareAccount(accountId)
     return { configDir: home, readPath: home }
   }
 
-  async removeAccountFolder(
-    accountId: string,
-    _target: ClaudeAccountSelectionTarget
-  ): Promise<void> {
+  async removeAccountFolder(accountId: string): Promise<void> {
     await this.router.removeAccount(accountId)
   }
 

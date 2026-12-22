@@ -24,7 +24,7 @@ function modelAt(uri: string): monaco.editor.ITextModel {
   return found
 }
 
-/** Native Windows with Auto: the choice is CRLF. */
+/** The chosen ending is CRLF. */
 function track(target: monaco.editor.ITextModel, uri: string): void {
   trackers.push(trackNewModelLineEnding(target, '\r\n', uri))
 }

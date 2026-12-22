@@ -27,14 +27,6 @@ const { fsMockState } = vi.hoisted(() => ({
   }
 }))
 
-function isWindowsSymlinkPrivilegeError(error: unknown): boolean {
-  if (process.platform !== 'win32' || !(error instanceof Error)) {
-    return false
-  }
-  const errorWithCode = error as Error & { code?: string }
-  return errorWithCode.code === 'EPERM' || errorWithCode.code === 'EACCES'
-}
-
 vi.mock('node:fs', async () => {
   const actual = await vi.importActual<typeof NodeFs>('node:fs')
   return {
@@ -81,16 +73,7 @@ vi.mock('node:fs', async () => {
       if (fsMockState.failSymlink) {
         throw new Error('symlink disabled for test')
       }
-      try {
-        return actual.symlinkSync(...args)
-      } catch (error) {
-        if (!isWindowsSymlinkPrivilegeError(error)) {
-          throw error
-        }
-        const [target, path] = args
-        fsMockState.fakeSymlinks.set(String(path), String(target))
-        actual.writeFileSync(path, '', 'utf-8')
-      }
+      return actual.symlinkSync(...args)
     }
   }
 })
@@ -121,9 +104,7 @@ function getRuntimeCodexHomePath(): string {
 }
 
 function normalizeLinkTarget(linkTarget: string): string {
-  return process.platform === 'win32'
-    ? linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-    : linkTarget
+  return linkTarget
 }
 
 function expectResourceLinked(targetPath: string, sourcePath: string): void {
@@ -314,11 +295,7 @@ describe('syncSystemCodexSessionsIntoManagedHome', () => {
     mkdirSync(dirname(systemSessionPath), { recursive: true })
     mkdirSync(dirname(runtimeSessionPath), { recursive: true })
     writeFileSync(systemSessionPath, '{"id":"system"}\n', 'utf-8')
-    symlinkSync(
-      systemSessionPath,
-      runtimeSessionPath,
-      process.platform === 'win32' ? 'file' : undefined
-    )
+    symlinkSync(systemSessionPath, runtimeSessionPath, undefined)
 
     syncSystemCodexSessionsIntoManagedHome()
 

@@ -26,7 +26,7 @@ import { quirkydAgentBrowserNativeName } from '../../src/shared/quirkyd-agent-br
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS,
-  QUIRKYD_TEMPLATE_TARGETS,
+  SERVER_TARGETS,
   pinnedNodeRuntimeAsset
 } from '../../src/shared/node-runtime-pin.ts'
 import { QUIRKYD_PREBUILDS_DIR } from './build-quirkyd-prebuilds.mjs'
@@ -52,7 +52,7 @@ function isExecutable(filename) {
 function copy(source, destination, executable = false) {
   mkdirSync(dirname(destination), { recursive: true })
   copyFileSync(source, destination)
-  if (executable && process.platform !== 'win32') {
+  if (executable) {
     chmodSync(destination, 0o755)
   }
 }
@@ -118,12 +118,12 @@ export function requestedTemplateTargets(argv = process.argv) {
     options: { targets: { type: 'string' }, 'dark-test-template': { type: 'boolean' } }
   })
   if (values.targets === undefined) {
-    return QUIRKYD_TEMPLATE_TARGETS
+    return SERVER_TARGETS
   }
   const targets = values.targets.split(',')
-  if (targets.some((target) => !QUIRKYD_TEMPLATE_TARGETS.includes(target))) {
+  if (targets.some((target) => !SERVER_TARGETS.includes(target))) {
     throw new Error(
-      `--targets needs a comma-separated subset of ${QUIRKYD_TEMPLATE_TARGETS.join(',')}; got ${values.targets}`
+      `--targets needs a comma-separated subset of ${SERVER_TARGETS.join(',')}; got ${values.targets}`
     )
   }
   return [...new Set(targets)]

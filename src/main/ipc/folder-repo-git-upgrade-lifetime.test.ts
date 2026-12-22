@@ -198,18 +198,6 @@ describe('folder repo upgrade poll lifetime', () => {
     expect(fake.git).toHaveBeenCalledTimes(2)
   })
 
-  it('still excludes SSH, WSL, nonlocal execution hosts and git projects', async () => {
-    begin([
-      { ...folder(), connectionId: 'ssh' },
-      folder(String.raw`\\wsl$\Ubuntu\home\project`),
-      { ...folder(), executionHostId: 'runtime:other' },
-      { ...folder(), kind: 'git' }
-    ])
-    await vi.advanceTimersByTimeAsync(25)
-    expect(fake.stat).not.toHaveBeenCalled()
-    expect(fake.git).not.toHaveBeenCalled()
-  })
-
   it('does not upgrade a project with extra folder workspaces', async () => {
     const { store } = begin([folder()], {
       [`${root}::${root}::workspace:extra`]: {
@@ -229,6 +217,17 @@ describe('folder repo upgrade poll lifetime', () => {
     expect(fake.stat).toHaveBeenCalledTimes(1)
     expect(fake.git).not.toHaveBeenCalled()
     expect(store.updateRepo).not.toHaveBeenCalled()
+  })
+
+  it('still excludes SSH, nonlocal execution hosts and git projects', async () => {
+    begin([
+      { ...folder(), connectionId: 'ssh' },
+      { ...folder(), executionHostId: 'runtime:other' },
+      { ...folder(), kind: 'git' }
+    ])
+    await vi.advanceTimersByTimeAsync(25)
+    expect(fake.stat).not.toHaveBeenCalled()
+    expect(fake.git).not.toHaveBeenCalled()
   })
 
   it('releases timer, wake and visibility ownership on stop', async () => {

@@ -9,6 +9,7 @@
  * what the scheduler exists to run.
  */
 
+import { removeTreeSync } from '../../shared/tree-removal'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +18,6 @@ import type { Repo } from '../../shared/repo-types'
 import type { SshTarget } from '../../shared/ssh-types'
 import type { Automation } from '../../shared/automations-types'
 import { AUTOMATION_ORPHAN_ISSUES } from '../../shared/automation-list-scope'
-import { removeTreeSync } from '../../shared/windows-transient-lock-removal'
 import type { Store } from '../persistence'
 import { resolveAutomationRunTarget } from './run-target-resolution'
 import { AutomationService } from './service'

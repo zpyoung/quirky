@@ -36,7 +36,7 @@ describe('test-owned macOS Crashpad cleanup', () => {
     expect(kill).not.toHaveBeenCalled()
   })
 
-  it.each(['win32', 'linux'] as const)('does not enumerate processes on %s', (platform) => {
+  it.each(['linux'] as const)('does not enumerate processes on %s', (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     vi.mocked(execFileSync).mockClear()
     cleanupE2ECrashpad(profile)

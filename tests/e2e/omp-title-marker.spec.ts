@@ -12,10 +12,6 @@ import {
 test('OMP spaced-colon title renders working and clears on idle', async ({
   quirkyPage
 }, testInfo) => {
-  test.skip(
-    process.platform === 'win32',
-    'POSIX title replay; Windows formatter bytes have separate coverage'
-  )
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
   await ensureTerminalVisible(quirkyPage)
@@ -29,11 +25,7 @@ process.stdout.write('\\x1b]0;OMP : Image review\\x07')
 process.stdin.on('data', () => process.stdout.write('\\x1b]0;OMP > Image review\\x07'))
 `
   )
-  await execInTerminal(
-    quirkyPage,
-    ptyId,
-    buildShellCommandFromArgv([process.execPath, script], 'posix')
-  )
+  await execInTerminal(quirkyPage, ptyId, buildShellCommandFromArgv([process.execPath, script]))
   const working = quirkyPage.locator('[aria-label="Working"]')
   await expect(working.first()).toBeVisible({ timeout: 15000 })
   await quirkyPage.screenshot({ path: testInfo.outputPath('omp-title-working.png') })

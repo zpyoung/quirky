@@ -84,7 +84,7 @@ describe('timing-weighted shard selection', () => {
     vi.stubEnv('QUIRKY_UNIT_SELECTION_PLAN_SHA256', '')
     const { default: config } = await import('../vitest.config')
     expect(config.test.sequence.sequencer).toBe(TimingSequencer)
-    expect(config.test.maxWorkers).toBe(process.platform === 'win32' ? 4 : undefined)
+    expect(config.test.maxWorkers).toBe(undefined)
     const measurementFile =
       'src/main/foreign-sqlite-readers/foreign-sqlite-reader-event-loop.test.ts'
     const projects = config.test.projects

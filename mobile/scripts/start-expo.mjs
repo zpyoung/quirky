@@ -8,21 +8,11 @@ import { ensureMobileExpoCli } from './mobile-expo-cli.mjs'
 const scriptDir = import.meta.dirname
 const mobileDir = path.resolve(scriptDir, '..')
 
-function pnpmCommand(args) {
-  return {
-    command: 'pnpm',
-    args,
-    shell: process.platform === 'win32'
-  }
-}
-
 function runPnpm(args) {
-  const pnpm = pnpmCommand(args)
   return new Promise((resolve, reject) => {
-    const child = spawn(pnpm.command, pnpm.args, {
+    const child = spawn('pnpm', args, {
       cwd: mobileDir,
       env: process.env,
-      shell: pnpm.shell,
       stdio: 'inherit'
     })
     child.on('error', reject)

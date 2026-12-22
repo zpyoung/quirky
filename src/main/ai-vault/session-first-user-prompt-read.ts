@@ -1,10 +1,10 @@
+import { stat } from 'node:fs/promises'
 import type {
   AiVaultAgent,
   AiVaultFirstUserPromptResult,
   AiVaultSession
 } from '../../shared/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
-import { wslGatedStat } from '../native-chat/wsl-transcript-fs-access'
 import { parseAgentSessionFile } from './session-scanner-agent-parser'
 import { withFullFirstUserPromptCapture } from './session-scanner-first-user-prompt-capture'
 import {
@@ -70,7 +70,7 @@ async function parseSessionForFullFirstUserPrompt(args: {
   sessionId?: string
   codexHome: string | null
 }): Promise<AiVaultSession | null> {
-  // Full capture belongs inside the reader, including the guest reader for WSL.
+  // Full capture belongs inside the reader.
   if (args.agent === 'opencode' || args.agent === 'opencode2' || args.agent === 'zcode') {
     const parse =
       args.agent === 'opencode2'
@@ -130,7 +130,7 @@ async function fileWithMtimeForPath(
   try {
     // 'scan' matches the parser this feeds, so the two halves of one re-parse
     // share a lane instead of the stat jumping the live-transcript queue.
-    const info = await wslGatedStat(filePath, 'scan')
+    const info = await stat(filePath)
     return {
       path: filePath,
       mtimeMs: info.mtimeMs,

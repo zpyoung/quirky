@@ -9,9 +9,7 @@ const {
   mergePathSegmentsMock,
   resolveCliCommandsMock,
   isCommandOnLocalPathMock,
-  listLocalCommandPathsMock,
-  mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPathMock
+  listLocalCommandPathsMock
 } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   execFileMock: vi.fn(),
@@ -20,15 +18,8 @@ const {
   mergePathSegmentsMock: vi.fn(),
   resolveCliCommandsMock: vi.fn(),
   isCommandOnLocalPathMock: vi.fn(),
-  listLocalCommandPathsMock: vi.fn(),
-  mergePersistedWindowsPathAsyncMock: vi.fn(),
-  mergePersistedWindowsPathMock: vi.fn()
+  listLocalCommandPathsMock: vi.fn()
 }))
-
-const runWslProcessMock = vi.hoisted(() => vi.fn())
-// Why the runner and not child_process: WSL agent detection goes through
-// runWslProcess now, so a child_process mock never sees it.
-vi.mock('../wsl/wsl-runner', () => ({ runWslProcess: runWslProcessMock }))
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -64,11 +55,6 @@ vi.mock('./command-path-resolver', async (importOriginal) => ({
   listLocalCommandPaths: listLocalCommandPathsMock
 }))
 
-vi.mock('../pty/windows-environment-path', () => ({
-  mergePersistedWindowsPathAsync: mergePersistedWindowsPathAsyncMock,
-  mergePersistedWindowsPath: mergePersistedWindowsPathMock
-}))
-
 import {
   detectInstalledAgents,
   detectInstalledAgentsWithShellPathHydration
@@ -81,7 +67,6 @@ describe('preflight', () => {
   const handlers: HandlerMap = {}
 
   beforeEach(() => {
-    runWslProcessMock.mockReset()
     resetPreflightMocks(
       {
         handleMock,
@@ -90,9 +75,7 @@ describe('preflight', () => {
         mergePathSegmentsMock,
         resolveCliCommandsMock,
         isCommandOnLocalPathMock,
-        listLocalCommandPathsMock,
-        mergePersistedWindowsPathAsyncMock,
-        mergePersistedWindowsPathMock
+        listLocalCommandPathsMock
       },
       handlers
     )
@@ -207,39 +190,6 @@ describe('preflight', () => {
     })
 
     await expect(detectInstalledAgents()).resolves.toEqual(['claude', 'claude-agent-teams'])
-  })
-
-  it('does not report Claude Agent Teams on native Windows', async () => {
-    Object.defineProperty(process, 'platform', {
-      configurable: true,
-      value: 'win32'
-    })
-    execFileAsyncMock.mockImplementation(async (command, args) => {
-      if (command !== 'where') {
-        throw new Error(`unexpected command ${String(command)}`)
-      }
-      if (String(args[0]) === 'claude') {
-        return {
-          environmentResolved: true,
-          code: 0,
-          stdout: '/mock/windows/npm/claude.cmd\n',
-          stderr: '',
-          timedOut: false
-        }
-      }
-      if (String(args[0]) === 'quirky') {
-        return {
-          environmentResolved: true,
-          code: 0,
-          stdout: '/mock/windows/programs/quirky.cmd\n',
-          stderr: '',
-          timedOut: false
-        }
-      }
-      throw new Error('not found')
-    })
-
-    await expect(detectInstalledAgents()).resolves.toEqual(['claude'])
   })
 
   it('detects agents via the install-dir resolver when which fails (stripped GUI PATH)', async () => {

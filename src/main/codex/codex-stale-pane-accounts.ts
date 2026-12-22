@@ -27,10 +27,7 @@ export function listStaleCodexPanes(args: {
     if (!record) {
       continue
     }
-    const activeAccountId = getSelectedCodexAccountIdForTarget(
-      args.settings,
-      parseSelectionLaneKey(record.selectionKey)
-    )
+    const activeAccountId = getSelectedCodexAccountIdForTarget(args.settings)
     if (
       record.autoRoutedFromAccountId === activeAccountId &&
       args.settings.codexManagedAccounts.some((account) => account.id === record.accountId)
@@ -55,17 +52,4 @@ export function forgetStaleCodexPanes(ptyIds: readonly string[]): void {
   for (const ptyId of ptyIds) {
     forgetCodexPaneAccount(ptyId)
   }
-}
-
-function parseSelectionLaneKey(selectionKey: string): {
-  runtime: 'host' | 'wsl'
-  wslDistro: string | null
-} {
-  if (!selectionKey.startsWith('wsl:')) {
-    return { runtime: 'host', wslDistro: null }
-  }
-  const distro = selectionKey.slice('wsl:'.length)
-  // Why: the lane key round-trips through getCodexSelectionLaneKey, whose
-  // default-distro sentinel must resolve back to "no specific distro".
-  return { runtime: 'wsl', wslDistro: distro === '__default__' ? null : distro }
 }

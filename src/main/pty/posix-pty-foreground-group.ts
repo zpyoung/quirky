@@ -136,7 +136,7 @@ export async function signalPosixPtyForegroundGroup(
   fallback: () => void,
   deps: PosixPtyForegroundGroupDeps = {}
 ): Promise<void> {
-  if ((deps.platform ?? process.platform) === 'win32' || !ptsName) {
+  if (!ptsName) {
     fallback()
     return
   }

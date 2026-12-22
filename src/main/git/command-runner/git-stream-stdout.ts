@@ -19,8 +19,6 @@ export type GitStreamResult = { stoppedEarly: boolean }
 export type GitStreamOptions = {
   cwd: string
   env?: NodeJS.ProcessEnv
-  wslDistro?: string
-  preferWslDirectGit?: boolean
   signal?: AbortSignal
   /** Byte backstop; defaults to DEFAULT_GIT_MAX_BUFFER. */
   maxBuffer?: number
@@ -53,15 +51,12 @@ export async function gitStreamStdout(
     const gitOptions: GitExecOptions = {
       cwd: options.cwd,
       ...(options.env ? { env: options.env } : {}),
-      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-      ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
       ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
     }
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
-      wslDistro: options.wslDistro,
       tier: options.admissionTier,
       signal: options.signal
     })
@@ -77,9 +72,7 @@ export async function gitStreamStdout(
         const spawnOptions = {
           cwd: options.cwd,
           env: nonInteractiveGitEnv(gitOptions.env),
-          stdio,
-          wslDistro: options.wslDistro,
-          windowsHide: true
+          stdio
         }
         const child: ChildProcess = gitSpawn(args, spawnOptions)
         let terminationReported = false
