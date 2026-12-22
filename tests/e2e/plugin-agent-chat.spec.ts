@@ -25,13 +25,11 @@ import {
 } from './helpers/plugin-agent-chat-steps'
 import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
 import { expect } from './helpers/quirky-app'
-import { SUPPORTED, test } from './helpers/structured-claude-stub'
+import { test } from './helpers/structured-claude-stub'
 
 const INSTALL = 'brew install opensec-git/tap/pi-bolt'
 
 test.describe('plugin agent chats', () => {
-  test.skip(!SUPPORTED, 'the stand-in wrappers are POSIX-only')
-
   test('allow Pi-Bolt, chat, restart, and turn the plugin off', async ({
     claudeStub
   }, testInfo) => {
