@@ -16,7 +16,10 @@ import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import { applyLayoutFrame, EMPTY_WORKSPACE_LAYOUT_CACHE } from '@/store/workspace-layout-cache'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout-cache'
-import { terminalLayoutsPatch } from '@/store/workspace-layout-frame-store-patch'
+import {
+  serverTerminalRowsPatch,
+  terminalLayoutsPatch
+} from '@/store/workspace-layout-frame-store-patch'
 import {
   layoutHoldsBoundPane,
   onWorkspaceStartsDrawing
@@ -225,6 +228,9 @@ export function openWorkspaceLayoutFrameSync(
       store.getState().updateTabTitles(titleUpdates)
     }
     showFramePaneStarts(store, changed, cache, paneStartsShown)
+    if (source.target.kind === 'environment') {
+      show(serverTerminalRowsPatch(store.getState(), changed, source.target.environmentId))
+    }
     for (const key of [...fullBuilt, ...workspaceBuilt]) {
       shown.add(key)
       // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.

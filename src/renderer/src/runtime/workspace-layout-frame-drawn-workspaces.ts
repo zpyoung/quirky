@@ -11,12 +11,17 @@ type HeldWorkspacesStore = {
   subscribe: (listener: (state: AppState) => void) => () => void
 }
 
-/** Which workspaces frames draw: the floating one and ones the window holds, unless a paired server mirrors them. */
+/**
+ * Which workspaces frames draw: the floating one, the shown one and ones the window holds, unless
+ * a paired server mirrors them.
+ */
 export function framesDrawWorkspace(state: AppState): (key: string) => boolean {
   const mirrored = pairedServerMirrors(state)
   // Why floating always: no visit seeds its root group, so main's first tab there would never show.
+  // Why the shown one: a build from a copy of main's with no group drops the root group its visit seeded.
   return (key) =>
     (isFloatingWorkspaceId(key) ||
+      key === state.activeWorktreeId ||
       key in state.groupsByWorktree ||
       key in state.unifiedTabsByWorktree) &&
     !mirrored(key)

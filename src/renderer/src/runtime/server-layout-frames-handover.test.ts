@@ -242,6 +242,8 @@ describe('a terminal handle and the frame that binds its pane, in either order',
     const bound = toRemoteRuntimePtyId('terminal-2', ENV)
     expect(bindingOf(store.getState(), TAB_2, SECOND_LEAF_ID)).toBe(bound)
     expect(bindingChanges(recorded.states, TAB_2, SECOND_LEAF_ID)).toBe(1)
+    // Parking reads the row: it names the pane's terminal though its pane never mounted.
+    expect(store.getState().tabsByWorktree[WT]?.[1]?.ptyId).toBe(bound)
     for (const state of recorded.states) {
       expect((state.tabsByWorktree[WT] ?? []).map((tab) => tab.id)).toEqual(tabsBefore)
       expect(state.terminalLayoutsByTabId[TAB_2]?.root).toEqual(pending?.root)
@@ -294,6 +296,9 @@ describe('a terminal handle and the frame that binds its pane, in either order',
       toRemoteRuntimePtyId('terminal-1b', ENV)
     )
     expect(bindingChanges(recorded.states, TAB_1, LEAF_ID)).toBe(1)
+    expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe(
+      toRemoteRuntimePtyId('terminal-1b', ENV)
+    )
     for (const state of recorded.states) {
       expect((state.tabsByWorktree[WT] ?? []).map((tab) => tab.id)).toEqual([TAB_1])
     }

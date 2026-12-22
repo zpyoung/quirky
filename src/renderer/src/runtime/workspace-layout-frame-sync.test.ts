@@ -443,6 +443,20 @@ describe('the window drawn from layout frames', () => {
     sync.close()
   })
 
+  it('shows main’s tabs in the shown workspace while the window holds no group for it', async () => {
+    const store = createTestStore()
+    await bootWindowFromPartitions(store, [{ hostId: 'local', session: emptySession() }])
+    store.setState({ activeWorktreeId: GIT_KEY })
+    const sync = openWorkspaceLayoutFrameSync(store)
+    const layouts = mainLoadedLayouts('local', localDesktopSession())
+    stream.onFrame!(layoutSnapshotFrame(layouts))
+    sync.start()
+    await flushMicrotasks()
+
+    expect(store.getState().tabsByWorktree[GIT_KEY]?.map((tab) => tab.id)).toContain('tab-shell')
+    sync.close()
+  })
+
   it('shows a floating tab only main held without any visit to the floating workspace', async () => {
     const store = createTestStore()
     await bootWindowFromPartitions(store, [{ hostId: 'local', session: emptySession() }])
