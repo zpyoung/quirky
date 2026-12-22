@@ -72,14 +72,22 @@ function freeSpace(text: Locator, scroller: string) {
   }, scroller)
 }
 
+// Sizes the window so the editor pane, not the window with its rail stripes, is `width` wide.
 async function layoutWindow(page: Page, width: number): Promise<void> {
   await page.setViewportSize({ width, height: 1000 })
-  await page.evaluate(() => {
-    const state = window.__store!.getState()
-    state.setSidebarOpen(false)
-    state.setRightSidebarOpen(false)
-  })
-  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+  for (const name of ['Left stripe', 'Right stripe']) {
+    await expect(page.getByRole('navigation', { name })).toBeVisible()
+    const openDocks = page.getByRole('navigation', { name }).locator('button[aria-pressed="true"]')
+    while ((await openDocks.count()) > 0) {
+      const before = await openDocks.count()
+      await openDocks.first().click()
+      await expect(openDocks).toHaveCount(before - 1)
+    }
+  }
+  const pane = page.locator('[data-dock-center]')
+  const stripes = width - Math.round((await rectOf(pane)).width)
+  await page.setViewportSize({ width: width + stripes, height: 1000 })
+  await expect.poll(async () => Math.round((await rectOf(pane)).width)).toBe(width)
 }
 
 async function openPreview(

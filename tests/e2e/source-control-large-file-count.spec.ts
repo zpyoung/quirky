@@ -115,14 +115,16 @@ async function addAndActivateRepo(quirkyPage: Page, repoPath: string): Promise<s
 
   // Why: repo activation can finish sidebar routing after the store mutation;
   // assert the user-visible panel before timing its render. Clicking the
-  // already-active activity button races the first cold status scan and tests
-  // Playwright's two-frame actionability window instead of panel readiness.
-  const sourceControlButton = quirkyPage.getByRole('button', { name: /^Source Control/ })
-  await expect(sourceControlButton).toBeVisible()
+  // already-active rail button would hide the panel instead.
+  const sourceControlPanel = quirkyPage.getByRole('region', {
+    name: 'Source control',
+    exact: true
+  })
+  await expect(sourceControlPanel).toBeVisible()
   await expect
     .poll(() => quirkyPage.evaluate(() => window.__store?.getState().rightSidebarTab))
     .toBe('source-control')
-  await expect(quirkyPage.getByRole('button', { name: 'Search files', exact: true })).toBeVisible()
+  await expect(sourceControlPanel.getByTestId('source-control-filter-toggle')).toBeVisible()
 
   return worktreeId
 }

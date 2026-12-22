@@ -17,9 +17,14 @@ declare global {
 export async function installGitStatusReader(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.__readGitStatus = async (worktreePath, admissionTier) => {
+      const known = Object.values(window.__store?.getState().worktreesByRepo ?? {})
+        .flat()
+        .find((entry) => entry.path === worktreePath)
+      // only an `id:` selector makes the runtime rescan for a checkout git just added
+      const worktree = known ? `id:${known.id}` : `path:${worktreePath}`
       const response = await window.api.runtime.call({
         method: 'git.status',
-        params: { worktree: `path:${worktreePath}`, admissionTier }
+        params: { worktree, admissionTier }
       })
       if (!response.ok) {
         throw new Error(response.error.message)

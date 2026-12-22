@@ -50,14 +50,17 @@ async function expectHighlighted(editor: Locator): Promise<void> {
             ?.tokens.find((token) => token.text.includes(text))?.color
         const keyword = color('theorem identity (p : Prop) : p → p := by', 'theorem')
         const type = color('theorem identity (p : Prop) : p → p := by', 'Prop')
+        const name = color('theorem identity (p : Prop) : p → p := by', 'identity')
         const unicode = color('#check ∀ (α : Type), α → α', '∀')
         const comment = color('-- proof note', 'proof note')
         const string = color('#eval "hello"', 'hello')
         const hidden = color('theorem hidden : True := by trivial', 'theorem')
         const resumed = color('def answer : Nat := 42', 'def')
         return (
-          [keyword, type, unicode, comment, string, hidden, resumed].every(Boolean) &&
-          new Set([keyword, type, comment, string]).size >= 4 &&
+          [keyword, type, name, unicode, comment, string, hidden, resumed].every(Boolean) &&
+          new Set([keyword, name, comment, string]).size >= 4 &&
+          // `Prop` is scoped storage.type, which the editor theme paints as a keyword
+          type === keyword &&
           hidden === comment &&
           resumed === keyword
         )

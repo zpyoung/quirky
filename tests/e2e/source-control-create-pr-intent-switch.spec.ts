@@ -195,12 +195,13 @@ test.describe('Source Control Create PR intent worktree switching', () => {
     const completedWhileSwitchedEvidence = await quirkyPage.evaluate(() => {
       const state = window.__store?.getState()
       return {
-        activeWorktreeId: state?.activeWorktreeId,
-        rightSidebarTab: state?.rightSidebarTab
+        activeWorktreeId: state?.activeWorktreeId
       }
     })
     expect(completedWhileSwitchedEvidence.activeWorktreeId).toBe(primaryWorktreeId)
-    expect(completedWhileSwitchedEvidence.rightSidebarTab).toBe('source-control')
+    await expect(
+      quirkyPage.getByRole('region', { name: 'Source control', exact: true })
+    ).toBeVisible()
 
     await openSourceControl(quirkyPage, prWorktreeId)
     const payloads = await quirkyPage.evaluate(
