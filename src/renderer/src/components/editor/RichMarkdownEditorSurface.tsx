@@ -225,12 +225,16 @@ export function RichMarkdownEditorSurface({
             onMouseDownCapture={(event) => {
               const view = editor?.view ?? null
               if (event.shiftKey && focusRichMarkdownEditorFromSearch(event.nativeEvent, view)) {
-                // prosemirror redraws its own selection soon after focus, over the one this click extends
-                setTimeout(() => {
-                  if (view && !view.isDestroyed) {
-                    adoptNativeTextSelection(view)
-                  }
-                })
+                // on mouseup, because the page extends its selection first and timers run late when hidden
+                window.addEventListener(
+                  'mouseup',
+                  () => {
+                    if (view && !view.isDestroyed) {
+                      adoptNativeTextSelection(view)
+                    }
+                  },
+                  { capture: true, once: true }
+                )
               }
             }}
             onMouseDown={(event) => {

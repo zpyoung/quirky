@@ -68,7 +68,7 @@ async function traceSelection(editor: Locator) {
       )
       document.documentElement.dataset.selectionTrail = trail.join('\n')
     }
-    for (const type of ['mousedown', 'mouseup', 'focusin']) {
+    for (const type of ['mousedown', 'mouseup', 'focusin', 'copy']) {
       window.addEventListener(type, () => record(type), true)
     }
     record('start')
@@ -150,9 +150,13 @@ test('Find preserves Shift-click, double-click, and multi-paragraph copy selecti
     element.dispatchEvent(
       new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: clipboard })
     )
-    return { plain: clipboard.getData('text/plain'), html: clipboard.getData('text/html') }
+    return {
+      plain: clipboard.getData('text/plain'),
+      html: clipboard.getData('text/html'),
+      trail: document.documentElement.dataset.selectionTrail
+    }
   })
-  expect(copied.plain).toContain(FIRST.slice(6))
+  expect(copied.plain, copied.trail).toContain(FIRST.slice(6))
   expect(copied.plain).toContain(SECOND.slice(0, 11))
   expect(copied.html).toContain('<p>')
   await expect(editor.getByText('Needle first match.', { exact: true })).toBeVisible()
