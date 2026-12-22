@@ -340,6 +340,12 @@ async function chooseFromSubmenu(page: Page, triggerName: string, itemName: stri
   await item.click()
 }
 
+// Copy Path sits in the Copy submenu; reaching it proves the menu really opened.
+async function expectCopyPathOffered(page: Page): Promise<void> {
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Copy Path', exact: true })).toBeVisible()
+}
+
 async function addWorktreeToGroupViaMenu(
   page: Page,
   worktreeId: string,
@@ -463,7 +469,7 @@ test.describe('Cross-repo worktree groups', () => {
     await openWorktreeContextMenu(quirkyPage, folderWorktreeId)
 
     // Sanity: the menu actually opened, so the absence below is the gate — not a no-op menu.
-    await expect(quirkyPage.getByRole('menuitem', { name: 'Copy Path', exact: true })).toBeVisible()
+    await expectCopyPathOffered(quirkyPage)
     await expect(
       quirkyPage.getByRole('menuitem', { name: 'Add worktree to group', exact: true })
     ).toHaveCount(0)
@@ -884,7 +890,7 @@ test.describe('Cross-repo worktree groups', () => {
     await openWorktreeContextMenu(quirkyPage, folderWorktreeId)
 
     // Sanity: the menu actually opened, so the absence below is the gate — not a no-op menu.
-    await expect(quirkyPage.getByRole('menuitem', { name: 'Copy Path', exact: true })).toBeVisible()
+    await expectCopyPathOffered(quirkyPage)
     await expect(
       quirkyPage.getByRole('menuitem', { name: 'New group from worktree', exact: true })
     ).toHaveCount(0)

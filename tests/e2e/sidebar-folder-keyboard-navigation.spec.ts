@@ -135,6 +135,8 @@ test('cycles visible folder workspaces with shortcuts and focused list arrows', 
   await sidebar.evaluate((element) => {
     element.scrollTop = 0
   })
+  // the dock resizes after the viewport does; the target must start out of view
+  await expect(row(folder)).not.toBeInViewport({ ratio: 1 })
   await quirkyPage.keyboard.press(`${mod}+Shift+ArrowDown`)
   await expect(row(folder)).toHaveAttribute('aria-current', 'page')
   await expect(row(folder)).toBeInViewport({ ratio: 1 })

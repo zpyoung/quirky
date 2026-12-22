@@ -18,6 +18,7 @@ import {
   openMarkdownFixture,
   waitForRichMarkdownEditor
 } from './helpers/markdown-ordered-list-exit'
+import { openFileExplorer } from './helpers/file-explorer'
 
 const LINK_HREF = 'https://example.com/a/very/long/path/that/makes/the-link-bubble-wide'
 const MARKDOWN = `# Rich markdown link overlay repro
@@ -51,17 +52,18 @@ test.describe('Rich markdown link bubble stacking', () => {
       await openMarkdownFixture(quirkyPage, context, filePath)
       await waitForRichMarkdownEditor(quirkyPage)
 
-      await quirkyPage.evaluate(() => {
-        const store = window.__store
-        if (!store) {
-          throw new Error('window.__store is not available — is the app in dev mode?')
-        }
-        store.setState({
-          rightSidebarOpen: true,
-          rightSidebarTab: 'explorer',
-          rightSidebarWidth: 780
-        })
-      })
+      await openFileExplorer(quirkyPage)
+      // the dock column owns the Explorer's width, so widen it the way a user does
+      const resize = quirkyPage.getByRole('separator', { name: 'Resize right column' })
+      const handle = await resize.boundingBox()
+      const column = Number(await resize.getAttribute('aria-valuenow'))
+      expect(handle).not.toBeNull()
+      const handleY = handle!.y + handle!.height / 2
+      const handleX = handle!.x + handle!.width / 2
+      await quirkyPage.mouse.move(handleX, handleY)
+      await quirkyPage.mouse.down()
+      await quirkyPage.mouse.move(handleX - (780 - column), handleY, { steps: 8 })
+      await quirkyPage.mouse.up()
 
       const explorer = quirkyPage.locator('[data-quirky-explorer-shell]')
       const link = quirkyPage.locator(`.rich-markdown-editor a[href="${LINK_HREF}"]`)

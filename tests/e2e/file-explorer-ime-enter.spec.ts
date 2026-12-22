@@ -2,6 +2,7 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
+import { openFileExplorer } from './helpers/file-explorer'
 
 test.use({ seedTestRepo: false })
 
@@ -24,6 +25,7 @@ for (const { operation, redispatch } of cases) {
       .getByRole('option')
       .filter({ hasText: path.basename(folder) })
       .click()
+    await openFileExplorer(page)
     const explorer = page.locator('[data-quirky-explorer-shell]')
     await explorer
       .getByRole('button', { name: 'original.md', exact: true })

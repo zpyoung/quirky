@@ -115,6 +115,11 @@ test.describe('Toggle Child Workspaces shortcut', () => {
       window.__store?.getState().openSettingsPage()
     })
     await quirkyPage.getByPlaceholder('Search settings').fill('shortcuts')
+    await quirkyPage
+      .getByRole('listbox', { name: 'Settings search results' })
+      .getByRole('option')
+      .filter({ hasText: 'Interface' })
+      .click()
     const search = quirkyPage.getByPlaceholder('Search command or keys')
     await expect(search).toBeVisible()
     await search.fill('Toggle Child Workspaces')
