@@ -1,7 +1,7 @@
 import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { FolderWorkspaceLinkedTask } from '../../../shared/folder-workspace-types'
-import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type {
   CreateSparseCheckoutRequest,
   SetupDecision,
@@ -89,7 +89,8 @@ export type WorktreeCreationRequest = {
   linkedIssue?: number
   linkedPR?: number
   pushTarget?: GitPushTarget
-  agent: TuiAgent | null
+  /** A plugin's agent only comes with the structured chat route; only built-in ids are saved or sent. */
+  agent: StructuredAgentId | null
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
   requestedSurface?: 'chat'

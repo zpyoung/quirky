@@ -28,19 +28,22 @@ import {
 } from '@/components/settings/agent-launch-settings-transport'
 import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
-const NO_MODELS: ReadonlyMap<TuiAgent, AgentSessionModelCatalogResult> = new Map()
+const NO_MODELS: ReadonlyMap<StructuredAgentId, AgentSessionModelCatalogResult> = new Map()
 
 export function useAgentLaunchPickerHost(
   target: AgentDetectionTarget | null | undefined,
   open: boolean,
   allowChat: boolean,
   agents: readonly AgentCatalogEntry[] | undefined,
-  detectedAgents?: readonly TuiAgent[]
+  detectedAgents?: readonly TuiAgent[],
+  builtInEnginesOnly = false
 ) {
   const environmentId = target?.kind === 'runtime' ? target.environmentId : null
   const connectionId = target?.kind === 'ssh' ? target.connectionId : null
@@ -134,19 +137,23 @@ export function useAgentLaunchPickerHost(
   const roster = useSwitchableHarnesses(runtimeTarget, {
     hold: open && allowChat && connectionId === null
   })
-  const providers = localSettings?.nativeChatProviders
-  const engines =
+  const switchedOff: Partial<Record<string, boolean>> = localSettings?.nativeChatProviders ?? {}
+  const runnable =
     allowChat && connectionId === null && !needsServerUpdate
       ? roster.flatMap(({ agent, state }) =>
-          isTuiAgent(agent) &&
-          state === 'available' &&
-          providers?.[agent] !== false &&
-          isTuiAgentEnabled(agent, settings?.disabledTuiAgents) &&
-          detectedIds?.includes(agent)
-            ? [agent]
-            : []
+          state === 'available' && switchedOff[agent] !== false ? [agent] : []
         )
       : []
+  // A plugin's agent is not a detected CLI, so detection and the Agents settings don't apply to it.
+  const engines: StructuredAgentId[] = [
+    ...runnable
+      .filter(isTuiAgent)
+      .filter(
+        (agent) =>
+          isTuiAgentEnabled(agent, settings?.disabledTuiAgents) && detectedIds?.includes(agent)
+      ),
+    ...(builtInEnginesOnly ? [] : runnable.filter(isPluginAgentId))
+  ]
   const enginePreference = localSettings?.newChatEngine?.agent
   const preferredEngine = engines.find((agent) => agent === enginePreference) ?? engines[0]
   const detected = useMemo(
@@ -187,14 +194,14 @@ export function useLaunchPickerCatalog(
   target: RuntimeClientTarget,
   scope: string,
   worktree: string | undefined,
-  selected: TuiAgent | null,
+  selected: StructuredAgentId | null,
   enabled: boolean
 ) {
   const [state, setState] = useState<{
     scope: string
-    catalogs: ReadonlyMap<TuiAgent, AgentSessionModelCatalogResult>
+    catalogs: ReadonlyMap<StructuredAgentId, AgentSessionModelCatalogResult>
   }>()
-  const [busy, setBusy] = useState<{ scope: string; agents: ReadonlySet<TuiAgent> }>()
+  const [busy, setBusy] = useState<{ scope: string; agents: ReadonlySet<StructuredAgentId> }>()
   const requests = useRef(new Map<string, Promise<void>>())
   const activeScope = useRef<string | null>(scope)
   const searchedScope = useRef<string | null>(null)
@@ -205,7 +212,7 @@ export function useLaunchPickerCatalog(
     }
   }, [scope])
   const load = useCallback(
-    (agent: TuiAgent, refresh = false): Promise<void> => {
+    (agent: StructuredAgentId, refresh = false): Promise<void> => {
       if (activeScope.current !== scope) {
         return Promise.resolve()
       }
@@ -273,10 +280,10 @@ export function useLaunchPickerCatalog(
       void load(selected)
     }
   }, [enabled, load, selected])
-  const catalogOf = (agent: TuiAgent): AgentSessionModelCatalogResult | undefined =>
+  const catalogOf = (agent: StructuredAgentId): AgentSessionModelCatalogResult | undefined =>
     (state?.scope === scope ? state.catalogs.get(agent) : undefined) ??
     readHostModelCatalogSnapshot(target, agent, { newLaunch: false, worktree, seedsModel: false })
-  const loadSearch = (agents: readonly TuiAgent[]): void => {
+  const loadSearch = (agents: readonly StructuredAgentId[]): void => {
     if (searchedScope.current === scope) {
       return
     }

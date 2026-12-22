@@ -12,7 +12,8 @@ import type { SetupDecision } from '../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../composer-branch-selection'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/worktree-create-base'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { PendingSmartGitHubSubmitResolution } from './source-selection-decisions'
 
 export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
@@ -44,7 +45,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
   const prepareQuickSubmit = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: StructuredAgentId | null,
       workspaceNameSeed: string,
       isCancelled = isSubmissionCancelled
     ) => {
@@ -178,7 +179,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         selectedRepoIsGit &&
         settings?.autoRenameBranchFromWork === true &&
         !name.trim() &&
-        Boolean(agent) &&
+        isTuiAgent(agent) &&
         !effectiveBranchNameOverride &&
         !createDisplayName
 

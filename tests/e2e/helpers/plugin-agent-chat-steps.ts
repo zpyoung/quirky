@@ -26,13 +26,14 @@ export type Quirky = {
 export async function startQuirky(
   testInfo: TestInfo,
   standIn: PiBoltStandIn,
-  claudeCommand: string
+  /** Omitted: a computer whose only agent is the Pi-Bolt stand-in. */
+  claudeCommand?: string
 ): Promise<Quirky> {
-  // Only the two stand-ins and the system tools: no installed agent can be picked up.
+  // Only the stand-ins and the system tools: no installed agent can be picked up.
   const session = createRestartSession(testInfo, {
     PATH: [
       standIn.binDir,
-      path.dirname(claudeCommand),
+      ...(claudeCommand ? [path.dirname(claudeCommand)] : []),
       '/usr/bin',
       '/bin',
       '/usr/sbin',
@@ -52,16 +53,23 @@ export async function startQuirky(
     readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   )
   await waitForSessionReady(page)
-  await page.evaluate(async (claude) => {
-    await window.__store?.getState().updateSettings({
-      pluginSystemEnabled: true,
-      defaultTuiAgent: 'claude',
-      newChatEngine: { agent: 'claude' },
-      agentCmdOverrides: { claude },
-      nativeChatQueueFollowUps: false
-    })
-    await window.api.plugins.refresh()
-  }, buildFakeAgentCommandOverride(claudeCommand))
+  await page.evaluate(
+    async (claude) => {
+      await window.__store?.getState().updateSettings({
+        pluginSystemEnabled: true,
+        ...(claude
+          ? {
+              defaultTuiAgent: 'claude',
+              newChatEngine: { agent: 'claude' },
+              agentCmdOverrides: { claude }
+            }
+          : {}),
+        nativeChatQueueFollowUps: false
+      })
+      await window.api.plugins.refresh()
+    },
+    claudeCommand ? buildFakeAgentCommandOverride(claudeCommand) : null
+  )
   return {
     page,
     worktreeId,
@@ -158,11 +166,15 @@ export async function allowAgent(page: Page, standIn: PiBoltStandIn): Promise<vo
 export const visibleChat = (page: Page): Locator =>
   page.locator('[data-native-chat-root="true"]:visible')
 
-export async function openNewChat(page: Page): Promise<Locator> {
+export async function openNewChat(
+  page: Page,
+  beforeDone?: (launcher: Locator) => Promise<void>
+): Promise<Locator> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
   await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
   const launcher = page.locator('[data-agent-launch-picker]')
   await launcher.getByRole('button', { name: 'Chat', exact: true }).click()
+  await beforeDone?.(launcher)
   await launcher.getByRole('button', { name: 'Done', exact: true }).click()
   const chat = visibleChat(page)
   await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })

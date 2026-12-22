@@ -8,7 +8,6 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
-import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
@@ -35,13 +34,10 @@ export function NewAgentLaunchMenu({
   const rows = model.state === 'settled' ? model.rows : []
   const chat = rows.find((row) => row.kind === 'chat')
   const firstTerminal = rows.find((row) => row.kind === 'terminal')
-  const chatEngine = isTuiAgent(chat?.engine) ? chat.engine : undefined
-  // The picker offers built-in engines only, so a plugin default highlights nothing else.
-  const pluginDefault = preferChat && isPluginAgentId(chat?.engine)
   const selected =
-    preferChat && chatEngine
-      ? { agent: 'chat' as const, engine: chatEngine }
-      : { agent: pluginDefault ? null : (firstTerminal?.agent ?? null) }
+    preferChat && chat?.engine
+      ? { agent: 'chat' as const, engine: chat.engine }
+      : { agent: firstTerminal?.agent ?? null }
   return (
     <DropdownMenuSub open={open} onOpenChange={setOpen}>
       <DropdownMenuSubTrigger disabled={disabled}>
@@ -62,7 +58,6 @@ export function NewAgentLaunchMenu({
               embedded
               worktreeId={worktreeId}
               value={selected}
-              highlightNone={pluginDefault}
               allowChat
               inheritChatDefaults
               allowBlankTerminal={!!onBlank}

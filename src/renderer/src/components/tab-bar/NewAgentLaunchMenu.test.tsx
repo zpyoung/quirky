@@ -43,7 +43,7 @@ vi.mock('@/components/agent/use-agent-launch-picker-host', () => ({
     localSettings: {},
     visibleAgents: [{ id: 'claude', label: 'Claude', cmd: 'claude', homepageUrl: '' }],
     detected: new Set(['claude']),
-    engines: ['claude'],
+    engines: ['claude', 'pi-bolt-p0123456789'],
     preferredEngine: 'claude',
     hostLabel: 'This Mac',
     needsServerUpdate: false,
@@ -59,7 +59,7 @@ vi.mock('@/components/agent/use-agent-launch-picker-host', () => ({
 
 import { NewAgentLaunchMenu } from './NewAgentLaunchMenu'
 
-function openWithDefaultEngine(engine: string): void {
+function openWithDefaultEngine(engine: string, runLaunch = vi.fn()): void {
   render(
     <TooltipProvider>
       <NewAgentLaunchMenu
@@ -79,7 +79,7 @@ function openWithDefaultEngine(engine: string): void {
             refresh: async () => ['claude']
           }
         }}
-        runLaunch={vi.fn()}
+        runLaunch={runLaunch}
         onBlank={vi.fn()}
       />
     </TooltipProvider>
@@ -89,16 +89,17 @@ function openWithDefaultEngine(engine: string): void {
 afterEach(cleanup)
 
 describe('the New agent submenu', () => {
-  it('highlights nothing when the default chat engine is a plugin agent', () => {
-    openWithDefaultEngine('pi-bolt-p0123456789')
+  it('highlights Chat for a plugin default engine and launches on it', () => {
+    const runLaunch = vi.fn()
+    openWithDefaultEngine('pi-bolt-p0123456789', runLaunch)
 
-    expect(screen.queryAllByRole('button', { pressed: true })).toHaveLength(0)
-    expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Claude' }))
-
-    expect(screen.getByRole('button', { name: 'Claude' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled()
+    expect(runLaunch).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'chat', engine: 'pi-bolt-p0123456789' }),
+      undefined
+    )
   })
 
   it('still highlights Chat for a built-in default engine', () => {
