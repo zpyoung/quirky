@@ -23,7 +23,13 @@ export function registerView(version, capture, restore) {
 }
 
 export function onPanelCommand(handler) {
-  return window.quirky.on('panel-command', ({ command, selection }) => handler(command, selection))
+  return window.quirky.on('panel-command', ({ command, selection, presentation }) =>
+    handler(command, selection, presentation)
+  )
+}
+
+export function closePanel() {
+  window.quirky.close?.()
 }
 
 export function onPanelSlot(handler) {

@@ -130,6 +130,20 @@ metadata. A missing or oversized description is `null`. It must not be treated a
 an empty description. Refreshes can repeat or coalesce. Handlers should be
 idempotent and avoid logging private content.
 
+### Panel dialogs
+
+Require `panels.dialog@1` and add `"presentation": "dialog"` to a command with `openPanel` to show
+that main panel in a modal over the current view instead of in a tab.
+
+- `onPanelCommand` receives `(command, selection, "dialog")`, so the panel can show a compact view.
+- `closePanel()` closes the dialog hosting that frame and does nothing in a tab. Escape and the close
+  button close it too. Call `preventDefault()` on an Escape keydown the panel handles itself.
+- A view registered with `registerView` is captured on close and restored on the next open, until
+  Quirky quits or the plugin is disabled. Clear finished input before calling `closePanel()`.
+- A plugin with at least one granted project can open its dialog from any view. `selection` is
+  missing when the active workspace is not a granted project, so offer a project chooser.
+- One plugin dialog is open at a time. Running a dialog command again focuses it.
+
 ## Data and side effects
 
 The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
@@ -322,3 +336,11 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   the plugin worker crashes or reloads.
 - `ownerApprovals@1` (`ownerApprovals:request`): idempotently submit, withdraw, and
   consume resumable cursor resolutions for owner decisions across desktop and mobile.
+  Each submission waits in Needs you until the owner answers with one of its options, or
+  with free text if it has none. With a `floor`, only the owner at the desktop or on their
+  phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
+  notice that nobody answers. The host keeps pending approvals and resolutions in memory,
+  so resubmit every open `correlationId` when your worker activates: an item still shown
+  is re-attached without a second alert, and it can't be answered until you do. A cursor
+  from before a restart reads from the start, and only the newest 500 resolutions per
+  plugin are kept.

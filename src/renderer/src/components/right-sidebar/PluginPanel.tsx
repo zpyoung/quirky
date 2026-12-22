@@ -16,6 +16,7 @@ import {
   createPanelPushSender
 } from './plugin-panel-bridge-host'
 import { capturePanelView, type PanelView } from './plugin-panel-view'
+import type { PluginPanelDialogFrame } from '@/store/plugin-panel-dialog'
 import { attachPanelNavigation } from '@/lib/plugin-panel-navigation'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
@@ -31,6 +32,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host'
 type PluginPanelProps = {
   tabKey: string
   tabId?: string
+  dialog?: PluginPanelDialogFrame
 }
 
 export type PluginPanelClient = Pick<
@@ -65,6 +67,7 @@ function fillPanelShell(html: string, language: string): string {
 export function PluginPanelSurface({
   tabKey,
   tabId,
+  dialog,
   panel,
   client
 }: PluginPanelProps & {
@@ -83,6 +86,9 @@ export function PluginPanelSurface({
   const pendingView = useRef<PanelView | null>(null)
   const lastSession = useRef<string | null>(null)
   const themeRevision = usePluginPanelThemeRevision()
+  const onClose = dialog?.onClose
+  const viewScope = useRef<string | undefined>(undefined)
+  const [draft] = useState(() => dialog?.draft)
 
   const pluginKey = panel?.pluginKey ?? null
   const panelId = panel?.id ?? null
@@ -118,7 +124,8 @@ export function PluginPanelSurface({
       callPanelAction: (call) => (client?.panelAction ?? callPanelActionViaPreload)(call),
       openLink: client?.openLink,
       isActive: () => active,
-      onPong: (pingId) => watchdog.handlePong(pingId)
+      onPong: (pingId) => watchdog.handlePong(pingId),
+      onClose
     })
     window.addEventListener('message', handler)
     const pushSender = createPanelPushSender({
@@ -140,7 +147,7 @@ export function PluginPanelSurface({
       unsubscribePush?.()
       pushSender.dispose()
     }
-  }, [client, panelDocument, pluginKey, sessionToken, watchdog])
+  }, [client, onClose, panelDocument, pluginKey, sessionToken, watchdog])
 
   useEffect(() => {
     const frame = iframeRef.current
@@ -218,10 +225,13 @@ export function PluginPanelSurface({
           const replace = entry.html !== currentHtml || entry.viewScope !== scope
           const frame = iframeRef.current?.contentWindow
           if (replace) {
-            const view =
+            let view =
               frame && currentHtml && scope && entry.viewScope === scope
                 ? await capturePanelView(frame)
                 : null
+            if (!currentHtml && draft && draft.viewScope === entry.viewScope) {
+              view = draft.view
+            }
             if (cancelled || generation !== loadGeneration) {
               return
             }
@@ -234,6 +244,7 @@ export function PluginPanelSurface({
           setPanelHealth(tabKey, 'healthy')
           if (replace) {
             scope = entry.viewScope
+            viewScope.current = entry.viewScope
             currentHtml = entry.html
             documentRevision += 1
             setPanelHealth(tabKey, 'healthy')
@@ -260,7 +271,22 @@ export function PluginPanelSurface({
       loadGeneration += 1
       unsubscribe?.()
     }
-  }, [client, panelId, pluginKey, reloads, setPanelHealth, tabKey])
+  }, [client, draft, panelId, pluginKey, reloads, setPanelHealth, tabKey])
+
+  useEffect(() => {
+    if (!dialog) {
+      return
+    }
+    dialog.capture.current = async () => {
+      const frame = iframeRef.current?.contentWindow
+      if (!frame || !panelFrameKey || loadedFrameKey !== panelFrameKey) {
+        return undefined
+      }
+      const scope = viewScope.current
+      const view = scope ? await capturePanelView(frame) : null
+      return scope && view ? { viewScope: scope, view } : null
+    }
+  }, [dialog, loadedFrameKey, panelFrameKey])
 
   // Persisted plugin tabs can outlive their plugin (uninstalled/disabled);
   // render a graceful empty state instead of a broken frame.
@@ -327,6 +353,9 @@ export function PluginPanelSurface({
           )
         }
         setLoadedFrameKey(panelFrameKey)
+        if (dialog) {
+          event.currentTarget.focus()
+        }
       }}
       title={panel.title}
       className="h-full w-full flex-1 border-0 bg-background"
@@ -334,7 +363,11 @@ export function PluginPanelSurface({
   )
 }
 
-export default function PluginPanel({ tabKey, tabId }: PluginPanelProps): React.JSX.Element {
+export default function PluginPanel({
+  tabKey,
+  tabId,
+  dialog
+}: PluginPanelProps): React.JSX.Element {
   const panels = usePluginPanels()
   const panel = isPluginPanelTabKey(tabKey)
     ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
@@ -344,6 +377,7 @@ export default function PluginPanel({ tabKey, tabId }: PluginPanelProps): React.
       key={tabKey}
       tabKey={tabKey}
       tabId={tabId}
+      dialog={dialog}
       panel={panel}
       client={window.api?.plugins}
     />

@@ -9,6 +9,7 @@ export const PANEL_PING_TYPE = 'quirky-panel-ping'
 export const PANEL_PONG_TYPE = 'quirky-panel-pong'
 export const PANEL_PUSH_TYPE = 'quirky-panel-push'
 export const PANEL_OPEN_LINK_TYPE = 'quirky-panel-open-link'
+export const PANEL_CLOSE_TYPE = 'quirky-panel-close'
 export const PLUGIN_PANEL_FRAME_NAME_PREFIX = 'quirky-plugin-panel:'
 
 /** Per-plugin bridge budgets, enforced host-side. */

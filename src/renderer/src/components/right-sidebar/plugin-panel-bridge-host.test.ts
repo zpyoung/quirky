@@ -65,6 +65,23 @@ describe('createPanelBridgeMessageHandler', () => {
     )
   })
 
+  it('lets only its own frame close the surface hosting it', () => {
+    const panelWindow = createFakePanelWindow()
+    const onClose = vi.fn()
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction: vi.fn(),
+      onClose
+    })
+
+    handler(messageEvent({ type: 'quirky-panel-close' }, createFakePanelWindow()))
+    expect(onClose).not.toHaveBeenCalled()
+
+    handler(messageEvent({ type: 'quirky-panel-close' }, panelWindow))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores messages whose source is not the panel iframe window', async () => {
     const panelWindow = createFakePanelWindow()
     const { handler, callPanelAction } = createHandler(panelWindow)

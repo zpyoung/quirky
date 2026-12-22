@@ -53,6 +53,10 @@ export function getEffectivePluginCommandKeybindings(
   )
 }
 
+export function opensPluginDialog({ handler }: ActivePluginCommand): boolean {
+  return handler.type === 'panel' && handler.presentation === 'dialog'
+}
+
 export function findPluginCommandForKeybinding(
   commands: readonly ActivePluginCommand[],
   input: KeybindingInput,
