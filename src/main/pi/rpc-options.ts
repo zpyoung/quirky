@@ -89,14 +89,19 @@ export async function readPiRpcSessionOptions(
   }
 }
 
-export type PiRpcOptionProof = { current: Map<string, string>; writes: Map<string, symbol> }
+export type PiRpcOptionProof = {
+  current: Map<string, string>
+  writes: Map<string, symbol>
+  /** Somebody chose an effort that may still stand, so a model switch could carry it over. */
+  effortPicked: boolean
+}
 
 export async function applyPiRpcSessionOption(
   rpc: PiRpcRequester,
   selected: Map<string, string>,
   key: string,
   value: string,
-  options: { timeoutMs?: number | null; signal?: AbortSignal } = {},
+  options: { timeoutMs?: number | null; signal?: AbortSignal; opening?: boolean } = {},
   proof?: PiRpcOptionProof,
   name = 'Pi'
 ): Promise<Readonly<Record<string, string>>> {
@@ -124,6 +129,10 @@ export async function applyPiRpcSessionOption(
     proof?.writes.set('effort', token)
     proof?.current.delete('effort')
   }
+  // set before the answer: a write that times out may still have taken effect
+  if (proof && key === 'effort' && !options.opening) {
+    proof.effortPicked = true
+  }
   await waitForPromiseWithSignal(
     rpc.request(command, params, { timeoutMs: options.timeoutMs }),
     options.signal
@@ -133,6 +142,9 @@ export async function applyPiRpcSessionOption(
   }
   selected.set(key, value)
   proof?.current.set(key, value)
+  if (proof && key === 'effort' && options.opening) {
+    proof.effortPicked = false
+  }
   return Object.fromEntries(selected)
 }
 

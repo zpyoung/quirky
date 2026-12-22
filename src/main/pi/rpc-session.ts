@@ -77,7 +77,11 @@ export class PiRpcSession {
   readonly selected = new Map<string, string>()
   /** The sends this child holds: each from its handover until its settlement. */
   readonly heldSends = new Set<string>()
-  readonly optionProof = { current: new Map<string, string>(), writes: new Map<string, symbol>() }
+  readonly optionProof = {
+    current: new Map<string, string>(),
+    writes: new Map<string, symbol>(),
+    effortPicked: false
+  }
   readonly startup: PiRpcSessionStartup
   initialOptions: Readonly<Record<string, string>> = {}
   openedLink: AgentSessionProviderHandleLink | null = null

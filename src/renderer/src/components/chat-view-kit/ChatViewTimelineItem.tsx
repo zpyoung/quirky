@@ -2,6 +2,7 @@ import { memo, useContext } from 'react'
 import type { ChatTimelineItemProps, ChatViewItem } from '../../../../packages/plugin-sdk/chat-view'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { projectChatTurns } from '../chat/chat-turns'
+import { ChatDeliveryError } from '../chat/turn/chat-delivery-error'
 import { ChatTurnEnvContext } from '../chat/turn/chat-turn-env'
 import { Prose } from '../chat/turn/Prose'
 import { ReasoningRow } from '../chat/turn/ReasoningRow'
@@ -38,6 +39,7 @@ function ViewItemRow({ item }: { item: ChatViewItem }): React.JSX.Element {
       <div className="max-w-[80%] rounded-lg border border-border bg-accent px-3 py-2 text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
         {text}
       </div>
+      <ChatDeliveryError itemId={item.id} />
     </div>
   ) : (
     <Prose text={text} streaming={false} tone="answer" turnId={item.turnId ?? null} />

@@ -266,6 +266,7 @@ export function useChatSessionWiring(input: ChatSessionWiringInput) {
     queue,
     stopControls,
     reportComposerError,
+    deliveryNotices,
     notices,
     hostOutage,
     hostPermission,
