@@ -7,6 +7,7 @@ on:
       - '.github/workflows/macos-packaged-startup.yml'
       - '.github/workflows/release-javascript.yml'
       - 'config/scripts/release-javascript-artifact.mjs'
+      - 'config/scripts/ci-packaged-native-helpers.mjs'
       - 'src/main/hang-watchdog/**'
       - 'tests/e2e/macos-packaged-startup.spec.ts'
       - 'tests/e2e/packaged-plugin-pilots.spec.ts'
@@ -64,12 +65,13 @@ jobs:
   # the stock app and its local module companion are separate bundles, joined on macOS; both
   # workflows need the same pair, and the stock control package needs the first one alone
   stock-javascript:
-    # a failed-only rerun has no artifact for its attempt, so PR reruns build locally
+    # a failed-only rerun has no artifact for its attempt, so every rerun builds locally
     if: &portable >-
-      ${{ inputs.trial == 'split' && !inputs.module_experiment ||
+      ${{ github.run_attempt == '1' &&
+      (inputs.trial == 'split' && !inputs.module_experiment ||
       inputs.trial == 'candidate-split' && inputs.module_experiment == true ||
-      (github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
-      github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1') }}
+      github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
+      github.event.pull_request.head.repo.full_name == github.repository) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
       ref: ${{ github.sha }}
@@ -141,7 +143,8 @@ jobs:
               stock="$NEEDS_STOCK"
             fi
           fi
-          printf 'variant=%s\nstock=%s\nimage=%s-%s\n' "$variant" "$stock" "$ImageOS" "$ImageVersion" |
+          printf 'variant=%s\nstock=%s\nimage=%s-%s\n' "$variant" "$stock" \
+            "${ImageOS:?runner image is unknown}" "${ImageVersion:?runner image is unknown}" |
             tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
@@ -152,13 +155,15 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/measure-build.sh" <<'BASH'
           measure_build() {
-            local started=$SECONDS status=0 samples="$RUNNER_TEMP/build-rss-kib" sampler
+            local started=$SECONDS status=0 samples sampler
+            samples="$(mktemp "$RUNNER_TEMP/build-rss-kib.XXXXXX")"
             while sleep 2; do ps -A -o rss= | awk '{ kib += $1 } END { print kib }'; done > "$samples" 2>/dev/null &
             sampler=$!
             "$@" || status=$?
             kill "$sampler"
             printf '`%s`: exit %s, %s s, peak summed runner RSS %s KiB\n\n' \
               "$*" "$status" "$((SECONDS - started))" "$(sort -n "$samples" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+            rm -f "$samples"
             return "$status"
           }
           package_startup() {
@@ -169,10 +174,11 @@ jobs:
           }
           BASH
           printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
-      # exact match only: the same helper sources, build scripts and runner image
+      # exact match only: the same helper sources, build inputs and runner image
       - name: Restore native helpers built from these sources
         id: native-cache
         if: &joins steps.portable.outputs.variant != ''
+        continue-on-error: true
         uses: actions/cache/restore@v5
         with:
           path: &native-helpers |
@@ -182,13 +188,29 @@ jobs:
             native/socket-owner-macos/.build/release/quirky-socket-owner
             native/quirky-sidecar/.build/darwin-arm64
             native/quirky-terminal-host/.build/darwin-arm64
-          key: native-helpers-${{ steps.portable.outputs.image }}-${{ hashFiles('native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'resources/build/icon.icns') }}
+            ${{ runner.temp }}/ci-native-helpers.json
+          key: native-helpers-v2-${{ steps.portable.outputs.image }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/macos-packaged-startup.yml', 'package.json', 'native/**', 'config/scripts/build-native-for-platform.mjs', 'config/scripts/build-*-macos.mjs', 'config/scripts/rust-binary-build.mjs', 'config/scripts/macos-arm64.cjs', 'config/scripts/pnpm-cli-invocation.mjs', 'config/scripts/ci-packaged-native-helpers.mjs', 'resources/build/icon.icns') }}
+      # a partial or corrupt restore must not leave outputs for the rebuild or the package to reuse
+      - name: Check the restored native helpers
+        id: restored-native
+        if: *joins
+        shell: bash
+        env:
+          RESTORE: ${{ steps.native-cache.outcome }}
+          HIT: ${{ steps.native-cache.outputs.cache-hit }}
+        run: |
+          if [ "$RESTORE" = success ] && [ "$HIT" = true ] &&
+            node config/scripts/ci-packaged-native-helpers.mjs verify; then
+            echo 'valid=true' >> "$GITHUB_OUTPUT"
+          else
+            node config/scripts/ci-packaged-native-helpers.mjs clean
+          fi
       # needs only the runner's own Node, Swift and Rust, so it overlaps the dependency install;
       # npm because pnpm is not installed yet
       - name: Build native helpers for the portable JavaScript
         id: split-native
         background: true
-        if: steps.portable.outputs.variant != '' && steps.native-cache.outputs.cache-hit != 'true'
+        if: &rebuilds-helpers steps.portable.outputs.variant != '' && steps.restored-native.outputs.valid != 'true'
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -217,22 +239,13 @@ jobs:
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - wait: split-native
       # electron-builder only warns about a missing helper
-      - name: Require every native helper
-        if: *joins
+      - name: Require and record every freshly built native helper
+        id: seal-native
+        if: *rebuilds-helpers
         shell: bash
-        run: |
-          for helper in \
-            'computer-use-macos/.build/release/Quirky Computer Use.app/Contents/MacOS/quirky-computer-use-macos' \
-            keyboard-layout-macos/.build/release/quirky-keyboard-layout \
-            notification-status-macos/.build/release/quirky-notification-status \
-            socket-owner-macos/.build/release/quirky-socket-owner \
-            quirky-sidecar/.build/darwin-arm64/quirky-sidecar \
-            quirky-terminal-host/.build/darwin-arm64/quirky-terminal-host
-          do
-            test -x "native/$helper" || { echo "::error::Missing native helper: $helper"; exit 1; }
-          done
+        run: node config/scripts/ci-packaged-native-helpers.mjs seal
       - name: Save the native helpers for unchanged sources
-        if: steps.portable.outputs.variant != '' && steps.native-cache.outputs.cache-hit != 'true' && strategy.job-index == 0
+        if: steps.seal-native.outcome == 'success' && strategy.job-index == 0
         continue-on-error: true
         uses: actions/cache/save@v5
         with:
@@ -250,6 +263,7 @@ jobs:
       - name: Prepare the signed older compatibility host
         id: module-baseline
         background: true
+        timeout-minutes: 8
         if: ${{ inputs.module_experiment && contains(matrix.lane.stages, 'integration') }}
         shell: bash
         env:

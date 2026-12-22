@@ -162,11 +162,11 @@ function portableJavascriptBuilds(job) {
 }
 
 it.each(['stock-javascript', 'companion-javascript'])(
-  'builds %s on Linux only for first-attempt own-repo PRs and matching manual runs',
+  'builds %s on Linux only for first attempts of own-repo PRs and matching manual runs',
   (job) => {
     const builds = portableJavascriptBuilds(job)
-    const manual = (trial, module_experiment) =>
-      builds({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
+    const manual = (trial, module_experiment, attempt) =>
+      builds({ event: 'workflow_dispatch', attempt, inputs: { trial, module_experiment } })
 
     for (const inputs of [{}, { module_experiment: true }]) {
       expect(builds({ inputs })).toBe('true')
@@ -178,6 +178,8 @@ it.each(['stock-javascript', 'companion-javascript'])(
     expect(manual('split', true)).toBe('false')
     expect(manual('candidate-split', true)).toBe('true')
     expect(manual('candidate-split', false)).toBe('false')
+    expect(manual('split', false, '2')).toBe('false')
+    expect(manual('candidate-split', true, '2')).toBe('false')
     expect(manual('current', false)).toBe('false')
     expect(manual('control', true)).toBe('false')
     expect(manual('parallel', false)).toBe('false')
