@@ -31,6 +31,7 @@ export function AttachButton({
   )
 }
 
+// both disable or unmount after a press, which would drop focus to the body
 export function StopButton({ onStop }: { onStop: () => void }): React.JSX.Element {
   return (
     <Button
@@ -40,6 +41,7 @@ export function StopButton({ onStop }: { onStop: () => void }): React.JSX.Elemen
       aria-label={translate('components.chat.composer.stop', 'Stop')}
       title={translate('components.chat.composer.stopEsc', 'Stop (Esc)')}
       onClick={onStop}
+      {...keepFocusPressProps}
     >
       <Square />
     </Button>
@@ -66,6 +68,7 @@ export function SendButton({
       disabled={disabled}
       aria-busy={pending || undefined}
       onClick={onSend}
+      {...keepFocusPressProps}
     >
       {pending ? <Loader2 className="animate-spin" /> : <ArrowUp />}
     </Button>
