@@ -212,6 +212,21 @@ it('rebuilds the row projection once per refresh and marks the directory loading
   expect(hook.rebuilds()).toBe(before + 1)
 })
 
+it('rebuilds the row projection once for the first read of an uncached directory', async () => {
+  const hook = renderExplorer()
+  await settle()
+  const release = hold()
+  hook.rerender({ visible: true, expanded: new Set(['/repo/src']) })
+  await settle()
+  expect(hook.result.current.loadingDirPaths.has('/repo/src')).toBe(true)
+  const whileLoading = hook.rebuilds()
+  release([file('index.ts')])
+  await settle()
+  expect(hook.result.current.loadingDirPaths.has('/repo/src')).toBe(false)
+  expect(names(hook.result, '/repo/src')).toEqual(['index.ts'])
+  expect(hook.rebuilds()).toBe(whileLoading + 1)
+})
+
 it('does not stack a second read on an expanded dir the loading set already owns', async () => {
   const release = hold()
   const hook = renderExplorer()
