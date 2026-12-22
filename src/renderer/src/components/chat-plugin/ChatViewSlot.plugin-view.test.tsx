@@ -182,6 +182,33 @@ describe('a chat slot with a plugin view', () => {
     await screen.findByTestId('plugin-view')
   })
 
+  it('gives a view that never finishes loading ten seconds, and imports it again on retry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const late = Promise.withResolvers<unknown>()
+      mocks.importView.mockReturnValueOnce(late.promise)
+      await open()
+      await vi.waitFor(() => expect(mocks.importView).toHaveBeenCalledOnce(), 5_000)
+
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(screen.getByTestId('built-in')).toBeTruthy()
+      expect(screen.getByRole('status').textContent).toContain('Pi-Bolt')
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+      expect(screen.getByRole('status').textContent).toContain('did not finish loading')
+
+      await act(async () => late.resolve({ chatViewKit: 1, ChatView: PluginView }))
+      expect(screen.queryByTestId('plugin-view')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByTestId('plugin-view')
+    expect(mocks.importView).toHaveBeenLastCalledWith(
+      'quirky-plugin-view://abc/view/index.mjs?attempt=1'
+    )
+  })
+
   it('drops to the built-in view when the plugin is turned off while its view is open', async () => {
     await open({ agent: 'claude' })
     await screen.findByTestId('built-in')

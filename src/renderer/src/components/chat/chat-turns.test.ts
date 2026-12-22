@@ -959,3 +959,45 @@ describe('a turn the agent started', () => {
     expect(turns[1]?.blocks).toEqual([])
   })
 })
+
+describe('rows only a view draws', () => {
+  beforeEach(() => {
+    sequence = 0
+  })
+
+  const view = { unlisted: (item: AgentJournalRenderItem) => item.itemId.startsWith('extra') }
+  const extra = (itemId: string, turnItemId: string) =>
+    row(
+      itemId,
+      {
+        kind: 'agent-data',
+        key: 'build',
+        format: 'text',
+        payload: { head: 'ok', byteLength: 2, digest: 'd'.repeat(64), truncated: false }
+      },
+      { turnScope: { kind: 'turn', turnItemId } }
+    )
+  const unlistedIds = (items: AgentJournalRenderItem[]) =>
+    projectChatTurns(items, { ...options, view }).map(
+      (turn) => turn.unlisted?.map((item) => item.itemId) ?? []
+    )
+
+  it('goes to the earlier turn its scope names, a person’s turn included', () => {
+    expect(
+      unlistedIds([
+        user('u1'),
+        row('t1', { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'u1' }),
+        user('u2'),
+        row('t2', { kind: 'turn', turnId: 't2', state: 'running', userItemId: 'u2' }),
+        extra('extra-late', 't1')
+      ])
+    ).toEqual([['extra-late'], []])
+  })
+
+  it('stays in the newest turn when the turn it names is not loaded', () => {
+    expect(unlistedIds([user('u1'), user('u2'), extra('extra-old', 'gone')])).toEqual([
+      [],
+      ['extra-old']
+    ])
+  })
+})
