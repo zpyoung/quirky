@@ -561,8 +561,8 @@
     },
     {
       "id": "plugin-agents-and-chat-views",
-      "sourceSha": "6445cf3e82b8d0b6a5356f14cac32e199c1ec844",
-      "runId": 50975479009,
+      "sourceSha": "915f2fd7bdfd631eefe9f420564ab9507219fa55",
+      "runId": 51062555069,
       "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
