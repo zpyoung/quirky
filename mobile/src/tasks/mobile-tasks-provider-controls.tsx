@@ -1,7 +1,6 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
 import {
   ScrollView,
-  Pressable,
   TaskProviderLogo,
   colors,
   Text,
@@ -9,6 +8,7 @@ import {
   GitBranch
 } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
+import { TaskSegmentButton } from './mobile-tasks-segment-button'
 import { getRepoBadgeColor } from './mobile-tasks-legacy-foundation'
 import { renderMobileTasksGitHubViewControls } from './mobile-tasks-github-view-controls'
 import { renderMobileTasksLinearViewControls } from './mobile-tasks-linear-view-controls'
@@ -38,31 +38,13 @@ export function renderMobileTasksProviderControls(model: ConnectionPresentationM
       style={styles.toolbarScroll}
       contentContainerStyle={styles.toolbar}
     >
-      <Pressable
-        style={styles.segmentButton}
-        disabled={!taskUiReady}
-        onPress={() => {
-          if (!taskUiReady) {
-            return
-          }
-          setShowProviderPicker(true)
-        }}
-      >
+      <TaskSegmentButton ready={taskUiReady} onPress={() => setShowProviderPicker(true)}>
         <TaskProviderLogo provider={provider} size={14} color={colors.textPrimary} />
         <Text style={styles.segmentButtonText}>{providerLabel}</Text>
-      </Pressable>
+      </TaskSegmentButton>
 
       {provider === 'gitlab' || (provider === 'github' && githubMode !== 'project') ? (
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowRepoPicker(true)
-          }}
-        >
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowRepoPicker(true)}>
           {repoPickerSelectedRepo ? (
             <View
               style={[
@@ -74,40 +56,22 @@ export function renderMobileTasksProviderControls(model: ConnectionPresentationM
             />
           ) : null}
           <Text style={styles.segmentSecondaryText}>{repoPickerLabel}</Text>
-        </Pressable>
+        </TaskSegmentButton>
       ) : null}
 
       {renderMobileTasksGitHubViewControls(model)}
 
       {provider === 'gitlab' && (
         <>
-          <Pressable
-            style={styles.segmentButton}
-            disabled={!taskUiReady}
-            onPress={() => {
-              if (!taskUiReady) {
-                return
-              }
-              setShowGitLabViewPicker(true)
-            }}
-          >
+          <TaskSegmentButton ready={taskUiReady} onPress={() => setShowGitLabViewPicker(true)}>
             <Text style={styles.segmentSecondaryText}>
               {gitlabView === 'project' ? 'Project MRs' : 'My Todos'}
             </Text>
-          </Pressable>
+          </TaskSegmentButton>
           {gitlabView === 'project' && (
-            <Pressable
-              style={styles.segmentButton}
-              disabled={!taskUiReady}
-              onPress={() => {
-                if (!taskUiReady) {
-                  return
-                }
-                setShowGitLabFilterPicker(true)
-              }}
-            >
+            <TaskSegmentButton ready={taskUiReady} onPress={() => setShowGitLabFilterPicker(true)}>
               <Text style={styles.segmentSecondaryText}>{gitlabFilterLabel}</Text>
-            </Pressable>
+            </TaskSegmentButton>
           )}
         </>
       )}
@@ -117,19 +81,10 @@ export function renderMobileTasksProviderControls(model: ConnectionPresentationM
       {renderMobileTasksJiraViewControls(model)}
 
       {provider !== 'linear' && !(provider === 'github' && githubMode === 'project') ? (
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowSortPicker(true)
-          }}
-        >
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowSortPicker(true)}>
           <GitBranch size={14} color={colors.textSecondary} />
           <Text style={styles.segmentSecondaryText}>Sort: {sortLabel}</Text>
-        </Pressable>
+        </TaskSegmentButton>
       ) : null}
     </ScrollView>
   )

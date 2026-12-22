@@ -14,6 +14,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { withSavedContent } from './mobile-tasks-item-edits'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
   const {
@@ -142,40 +143,15 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         if (result.ok === false) {
           throw new Error(result.error?.message ?? 'Failed to update GitHub item')
         }
-        setProjectRowItem((current) => {
-          if (!current || current.id !== row.id) {
-            return current
-          }
-          return {
-            ...current,
-            content: {
-              ...current.content,
-              ...(updates.title !== undefined ? { title: updates.title } : {}),
-              ...(updates.body !== undefined ? { body: updates.body } : {}),
-              ...(updates.state !== undefined
-                ? { state: updates.state === 'closed' ? 'CLOSED' : 'OPEN' }
-                : {})
-            }
-          }
-        })
+        setProjectRowItem((current) =>
+          !current || current.id !== row.id ? current : withSavedContent(current, updates)
+        )
         setGithubProjectTable((table) =>
           table
             ? {
                 ...table,
                 rows: table.rows.map((candidate) =>
-                  candidate.id === row.id
-                    ? {
-                        ...candidate,
-                        content: {
-                          ...candidate.content,
-                          ...(updates.title !== undefined ? { title: updates.title } : {}),
-                          ...(updates.body !== undefined ? { body: updates.body } : {}),
-                          ...(updates.state !== undefined
-                            ? { state: updates.state === 'closed' ? 'CLOSED' : 'OPEN' }
-                            : {})
-                        }
-                      }
-                    : candidate
+                  candidate.id === row.id ? withSavedContent(candidate, updates) : candidate
                 )
               }
             : table

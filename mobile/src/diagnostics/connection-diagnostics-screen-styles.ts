@@ -4,16 +4,6 @@ import { themedStyleSheet } from '../theme/themed-styles'
 
 export const connectionDiagnosticsScreenStyles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase, padding: spacing.lg },
-  topRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm
-  },
-  heading: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
   hostPicker: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -15,17 +15,19 @@ import {
   prCheckList,
   prCheckSummary,
   prCommentList,
-  prCount,
-  prFlag,
   prMergeMethodSettings,
-  prNullableFlag,
-  prNullableText,
   prRepoIdentity,
   prReviewList,
-  prStringList,
-  prText,
   prUserList
 } from './github-pr-entity-reply-schema'
+import {
+  salvagedFiniteNumber,
+  salvagedFlag,
+  salvagedNullableFlag,
+  salvagedNullableText,
+  salvagedText,
+  salvagedTextList
+} from '../transport/salvaged-reply-fields'
 
 // The seven `github.*` / `hostedReview.*` replies the PR sidebar reads. Each schema requires the
 // members that identified the entity for main — the ones whose absence made it answer `null` — and
@@ -47,7 +49,7 @@ const HOSTED_REVIEW_PROVIDER = ['github', 'gitlab', 'unsupported'] as const
  * main's `typeof === 'string'` test did, while `host` is carried only when non-empty.
  */
 export const githubPrRepoSlugSchema = z
-  .looseObject({ owner: z.string(), repo: z.string(), host: prText('host') })
+  .looseObject({ owner: z.string(), repo: z.string(), host: salvagedText('host') })
   .transform((slug) => ({
     owner: slug.owner,
     repo: slug.repo,
@@ -66,19 +68,19 @@ export const githubPrRepoSlugSchema = z
 export const hostedReviewForBranchSchema = z
   .looseObject({
     provider: salvagedOptional('provider', z.enum(HOSTED_REVIEW_PROVIDER)),
-    number: prCount('number'),
-    title: prText('title'),
+    number: salvagedFiniteNumber('number'),
+    title: salvagedText('title'),
     state: salvagedOptional('state', z.enum(HOSTED_REVIEW_STATE)),
-    url: prText('url'),
+    url: salvagedText('url'),
     status: salvagedOptional('status', z.enum(CHECK_STATUS)),
     checksSummary: prCheckSummary('checksSummary'),
-    updatedAt: prText('updatedAt'),
+    updatedAt: salvagedText('updatedAt'),
     mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
     reviewDecision: salvagedOptional('reviewDecision', z.enum(REVIEW_DECISION).nullable()),
-    autoMergeEnabled: prFlag('autoMergeEnabled'),
-    autoMergeAllowed: prNullableFlag('autoMergeAllowed'),
-    mergeStateStatus: prNullableText('mergeStateStatus'),
-    headSha: prText('headSha'),
+    autoMergeEnabled: salvagedFlag('autoMergeEnabled'),
+    autoMergeAllowed: salvagedNullableFlag('autoMergeAllowed'),
+    mergeStateStatus: salvagedNullableText('mergeStateStatus'),
+    headSha: salvagedText('headSha'),
     gitlabProject: salvagedOptional(
       'gitlabProject',
       z.object({ host: z.string(), path: z.string() })
@@ -117,20 +119,20 @@ export const hostedReviewForBranchSchema = z
  */
 const pullRequestSchema = z
   .looseObject({
-    number: prCount('number'),
+    number: salvagedFiniteNumber('number'),
     state: salvagedOptional('state', z.enum(PR_STATE)),
-    title: prText('title'),
-    url: prText('url'),
+    title: salvagedText('title'),
+    url: salvagedText('url'),
     checksStatus: salvagedOptional('checksStatus', z.enum(CHECK_STATUS)),
     checksSummary: prCheckSummary('checksSummary'),
-    updatedAt: prText('updatedAt'),
+    updatedAt: salvagedText('updatedAt'),
     mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
     reviewDecision: salvagedOptional('reviewDecision', z.enum(REVIEW_DECISION).nullable()),
-    autoMergeEnabled: prFlag('autoMergeEnabled'),
-    autoMergeAllowed: prNullableFlag('autoMergeAllowed'),
-    mergeQueueRequired: prNullableFlag('mergeQueueRequired'),
-    mergeStateStatus: prNullableText('mergeStateStatus'),
-    headSha: prText('headSha'),
+    autoMergeEnabled: salvagedFlag('autoMergeEnabled'),
+    autoMergeAllowed: salvagedNullableFlag('autoMergeAllowed'),
+    mergeQueueRequired: salvagedNullableFlag('mergeQueueRequired'),
+    mergeStateStatus: salvagedNullableText('mergeStateStatus'),
+    headSha: salvagedText('headSha'),
     prRepo: prRepoIdentity('prRepo'),
     mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
   })
@@ -180,7 +182,7 @@ export type GitHubPrForBranchOutcome =
 export const githubPrForBranchSchema: z.ZodType<GitHubPrForBranchOutcome | null, unknown> = z.union(
   [
     z
-      .looseObject({ kind: z.literal('upstream-error'), message: prText('message') })
+      .looseObject({ kind: z.literal('upstream-error'), message: salvagedText('message') })
       .transform((outcome) => ({
         kind: 'upstream-error' as const,
         message: outcome.message ?? ''
@@ -211,26 +213,26 @@ export const githubPrForBranchSchema: z.ZodType<GitHubPrForBranchOutcome | null,
 
 const workItemSchema = z
   .looseObject({
-    id: prText('id'),
-    number: prCount('number'),
+    id: salvagedText('id'),
+    number: salvagedFiniteNumber('number'),
     type: salvagedOptional('type', z.enum(['issue', 'pr'] as const)),
     state: salvagedOptional('state', z.enum(PR_STATE)),
-    title: prText('title'),
-    url: prText('url'),
-    labels: prStringList('labels'),
-    updatedAt: prText('updatedAt'),
-    author: prText('author'),
-    branchName: prText('branchName'),
-    baseRefName: prText('baseRefName'),
-    headSha: prText('headSha'),
+    title: salvagedText('title'),
+    url: salvagedText('url'),
+    labels: salvagedTextList('labels'),
+    updatedAt: salvagedText('updatedAt'),
+    author: salvagedText('author'),
+    branchName: salvagedText('branchName'),
+    baseRefName: salvagedText('baseRefName'),
+    headSha: salvagedText('headSha'),
     reviewDecision: salvagedOptional('reviewDecision', z.enum(REVIEW_DECISION).nullable()),
     reviewRequests: prUserList('reviewRequests'),
     latestReviews: prReviewList('latestReviews'),
     assignees: prUserList('assignees'),
     checksSummary: prCheckSummary('checksSummary'),
     mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
-    autoMergeEnabled: prFlag('autoMergeEnabled'),
-    mergeStateStatus: prNullableText('mergeStateStatus')
+    autoMergeEnabled: salvagedFlag('autoMergeEnabled'),
+    mergeStateStatus: salvagedNullableText('mergeStateStatus')
   })
   .transform((item): Omit<GitHubWorkItem, 'repoId'> | null =>
     item.id === undefined ||
@@ -272,19 +274,19 @@ const workItemSchema = z
 export const githubWorkItemDetailsSchema = z
   .looseObject({
     item: workItemSchema,
-    body: prText('body'),
+    body: salvagedText('body'),
     attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
     comments: prCommentList('comments'),
-    headSha: prText('headSha'),
-    baseSha: prText('baseSha'),
-    pullRequestId: prText('pullRequestId'),
+    headSha: salvagedText('headSha'),
+    baseSha: salvagedText('baseSha'),
+    pullRequestId: salvagedText('pullRequestId'),
     checks: prCheckList('checks'),
     files: salvagedOptional(
       'files',
       salvagingArray(
         z.object({
           path: z.string(),
-          oldPath: prText('oldPath'),
+          oldPath: salvagedText('oldPath'),
           status: z.enum([
             'added',
             'modified',
@@ -308,11 +310,11 @@ export const githubWorkItemDetailsSchema = z
         })
       )
     ),
-    filesUnavailable: prFlag('filesUnavailable'),
+    filesUnavailable: salvagedFlag('filesUnavailable'),
     participants: prUserList('participants'),
     // `assignees` stays absent rather than empty when the host sends no array, because the detail
     // pane distinguishes "no assignees" from "this host does not report them".
-    assignees: salvagedOptional('assignees', salvagingArray(z.string()))
+    assignees: salvagedTextList('assignees')
   })
   .transform((details): GitHubWorkItemDetails | null =>
     details.item === null

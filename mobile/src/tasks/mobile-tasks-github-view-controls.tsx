@@ -1,6 +1,7 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
-import { Pressable, Text, View, Linking, ExternalLink, colors } from './mobile-tasks-dependencies'
+import { Text, View, Linking, ExternalLink, colors } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
+import { TaskSegmentButton } from './mobile-tasks-segment-button'
 
 export function renderMobileTasksGitHubViewControls(model: ConnectionPresentationModel) {
   const {
@@ -30,102 +31,51 @@ export function renderMobileTasksGitHubViewControls(model: ConnectionPresentatio
   return (
     provider === 'github' && (
       <>
-        <Pressable
-          style={styles.segmentButton}
-          disabled={!taskUiReady}
-          onPress={() => {
-            if (!taskUiReady) {
-              return
-            }
-            setShowGitHubKindPicker(true)
-          }}
-        >
+        <TaskSegmentButton ready={taskUiReady} onPress={() => setShowGitHubKindPicker(true)}>
           <Text style={styles.segmentSecondaryText}>{githubModeLabel}</Text>
-        </Pressable>
+        </TaskSegmentButton>
         {githubMode === 'items' ? (
           <>
-            <Pressable
-              style={styles.segmentButton}
-              disabled={!taskUiReady}
-              onPress={() => {
-                if (!taskUiReady) {
-                  return
-                }
-                setShowGitHubPresetPicker(true)
-              }}
-            >
+            <TaskSegmentButton ready={taskUiReady} onPress={() => setShowGitHubPresetPicker(true)}>
               <Text style={styles.segmentSecondaryText}>{githubPresetLabel}</Text>
-            </Pressable>
+            </TaskSegmentButton>
             {githubIssueSourceRows.length > 0 ? (
-              <Pressable
-                style={styles.segmentButton}
-                disabled={!taskUiReady}
-                onPress={() => {
-                  if (!taskUiReady) {
-                    return
-                  }
-                  setShowGitHubIssueSourcePicker(true)
-                }}
+              <TaskSegmentButton
+                ready={taskUiReady}
+                onPress={() => setShowGitHubIssueSourcePicker(true)}
               >
                 <Text style={styles.segmentSecondaryText}>Source: {githubIssueSourceLabel}</Text>
-              </Pressable>
+              </TaskSegmentButton>
             ) : null}
           </>
         ) : (
           <>
-            <Pressable
-              style={styles.segmentButton}
-              disabled={!taskUiReady}
-              onPress={() => {
-                if (!taskUiReady) {
-                  return
-                }
-                setShowGitHubProjectPicker(true)
-              }}
-            >
+            <TaskSegmentButton ready={taskUiReady} onPress={() => setShowGitHubProjectPicker(true)}>
               <Text style={styles.segmentSecondaryText}>{activeProjectLabel}</Text>
-            </Pressable>
+            </TaskSegmentButton>
             {activeGitHubProjectView ? (
-              <Pressable
-                style={styles.segmentButton}
-                disabled={!taskUiReady}
-                onPress={() => {
-                  if (!taskUiReady) {
-                    return
-                  }
-                  setShowGitHubProjectViewPicker(true)
-                }}
+              <TaskSegmentButton
+                ready={taskUiReady}
+                onPress={() => setShowGitHubProjectViewPicker(true)}
               >
                 <Text style={styles.segmentSecondaryText}>{activeGitHubProjectView.name}</Text>
-              </Pressable>
+              </TaskSegmentButton>
             ) : null}
             {githubProjectTable ? (
-              <Pressable
-                style={styles.segmentButton}
-                disabled={!taskUiReady}
-                onPress={() => {
-                  if (!taskUiReady) {
-                    return
-                  }
-                  setShowGitHubProjectSortPicker(true)
-                }}
+              <TaskSegmentButton
+                ready={taskUiReady}
+                onPress={() => setShowGitHubProjectSortPicker(true)}
               >
                 <Text style={styles.segmentSecondaryText}>Sort: {githubProjectSortLabel}</Text>
-              </Pressable>
+              </TaskSegmentButton>
             ) : null}
             {githubProjectAvailableSummaryFields.length > 0 ? (
-              <Pressable
-                style={styles.segmentButton}
-                disabled={!taskUiReady}
-                onPress={() => {
-                  if (!taskUiReady) {
-                    return
-                  }
-                  setShowGitHubProjectFieldsPicker(true)
-                }}
+              <TaskSegmentButton
+                ready={taskUiReady}
+                onPress={() => setShowGitHubProjectFieldsPicker(true)}
               >
                 <Text style={styles.segmentSecondaryText}>Fields: {githubProjectFieldsLabel}</Text>
-              </Pressable>
+              </TaskSegmentButton>
             ) : null}
             {githubProjectTable ? (
               <View style={styles.segmentCountPill}>
@@ -133,20 +83,14 @@ export function renderMobileTasksGitHubViewControls(model: ConnectionPresentatio
               </View>
             ) : null}
             {selectedGitHubProjectViewUrl ? (
-              <Pressable
-                accessibilityRole="button"
+              <TaskSegmentButton
+                ready={taskUiReady}
+                onPress={() => void Linking.openURL(selectedGitHubProjectViewUrl)}
+                iconOnly
                 accessibilityLabel="Open view in GitHub"
-                style={styles.segmentIconButton}
-                disabled={!taskUiReady}
-                onPress={() => {
-                  if (!taskUiReady) {
-                    return
-                  }
-                  void Linking.openURL(selectedGitHubProjectViewUrl)
-                }}
               >
                 <ExternalLink size={14} color={colors.textSecondary} />
-              </Pressable>
+              </TaskSegmentButton>
             ) : null}
           </>
         )}
