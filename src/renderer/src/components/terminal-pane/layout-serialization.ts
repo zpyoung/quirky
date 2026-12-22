@@ -17,11 +17,7 @@ import { recordRendererCrashBreadcrumb } from '@/lib/crash-breadcrumb-recorder'
 import { getLeftmostLeafId, normalizeTerminalLayoutSnapshot } from './terminal-layout-leaf-ids'
 import { resolveRootlessTerminalLayoutLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
 
-export {
-  collectLeafIdsInOrder,
-  collectLeafIdsInReplayCreationOrder,
-  normalizeTerminalLayoutSnapshot
-} from './terminal-layout-leaf-ids'
+export { collectLeafIdsInOrder, normalizeTerminalLayoutSnapshot } from './terminal-layout-leaf-ids'
 
 export const EMPTY_LAYOUT: TerminalLayoutSnapshot = {
   root: null,

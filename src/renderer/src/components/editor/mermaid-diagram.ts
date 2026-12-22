@@ -90,8 +90,6 @@ function createMathResolver(katex: Katex): MathResolver {
   }
 }
 
-export type MermaidRendererStore = ReturnType<typeof createMermaidRendererStore>
-
 /** Loads the renderer once per window, so every later diagram draws synchronously in its first render. */
 export function createMermaidRendererStore(
   loadEngine: () => Promise<Engine>,

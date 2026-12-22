@@ -17,7 +17,7 @@ import {
 } from '../../../../shared/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../shared/native-chat-transcript-projection'
 import type { StructuredAgentSubagentRoster } from '../../../../shared/structured-agent-session-subagent-roster'
-import { compareMessages } from './native-chat-session-assembler'
+import { compareMessages } from './native-chat-message-order'
 
 /** Where the roster row naming a subagent sits in the journal. */
 export type NativeChatSubagentRosterPlace = {

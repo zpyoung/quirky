@@ -5,10 +5,6 @@ export type RestartDaemonResult = {
 // Why: coalesce concurrent restartDaemon() calls so two entries can't race the 7-step sequence against a half-spawned replacement.
 let restartInFlight: Promise<RestartDaemonResult> | null = null
 
-export function isDaemonRestartInFlight(): boolean {
-  return restartInFlight !== null
-}
-
 /** Settles once an in-flight restart has swapped in its provider (or failed); undefined when none. */
 export function settledDaemonRestart(): Promise<void> | undefined {
   return restartInFlight?.then(
