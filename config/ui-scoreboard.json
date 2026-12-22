@@ -618,6 +618,17 @@
       "runId": 51062555069,
       "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "ssh-first-connect-without-project-moves",
+      "sourceSha": "e07c697c7308aa0fc5eabbb9a4d5362e54e888fb",
+      "runId": 50985834871,
+      "specs": [
+        "tests/e2e/ssh-quirkyd-first-connect.spec.ts",
+        "tests/e2e/ssh-quirkyd-shared-login-join.spec.ts",
+        "tests/e2e/sidebar-workspace-rows.spec.ts"
+      ],
+      "artifacts": ["e2e-build-out"]
     }
   ]
 }

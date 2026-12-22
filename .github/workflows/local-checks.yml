@@ -288,7 +288,7 @@ jobs:
         run: |
           failed=0
           for check in check:focus-read-ratchet check:layout-writer-ratchets \
-            check:legacy-relay-fence-ratchet check:process-host-imports \
+            check:process-host-imports \
             verify:localization-coverage verify:localization-catalogs; do
             echo "::group::$check"
             pnpm run "$check" 2>&1 | sed 's/^::error file=/error file=/' || failed=1

@@ -20,10 +20,6 @@ import { toSshExecutionHostId } from '../../../shared/execution-host'
 import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { forgetPortForwardRestoreState } from './ssh-managed-port-forward-restore'
 import { errorMessage } from '../../../shared/error-message'
-import {
-  forgetLegacyRelayTarget,
-  stopLegacyRelayBridge
-} from '../../ssh/legacy-relay/legacy-relay-bridge-registry'
 
 export async function disconnectRegisteredSshTarget(targetId: string): Promise<void> {
   invalidateConnectAttempt(targetId)
@@ -57,7 +53,6 @@ export async function removeRegisteredSshTarget(
       console.warn(`[ssh] Failed to disconnect removed target ${targetId}: ${errorMessage(err)}`)
     }
     persistedStore?.removeSshRemotePtyLeases(targetId)
-    forgetLegacyRelayTarget(targetId)
     store.removeTarget(targetId)
     // Why: removal is the storage boundary — the target's browser cookie jars
     // must not outlive the record that scoped them.
@@ -99,8 +94,6 @@ function dropRemovedSshTargetDisplayLabel(targetId: string): void {
 }
 
 export async function teardownSshTargetTransport(targetId: string): Promise<void> {
-  // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
-  stopLegacyRelayBridge(targetId)
   forgetPortForwardRestoreState(targetId)
   // Why first: local listeners must be released before disconnect completes, else an immediate
   // reconnect hits EADDRINUSE.
@@ -141,7 +134,7 @@ export async function releaseUnlinkedHostTransport(targetId: string): Promise<vo
 
 /**
  * A cancelled connect, or one whose server decision failed, closes the transport its own decision
- * opened (a census, deploy or conversion), and only while nothing newer took it over: a completed
+ * opened (a deploy or a server check), and only while nothing newer took it over: a completed
  * replacement connect or a managed tunnel adopts it, and a pending replacement may be about to.
  */
 export async function abandonDecisionTransport(
@@ -162,7 +155,6 @@ export async function abandonDecisionTransport(
   ) {
     return
   }
-  stopLegacyRelayBridge(targetId)
   try {
     await connectionManager!.disconnectConnection(targetId, opened)
   } catch (error) {

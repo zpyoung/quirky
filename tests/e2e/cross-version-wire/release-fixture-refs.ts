@@ -5,22 +5,17 @@ function tag<const Ref extends string>(ref: Ref, commit: string) {
 export const upstreamFixture = {
   v1_4_190: tag('v1.4.190', '6e4f817101daa18d82824b69243d9079baa9c416'),
   v1_4_211: tag('v1.4.211', '5534462b50c660888487a2108700d4cf284270db'),
-  v1_4_214: tag('v1.4.214', '7468e9cccb35a8494f76dc95a37627121113ee80'),
-  v1_4_218: tag('v1.4.218', '75ea50273328d9bd5465170d10a098711d61b5a4'),
   v1_4_219: tag('v1.4.219', 'e705cac04a1db7e7e2184746e912142d34ca838b'),
   v1_4_220: tag('v1.4.220', 'a7927b28ce45cbb044add478d957abe36c99ccd8'),
   v1_4_221: tag('v1.4.221', '9dd8812384db85d0b4ede2d1e37f9d73bdb4ea8c'),
   v1_4_222: tag('v1.4.222', '4bb6f2072b07c1f0664b809551f77754700570e4'),
-  v1_4_224: tag('v1.4.224', '2bb20586ebc39d605e16d95f57420e20a16e7485'),
   v1_4_228: tag('v1.4.228', 'd4d37f5d8f14b198f32883897110fbbee15e8ac2')
 }
 
 export const forkFixture = {
   v1_4_183_rc_0_zy01: tag('v1.4.183-rc.0.zy01', 'f5d3a61dedeaa6cd498d1f95229b600d20f1df29'),
   v1_4_191_rc_0_zy01: tag('v1.4.191-rc.0.zy01', 'a02ccba6e51d454d5f06bb26e04acd0a7074051f'),
-  v1_4_201_rc_0_zy01: tag('v1.4.201-rc.0.zy01', '7582e18f35d0869c4549d99e2dcded3ed8eaadef'),
   v1_4_216_rc_0_zy01: tag('v1.4.216-rc.0.zy01', '0ed5762d3107d0c99a86c69fea24a3bb0b5dfd7f'),
-  v1_4_216_rc_0_zy03: tag('v1.4.216-rc.0.zy03', 'd26f40bb27dc32870653d3ea47f60075873a9fcb'),
   v1_4_219_rc_0_zy01: tag('v1.4.219-rc.0.zy01', '0eab447a359fc2b88ae0e11b3229d9dfb20783c6')
 }
 

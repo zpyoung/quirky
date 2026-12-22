@@ -11,7 +11,6 @@ import {
 } from './ssh-host-server-on-connect'
 import { hostServerDepsStub } from './ssh-host-server-on-connect-test-deps'
 import { unservedHostServerMessage, unservedServerStatus } from './ssh-host-unserved-status'
-import { relayTerminalsOnConnect } from './legacy-relay/ssh-host-relay-terminals-on-connect'
 import { SshMacArchitectureUnsupportedError } from './ssh-remote-platform'
 import { sshHostServerSetupRemedy } from '../../shared/ssh-host-server-setup-remedy'
 import { admitSshManagedServerStatus } from '../../shared/ssh-managed-server-status-admission'
@@ -32,7 +31,7 @@ describe('which server an SSH host runs on connect', () => {
       environmentId: 'env-9'
     })
     expect(d.ensureTunnel).toHaveBeenCalledWith('env-9')
-    expect(d.convert).not.toHaveBeenCalled()
+    expect(d.deploy).not.toHaveBeenCalled()
   })
 
   it('checks the server behind the tunnel on every connect to a converted host', async () => {
@@ -52,30 +51,58 @@ describe('which server an SSH host runs on connect', () => {
       environmentId: 'env-9',
       serving: { state: 'unverifiable', detail }
     })
-    // Neither a relay fallback nor any verdict about the host's terminals.
-    expect(d.relayTerminals).not.toHaveBeenCalled()
     expect(d.autoUpdate).not.toHaveBeenCalled()
   })
 
-  it('deploys an empty host directly, and converts a host with state', async () => {
-    const empty = deps({ isEmptyHost: () => true })
-    await expect(resolveHostServerOnConnect(target, empty)).resolves.toMatchObject({
-      route: 'managed'
+  it('deploys a new host after releasing any move held for a server never saved', async () => {
+    const order: string[] = []
+    const d = deps({
+      releaseUnsavedMove: async () => void order.push('release'),
+      setupRefusal: () => {
+        order.push('check')
+        return null
+      }
     })
-    expect(empty.deploy).toHaveBeenCalled()
-    expect(empty.relayTerminals).not.toHaveBeenCalled()
+    await expect(resolveHostServerOnConnect(target, d)).resolves.toMatchObject({ route: 'managed' })
+    expect(order).toEqual(['release', 'check'])
+    expect(d.progress).toHaveBeenCalledWith(target, 'deploying')
+    expect(d.deploy).toHaveBeenCalledWith(target)
+  })
 
-    const withState = deps()
-    await expect(resolveHostServerOnConnect(target, withState)).resolves.toMatchObject({
-      route: 'managed'
+  it('refuses a host whose projects are still on this computer, touching nothing there', async () => {
+    const d = deps({ setupRefusal: () => 'This computer still keeps projects: app.' })
+    await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
+      route: 'unserved',
+      reason: 'refused',
+      detail: 'This computer still keeps projects: app.'
     })
-    expect(withState.convert).toHaveBeenCalled()
-    expect(withState.progress).toHaveBeenCalledWith(target, 'converting')
+    expect(d.deploy).not.toHaveBeenCalled()
+    expect(d.abandonDeploy).not.toHaveBeenCalled()
+  })
+
+  it('leaves a server an unfinished move may have staged on alone, and says how to finish', async () => {
+    const d = deps({ managedEnvironmentId: () => 'env-9', hasUnfinishedMove: () => true })
+    const result = await resolveHostServerOnConnect(target, d)
+    expect(result).toMatchObject({ route: 'unserved', reason: 'refused' })
+    expect(result.route === 'unserved' && result.detail).toMatch(
+      /still on this computer.*Connect once with.*newer Quirky.*forget this host’s server/
+    )
+    expect(d.ensureTunnel).not.toHaveBeenCalled()
+    expect(d.autoUpdate).not.toHaveBeenCalled()
+  })
+
+  it('serves a host an older build marked as changed', async () => {
+    const marked = {
+      ...target,
+      quirkydFence: { environmentId: 'env-1', sourceChangedAt: '2026-10-05T00:00:00Z' }
+    }
+    await expect(
+      resolveHostServerOnConnect(marked, deps({ managedEnvironmentId: () => 'env-1' }))
+    ).resolves.toEqual({ route: 'managed', environmentId: 'env-1' })
   })
 
   it('checks for an update right after pairing with a server another version runs', async () => {
     const d = deps({
-      isEmptyHost: () => true,
       deploy: vi.fn(async () => ({
         outcome: 'already-current' as const,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the orchestrator reads only the environment id.
@@ -97,88 +124,8 @@ describe('which server an SSH host runs on connect', () => {
     expect(d.abandonDeploy).not.toHaveBeenCalled()
   })
 
-  it('keeps the relay while relay terminals are live or unproven', async () => {
-    for (const verdict of ['live', 'unverifiable'] as const) {
-      const d = deps({ relayTerminals: async () => ({ verdict, count: 2 }) })
-      await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
-        route: 'unserved',
-        reason: verdict === 'live' ? 'relay_terminals_live' : 'relay_terminals_unverifiable',
-        terminals: 2
-      })
-      expect(d.convert).not.toHaveBeenCalled()
-    }
-    const elsewhere = deps({
-      relayTerminals: async () => ({ verdict: 'live', count: 1, elsewhere: true })
-    })
-    await expect(resolveHostServerOnConnect(target, elsewhere)).resolves.toEqual({
-      route: 'unserved',
-      reason: 'relay_terminals_live',
-      terminals: 1,
-      terminalsElsewhere: true
-    })
-    const raced = deps({
-      convert: async () => ({
-        outcome: 'refused',
-        verdict: 'live',
-        code: 'quirkyd_migration_terminals',
-        reason: 'A relay terminal is still running.'
-      })
-    })
-    await expect(resolveHostServerOnConnect(target, raced)).resolves.toEqual({
-      route: 'unserved',
-      reason: 'relay_terminals_live'
-    })
-  })
-
-  // COMPAT(legacy-relay-bridge): the census only reports; converting leaves relay terminals running.
-  it('converts anyway when the bridge takes the live or unproven relay terminals', async () => {
-    for (const verdict of ['live', 'unverifiable'] as const) {
-      const proof = { verdict, count: 2, bridged: true as const }
-      const d = deps({ relayTerminals: async () => proof })
-      await expect(resolveHostServerOnConnect(target, d)).resolves.toMatchObject({
-        route: 'managed'
-      })
-      expect(d.convert).toHaveBeenCalledWith(target, proof)
-    }
-  })
-
-  it('surfaces a refusal for any other reason, naming it', async () => {
+  it('remembers why quirkyd cannot run on a host', async () => {
     const d = deps({
-      convert: async () => ({
-        outcome: 'refused',
-        verdict: 'live',
-        code: 'quirkyd_migration_preflight_blocked',
-        reason: 'An automation still runs on this host.'
-      })
-    })
-    await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
-      route: 'unserved',
-      reason: 'refused',
-      detail: 'An automation still runs on this host.'
-    })
-  })
-
-  it('offers "Move anyway" when only saved state refuses', async () => {
-    const d = deps({
-      convert: async () => ({
-        outcome: 'refused',
-        verdict: 'live',
-        code: 'quirkyd_migration_preflight_blocked',
-        reason: 'This SSH host cannot move yet: saved tabs and panes (2).',
-        canLeaveBehind: true
-      })
-    })
-    await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
-      route: 'unserved',
-      reason: 'refused',
-      detail: 'This SSH host cannot move yet: saved tabs and panes (2).',
-      canLeaveBehind: true
-    })
-  })
-
-  it('falls back to the relay ladder for good when quirkyd cannot run, and remembers why', async () => {
-    const d = deps({
-      isEmptyHost: () => true,
       deploy: async () => {
         throw new QuirkydHostUnsupportedError('Packaged quirkyd template does not support x')
       }
@@ -189,12 +136,10 @@ describe('which server an SSH host runs on connect', () => {
       detail: 'unsupported_host'
     })
     expect(d.recordUnavailable).toHaveBeenCalledWith(target, 'unsupported_host')
-    // An empty host releases its deploy claim, never a migration fence.
     expect(d.abandonDeploy).toHaveBeenCalledWith(target)
-    expect(d.abandonConversion).not.toHaveBeenCalled()
 
     const preflight = deps({
-      convert: async () => ({
+      deploy: async () => ({
         outcome: 'deferred' as const,
         candidateVersion: '1.0.0',
         code: 'quirkyd_candidate_preflight_failed',
@@ -205,67 +150,33 @@ describe('which server an SSH host runs on connect', () => {
       reason: 'quirkyd_unavailable'
     })
     expect(preflight.recordUnavailable).toHaveBeenCalledWith(target, 'native_preflight')
-    // The conversion fenced the host first; that fence must go before the relay serves it.
-    expect(preflight.abandonConversion).toHaveBeenCalledWith(target)
+    expect(preflight.abandonDeploy).toHaveBeenCalledWith(target)
 
     const remembered = deps({ recordedUnavailable: () => 'unsupported_host' })
     await expect(resolveHostServerOnConnect(target, remembered)).resolves.toMatchObject({
       reason: 'quirkyd_unavailable'
     })
-    expect(remembered.convert).not.toHaveBeenCalled()
+    expect(remembered.deploy).not.toHaveBeenCalled()
   })
 
-  it('explains the Apple silicon requirement instead of trying to move an Intel Mac', async () => {
+  it('explains the Apple silicon requirement instead of setting up an Intel Mac', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const d = deps({
-      relayTerminals: () =>
-        relayTerminalsOnConnect({
-          store: { getSshRemotePtyLeases: () => [] },
-          targetId: target.id,
-          censusHost: async () => {
-            throw new SshMacArchitectureUnsupportedError()
-          }
-        })
+      deploy: async () => {
+        throw new SshMacArchitectureUnsupportedError()
+      }
     })
     const result = await resolveHostServerOnConnect(target, d)
-    if (result.route !== 'unserved') {
-      throw new Error('Expected the Intel Mac to be refused')
-    }
-    expect(result.reason).toBe('refused')
-    expect(unservedHostServerMessage(result)).toContain('Apple silicon Mac')
-    expect(d.convert).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ route: 'unserved', reason: 'refused' })
+    expect(result.route === 'unserved' && unservedHostServerMessage(result)).toContain(
+      'Apple silicon Mac'
+    )
     expect(d.recordUnavailable).not.toHaveBeenCalled()
-  })
-
-  it('keeps a host an older build changed on the relay, and still connects when retaining fails', async () => {
-    const changed = deps({ managedEnvironmentId: () => 'env-1' })
-    await expect(
-      resolveHostServerOnConnect(
-        {
-          ...target,
-          quirkydFence: { environmentId: 'env-1', sourceChangedAt: '2026-10-05T00:00:00Z' }
-        },
-        changed
-      )
-    ).resolves.toEqual({ route: 'unserved', reason: 'source_changed' })
-    expect(changed.ensureTunnel).not.toHaveBeenCalled()
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const managed = deps({
-      managedEnvironmentId: () => 'env-1',
-      retainCommittedSource: vi.fn(() => {
-        throw new Error('journal unwritable')
-      })
-    })
-    await expect(resolveHostServerOnConnect(target, managed)).resolves.toEqual({
-      route: 'managed',
-      environmentId: 'env-1'
-    })
-    expect(managed.retainCommittedSource).toHaveBeenCalledWith(target)
     warn.mockRestore()
   })
 
   it('touches no host when this build carries no quirkyd template', async () => {
-    const d = deps({ hasTemplate: () => false, isEmptyHost: () => true })
+    const d = deps({ hasTemplate: () => false })
     await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
       route: 'unserved',
       reason: 'quirkyd_unavailable',
@@ -277,7 +188,7 @@ describe('which server an SSH host runs on connect', () => {
   it('retries a transient failure on the next connect without recording it', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const d = deps({
-      convert: async () => {
+      deploy: async () => {
         throw new Error('Connection lost')
       }
     })
@@ -290,137 +201,12 @@ describe('which server an SSH host runs on connect', () => {
     warn.mockRestore()
   })
 
-  it('names a conflict the server will keep refusing, and the way out, instead of a retry', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const d = deps({
-      convert: async () => {
-        throw new Error(
-          'quirkyd_migration_stage_failed:quirkyd_migration_repository_path_conflict:/root/migrepo'
-        )
-      }
-    })
-    const result = await resolveHostServerOnConnect(target, d)
-    expect(result).toMatchObject({ route: 'unserved', reason: 'refused' })
-    const detail = result.route === 'unserved' ? result.detail : ''
-    expect(detail).toContain('/root/migrepo')
-    expect(detail).toContain('remove that project from this desktop and connect again')
-    expect(d.abandonConversion).toHaveBeenCalledWith(target)
-    warn.mockRestore()
-  })
-
-  it('names relay terminals that hold a linked project, and how to end them', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const d = deps({
-      convert: async () => {
-        throw new Error('quirkyd_migration_linked_project_terminals:/root/my repo')
-      }
-    })
-    const result = await resolveHostServerOnConnect(target, d)
-    expect(result).toMatchObject({ route: 'unserved', reason: 'refused' })
-    const detail = result.route === 'unserved' ? result.detail : ''
-    expect(detail).toContain('started in /root/my repo are still running')
-    expect(detail).toContain('remove that project from this desktop and connect again')
-    warn.mockRestore()
-  })
-
-  it('keeps a host connected for the bridge when only its relay terminals stop the link (STA-10604)', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    for (const code of ['linked_project_terminals', 'linked_project_unowned_terminals']) {
-      const d = deps({
-        relayTerminals: vi.fn(async () => ({
-          verdict: 'live' as const,
-          count: 1,
-          bridged: true as const
-        })),
-        convert: async () => {
-          throw new Error(`quirkyd_migration_${code}:/root/my repo`)
-        }
-      })
-      const result = await resolveHostServerOnConnect(target, d)
-      expect(result).toMatchObject({
-        route: 'unserved',
-        reason: 'relay_terminals_live',
-        terminals: 1,
-        bridged: true
-      })
-      expect(result.route === 'unserved' ? result.detail : '').toContain('/root/my repo')
-      // What the renderer admits keeps the mark its bridged panes and status line read.
-      if (result.route === 'unserved') {
-        expect(admitSshManagedServerStatus(unservedServerStatus(result))).toMatchObject({
-          managedServer: { kind: 'relay', bridged: true }
-        })
-      }
-      // The fence goes, so the next connect after the terminal exits links the project.
-      expect(d.abandonConversion).toHaveBeenCalledWith(target)
-    }
-    warn.mockRestore()
-  })
-
-  it('never keeps a host connected for the bridge on any other refusal or a held move', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const bridgedTerminals = vi.fn(async () => ({
-      verdict: 'live' as const,
-      count: 1,
-      bridged: true as const
-    }))
-    const conflict = deps({
-      relayTerminals: bridgedTerminals,
-      convert: async () => {
-        throw new Error('quirkyd_migration_repository_path_conflict:/root/migrepo')
-      }
-    })
-    const refused = await resolveHostServerOnConnect(target, conflict)
-    expect(refused).toMatchObject({ route: 'unserved', reason: 'refused' })
-    expect(refused).not.toHaveProperty('bridged')
-    const held = deps({
-      relayTerminals: bridgedTerminals,
-      hasUnfinishedConversion: () => true,
-      convert: async () => {
-        throw new Error('quirkyd_migration_linked_project_terminals:/root/my repo')
-      }
-    })
-    const heldResult = await resolveHostServerOnConnect(target, held)
-    expect(heldResult).toMatchObject({ route: 'unserved', reason: 'refused', held: true })
-    expect(heldResult).not.toHaveProperty('bridged')
-    warn.mockRestore()
-  })
-
-  it('never pins a relay terminal of unknown project on the linked one, and offers the way out', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const d = deps({
-      convert: async () => {
-        throw new Error('quirkyd_migration_linked_project_unowned_terminals:/root/my repo')
-      }
-    })
-    const result = await resolveHostServerOnConnect(target, d)
-    expect(result).toMatchObject({ route: 'unserved', reason: 'refused' })
-    const detail = result.route === 'unserved' ? result.detail : ''
-    expect(detail).toContain('can’t tell which project it belongs to')
-    expect(detail).not.toContain('started in /root/my repo')
-    expect(detail).toContain('copy of /root/my repo, remove that project from this desktop')
-    warn.mockRestore()
-  })
-
-  it('keeps a staged claim of another desktop’s move a retry, since it expires', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const d = deps({
-      convert: async () => {
-        throw new Error('quirkyd_migration_staged_claim_conflict:repository-path:/root/migrepo')
-      }
-    })
-    await expect(resolveHostServerOnConnect(target, d)).resolves.toMatchObject({
-      reason: 'failed'
-    })
-    warn.mockRestore()
-  })
-
   it('publishes the code setup stopped on, so only a cause a retry clears says to retry', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const remedyFor = async (code: string) => {
       const decision = await resolveHostServerOnConnect(
         target,
         deps({
-          isEmptyHost: () => true,
           deploy: async () => ({
             outcome: 'deferred' as const,
             candidateVersion: '1.0.0',
@@ -446,7 +232,6 @@ describe('which server an SSH host runs on connect', () => {
   it('records why when even the stdio bridge cannot reach the deployed server', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const d = deps({
-      isEmptyHost: () => true,
       deploy: vi.fn(async () => {
         throw new QuirkydStdioBridgeUnavailableError('exit 127')
       })
@@ -461,24 +246,7 @@ describe('which server an SSH host runs on connect', () => {
     warn.mockRestore()
   })
 
-  it('releases a conversion stranded before staging when no tunnel reaches its server', async () => {
-    const d = deps({
-      managedEnvironmentId: () => 'env-9',
-      isFencedBeforeStaging: () => true,
-      ensureTunnel: vi.fn(async () => {
-        throw new QuirkydStdioBridgeUnavailableError('exit 127')
-      })
-    })
-    await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
-      route: 'unserved',
-      reason: 'quirkyd_unavailable',
-      detail: 'ssh_tunnel_unavailable'
-    })
-    expect(d.releaseUnreachableSetup).toHaveBeenCalledWith(target)
-    expect(d.recordUnavailable).toHaveBeenCalledWith(target, 'ssh_tunnel_unavailable')
-  })
-
-  it('keeps a staged or converted host fenced when its tunnel fails', async () => {
+  it('keeps a managed host linked when its tunnel fails', async () => {
     const failure = new QuirkydStdioBridgeUnavailableError('exit 127')
     const d = deps({
       managedEnvironmentId: () => 'env-9',
@@ -487,35 +255,7 @@ describe('which server an SSH host runs on connect', () => {
       })
     })
     await expect(resolveHostServerOnConnect(target, d)).rejects.toBe(failure)
-    expect(d.releaseUnreachableSetup).not.toHaveBeenCalled()
-  })
-
-  it('resumes an uncommitted conversion before routing to its registered server', async () => {
-    const d = deps({ managedEnvironmentId: () => 'env-9', hasUnfinishedConversion: () => true })
-    await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
-      route: 'managed',
-      environmentId: 'env-1'
-    })
-    // No census ran, so the conversion must prove the host's terminals itself.
-    expect(d.convert).toHaveBeenCalledWith(target, null)
-    expect(d.relayTerminals).not.toHaveBeenCalled()
-    expect(d.retainCommittedSource).not.toHaveBeenCalled()
-  })
-
-  it('backs an uncommitted conversion out to the relay when its commit fails', async () => {
-    const d = deps({
-      managedEnvironmentId: () => 'env-9',
-      hasUnfinishedConversion: () => true,
-      convert: vi.fn(async () => {
-        throw new Error('quirkyd_migration_source_changed')
-      })
-    })
-    await expect(resolveHostServerOnConnect(target, d)).resolves.toMatchObject({
-      route: 'unserved',
-      reason: 'failed',
-      detail: 'quirkyd_migration_source_changed'
-    })
-    expect(d.abandonConversion).toHaveBeenCalledWith(target)
+    expect(d.recordUnavailable).not.toHaveBeenCalled()
   })
 
   describe('updating a managed host on connect', () => {

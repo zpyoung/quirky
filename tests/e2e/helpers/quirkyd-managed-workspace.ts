@@ -1,14 +1,14 @@
 /**
  * A repository workspace on an quirkyd-managed Docker SSH host, reached the way users reach one:
- * a saved SSH profile whose first connect deploys the managed server. Plus the terminal moves the
+ * a saved SSH host whose first connect deploys the managed server, with the project added on it. Plus the terminal moves the
  * managed-host journey specs share, driven through the tab bar and the keyboard.
  */
 import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from './quirky-app'
 import { createRestartSession } from './quirky-restart'
 import { startQuirkydConvertHost, type QuirkydConvertHost } from './quirkyd-convert-host'
-import { seedRelayEraProfile, type RelayEraProfile } from './quirkyd-upgrade-profile'
-import { convertAndRetain } from './quirkyd-convert-flow'
+import { seedSavedSshHost } from './saved-ssh-host-seed'
+import { connectAndAddProjects, type ManagedHostProjects } from './quirkyd-convert-flow'
 import { readPairedPaneContent } from './paired-host-terminal'
 import { waitForSessionReady, waitForStartupWorktreeRefresh } from './store'
 import { dismissTransientAnnouncement } from './ssh-config-host-picker'
@@ -56,7 +56,7 @@ export async function withManagedHost(
 export type ManagedWorkspace = {
   app: ElectronApplication
   page: Page
-  seeded: RelayEraProfile
+  seeded: ManagedHostProjects
   environmentId: string
 }
 
@@ -65,16 +65,14 @@ export type ManagedProfileOptions = {
   repoPath?: string
   /** Overrides the host's folder workspace, e.g. to keep /tmp outside every workspace. */
   folderPath?: string
-  /** Passed through to the relay-era seed, e.g. an unsaved editor draft. */
-  seed?: Pick<NonNullable<Parameters<typeof seedRelayEraProfile>[3]>, 'draftContent'>
-  /** Runs on the profile-creating launch, before the SSH profile is seeded. */
+  /** Runs on the profile-creating launch, before the SSH host is saved. */
   beforeSeed?: (page: Page) => Promise<void>
-  /** Runs as soon as the converting launch starts, before the session is ready. */
-  onLaunch?: (page: Page, seeded: RelayEraProfile) => void | Promise<void>
+  /** Runs as soon as the connecting launch starts, before the session is ready. */
+  onLaunch?: (page: Page) => void | Promise<void>
 }
 
-/** Seeds a relay-era profile and converts it; each launch is recorded on `fixture` for teardown. */
-export async function launchConvertedProfile(
+/** Saves the host, connects it and adds its projects; `fixture` records each launch for teardown. */
+export async function launchManagedProfile(
   fixture: ManagedHostFixture,
   options: ManagedProfileOptions = {}
 ): Promise<ManagedWorkspace> {
@@ -86,30 +84,25 @@ export async function launchConvertedProfile(
   await options.beforeSeed?.(first.page)
   await session.close(first.app)
   fixture.app = null
-  const seeded = seedRelayEraProfile(
-    session.userDataDir,
-    host.input,
-    {
-      repoPath: options.repoPath ?? host.remoteRepoPath,
-      folderPath: options.folderPath ?? host.remoteFolderPath
-    },
-    options.seed
-  )
+  const targetId = seedSavedSshHost(session.userDataDir, host.input)
   const { app, page } = await session.launch()
   fixture.app = app
-  await options.onLaunch?.(page, seeded)
+  await options.onLaunch?.(page)
   await waitForSessionReady(page)
-  await convertAndRetain(page, session.userDataDir, seeded)
-  const environmentId = await managedEnvironmentId(page, seeded.targetId)
-  return { app, page, seeded, environmentId }
+  const seeded = await connectAndAddProjects(page, {
+    targetId,
+    repoPath: options.repoPath ?? host.remoteRepoPath,
+    folderPath: options.folderPath ?? host.remoteFolderPath
+  })
+  return { app, page, seeded, environmentId: seeded.environmentId }
 }
 
-/** Like `launchConvertedProfile`, and leaves the managed repository active. */
+/** Like `launchManagedProfile`, and leaves the managed repository active. */
 export async function launchManagedWorkspace(
   fixture: ManagedHostFixture,
   options: ManagedProfileOptions = {}
 ): Promise<ManagedWorkspace> {
-  const workspace = await launchConvertedProfile(fixture, options)
+  const workspace = await launchManagedProfile(fixture, options)
   await activateManagedWorkspace(
     workspace.page,
     workspace.seeded.worktreeId,
@@ -134,16 +127,6 @@ export async function relaunchManagedApp(
   await waitForSessionReady(page)
   await waitForStartupWorktreeRefresh(page)
   return page
-}
-
-export async function managedEnvironmentId(page: Page, targetId: string): Promise<string> {
-  const environment = (await page.evaluate(() => window.api.runtimeEnvironments.list())).find(
-    (entry) => entry.quirkydDeployment?.sshTargetId === targetId
-  )
-  if (!environment) {
-    throw new Error(`No managed server registered for ${targetId}`)
-  }
-  return environment.id
 }
 
 export async function activateManagedWorkspace(

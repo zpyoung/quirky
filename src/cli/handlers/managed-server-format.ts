@@ -15,9 +15,6 @@ export function formatManagedServerStatus(status: QuirkydManagedRuntimeStatus): 
       `Interrupted ${status.recovery.operation} of ${status.recovery.version} (${status.recovery.phase}); run \`quirky environment recover\`.`
     )
   }
-  if (status.migration) {
-    lines.push(`Migration into this server: ${status.migration.phase}`)
-  }
   if (status.deferredUpdate) {
     lines.push(
       `Deferred update to ${status.deferredUpdate.candidateVersion}: ${status.deferredUpdate.reason}`

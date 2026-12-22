@@ -38,7 +38,7 @@ describe('a linked server another desktop stopped (P1-D)', () => {
     })
     expect(d.autoUpdate).toHaveBeenCalledWith('env-9', expect.anything())
     expect(d.progress).toHaveBeenCalledWith(target, 'updating')
-    expect(d.relayTerminals).not.toHaveBeenCalled()
+    expect(d.deploy).not.toHaveBeenCalled()
   })
 
   it('keeps the not-activated note when the redeploy did not run', async () => {

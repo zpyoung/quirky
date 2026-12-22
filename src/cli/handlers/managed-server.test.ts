@@ -189,7 +189,6 @@ describe('managed server CLI verbs', () => {
         rollbackAvailable: true,
         recovery: null,
         terminals: { liveSessions: null },
-        migration: null,
         deferredUpdate: null
       }),
       []
@@ -222,7 +221,6 @@ describe('managed server CLI verbs', () => {
       rollbackAvailable: false,
       recovery: null,
       terminals: { liveSessions: 0 },
-      migration: null,
       deferredUpdate: null
     })
     await run('environment status', status, [])

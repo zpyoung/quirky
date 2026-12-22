@@ -11,7 +11,7 @@ import {
   utimesSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   lockAgeSecondsCommand,
@@ -19,18 +19,32 @@ import {
   tryStealInstallLockCommand
 } from '../managed-server/install/remote-install-lock-commands'
 import {
+  listRemoteInstallBaseDirsCommand,
+  MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES,
   moveRemoteTreeCommand,
   probeRemoteInstallCompleteCommand,
   readRemoteHomeCommand,
   removeRemoteTreeCommand
 } from './ssh-remote-commands'
-import { QUIRKYD_INSTALL_MODEL } from '../managed-server/install/remote-install-model'
+import {
+  QUIRKYD_INSTALL_MODEL,
+  RELAY_INSTALL_MODEL
+} from '../managed-server/install/remote-install-model'
 import { getRemoteHostPlatform } from './ssh-remote-platform'
+import {
+  createRelayGcListingFixture,
+  readUncappedRelayGcPaths,
+  runCappedRelayGcShellCommand,
+  SSH_EXEC_OUTPUT_CAP_CHARS
+} from '../managed-server/install/remote-install-gc-listing.test-fixture'
 
 const posix = getRemoteHostPlatform('linux-x64')
 const nativePosix = getRemoteHostPlatform(
   process.platform === 'darwin' ? 'darwin-arm64' : 'linux-x64'
 )
+
+const listRelayBaseDirsCommand = (baseDir: string): string =>
+  listRemoteInstallBaseDirsCommand(baseDir, RELAY_INSTALL_MODEL)
 
 function probeQuirkydInstalledCommand(host: typeof posix, dir: string): string {
   return probeRemoteInstallCompleteCommand(dir, [
@@ -133,6 +147,53 @@ describe('ssh remote command builders', () => {
     expect(moveRemoteTreeCommand('/relay/old', '/relay/old.gc-tombstone')).toContain(
       "mv '/relay/old' '/relay/old.gc-tombstone'"
     )
+  })
+
+  it('bounds real POSIX GC output with more than the exec-cap stage population', async () => {
+    const fixture = createRelayGcListingFixture()
+    try {
+      const paths = await readUncappedRelayGcPaths(fixture.findCommand)
+      expect(paths.join('\n').length).toBeGreaterThan(SSH_EXEC_OUTPUT_CAP_CHARS)
+      const cappedRaw = await runCappedRelayGcShellCommand(`${fixture.findCommand} | LC_ALL=C sort`)
+      expect(cappedRaw.length).toBe(SSH_EXEC_OUTPUT_CAP_CHARS)
+      for (const name of fixture.validNames) {
+        expect(cappedRaw).not.toContain(join(fixture.root, name))
+      }
+
+      const output = await runCappedRelayGcShellCommand(listRelayBaseDirsCommand(fixture.root))
+      const entries = output.trim().split('\n')
+
+      expect([...entries].sort()).toEqual(['relay-0.1.0+aaa', 'relay-0.1.0+bbb'])
+      expect(Buffer.byteLength(output)).toBeLessThan(1_024)
+      expect(entries.length).toBeLessThanOrEqual(MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES)
+
+      fixture.fillValidEntryBoundary()
+      const validNames = new Set(fixture.validNames)
+      const unboundedEntries = (await readUncappedRelayGcPaths(fixture.findCommand))
+        .map((path) => basename(path))
+        .filter((name) => validNames.has(name))
+      expect(unboundedEntries).toHaveLength(65)
+      const boundedOutput = await runCappedRelayGcShellCommand(
+        listRelayBaseDirsCommand(fixture.root)
+      )
+      const boundedEntries = boundedOutput.trim().split('\n')
+      expect(boundedEntries).toEqual(unboundedEntries.slice(0, 64))
+      expect(boundedEntries).toHaveLength(64)
+      expect(new Set(boundedEntries).size).toBe(64)
+      expect(Buffer.byteLength(boundedOutput)).toBeLessThan(1_024)
+    } finally {
+      fixture.dispose()
+    }
+  }, 30_000)
+
+  it('fails closed when real POSIX GC enumeration fails', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'quirky-relay-gc-failure-'))
+    try {
+      const command = `find() { return 23; }\n${listRelayBaseDirsCommand(root)}`
+      await expect(runShellCommand(command)).rejects.toThrow('shell exited 1')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('computes install-lock age on the remote host clock', () => {

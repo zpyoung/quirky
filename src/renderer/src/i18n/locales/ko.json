@@ -12038,7 +12038,6 @@
           "row": {
             "notRunning": "실행 중이 아님",
             "refresh": "상태 새로 고침",
-            "migration": "마이그레이션: {{phase}}",
             "update": "업데이트",
             "updateAnyway": "그래도 업데이트",
             "notNow": "나중에",
@@ -12071,9 +12070,6 @@
             "submit": "서버 배포",
             "running": "배포 중…"
           },
-          "pending": {
-            "resume": "재개"
-          },
           "access": {
             "title": "페어링된 서버의 SSH 액세스",
             "linked": "SSH를 통한 {{name}}",
@@ -12095,12 +12091,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "관리형 서버"
           },
-          "phase": {
-            "fenced": "호스트 잠김",
-            "staged": "복사 준비됨",
-            "committed": "복사 확정됨",
-            "retired": "완료"
-          },
           "recovery": {
             "activate": "업데이트가 중단되었습니다",
             "rollback": "롤백이 중단되었습니다",
@@ -12110,36 +12100,12 @@
             "unknown": "실행 중인 터미널: 알 수 없음",
             "count": "실행 중인 터미널: {{count}}"
           },
-          "blocker": {
-            "notFound": "SSH 호스트가 사라졌습니다.",
-            "owned": "이 SSH 호스트에서는 이미 Quirky가 실행 중입니다.",
-            "catalog": "이 호스트의 프로젝트는 아직 이동할 수 없습니다.",
-            "terminals": "이 호스트의 터미널이 아직 실행 중입니다({{count}}개). 먼저 닫으세요.",
-            "portForwards": "저장된 포트 포워딩은 SSH 호스트에 그대로 남습니다.",
-            "dependents": "아직 이동할 수 없는 상태: {{kinds}}.",
-            "unverifiable": "Quirky가 저장된 {{sources}}을(를) 읽을 수 없어 무엇이 이동할지 판단할 수 없습니다."
-          },
-          "kind": {
-            "portForward": "포트 포워딩",
-            "terminalLease": "터미널",
-            "terminalRecovery": "터미널 복구 기록",
-            "workspaceSession": "열린 탭과 레이아웃",
-            "worktreeMetadata": "워크트리 세부 정보",
-            "worktreeLineage": "워크트리 기록",
-            "workspaceLineage": "워크스페이스 기록",
-            "sparsePreset": "스파스 체크아웃 사전 설정",
-            "retiredWorktreeName": "종료된 워크트리 이름",
-            "automation": "자동화",
-            "automationRun": "자동화 실행",
-            "mobileTabSelection": "모바일 탭 선택",
-            "uiRouting": "사이드바 및 필터 설정"
-          },
           "loadFailed": "Quirky가 SSH 호스트와 미완료 이동을 불러오지 못했습니다. 설정을 다시 열어 시도하세요.",
           "outcome": {
             "activeServer": "완료되지 않음: 이 서버는 새 프로젝트의 기본 호스트입니다. 중지하기 전에 고급에서 다른 호스트를 선택하세요.",
             "live": "완료되지 않음: 이 서버의 터미널이 아직 실행 중입니다. 닫고 다시 시도하세요.",
             "unverifiable": "완료되지 않음: Quirky가 이 서버에서 무엇이 실행 중인지 확인하지 못했습니다. 호스트에 연결할 수 있을 때 다시 시도하세요.",
-            "migration": "완료되지 않음: 이 서버로의 이동이 끝나지 않았습니다. 먼저 재개하세요.",
+            "movedProjects": "완료되지 않음: 이전 버전의 Quirky가 이 서버로 프로젝트를 옮겼으므로 롤백하면 프로젝트가 손실될 수 있습니다.",
             "deferred": "아직 완료되지 않음: 서버가 아직 준비되지 않았습니다. 나중에 다시 시도하세요.",
             "stopIncomplete": "완료되지 않음: 현재 서버가 종료되었는지 Quirky가 확인하지 못해 업데이트를 시작하지 않았습니다. 다시 시도하기 전에 호스트의 ~/.quirky-remote 아래 서버 설치 폴더에 있는 quirkyd.log를 확인하세요.",
             "rollbackStopIncomplete": "완료되지 않음: 현재 서버가 종료되었는지 Quirky가 확인하지 못해 롤백을 시작하지 않았습니다. 다시 시도하기 전에 호스트의 ~/.quirky-remote 아래 서버 설치 폴더에 있는 quirkyd.log를 확인하세요.",
@@ -12174,8 +12140,6 @@
           "updateFailedPrevious": "Quirky 서버를 이전 버전으로 실행합니다. 업데이트에 실패했습니다.",
           "refusedBlocked": "아직 이 호스트에 Quirky가 설정되지 않음: 호스트의 무언가가 이동을 막고 있습니다.",
           "refusedBlockedReason": "아직 이 호스트에 Quirky가 설정되지 않았습니다. {{reason}}",
-          "refusedLeaveBehind": "이 호스트의 저장된 항목 일부는 Quirky 서버로 옮길 수 없습니다: {{items}}. ‘그래도 이동’을 선택하면 호스트에 연결하고 해당 항목은 이 컴퓨터에 남깁니다.",
-          "refusedLeaveBehindUnnamed": "이 호스트의 저장된 항목 일부는 Quirky 서버로 옮길 수 없습니다. ‘그래도 이동’을 선택하면 호스트에 연결하고 해당 항목은 이 컴퓨터에 남깁니다.",
           "unsupported": "이 버전의 Quirky는 이 호스트를 지원하지 않습니다({{reason}}). 계속 사용하려면 이전 버전의 Quirky를 설치하세요.",
           "unsupportedUnknown": "이 버전의 Quirky는 이 호스트를 지원하지 않습니다. 계속 사용하려면 이전 버전의 Quirky를 설치하세요.",
           "tunnelUnsupported": "이 버전의 Quirky는 이 호스트를 지원하지 않습니다. 호스트의 SSH 서버가 포트 포워딩을 허용하지 않으며, SSH 세션을 통해서도 Quirky 서버에 연결할 수 없었습니다. 계속 사용하려면 이전 버전의 Quirky를 설치하세요.",
@@ -12184,7 +12148,6 @@
           "setupStopUnmanagedRuntime": "이 앱에서 시작하지 않은 Quirky 서버가 아직 이 호스트의 Quirky 데이터를 사용 중인 것으로 보입니다. 호스트에서 중지한 뒤 다시 연결하세요. 설정 > SSH 호스트의 이 호스트 세부 정보에 해당 프로세스가 표시됩니다.",
           "setupSeeDetails": "Quirky가 이 호스트에서 서버를 시작하지 못했습니다. 원인은 설정 > SSH 호스트의 이 호스트 세부 정보에 있습니다.",
           "moveHeld": "서버의 사본을 확인하지 못해 Quirky가 이 호스트의 프로젝트를 호스트의 Quirky 서버로 옮기는 작업을 일시 중지했습니다. 손실된 것은 없습니다. 이동이 끝날 때까지 호스트는 프로젝트를 유지한 채 잠겨 있습니다. 다시 연결하면 재개됩니다. 서버를 되살릴 수 없다면 설정 > SSH 호스트의 Quirky에서 중지하거나 잊기를 선택하세요.",
-          "olderTerminalsBridged": "아직 이 호스트에 Quirky가 설정되지 않았습니다. 이전 버전의 Quirky에서 시작한 터미널이 이 호스트의 프로젝트에서 아직 실행 중입니다. 터미널은 여기에서 계속 작동합니다. 닫거나 호스트에서 종료한 후 다시 연결하세요.",
           "olderTerminalsUncounted": "이전 버전의 Quirky에서 시작한 터미널이 이 호스트에서 아직 실행 중이며 저절로 종료되지 않습니다. 해당 버전의 Quirky에서 닫거나 호스트에서 종료한 후 다시 연결하세요.",
           "olderTerminalsUnverifiable": "이전 버전의 Quirky에서 시작한 터미널이 종료되었는지 확인할 수 없습니다. 다시 연결하여 다시 시도하세요.",
           "olderTerminals_one": "이전 버전의 Quirky에서 시작한 터미널 {{count}}개가 이 호스트에서 아직 실행 중이며 저절로 종료되지 않습니다. 해당 버전의 Quirky에서 닫거나 호스트에서 종료한 후 다시 연결하세요.",
@@ -12203,35 +12166,6 @@
           "behindNoTemplate": "이 앱이 업데이트할 수 없는 Quirky 서버를 실행합니다. 이 빌드에는 이 호스트용 서버가 없습니다.",
           "behindMigrating": "Quirky 서버를 실행합니다. 프로젝트 이동이 끝나면 업데이트됩니다.",
           "behindCheckFailed": "Quirky 서버를 실행합니다. Quirky가 이 앱보다 뒤처졌는지 확인하지 못했습니다."
-        },
-        "deltaMove": {
-          "action": "새 프로젝트 이동…",
-          "title": "새 프로젝트 이동",
-          "description": "이 호스트의 프로젝트가 호스트의 Quirky 서버로 이동한 뒤에 이전 버전의 Quirky가 이 호스트를 변경했습니다. 생성된 항목을 서버에 추가하며, 서버에 이미 있는 내용 위에 병합하지는 않습니다.",
-          "added": "서버에 추가됨",
-          "nothingNew": "추가할 새 항목이 없습니다.",
-          "notReflected": "이전 버전에서 변경되거나 제거됨. 서버는 자체 복사본을 유지합니다.",
-          "cancel": "취소",
-          "confirm": "새 프로젝트 이동",
-          "kind": {
-            "repository": "저장소 {{name}}",
-            "folder": "폴더 {{name}}",
-            "group": "프로젝트 그룹 {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "서버 버전 유지…",
-          "title": "서버 버전 유지",
-          "description": "이 호스트는 현재의 Quirky 서버를 그대로 계속 사용합니다. 이전 버전의 Quirky가 여기에서 추가하거나 변경한 내용은 이동되지 않으며, 정리될 때까지 이 컴퓨터의 저장된 설정에만 남습니다.",
-          "cancel": "취소",
-          "confirm": "서버 버전 유지"
-        },
-        "moveAnyway": {
-          "action": "그래도 이동…",
-          "title": "이 호스트를 그래도 이동",
-          "description": "Quirky는 아래에 저장된 항목을 제외하고 {{host}}에 자신을 설정합니다. 이 항목들은 이 컴퓨터에 남아 있으며 {{host}}에는 표시되지 않습니다. 저장하지 않은 편집은 보존되며 절대 삭제되지 않습니다.",
-          "cancel": "취소",
-          "confirm": "그래도 이동"
         },
         "ZcodeCliSetupSection": {
           "apiKey": "ZCode API 키 설정",
@@ -12434,7 +12368,6 @@
           "pasteAccessLink": "액세스 링크 붙여 넣기",
           "checkForUpdates": "업데이트 확인",
           "emptyDescription": "개발 머신, 클라우드 머신 또는 집에 있는 데스크톱을 페어링하세요. 이 컴퓨터가 절전 모드여도 세션은 그곳에서 계속 실행됩니다.",
-          "movePaused": "이전 일시 중지됨",
           "shareTitle": "이 컴퓨터 공유",
           "done": "완료",
           "unreachableLead": "Quirky가 이 서버에 연결하지 못했습니다.",

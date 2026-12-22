@@ -12052,7 +12052,6 @@
           "row": {
             "notRunning": "未运行",
             "refresh": "刷新状态",
-            "migration": "迁移：{{phase}}",
             "update": "更新",
             "updateAnyway": "仍然更新",
             "notNow": "暂不",
@@ -12085,9 +12084,6 @@
             "submit": "部署服务器",
             "running": "正在部署…"
           },
-          "pending": {
-            "resume": "继续"
-          },
           "access": {
             "title": "配对服务器的 SSH 访问",
             "linked": "{{name}}（通过 SSH）",
@@ -12109,12 +12105,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "受管服务器"
           },
-          "phase": {
-            "fenced": "主机已锁定",
-            "staged": "副本已暂存",
-            "committed": "副本已提交",
-            "retired": "已完成"
-          },
           "recovery": {
             "activate": "更新已中断",
             "rollback": "回滚已中断",
@@ -12124,36 +12114,12 @@
             "unknown": "正在运行的终端：未知",
             "count": "正在运行的终端：{{count}}"
           },
-          "blocker": {
-            "notFound": "该 SSH 主机已不存在。",
-            "owned": "Quirky 已在此 SSH 主机上运行。",
-            "catalog": "此主机上的项目尚无法迁移。",
-            "terminals": "此主机上的终端仍在运行（{{count}}）。请先关闭它们。",
-            "portForwards": "已保存的端口转发会保留在 SSH 主机上。",
-            "dependents": "尚无法迁移的状态：{{kinds}}。",
-            "unverifiable": "Quirky 无法读取其保存的 {{sources}}，因此无法确定将迁移哪些内容。"
-          },
-          "kind": {
-            "portForward": "端口转发",
-            "terminalLease": "终端",
-            "terminalRecovery": "终端恢复记录",
-            "workspaceSession": "打开的选项卡和布局",
-            "worktreeMetadata": "工作树详情",
-            "worktreeLineage": "工作树历史",
-            "workspaceLineage": "工作区历史",
-            "sparsePreset": "稀疏检出预设",
-            "retiredWorktreeName": "已停用工作树名称",
-            "automation": "自动化",
-            "automationRun": "自动化运行记录",
-            "mobileTabSelection": "移动端选项卡选择",
-            "uiRouting": "侧边栏和筛选设置"
-          },
           "loadFailed": "Quirky 无法加载 SSH 主机和未完成的迁移。请重新打开设置以重试。",
           "outcome": {
             "activeServer": "未完成：此服务器是新项目的默认主机。请先在“高级”中选择另一个主机，然后再停止它。",
             "live": "未完成：此服务器上的终端仍在运行。请关闭它们后重试。",
             "unverifiable": "未完成：Quirky 无法确认此服务器上正在运行什么。请在主机可访问时重试。",
-            "migration": "未完成：迁移到此服务器的操作尚未完成。请先继续该操作。",
+            "movedProjects": "未完成：旧版 Quirky 已将项目移至此服务器，回滚可能会丢失这些项目。",
             "deferred": "尚未完成：服务器尚未准备好执行此操作。请稍后重试。",
             "stopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有开始更新。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
             "rollbackStopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有回滚。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
@@ -12188,8 +12154,6 @@
           "updateFailedPrevious": "在其先前版本上运行 Quirky 服务器；更新失败。",
           "refusedBlocked": "此主机尚未设置 Quirky：主机上的某些因素阻止了迁移。",
           "refusedBlockedReason": "此主机尚未设置 Quirky。{{reason}}",
-          "refusedLeaveBehind": "此主机的部分已保存项目无法移到其 Quirky 服务器：{{items}}。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
-          "refusedLeaveBehindUnnamed": "此主机的部分已保存项目无法移到其 Quirky 服务器。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
           "unsupported": "此版本的 Quirky 不支持此主机（{{reason}}）。如需继续使用，请安装旧版本的 Quirky。",
           "unsupportedUnknown": "此版本的 Quirky 不支持此主机。如需继续使用，请安装旧版本的 Quirky。",
           "tunnelUnsupported": "此版本的 Quirky 不支持此主机：其 SSH 服务器不允许端口转发，Quirky 也无法通过 SSH 会话连接到其服务器。如需继续使用，请安装旧版本的 Quirky。",
@@ -12198,7 +12162,6 @@
           "setupStopUnmanagedRuntime": "一个并非由此应用启动的 Quirky 服务器似乎仍在使用此主机的 Quirky 数据。请在主机上停止它，然后重新连接。设置 > SSH 主机中此主机的详细信息会列出其进程。",
           "setupSeeDetails": "Quirky 无法在此主机上启动其服务器。原因见设置 > SSH 主机中此主机的详细信息。",
           "moveHeld": "由于无法确认服务器上的副本，Quirky 已暂停将此主机的项目迁移到主机上的 Quirky 服务器。没有任何数据丢失：在迁移完成之前，主机会保留其项目并保持锁定。重新连接即可继续。如果服务器无法恢复，请在“设置 > SSH 主机上的 Quirky”中停止或忘记它。",
-          "olderTerminalsBridged": "此主机尚未设置 Quirky：由旧版本 Quirky 启动的终端仍在此主机的项目中运行。它们在这里仍可正常使用。请关闭它们或在主机上结束它们，然后重新连接。",
           "olderTerminalsUncounted": "由旧版本 Quirky 启动的终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",
           "olderTerminalsUnverifiable": "Quirky 无法确认由旧版本 Quirky 启动的终端是否已退出。请重新连接后重试。",
           "olderTerminals_one": "由旧版本 Quirky 启动的 {{count}} 个终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",
@@ -12217,35 +12180,6 @@
           "behindNoTemplate": "运行的 Quirky 服务器无法由此应用更新；此版本没有适用于此主机的服务器。",
           "behindMigrating": "运行 Quirky 服务器，它会在项目迁移完成后更新。",
           "behindCheckFailed": "运行 Quirky 服务器；Quirky 无法检查它是否落后于此应用。"
-        },
-        "deltaMove": {
-          "action": "迁移新项目…",
-          "title": "迁移新项目",
-          "description": "此主机的项目迁移到主机上的 Quirky 服务器后，较旧版本的 Quirky 又更改了此主机。这会将它所创建的内容添加到服务器；绝不会覆盖服务器已有的内容。",
-          "added": "已添加到服务器",
-          "nothingNew": "没有可添加的新内容。",
-          "notReflected": "在较旧版本上已更改或移除；服务器会保留自己的副本",
-          "cancel": "取消",
-          "confirm": "迁移新项目",
-          "kind": {
-            "repository": "仓库 {{name}}",
-            "folder": "文件夹 {{name}}",
-            "group": "项目组 {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "保留服务器的版本…",
-          "title": "保留服务器的版本",
-          "description": "此主机将按原样继续使用其 Quirky 服务器。较旧版本的 Quirky 在此处添加或更改的内容不会被迁移；它们只会保留在这台电脑保存的设置中，直到被清理。",
-          "cancel": "取消",
-          "confirm": "保留服务器的版本"
-        },
-        "moveAnyway": {
-          "action": "仍要迁移…",
-          "title": "仍要迁移此主机",
-          "description": "Quirky 会在 {{host}} 上完成设置，但不包含下列已保存的项目。它们会保留在这台电脑上，不会出现在 {{host}} 上。未保存的编辑会被保留，绝不会被删除。",
-          "cancel": "取消",
-          "confirm": "仍要迁移"
         },
         "SettingsHostScopePicker": {
           "label": "主机",
@@ -12434,7 +12368,6 @@
           "pasteAccessLink": "粘贴访问链接",
           "checkForUpdates": "检查更新",
           "emptyDescription": "配对开发机、云主机或家里的台式机。此电脑休眠时，会话会继续在那里运行。",
-          "movePaused": "迁移已暂停",
           "shareTitle": "共享此电脑",
           "done": "完成",
           "unreachableLead": "Quirky 无法访问此服务器。",

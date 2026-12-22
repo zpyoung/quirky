@@ -3,7 +3,7 @@ import { expect, test } from './helpers/quirky-app'
 import { serverCall } from './helpers/quirkyd-convert-flow'
 import {
   activateManagedWorkspace,
-  launchConvertedProfile,
+  launchManagedProfile,
   relaunchManagedApp,
   skipUnlessManagedDockerHost,
   withManagedHost
@@ -32,7 +32,7 @@ test('open remote Markdown previews discover host-created documents', async (// 
     host.exec!(
       `printf '# ${marker}\n\nHost-owned Markdown.\n\n[[LATE]]\n' > '${host.remoteRepoPath}/README.md'`
     )
-    const { seeded, environmentId } = await launchConvertedProfile(fixture, {
+    const { seeded, environmentId } = await launchManagedProfile(fixture, {
       onLaunch: (page) => captureRendererMessages(page, '[renderer-error]')
     })
     const page = await relaunchManagedApp(fixture, (page) =>

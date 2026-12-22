@@ -646,9 +646,6 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
-      # COMPAT(legacy-relay-bridge): the bridge spec builds 1.4.224's relay from its tagged sources.
-      - name: Fetch the 1.4.224 relay sources
-        run: git fetch --no-tags --depth=1 https://github.com/stablyai/orca.git +refs/tags/v1.4.224:refs/tags/v1.4.224
       - name: Install headless tools
         env: *quirkyd_e2e_tool_packages
         run: *install_e2e_tools
@@ -663,7 +660,7 @@ jobs:
         with:
           name: e2e-quirkyd-glibc-slot${{ inputs.artifact_suffix }}
           path: out/quirkyd-prebuilds/
-      # Built to a path the app does not look at by default, so the relay-era phase has no template.
+      # Built to a path the app does not look at by default, so each spec chooses when it has one.
       # The switch-on leg deploys a switch-on server, so both sides of the host run one layout owner.
       - name: Build the linux-x64-glibc quirkyd template
         env:

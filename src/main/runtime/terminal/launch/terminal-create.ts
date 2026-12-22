@@ -8,7 +8,6 @@ import { createIdempotentCallback } from '../../quirky-runtime-report-pty-spawn-
 import { recordPtySurface, spawnSurfaceClaimSequence } from '../../pty-recorded-surface-topology'
 import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch/agent-launch-token'
 import { seedPtyLaunchTitle } from './pty-launch-title'
-import { migratedPaneRestoreHint } from '../../migrated-pane-restore-cwd'
 import { resolveLaunchCommandPaneAgent } from '../../runtime-agent-launch-resolution'
 import { paneSize, resolvePtyFirstSize } from '../../../ipc/pty/pty-first-size'
 
@@ -58,10 +57,7 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
       let preAllocatedHandle =
         launchOpts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
       let { tabId, leafId, paneKey } = dependencies.allocateTerminalPaneIdentity(launchOpts)
-      const restoreHint = migratedPaneRestoreHint(this.store, workspace, paneKey)
-      const reportPtySpawnCommitted = createIdempotentCallback(
-        restoreHint.consumeThen(launchOpts.onPtySpawnCommitted)
-      )
+      const reportPtySpawnCommitted = createIdempotentCallback(launchOpts.onPtySpawnCommitted)
       // Claimed before any await, so a concurrent create of this pane cannot slip in between.
       const claimedStablePaneCreate = ptyController.claimStablePaneCreate?.({
         worktreeId: workspace.id,
@@ -179,8 +175,6 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
         return result
       }
       try {
-        // A pane moved from another host reopens where it last was, until a spawn commits.
-        cwd = (await restoreHint.peekCwd(launchOpts.cwd)) ?? cwd
         if (launchOpts.signal?.aborted) {
           throw new Error('client_disconnected')
         }
@@ -203,7 +197,6 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
         if (!result.stablePaneOwner) {
           reportPtySpawnCommitted()
         }
-        restoreHint.consume()
         const savedStartupCwd = result.savedStartupCwd ?? cwd
         // Why here: refused before a handle, snapshot or reveal could pose the live PTY as new.
         const adoptedStablePane = dependencies.admitStablePaneAdoption(result, launchOpts)

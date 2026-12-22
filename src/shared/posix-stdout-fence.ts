@@ -45,24 +45,6 @@ export function buildPosixStdoutFence(
   }
 }
 
-/**
- * Same fence on one line that sh, bash, zsh, fish and csh all parse, for a payload run by the
- * user's own login shell. It cannot carry the payload's exit status (fish and csh have no `$?`),
- * so the command always exits with the closing printf's status.
- */
-export function buildAnyShellStdoutFence(
-  command: string,
-  label: string,
-  nonce: string = nextPosixStdoutFenceNonce()
-): PosixStdoutFence {
-  const { printBegin, printEnd, ...markers } = fenceMarkers(label, nonce)
-  return {
-    ...markers,
-    // Unquoted: nested quoting differs between these shells, and the markers need none.
-    command: `printf %s ${printBegin.join(' ')}; ${command}; printf %s ${printEnd.join(' ')}`
-  }
-}
-
 type FenceMarkers = Omit<PosixStdoutFence, 'command'> & {
   /** `printf %s` arguments that join into each marker. */
   printBegin: [string, string]

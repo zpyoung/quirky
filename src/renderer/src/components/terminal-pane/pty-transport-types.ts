@@ -232,7 +232,7 @@ export type PtyTransport = {
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
   /** Capability-negotiated delivery gate; bridged SSH can also request replay for a renderer-side gap. */
-  setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
+  setOutputPaused?: (paused: boolean) => boolean
   /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
   setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (

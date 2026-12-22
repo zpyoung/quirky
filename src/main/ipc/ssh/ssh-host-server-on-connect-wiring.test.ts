@@ -7,16 +7,20 @@ import { closeTestStores, createSqliteTestStore } from '../../persistence-test-h
 import { Store } from '../../persistence/loading-store/store'
 import { QuirkydHostUnsupportedError } from '../../quirkyd/quirkyd-host-unavailable'
 import { RemoteNodeRuntimeNoexecError } from '../../ssh/quirkyd-remote-node-runtime-report'
-import { allowsDirectSshRelay, SshConnectionStore } from '../../ssh/connection/ssh-connection-store'
+import { SshConnectionStore } from '../../ssh/connection/ssh-connection-store'
 import { resolveHostServerOnConnect } from '../../ssh/ssh-host-server-on-connect'
 import { unservedHostServerMessage } from '../../ssh/ssh-host-unserved-status'
+import { listQuirkydMigrationSourceCutovers } from '../../ssh/quirkyd-migration-cutover-journal'
+import {
+  quirkydMigrationCutoverFixture,
+  seedQuirkydMigrationJournal
+} from '../../ssh/quirkyd-migration-cutover-fixture'
 
 const mocks = vi.hoisted(() => {
   const registry: { current: unknown } = { current: null }
   return {
     registry,
     deploy: vi.fn(),
-    convert: vi.fn(),
     tunnel: vi.fn(async () => undefined),
     broadcast: vi.fn()
   }
@@ -30,16 +34,12 @@ vi.mock('../../ssh/targets/ssh-target-registry', () => ({
 vi.mock('../../managed-server/lifecycle/quirkyd-runtime-deployment', () => ({
   createManagedQuirkydEnvironment: mocks.deploy
 }))
-vi.mock('../../managed-server/lifecycle/quirkyd-runtime-conversion', () => ({
-  convertSshTargetToManagedQuirkyd: mocks.convert
-}))
 vi.mock('../../managed-server/lifecycle/quirkyd-managed-tunnel', () => ({
   ensureQuirkydManagedTunnel: mocks.tunnel
 }))
 vi.mock('../../quirkyd/quirkyd-artifact-materializer', () => ({ hasQuirkydTemplate: () => true }))
 vi.mock('./ssh-renderer-broadcast', () => ({ broadcastSshState: mocks.broadcast }))
 vi.mock('./ssh-ipc-context', () => ({ getCurrentMainWindow: () => null }))
-vi.mock('./ssh-session-teardown', () => ({ disconnectRegisteredSshTarget: vi.fn() }))
 
 const { hostServerOnConnectDeps } = await import('./ssh-host-server-on-connect-wiring')
 const { connectInFlight } = await import('./ssh-connect-attempt-registry')
@@ -74,7 +74,7 @@ afterEach(async () => {
 const target = (): SshTarget => store.getSshTarget(TARGET.id)!
 
 describe('connect-time server decision against the real profile', () => {
-  it('releases an empty host claim when quirkyd cannot run, records why, and keeps the relay', async () => {
+  it('releases an empty host claim when quirkyd cannot run, and records why', async () => {
     mocks.deploy.mockImplementation(async () => {
       // The real deploy claims the host before it finds the template missing the target.
       store.updateSshTarget(TARGET.id, {
@@ -97,7 +97,6 @@ describe('connect-time server decision against the real profile', () => {
       reason: 'unsupported_host',
       appVersion: '1.5.0'
     })
-    expect(allowsDirectSshRelay(target())).toBe(true)
 
     // Not retried on the next connect of the same build.
     mocks.deploy.mockClear()
@@ -137,8 +136,7 @@ describe('connect-time server decision against the real profile', () => {
     expect(deps.recordedUnavailable(target())).toBeNull()
   })
 
-  // COMPAT(legacy-relay-bridge): the terminal is left running and the bridge serves its pane.
-  it('converts while a saved relay terminal is unproven, never stopping it', async () => {
+  const addProject = (): void =>
     store.addRepo({
       id: 'repo-1',
       path: '/srv/app',
@@ -148,17 +146,46 @@ describe('connect-time server decision against the real profile', () => {
       kind: 'git',
       connectionId: TARGET.id
     })
-    // Saved by a relay-era build; this build only reads it.
+  const decide = () => resolveHostServerOnConnect(target(), hostServerOnConnectDeps(userDataPath))
+
+  // Before moving was retired, any saved state sent a host through the move instead of a deploy.
+  it('deploys a host that holds only port forwards and an old terminal lease', async () => {
+    store.updateSshTarget(TARGET.id, {
+      portForwards: [{ localPort: 1, remoteHost: 'localhost', remotePort: 2 }]
+    })
     vi.spyOn(store, 'getSshRemotePtyLeases').mockReturnValue([
       { targetId: TARGET.id, ptyId: 'pty-1', state: 'expired', createdAt: 1, updatedAt: 1 }
     ])
-    mocks.convert.mockResolvedValue({ outcome: 'converted', environment: { id: 'env-1' } })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    await expect(
-      resolveHostServerOnConnect(target(), hostServerOnConnectDeps(userDataPath))
-    ).resolves.toEqual({ route: 'managed', environmentId: 'env-1' })
-    warn.mockRestore()
-    expect(mocks.convert).toHaveBeenCalledTimes(1)
+    mocks.deploy.mockResolvedValue({ outcome: 'created', environment: { id: 'env-1' } })
+    await expect(decide()).resolves.toEqual({ route: 'managed', environmentId: 'env-1' })
+  })
+
+  it('refuses a host whose projects this computer still keeps, and deletes none', async () => {
+    addProject()
+    const decision = await decide()
+    expect(decision).toMatchObject({ route: 'unserved', reason: 'refused' })
+    expect(decision.route === 'unserved' && decision.detail).toContain('App')
+    expect(mocks.deploy).not.toHaveBeenCalled()
+    expect(store.getRepos()).toHaveLength(1)
+  })
+
+  it('frees a host held for a server an interrupted move never saved', async () => {
+    store.updateSshTarget(TARGET.id, { quirkydFence: { environmentId: 'env-lost' } })
+    seedQuirkydMigrationJournal(
+      userDataPath,
+      quirkydMigrationCutoverFixture('m-1', TARGET.id, { environmentId: 'env-lost' })
+    )
+    mocks.deploy.mockResolvedValue({ outcome: 'created', environment: { id: 'env-1' } })
+    await expect(decide()).resolves.toEqual({ route: 'managed', environmentId: 'env-1' })
+    expect(target().quirkydFence).toBeUndefined()
+    expect(listQuirkydMigrationSourceCutovers(userDataPath)).toEqual([])
+  })
+
+  it('never frees a hold that no record explains', async () => {
+    store.updateSshTarget(TARGET.id, { quirkydFence: { environmentId: 'env-lost' } })
+    await expect(decide()).resolves.toMatchObject({ route: 'unserved', reason: 'refused' })
+    expect(target().quirkydFence).toEqual({ environmentId: 'env-lost' })
+    expect(mocks.deploy).not.toHaveBeenCalled()
   })
 
   it('drops progress from a decision whose connect was cancelled', () => {

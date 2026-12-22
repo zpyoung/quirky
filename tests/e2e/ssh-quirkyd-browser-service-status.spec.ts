@@ -1,5 +1,3 @@
-import { cpSync, rmSync } from 'node:fs'
-import path from 'node:path'
 import type { ElectronApplication } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
@@ -9,13 +7,12 @@ import {
   DOCKER_SSH_HOST_REMOTE_REPO_PATH,
   startDockerSshHostTarget
 } from './helpers/docker-ssh-host-target'
-import { seedRelayEraProfile } from './helpers/quirkyd-upgrade-profile'
+import { seedSavedSshHost } from './helpers/saved-ssh-host-seed'
 import {
   startSshRemoteOnlyBrowserFixture,
   SSH_REMOTE_ONLY_ORIGIN
 } from './helpers/ssh-remote-only-browser-fixture'
-import { createRetentionFixtureDirectory } from './helpers/host-created-terminal-retention-oracle'
-import { reconnect, serverCall } from './helpers/quirkyd-convert-flow'
+import { connectAndAddProjects, serverCall } from './helpers/quirkyd-convert-flow'
 import { QUIRKYD_TEMPLATE, skipUnlessManagedDockerHost } from './helpers/quirkyd-managed-workspace'
 
 skipUnlessManagedDockerHost()
@@ -24,31 +21,27 @@ test('an unavailable browser on a responding managed host does not report a serv
 {}, testInfo) => {
   test.setTimeout(5 * 60_000)
   const target = startDockerSshHostTarget(testInfo)
-  const scratch = createRetentionFixtureDirectory()
-  const template = path.join(scratch, 'template')
-  const session = createRestartSession(testInfo, { QUIRKY_QUIRKYD_TEMPLATE_PATH: template })
+  const session = createRestartSession(testInfo, {
+    QUIRKY_QUIRKYD_TEMPLATE_PATH: QUIRKYD_TEMPLATE!
+  })
   let app: ElectronApplication | null = null
   try {
     startSshRemoteOnlyBrowserFixture(target)
-    // The first launch only creates the profile the relay-era host is saved into.
+    // The first launch only creates the profile the SSH host is saved into.
     const first = await session.launch()
     app = first.app
     await waitForSessionReady(first.page)
     await session.close(first.app)
     app = null
-    const remote = seedRelayEraProfile(
-      session.userDataDir,
-      {
-        label: `quirkyd browser status E2E ${Date.now()}`,
-        host: target.host,
-        port: target.port,
-        username: 'root',
-        identityFile: target.identityFile,
-        identitiesOnly: true,
-        relayGracePeriodSeconds: 1
-      },
-      { repoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH, folderPath: '/tmp' }
-    )
+    const targetId = seedSavedSshHost(session.userDataDir, {
+      label: `quirkyd browser status E2E ${Date.now()}`,
+      host: target.host,
+      port: target.port,
+      username: 'root',
+      identityFile: target.identityFile,
+      identitiesOnly: true,
+      relayGracePeriodSeconds: 1
+    })
     const launched = await session.launch()
     app = launched.app
     const page = launched.page
@@ -58,17 +51,12 @@ test('an unavailable browser on a responding managed host does not report a serv
       }
     })
     await waitForSessionReady(page)
-    cpSync(QUIRKYD_TEMPLATE!, template, { recursive: true })
-    const server = await reconnect(page, remote.targetId)
-    console.log('[browser-conversion-connect]', server)
-    expect(JSON.parse(server)).toMatchObject({ kind: 'managed' })
-    const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
-    const environment = environments.find(
-      (entry) => entry.quirkydDeployment?.sshTargetId === remote.targetId
-    )
-    if (!environment) {
-      throw new Error('Missing managed environment')
-    }
+    const remote = await connectAndAddProjects(page, {
+      targetId,
+      repoPath: DOCKER_SSH_HOST_REMOTE_REPO_PATH,
+      folderPath: '/tmp'
+    })
+    const environment = { id: remote.environmentId }
     console.log('[browser-host-status]', await serverCall(page, environment.id, 'status.get'))
     await expect
       .poll(
@@ -94,7 +82,7 @@ test('an unavailable browser on a responding managed host does not report a serv
           (state.worktreesByRepo[repo.id] ?? []).some((worktree) => worktree.id === worktreeId)
         )
         if (!state || !repo?.executionHostId) {
-          throw new Error('Missing converted workspace')
+          throw new Error('Missing managed workspace')
         }
         state.setActiveWorktree(worktreeId, repo.executionHostId)
         const tab = state.createBrowserTab(worktreeId, url, {
@@ -169,6 +157,5 @@ test('an unavailable browser on a responding managed host does not report a serv
     }
     await session.dispose()
     cleanupDockerSshHostTarget(target)
-    rmSync(scratch, { recursive: true, force: true })
   }
 })

@@ -112,8 +112,7 @@ function isOwnerCaller(context: RpcContext): boolean {
 
 /**
  * The answer carries saved values, so only this host's own CLI (beside its agents) is served; any
- * caller without that proven identity is refused. The SSH relay's CLI bridge never reaches this
- * method: it dispatches only its orchestration whitelist (legacy-relay-cli-server.ts).
+ * caller without that proven identity is refused.
  */
 export function assertMcpConnectCaller(
   context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>

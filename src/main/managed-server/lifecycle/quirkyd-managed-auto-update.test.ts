@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
     state,
     materialize: vi.fn(async (_target: string) => '/cache/quirkyd'),
     runUpdate: vi.fn(),
-    migrating: vi.fn((_userData: string, _environmentId: string): unknown => null)
+    migrating: vi.fn((_userData: string, _environmentId: string): boolean => false)
   }
 })
 
@@ -30,7 +30,7 @@ vi.mock('./quirkyd-managed-runtime-context', () => ({
   })
 }))
 vi.mock('./quirkyd-managed-migration-status', () => ({
-  findIncompleteManagedQuirkydMigration: mocks.migrating
+  hasIncompleteManagedQuirkydMigration: mocks.migrating
 }))
 vi.mock('../../quirkyd/quirkyd-artifact-materializer', () => ({
   materializeQuirkydArtifact: mocks.materialize
@@ -115,7 +115,7 @@ describe('updating a managed quirkyd on connect', () => {
     resetBundledQuirkydVersionsForTests()
     mocks.materialize.mockReset().mockResolvedValue('/cache/quirkyd')
     mocks.runUpdate.mockReset()
-    mocks.migrating.mockReset().mockReturnValue(null)
+    mocks.migrating.mockReset().mockReturnValue(false)
     mocks.state.record = record({ activeAppVersion: '1.4.0' })
   })
 
@@ -204,7 +204,7 @@ describe('updating a managed quirkyd on connect', () => {
   })
 
   it('leaves a server alone while a migration into it is still running', async () => {
-    mocks.migrating.mockReturnValue({ migrationId: 'm', phase: 'staged' })
+    mocks.migrating.mockReturnValue(true)
     await expect(run()).resolves.toEqual({ outcome: 'skipped', reason: 'migrating' })
     expect(mocks.runUpdate).not.toHaveBeenCalled()
   })

@@ -24,16 +24,6 @@
 4 src/main/persistence/loading-store/workspace-session-snapshot-publication.ts
 4 src/main/persistence/loading-store/workspace-session-terminal-binding-replay.ts
 2 src/main/persistence/loading-store/workspace-session-write-listeners.ts
-2 src/main/persistence/migrating-quirkyd-catalog/quirkyd-destination-client-state.ts
-1 src/main/persistence/migrating-quirkyd-catalog/quirkyd-destination-workspace-session.ts
-3 src/main/persistence/migrating-quirkyd-catalog/quirkyd-dormant-state-records.ts
-2 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-client-subtraction.ts
-1 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-dormant-state.ts
-1 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-scrollback-state.ts
-1 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-workspace-session-eligibility.ts
-3 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-workspace-session-layout.ts
-4 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-workspace-session-subtraction.ts
-1 src/main/persistence/migrating-quirkyd-catalog/quirkyd-source-workspace-session.ts
 1 src/main/persistence/restoring-sessions/folder-workspace-operations.ts
 1 src/main/persistence/restoring-sessions/invalid-workspace-layout-purge.ts
 5 src/main/persistence/restoring-sessions/session-owner-fields.ts
@@ -70,6 +60,5 @@
 4 src/main/runtime/workspace-session-worktree-id.ts
 1 src/main/runtime/workspaces/session-hosts/get-runtime-id.ts
 2 src/main/runtime/workspaces/workspace-file-session-targets.ts
-1 src/main/ssh/quirkyd-migration-source-retention.ts
 1 src/main/ssh/targets/ssh-target-id-migration.ts
 2 src/main/terminal-scrollback-snapshots.ts

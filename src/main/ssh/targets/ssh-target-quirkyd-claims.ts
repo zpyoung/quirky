@@ -1,24 +1,22 @@
 /**
  * Exclusive managed-quirkyd ownership of an SSH target, recorded as its `quirkydFence`. A claimed
- * target serves only its environment's tunnel; direct relay connects are refused. Only empty
- * targets are claimable, with no saved sessions, automations, worktree metadata or terminal
- * leases: moving a direct SSH host's state into a managed server is the catalog migration.
+ * target serves only its environment's tunnel. A server is set up only on a host with no projects
+ * kept on this computer; SSH access also refuses any other saved state that names the host.
  */
 import type { Store } from '../../persistence'
 import {
   getManagedQuirkydFenceEnvironmentId,
   isEphemeralRuntimeSshOwner
 } from '../../../shared/managed-quirkyd-ssh-owner'
-import { migrationCarriesEnabledSchedules } from '../../../shared/quirkyd-migration/quirkyd-migration-manifest'
-import type { QuirkydMigrationSourceCutover } from '../../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
-import type {
-  QuirkydMigrationBlocker,
-  QuirkydMigrationPreflight
-} from '../../../shared/quirkyd-migration/quirkyd-migration-preflight'
 import type { SshTarget } from '../../../shared/ssh-types'
 import {
+  blocksQuirkydDeploy,
+  quirkydTargetBlockerMessage,
+  type QuirkydTargetBlocker,
+  type QuirkydTargetPreflight
+} from './ssh-target-quirkyd-blockers'
+import {
   collectDependentStateBlockers,
-  dependentStateMessage,
   type DependentStateStore
 } from './ssh-target-quirkyd-dependents'
 
@@ -32,8 +30,7 @@ type ClaimStore = DependentStateStore &
     | 'getSshTarget'
     | 'getSshTargets'
     | 'updateSshTarget'
-  > &
-  Partial<Pick<Store, 'setQuirkydMigrationSourceSchedulesEnabled'>>
+  >
 
 export class SshTargetQuirkydClaims {
   constructor(private readonly store: ClaimStore) {}
@@ -44,13 +41,13 @@ export class SshTargetQuirkydClaims {
 
   /**
    * `owner` lets that environment's own claim pass, but only when the caller holds the durable
-   * record that explains it (a provisioning intent, an SSH-access intent or a migration journal).
+   * record that explains it (a provisioning intent, an SSH-access intent or a registered server).
    * An owner with no such record is unexplained state to recover, never something to reuse.
    */
   preflight(
     targetId: string,
     owner?: { environmentId: string; recorded: boolean }
-  ): QuirkydMigrationPreflight {
+  ): QuirkydTargetPreflight {
     const resolved = resolveQuirkydPreflightTarget(this.store, targetId, owner)
     if ('result' in resolved) {
       return resolved.result
@@ -58,6 +55,15 @@ export class SshTargetQuirkydClaims {
     const { target } = resolved
     const blockers = collectEmptyTargetBlockers(this.store, target)
     return { targetId, targetLabel: target.label, claimable: blockers.length === 0, blockers }
+  }
+
+  /** Why this host's server can't be set up, in words; null when it can. */
+  deployRefusal(
+    targetId: string,
+    owner?: { environmentId: string; recorded: boolean }
+  ): string | null {
+    const blocker = this.preflight(targetId, owner).blockers.find(blocksQuirkydDeploy)
+    return blocker ? quirkydTargetBlockerMessage(targetId, blocker) : null
   }
 
   /**
@@ -70,10 +76,11 @@ export class SshTargetQuirkydClaims {
     options: { deployName?: string; ownerRecorded: boolean }
   ): SshTarget {
     const { deployName } = options
-    const blocker = this.preflight(targetId, {
+    const { blockers } = this.preflight(targetId, {
       environmentId,
       recorded: options.ownerRecorded
-    }).blockers[0]
+    })
+    const blocker = deployName ? blockers.find(blocksQuirkydDeploy) : blockers[0]
     if (blocker) {
       throw new Error(quirkydTargetBlockerMessage(targetId, blocker))
     }
@@ -95,61 +102,6 @@ export class SshTargetQuirkydClaims {
       throw new Error(`SSH target "${targetId}" disappeared while it was being reserved.`)
     }
     return claimed
-  }
-
-  /** A durable registration generation, so a fence and its journal bind to one registration. */
-  ensureGeneration(targetId: string): number {
-    const target = this.requireTarget(targetId)
-    if (target.generation !== undefined) {
-      return target.generation
-    }
-    const generation = this.store.allocateSshTargetGeneration()
-    if (!this.store.updateSshTarget(targetId, { generation })) {
-      throw new Error(`SSH target "${targetId}" disappeared while assigning its generation.`)
-    }
-    return generation
-  }
-
-  /**
-   * The migration fence. Unlike `claim`, it skips the empty-target rule: the caller has passed
-   * the conversion preflight and written the journal that records this fence.
-   */
-  fenceForMigration(targetId: string, environmentId: string, generation: number): SshTarget {
-    const target = this.requireTarget(targetId)
-    if (target.generation !== generation) {
-      throw new Error('quirkyd_migration_target_generation_changed')
-    }
-    const holder = targetHolder(target)
-    if (holder && !(holder.kind === 'managed-server' && holder.environmentId === environmentId)) {
-      throw new Error(
-        quirkydTargetBlockerMessage(targetId, {
-          code: 'quirkyd_migration_target_owned',
-          category: 'exclusive-ownership',
-          holder
-        })
-      )
-    }
-    const fenced = this.store.updateSshTarget(targetId, { quirkydFence: { environmentId } })
-    if (!fenced) {
-      throw new Error(`SSH target "${targetId}" disappeared while it was being fenced.`)
-    }
-    return fenced
-  }
-
-  setMigrationSchedulesEnabled(cutover: QuirkydMigrationSourceCutover, enabled: boolean): void {
-    if (!migrationCarriesEnabledSchedules(cutover.manifest)) {
-      return
-    }
-    const target = this.requireTarget(cutover.sshTargetId)
-    const holder = getManagedQuirkydFenceEnvironmentId(target)
-    if (
-      target.generation !== cutover.sshTargetGeneration ||
-      (holder !== cutover.destinationEnvironmentId && !(enabled && !holder)) ||
-      !this.store.setQuirkydMigrationSourceSchedulesEnabled
-    ) {
-      throw new Error('quirkyd_migration_source_schedule_fence_lost')
-    }
-    this.store.setQuirkydMigrationSourceSchedulesEnabled(cutover, enabled)
   }
 
   release(targetId: string, environmentId: string): SshTarget | null {
@@ -190,12 +142,12 @@ export class SshTargetQuirkydClaims {
   }
 }
 
-/** Not-found and own-fence results shared by claim and export preflight; an owner without a durable record never passes. */
-export function resolveQuirkydPreflightTarget(
+/** Not-found and own-fence results; an owner without a durable record never passes. */
+function resolveQuirkydPreflightTarget(
   store: Pick<Store, 'getSshTarget'>,
   targetId: string,
   owner?: { environmentId: string; recorded: boolean }
-): { result: QuirkydMigrationPreflight } | { target: SshTarget } {
+): { result: QuirkydTargetPreflight } | { target: SshTarget } {
   const target = store.getSshTarget(targetId)
   if (!target) {
     return {
@@ -203,7 +155,7 @@ export function resolveQuirkydPreflightTarget(
         targetId,
         targetLabel: null,
         claimable: false,
-        blockers: [{ code: 'quirkyd_migration_target_not_found', category: 'registration' }]
+        blockers: [{ code: 'quirkyd_migration_target_not_found' }]
       }
     }
   }
@@ -211,108 +163,52 @@ export function resolveQuirkydPreflightTarget(
     return { target }
   }
   return {
-    result: owner.recorded
-      ? { targetId, targetLabel: target.label, claimable: true, blockers: [] }
-      : {
-          targetId,
-          targetLabel: target.label,
-          claimable: false,
-          blockers: [
-            { code: 'quirkyd_migration_owner_unrecorded', category: 'exclusive-ownership' }
-          ]
-        }
+    result: {
+      targetId,
+      targetLabel: target.label,
+      claimable: owner.recorded,
+      blockers: owner.recorded ? [] : [{ code: 'quirkyd_migration_owner_unrecorded' }]
+    }
   }
 }
 
-function collectEmptyTargetBlockers(
-  store: ClaimStore,
-  target: SshTarget
-): QuirkydMigrationBlocker[] {
-  return [
-    ...collectTargetCatalogBlockers(store, target),
-    ...collectDependentStateBlockers(store, target.id)
-  ]
-}
-
-/** Ownership, the catalog rows the target owns, and its saved port forwards. */
-export function collectTargetCatalogBlockers(
-  store: Pick<Store, 'getFolderWorkspaces' | 'getRepos'>,
-  target: SshTarget
-): QuirkydMigrationBlocker[] {
-  const blockers: QuirkydMigrationBlocker[] = []
+function collectEmptyTargetBlockers(store: ClaimStore, target: SshTarget): QuirkydTargetBlocker[] {
+  const blockers: QuirkydTargetBlocker[] = []
   const holder = targetHolder(target)
   if (holder) {
-    blockers.push({
-      code: 'quirkyd_migration_target_owned',
-      category: 'exclusive-ownership',
-      holder
-    })
+    blockers.push({ code: 'quirkyd_migration_target_owned', holder })
   }
   const repositories = store
     .getRepos()
     .filter((repo) => repo.connectionId === target.id)
     .map(({ id, path, displayName, kind }) => ({ id, path, displayName, kind }))
   if (repositories.length > 0) {
-    blockers.push({
-      code: 'quirkyd_migration_direct_ssh_repositories',
-      category: 'drainable-static-state',
-      repositories
-    })
+    blockers.push({ code: 'quirkyd_migration_direct_ssh_repositories', repositories })
   }
   const folderWorkspaces = store
     .getFolderWorkspaces()
     .filter((workspace) => workspace.connectionId === target.id)
     .map(({ id, name, folderPath }) => ({ id, name, folderPath }))
   if (folderWorkspaces.length > 0) {
-    blockers.push({
-      code: 'quirkyd_migration_direct_ssh_folder_workspaces',
-      category: 'drainable-static-state',
-      folderWorkspaces
-    })
+    blockers.push({ code: 'quirkyd_migration_direct_ssh_folder_workspaces', folderWorkspaces })
   }
   if (target.portForwards?.length) {
     blockers.push({
       code: 'quirkyd_migration_saved_port_forwards',
-      category: 'client-owned-state',
       portForwards: target.portForwards.map((portForward) => ({ ...portForward }))
     })
   }
-  return blockers
+  return [...blockers, ...collectDependentStateBlockers(store, target.id)]
 }
 
 /** Who holds the target exclusively: a managed Quirky server, or an unmigrated legacy owner. */
 function targetHolder(
   target: SshTarget
-): Extract<QuirkydMigrationBlocker, { code: 'quirkyd_migration_target_owned' }>['holder'] | null {
+): Extract<QuirkydTargetBlocker, { code: 'quirkyd_migration_target_owned' }>['holder'] | null {
   // Why: a recipe VM's runtime owns when the host is created and destroyed, not which server runs it.
   if (target.owner && !isEphemeralRuntimeSshOwner(target.owner)) {
     return { kind: 'runtime', runtimeId: target.owner.runtimeId }
   }
   const environmentId = getManagedQuirkydFenceEnvironmentId(target)
   return environmentId ? { kind: 'managed-server', environmentId } : null
-}
-
-export function quirkydTargetBlockerMessage(
-  targetId: string,
-  blocker: QuirkydMigrationBlocker
-): string {
-  switch (blocker.code) {
-    case 'quirkyd_migration_target_not_found':
-      return `SSH target "${targetId}" not found.`
-    case 'quirkyd_migration_target_owned':
-      return 'This SSH target is already owned by another managed runtime.'
-    case 'quirkyd_migration_owner_unrecorded':
-      return 'This SSH target is held for this server, but no record explains why. Recover the server before reusing the host.'
-    case 'quirkyd_migration_direct_ssh_repositories':
-    case 'quirkyd_migration_direct_ssh_folder_workspaces':
-      return 'This SSH target owns repositories or folder workspaces. Quirky can only be set up on a host with no direct SSH projects yet; keep this host in direct SSH mode.'
-    case 'quirkyd_migration_direct_ssh_terminal_leases':
-      return 'This SSH target still owns terminal sessions. Close them before converting the host.'
-    case 'quirkyd_migration_saved_port_forwards':
-      return 'This SSH target has saved port forwards. Remove them before converting the host.'
-    case 'quirkyd_migration_dependent_state':
-      return dependentStateMessage(blocker.dependencies)
-    case 'quirkyd_migration_dependency_unverifiable':
-      return `Quirky could not read its saved ${blocker.sources.join(', ')} state, so it cannot show this SSH target is unused; the target was left in direct SSH mode.`
-  }
 }

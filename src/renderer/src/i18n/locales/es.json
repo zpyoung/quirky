@@ -12033,7 +12033,6 @@
           "row": {
             "notRunning": "No está en ejecución",
             "refresh": "Actualizar estado",
-            "migration": "Migración: {{phase}}",
             "update": "Actualizar",
             "updateAnyway": "Actualizar de todos modos",
             "notNow": "Ahora no",
@@ -12066,9 +12065,6 @@
             "submit": "Desplegar servidor",
             "running": "Desplegando…"
           },
-          "pending": {
-            "resume": "Reanudar"
-          },
           "access": {
             "title": "Acceso SSH para servidores emparejados",
             "linked": "{{name}} por SSH",
@@ -12090,12 +12086,6 @@
             "keywordSsh": "ssh",
             "keywordFormerName": "servidores gestionados"
           },
-          "phase": {
-            "fenced": "Host bloqueado",
-            "staged": "Copia preparada",
-            "committed": "Copia confirmada",
-            "retired": "Finalizado"
-          },
           "recovery": {
             "activate": "Se interrumpió una actualización",
             "rollback": "Se interrumpió una reversión",
@@ -12105,36 +12095,12 @@
             "unknown": "Terminales en ejecución: desconocido",
             "count": "Terminales en ejecución: {{count}}"
           },
-          "blocker": {
-            "notFound": "El host SSH ya no existe.",
-            "owned": "Quirky ya se ejecuta en este host SSH.",
-            "catalog": "Los proyectos de este host aún no se pueden mover.",
-            "terminals": "Los terminales de este host siguen en ejecución ({{count}}). Ciérralos primero.",
-            "portForwards": "Los reenvíos de puertos guardados se quedan con el host SSH.",
-            "dependents": "Estado que aún no se puede mover: {{kinds}}.",
-            "unverifiable": "Quirky no pudo leer la información guardada sobre {{sources}}, así que no puede determinar qué se movería."
-          },
-          "kind": {
-            "portForward": "reenvíos de puertos",
-            "terminalLease": "terminales",
-            "terminalRecovery": "registros de recuperación de terminales",
-            "workspaceSession": "pestañas abiertas y diseño",
-            "worktreeMetadata": "detalles del worktree",
-            "worktreeLineage": "historial de worktrees",
-            "workspaceLineage": "historial de espacios de trabajo",
-            "sparsePreset": "presets de sparse checkout",
-            "retiredWorktreeName": "nombres de worktrees retirados",
-            "automation": "automatizaciones",
-            "automationRun": "ejecuciones de automatización",
-            "mobileTabSelection": "selecciones de pestañas móviles",
-            "uiRouting": "ajustes de barra lateral y filtros"
-          },
           "loadFailed": "Quirky no pudo cargar los hosts SSH ni los movimientos sin terminar. Vuelve a abrir Ajustes e inténtalo de nuevo.",
           "outcome": {
             "activeServer": "No se hizo: este servidor es el host predeterminado para proyectos nuevos. Elige otro en Avanzado antes de detenerlo.",
             "live": "No se hizo: los terminales de este servidor siguen en ejecución. Ciérralos e inténtalo de nuevo.",
             "unverifiable": "No se hizo: Quirky no pudo confirmar qué se ejecuta en este servidor. Inténtalo de nuevo cuando el host esté disponible.",
-            "migration": "No se hizo: un movimiento a este servidor quedó sin terminar. Reanúdalo primero.",
+            "movedProjects": "No se ha hecho: una versión anterior de Quirky trasladó proyectos a este servidor y revertir podría perderlos.",
             "deferred": "Aún no se hizo: el servidor no está listo para esto. Inténtalo más tarde.",
             "stopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no inició la actualización. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
             "rollbackStopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no revirtió. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
@@ -12169,8 +12135,6 @@
           "updateFailedPrevious": "Ejecuta el servidor de Quirky en su versión anterior; no se pudo actualizar.",
           "refusedBlocked": "Quirky aún no está configurado en este host: algo en el host impide el traslado.",
           "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}",
-          "refusedLeaveBehind": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky: {{items}}. «Mover de todos modos» conecta el host y los conserva en este equipo.",
-          "refusedLeaveBehindUnnamed": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky. «Mover de todos modos» conecta el host y los conserva en este equipo.",
           "unsupported": "Esta versión de Quirky no admite este host ({{reason}}). Para seguir usándolo, instala una versión anterior de Quirky.",
           "unsupportedUnknown": "Esta versión de Quirky no admite este host. Para seguir usándolo, instala una versión anterior de Quirky.",
           "tunnelUnsupported": "Esta versión de Quirky no admite este host: su servidor SSH no permite el reenvío de puertos y Quirky tampoco pudo llegar a su servidor a través de la sesión SSH. Para seguir usándolo, instala una versión anterior de Quirky.",
@@ -12179,7 +12143,6 @@
           "setupStopUnmanagedRuntime": "Un servidor de Quirky que esta app no inició parece seguir usando los datos de Quirky de este host. Deténlo en el host y vuelve a conectarte. Los Detalles de este host, en Ajustes > Hosts SSH, indican su proceso.",
           "setupSeeDetails": "Quirky no pudo iniciar su servidor en este host. La causa está en los Detalles de este host, en Ajustes > Hosts SSH.",
           "moveHeld": "Quirky pausó el traslado de los proyectos de este host al servidor de Quirky del host porque no pudo confirmar la copia del servidor. No se pierde nada: el host conserva sus proyectos y queda bloqueado hasta que termine el traslado. Conéctate de nuevo para reanudarlo. Si el servidor no puede volver, detenlo u olvídalo en Ajustes > Quirky en tus hosts SSH.",
-          "olderTerminalsBridged": "Quirky aún no está configurado en este host: los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en los proyectos de este host. Siguen funcionando aquí. Ciérralos o termínalos en el host y vuelve a conectarte.",
           "olderTerminalsUncounted": "Los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en este host y no se detienen solos. Ciérralos en esa versión de Quirky o termínalos en el host y vuelve a conectarte.",
           "olderTerminalsUnverifiable": "Quirky no pudo confirmar que los terminales iniciados por una versión anterior de Quirky hayan terminado. Vuelve a conectarte para intentarlo de nuevo.",
           "olderTerminals_one": "{{count}} terminal iniciado por una versión anterior de Quirky sigue ejecutándose en este host y no se detiene solo. Ciérralo en esa versión de Quirky o termínalo en el host y vuelve a conectarte.",
@@ -12198,35 +12161,6 @@
           "behindNoTemplate": "Ejecuta una versión del servidor de Quirky que esta app no puede actualizar; esta compilación no incluye un servidor para este host.",
           "behindMigrating": "Ejecuta el servidor de Quirky, que se actualizará cuando termine el traslado de sus proyectos.",
           "behindCheckFailed": "Ejecuta el servidor de Quirky; Quirky no pudo comprobar si está por detrás de esta app."
-        },
-        "deltaMove": {
-          "action": "Mover los proyectos nuevos…",
-          "title": "Mover los proyectos nuevos",
-          "description": "Una versión anterior de Quirky modificó este host después de que sus proyectos pasaran al servidor de Quirky del host. Esto agrega al servidor lo que creó; nunca sobrescribe lo que el servidor ya tiene.",
-          "added": "Agregado al servidor",
-          "nothingNew": "No hay nada nuevo que agregar.",
-          "notReflected": "Modificado o eliminado en la versión anterior; el servidor conserva su propia copia",
-          "cancel": "Cancelar",
-          "confirm": "Mover los proyectos nuevos",
-          "kind": {
-            "repository": "Repositorio {{name}}",
-            "folder": "Carpeta {{name}}",
-            "group": "Grupo de proyectos {{name}}"
-          }
-        },
-        "keepServer": {
-          "action": "Conservar la versión del servidor…",
-          "title": "Conservar la versión del servidor",
-          "description": "Este host sigue usando su servidor de Quirky tal como está. Lo que la versión anterior de Quirky agregó o cambió aquí no se mueve; permanece solo en los ajustes guardados de esta computadora hasta que se limpien.",
-          "cancel": "Cancelar",
-          "confirm": "Conservar la versión del servidor"
-        },
-        "moveAnyway": {
-          "action": "Mover de todos modos…",
-          "title": "Mover este host de todos modos",
-          "description": "Quirky se instala en {{host}} sin los elementos guardados que aparecen abajo. Se quedan en este equipo y no aparecen en {{host}}. Las ediciones sin guardar se conservan; nunca se eliminan.",
-          "cancel": "Cancelar",
-          "confirm": "Mover de todos modos"
         },
         "ZcodeCliSetupSection": {
           "title": "Usar GLM con ZCode",
@@ -12429,7 +12363,6 @@
           "pasteAccessLink": "Pegar enlace de acceso",
           "checkForUpdates": "Buscar actualizaciones",
           "emptyDescription": "Empareja un equipo de desarrollo, una máquina en la nube o un escritorio en casa. Sus sesiones siguen ejecutándose allí cuando este equipo entra en reposo.",
-          "movePaused": "Traslado en pausa",
           "shareTitle": "Compartir este equipo",
           "done": "Listo",
           "unreachableLead": "Quirky no pudo acceder a este servidor.",

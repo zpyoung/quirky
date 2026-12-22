@@ -12,10 +12,10 @@ import {
 } from './runtime-environment-store'
 import {
   addManagedQuirkydEnvironment,
-  recordManagedQuirkydMigration,
   refreshManagedQuirkydPairing,
   removeManagedQuirkydEnvironment
 } from './runtime-environment-managed-quirkyd-store'
+import { seedQuirkydMigrationMark } from './runtime-environment-quirkyd-migration-mark-fixture'
 import {
   getRuntimeEnvironmentSidecarPath,
   readCurrentRuntimeEnvironmentSidecarEntry,
@@ -192,11 +192,9 @@ describe('managed quirkyd environment store', () => {
     expect(after?.quirkydDeployment).toEqual(deployment)
   })
 
-  it('keeps the latest migration mark and never moves it back, across a downgrade rewrite and a re-pair', () => {
+  it('keeps an earlier build’s migration mark across a downgrade rewrite and a re-pair', () => {
     add()
-    recordManagedQuirkydMigration(userDataPath, 'environment-1', '2026-02-01T00:00:00.000Z')
-    recordManagedQuirkydMigration(userDataPath, 'environment-1', '2026-03-01T00:00:00.000Z')
-    recordManagedQuirkydMigration(userDataPath, 'environment-1', '2026-02-15T00:00:00.000Z')
+    seedQuirkydMigrationMark(userDataPath, 'environment-1', '2026-03-01T00:00:00.000Z')
     shippedBuildRewrite(userDataPath, (environments) => {
       environments[0]!.lastUsedAt = 900
     })

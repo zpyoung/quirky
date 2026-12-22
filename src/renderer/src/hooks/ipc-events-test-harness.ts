@@ -164,9 +164,6 @@ export async function loadIpcEventsHarness(
           getStatusSnapshots: () => Promise.resolve([]),
           subscribe: async () => ({ unsubscribe: () => {} })
         }),
-        legacyRelayBridge: createApiNamespaceStub({
-          listPanes: () => Promise.resolve([])
-        }),
         ui: createApiNamespaceStub({
           getZoomLevel: () => 0,
           consumePendingOpenSettings: () => Promise.resolve(false),

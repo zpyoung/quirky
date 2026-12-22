@@ -17,7 +17,6 @@ import {
 import { isBrowserIdentityModeStoreInitialized } from '../browser/browser-identity-mode-store'
 import { browserSidecarIdentityRecordOverride } from '../browser/browser-identity-mode-record'
 import { BROWSER_SIDECAR_IDENTITY_CAPABILITY } from '../../shared/browser-sidecar-lifetime'
-import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { RuntimeCapability } from '../../shared/protocol-version'
 import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../shared/remote-server-update'
@@ -174,10 +173,6 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (hasLocalIdentity && browserSidecarIdentityRecordOverride()) {
       capabilities.push(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
     }
-
-    // Why not static: a blob kind is advertised only once this build installs it, since an
-    // unadvertised kind is refused by the sender rather than staged and silently never applied.
-    capabilities.push(...advertisedQuirkydMigrationBlobCapabilities())
     // Both features act on a guest that this runtime itself renders.
     if (canBrowse) {
       capabilities.push(

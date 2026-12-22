@@ -42,7 +42,6 @@ import { sshQuirkydHostTransport } from '../../ssh/quirkyd-ssh-host-transport'
 import { QUIRKYD_ACTIVATION_POLICY_REFUSED_CODE } from '../../ssh/quirkyd-installed-activation'
 import { pruneManagedQuirkydVersions } from './quirkyd-managed-version-gc'
 import { tunneledQuirkydPairingCode } from '../../ssh/quirkyd-tunneled-pairing'
-import { resolveQuirkydMigrationFence } from '../../ssh/quirkyd-migration-source-fence'
 import type { SshTarget } from '../../../shared/ssh-types'
 import { findCollidingEnvironmentName } from '../../../shared/runtime-environment-name-collision'
 import { deployedQuirkydTunnelChecks } from './quirkyd-managed-tunnel-identity'
@@ -61,8 +60,6 @@ export async function createManagedQuirkydEnvironment(
     sshTargetId: string
     force?: boolean
     signal?: AbortSignal
-    /** Deploying into a target fenced by a migration journal rather than claiming an empty one. */
-    migration?: boolean
   }
 ): Promise<QuirkydManagedDeployResult> {
   return runTargetLifecycle(args.sshTargetId, async () => {
@@ -86,15 +83,10 @@ export async function createManagedQuirkydEnvironment(
       throw new Error(`A server named "${namesake.name}" already exists.`)
     }
     const current = targetStore.getTarget(args.sshTargetId)
-    if (args.migration) {
-      assertMigrationFence(userDataPath, current, environmentId, args.name)
-    }
     const claimed = claims.claim(args.sshTargetId, environmentId, {
-      // A migration records itself in its journal, not as a provisioning intent.
-      ...(args.migration ? {} : { deployName: args.name }),
-      // Why: this deploy's own claim left a provisioning intent or a journal, or registered a server.
-      ownerRecorded:
-        Boolean(args.migration) || Boolean(current?.quirkydProvisioning) || Boolean(registered)
+      deployName: args.name,
+      // Why: this deploy's own claim left a provisioning intent, or registered a server.
+      ownerRecorded: Boolean(current?.quirkydProvisioning) || Boolean(registered)
     })
     await claims.flush(args.signal)
     const targetGeneration = claimed.generation
@@ -238,21 +230,5 @@ async function deployOwnQuirkyd(
     readiness,
     reprobe,
     ...(deployResult.outcome === 'already-active' ? {} : { created: true as const })
-  }
-}
-
-function assertMigrationFence(
-  userDataPath: string,
-  target: SshTarget | undefined,
-  environmentId: string,
-  name: string
-): void {
-  const fence = target ? resolveQuirkydMigrationFence(userDataPath, target) : null
-  if (
-    fence?.state !== 'fenced' ||
-    fence.cutover.destinationEnvironmentId !== environmentId ||
-    fence.cutover.destinationName !== name
-  ) {
-    throw new Error('quirkyd_migration_fence_required')
   }
 }

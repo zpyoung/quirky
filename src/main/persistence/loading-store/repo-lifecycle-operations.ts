@@ -29,8 +29,6 @@ import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { WriteSchedulingOperations } from './write-scheduling'
 import { scheduleSave } from './write-scheduling'
 import { pruneDeregisteredRepoUiResidue } from './repo-lifecycle-ui-residue'
-import { dropQuirkydTerminalRestoreHintsForWorktrees } from '../migrating-quirkyd-catalog/quirkyd-terminal-restore-hint-store'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 
 type RepoLifecycleOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -39,7 +37,6 @@ type RepoLifecycleOperationsRuntime = Pick<
   | 'repoOrderOperations'
   | 'repoUpdateOperations'
   | 'state'
-  | 'quirkydTerminalRestoreHints'
 >
 
 const repoLifecycleOperationsContext = Symbol('RepoLifecycleOperations')
@@ -96,7 +93,6 @@ export class RepoLifecycleOperations {
     )
     if (!idStillPresent) {
       retireLocalWorktreeScanGeneration(id)
-      dropRepoRestoreHints(this, id)
       delete this[repoLifecycleOperationsContext].runtime.state.sparsePresetsByRepo[id]
       delete this[repoLifecycleOperationsContext].runtime.state.retiredWorktreeNamesByRepo?.[id]
     }
@@ -134,7 +130,6 @@ export class RepoLifecycleOperations {
     }
     for (const repoId of orphanRepoIds) {
       retireLocalWorktreeScanGeneration(repoId)
-      dropRepoRestoreHints(this, repoId)
       pruneWorktreeStateForRepo(this, repoId, null)
       removeRepoFromEverySession(state, repoId)
     }
@@ -185,13 +180,6 @@ export class RepoLifecycleOperations {
   ): Repo | null {
     return getRepoUpdateOperations(this).updateRepo(target, updates)
   }
-}
-
-function dropRepoRestoreHints(owner: RepoLifecycleOperations, repoId: string): void {
-  dropQuirkydTerminalRestoreHintsForWorktrees(
-    owner[repoLifecycleOperationsContext].runtime.quirkydTerminalRestoreHints,
-    (worktreeId) => getRepoIdFromWorktreeId(worktreeId) === repoId
-  )
 }
 
 export function getRepoOrderOperations(

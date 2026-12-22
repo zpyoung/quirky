@@ -61,7 +61,6 @@ it.each(['provider', 'client', 'request', 'recent request'])(
         readClientActivity: () => activity
       },
       agentStates: () => [],
-      hasStagedMigration: () => false,
       automationsBusy: () => false,
       registerCleanup: () => {}
     })
