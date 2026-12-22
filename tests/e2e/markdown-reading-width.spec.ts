@@ -87,6 +87,8 @@ async function layoutWindow(page: Page, width: number): Promise<void> {
     }
   }
   const pane = page.locator('[data-dock-center]')
+  // the docks lay the pane out again after the window resizes; until then it is the old width
+  await expect.poll(async () => (await rectOf(pane)).width).toBeLessThan(width)
   const stripes = width - Math.round((await rectOf(pane)).width)
   await page.setViewportSize({ width: width + stripes, height: 1000 })
   await expect.poll(async () => Math.round((await rectOf(pane)).width)).toBe(width)

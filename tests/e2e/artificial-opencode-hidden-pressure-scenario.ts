@@ -21,7 +21,6 @@ import {
   waitForActivePanePtyId,
   waitForActiveTerminalManager
 } from './helpers/terminal'
-import { readActiveScreen } from './helpers/alt-screen-frame'
 
 type HiddenPressurePane = {
   ptyId: string
@@ -219,6 +218,7 @@ export async function runHiddenRealPtyPressureScenario<
     const restoreLatencyMs = await measureHiddenOutputRestoreLatency(
       quirkyPage,
       secondWorktreeId,
+      hiddenPanes[0]!.ptyId,
       runId
     )
     testInfo.annotations.push({
@@ -265,6 +265,7 @@ async function waitForMainHiddenDeliveryDrops<TMainPressure extends HiddenPressu
 async function measureHiddenOutputRestoreLatency(
   quirkyPage: Page,
   worktreeId: string,
+  panePtyId: string,
   runId: string
 ): Promise<number> {
   const restoreStart = performance.now()
@@ -275,7 +276,7 @@ async function measureHiddenOutputRestoreLatency(
   const resolvedAt = await readRestoreTargetFacts(quirkyPage, worktreeId)
   try {
     await expect
-      .poll(async () => (await readActiveScreen(quirkyPage, tabId))?.rows.join('\n') ?? '', {
+      .poll(() => readPaneViewport(quirkyPage, tabId, panePtyId), {
         timeout: 20_000,
         // One-second backoff can dominate the measured restore latency.
         intervals: [50],
@@ -292,6 +293,36 @@ async function measureHiddenOutputRestoreLatency(
   return performance.now() - restoreStart
 }
 
+/**
+ * The rows a pane shows, wrapped lines joined. Why not the active pane: each split halves the
+ * newest one, so after this many it is a sliver no output fits in.
+ */
+async function readPaneViewport(
+  quirkyPage: Page,
+  tabId: string,
+  panePtyId: string
+): Promise<string> {
+  return quirkyPage.evaluate(
+    ({ tabId, panePtyId }) => {
+      const terminal = window.__paneManagers
+        ?.get(tabId)
+        ?.getPanes()
+        .find((pane) => pane.container.dataset.ptyId === panePtyId)?.terminal
+      if (!terminal) {
+        return ''
+      }
+      const buffer = terminal.buffer.active
+      let text = ''
+      for (let row = 0; row < terminal.rows; row += 1) {
+        const line = buffer.getLine(buffer.viewportY + row)
+        text += `${line?.isWrapped ? '' : '\n'}${line?.translateToString(true) ?? ''}`
+      }
+      return text
+    },
+    { tabId, panePtyId }
+  )
+}
+
 // tells apart an unmounted pane, a missing tab row and a replaced tab id when restore fails
 async function readRestoreTargetFacts(quirkyPage: Page, worktreeId: string): Promise<string> {
   return quirkyPage.evaluate((id) => {
@@ -306,7 +337,11 @@ async function readRestoreTargetFacts(quirkyPage: Page, worktreeId: string): Pro
         ptyId: tab.ptyId
       })),
       paneManagers: [...(window.__paneManagers ?? [])].map(
-        ([tabId, manager]) => `${tabId}:${manager.getPanes().length}`
+        ([tabId, manager]) =>
+          `${tabId}:${manager
+            .getPanes()
+            .map((pane) => `${pane.terminal.cols}x${pane.terminal.rows}`)
+            .join(',')}`
       ),
       paneElements: [
         ...new Set(
