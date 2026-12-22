@@ -147,6 +147,9 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0)
       const toaster = page.locator('[data-sonner-toaster]')
       await expect(toaster).toHaveCSS('z-index', '47')
+      // the newer toast covers this one until the pointer spreads the stack
+      await actionToast.hover()
+      await expect(toast).toHaveAttribute('data-expanded', 'true')
       await toast.locator('[data-close-button]').click()
       await expect(toast).toBeHidden()
 
