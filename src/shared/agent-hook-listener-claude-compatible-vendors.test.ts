@@ -1,35 +1,31 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  createHookListenerState,
-  type HookListenerState
-} from './agent-hook-listener/listener-state'
-import { normalizeHookPayload } from './agent-hook-listener'
-import { clearGrokSessionPathLookupCacheForTests } from './grok-session-paths'
-import { normalizeAndAccept, PANE_KEY } from './agent-hook-listener-test-harness'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentHookSource } from './agent-hook-relay'
+import { hookPane, PANE_KEY } from './agent-hook-listener-test-harness'
+
+const hook = (hook_event_name: string, extra: Record<string, unknown> = {}) => ({
+  hook_event_name,
+  ...extra
+})
+
+/** One vendor's pane, posting by event name. */
+function vendor(source: AgentHookSource) {
+  const pane = hookPane(source)
+  return {
+    ...pane,
+    send: (name: string, extra?: Record<string, unknown>) => pane.post(hook(name, extra)),
+    take: (name: string, extra?: Record<string, unknown>) => pane.accept(hook(name, extra))
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('shared agent-hook-listener', () => {
-  let state: HookListenerState
-
-  beforeEach(() => {
-    state = createHookListenerState()
-  })
-
-  afterEach(() => {
-    clearGrokSessionPathLookupCacheForTests()
-    vi.unstubAllEnvs()
-  })
-
   it('lands a resumed Kimi SessionStart as an idle boundary carrying its session', () => {
+    const { send } = vendor('kimi')
     const sessionStart = (source: string) =>
-      normalizeHookPayload(
-        state,
-        'kimi',
-        {
-          paneKey: PANE_KEY,
-          payload: { hook_event_name: 'SessionStart', session_id: 'session_abc', source }
-        },
-        'production'
-      )
+      send('SessionStart', { session_id: 'session_abc', source })
 
     const resumed = sessionStart('resume')
     expect(resumed?.payload).toMatchObject({
@@ -42,33 +38,10 @@ describe('shared agent-hook-listener', () => {
   })
 
   it('normalizes Devin documented lifecycle events', () => {
-    const started = normalizeHookPayload(
-      state,
-      'devin',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'SessionStart', source: 'resume' }
-      },
-      'production'
-    )
-    const compacted = normalizeHookPayload(
-      state,
-      'devin',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'PostCompaction', summary: 'trimmed' }
-      },
-      'production'
-    )
-    const ended = normalizeHookPayload(
-      state,
-      'devin',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'SessionEnd', reason: 'complete' }
-      },
-      'production'
-    )
+    const { send } = vendor('devin')
+    const started = send('SessionStart', { source: 'resume' })
+    const compacted = send('PostCompaction', { summary: 'trimmed' })
+    const ended = send('SessionEnd', { reason: 'complete' })
 
     // Why: SessionStart fires when the TUI opens/resumes while still idle.
     // It must not create a visible "working" row before the user submits a prompt.
@@ -78,53 +51,21 @@ describe('shared agent-hook-listener', () => {
   })
 
   it('normalizes Kimi Code Claude-compatible lifecycle events as kimi status', () => {
-    const submitted = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'UserPromptSubmit',
-          session_id: 'session_abc',
-          cwd: '/repo',
-          // Kimi sends the prompt as a content-block array, not a bare string.
-          prompt: [{ type: 'text', text: 'list the files here' }]
-        }
-      },
-      'production'
-    )
-    const tool = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          session_id: 'session_abc',
-          tool_name: 'Bash',
-          tool_input: { command: 'ls' }
-        }
-      },
-      'production'
-    )
-    const waiting = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'PermissionRequest', session_id: 'session_abc' }
-      },
-      'production'
-    )
-    const stopped = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'Stop', session_id: 'session_abc' }
-      },
-      'production'
-    )
+    const { send } = vendor('kimi')
+    const session = { session_id: 'session_abc' }
+    const submitted = send('UserPromptSubmit', {
+      ...session,
+      cwd: '/repo',
+      // Kimi sends the prompt as a content-block array, not a bare string.
+      prompt: [{ type: 'text', text: 'list the files here' }]
+    })
+    const tool = send('PreToolUse', {
+      ...session,
+      tool_name: 'Bash',
+      tool_input: { command: 'ls' }
+    })
+    const waiting = send('PermissionRequest', session)
+    const stopped = send('Stop', session)
 
     expect(submitted?.payload).toMatchObject({
       agentType: 'kimi',
@@ -141,112 +82,41 @@ describe('shared agent-hook-listener', () => {
   // Why: Kimi shares Claude-compatible compact/harness hooks; cover the same sticky-working
   // guards so a Kimi-only regression cannot slip past the Claude-only tests (issue #11352).
   it('ignores harness-injected UserPromptSubmit for Kimi', () => {
-    normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'UserPromptSubmit',
-          prompt: [{ type: 'text', text: 'list the files here' }]
-        }
-      },
-      'production'
-    )
-    const harness = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'UserPromptSubmit',
-          prompt:
-            'This session is being continued from a previous conversation that ran out of context.'
-        }
-      },
-      'production'
-    )
+    const { send } = vendor('kimi')
+    send('UserPromptSubmit', { prompt: [{ type: 'text', text: 'list the files here' }] })
+    const harness = send('UserPromptSubmit', {
+      prompt:
+        'This session is being continued from a previous conversation that ran out of context.'
+    })
     expect(harness).toBeNull()
-    const tool = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          tool_name: 'Bash',
-          tool_input: { command: 'ls' }
-        }
-      },
-      'production'
-    )
-    expect(tool).not.toBeNull()
-    expect(tool!.payload.state).toBe('working')
-    expect(tool!.payload.prompt).toBe('list the files here')
-    expect(tool!.payload.agentType).toBe('kimi')
+    const tool = send('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+    expect(tool?.payload).toMatchObject({
+      state: 'working',
+      prompt: 'list the files here',
+      agentType: 'kimi'
+    })
   })
 
   it('ignores unproven Kimi compact lifecycle events', () => {
-    const pre = normalizeAndAccept(state, 'kimi', {
-      hook_event_name: 'PreCompact',
-      trigger: 'manual'
-    })
-    const post = normalizeAndAccept(state, 'kimi', {
-      hook_event_name: 'PostCompact',
-      trigger: 'manual'
-    })
+    const { take, state } = vendor('kimi')
 
-    expect(pre).toBeNull()
-    expect(post).toBeNull()
+    expect(take('PreCompact', { trigger: 'manual' })).toBeNull()
+    expect(take('PostCompact', { trigger: 'manual' })).toBeNull()
     expect(state.lastStatusByPaneKey.has(PANE_KEY)).toBe(false)
   })
 
   it('normalizes MiMo Code OpenCode-compatible lifecycle events as mimo-code status', () => {
-    const message = normalizeHookPayload(
-      state,
-      'mimo-code',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'MessagePart',
-          sessionID: 'mimo-session',
-          messageID: 'message-1',
-          role: 'user',
-          text: 'ship the fix'
-        }
-      },
-      'production'
-    )
-    const tool = normalizeHookPayload(
-      state,
-      'mimo-code',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'SessionBusy',
-          sessionID: 'mimo-session'
-        }
-      },
-      'production'
-    )
-    const idle = normalizeHookPayload(
-      state,
-      'mimo-code',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'SessionIdle', sessionID: 'mimo-session' }
-      },
-      'production'
-    )
-    const sessionStart = normalizeHookPayload(
-      state,
-      'mimo-code',
-      {
-        paneKey: PANE_KEY,
-        payload: { hook_event_name: 'SessionStart', sessionID: 'mimo-session' }
-      },
-      'production'
-    )
+    const { send } = vendor('mimo-code')
+    const session = { sessionID: 'mimo-session' }
+    const message = send('MessagePart', {
+      ...session,
+      messageID: 'message-1',
+      role: 'user',
+      text: 'ship the fix'
+    })
+    const tool = send('SessionBusy', session)
+    const idle = send('SessionIdle', session)
+    const sessionStart = send('SessionStart', session)
 
     expect(message?.payload).toMatchObject({
       agentType: 'mimo-code',
@@ -261,52 +131,24 @@ describe('shared agent-hook-listener', () => {
   })
 
   it('maps Kimi AskUserQuestion PreToolUse to waiting, then back to working on answer', () => {
-    const question = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PreToolUse',
-          session_id: 'session_abc',
-          tool_name: 'AskUserQuestion',
-          tool_input: {
-            questions: [
-              {
-                question: 'Which region should I deploy to?',
-                options: [{ label: 'us-east', description: 'US East' }]
-              }
-            ]
+    const { send } = vendor('kimi')
+    const call = { session_id: 'session_abc', tool_name: 'AskUserQuestion' }
+    const question = send('PreToolUse', {
+      ...call,
+      tool_input: {
+        questions: [
+          {
+            question: 'Which region should I deploy to?',
+            options: [{ label: 'us-east', description: 'US East' }]
           }
-        }
-      },
-      'production'
-    )
-    const answered = normalizeHookPayload(
-      state,
-      'kimi',
-      {
-        paneKey: PANE_KEY,
-        payload: {
-          hook_event_name: 'PostToolUse',
-          session_id: 'session_abc',
-          tool_name: 'AskUserQuestion',
-          tool_response: { selected: ['us-east'] }
-        }
-      },
-      'production'
-    )
+        ]
+      }
+    })
+    const answered = send('PostToolUse', { ...call, tool_response: { selected: ['us-east'] } })
 
-    expect(question?.payload).toMatchObject({
-      agentType: 'kimi',
-      state: 'waiting',
-      toolName: 'AskUserQuestion'
-    })
-    expect(answered?.payload).toMatchObject({
-      agentType: 'kimi',
-      state: 'working',
-      toolName: 'AskUserQuestion'
-    })
+    const card = { agentType: 'kimi', toolName: 'AskUserQuestion' }
+    expect(question?.payload).toMatchObject({ ...card, state: 'waiting' })
+    expect(answered?.payload).toMatchObject({ ...card, state: 'working' })
   })
 
   // Why: Muse emits Claude-compatible hook payloads (captured from muse 1.3.0 hook stdin);
@@ -323,43 +165,22 @@ describe('shared agent-hook-listener', () => {
     }
     // Why: this id is a real capture; keep the lookup off the developer's own Muse sessions.
     vi.stubEnv('XDG_DATA_HOME', '/tmp/quirky-muse-vendors-test-no-data')
-    const bash = { command: 'ls -la' }
-    const submitted = normalizeAndAccept(state, 'muse', {
-      ...base,
-      hook_event_name: 'UserPromptSubmit',
-      prompt: 'say hi again'
-    })
-    normalizeAndAccept(state, 'muse', {
-      ...base,
-      hook_event_name: 'PreToolUse',
-      tool_name: 'bash',
-      tool_input: bash,
-      tool_use_id: 'call_1'
-    })
+    const { take } = vendor('muse')
+    const bash = { tool_name: 'bash', tool_input: { command: 'ls -la' } }
+    const call = { ...base, ...bash, tool_use_id: 'call_1' }
+    const submitted = take('UserPromptSubmit', { ...base, prompt: 'say hi again' })
+    take('PreToolUse', call)
     // Why: auto-approved tools also emit PermissionRequest, so only Notification means a prompt.
-    const permissionRequest = normalizeAndAccept(state, 'muse', {
+    const permissionRequest = take('PermissionRequest', { ...base, ...bash })
+    const waiting = take('Notification', {
       ...base,
-      hook_event_name: 'PermissionRequest',
-      tool_name: 'bash',
-      tool_input: bash
-    })
-    const waiting = normalizeAndAccept(state, 'muse', {
-      ...base,
-      hook_event_name: 'Notification',
       notification_type: 'permission_prompt',
       title: 'ws — waiting for approval',
       message: 'bash wants to run'
     })
-    const approved = normalizeAndAccept(state, 'muse', {
+    const approved = take('PostToolUse', call)
+    const stopped = take('Stop', {
       ...base,
-      hook_event_name: 'PostToolUse',
-      tool_name: 'bash',
-      tool_input: bash,
-      tool_use_id: 'call_1'
-    })
-    const stopped = normalizeAndAccept(state, 'muse', {
-      ...base,
-      hook_event_name: 'Stop',
       stop_hook_active: false,
       last_assistant_message: 'echo: say hi again'
     })
@@ -384,32 +205,21 @@ describe('shared agent-hook-listener', () => {
       lastAssistantMessage: 'echo: say hi again'
     })
     // The Claude-shaped session_id is captured for provider-session resume.
-    expect(stopped?.providerSession).toMatchObject({
-      key: 'session_id',
-      id: '01a0caa3-0e77-7d41-bad7-46283a45633d'
-    })
+    expect(stopped?.providerSession).toMatchObject({ key: 'session_id', id: base.session_id })
   })
 
   it.each(['AskUserQuestion', 'request_user_input'])(
     'keeps Muse %s pending until answered',
-    (toolName) => {
+    (tool_name) => {
+      const { take } = vendor('muse')
       const toolInput = { questions: [{ question: 'Which color?', options: [{ label: 'Blue' }] }] }
-      const pending = normalizeAndAccept(state, 'muse', {
-        hook_event_name: 'PreToolUse',
-        tool_name: toolName,
-        tool_input: toolInput
-      })
-      expect(pending?.payload).toMatchObject({
+      const call = { tool_name, tool_input: toolInput }
+      expect(take('PreToolUse', call)?.payload).toMatchObject({
         agentType: 'muse',
         state: 'waiting',
         interactivePrompt: JSON.stringify(toolInput)
       })
-      const answered = normalizeAndAccept(state, 'muse', {
-        hook_event_name: 'PostToolUse',
-        tool_name: toolName,
-        tool_input: toolInput,
-        tool_response: 'Blue'
-      })
+      const answered = take('PostToolUse', { ...call, tool_response: 'Blue' })
       expect(answered?.payload.state).toBe('working')
       expect(answered?.payload.interactivePrompt).toBeUndefined()
     }
