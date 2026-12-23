@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "terminal-permission-needs-you",
+      "sourceSha": "e0374fa34afc2751a212f4bb2d3034b9273a9013",
+      "runId": 51409827520,
+      "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "local-modules-settings",
       "sourceSha": "5f9ac212431dd0105eff83a3b721e9128c8bc77c",
       "runId": 50179350350,

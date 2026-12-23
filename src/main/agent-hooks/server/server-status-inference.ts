@@ -28,6 +28,11 @@ import { startSpan } from '../../observability/tracer'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/codex-async-question-input'
 import { codexRowAfterQuestionSkip } from '../../../shared/agent-hook-listener/providers/codex-question-skip'
 import { waitForClaudeTranscriptInterrupt } from './claude-transcript-interrupt'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import {
+  claudePermissionDialogVisible,
+  claudePermissionWorkResumed
+} from '../../../shared/claude-terminal-permission'
 
 function traceClaudeInterrupt(
   paneKey: string,
@@ -38,6 +43,15 @@ function traceClaudeInterrupt(
     attributes[`claude_interrupt.${key}`] = value
   }
   startSpan('agent.claude-interrupt', { attributes }).end()
+}
+
+function hasStatusTiming(row: AgentHookEventPayload): row is EnrichedAgentHookEventPayload {
+  return (
+    'receivedAt' in row &&
+    typeof row.receivedAt === 'number' &&
+    'stateStartedAt' in row &&
+    typeof row.stateStartedAt === 'number'
+  )
 }
 
 export abstract class AgentHookServerStatusInference extends AgentHookServerRowOwnership {
@@ -80,8 +94,66 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     { trace: traceClaudeInterrupt, confirmFromTranscript: waitForClaudeTranscriptInterrupt }
   )
 
+  private readonly claudePermissionScreens = new Map<string, AgentHookEventPayload>()
+
   observeClaudeTerminalEvidence(paneKey: string, evidence: ClaudeTerminalEvidence): void {
+    if (evidence.kind === 'screen') {
+      const current = this.getStatusSnapshotForPane(paneKey)[0]
+      if (
+        current?.receivedAt === evidence.baseline.receivedAt &&
+        current.stateStartedAt === evidence.baseline.stateStartedAt &&
+        current.observation?.authorityId === evidence.baseline.observation?.authorityId &&
+        current.observation?.revision === evidence.baseline.observation?.revision
+      ) {
+        this.observeClaudePermissionScreen(paneKey, evidence.lines)
+      }
+      return
+    }
+    if (evidence.kind === 'reset') {
+      this.claudePermissionScreens.delete(paneKey)
+    }
     this.claudeTerminalInterrupts.observe(paneKey, evidence)
+  }
+
+  private observeClaudePermissionScreen(paneKey: string, lines: readonly string[]): void {
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    const pending = this.state.claudeOpenToolUsesByPaneKey
+      .get(paneKey)
+      ?.filter((entry) => entry.kind !== 'tool' || entry.awaitingUser)
+    const request = pending?.length === 1 ? pending[0] : undefined
+    if (
+      !row ||
+      row.connectionId !== null ||
+      row.payload.agentType !== 'claude' ||
+      row.payload.state !== 'waiting' ||
+      row.hookEventName !== 'PermissionRequest' ||
+      row.providerSessionOnly ||
+      row.isReplay ||
+      row.structuredHost ||
+      ('restoredUnconfirmed' in row && row.restoredUnconfirmed) ||
+      !hasStatusTiming(row) ||
+      row.toolAgentId !== undefined ||
+      row.toolAgentType !== undefined ||
+      isAskUserQuestionTool(row.payload.toolName) ||
+      row.payload.subagents?.some((child) => child.state !== 'idle') ||
+      request?.kind !== 'tool' ||
+      request.toolAgentId !== undefined ||
+      request.toolAgentType !== undefined ||
+      request.toolUseId !== row.toolUseId
+    ) {
+      this.claudePermissionScreens.delete(paneKey)
+      return
+    }
+    if (claudePermissionDialogVisible(lines)) {
+      this.claudePermissionScreens.set(paneKey, row)
+      return
+    }
+    if (this.claudePermissionScreens.get(paneKey) !== row || !claudePermissionWorkResumed(lines)) {
+      return
+    }
+    this.claudePermissionScreens.delete(paneKey)
+    delete request.awaitingUser
+    this.restoreClaudeAnsweredWait(row, true)
   }
 
   inferInterrupt(request: AgentInterruptInferenceRequest): boolean {
@@ -322,36 +394,55 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     ) {
       return false
     }
-    // Why: sync the listener's lead-turn record too, or a later child event re-emits the stale waiting state and resurrects the card.
+    return this.restoreClaudeAnsweredWait(existing)
+  }
+
+  private restoreClaudeAnsweredWait(
+    existing: EnrichedAgentHookEventPayload,
+    permissionResumed = false
+  ): boolean {
+    const payload = existing.payload
+    // sync the listener too, or a later child event resurrects the answered wait
     const restored = clearClaudeAnsweredQuestionWait(this.state, existing.paneKey)
-    const inferred = this.applyNormalizedStatus({
-      paneKey: existing.paneKey,
-      tabId: existing.tabId,
-      worktreeId: existing.worktreeId,
-      connectionId: existing.connectionId,
-      providerSession: existing.providerSession,
-      launchToken: existing.launchToken,
-      hostTurnRevision: existing.hostTurnRevision,
-      source: existing.source,
-      payload: {
-        state: restored.state,
-        claudeTaskWakeupPending:
-          restored.state !== 'done'
-            ? existing.connectionId
-              ? payload.claudeTaskWakeupPending
-              : restored.claudeTaskWakeupPending
-            : undefined,
-        ...(restored.workingMode ? { workingMode: restored.workingMode } : {}),
-        prompt: payload.prompt,
-        agentType: payload.agentType,
-        ...(restored.state === 'done' && restored.interrupted ? { interrupted: true } : {}),
-        ...(restored.turnCompletedAt !== undefined
-          ? { turnCompletedAt: restored.turnCompletedAt }
-          : {}),
-        ...(payload.subagents ? { subagents: payload.subagents } : {}),
-        mainAgent: restored.mainAgent
-      }
-    })
+    const inferred = this.applyNormalizedStatus(
+      {
+        paneKey: existing.paneKey,
+        tabId: existing.tabId,
+        worktreeId: existing.worktreeId,
+        connectionId: existing.connectionId,
+        providerSession: existing.providerSession,
+        launchToken: existing.launchToken,
+        hostTurnRevision: existing.hostTurnRevision,
+        source: existing.source,
+        payload: {
+          state: restored.state,
+          ...(permissionResumed
+            ? { toolName: payload.toolName, toolInput: payload.toolInput }
+            : {}),
+          claudeTaskWakeupPending:
+            restored.state !== 'done'
+              ? existing.connectionId
+                ? payload.claudeTaskWakeupPending
+                : restored.claudeTaskWakeupPending
+              : undefined,
+          ...(restored.workingMode ? { workingMode: restored.workingMode } : {}),
+          prompt: payload.prompt,
+          agentType: payload.agentType,
+          ...(restored.state === 'done' && restored.interrupted ? { interrupted: true } : {}),
+          ...(restored.turnCompletedAt !== undefined
+            ? { turnCompletedAt: restored.turnCompletedAt }
+            : {}),
+          ...(payload.subagents ? { subagents: payload.subagents } : {}),
+          mainAgent: restored.mainAgent
+        }
+      },
+      undefined,
+      permissionResumed ? 'process' : 'hook',
+      undefined,
+      undefined,
+      false,
+      permissionResumed ? existing : undefined
+    )
     if (!inferred) {
       return false
     }
