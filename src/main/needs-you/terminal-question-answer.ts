@@ -4,6 +4,7 @@ import type { RuntimeTerminalRead } from '../../shared/runtime-terminal-contract
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import type { CodexAsyncChoice } from '../../shared/codex-async-question-input'
 import {
+  TERMINAL_APPROVAL_SOURCE_KIND,
   TERMINAL_QUESTION_SOURCE_KIND,
   type NeedsYouItem
 } from '../../shared/needs-you/needs-you-types'
@@ -16,7 +17,12 @@ import {
   isTerminalInputLockedForClient,
   type MobileInputFloorClaimHolder
 } from '../runtime/rpc/methods/terminal/terminal-input-delivery'
-import { permissionWaitOfRow } from './sources/permission'
+import { permissionWaitOfRow, permissionWaitStamp } from './sources/permission'
+import {
+  CLAUDE_PERMISSION_OPTIONS,
+  claudeBashApprovalSelection,
+  claudePermissionWorkResumed
+} from '../../shared/claude-terminal-permission'
 
 type AnswerContext = Pick<
   RpcContext,
@@ -27,10 +33,27 @@ function refuse(message = 'That question changed. Open its terminal to answer it
   throw new AvatarItemActionError('terminal-question-changed', message)
 }
 
-function choiceOf(row: AgentStatusIpcPayload | undefined): CodexAsyncChoice | null {
-  return row && !row.structuredHost && !row.providerSessionOnly && !row.restoredUnconfirmed
-    ? (permissionWaitOfRow(row)?.question ?? null)
-    : null
+type TerminalChoice = CodexAsyncChoice & { provider: 'claude' | 'codex'; stamp: string }
+
+function choiceOf(row: AgentStatusIpcPayload | undefined): TerminalChoice | null {
+  if (!row || row.structuredHost || row.providerSessionOnly || row.restoredUnconfirmed) {
+    return null
+  }
+  const wait = permissionWaitOfRow(row)
+  if (!wait) {
+    return null
+  }
+  const stamp = permissionWaitStamp(wait)
+  if (wait.approval) {
+    return {
+      provider: 'claude',
+      stamp,
+      id: stamp,
+      title: wait.approval,
+      options: CLAUDE_PERMISSION_OPTIONS
+    }
+  }
+  return wait.question ? { ...wait.question, provider: 'codex', stamp } : null
 }
 
 function compact(text: string): string {
@@ -49,8 +72,11 @@ function renderedText(markdown: string): string {
 
 function selectedChoice(
   screen: Pick<RuntimeTerminalRead, 'tail' | 'draft'>,
-  question: CodexAsyncChoice
+  question: TerminalChoice
 ): number | null {
+  if (question.provider === 'claude') {
+    return claudeBashApprovalSelection(screen, question.title)?.selected ?? null
+  }
   const lines = screen.tail.filter((line) => line.trim() !== '')
   const footer = lines.findLastIndex((line) => line.includes('main prompt'))
   const heading = lines.findLastIndex(
@@ -103,7 +129,7 @@ function selectedChoice(
   return index
 }
 
-/** Answers only the displayed, still-live Codex choice and waits for its own reply hook. */
+/** Answers a still-live terminal choice or one-time Bash permission, then waits for provider evidence. */
 export async function answerTerminalQuestion(
   context: AnswerContext,
   item: NeedsYouItem,
@@ -113,7 +139,8 @@ export async function answerTerminalQuestion(
   const key = parseHoldKey(item.holdKey)
   if (
     item.kind !== 'permission' ||
-    item.source.kind !== TERMINAL_QUESTION_SOURCE_KIND ||
+    (item.source.kind !== TERMINAL_QUESTION_SOURCE_KIND &&
+      item.source.kind !== TERMINAL_APPROVAL_SOURCE_KIND) ||
     key?.kind !== 'permission' ||
     reply.text !== undefined
   ) {
@@ -122,17 +149,22 @@ export async function answerTerminalQuestion(
   const readRow = () => agentHookServer.getStatusSnapshotForPane(key.paneKey)[0]
   const row = readRow()
   const question = choiceOf(row)
-  const target = question?.options.findIndex((option) => option.id === reply.optionId) ?? -1
+  const optionIndex = question?.options.findIndex((option) => option.id === reply.optionId) ?? -1
   if (
     !question ||
-    target === -1 ||
+    optionIndex === -1 ||
     !row ||
-    key.startedAt !== `${row.stateStartedAt}-${encodeURIComponent(question.id)}` ||
+    key.startedAt !== question.stamp ||
+    item.source.kind !==
+      (question.provider === 'claude'
+        ? TERMINAL_APPROVAL_SOURCE_KIND
+        : TERMINAL_QUESTION_SOURCE_KIND) ||
+    (question.provider === 'claude' && item.command !== question.title) ||
     JSON.stringify(item.answerOptions) !== JSON.stringify(question.options)
   ) {
     refuse()
   }
-  const option = question.options[target]
+  const option = question.options[optionIndex]
   if (!option) {
     refuse()
   }
@@ -164,12 +196,19 @@ export async function answerTerminalQuestion(
       refuse()
     }
   }
+  let approvalDeny: number | null = null
   const screen = async () => {
     assertLive()
     const read = await runtime.readTerminal(terminal.handle, { screen: true })
     assertLive()
     if (read.source !== 'screen') {
       refuse('The terminal screen is unavailable. Open its terminal to answer this question.')
+    }
+    if (
+      approvalDeny !== null &&
+      claudeBashApprovalSelection(read, question.title)?.deny !== approvalDeny
+    ) {
+      refuse()
     }
     return read
   }
@@ -217,6 +256,7 @@ export async function answerTerminalQuestion(
   let confirmed = false
   const stop = agentHookServer.subscribeEnrichedStatus((event) => {
     if (
+      question.provider === 'codex' &&
       event.paneKey === key.paneKey &&
       !event.isReplay &&
       event.hookEventName === 'UserPromptSubmit' &&
@@ -243,8 +283,22 @@ export async function answerTerminalQuestion(
       refuse('The question editor is not ready. Open its terminal to answer it.')
     }
     const currentScreen = await screen()
-    if (!currentScreen.tail.findLast((line) => line.trim() !== '')?.includes('main prompt')) {
+    if (
+      question.provider === 'codex' &&
+      !currentScreen.tail.findLast((line) => line.trim() !== '')?.includes('main prompt')
+    ) {
       await write('\x1b[1;2D')
+    }
+    let target = optionIndex
+    if (question.provider === 'claude') {
+      const approvalSelection = claudeBashApprovalSelection(currentScreen, question.title)
+      if (!approvalSelection) {
+        refuse(
+          'The permission dialog changed or its full command is not visible. Open the terminal to answer it.'
+        )
+      }
+      approvalDeny = approvalSelection.deny
+      target = optionIndex === 1 ? approvalSelection.deny : 0
     }
     let selected = await waitForSelection()
     while (selected !== target) {
@@ -254,10 +308,28 @@ export async function answerTerminalQuestion(
     }
     await write('\r', target)
     for (let attempt = 0; attempt < 50 && !confirmed; attempt += 1) {
-      await waitForAgentPromptDelay(100, signal)
+      if (question.provider === 'claude') {
+        const current = readRow()
+        if (
+          current &&
+          current.stateStartedAt >= row.stateStartedAt &&
+          !current.restoredUnconfirmed &&
+          (current.state !== row.state || current.interactivePrompt !== row.interactivePrompt)
+        ) {
+          confirmed = true
+        } else {
+          const read = await runtime.readTerminal(terminal.handle, { screen: true })
+          confirmed = read.source === 'screen' && claudePermissionWorkResumed(read.tail)
+        }
+      }
+      if (!confirmed) {
+        await waitForAgentPromptDelay(100, signal)
+      }
     }
     if (!confirmed) {
-      refuse('Codex has not confirmed the answer. Open the terminal before retrying.')
+      refuse(
+        `${question.provider === 'claude' ? 'Claude' : 'Codex'} has not confirmed the answer. Open the terminal before retrying.`
+      )
     }
   } finally {
     stop()

@@ -284,6 +284,53 @@ describe('NeedsYouPanel', () => {
     )
   })
 
+  it.each([
+    { label: 'Yes', id: 'allow' },
+    { label: 'No', id: 'deny' }
+  ])(
+    'answers a remote terminal permission with $label without opening its terminal',
+    async ({ label, id }) => {
+      const item = needsYouItemView({
+        ...permission(),
+        source: { kind: 'terminal-approval', id: 'pane-1' },
+        answerOptions: [
+          { id: 'allow', label: 'Yes' },
+          { id: 'deny', label: 'No' }
+        ]
+      })
+      const host = ledger(BUILD_BOX, [item])
+      seed(host)
+      renderPanel()
+      mocks.answer.mockResolvedValue(item)
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      await waitFor(() =>
+        expect(mocks.answer).toHaveBeenCalledWith(host, item.id, { optionId: id })
+      )
+      expect(await screen.findByText(`Sent “${label}”.`)).toBeInTheDocument()
+    }
+  )
+
+  it('shows the complete long command before offering Yes and No', () => {
+    const command = `printf '%s' '${'a'.repeat(240)}'`
+    const item = needsYouItemView({
+      ...permission(),
+      command,
+      title: `Run ${command}`.slice(0, 200),
+      source: { kind: 'terminal-approval', id: 'pane-1' },
+      answerOptions: [
+        { id: 'allow', label: 'Yes' },
+        { id: 'deny', label: 'No' }
+      ]
+    })
+    seed(ledger(LOCAL, [item]))
+    renderPanel()
+    expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Review before deciding' }))
+    expect(document.querySelector('pre[data-needs-you-command]')?.textContent).toBe(command)
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'No' })).toBeVisible()
+  })
+
   it('counts a question while the avatar holds it and offers its answer with the other waits', () => {
     const held = needsYouItemView(
       inboxItem({

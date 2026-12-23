@@ -31,8 +31,8 @@
     },
     {
       "id": "terminal-permission-needs-you",
-      "sourceSha": "e0374fa34afc2751a212f4bb2d3034b9273a9013",
-      "runId": 51409827520,
+      "sourceSha": "ea0814f4b92d1e98c873e4febb701fb70ffb6360",
+      "runId": 51456259159,
       "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
