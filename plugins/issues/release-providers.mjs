@@ -1,5 +1,42 @@
 import assert from 'node:assert/strict'
 
+/** Checks provider availability without treating a title-only Workstreams release as compatible. */
+export async function checkStartOptions(panel, context, project) {
+  for (const off of ['quirky.workstreams', 'quirky.pipelines', 'both', 'neither']) {
+    const ownerWithProviders = {
+      ...context,
+      availability: {
+        check: async ({ pluginKey, projectKey, name, version }) => {
+          assert.equal(
+            version,
+            pluginKey === 'quirky.workstreams' && name === 'work.create' ? 2 : 1
+          )
+          assert.equal(projectKey, project)
+          return off === pluginKey || off === 'both'
+            ? { available: false, reason: 'not_enabled' }
+            : { available: true }
+        }
+      }
+    }
+    assert.deepEqual((await panel('start.options', {}, ownerWithProviders)).value, {
+      workstreams: ['quirky.workstreams', 'both'].includes(off) ? 'not_enabled' : null,
+      pipelines: ['quirky.pipelines', 'both'].includes(off) ? 'not_enabled' : null
+    })
+    assert.equal((await panel('show', { id: 'QRK-1' }, ownerWithProviders)).value.issue.id, 'QRK-1')
+  }
+  const olderWorkstreams = {
+    ...context,
+    availability: {
+      check: async ({ version }) =>
+        version === 2 ? { available: false, reason: 'incompatible' } : { available: true }
+    }
+  }
+  assert.equal(
+    (await panel('start.options', {}, olderWorkstreams)).value.workstreams,
+    'incompatible'
+  )
+}
+
 // Both providers commit once. One loses its reply and the other returns a generic
 // failure after commit. Only an operation lookup can recover either receipt.
 export function workProviders(context, project) {
@@ -11,7 +48,8 @@ export function workProviders(context, project) {
   const providers = {
     ...context,
     requests: {
-      send: async ({ pluginKey, name, input, projectKey }) => {
+      send: async ({ pluginKey, name, input, projectKey, version }) => {
+        assert.equal(version, name === 'work.create' ? 2 : 1)
         assert.equal(projectKey, project)
         calls.push(name)
         if (name === 'definitions.list') {

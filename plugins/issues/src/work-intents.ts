@@ -9,6 +9,8 @@ import { IssuesError } from './issues-error'
 import { upsertLink } from './issues-relations'
 import type { ProjectCatalog } from './projects'
 import { resolveProjectKey } from './issue-project-resolution'
+import { buildIssueStartPrompt } from './issue-start-prompt'
+import { readActivity } from './issues-activity'
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
 const base = {
@@ -32,6 +34,7 @@ const confirm = z.strictObject({ projectKey: base.projectKey, digest: hash })
 const snapshot = z.strictObject({
   selection: plan,
   brief: z.string().min(1).max(300),
+  prompt: z.string().min(1).max(32_768).optional(),
   tracker: referenceSchema.extend({ namespace: z.literal('quirky.issues') })
 })
 const intentSchema = z.object({
@@ -61,9 +64,9 @@ function describe(intent: Intent) {
   if (intent.digest !== fingerprint(intent.subject, intent.payload, intent.expires_at)) {
     throw new IssuesError('conflict', 'Damaged operation')
   }
-  const { selection, brief, tracker } = snapshot.parse(JSON.parse(intent.payload))
+  const { selection, brief, prompt, tracker } = snapshot.parse(JSON.parse(intent.payload))
   return {
-    request: { ...selection, brief, tracker },
+    request: { ...selection, brief, tracker, ...(prompt ? { prompt } : {}) },
     subject: intent.subject,
     status: intent.status,
     expiresAt: intent.expires_at,
@@ -105,6 +108,14 @@ function stage(store: IssueStore, subject: string, catalog: ProjectCatalog, inpu
       snapshot.parse({
         selection: request,
         brief: brief(issue.title),
+        ...(request.provider === 'quirky.workstreams'
+          ? {
+              prompt: [
+                buildIssueStartPrompt(issue, readActivity(db, issue.uid, issue.id)),
+                `Workspace: ${request.workspace}`
+              ].join('\n\n')
+            }
+          : {}),
         tracker: { namespace: 'quirky.issues', ...referenceOf(issue) }
       })
     )
@@ -190,7 +201,7 @@ export async function runWorkCommand(
           const response = await context.availability.check({
             pluginKey,
             name,
-            version: 1,
+            version: pluginKey === 'quirky.workstreams' && name === 'work.create' ? 2 : 1,
             projectKey
           })
           if (!response.available) {
@@ -241,7 +252,13 @@ export async function runWorkCommand(
   }
   checkWorkspace(request, catalog)
   const send = (name: string, body: Record<string, unknown>) =>
-    context.requests.send({ name, pluginKey, projectKey, version: 1, input: body })
+    context.requests.send({
+      name,
+      pluginKey,
+      projectKey,
+      version: name === 'work.create' && request.prompt ? 2 : 1,
+      input: body
+    })
   const prepared = store.write(Date.now(), (scope) => {
     const current = read()
     if (current.status !== 'pending') {
@@ -281,6 +298,7 @@ export async function runWorkCommand(
         operationId,
         workspace: request.workspace,
         brief: request.brief,
+        ...(request.prompt ? { prompt: request.prompt } : {}),
         tracker: request.tracker,
         approval: {
           subject: caller.subject,

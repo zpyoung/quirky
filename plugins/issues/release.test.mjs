@@ -1,4 +1,4 @@
-import { workProviders } from './release-providers.mjs'
+import { checkStartOptions, workProviders } from './release-providers.mjs'
 import { checkStartRecovery } from './release-start-recovery.mjs'
 import { checkWorkstreamIssue } from './release-workstream-issue.mjs'
 import { randomUUID } from 'node:crypto'
@@ -182,24 +182,7 @@ test('packed setup and worker run independently across invocations and reloads',
   )
   await assert.rejects(panel('start.options'), /scope_denied/)
   await assert.rejects(panel('start.cancel', { digest: 'a'.repeat(64) }), /scope_denied/)
-  for (const off of ['quirky.workstreams', 'quirky.pipelines', 'both', 'neither']) {
-    const ownerWithProviders = {
-      ...context,
-      availability: {
-        check: async ({ pluginKey, projectKey }) => {
-          assert.equal(projectKey, project)
-          return off === pluginKey || off === 'both'
-            ? { available: false, reason: 'not_enabled' }
-            : { available: true }
-        }
-      }
-    }
-    assert.deepEqual((await panel('start.options', {}, ownerWithProviders)).value, {
-      workstreams: ['quirky.workstreams', 'both'].includes(off) ? 'not_enabled' : null,
-      pipelines: ['quirky.pipelines', 'both'].includes(off) ? 'not_enabled' : null
-    })
-    assert.equal((await panel('show', { id: 'QRK-1' }, ownerWithProviders)).value.issue.id, 'QRK-1')
-  }
+  await checkStartOptions(panel, context, project)
   const authority = 'a'.repeat(64)
   const consumer = {
     ...context,
@@ -225,7 +208,10 @@ test('packed setup and worker run independently across invocations and reloads',
   await assert.rejects(send('search', {}, context), /scope_denied/)
   const draft = {
     operationId: 'file-1',
-    draft: { title: 'Record all receipt details', description: 'Check across restart' }
+    draft: {
+      title: 'Record all receipt details',
+      description: `${'Check across restart. '.repeat(20)}If I already have this, stop.`
+    }
   }
   const proposal = await send('propose', draft)
   assert.equal(proposal.value.status, 'pending')
@@ -300,6 +286,9 @@ test('packed setup and worker run independently across invocations and reloads',
   const pending = async (input = {}) => (await panel('start.pending', input, context)).value
   const reviewed = (await pending()).records[0].request
   assert.equal(reviewed.brief, draft.draft.title)
+  assert.ok(reviewed.prompt.includes(draft.draft.description))
+  assert.ok(reviewed.prompt.includes('Work on QRK-3: Record all receipt details'))
+  assert.ok(reviewed.prompt.includes('Workspace: worktree:t1'))
   assert.equal(reviewed.tracker.id, 'QRK-3')
   assert.equal(reviewed.tracker.projectKey, project)
   assert.deepEqual(await planStart('work-1', approved.value.result.issue), plan)
@@ -312,6 +301,7 @@ test('packed setup and worker run independently across invocations and reloads',
   const uncertain = await invoke('start.approve', providers, plan)
   assert.equal(uncertain.value.status, 'uncertain')
   assert.equal(submitted.get('work-1').brief, reviewed.brief)
+  assert.equal(submitted.get('work-1').prompt, reviewed.prompt)
   assert.deepEqual(submitted.get('work-1').tracker, reviewed.tracker)
   const blocked = await planStart('work-2', approved.value.result.issue)
   assert.equal((await invoke('start.approve', providers, blocked)).code, 'conflict')
