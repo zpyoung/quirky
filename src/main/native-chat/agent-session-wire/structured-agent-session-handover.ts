@@ -49,6 +49,11 @@ import { translateSharedSkillSend } from '../shared-skills/shared-skill-send'
 import { pickedSkillUseItems, type SkillUseLedger } from './structured-agent-session-shared-skills'
 import { isWorkspaceRestoreWaitTimeoutError } from '../checkpoints/rewind-checkpoint-workspace-scope'
 import { botReviewHandoverFence } from '../../avatar/avatar-launch-binding'
+import {
+  attachFileChangeNoteToSend,
+  type AttachedFileChangeNote,
+  type AttachFileChangeNote
+} from '../turn-review/snapshots/file-change-note'
 
 /** What a handover reads of the unified skill catalog: the chat's skills, its engine's own `/`
  *  list, the same list merged for clients, and the turn ledger a skill's use is recorded in. */
@@ -79,6 +84,10 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
     signal?: AbortSignal,
     skipSnapshot?: boolean
   ) => Promise<(() => void) | void>
+  /** Null, at once, for a chat that takes no turn snapshot. Otherwise resolves before the send may
+   *  be dispatched, with a call that drops the tree should the send never reach the agent. */
+  captureTurnStart?: (clientMessageId: string, signal?: AbortSignal) => Promise<() => void> | null
+  attachFileChangeNote?: AttachFileChangeNote
 }
 
 /** A handover whose pending row and abort handle are committed: the provider call runs outside the
@@ -164,8 +173,10 @@ export async function beginSubmissionHandover(
       let outcome: AgentSessionDispatchOutcome | null = null
       let handoff: AttachedHarnessHandoff | null = null
       let consult: AttachedConsultContext | null = null
+      let note: AttachedFileChangeNote | null = null
       let pickedSkills: SharedSkillUse[] = []
       let releaseBaseline: (() => void) | undefined
+      let discardTurnStart: (() => void) | undefined
       try {
         if (!attempt?.signal.aborted && stillCurrent()) {
           const baseline = await captureTurnBaselineBeforeDispatch(
@@ -176,6 +187,13 @@ export async function beginSubmissionHandover(
           )
           outcome = baseline.outcome
           releaseBaseline = baseline.release
+        }
+        // A message sent into a running turn keeps the tree that turn started from.
+        if (!outcome && turnScope.kind === 'thread' && !attempt?.signal.aborted && stillCurrent()) {
+          const taking = ctx.captureTurnStart?.(clientMessageId, attempt?.signal)
+          if (taking) {
+            discardTurnStart = await taking
+          }
         }
         if (!outcome && attempt?.signal.aborted) {
           outcome = cancelledDispatch()
@@ -194,13 +212,22 @@ export async function beginSubmissionHandover(
           consult = translated.runsAsSlashCommand
             ? null
             : attachConsultContext(ctx, translated.body, delivered)
+          note = translated.runsAsSlashCommand
+            ? null
+            : attachFileChangeNoteToSend(
+                ctx.attachFileChangeNote,
+                ctx.sessionId,
+                translated.body,
+                consult?.body ?? delivered
+              )
+          const prefixed = note?.body ?? consult?.body ?? delivered
           handoff = translated.runsAsSlashCommand
             ? null
             : await attachHarnessHandoff(
                 ctx,
                 agentJournalSubmissionKey(clientMessageId),
                 translated.body,
-                consult?.body ?? delivered
+                prefixed
               ).catch(() => null)
           outcome =
             reviewIsCurrent?.() === false
@@ -208,7 +235,7 @@ export async function beginSubmissionHandover(
               : await dispatchSafely(
                   ctx,
                   clientMessageId,
-                  handoff?.body ?? consult?.body ?? delivered,
+                  handoff?.body ?? prefixed,
                   requestedAt,
                   submission.options,
                   attempt?.signal
@@ -218,6 +245,10 @@ export async function beginSubmissionHandover(
         attempt?.end()
         if (outcome?.state !== 'accepted' && outcome?.state !== 'admitted') {
           releaseBaseline?.()
+          // in doubt, the agent may still open the turn this send names
+          if (outcome?.state !== 'unknown') {
+            discardTurnStart?.()
+          }
         }
       }
       return async () => {
@@ -229,6 +260,7 @@ export async function beginSubmissionHandover(
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
           await handoff?.markSent()
           await consult?.markSent()
+          await note?.markSent().catch(() => undefined)
           await recordPickedSkills(ctx, clientMessageId, turnScope, pickedSkills)
           await ctx.recordRanOptions?.({
             message: submission.options,

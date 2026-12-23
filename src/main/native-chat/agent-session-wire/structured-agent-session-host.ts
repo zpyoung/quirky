@@ -50,6 +50,7 @@ import * as conversation from './structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
+import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
 import {
   createHostPlanObserver,
   observePlanPermissionOption
@@ -91,7 +92,12 @@ export class StructuredAgentSessionHost {
     () => this.mutationContext(),
     this
   )
-  private readonly turnObserver = createHostTurnObserver(() => this.deps)
+  /** Snapshots around reviewable turns; `readRetainedTurnTrees` is what a revert reads. */
+  readonly turnReview = createHostTurnReview(
+    () => this.deps,
+    (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId)
+  )
+  private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   private readonly visuals = createHostVisuals(() => this.deps)
   readonly workflows = createHostWorkflows({
@@ -203,7 +209,8 @@ export class StructuredAgentSessionHost {
       stopOutgrownAgent: (id) => this.lifetime.stopAgent(id, { cause: 'evict', resting: true }),
       clientDelivery: this.clientDelivery,
       sharedSkills: this.sharedSkills,
-      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
+      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline,
+      turnReview: this.turnReview
     })
     this.restore = reveal.createStructuredAgentSessionHostRestore(deps, {
       reconcileLeases: this.reconcileLeases,
@@ -249,8 +256,10 @@ export class StructuredAgentSessionHost {
       closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
       childWorkOpen: this.clientDelivery.childWorkOpen,
       reconcileLeases: (id) => this.reconcileLeases(id),
-      forgetSubscribers: (id) => this.subscribers.forgetSession(id)
+      forgetSubscribers: (id) => this.subscribers.forgetSession(id),
+      deleteTurnSnapshots: (id) => this.turnReview.deleteSession(id)
     })
+    void this.turnReview.drainPendingDeletes()
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
     installWorkflowReadOnlyGateSource((sessionId) => this.workflows.readOnlyGate(sessionId))

@@ -65,6 +65,8 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   childWorkOpen: (sessionId: string) => boolean
   reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
   forgetSubscribers: (sessionId: string) => void
+  /** Drops the refs kept for a deleted chat's turns; never rejects. */
+  deleteTurnSnapshots?: (sessionId: string) => Promise<void>
 }) {
   let disposed = false
   const { sessions, serialize } = host
@@ -410,6 +412,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         // Keep the record as the exact provider locator until external cleanup succeeds.
         await clean()
         await store.purgeConversation(sessionId)
+        await host.deleteTurnSnapshots?.(sessionId)
         host.closeStatus(sessionId, { listed: false })
         host.forgetSubscribers(sessionId)
       })

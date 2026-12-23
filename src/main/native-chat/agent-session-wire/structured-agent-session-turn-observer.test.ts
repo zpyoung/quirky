@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalItemIdentity,
@@ -11,12 +14,19 @@ import type {
   AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
+import { pluginAgentId } from '../../../shared/plugins/plugin-agent-id'
+import type { TurnChangesWriter } from '../../../shared/turn-changes-review'
+import { snapshotWorkspaceTree } from '../../git/turn-tree-snapshot'
+import { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
 import {
   StructuredAgentSessionTurnObserver,
   type TurnObserverJournal,
   type TurnObserverWorkspace
 } from './structured-agent-session-turn-observer'
+import { TurnReviewRecorder } from '../turn-review/snapshots/turn-review-recorder'
+import { TurnTreeRetention } from '../turn-review/snapshots/turn-tree-retention'
+import { TURN_WRITER_SAMPLE_MS } from '../turn-review/snapshots/turn-writer-watch'
 
 const SESSION = 'session-1'
 
@@ -59,13 +69,18 @@ class FakeJournal implements TurnObserverJournal {
     this.rows.set(itemId, { body, turnScope, sequence: held?.sequence ?? this.last })
   }
 
-  turn(turnId: string, state: 'running' | 'completed'): void {
+  turn(
+    turnId: string,
+    state: 'running' | 'completed',
+    opener: { userItemId?: string; startedBy?: 'agent' } = {}
+  ): void {
     this.put(
       `turn-item-${turnId}`,
       agentJournalTurnBody({
         turnId,
         state,
         userItemId: 'user',
+        ...opener,
         startedAt: 1,
         ...(state === 'completed' ? { completedAt: 2, outcome: 'success' } : {})
       }),
@@ -405,5 +420,391 @@ describe('turn observer', () => {
     await observer.idle()
 
     expect(journal.bodiesOfKind('test-result')).toEqual([])
+  })
+})
+
+describe('turn observer for a chat whose turns can be reviewed', () => {
+  const temps: string[] = []
+  const databases: JournalHostDatabase[] = []
+
+  afterEach(() => {
+    vi.useRealTimers()
+    for (const database of databases.splice(0)) {
+      database.close()
+    }
+    for (const path of temps.splice(0)) {
+      rmSync(path, { recursive: true, force: true })
+    }
+  })
+
+  function folder(prefix: string): string {
+    const path = mkdtempSync(join(tmpdir(), prefix))
+    temps.push(path)
+    return path
+  }
+
+  function repo(): string {
+    const dir = folder('quirky-turn-review-')
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir })
+    git('init', '--quiet')
+    git('config', 'user.name', 'Quirky Test')
+    git('config', 'user.email', 'quirky@example.test')
+    writeFileSync(join(dir, 'app.ts'), 'one\n')
+    git('add', 'app.ts')
+    git('commit', '--quiet', '-m', 'base')
+    return dir
+  }
+
+  type RigOptions = {
+    provider?: string
+    snapshot?: typeof snapshotWorkspaceTree
+    listActiveWriters?: () => Promise<TurnChangesWriter[]>
+    editorSavesDuring?: (workspaceId: string, from: number, to: number) => string[]
+  }
+
+  function rig(workspace: TurnObserverWorkspace, options: RigOptions = {}) {
+    const logger = { warn: vi.fn(), error: vi.fn() }
+    const database = JournalHostDatabase.open(folder('quirky-turn-review-db-'))
+    databases.push(database)
+    const retention = new TurnTreeRetention({ database: () => database, logger })
+    const listActiveWriters = vi.fn(options.listActiveWriters ?? (async () => []))
+    const review = new TurnReviewRecorder({
+      provider: () => options.provider ?? pluginAgentId('quirky.pi-bolt', 'pi-bolt'),
+      workspace: async () => workspace,
+      workspaceId: () => 'workspace-1',
+      listActiveWriters,
+      retention,
+      logger,
+      ...(options.snapshot ? { snapshot: options.snapshot } : {}),
+      ...(options.editorSavesDuring ? { editorSavesDuring: options.editorSavesDuring } : {})
+    })
+    const observer = new StructuredAgentSessionTurnObserver({
+      workspace: async () => workspace,
+      fence: () => 1,
+      logger,
+      review
+    })
+    const journal = new FakeJournal()
+    journal.put('submission', { kind: 'status', text: 'hello', tone: 'muted' }, { kind: 'thread' })
+    observer.observe(SESSION, journal)
+
+    const commit = async (): Promise<void> => {
+      observer.observe(SESSION, journal)
+      await observer.idle()
+    }
+    const send = async (id: string) => review.captureStart(SESSION, id, undefined)
+    /** The turn as pi opens it: naming itself until the agent echoes the send. */
+    const open = async (turnId: string, sendId?: string): Promise<void> => {
+      journal.turn(turnId, 'running', { userItemId: `turn-item-${turnId}` })
+      await commit()
+      if (sendId) {
+        journal.turn(turnId, 'running', { userItemId: agentJournalSubmissionKey(sendId) })
+        await commit()
+      }
+    }
+    const end = async (
+      turnId: string,
+      opener: { sendId?: string; startedBy?: 'agent' } = {}
+    ): Promise<void> => {
+      journal.turn(turnId, 'completed', {
+        userItemId: opener.sendId
+          ? agentJournalSubmissionKey(opener.sendId)
+          : `turn-item-${turnId}`,
+        ...(opener.startedBy ? { startedBy: opener.startedBy } : {})
+      })
+      await commit()
+    }
+    const card = (turnId: string) =>
+      journal.rows.get(
+        agentJournalItemKey({ provider: 'quirky', clientMessageId: `turn-changes:${turnId}` })
+      )?.body
+    const bash = (turnId: string, command = 'node generate.js'): void =>
+      journal.tool(`shell-${turnId}`, turnId, {
+        name: 'bash',
+        input: { command },
+        state: 'completed'
+      })
+    return { observer, review, retention, journal, send, open, end, card, bash, listActiveWriters }
+  }
+
+  const filesOf = (body: AgentJournalItemBody | undefined) =>
+    body?.kind === 'turn-changes' ? body.files.map((file) => file.path) : null
+
+  const reviewOf = (body: AgentJournalItemBody | undefined) =>
+    body?.kind === 'turn-changes' ? body.review : undefined
+
+  it('compares from the tree taken before the send and keeps both trees', async () => {
+    const dir = repo()
+    const chat = rig({ directory: dir, kind: 'git-worktree' })
+
+    await chat.send('send-1')
+    // written between the dispatch and the first journal commit of the turn
+    writeFileSync(join(dir, 'early.ts'), 'agent\n')
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'one\ntwo\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    const card = chat.card('t1')
+    expect(filesOf(card)).toEqual(['app.ts', 'early.ts'])
+    expect(reviewOf(card)).toEqual({ commandRan: true, otherWriters: [], reverted: [] })
+    expect(await chat.retention.readRetainedTurnTrees(SESSION, 't1')).toMatchObject({
+      ok: true,
+      fromTree: card?.kind === 'turn-changes' ? card.fromTree : null,
+      toTree: card?.kind === 'turn-changes' ? card.toTree : null
+    })
+  })
+
+  it('seeds every tree of a reviewed turn from the user index, and none of another agent’s', async () => {
+    const taken: unknown[] = []
+    const snapshot: typeof snapshotWorkspaceTree = (cwd, options) => {
+      taken.push(options)
+      return snapshotWorkspaceTree(cwd, options)
+    }
+    const chat = rig({ directory: repo(), kind: 'git-worktree' }, { snapshot })
+
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    const seeded = { subfolder: true, seedIndex: true }
+    expect(taken).toEqual([seeded, seeded, seeded])
+  })
+
+  it('is view-only when the send could not wait for its tree', async () => {
+    const dir = repo()
+    let calls = 0
+    const chat = rig(
+      { directory: dir, kind: 'git-worktree' },
+      {
+        snapshot: (cwd, options) => {
+          calls += 1
+          return calls === 1 ? new Promise(() => {}) : snapshotWorkspaceTree(cwd, options)
+        }
+      }
+    )
+    vi.useFakeTimers()
+    const sent = chat.send('send-1')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await sent
+    vi.useRealTimers()
+
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(reviewOf(chat.card('t1'))).toMatchObject({ viewOnly: 'snapshot-late' })
+    expect(filesOf(chat.card('t1'))).toEqual(['app.ts'])
+  })
+
+  it('is view-only when the tree before the send could not be written', async () => {
+    const dir = repo()
+    let calls = 0
+    const chat = rig(
+      { directory: dir, kind: 'git-worktree' },
+      {
+        snapshot: async (cwd, options) => {
+          calls += 1
+          return calls === 1 ? { failed: 'index.lock' } : snapshotWorkspaceTree(cwd, options)
+        }
+      }
+    )
+
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(reviewOf(chat.card('t1'))).toMatchObject({ viewOnly: 'snapshot-failed' })
+  })
+
+  it('is view-only when the agent started the turn, and leaves a waiting send its tree unused', async () => {
+    const dir = repo()
+    const chat = rig({ directory: dir, kind: 'git-worktree' })
+
+    await chat.send('send-1')
+    await chat.open('own')
+    writeFileSync(join(dir, 'own.ts'), 'own\n')
+    chat.bash('own')
+    await chat.end('own', { startedBy: 'agent' })
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(reviewOf(chat.card('own'))).toMatchObject({ viewOnly: 'agent-started' })
+    // the send's tree predates the agent's own turn, so reverting to it would undo that too
+    expect(reviewOf(chat.card('t1'))).toMatchObject({ viewOnly: 'snapshot-late' })
+    expect(filesOf(chat.card('t1'))).toEqual(['app.ts'])
+  })
+
+  it('is view-only for a send that took no tree, such as one steered into a running turn', async () => {
+    const dir = repo()
+    const chat = rig({ directory: dir, kind: 'git-worktree' })
+
+    await chat.open('t1', 'steered')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'steered' })
+
+    expect(reviewOf(chat.card('t1'))).toMatchObject({ viewOnly: 'snapshot-late' })
+  })
+
+  it('never compares a turn from the tree of a send that was refused or cancelled', async () => {
+    const dir = repo()
+    const chat = rig({ directory: dir, kind: 'git-worktree' })
+
+    const discard = await chat.send('cancelled')
+    discard?.()
+    await chat.send('refused-after-admission')
+    writeFileSync(join(dir, 'mine.ts'), 'typed between the sends\n')
+    await chat.send('send-2')
+    await chat.open('t1', 'send-2')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-2' })
+
+    expect(filesOf(chat.card('t1'))).toEqual(['app.ts'])
+    expect(reviewOf(chat.card('t1'))).not.toHaveProperty('viewOnly')
+  })
+
+  it('names everyone who was working at any time during the turn', async () => {
+    const dir = repo()
+    let working: TurnChangesWriter[] = []
+    const chat = rig(
+      { directory: dir, kind: 'git-worktree' },
+      {
+        listActiveWriters: async () => working,
+        editorSavesDuring: (workspaceId) => (workspaceId === 'workspace-1' ? ['notes.md'] : [])
+      }
+    )
+
+    await chat.send('send-1')
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    await chat.open('t1', 'send-1')
+    const before = chat.listActiveWriters.mock.calls.length
+    // starts and stops again while this turn runs
+    working = [{ kind: 'chat', name: 'Fix the build' }]
+    await vi.advanceTimersByTimeAsync(TURN_WRITER_SAMPLE_MS)
+    expect(chat.listActiveWriters.mock.calls.length).toBeGreaterThan(before)
+    working = []
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(reviewOf(chat.card('t1'))?.otherWriters).toEqual([
+      { kind: 'chat', name: 'Fix the build' },
+      { kind: 'editor-save', name: 'notes.md' }
+    ])
+  })
+
+  it('writes a card with no files when a command ran in a folder without git', async () => {
+    const dir = folder('quirky-turn-review-plain-')
+    const chat = rig({ directory: dir, kind: 'folder' })
+
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(chat.card('t1')).toEqual({
+      kind: 'turn-changes',
+      turnId: 't1',
+      source: 'edit-tools',
+      files: [],
+      review: { viewOnly: 'not-git', commandRan: true, otherWriters: [], reverted: [] }
+    })
+  })
+
+  it('writes no card for any other turn that changed no file', async () => {
+    const plain = rig({ directory: folder('quirky-turn-review-plain-'), kind: 'folder' })
+    await plain.send('send-1')
+    await plain.open('t1', 'send-1')
+    await plain.end('t1', { sendId: 'send-1' })
+
+    const git = rig({ directory: repo(), kind: 'git-worktree' })
+    await git.send('send-1')
+    await git.open('t1', 'send-1')
+    git.bash('t1')
+    await git.end('t1', { sendId: 'send-1' })
+
+    const other = rig(
+      { directory: folder('quirky-turn-review-plain-'), kind: 'folder' },
+      { provider: 'codex' }
+    )
+    await other.open('t1', 'send-1')
+    other.bash('t1')
+    await other.end('t1', { sendId: 'send-1' })
+
+    expect([plain.card('t1'), git.card('t1'), other.card('t1')]).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ])
+  })
+
+  it('never reverts to the tree taken as the turn opened, even if the send found no git', async () => {
+    const dir = folder('quirky-turn-review-plain-')
+    const chat = rig({ directory: dir, kind: 'folder' })
+
+    await chat.send('send-1')
+    execFileSync('git', ['init', '--quiet'], { cwd: dir })
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'one\n')
+    chat.bash('t1', 'git init')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(reviewOf(chat.card('t1'))).toMatchObject({ viewOnly: 'not-git' })
+  })
+
+  it('lists a folder inside a repository with paths relative to it', async () => {
+    const nested = join(repo(), 'packages', 'web')
+    mkdirSync(nested, { recursive: true })
+    const chat = rig({ directory: nested, kind: 'folder' })
+
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(nested, 'page.ts'), 'page\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(chat.card('t1')).toMatchObject({
+      source: 'git-tree',
+      files: [{ path: 'page.ts', status: 'added' }]
+    })
+    expect(reviewOf(chat.card('t1'))).not.toHaveProperty('viewOnly')
+  })
+
+  it('leaves another agent as it was: no send wait, no writer sampling, no review', async () => {
+    const dir = repo()
+    const chat = rig({ directory: dir, kind: 'git-worktree' }, { provider: 'codex' })
+
+    expect(chat.review.captureStart(SESSION, 'send-1', undefined)).toBeNull()
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(chat.card('t1')).not.toHaveProperty('review')
+    expect(chat.listActiveWriters).not.toHaveBeenCalled()
+  })
+
+  it('offers no revert when the trees could not be kept', async () => {
+    const dir = repo()
+    const chat = rig({ directory: dir, kind: 'git-worktree' })
+
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    chat.bash('t1')
+    for (const database of databases) {
+      database.close()
+    }
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(reviewOf(chat.card('t1'))).toMatchObject({ viewOnly: 'snapshot-failed' })
   })
 })

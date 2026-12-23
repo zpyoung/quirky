@@ -33,6 +33,8 @@ import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-
 
 import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
 import type { StructuredChatAccountSelection } from './structured-chat-account-selection'
+import type { AttachFileChangeNote } from '../turn-review/snapshots/file-change-note'
+import type { EditorSavesDuring } from '../turn-review/snapshots/turn-review-recorder'
 
 export type StructuredAgentSessionCaller = { callerKey: string; paired?: true }
 
@@ -163,6 +165,10 @@ export type StructuredAgentSessionHostDeps = {
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether a terminal agent pane in the workspace is mid-turn; a file rewind then refuses. */
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
+  /** Editor saves a reviewed turn names among its other writers; absent, none. */
+  editorSavesDuring?: EditorSavesDuring
+  /** The note about reverted files a chat's next send carries; absent, none is owed. */
+  attachFileChangeNote?: AttachFileChangeNote
   now?: () => number
   /** The idle sweep's period and window. Tests drive these; production takes the defaults. */
   idleSweep?: { intervalMs?: number; idleMs?: number }
