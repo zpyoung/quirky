@@ -401,6 +401,85 @@ describe('NeedsYouPanel', () => {
     expect(await screen.findByText('Answered on your phone: Integer cents')).toBeInTheDocument()
   })
 
+  it.each([
+    { host: LOCAL, recommended: false },
+    { host: BUILD_BOX, recommended: true }
+  ])(
+    'requires an explicit choice on $host.label (recommended: $recommended)',
+    async ({ host, recommended }) => {
+      const question = needsYouItemView(
+        inboxItem({
+          kind: 'chat-prompt',
+          source: { kind: 'chat-question', id: 'chat-1' },
+          title: 'Which piece should I build?',
+          answerOptions: [
+            { id: 'facebook', label: 'Facebook Marketplace' },
+            { id: 'watch', label: 'Catch broken watch sources', recommended },
+            { id: 'docker', label: 'Docker and demo mode' }
+          ]
+        })
+      )
+      seed(ledger(host, [question]))
+      renderPanel()
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: question.title }))
+
+      const send = screen.getByRole('button', { name: 'Send answer' })
+      expect(send).toBeDisabled()
+      expect(screen.getAllByRole('radio', { checked: false })).toHaveLength(3)
+      await user.click(send)
+      expect(mocks.answer).not.toHaveBeenCalled()
+
+      await user.click(screen.getByRole('radio', { name: /Catch broken watch sources/ }))
+      expect(send).toBeEnabled()
+      expect(screen.getByRole('radio', { name: 'Facebook Marketplace' })).not.toBeChecked()
+
+      await user.click(screen.getByRole('button', { name: 'Collapse' }))
+      await user.click(screen.getByRole('button', { name: question.title }))
+      expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled()
+      expect(screen.getAllByRole('radio', { checked: false })).toHaveLength(3)
+
+      await user.click(screen.getByRole('radio', { name: /Catch broken watch sources/ }))
+      mocks.answer.mockResolvedValueOnce(question)
+      await user.click(screen.getByRole('button', { name: 'Send answer' }))
+
+      expect(mocks.answer).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining(host),
+        question.id,
+        {
+          optionId: 'watch'
+        }
+      )
+      expect(await screen.findByText('Sent “Catch broken watch sources”.')).toBeInTheDocument()
+    }
+  )
+
+  it('sends a note without attaching an unchosen option', async () => {
+    seed(ledger(LOCAL, [decision()]))
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: decision().title }))
+    const send = screen.getByRole('button', { name: 'Send answer' })
+    const note = screen.getByRole('textbox', { name: 'Add a note' })
+
+    await user.type(note, '   ')
+    expect(send).toBeDisabled()
+    await user.type(note, 'Keep the existing dependency')
+    expect(send).toBeEnabled()
+    expect(screen.getAllByRole('radio', { checked: false })).toHaveLength(2)
+    mocks.answer.mockResolvedValueOnce(decision())
+    await user.click(send)
+
+    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining(LOCAL),
+      'itm_decision',
+      {
+        text: 'Keep the existing dependency'
+      }
+    )
+    expect(await screen.findByText('Sent “Keep the existing dependency”.')).toBeInTheDocument()
+  })
+
   it('opens an irreversible item as a detail that names the action and needs a reason to reject', async () => {
     seed(ledger(LOCAL, [forcePush()]))
     renderPanel()
