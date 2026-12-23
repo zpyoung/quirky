@@ -97,7 +97,11 @@ export class StructuredAgentSessionHost {
   /** Snapshots around reviewable turns; `readRetainedTurnTrees` is what a revert reads. */
   readonly turnReview = createHostTurnReview(
     () => this.deps,
-    (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId)
+    (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId),
+    {
+      openJournal: (sessionId) => this.sessions.get(sessionId)?.journal,
+      forgetNotes: (sessionId) => this.fileChangeNotes.forget(sessionId)
+    }
   )
   private readonly fileChangeNotes = new FileChangeNotes(() => this.deps.journalDatabase)
   /** What `agentSession.turnRevert` calls. */
@@ -133,7 +137,10 @@ export class StructuredAgentSessionHost {
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
-    onOpened: (sessionId) => this.queued.onOpened(sessionId),
+    onOpened: (sessionId) => {
+      this.queued.onOpened(sessionId)
+      void this.turnReview.settleExpiredCards(sessionId)
+    },
     now: () => this.now()
   })
   /** Its `observeRows` reports each held chat's queued cards after every journal publish. */
@@ -270,13 +277,7 @@ export class StructuredAgentSessionHost {
       childWorkOpen: this.clientDelivery.childWorkOpen,
       reconcileLeases: (id) => this.reconcileLeases(id),
       forgetSubscribers: (id) => this.subscribers.forgetSession(id),
-      deleteTurnSnapshots: (id) => {
-        // also called before the purge, which may yet fail and leave the chat owing its note
-        if (!deps.store.getRecord(id) && !deps.store.isSessionUnreadable(id)) {
-          this.fileChangeNotes.forget(id)
-        }
-        return this.turnReview.deleteSession(id)
-      }
+      deleteTurnSnapshots: (id) => this.turnReview.deleteSession(id)
     })
     void this.turnReview.drainPendingDeletes()
     this.runtimeState.startLeaseRenewal()

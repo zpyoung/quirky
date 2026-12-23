@@ -65,8 +65,8 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   childWorkOpen: (sessionId: string) => boolean
   reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
   forgetSubscribers: (sessionId: string) => void
-  /** Drops the refs kept for a chat's turns once its record is gone, and until then only notes
-   *  that a purge is under way. Never rejects. */
+  /** Drops the refs kept for a chat's turns, and the notes it was owed, once its record is gone,
+   *  and until then only notes that a purge is under way. Never rejects. */
   deleteTurnSnapshots?: (sessionId: string) => Promise<void>
 }) {
   let disposed = false

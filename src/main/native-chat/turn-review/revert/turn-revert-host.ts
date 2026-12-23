@@ -92,6 +92,9 @@ async function revert(
     return refused('gone')
   }
   const review = readTurnChangesReview(item.review)
+  if (review?.viewOnly === 'expired') {
+    return refused('gone')
+  }
   if (!review || review.viewOnly) {
     return refused('view-only')
   }
@@ -138,17 +141,22 @@ async function recordOnCard(
     return
   }
   try {
-    const current = ctx.journal.itemBody(itemId)
-    if (current?.kind === 'turn-changes') {
-      await ctx.journal.appendItem(
-        turnChangesIdentity(turnId),
-        turnChangesWithReverted(current, result.record),
-        {
-          fence: ctx.fence,
-          turnScope: ctx.journal.item(itemId)?.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
-        }
-      )
-    }
+    // read at the write's own turn, so a card marked expired meanwhile stays marked
+    await ctx.journal.appendResolvedItem(
+      () => {
+        const current = ctx.journal.itemBody(itemId)
+        return current?.kind === 'turn-changes'
+          ? {
+              identity: turnChangesIdentity(turnId),
+              body: turnChangesWithReverted(current, result.record)
+            }
+          : null
+      },
+      {
+        fence: ctx.fence,
+        turnScope: ctx.journal.item(itemId)?.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
   } catch (error) {
     ctx.logger.warn('recording a revert on its card failed', {
       scope: 'turn-revert',

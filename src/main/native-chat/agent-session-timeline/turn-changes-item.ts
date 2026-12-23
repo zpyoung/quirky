@@ -21,6 +21,17 @@ export function turnChangesWithReverted(
     : body
 }
 
+/** The turn's card saying its changes are no longer kept; null when it already does, or has no
+ *  review to say it on. */
+export function turnChangesExpired(
+  body: AgentJournalTurnChangesItem
+): AgentJournalTurnChangesItem | null {
+  const { review } = body
+  return review && review.viewOnly !== 'expired'
+    ? { ...body, review: { ...review, viewOnly: 'expired' } }
+    : null
+}
+
 /** The row a shell test run's result lives in, keyed by the call's own journal row so an id a
  *  provider reuses across turns still gets a row each. */
 export function testResultIdentity(toolItemId: string): AgentJournalItemIdentity {

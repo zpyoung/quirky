@@ -469,6 +469,8 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
     const retention = new TurnTreeRetention({
       database: () => database,
       chatExists: () => true,
+      forgetChatNotes: () => {},
+      markCardsExpired: async () => {},
       logger
     })
     const listActiveWriters = vi.fn(options.listActiveWriters ?? (async () => []))

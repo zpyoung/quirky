@@ -901,5 +901,12 @@
     "ja": "Mac で確認してください。",
     "ko": "Mac에서 검토하세요.",
     "zh": "请在 Mac 上查看。"
+  },
+  "session.turnChanges.gone": {
+    "es": "Estos cambios ya no están disponibles. Quirky los conserva durante un tiempo limitado.",
+    "fr": "Ces modifications ne sont plus disponibles. Quirky les conserve pendant une durée limitée.",
+    "ja": "この変更内容はもう利用できません。Quirky が保持するのは一定期間のみです。",
+    "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
+    "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
   }
 }

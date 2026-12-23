@@ -109,7 +109,14 @@ export function MobileNativeChatTurnChangesCard({
           {t('session.turnChanges.commandUnlisted', "Quirky can't list what the command changed.")}
         </Text>
       ) : null}
-      {files.length > 0 ? (
+      {review.viewOnly === 'expired' ? (
+        <Text style={note}>
+          {t(
+            'session.turnChanges.gone',
+            'These changes are no longer available. Quirky keeps them for a limited time.'
+          )}
+        </Text>
+      ) : files.length > 0 ? (
         <Text style={note}>
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
         </Text>

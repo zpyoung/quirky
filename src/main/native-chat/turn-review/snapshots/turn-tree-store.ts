@@ -108,6 +108,17 @@ export class TurnTreeStore {
       .map(decodeRow)
   }
 
+  /** Turns that aged out, whether or not their refs are gone yet. Oldest first. */
+  expiredTurns(sessionId: string): string[] {
+    return this.db()
+      .prepare(
+        `SELECT turn_id FROM journal_turn_trees
+          WHERE session_id=? AND state IN ('expiring','expired') ORDER BY rowid`
+      )
+      .all(sessionId)
+      .map((raw) => String(raw.turn_id))
+  }
+
   sessionsOwingDeletion(): string[] {
     return this.db()
       .prepare(

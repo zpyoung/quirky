@@ -13,7 +13,7 @@ The host owns everything that touches files. It takes the snapshots, keeps them,
 ```ts
 type TurnChangesReview = {
   /** Why the turn can only be viewed; absent when it can be reverted. */
-  viewOnly?: 'snapshot-late' | 'agent-started' | 'not-git' | 'snapshot-failed'
+  viewOnly?: 'snapshot-late' | 'agent-started' | 'not-git' | 'snapshot-failed' | 'expired'
   /** A command ran, so changes may be missing from the list when viewOnly is 'not-git'. */
   commandRan: boolean
   /** Names of others known to be active during the turn. */
@@ -33,7 +33,7 @@ type TurnChangesReview = {
 
 - The host takes the start snapshot before it dispatches the user's message and waits up to five seconds. On a timeout it dispatches anyway and marks the turn `snapshot-late`. Turns Pi starts by itself are `agent-started`. A message sent into a running turn doesn't restart the snapshot.
 - Other agents keep today's timing and pay no new wait.
-- Start and end trees are kept with hidden refs under a new prefix next to the checkpoint refs, using the checkpoint Git helpers. Deleting the chat deletes them. The host notes a purge before it commits, so the next start finishes one that stopped partway and keeps the snapshots of a chat that's still there. Each chat keeps its latest 50 turns, and older cards then say the changes are no longer available.
+- Start and end trees are kept with hidden refs under a new prefix next to the checkpoint refs, using the checkpoint Git helpers. Deleting the chat deletes them. The host notes a purge before it commits, so the next start finishes one that stopped partway and keeps the snapshots of a chat that's still there. A purged chat's notes to Pi go with them. Each chat keeps its latest 50 turns. The host marks an older turn's card `expired`, so it says the changes are no longer available and `turnRevert` answers `gone`. The mark keeps the card's place and the chat's activity time. A mark that couldn't be written is written when the chat next opens or finishes a turn.
 - A folder inside a repository counts as Git. The snapshot covers that folder only, and paths stay relative to it.
 
 ## Applying a revert
@@ -54,13 +54,20 @@ Clients already tell the host which workspaces have unsaved files. Before a reve
 
 ```ts
 type UnsavedTextGateway = {
-  collect(input: { workspaceId: string; paths: string[] }, signal?: AbortSignal): Promise<{
+  collect(
+    input: { workspaceId: string; paths: string[] },
+    signal?: AbortSignal
+  ): Promise<{
     texts: { clientId: string; path: string; text: string }[]
     silentPaths: string[]
     combinedDiffPaths: string[]
     release(
       updates: { clientId: string; path: string; expected: string; text: string }[],
-      writes: { path: string; before: FileVersionSignature | null; after: FileVersionSignature | null }[]
+      writes: {
+        path: string
+        before: FileVersionSignature | null
+        after: FileVersionSignature | null
+      }[]
     ): Promise<void>
   }>
 }
@@ -72,16 +79,16 @@ A revert adds a visible status row to the chat. The host attaches its text to th
 
 ## Tasks
 
-| Task | Builds | Depends on |
-|---|---|---|
-| U1 | Shared contract, capability, hunk parser, params | |
-| U2 | Snapshot timing, retention, subfolders, the review field, the note seam in the send path | U1 |
-| U3 | Unsaved text gateway: host side, client side and transport | U1 |
-| U4 | Revert engine, `turnRevert` RPC, recording, note | U1, U2, U3 |
-| U5 | The diff tab and its open action | U1 |
-| U6 | The Changes card for turns with the review field | U5 |
-| U7 | Phone card, view only | U1 |
-| U8 | A `pi-bolt` stub that edits files and an e2e spec for the approved screens | U4, U6 |
+| Task | Builds                                                                                   | Depends on |
+| ---- | ---------------------------------------------------------------------------------------- | ---------- |
+| U1   | Shared contract, capability, hunk parser, params                                         |            |
+| U2   | Snapshot timing, retention, subfolders, the review field, the note seam in the send path | U1         |
+| U3   | Unsaved text gateway: host side, client side and transport                               | U1         |
+| U4   | Revert engine, `turnRevert` RPC, recording, note                                         | U1, U2, U3 |
+| U5   | The diff tab and its open action                                                         | U1         |
+| U6   | The Changes card for turns with the review field                                         | U5         |
+| U7   | Phone card, view only                                                                    | U1         |
+| U8   | A `pi-bolt` stub that edits files and an e2e spec for the approved screens               | U4, U6     |
 
 Each new behavior gets a focused test beside its module. The full suite and the e2e spec run in CI.
 

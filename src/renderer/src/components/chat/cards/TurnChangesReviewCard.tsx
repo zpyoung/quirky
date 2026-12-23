@@ -48,7 +48,13 @@ function OpenTurnButton({
     AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY
   )
   const { turnId, source, files } = item.body
-  if (source !== 'git-tree' || !hostServesV1ChatMethods || !worktreeId || files.length === 0) {
+  if (
+    review.viewOnly === 'expired' ||
+    source !== 'git-tree' ||
+    !hostServesV1ChatMethods ||
+    !worktreeId ||
+    files.length === 0
+  ) {
     return null
   }
   return (
@@ -96,6 +102,7 @@ export function TurnChangesReviewCard({
     [commentKey]
   )
   const unlisted = review.viewOnly === 'not-git' && review.commandRan
+  const expired = review.viewOnly === 'expired'
   if (files.length === 0 && !unlisted) {
     return null
   }
@@ -110,7 +117,7 @@ export function TurnChangesReviewCard({
           key={file.path}
           file={file}
           turnId={turnId}
-          expandable={source === 'git-tree' && hostServesV1ChatMethods}
+          expandable={!expired && source === 'git-tree' && hostServesV1ChatMethods}
           commentKey={commentKey}
           reverted={revertedFiles.has(file.path)}
           onPatchRead={onPatchRead}
@@ -173,6 +180,7 @@ export function TurnChangesReviewCard({
           {translate('components.chat.cards.allChangesReverted', 'All changes were reverted.')}
         </Note>
       )}
+      {expired && <Note>{viewOnlyWords('expired', review.commandRan)}</Note>}
       {unlisted ? (
         <Note>{viewOnlyWords('not-git', true)}</Note>
       ) : (

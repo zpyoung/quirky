@@ -58,12 +58,15 @@ function retentionOver(
     limit?: number
     retryDelaysMs?: number[]
     chatExists?: (sessionId: string) => boolean
+    markCardsExpired?: (sessionId: string, turnIds: readonly string[]) => Promise<void>
   } = {}
 ) {
   const warn = vi.fn()
   const retention = new TurnTreeRetention({
     database: () => database,
     chatExists: () => false,
+    forgetChatNotes: () => {},
+    markCardsExpired: async () => {},
     logger: { warn, error: vi.fn() },
     ...options
   })
@@ -172,6 +175,27 @@ describe('retained turn trees', () => {
     expect(git(dir, 'for-each-ref', '--format=%(refname)', 'refs/quirky/checkpoints')).toContain(
       'refs/quirky/checkpoints/other/turn-1'
     )
+  })
+
+  it('marks expired turns again at the next turn when their cards could not be written', async () => {
+    const dir = repo()
+    const markCardsExpired = vi.fn(async () => {})
+    markCardsExpired.mockRejectedValueOnce(new Error('disk full'))
+    const retention = retentionOver(openDatabase(), { limit: 1, markCardsExpired })
+    const turn = await turnIn(dir, 'same-trees')
+    await retention.retain('chat-a', { ...turn, turnId: 't1' })
+
+    expect(await retention.retain('chat-a', { ...turn, turnId: 't2' })).toBe(true)
+    expect(await retention.retain('chat-a', { ...turn, turnId: 't3' })).toBe(true)
+
+    expect(markCardsExpired.mock.calls).toEqual([
+      ['chat-a', ['t1']],
+      ['chat-a', ['t1', 't2']]
+    ])
+    expect(await retention.readRetainedTurnTrees('chat-a', 't1')).toEqual({
+      ok: false,
+      reason: 'expired'
+    })
   })
 
   it('keeps 50 turns per chat unless told otherwise', async () => {

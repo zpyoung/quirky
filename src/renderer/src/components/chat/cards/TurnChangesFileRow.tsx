@@ -94,6 +94,7 @@ export function TurnChangesFileRow({
       load()
     }
   }, [load, loaded, open])
+  const shown = expandable && open
   const count = comments.filter((comment) => comment.path === file.path).length
   const label = (
     <>
@@ -145,12 +146,12 @@ export function TurnChangesFileRow({
           {label}
         </div>
       )}
-      {open && loaded?.state === 'loading' && (
+      {shown && loaded?.state === 'loading' && (
         <p className="px-6 py-2 text-xs text-muted-foreground">
           {translate('components.chat.cards.loadingDiff', 'Loading diff')}
         </p>
       )}
-      {open && loaded?.state === 'unavailable' && (
+      {shown && loaded?.state === 'unavailable' && (
         <div className="flex items-center gap-2 px-6 py-2 text-xs text-muted-foreground">
           <span>{goneWords(loaded.reason)}</span>
           {loaded.reason === 'failed' && (
@@ -160,7 +161,7 @@ export function TurnChangesFileRow({
           )}
         </div>
       )}
-      {open && loaded?.state === 'ready' && (
+      {shown && loaded?.state === 'ready' && (
         <>
           <DiffPane
             patch={loaded.patch}

@@ -520,9 +520,42 @@ describe('tab states', () => {
     expect(await box('line 40', LOCK)).toBeInTheDocument()
   })
 
+  it('says so when the turn expires while the tab is open', async () => {
+    show()
+    await box('line 40', LOCK)
+
+    act(() => {
+      fakeHost.batch([journalRow('changes', 3, changes({ viewOnly: 'expired' }), { revision: 2 })])
+    })
+
+    expect(await screen.findByText(/These changes are no longer available/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Revert|Select all|Delete/ })).toBeNull()
+  })
+
+  it('reads an older turn again when a later turn ends, and finds it expired', async () => {
+    const row = journalRow('changes', 2, changes())
+    mocks.readItem.mockResolvedValue(row)
+    show({ body: null })
+    await box('line 40', LOCK)
+    mocks.readItem.mockResolvedValue({
+      ...row,
+      revision: 2,
+      body: changes({ viewOnly: 'expired' })
+    })
+
+    act(() => {
+      fakeHost.batch([journalRow('later', 90, { ...changes(), turnId: 'turn-51' })])
+    })
+
+    expect(await screen.findByText(/These changes are no longer available/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
   it.each([
     ['the turn record is gone', { body: null }],
-    ['the snapshots are gone', { diff: () => ({ ok: false, reason: 'gone' }) }]
+    ['the snapshots are gone', { diff: () => ({ ok: false, reason: 'gone' }) }],
+    ['the card says the turn expired', { body: changes({ viewOnly: 'expired' }) }]
   ])('says the changes are gone when %s', async (_case, options) => {
     show(options)
 

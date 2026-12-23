@@ -31,6 +31,7 @@ import {
 } from './turn-changes-tab-store'
 import {
   allRevertedWords,
+  goneWords,
   progressWords,
   selectionWords,
   viewOnlyWords,
@@ -143,7 +144,7 @@ export function TurnChangesTab({
   )
   const fits = targetsFitOneRevert(targets)
   const writers = review ? writerWords(review.otherWriters) : null
-  const gone = item.status === 'gone' || patchesGone
+  const gone = item.status === 'gone' || patchesGone || review?.viewOnly === 'expired'
 
   const subtitle =
     !body || gone || allReverted
@@ -286,14 +287,7 @@ export function TurnChangesTab({
             </Button>
           </Message>
         )}
-        {gone && (
-          <Message>
-            {translate(
-              'components.chat.turnChanges.gone',
-              'These changes are no longer available. Quirky keeps them for a limited time.'
-            )}
-          </Message>
-        )}
+        {gone && <Message>{goneWords()}</Message>}
         {body && !gone && files.length === 0 && (
           <Message>
             {translate(

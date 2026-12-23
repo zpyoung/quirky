@@ -37,6 +37,8 @@ export function useTurnChangesItem({ target, sessionId, turnId }: TurnChangesTab
   const [fetched, setFetched] = useState<TurnChangesItem>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const needsRead = live === null && state.status === 'ready'
+  // A row older than the loaded history gets no live updates, and a later turn can expire it.
+  const newestChanges = state.items.findLast((item) => item.body.kind === 'turn-changes')?.itemId
   useEffect(() => {
     if (!needsRead) {
       return
@@ -61,13 +63,16 @@ export function useTurnChangesItem({ target, sessionId, turnId }: TurnChangesTab
       .catch((): TurnChangesItem => ({ status: 'failed' }))
       .then((next) => {
         if (!cancelled) {
-          setFetched(next)
+          // a failed second read keeps what is already shown
+          setFetched((shown) =>
+            next.status === 'failed' && shown.status === 'ready' ? shown : next
+          )
         }
       })
     return () => {
       cancelled = true
     }
-  }, [attempt, needsRead, sessionId, target, turnId])
+  }, [attempt, needsRead, newestChanges, sessionId, target, turnId])
   const retry = useCallback(() => {
     setFetched({ status: 'loading' })
     setAttempt((current) => current + 1)
