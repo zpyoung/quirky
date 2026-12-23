@@ -2,13 +2,13 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   pickHostTurnEnd,
   pickParsedAgentStatusPayload,
-  type AgentStatusEntry,
   type AgentStatusIpcPayload,
   type ParsedAgentStatusPayload,
   type TurnEndDisposition
 } from '../../shared/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../shared/agent-session-resume'
 import { terminalProseQuestion } from '../../shared/agent-prose-question'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/codex-async-question-input'
 import type { ProgramStatusFacet } from '../../shared/program-status/facet'
 import type { RuntimeTerminalAgentStatus } from '../../shared/runtime-types'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from './runtime-worktree-status-projection'
@@ -41,8 +41,19 @@ type HookRowJoin = {
   hookRows: readonly AgentStatusIpcPayload[]
 }
 
-function isPermissionState(state: AgentStatusEntry['state']): boolean {
-  return mapExplicitAgentStateToRuntimeTerminalStatus(state) === 'permission'
+function terminalInputStatus(
+  row: AgentStatusIpcPayload
+): NonNullable<RuntimeTerminalAgentStatus['status']> {
+  if (
+    row.agentType === 'codex' &&
+    row.state === 'waiting' &&
+    row.toolName === CODEX_ASYNC_QUESTION_TOOL &&
+    row.interactivePrompt !== undefined &&
+    row.structuredHost === undefined
+  ) {
+    return 'working'
+  }
+  return mapExplicitAgentStateToRuntimeTerminalStatus(row.state)
 }
 
 /** The freshest live hook row for a terminal, joined on any of its handles or pane keys. */
@@ -67,7 +78,9 @@ export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatu
     if (
       !best ||
       row.receivedAt > best.receivedAt ||
-      (row.receivedAt === best.receivedAt && isPermissionState(row.state))
+      (row.receivedAt === best.receivedAt &&
+        (terminalInputStatus(row) === 'permission' ||
+          (row.state === 'waiting' && terminalInputStatus(best) !== 'permission')))
     ) {
       best = row
     }
@@ -77,7 +90,8 @@ export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatu
 
 export type FreshExplicitAgentStatus = ReturnType<typeof selectFreshExplicitAgentStatus>
 
-/** The freshest explicit state for a terminal, matched on its handle or its pane key. */
+/** The freshest explicit state for a terminal, matched on its handle or its pane key.
+ *  Codex's nonblocking questions keep the terminal open to messages. */
 export function selectFreshExplicitAgentStatus(args: {
   handle: string
   paneKey: string | null
@@ -94,7 +108,7 @@ export function selectFreshExplicitAgentStatus(args: {
   })
   return row
     ? {
-        status: mapExplicitAgentStateToRuntimeTerminalStatus(row.state),
+        status: terminalInputStatus(row),
         updatedAt: row.receivedAt,
         stateStartedAt: typeof row.stateStartedAt === 'number' ? row.stateStartedAt : row.receivedAt
       }

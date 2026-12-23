@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import { makeStore } from './runtime-rpc-worktree-store-fixtures'
 
@@ -9,9 +10,12 @@ export const AGENT_PROMPT_TEST_WORKTREE_ID = 'repo-1::/tmp/worktree-a'
 export async function createAgentPromptSubmissionRuntime(
   onWrite: (runtime: QuirkyRuntimeService, data: string, writeIndex: number) => void,
   launchAgent: TuiAgent = 'aider',
-  write?: (runtime: QuirkyRuntimeService, ptyId: string, data: string) => boolean
+  write?: (runtime: QuirkyRuntimeService, ptyId: string, data: string) => boolean,
+  getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
 ): Promise<{ runtime: QuirkyRuntimeService; handle: string; writes: string[] }> {
-  const runtime = new QuirkyRuntimeService(makeStore() as never)
+  const runtime = new QuirkyRuntimeService(makeStore() as never, undefined, {
+    getAgentStatusSnapshot
+  })
   const writes: string[] = []
   runtime.setPtyController({
     spawn: async () => ({ id: 'pty-prompt' }),
