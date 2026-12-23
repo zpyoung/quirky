@@ -251,6 +251,52 @@ describe('buildDashboardSnapshot', () => {
     )
   })
 
+  it('replaces pasted avatar and brief-file headings with the job or workspace', () => {
+    const secondTabId = 'brief-tab'
+    const secondPaneKey = makePaneKey(secondTabId, CHILD_LEAF_ID)
+    const avatarPrompt = `<pasted_content id="62ff"> From the user's avatar. WRK6-9 (project:github:zpyoung/workday-shopscout; don't file another). The user asked: "ShopScout: when I ask for something I asked for before, tell`
+    const briefPrompt =
+      'Read and carry out the brief at /workspace/workstreams/repository-names/brief.build.md'
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        tabsByWorktree: {
+          w1: [
+            { ...tab(), title: '<pasted_content id="62ff"> From the user\'s avatar. WRK6-9...' },
+            { ...tab(secondTabId), title: briefPrompt }
+          ]
+        },
+        agentStatusByPaneKey: {
+          [PANE_KEY]: entry({ prompt: avatarPrompt }),
+          [secondPaneKey]: entry({
+            paneKey: secondPaneKey,
+            tabId: secondTabId,
+            prompt: briefPrompt
+          })
+        }
+      }),
+      NOW
+    )
+
+    expect(snapshot.cards).toHaveLength(2)
+    expect(snapshot.cards).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          paneKey: PANE_KEY,
+          conversationName: 'ShopScout: when I ask for something I asked for before, tell',
+          task: 'ShopScout: when I ask for something I asked for before, tell',
+          lastUserMessage: 'ShopScout: when I ask for something I asked for before, tell'
+        }),
+        expect.objectContaining({
+          paneKey: secondPaneKey,
+          conversationName: undefined,
+          worktreeName: 'wt-one',
+          task: '',
+          lastUserMessage: undefined
+        })
+      ])
+    )
+  })
+
   it('keeps monitoring in the working bucket with a passive dot state', () => {
     const snapshot = buildDashboardSnapshot(
       baseState({

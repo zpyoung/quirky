@@ -15,24 +15,54 @@ type TaskEntry = Pick<AgentStatusEntry, 'prompt' | 'orchestration'>
 
 const COORDINATOR_LABEL = /^(?:please\s+)?carry out this task from my Quirky\b/i
 const AVATAR_LABEL = /^from the user['’ ]s avatar\b/i
-const AVATAR_REQUEST = /^from the user['’]s avatar\.\s*the user asked(?: for you(?:, [^:]+)?)?:\s*/i
+const AVATAR_REQUEST = /\bthe user (?:asked(?: for you(?:, [^:]+)?)?|said(?: of [^:]+)?|says):\s*/i
+const AVATAR_MESSAGE = /^from your avatar:\s*/i
+const BRIEF_LABEL = /^read and carry out the brief at(?:\s|$)/i
+const PASTED_CONTENT_OPEN = /^<pasted_content(?: id="[^"<>\r\n]{1,64}")?>\s*/
+const PASTED_CONTENT_CLOSE = /\s*<\/pasted_content(?: id="[^"<>\r\n]{1,64}")?>$/
 
 function isHandoffLabel(value: string): boolean {
   return (
     COORDINATOR_LABEL.test(value) ||
     AVATAR_LABEL.test(value) ||
+    /^from your avatar\b/i.test(value) ||
+    BRIEF_LABEL.test(value) ||
+    /^(?:<pasted_content\b|pasted content\b)/i.test(value) ||
     /^you are working inside Quirky\b/i.test(value)
   )
 }
 
+function withoutPastedPreviewEnvelope(text: string): string {
+  const open = PASTED_CONTENT_OPEN.exec(text)
+  if (!open) {
+    return text
+  }
+  // status previews fold newlines and can truncate anywhere in the closing tag
+  const body = text.slice(open[0].length)
+  const closeIndex = body.lastIndexOf('<')
+  if (closeIndex === -1) {
+    return body
+  }
+  const close = body.slice(closeIndex).trimEnd()
+  return '</pasted_content'.startsWith(close) || /^<\/pasted_content\b[^<>]*>?$/.test(close)
+    ? body.slice(0, closeIndex).trimEnd()
+    : body
+}
+
 /** The user's task text without coordinator or avatar delivery instructions. */
 export function dashboardPromptText(entry: TaskEntry): string {
-  const text = getAgentRowPrimaryText(entry)
-  if (AVATAR_REQUEST.test(text)) {
-    return text
-      .replace(AVATAR_REQUEST, '')
-      .replace(/^["“]|["”]$/g, '')
-      .trim()
+  const text = withoutPastedPreviewEnvelope(getAgentRowPrimaryText(entry))
+    .replace(PASTED_CONTENT_CLOSE, '')
+    .replace(AVATAR_MESSAGE, '')
+    .trim()
+  if (AVATAR_LABEL.test(text)) {
+    const request = AVATAR_REQUEST.exec(text)
+    return request
+      ? text
+          .slice(request.index + request[0].length)
+          .replace(/^["“]|["”]$/g, '')
+          .trim()
+      : ''
   }
   return isHandoffLabel(text) ? '' : text
 }
@@ -121,7 +151,7 @@ export function rowConversationName(
   return (
     dispatchName ||
     (name
-      ? nonEmpty(dashboardPromptText({ prompt: name })) || nonEmpty(dashboardPromptText(row.entry))
+      ? nonEmpty(dashboardTaskText(row.entry)) || nonEmpty(dashboardPromptText({ prompt: name }))
       : undefined)
   )
 }
