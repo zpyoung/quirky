@@ -360,6 +360,56 @@ describe('filing requested issues through the avatar', () => {
     }
   )
 
+  it.each([
+    [AVATAR_LOCAL_HOST_ID, PROJECT],
+    [REMOTE_HOST, PROJECT],
+    [AVATAR_LOCAL_HOST_ID, FOLDER],
+    [REMOTE_HOST, FOLDER]
+  ])('validates issue-closing retries before approval on %s in %s', async (hostId, projectKey) => {
+    const { harness, call, saved } = setup(hostId, projectKey, 'Close the merged issue TEST-14')
+    const update = { ...call, args: { ...call.args, name: 'update' } }
+    for (const input of [
+      { id: 'TEST-14', status: 'done' },
+      { id: 'TEST-14', status: 'done', revision: 1 },
+      { id: 'TEST-14', status: 'done', expectedRevision: 1 }
+    ]) {
+      await expect(
+        harness.gate.invoke(SESSION_ID, { ...update, args: { ...update.args, input } })
+      ).rejects.toMatchObject({
+        code: 'invalid_args',
+        message: expect.stringContaining('ifRevision')
+      })
+    }
+    expect(harness.floor.holds).toEqual([])
+    expect(actionCalls(harness)).toEqual([])
+    expect(saved).toEqual([])
+    const input = { id: 'TEST-14', status: 'done', ifRevision: 1 }
+    await harness.gate.invoke(SESSION_ID, { ...update, args: { ...update.args, input } })
+    expect(harness.floor.holds).toHaveLength(1)
+    expect(actionCalls(harness)).toHaveLength(1)
+    expect(saved).toEqual([{ id: 'update', input: { ...input, target: { project: projectKey } } }])
+  })
+
+  it('refuses an update whose schema changes while awaiting approval', async () => {
+    const { harness, call, plugin, saved } = setup()
+    harness.floor.whileHeld = () => {
+      plugin.generation = 'f473bd2b-5295-432b-a3c9-e7bfd9073267'
+    }
+    await expect(
+      harness.gate.invoke(SESSION_ID, {
+        ...call,
+        args: {
+          ...call.args,
+          name: 'update',
+          input: { id: 'TEST-14', status: 'done', ifRevision: 1 }
+        }
+      })
+    ).rejects.toMatchObject({ code: 'avatar_state_changed' })
+    expect(harness.floor.holds).toHaveLength(1)
+    expect(actionCalls(harness)).toEqual([])
+    expect(saved).toEqual([])
+  })
+
   it('reports a plugin failure in activity instead of recording a successful mutation', async () => {
     const { harness, call, save } = setup()
     harness.destructive.add('plugins.runAction')
