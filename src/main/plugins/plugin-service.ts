@@ -1,4 +1,4 @@
-import type { VerifyToolAgent } from './plugin-tool-source'
+import { toolSourceResolver, type VerifyToolAgent } from './plugin-session-tool-scope'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { createPluginApprovals } from './plugin-approvals'
@@ -465,7 +465,7 @@ export class PluginService {
       commandId,
       args,
       caller,
-      verifyAgent && { verifyAgent, catalog: this.options.projectCatalog },
+      verifyAgent && toolSourceResolver(this.options, verifyAgent, this.approvedPlugin.bind(this)),
       checkBot
     )
   }

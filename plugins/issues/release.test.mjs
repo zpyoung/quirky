@@ -1,5 +1,6 @@
 import { workProviders } from './release-providers.mjs'
 import { checkStartRecovery } from './release-start-recovery.mjs'
+import { checkWorkstreamIssue } from './release-workstream-issue.mjs'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -799,4 +800,5 @@ steps:
   assert.equal(botDetail.issue.filedBy.tool, 'bot')
   assert.equal(botDetail.issue.filedBy.session.agentSessionId, bot.invocation.subject)
   assert.equal(botDetail.activity.at(-1).actor.tool, 'bot')
+  await checkWorkstreamIssue(next, manifest, context, project)
 })

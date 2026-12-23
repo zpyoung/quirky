@@ -8,17 +8,23 @@ export type VerifyToolAgent = () => {
   worktreeId: string
   terminalHandle: string
   processIncarnation: string
+  paneKey?: string
+  sessionId?: string
 } | null
 
 export type ToolSourceResolver = {
   verifyAgent: VerifyToolAgent
   catalog: (() => Promise<ProjectIdentities>) | undefined
+  ownedWorkspace?: (
+    projectKey: string,
+    caller: NonNullable<ReturnType<VerifyToolAgent>>
+  ) => Promise<string | undefined>
 }
 
 export async function verifiedToolSource(
   plugin: ValidDiscoveredPlugin,
   projectKey: string,
-  { verifyAgent, catalog }: ToolSourceResolver
+  { verifyAgent, catalog, ownedWorkspace }: ToolSourceResolver
 ) {
   const granted = () =>
     plugin.projectScopes?.includes(projectKey) &&
@@ -35,13 +41,16 @@ export async function verifiedToolSource(
     throw new Error('scope_denied')
   }
   const identities = await catalog()
+  const owned = await ownedWorkspace?.(projectKey, caller)
   const confirmed = verifyAgent()
   if (
     !granted() ||
     confirmed?.processIncarnation !== caller.processIncarnation ||
     confirmed.terminalHandle !== caller.terminalHandle ||
     confirmed.agent !== caller.agent ||
-    confirmed.worktreeId !== caller.worktreeId
+    confirmed.worktreeId !== caller.worktreeId ||
+    confirmed.paneKey !== caller.paneKey ||
+    confirmed.sessionId !== caller.sessionId
   ) {
     throw new Error('scope_denied')
   }
@@ -53,6 +62,9 @@ export async function verifiedToolSource(
     caller.processIncarnation
   ])
   const agent = caller.agent
+  if (owned) {
+    return pluginToolSource.parse({ agent, session, workspace: owned })
+  }
   if (projectKey.startsWith('folder:')) {
     const folder = permitted.folders.find((f) => projectKey === `folder:${f.id}`)
     if (!folder || (caller.worktreeId !== folder.id && caller.worktreeId !== projectKey)) {
