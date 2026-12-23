@@ -103,8 +103,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       name: 'Crash Test',
       attachedWorkspaces: [
         { workspaceId: 'worktree:wt-shared', hostId: 'local', label: 'Shared', isFolder: false }
-      ],
-      launchOrchestrator: true
+      ]
     })
     expect(first.status).toBe('created')
     if (first.status !== 'created') {
@@ -120,8 +119,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       name: 'Crash Test',
       attachedWorkspaces: [
         { workspaceId: 'worktree:wt-shared', hostId: 'local', label: 'Shared', isFolder: false }
-      ],
-      launchOrchestrator: true
+      ]
     })
     expect(dup).toEqual(first)
 
