@@ -129,6 +129,21 @@ describe('the phone card for a turn that can be reviewed', () => {
     ])
   })
 
+  it('says an expired turn’s changes are gone, and sends no one to the Mac for them', () => {
+    const renderer = draw([modified('src/retry.ts', 4, 2), modified('a.ts')], {
+      viewOnly: 'expired',
+      reverted: ['a.ts']
+    })
+    expect(words(renderer)).toEqual([
+      'Changed during this turn',
+      'src/retry.ts',
+      '+4 -2',
+      'a.ts',
+      'reverted',
+      'These changes are no longer available. Quirky keeps them for a limited time.'
+    ])
+  })
+
   it('admits it cannot list what a command changed outside Git, even with no files', () => {
     const renderer = draw([], { viewOnly: 'not-git', commandRan: true })
     expect(words(renderer)).toEqual([

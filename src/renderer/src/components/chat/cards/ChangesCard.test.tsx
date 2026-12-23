@@ -64,7 +64,12 @@ function InEnv({ env, children }: { env: ChatTurnEnv; children: React.ReactNode 
   return <ChatTurnEnvContext.Provider value={env}>{children}</ChatTurnEnvContext.Provider>
 }
 
-function show(options: Options = {}): { turnId: string; redraw: () => void } {
+function show(options: Options = {}): {
+  turnId: string
+  redraw: () => void
+  /** The host's next revision of the card, saying the turn expired. */
+  expire: () => void
+} {
   turns += 1
   const turnId = `turn-${turns}`
   fakeHost.start({
@@ -107,9 +112,9 @@ function show(options: Options = {}): { turnId: string; redraw: () => void } {
         : { review: { commandRan: false, otherWriters: [], reverted: [], ...review } })
     }
   }
-  const card = () => (
+  const card = (drawn: typeof item = item) => (
     <InEnv env={env}>
-      <ChangesCard item={item} />
+      <ChangesCard item={drawn} />
     </InEnv>
   )
   const view = render(card())
@@ -118,6 +123,15 @@ function show(options: Options = {}): { turnId: string; redraw: () => void } {
     redraw: () => {
       view.unmount()
       render(card())
+    },
+    expire: () => {
+      const review: TurnChangesReview = {
+        commandRan: false,
+        otherWriters: [],
+        reverted: [],
+        viewOnly: 'expired'
+      }
+      view.rerender(card({ ...item, revision: 2, body: { ...item.body, review } }))
     }
   }
 }
@@ -222,6 +236,36 @@ describe('ChangesCard for a turn that can be reviewed', () => {
     show(options)
 
     noButton(/^(Review|View diff)$/)
+  })
+
+  it('lists an expired turn’s files and says its changes are gone, with no way in', async () => {
+    show({ review: { viewOnly: 'expired', reverted: ['src/retry.ts'] } })
+
+    expect(
+      screen.getByText(
+        'These changes are no longer available. Quirky keeps them for a limited time.'
+      )
+    ).toBeInTheDocument()
+    fireEvent.click(button(/2 files changed/))
+
+    expect(screen.getByText('src/retry.ts')).toBeInTheDocument()
+    expect(screen.getByText('pnpm-lock.yaml')).toBeInTheDocument()
+    expect(screen.getByText('reverted')).toBeInTheDocument()
+    noButton(/^(Review|View diff)$/)
+    noButton(/retry\.ts|pnpm-lock/)
+    expect(fakeHost.calls('agentSession.turnDiff')).toEqual([])
+  })
+
+  it('closes a diff that was open when its turn expired', async () => {
+    const { expire } = show({ files: [modified('src/retry.ts')] })
+    fireEvent.click(button(/1 file changed/))
+    fireEvent.click(button(/src\/retry\.ts/))
+    await screen.findByRole('table')
+
+    expire()
+
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByText('src/retry.ts')).toBeInTheDocument()
   })
 
   it('says it cannot tell who made the changes when a command ran', () => {

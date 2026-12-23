@@ -133,6 +133,10 @@ export class TurnReviewRecorder {
     return this.deps.retention.readRetainedTurnTrees(sessionId, turnId)
   }
 
+  settleExpiredCards(sessionId: string): Promise<void> {
+    return this.deps.retention.settleExpiredCards(sessionId)
+  }
+
   deleteSession(sessionId: string): Promise<void> {
     this.starts.forget(sessionId)
     for (const [watch, owner] of this.watches) {

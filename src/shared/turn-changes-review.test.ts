@@ -17,6 +17,10 @@ describe('readTurnChangesReview', () => {
     expect(readTurnChangesReview(REVIEW)?.viewOnly).toBeUndefined()
   })
 
+  it('reads an expired turn as expired', () => {
+    expect(readTurnChangesReview({ ...REVIEW, viewOnly: 'expired' })?.viewOnly).toBe('expired')
+  })
+
   it.each(['disk-full', '', null, 7])('reads a view-only value of %j as view only', (viewOnly) => {
     expect(readTurnChangesReview({ ...REVIEW, viewOnly })?.viewOnly).toBe('snapshot-failed')
   })

@@ -8,7 +8,8 @@ export const TURN_CHANGES_VIEW_ONLY_REASONS = [
   'snapshot-late',
   'agent-started',
   'not-git',
-  'snapshot-failed'
+  'snapshot-failed',
+  'expired'
 ] as const
 export type TurnChangesViewOnlyReason = (typeof TURN_CHANGES_VIEW_ONLY_REASONS)[number]
 

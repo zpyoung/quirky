@@ -97,13 +97,9 @@ export class FileChangeNotes {
       .run(sessionId, noteId, JSON.stringify(paths))
   }
 
-  /** Never throws: a row left for a deleted chat is read by nothing, and deleting must finish. */
+  /** Drops what a purged chat was owed. Throws when it could not, so the caller can try again. */
   forget(sessionId: string): void {
-    try {
-      this.db()?.prepare('DELETE FROM journal_file_change_notes WHERE session_id=?').run(sessionId)
-    } catch {
-      // the chat's record is already gone, so no send can carry what stays
-    }
+    this.db()?.prepare('DELETE FROM journal_file_change_notes WHERE session_id=?').run(sessionId)
   }
 
   readonly attach: AttachFileChangeNote = (sessionId, body): AttachedFileChangeNote | null => {

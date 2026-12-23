@@ -59,6 +59,10 @@ export class TurnTreeRetention {
       database: () => JournalHostDatabase
       /** False only once the chat's record is gone; an unreadable record still counts. */
       chatExists: (sessionId: string) => boolean
+      /** Removes the notes a purged chat was owed; throws when it could not. */
+      forgetChatNotes: (sessionId: string) => void
+      /** Writes on the chat's cards that these turns expired; nothing while it is not open. */
+      markCardsExpired: (sessionId: string, turnIds: readonly string[]) => Promise<void>
       logger: StructuredAgentSessionLogger
       limit?: number
       retryDelaysMs?: readonly number[]
@@ -92,6 +96,7 @@ export class TurnTreeRetention {
         this.store.setState(sessionId, row.turnId, 'expiring')
       }
       await this.deleteOwed(sessionId)
+      await this.markExpiredCards(sessionId)
       return true
     }).catch((error: unknown) => {
       this.warn('keeping a turn snapshot failed', sessionId, error)
@@ -122,9 +127,16 @@ export class TurnTreeRetention {
     }
   }
 
+  /** Brings an opened chat's cards up to date with the turns that expired while they could not
+   *  be written. */
+  settleExpiredCards(sessionId: string): Promise<void> {
+    return this.serialize(sessionId, () => this.markExpiredCards(sessionId))
+  }
+
   /**
-   * Drops a chat's snapshots once the chat is gone. While it is still there, as just before a
-   * purge, this only notes the purge, so a host that stops midway settles it at its next start.
+   * Drops a chat's snapshots and owed notes once the chat is gone. While it is still there, as
+   * just before a purge, this only notes the purge, so a host that stops midway settles it at its
+   * next start.
    */
   deleteSession(sessionId: string): Promise<void> {
     const gone = !this.deps.chatExists(sessionId)
@@ -175,10 +187,27 @@ export class TurnTreeRetention {
     }
   }
 
-  // The rows are marked first: a crash between the two leaves a note that settles the same way.
+  // The purge stays noted until all of this is done, so a host that stops midway repeats it.
   private markPurged(sessionId: string): void {
     this.store.markDeleting(sessionId)
-    this.store.forgetPurge(sessionId)
+    try {
+      this.deps.forgetChatNotes(sessionId)
+      this.store.forgetPurge(sessionId)
+    } catch (error) {
+      this.warn('removing the notes of a purged chat failed', sessionId, error)
+    }
+  }
+
+  /** Never throws: the trees are gone either way, and the next open or turn tries again. */
+  private async markExpiredCards(sessionId: string): Promise<void> {
+    try {
+      const turnIds = this.store.writable ? this.store.expiredTurns(sessionId) : []
+      if (turnIds.length > 0) {
+        await this.deps.markCardsExpired(sessionId, turnIds)
+      }
+    } catch (error) {
+      this.warn('marking expired turns on their cards failed', sessionId, error)
+    }
   }
 
   dispose(): void {

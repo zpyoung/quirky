@@ -408,6 +408,7 @@ describe('agentSession.turnRevert', () => {
     ['view-only', 'a turn that can only be viewed', { review: { ...REVIEW, viewOnly: 'not-git' } }],
     ['view-only', 'a turn with no review', { review: undefined }],
     ['gone', 'a turn whose snapshots are not held', { retain: false }],
+    ['gone', 'a turn whose card says it expired', { review: { ...REVIEW, viewOnly: 'expired' } }],
     ['view-only', 'a host that cannot ask windows', { gateway: false }]
   ] as const)('refuses with %s: %s', async (reason, _name, options) => {
     const subject = await chat(options)
@@ -477,9 +478,11 @@ describe('agentSession.turnRevert', () => {
   it('still answers with the files when the card cannot be updated', async () => {
     const subject = await chat()
     const target = await subject.hunks('a.ts')
-    vi.spyOn(subject.journal, 'appendItem').mockRejectedValueOnce(new Error('disk full'))
+    const write = vi.spyOn(subject.journal, 'appendResolvedItem')
+    write.mockRejectedValueOnce(new Error('disk full'))
 
     const result = await subject.call(subject.request([target]))
+    expect(write).toHaveBeenCalled()
 
     expect(result).toMatchObject({
       ok: true,

@@ -10,8 +10,17 @@ import type { StructuredAgentSessionTurnRevertReply } from '@/runtime/structured
 /** `no-review`: the host gave the turn nothing to revert from. `old-host`: it cannot revert. */
 export type TurnViewOnly = TurnChangesViewOnlyReason | 'no-review' | 'old-host'
 
+export function goneWords(): string {
+  return translate(
+    'components.chat.turnChanges.gone',
+    'These changes are no longer available. Quirky keeps them for a limited time.'
+  )
+}
+
 export function viewOnlyWords(reason: TurnViewOnly, commandRan: boolean): string {
   switch (reason) {
+    case 'expired':
+      return goneWords()
     case 'snapshot-late':
       return translate(
         'components.chat.turnChanges.viewOnlySnapshotLate',
