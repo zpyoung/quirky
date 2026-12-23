@@ -61,8 +61,9 @@ const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'pr-merged'
 ])
 
-/** States where the item waits on you; `held` is the avatar's and is shown but not counted. */
+/** Open states that block work, including questions the avatar is still considering. */
 const COUNTED_STATES: ReadonlySet<InboxItemState> = new Set([
+  'held',
   'direct',
   'batched',
   'delivered-direct'
@@ -129,7 +130,7 @@ export function needsYouItemView(item: InboxItem): NeedsYouItem {
   }
 }
 
-/** The number the titlebar and the phone tab show: blocking items with you, never held, never updates. */
+/** The number the titlebar and the phone tab show: all open blocking items, never updates. */
 export function countNeedsYou(items: readonly NeedsYouItem[]): number {
   return items.filter((item) => item.counted).length
 }

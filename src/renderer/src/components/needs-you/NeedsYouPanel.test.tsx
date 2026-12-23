@@ -284,7 +284,7 @@ describe('NeedsYouPanel', () => {
     )
   })
 
-  it('shows what the avatar is looking at apart from the count', () => {
+  it('counts a question while the avatar holds it and offers its answer with the other waits', () => {
     const held = needsYouItemView(
       inboxItem({
         id: 'itm_cap',
@@ -300,11 +300,11 @@ describe('NeedsYouPanel', () => {
     seed(ledger(LOCAL, [decision(), held]))
     renderPanel()
 
-    const section = screen.getByRole('region', { name: 'Avatar is looking at' })
-    expect(within(section).getByText('Avatar is on it')).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: 'Waiting on you' })
+    expect(screen.queryByText('not counted yet')).toBeNull()
     expect(within(section).getByText('Loop reached its 20-iteration cap')).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Raise cap to 30' })).toBeInTheDocument()
-    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('1')
+    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('2')
   })
 
   it('says nothing needs you, and opens Recent from there', async () => {

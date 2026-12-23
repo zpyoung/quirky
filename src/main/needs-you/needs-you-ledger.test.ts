@@ -129,13 +129,13 @@ describe('NeedsYouLedger', () => {
     expect(heard).toHaveLength(2)
   })
 
-  it('shows an item the avatar holds without counting it, and counts it once passed or past its deadline (SC-7)', () => {
+  it('counts an open question immediately and keeps the count when the avatar passes it', () => {
     const { ledger, hold, holdFor } = ledgerHost()
     holdFor()
 
     expect(ledger.record(loopCap())).toBe('held')
-    expect(ledger.snapshot()).toMatchObject([{ state: 'held', counted: false }])
-    expect(countNeedsYou(ledger.snapshot())).toBe(0)
+    expect(ledger.snapshot()).toMatchObject([{ state: 'held', counted: true }])
+    expect(countNeedsYou(ledger.snapshot())).toBe(1)
 
     hold.setPresence(null)
 

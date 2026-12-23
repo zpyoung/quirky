@@ -312,10 +312,11 @@ describe('NeedsYouScreen', () => {
       waiting.indexOf('Run rm -rf dist && pnpm build')
     )
     expect(waiting).toEqual(
-      expect.arrayContaining(['Which test runner?', 'Avatar is looking at', 'Updates'])
+      expect.arrayContaining(['Which test runner?', 'Raise the docs-sweep cap to 30?', 'Updates'])
     )
-    // the laptop's ask counts until contact is lost: decision, region ask, permission, laptop ask
-    expect(waiting).toContain('4')
+    expect(waiting).not.toContain('Avatar is looking at')
+    // the held question counts too; the laptop's ask counts until contact is lost
+    expect(waiting).toContain('5')
 
     // a permission prompt from a terminal agent shows the command, never Allow or Deny
     expect(button('Go to terminal')).toBeDefined()
@@ -326,7 +327,7 @@ describe('NeedsYouScreen', () => {
     laptop.setState('disconnected')
     const afterLoss = texts()
     expect(afterLoss).not.toContain('Which test runner?')
-    expect(afterLoss).toContain('3')
+    expect(afterLoss).toContain('4')
     expect(afterLoss).toContain(
       'No contact with laptop. Last contact 12m ago. Work on it may still be running.'
     )
@@ -466,7 +467,8 @@ describe('NeedsYouScreen', () => {
     await settle()
     publish(buildBox, [heldDecision, heldFloor])
 
-    expect(texts().filter((text) => text === 'Avatar is on it')).toHaveLength(2)
+    expect(texts()).toEqual(expect.arrayContaining(['Waiting on you', '2', 'Pick a cache layer']))
+    expect(texts()).not.toContain('Avatar is looking at')
     await press('Redis')
     expect(mocks.answer).toHaveBeenCalledWith(buildBox.client, 'itm_hd', { optionId: 'redis' })
 
