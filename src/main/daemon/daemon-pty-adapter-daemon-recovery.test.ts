@@ -3,7 +3,7 @@ import './mock-descendant-sweep'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, rmSync } from 'node:fs'
 import { DaemonClient } from './client'
-import { DaemonProtocolError } from './daemon-errors'
+import { DaemonProtocolError, SessionNotFoundError } from './daemon-errors'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { DaemonServer } from './daemon-server'
 import type { DaemonFileLog } from './daemon-file-log'
@@ -145,6 +145,26 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       } finally {
         healingAdapter.dispose()
         await respawnServer?.shutdown()
+      }
+    })
+
+    it('answers main reattach with confirmed absence after recovering a dead daemon', async () => {
+      const respawn = vi.fn(async () => {
+        restartServerOnRespawn()
+        await server.start()
+      })
+      const healingAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, respawn })
+      try {
+        const { id } = await healingAdapter.spawn({ cols: 80, rows: 24 })
+        await server.shutdown()
+
+        await expect(healingAdapter.attach(id)).rejects.toBeInstanceOf(SessionNotFoundError)
+
+        expect(respawn).toHaveBeenCalledTimes(1)
+        expect(healingAdapter.hasPty(id)).toBe(false)
+        expect(await healingAdapter.listProcesses()).toEqual([])
+      } finally {
+        healingAdapter.dispose()
       }
     })
 

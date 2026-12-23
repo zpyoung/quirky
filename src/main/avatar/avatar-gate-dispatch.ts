@@ -21,6 +21,7 @@ import {
 
 const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
 const SESSION = z.looseObject({ sessionId: z.string() })
+const TERMINAL = z.looseObject({ terminal: z.string() })
 
 /**
  * Plans the call again after you approved its hold. Anything that wasn't held for, or that no
@@ -87,6 +88,13 @@ async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan)
   }
   if (call.method === 'agentSession.cancel') {
     return cancelChatTurn(rpc, frame.hostId, SESSION.parse(call.params).sessionId)
+  }
+  if (
+    frame.verb.name === 'agent.interrupt' &&
+    frame.hostId === AVATAR_LOCAL_HOST_ID &&
+    call.method === 'terminal.send'
+  ) {
+    svc.deps.agent.noteTerminalWrite(TERMINAL.parse(call.params).terminal, svc.now())
   }
   return rpc.call(frame.hostId, call.method, call.params)
 }

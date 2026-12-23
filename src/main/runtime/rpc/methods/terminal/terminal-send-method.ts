@@ -158,6 +158,7 @@ export async function sendTerminalInput(
           await assertTerminalAgentSendable({
             runtime,
             handle: params.terminal,
+            allowPermission: params.interrupt === true && !hasText && params.enter !== true,
             assertWritable: () => {
               if (agentSession) {
                 if (!runtime.matchesTerminalAgentSession(params.terminal, agentSession.id)) {
