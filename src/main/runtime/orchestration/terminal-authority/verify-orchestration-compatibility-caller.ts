@@ -10,6 +10,7 @@ import type {
 import { createHash } from 'node:crypto'
 import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { terminalAgentSessionId } from '../../terminal/identity/terminal-agent-session-id'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 
 export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller extends QuirkyRuntimeWithSerializeHeadlessTerminalBuffer {
@@ -35,6 +36,7 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
       worktreeId: pty.worktreeId,
       terminalHandle: authority.terminalHandle,
       paneKey: authority.paneKey,
+      sessionId: terminalAgentSessionId(pty),
       processIncarnation: authority.processIncarnation
     }
   }

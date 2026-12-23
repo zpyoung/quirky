@@ -226,7 +226,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       const [key] = caller.projectKeys
       return { ok: true, value: await workflowOptions(store, context, catalog, key, input) }
     }
-    const actor = toolActor(caller, catalog)
+    const actor = toolActor(caller)
     const workflow = workflowCommands.find((command) => command.id === id)
     if (workflow) {
       const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)

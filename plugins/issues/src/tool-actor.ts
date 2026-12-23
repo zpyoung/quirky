@@ -1,9 +1,9 @@
 import type { Invocation } from '@quirky/plugin-sdk'
-import { resolveProjectKey } from './issue-project-resolution'
 import type { IssueActor } from './issue-types'
-import { parseWorkspaceKey, type ProjectCatalog } from './projects'
+import { parseWorkspaceKey } from './projects'
 
-export function toolActor(caller: Invocation, catalog: ProjectCatalog): IssueActor {
+/** Attributes tool activity using the host's verified, project-bound source identity. */
+export function toolActor(caller: Invocation): IssueActor {
   if (caller.kind === 'desktop' || caller.kind === 'paired-device') {
     return { kind: 'human' }
   }
@@ -20,12 +20,7 @@ export function toolActor(caller: Invocation, catalog: ProjectCatalog): IssueAct
     return { kind: 'unknown-agent' }
   }
   const workspace = parseWorkspaceKey(source.workspace)
-  if (
-    caller.kind !== 'local-cli' ||
-    caller.projectKeys.length !== 1 ||
-    !workspace ||
-    resolveProjectKey({ workspace: source.workspace }, catalog) !== caller.projectKeys[0]
-  ) {
+  if (caller.kind !== 'local-cli' || caller.projectKeys.length !== 1 || !workspace) {
     throw new Error('scope_denied')
   }
   const worktree =
