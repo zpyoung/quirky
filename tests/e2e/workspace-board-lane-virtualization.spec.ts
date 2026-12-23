@@ -4,6 +4,7 @@ import type { AppState } from '../../src/renderer/src/store/types'
 import type { Worktree } from '../../src/shared/worktree/types'
 import { getHostedReviewCacheKey } from '../../src/renderer/src/store/slices/hosted-review-cache-identity'
 import { test, expect } from './helpers/quirky-app'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 import {
   waitForActiveWorktree,
   waitForSessionReady,
@@ -188,6 +189,179 @@ test.describe('Workspace board lane virtualization', () => {
     await quirkyPage.screenshot({ path: movedScreenshot, animations: 'disabled' })
     await testInfo.attach('workspace-board-merged-move', {
       path: movedScreenshot,
+      contentType: 'image/png'
+    })
+  })
+
+  test('learns a sleeping workspace was merged while its sidebar lane is collapsed', async ({
+    quirkyPage,
+    electronApp
+  }, testInfo) => {
+    await quirkyPage.setViewportSize({ width: 1600, height: 1000 })
+    const workspace = await quirkyPage.evaluate(async () => {
+      await window.api.ui.set({
+        groupBy: 'workspace-status',
+        collapsedGroups: ['workspace-status:in-review'],
+        worktreeCardProperties: ['status', 'unread']
+      })
+      const store = window.__store!
+      const state = store.getState()
+      const repo = state.repos[0]
+      const original = state.worktreesByRepo[repo.id]?.[0]
+      if (!original) {
+        throw new Error('Expected a seeded e2e workspace')
+      }
+      const sleeping: Worktree = {
+        ...original,
+        id: `${repo.id}::/board-auto-merge`,
+        displayName: 'Sleeping API client already merged',
+        branch: 'refs/heads/board-auto-merge',
+        workspaceStatus: 'in-review',
+        isMainWorktree: false,
+        isArchived: false,
+        isPinned: false,
+        linkedPR: null,
+        linkedGitLabMR: 7
+      }
+      state.setShowSleepingWorkspaces(true)
+      state.setHideDefaultBranchWorkspace(false)
+      state.setFilterRepoIds([])
+      store.setState({
+        sortBy: 'smart',
+        sidebarOpen: true,
+        groupBy: 'workspace-status',
+        // keep sidebar cards from warming the cache before the board opens
+        collapsedGroups: new Set(['workspace-status:in-review']),
+        worktreeCardProperties: ['status', 'unread'],
+        rightSidebarOpen: false,
+        workspaceActivityWindow: 'all',
+        hideCompletedReviewWorkspaces: false,
+        hidePassingCheckWorkspaces: false,
+        worktreesByRepo: { [repo.id]: [original, sleeping] },
+        prCache: {},
+        hostedReviewCache: {}
+      })
+      return sleeping
+    })
+    const sidebar = quirkyPage.getByRole('listbox', { name: 'Worktrees', exact: true })
+    const sidebarLane = sidebar.getByRole('button', { name: 'In review', exact: true })
+    await expect(sidebarLane).toHaveAttribute('aria-expanded', 'false')
+    await expect(sidebar.getByText(workspace.displayName, { exact: true })).toHaveCount(0)
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate(() => window.__store!.getState().visibleReviewCardWorktreeIds)
+      )
+      .not.toContain(workspace.id)
+    await installRuntimeCallStubs(electronApp)
+    await electronApp.evaluate((_electron, headSha) => {
+      // SAFETY: installRuntimeCallStubs creates this main-process registry before evaluation
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+      const requests: Record<string, unknown>[] = []
+      stubs['test.boardReviewRequests'] = () => requests
+      stubs['hostedReview.forBranch'] = (params) => {
+        requests.push(params)
+        if (params.branch !== 'board-auto-merge') {
+          return null
+        }
+        return {
+          provider: 'gitlab',
+          number: 7,
+          title: 'Fix API client',
+          state: 'merged',
+          url: 'https://gitlab.example.test/team/repo/-/merge_requests/7',
+          status: 'success',
+          updatedAt: '',
+          mergeable: 'MERGEABLE',
+          headSha
+        }
+      }
+    }, workspace.head)
+    await quirkyPage.evaluate(() => {
+      // exercise foreground refresh without revealing the hidden test window
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible'
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const reviewKey = getHostedReviewCacheKey(
+      '',
+      'board-auto-merge',
+      null,
+      workspace.repoId,
+      null,
+      workspace.hostId,
+      true
+    )
+    expect(
+      await quirkyPage.evaluate(
+        (key) => window.__store!.getState().hostedReviewCache[key],
+        reviewKey
+      )
+    ).toBeUndefined()
+
+    await quirkyPage.getByRole('button', { name: 'Workspace board', exact: true }).click()
+    const board = quirkyPage.locator('[data-workspace-board-sheet]')
+    const done = board.locator('[data-workspace-status="completed"]')
+    const review = board.locator('[data-workspace-status="in-review"]')
+    try {
+      await expect(done.getByText(workspace.displayName, { exact: true })).toBeVisible()
+      await expect(review.getByText(workspace.displayName, { exact: true })).toHaveCount(0)
+    } finally {
+      const state = await quirkyPage.evaluate(() => {
+        const state = window.__store!.getState()
+        return {
+          ready: state.workspaceSessionReady,
+          location: window.location.href,
+          visible: document.visibilityState,
+          board: state.visibleReviewBoardWorktreeIds,
+          reviews: state.visibleReviewWorktreeIds,
+          hosts: state.visibleWorkspaceHostIds,
+          scope: state.workspaceHostScope,
+          repos: state.repos,
+          cache: state.hostedReviewCache,
+          collapsedGroups: [...state.collapsedGroups],
+          cards: state.visibleReviewCardWorktreeIds
+        }
+      })
+      const requests = await electronApp.evaluate(() => {
+        // SAFETY: installRuntimeCallStubs creates this main-process registry before evaluation
+        const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+        return stubs['test.boardReviewRequests']({})
+      })
+      await testInfo.attach('board-review-refresh', {
+        body: JSON.stringify({ state, requests }),
+        contentType: 'application/json'
+      })
+    }
+    await expect(sidebarLane).toHaveAttribute('aria-expanded', 'false')
+    await expect(sidebar.getByText(workspace.displayName, { exact: true })).toHaveCount(0)
+    const saved = await quirkyPage.evaluate((id) => {
+      const state = window.__store!.getState()
+      const worktree = Object.values(state.worktreesByRepo)
+        .flat()
+        .find((item) => item.id === id)
+      return {
+        status: worktree?.workspaceStatus,
+        tabs: state.tabsByWorktree[id] ?? [],
+        boardDemand: state.visibleReviewBoardWorktreeIds.includes(id),
+        sidebarDemand: state.visibleReviewCardWorktreeIds.includes(id)
+      }
+    }, workspace.id)
+    expect(saved).toEqual({
+      status: 'in-review',
+      tabs: [],
+      boardDemand: false,
+      sidebarDemand: false
+    })
+    const directory = testInfo.outputPath('appearance-screenshots')
+    mkdirSync(directory, { recursive: true })
+    const screenshot = testInfo.outputPath(
+      'appearance-screenshots/workspace-board-merge-discovery.png'
+    )
+    await quirkyPage.screenshot({ path: screenshot, animations: 'disabled' })
+    await testInfo.attach('workspace-board-merge-discovery', {
+      path: screenshot,
       contentType: 'image/png'
     })
   })

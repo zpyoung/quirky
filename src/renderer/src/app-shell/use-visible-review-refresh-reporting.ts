@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '../store'
 import type { AppState } from '../store/types'
 import { rightSidebarShowsPullRequestData } from '../lib/right-sidebar-visibility'
-import { findWorktreeById, buildPRRefreshCandidate } from '../store/github/worktree-refresh'
+import {
+  findWorktreeById,
+  buildPRRefreshCandidate,
+  getWorktreeLookupIndex
+} from '../store/github/worktree-refresh'
 import { getHostedReviewCacheKey } from '../store/slices/hosted-review-cache-identity'
 import { getIndexedRepoMap } from '../store/worktree-repo-index'
 import { shouldCoordinateVisibleGitHubReview } from '../store/github/visible-hosted-review-refresh-ownership'
@@ -14,9 +18,17 @@ import {
 
 export function visibleReviewWorktreeIdsForState(state: AppState): string[] {
   const ids = new Set(state.visibleReviewCardWorktreeIds ?? [])
-  const repos = getIndexedRepoMap(state.repos)
   if (state.activeWorktreeId && rightSidebarShowsPullRequestData(state)) {
     ids.add(state.activeWorktreeId)
+  }
+  const repos = getIndexedRepoMap(state.repos)
+  const lookup = getWorktreeLookupIndex(state)
+  for (const id of state.visibleReviewBoardWorktreeIds ?? []) {
+    const worktree = lookup.byId.get(id)?.unique
+    // board demand must not send a bare-id refresh to a different host's copy
+    if (worktree && lookup.repoHostIdsByRepoId.get(worktree.repoId)?.size === 1) {
+      ids.add(id)
+    }
   }
   return Array.from(ids).filter((id) => {
     const worktree = findWorktreeById(state, id)
@@ -36,6 +48,7 @@ function reportIdentity(state: AppState): string {
   return JSON.stringify([
     state.activeWorktreeId,
     rightSidebarShowsPullRequestData(state),
+    state.visibleReviewCardWorktreeIds,
     state.sshConnectedGeneration,
     state.prVisibleRefreshGeneration,
     state.settings?.reviewRefreshFloorMinutes,
@@ -79,6 +92,7 @@ const REPORT_INPUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarTab',
   'visibleReviewCardWorktreeIds',
+  'visibleReviewBoardWorktreeIds',
   'repos',
   'worktreesByRepo',
   'settings',
@@ -106,6 +120,7 @@ export function createVisibleReviewReportIdentitySelector(): (state: AppState) =
       rightSidebarOpen: state.rightSidebarOpen,
       rightSidebarTab: state.rightSidebarTab,
       visibleReviewCardWorktreeIds: state.visibleReviewCardWorktreeIds,
+      visibleReviewBoardWorktreeIds: state.visibleReviewBoardWorktreeIds,
       repos: state.repos,
       worktreesByRepo: state.worktreesByRepo,
       settings: state.settings,

@@ -23,6 +23,7 @@ export const createRefreshRoutingActions = (
   | 'reportVisibleGitHubPRRefreshCandidates'
   | 'bumpGitHubPRVisibleRefreshGeneration'
   | 'setVisibleReviewCardWorktreeIds'
+  | 'setVisibleReviewBoardWorktreeIds'
 > => ({
   setVisibleReviewCardWorktreeIds: (ids) => {
     set((s) =>
@@ -30,6 +31,14 @@ export const createRefreshRoutingActions = (
       ids.every((id, index) => s.visibleReviewCardWorktreeIds[index] === id)
         ? s
         : { visibleReviewCardWorktreeIds: ids }
+    )
+  },
+  setVisibleReviewBoardWorktreeIds: (ids) => {
+    set((s) =>
+      s.visibleReviewBoardWorktreeIds?.length === ids.length &&
+      ids.every((id, index) => s.visibleReviewBoardWorktreeIds[index] === id)
+        ? s
+        : { visibleReviewBoardWorktreeIds: ids }
     )
   },
   enqueueGitHubPRRefresh: (worktreeId, reason, priority = 0) => {
@@ -78,14 +87,19 @@ export const createRefreshRoutingActions = (
         : { visibleReviewWorktreeIds: worktreeIds }
     )
     const state = get()
+    const boardIds = new Set(state.visibleReviewBoardWorktreeIds)
+    const cardIds = new Set(state.visibleReviewCardWorktreeIds)
     const candidates = worktreeIds
-      .map((id) => {
+      .map((id): GitHubPRRefreshCandidate | null => {
         const worktree = findWorktreeById(state, id)
         const candidate = worktree ? buildPRRefreshCandidate(state, worktree) : null
         return worktree &&
           candidate &&
           shouldCoordinateVisibleGitHubReview(state, worktree, candidate)
-          ? candidate
+          ? {
+              ...candidate,
+              isBoardOnly: boardIds.has(id) && !cardIds.has(id) && !candidate.isSelected
+            }
           : null
       })
       .filter((candidate): candidate is GitHubPRRefreshCandidate => candidate !== null)

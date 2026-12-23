@@ -23,6 +23,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workspace-board-merge-discovery",
+      "sourceSha": "38a6fae4bb8f04e88ffd4eb7d3f3ab07174767aa",
+      "runId": 51454119915,
+      "specs": ["tests/e2e/workspace-board-lane-virtualization.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "agent-board-job-labels",
       "sourceSha": "c4ec2dbb8ac9b4e5a7d62c44a7f2f0d91f285bb4",
       "runId": 51423636359,

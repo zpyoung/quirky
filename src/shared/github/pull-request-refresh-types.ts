@@ -80,6 +80,8 @@ export type GitHubPRRefreshCandidate = GitHubPRRefreshAlias & {
   executionHostId?: string | null
   connectionState?: 'connected' | 'disconnected' | 'unknown'
   isSelected?: boolean
+  /** Board-only demand yields to visible sidebar and selected-panel refreshes. */
+  isBoardOnly?: boolean
   refreshFloorMinutes?: ReviewRefreshFloorMinutes
   cachedHeadOid?: string | null
   cachedFetchedAt?: number | null

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -17,6 +17,9 @@ import { useWorkspaceKanbanBoardProjection } from './use-workspace-kanban-board-
 import { useWorkspaceKanbanWorktreeActions } from './use-workspace-kanban-worktree-actions'
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
 import { useWorktreeContextMenuCommands } from './use-worktree-context-menu-commands'
+import { useVisibleReviewRefreshReporting } from '@/app-shell/use-visible-review-refresh-reporting'
+import { useVisibleHostedReviewRefresh } from '@/app-shell/use-visible-hosted-review-refresh'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const initialState = useAppStore.getInitialState()
 const repo = makeRepo()
@@ -172,6 +175,168 @@ describe('Workspace board progress projection', () => {
   afterEach(() => {
     cleanup()
     useAppStore.setState(initialState, true)
+  })
+
+  it('reports the whole filtered board independently of search and clears demand on close or unmount', () => {
+    const other = makeWorktree('api', 'API client')
+    const hiddenRepo = { ...makeRepo(), id: 'hidden-repo' }
+    const hidden = makeWorktree('hidden', 'Hidden job', { repoId: hiddenRepo.id })
+    const worktrees = [workspace, other, hidden]
+    useAppStore.setState({
+      repos: [repo, hiddenRepo],
+      worktreesByRepo: { [repo.id]: [workspace, other], [hiddenRepo.id]: [hidden] },
+      filterRepoIds: [repo.id],
+      visibleReviewCardWorktreeIds: ['sidebar-only']
+    })
+    const { result, rerender, unmount } = renderHook(
+      ({ open }) =>
+        useWorkspaceKanbanBoardProjection({
+          activeWorktreeId: null,
+          activeWorkspaceExecutionHostId: null,
+          allWorktrees: worktrees,
+          open,
+          repoMap: new Map([
+            [repo.id, repo],
+            [hiddenRepo.id, hiddenRepo]
+          ]),
+          sortBy: 'smart',
+          workspaceStatuses: DEFAULT_WORKSPACE_STATUSES
+        }),
+      { initialProps: { open: true } }
+    )
+    const published = useAppStore.getState().visibleReviewBoardWorktreeIds
+    expect(new Set(published)).toEqual(new Set([workspace.id, other.id]))
+    act(() => result.current.search.setQuery('digest'))
+    expect(result.current.renderedBoardWorktrees).toEqual([workspace])
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toBe(published)
+    act(() => cacheReview(mergedReview))
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([other.id])
+    rerender({ open: false })
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([])
+    rerender({ open: true })
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([other.id])
+    unmount()
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([])
+    expect(useAppStore.getState().visibleReviewCardWorktreeIds).toEqual(['sidebar-only'])
+  })
+
+  it('publishes only changeable lanes in display order and keeps reorders stable', () => {
+    const working = makeWorktree('z-working', 'Working', {
+      workspaceStatus: 'in-progress',
+      smartTier: 'working',
+      smartAt: 1
+    })
+    const resting = makeWorktree('a-resting', 'Resting', {
+      workspaceStatus: 'in-progress',
+      lastActivityAt: 100
+    })
+    const review = makeWorktree('review', 'Review', { workspaceStatus: 'in-review' })
+    const todo = makeWorktree('todo', 'Todo', { workspaceStatus: 'todo' })
+    const done = makeWorktree('done', 'Done', { workspaceStatus: 'completed' })
+    const worktrees = [todo, resting, workspace, done, review, working]
+    useAppStore.setState({ worktreesByRepo: { [repo.id]: worktrees } })
+    cacheReview(mergedReview)
+    const { result, rerender } = renderHook(
+      ({ items }) =>
+        useWorkspaceKanbanBoardProjection({
+          activeWorktreeId: null,
+          activeWorkspaceExecutionHostId: null,
+          allWorktrees: items,
+          open: true,
+          repoMap,
+          sortBy: 'smart',
+          workspaceStatuses: DEFAULT_WORKSPACE_STATUSES
+        }),
+      { initialProps: { items: worktrees } }
+    )
+    expect(result.current.worktreesByStatus.get('completed')).toEqual(
+      expect.arrayContaining([workspace, done])
+    )
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([
+      working.id,
+      resting.id,
+      review.id,
+      todo.id
+    ])
+
+    const reordered = worktrees.map((worktree) =>
+      worktree.id === resting.id
+        ? { ...worktree, smartTier: 'needs-you' as const, smartAt: 2 }
+        : worktree
+    )
+    rerender({ items: reordered })
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([
+      resting.id,
+      working.id,
+      review.id,
+      todo.id
+    ])
+    const published = useAppStore.getState().visibleReviewBoardWorktreeIds
+    rerender({ items: [...reordered] })
+    act(() => cacheReview({ ...mergedReview, title: 'Updated title' }))
+    expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toBe(published)
+  })
+
+  it('discovers a sleeping workspace’s merged review with only the board open', async () => {
+    const originalApi = Object.getOwnPropertyDescriptor(window, 'api')
+    const readReview = vi.fn(async () => ({ ...mergedReview, provider: 'gitlab' as const }))
+    const reportVisible = vi.fn(async () => {})
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        runtime: localRuntimeApi({ 'hostedReview.forBranch': readReview }),
+        gh: { reportVisiblePRRefreshCandidates: reportVisible }
+      }
+    })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const sleeping = { ...workspace, linkedPR: null, linkedGitLabMR: 7 }
+    useAppStore.setState({
+      settings: null,
+      activeWorktreeId: null,
+      rightSidebarOpen: false,
+      visibleReviewCardWorktreeIds: [],
+      worktreesByRepo: { [repo.id]: [sleeping] },
+      tabsByWorktree: {},
+      ptyIdsByTabId: {},
+      browserTabsByWorktree: {},
+      unifiedTabsByWorktree: {},
+      hostedReviewCache: {},
+      prCache: {}
+    })
+    try {
+      const { result, unmount } = renderHook(() => {
+        const worktrees = useAppStore((state) => state.worktreesByRepo[repo.id])
+        const board = useWorkspaceKanbanBoardProjection({
+          activeWorktreeId: null,
+          activeWorkspaceExecutionHostId: null,
+          allWorktrees: worktrees,
+          open: true,
+          repoMap,
+          sortBy: 'smart',
+          workspaceStatuses: DEFAULT_WORKSPACE_STATUSES
+        })
+        useVisibleReviewRefreshReporting()
+        useVisibleHostedReviewRefresh({ enabled: true })
+        return board
+      })
+      await waitFor(() =>
+        expect(result.current.worktreesByStatus.get('completed')).toEqual([sleeping])
+      )
+      expect(readReview).toHaveBeenCalledOnce()
+      expect(useAppStore.getState().hostedReviewCache[hostedKey]?.data?.state).toBe('merged')
+      expect(useAppStore.getState().worktreesByRepo[repo.id][0].workspaceStatus).toBe('in-progress')
+      unmount()
+      expect(useAppStore.getState().visibleReviewBoardWorktreeIds).toEqual([])
+      expect(useAppStore.getState().visibleReviewWorktreeIds).toEqual([])
+    } finally {
+      cleanup()
+      vi.restoreAllMocks()
+      if (originalApi) {
+        Object.defineProperty(window, 'api', originalApi)
+      } else {
+        Reflect.deleteProperty(window, 'api')
+      }
+    }
   })
 
   it('moves a merged workspace, its search result and its drag group to Done on cache refresh', () => {
