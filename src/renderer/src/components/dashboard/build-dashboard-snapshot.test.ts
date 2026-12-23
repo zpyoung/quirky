@@ -202,6 +202,55 @@ describe('buildDashboardSnapshot', () => {
     expect(card.unseen).toBe(true)
   })
 
+  it('distinguishes jobs with identical coordinator titles and omits tool-output previews', () => {
+    const secondTabId = 'tab2'
+    const secondPaneKey = makePaneKey(secondTabId, CHILD_LEAF_ID)
+    const title = 'Please carry out this task from my Quirky coordinator by following the brief...'
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        tabsByWorktree: {
+          w1: [
+            { ...tab(), title },
+            { ...tab(secondTabId), title }
+          ]
+        },
+        agentStatusByPaneKey: {
+          [PANE_KEY]: entry({
+            prompt:
+              'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-web === TASK === Snooze a change, web page',
+            lastAssistantMessage: 'AGENTS.md ai-docs ARCHITECTURE.md CHANGELOG.md',
+            lastAssistantMessageIsToolOutput: true
+          }),
+          [secondPaneKey]: entry({
+            paneKey: secondPaneKey,
+            tabId: secondTabId,
+            prompt:
+              'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-service === TASK === Snooze a change, service',
+            lastAssistantMessage: 'The snooze endpoint is ready.'
+          })
+        }
+      }),
+      NOW
+    )
+
+    expect(snapshot.cards).toHaveLength(2)
+    expect(snapshot.cards).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conversationName: 'Snooze a change, web page',
+          task: 'Snooze a change, web page',
+          lastUserMessage: 'Snooze a change, web page',
+          lastAgentMessage: undefined
+        }),
+        expect.objectContaining({
+          conversationName: 'Snooze a change, service',
+          lastUserMessage: 'Snooze a change, service',
+          lastAgentMessage: 'The snooze endpoint is ready.'
+        })
+      ])
+    )
+  })
+
   it('keeps monitoring in the working bucket with a passive dot state', () => {
     const snapshot = buildDashboardSnapshot(
       baseState({
