@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -9,29 +9,14 @@ import {
 } from '@/store/slices/fork-ask-question-tool/asks'
 import { Card } from '@/components/ui/card'
 import { SecuritySurface } from '@/components/ui/security-surface'
-import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
-import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
 import { AskCard } from './AskCard'
+import { useAskSubmission } from './use-ask-submission'
 
 type GlobalAskItemProps = { entry: StoredAskCard }
 
 function GlobalAskItem({ entry }: GlobalAskItemProps): React.JSX.Element | null {
   const { askId, spec } = entry
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const onSubmit = useCallback(
-    (answers: AskAnswers, skipped: string[]) => {
-      setIsSubmitting(true)
-      void window.api.runtime
-        .call({ method: 'ask.answer', params: { askId, answers, skipped } })
-        .then((response) =>
-          unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ committed: boolean }>)
-        )
-        .catch((error: unknown) => console.error('Failed to submit ask answer:', error))
-        .finally(() => setIsSubmitting(false))
-    },
-    [askId]
-  )
+  const { isSubmitting, submitError, onSubmit, clearSubmitError } = useAskSubmission(askId)
 
   const onCancel = useCallback(() => {
     void window.api.runtime
@@ -65,6 +50,8 @@ function GlobalAskItem({ entry }: GlobalAskItemProps): React.JSX.Element | null 
           onSubmit={onSubmit}
           onCancel={onCancel}
           isSubmitting={isSubmitting}
+          submitError={submitError}
+          onDraftChange={clearSubmitError}
         />
       </Card>
     </SecuritySurface>

@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/avatar/avatar-types'
 import type { AskEnvelope } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskSpec } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../../ipc/desktop-renderer-runtime-capabilities'
 import type { RpcContext } from '../../core'
 import type { RpcCallerIdentity } from '../../rpc-caller-identity'
 import { createAskRpcHarness, type AskRpcHarness } from './ask-rpc-test-harness'
@@ -230,6 +231,28 @@ describe('ask.answer for a verified avatar hold', () => {
     )
 
     expect(result).toEqual({ committed: true })
+  })
+
+  it('accepts a verified answer through the desktop renderer runtime transport', async () => {
+    const askId = await registerVerifiedHold()
+
+    const result = await h.call(
+      'ask.answer',
+      { askId, answers: ALLOW, skipped: [] },
+      {
+        caller: DESKTOP,
+        clientKind: 'runtime',
+        clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+      }
+    )
+
+    expect(result).toEqual({ committed: true })
+    expect(h.askDb.getAsk(askId)?.status).toBe('answered')
+    await expect(h.call('ask.wait', { askId })).resolves.toMatchObject({
+      status: 'answered',
+      askId,
+      answers: ALLOW
+    })
   })
 
   it('accepts a phone that announces the verified-hold capability', async () => {

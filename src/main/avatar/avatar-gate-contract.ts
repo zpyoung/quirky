@@ -13,6 +13,7 @@ export const AVATAR_GATE_ERROR_CODES = [
   'avatar_rule_refused',
   'avatar_merge_not_allowed',
   'avatar_floor_declined',
+  'avatar_floor_cancelled',
   'avatar_floor_timed_out',
   'avatar_target_unresolved',
   'avatar_use_settle',
