@@ -61,7 +61,13 @@ export class AvatarQuestionAnswerer {
   }
 
   /** Why the avatar must never answer this source, or null. Your own decisions stay yours. */
-  unanswerable(source: QuestionSource): string | null {
+  unanswerable(source: QuestionSource, answer?: AvatarItemAnswer): string | null {
+    if (
+      answer?.answers !== undefined &&
+      (source.kind !== 'inbox-item' || this.itemOf(source)?.kind !== 'ask')
+    ) {
+      return 'Per-question answers are only for CLI ask cards.'
+    }
     if (source.kind === 'orchestration-gate') {
       return GATE_NOT_ANSWERABLE
     }

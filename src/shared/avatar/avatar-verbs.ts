@@ -328,7 +328,7 @@ const IN_HOST_VERBS = [
     name: 'avatar_settle',
     tier: 'core',
     summary:
-      'Settle an inbox item under a confirmed rule, citing the rule. For an ask, answer its first question; any remaining questions must be optional text notes and are skipped. Read ask.snapshot for option values. For a terminal prose question, use its wake report’s itemId and expectedQuestionDigest with answer.text; tool and trust prompts stay in the terminal. A go-ahead covered by a confirmed rule does not need the user to answer its card',
+      'Settle an inbox item under a confirmed rule, citing the rule. For a CLI ask card with several questions, supply answer.answers keyed by question id plus answer.skipped for skipped ids; read ask.snapshot on the item’s host for question ids and option values. Single questions also accept answer.optionId or answer.text. For a terminal prose question, use its wake report’s itemId and expectedQuestionDigest with answer.text; tool and trust prompts stay in the terminal. A go-ahead covered by a confirmed rule does not need the user to answer its card',
     effect: 'mutate',
     args: z
       .object({

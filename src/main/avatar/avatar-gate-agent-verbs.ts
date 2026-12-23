@@ -6,6 +6,7 @@ import {
 } from '../../shared/avatar/avatar-agent-contract'
 import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
+import { AvatarAnswerArgs } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { chatWorktree } from './avatar-agent-location'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
@@ -13,12 +14,13 @@ import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor } from './avatar-target-resolution'
+import { askAnswerDetails } from './avatar-item-actions'
 import { userSuppliedReply } from './avatar-user-request'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
   source: QuestionSourceSchema,
-  answer: z.object({ optionId: z.string().optional(), text: z.string().optional() }),
+  answer: AvatarAnswerArgs,
   ruleId: z.string().optional()
 })
 
@@ -152,7 +154,7 @@ export async function planQuestionAnswer(
   }
   const call = parsed.data
   const { questions } = svc.deps
-  const unanswerable = questions.unanswerable(call.source)
+  const unanswerable = questions.unanswerable(call.source, call.answer)
   if (unanswerable !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', unanswerable)
   }
@@ -173,7 +175,17 @@ export async function planQuestionAnswer(
     card: {
       summary: `Answer ${call.source.kind} ${JSON.stringify(call.source)}`,
       commands: [],
-      prompts: [call.answer.text ?? call.answer.optionId ?? ''],
+      prompts:
+        call.answer.answers === undefined ? [call.answer.text ?? call.answer.optionId ?? ''] : [],
+      ...(call.answer.answers === undefined
+        ? {}
+        : {
+            actionDetails: await askAnswerDetails(
+              (hostId, method, params) => svc.deps.rpc.call(hostId, method, params),
+              questions.itemOf(call.source),
+              call.answer
+            )
+          }),
       worktreeId: null
     }
   }
