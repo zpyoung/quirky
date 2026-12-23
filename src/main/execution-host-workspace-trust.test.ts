@@ -12,7 +12,8 @@ import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
 import type { AgentTrustPreset } from './agent-trust-presets'
-import { linkGitWorktree, workspaceTrustWritten } from './workspace-trust-test-fixtures'
+import { workspaceTrustWritten } from './workspace-trust-test-fixtures'
+import { runProcess } from '@quirky/process-host'
 
 const state = vi.hoisted(() => ({ home: '' }))
 
@@ -69,6 +70,33 @@ function thisHost(overrides: Partial<WorkspaceTrustHost> = {}): () => WorkspaceT
 
 function trustWritten(preset: AgentTrustPreset): boolean {
   return workspaceTrustWritten(state.home, preset)
+}
+
+async function git(cwd: string, args: string[]): Promise<void> {
+  const result = await runProcess({ program: 'git', args, cwd, timeoutMs: 15_000 })
+  if (result.code !== 0) {
+    throw new Error(result.stderr)
+  }
+}
+
+async function createRepository(path: string): Promise<void> {
+  mkdirSync(path, { recursive: true })
+  await git(path, ['init', '--quiet'])
+  await git(path, [
+    '-c',
+    'user.name=Quirky Test',
+    '-c',
+    'user.email=quirky@example.invalid',
+    'commit',
+    '--allow-empty',
+    '--quiet',
+    '-m',
+    'fixture'
+  ])
+}
+
+async function linkWorktree(mainCheckout: string, worktree: string): Promise<void> {
+  await git(mainCheckout, ['worktree', 'add', '--quiet', '--detach', worktree])
 }
 
 describe('applyWorkspaceTrustOnThisHost', () => {
@@ -137,22 +165,73 @@ describe('applyWorkspaceTrustOnThisHost', () => {
   })
 
   it.each(PRESETS)(
-    'trusts a worktree whose main checkout is the home for %s, which stores the worktree path',
+    'keeps trust within a safe scope for %s when a linked worktree points to the home',
     async (preset) => {
       const worktree = join(root, 'worktrees', 'feature')
-      linkGitWorktree(state.home, worktree)
+      await createRepository(state.home)
+      await linkWorktree(state.home, worktree)
       await applyWorkspaceTrustOnThisHost(preset, worktree, thisHost())
-      expect(trustWritten(preset)).toBe(true)
+      expect(trustWritten(preset)).toBe(preset !== 'claude')
     }
   )
 
   it("stores a Codex worktree's own path, not its main checkout", async () => {
     const worktree = join(root, 'worktrees', 'feature')
-    linkGitWorktree(state.home, worktree)
+    await createRepository(state.home)
+    await linkWorktree(state.home, worktree)
     await applyWorkspaceTrustOnThisHost('codex', worktree, thisHost())
     const written = readFileSync(join(state.home, '.codex', 'config.toml'), 'utf-8')
     expect(written).toContain(`[projects."${worktree}"]`)
     expect(written).not.toContain(`[projects."${state.home}"]`)
+  })
+
+  it('repairs worktree-only Claude trust and shares repository trust across concurrent launches', async () => {
+    const repository = join(root, 'projects', 'app with spaces')
+    await createRepository(repository)
+    const worktrees = ['first', 'second', 'third'].map((name) => join(root, name))
+    for (const worktree of worktrees) {
+      await linkWorktree(repository, worktree)
+    }
+    const configFile = join(state.home, '.claude.json')
+    writeFileSync(
+      configFile,
+      JSON.stringify({ projects: { [worktrees[0]]: { hasTrustDialogAccepted: true } } })
+    )
+    await Promise.all(
+      worktrees.map((worktree) =>
+        applyWorkspaceTrustOnThisHost('claude', worktree, thisHost({ deadlineMs: 15_000 }))
+      )
+    )
+    expect(JSON.parse(readFileSync(configFile, 'utf-8'))).toEqual({
+      projects: {
+        [worktrees[0]]: { hasTrustDialogAccepted: true },
+        [repository]: { hasTrustDialogAccepted: true }
+      }
+    })
+  })
+
+  it.each(['ancestor', 'symlink'] as const)(
+    'does not grant Claude repository trust to a home through its %s',
+    async (kind) => {
+      const repository = kind === 'ancestor' ? join(root, 'home') : join(root, 'home-link')
+      if (kind === 'symlink') {
+        symlinkSync(state.home, repository, 'dir')
+      }
+      await createRepository(repository)
+      const worktree = join(root, 'worktrees', 'feature')
+      await linkWorktree(repository, worktree)
+      await applyWorkspaceTrustOnThisHost('claude', worktree, thisHost())
+      expect(JSON.parse(readFileSync(join(state.home, '.claude.json'), 'utf-8'))).toEqual({})
+    }
+  )
+
+  it('keeps Claude trust scoped to a non-git folder workspace', async () => {
+    const workspace = join(root, 'notes', 'subfolder')
+    mkdirSync(workspace, { recursive: true })
+    await applyWorkspaceTrustOnThisHost('claude', workspace, thisHost())
+    expect(JSON.parse(readFileSync(join(state.home, '.claude.json'), 'utf-8'))).toEqual({
+      projects: { [workspace]: { hasTrustDialogAccepted: true } }
+    })
   })
 
   it('trusts the exact subfolder Codex starts in, inside a folder that is not a repo', async () => {

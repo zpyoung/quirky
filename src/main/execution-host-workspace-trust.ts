@@ -19,6 +19,7 @@ import {
 import { isTooBroadToPreTrust } from '../shared/home-or-filesystem-root'
 import { sharedWorkerRouter } from './local-modules/worker-router'
 import { agentTrustPlanService } from './local-modules/services/agent-trust-plan-service'
+import { getLinkedWorktreeMainRepoRootAsync } from './git/repo-detection'
 
 /**
  * What the host that runs the agent knows about where that agent reads trust. Relay-safe:
@@ -113,7 +114,12 @@ async function writePreset(
     case 'claude': {
       const target = host.claudeConfig()
       if (target) {
-        await grantClaudeWorkspaceTrust(target, storedPath)
+        const repositoryPath = (await getLinkedWorktreeMainRepoRootAsync(storedPath)) ?? storedPath
+        const homes = host.homes.filter((home): home is string => Boolean(home))
+        if (homes.length === 0 || wouldTrustAHome(repositoryPath, homes)) {
+          return
+        }
+        await grantClaudeWorkspaceTrust(target, repositoryPath)
       }
       return
     }
