@@ -87,6 +87,54 @@ async function replayAskHydration(page: Page): Promise<void> {
 }
 
 test.describe('Ask card', () => {
+  test('names the conversation behind a question instead of an ask code', async ({
+    quirkyPage
+  }, testInfo) => {
+    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
+    const name = 'Digest coordinator'
+    const question = 'The digest changes are ready. How should they be merged?'
+    await quirkyPage.evaluate(async (title) => {
+      const active = await window.api.runtime.call({ method: 'terminal.resolveActive', params: {} })
+      if (
+        !active.ok ||
+        typeof active.result !== 'object' ||
+        active.result === null ||
+        !('handle' in active.result) ||
+        typeof active.result.handle !== 'string'
+      ) {
+        throw new Error('No active terminal to name')
+      }
+      const renamed = await window.api.runtime.call({
+        method: 'terminal.rename',
+        params: { terminal: active.result.handle, title }
+      })
+      if (!renamed.ok) {
+        throw new Error('Could not name the asking terminal')
+      }
+    }, name)
+    const askId = await registerAsk(quirkyPage, {
+      paneKey,
+      worktreeId,
+      questionId: 'merge',
+      question
+    })
+    try {
+      await openNeedsYou(quirkyPage)
+      const panel = quirkyPage.getByTestId('needs-you-panel')
+      const row = panel.locator('[data-needs-you-row]').filter({ hasText: question })
+      await expect(row).toBeVisible()
+      await expect(row).toContainText(name)
+      await expect(row).not.toContainText(askId)
+      await quirkyPage.screenshot({
+        path: testInfo.outputPath('appearance-screenshots/named-agent-question.png')
+      })
+      await row.getByRole('button', { name: question, exact: true }).click()
+      await expect(panel.getByRole('textbox', { name: question })).toBeVisible()
+    } finally {
+      await cancelAsk(quirkyPage, askId)
+    }
+  })
+
   test('lists a pending ask in Needs you without taking over the sidebar', async ({
     quirkyPage
   }) => {

@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "needs-you-agent-question-names",
+      "sourceSha": "79cb35d1f4e21a9330911738439b89735e67d7ca",
+      "runId": 51439701628,
+      "specs": ["tests/e2e/ask-card.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "agent-board-job-labels",
       "sourceSha": "c4ec2dbb8ac9b4e5a7d62c44a7f2f0d91f285bb4",
       "runId": 51423636359,
