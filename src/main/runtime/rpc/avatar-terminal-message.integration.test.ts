@@ -1,5 +1,9 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { AgentTargetSchema } from '../../../shared/avatar/avatar-agent-contract'
+import { withAvatarAgentList } from '../../avatar/avatar-agent-list'
+import { createGateHarness, SESSION_ID, userTurn } from '../../avatar/avatar-gate.test-fixture'
 import { buildAgentPromptPasteBytes } from '../../../shared/agent-prompt-injection'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-types'
 import { makePaneKey } from '../../../shared/stable-pane-id'
@@ -9,6 +13,7 @@ import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from '../../avatar/avatar-rp
 import { createAgentPromptSubmissionRuntime } from '../agent-prompt-submission-runtime-test-fixture'
 import { RpcDispatcher } from './dispatcher'
 import { TERMINAL_METHODS } from './methods/terminal'
+import { WORKTREE_CATALOG_METHODS } from './methods/worktree-catalog-methods'
 
 vi.mock('../../git/worktree', () => {
   const worktrees = [
@@ -40,7 +45,10 @@ async function terminalMessenger(
     () => hookRows
   )
   terminal.runtime.onPtyData('pty-prompt', '\x1b]0;Codex idle\x07', Date.now())
-  const dispatcher = new RpcDispatcher({ runtime: terminal.runtime, methods: TERMINAL_METHODS })
+  const dispatcher = new RpcDispatcher({
+    runtime: terminal.runtime,
+    methods: [...TERMINAL_METHODS, ...WORKTREE_CATALOG_METHODS]
+  })
   const call = vi.fn(async (_hostId: string, method: string, params: unknown) => {
     const response = await dispatcher.dispatch({
       id: 'avatar-message',
@@ -53,9 +61,10 @@ async function terminalMessenger(
     }
     return response.result
   })
+  const rpc = withAvatarAgentList({ call, isPairedHost: () => false, pairedHostIds: () => [] })
   const noteTerminalWrite = vi.fn()
   const messenger = new AvatarAgentMessenger({
-    rpc: { call, isPairedHost: () => false, pairedHostIds: () => [] },
+    rpc,
     agent: {
       presence: async () => ({ focused: false, lastPersonInputAt: null }),
       sendChat: async () => undefined,
@@ -66,6 +75,7 @@ async function terminalMessenger(
   return {
     ...terminal,
     call,
+    rpc,
     noteTerminalWrite,
     interrupt: async () => {
       const verb = findAvatarVerb('agent.interrupt')
@@ -126,7 +136,7 @@ describe('avatar terminal message delivery', () => {
   )
 
   it.each(['waiting', 'done'] as const)(
-    'finds and messages an existing Codex whose hook is %s',
+    'lists, reads and answers the same existing Codex whose hook is %s',
     async (state) => {
       vi.useFakeTimers()
       const hookRows: AgentStatusIpcPayload[] = []
@@ -157,6 +167,7 @@ describe('avatar terminal message delivery', () => {
         agentType: 'codex',
         state,
         prompt: 'Let me sell a tower',
+        lastAssistantMessage: 'Which sale rule would you like between waves?',
         ...(state === 'waiting'
           ? {
               toolName: 'request_user_input_async',
@@ -173,19 +184,64 @@ describe('avatar terminal message delivery', () => {
         `\x1b]0;Codex ${state === 'waiting' ? 'working' : 'idle'}\x07`,
         Date.now()
       )
-      const listing = await terminal.runtime.getWorktreePs()
-      const agent = listing.worktrees.flatMap((worktree) => worktree.agents)[0]
-      expect(agent).toMatchObject({ state, terminalHandle: terminal.handle })
-      if (!agent?.terminalHandle) {
-        throw new Error('the existing Codex is not addressable')
+      terminal.runtime.onPtyData(
+        'pty-prompt',
+        'Which sale rule would you like between waves?\r\n',
+        Date.now()
+      )
+      const harness = createGateHarness(userTurn(TEXT))
+      harness.gate.deps.rpc = terminal.rpc
+      harness.agent.presence = { focused: true, lastPersonInputAt: Date.now() }
+      try {
+        const listing = await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', args: {} })
+        const { agents } = z
+          .object({
+            agents: z.array(
+              z.object({
+                state: z.string(),
+                terminalHandle: z.string(),
+                target: AgentTargetSchema,
+                lastAssistantMessage: z.string()
+              })
+            )
+          })
+          .parse(listing.result)
+        expect(agents).toHaveLength(1)
+        const agent = agents[0]
+        if (!agent) {
+          throw new Error('the existing Codex is not listed')
+        }
+        expect(agent).toMatchObject({
+          state,
+          terminalHandle: terminal.handle,
+          target: { kind: 'terminal', handle: terminal.handle },
+          lastAssistantMessage: 'Which sale rule would you like between waves?'
+        })
+        const reading = harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.read',
+          args: { target: agent.target }
+        })
+        await vi.runAllTimersAsync()
+        expect(JSON.stringify(await reading)).toContain('Which sale rule would you like')
+
+        const delivery = harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.message',
+          args: { target: agent.target, text: TEXT }
+        })
+        await vi.runAllTimersAsync()
+        await expect(delivery).resolves.toMatchObject({ result: { sent: true } })
+
+        expect(harness.floor.holds).toEqual([])
+        expect(terminal.writes).toEqual([buildAgentPromptPasteBytes(PROMPT), '\r'])
+        expect(terminal.call.mock.calls.map(([, method]) => method)).toEqual([
+          'worktree.ps',
+          'terminal.read',
+          'terminal.send'
+        ])
+        expect(hookRows[0]?.state).toBe('working')
+      } finally {
+        harness.stores.database.close()
       }
-
-      const delivery = terminal.send(agent.terminalHandle)
-      await vi.runAllTimersAsync()
-      await delivery
-
-      expect(terminal.writes).toEqual([buildAgentPromptPasteBytes(PROMPT), '\r'])
-      expect(terminal.call).toHaveBeenCalledTimes(1)
     }
   )
 
