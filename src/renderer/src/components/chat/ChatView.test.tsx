@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
@@ -13,9 +13,14 @@ import {
 import {
   approvalRow,
   fakeHost,
+  journalRow,
   replyRow,
   userRow
 } from '../native-chat/use-structured-agent-session-fake-host.test-support'
+import {
+  resetStructuredAgentSessionSendsForTests,
+  sendStructuredAgentSessionMessage
+} from '../native-chat/structured-agent-session-message-sender'
 import type { StructuredPromptItem } from '../native-chat/use-structured-agent-session'
 import { ChatView, type ChatViewController, type ChatViewProps } from './ChatView'
 
@@ -87,7 +92,10 @@ describe('ChatView', () => {
     localStorage.clear()
     fakeHost.start({})
   })
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    resetStructuredAgentSessionSendsForTests()
+  })
 
   it('draws the header, the turns and the composer it was given', () => {
     const { container } = render(
@@ -149,6 +157,112 @@ describe('ChatView', () => {
     sizeOf(element, 900, 200)
     rerender(view(controller({ journalItems: [userRow('u1', 1, 'even more')] })))
     expect(element.scrollTop).toBe(10)
+  })
+
+  it('keeps following after a layout-only scroll event leaves more content below', () => {
+    const items = [userRow('u1', 1, 'the question'), replyRow('a1', 2, 'the answer')]
+    const { container, rerender } = render(view(controller({ journalItems: items })))
+    const element = scroller(container)
+    sizeOf(element, 500, 200)
+    rerender(view(controller({ journalItems: [...items] })))
+    expect(element.scrollTop).toBe(500)
+
+    sizeOf(element, 900, 100)
+    fireEvent.scroll(element)
+    sizeOf(element, 1000, 100)
+    rerender(view(controller({ journalItems: [...items, replyRow('a2', 3, 'more news')] })))
+
+    expect(element.scrollTop).toBe(1000)
+  })
+
+  it('brings this client’s send and its reply into view after following stopped', () => {
+    const items = [userRow('u1', 1, 'the question'), replyRow('a1', 2, 'the answer')]
+    const { container, rerender } = render(view(controller({ journalItems: items })))
+    const element = scroller(container)
+    sizeOf(element, 500, 200)
+    rerender(view(controller({ journalItems: [...items] })))
+    element.scrollTop = 100
+    fireEvent.scroll(element)
+
+    const news = [...items, replyRow('a2', 3, 'two pull requests are ready')]
+    sizeOf(element, 900, 200)
+    rerender(view(controller({ journalItems: news })))
+    expect(element.scrollTop).toBe(100)
+
+    act(() => {
+      expect(
+        sendStructuredAgentSessionMessage({
+          sessionId: 'session',
+          target: { kind: 'local' },
+          text: 'merge them'
+        })
+      ).not.toBeNull()
+    })
+    expect(element.scrollTop).toBe(900)
+
+    const sent = [...news, userRow('u2', 4, 'merge them')]
+    sizeOf(element, 1100, 200)
+    rerender(view(controller({ journalItems: sent })))
+    expect(element.scrollTop).toBe(1100)
+
+    sizeOf(element, 1400, 200)
+    rerender(
+      view(controller({ journalItems: [...sent, replyRow('a3', 5, 'the merge was refused')] }))
+    )
+    expect(element.scrollTop).toBe(1400)
+  })
+
+  it('does not resume following for history, host wakes, other clients or agent input', () => {
+    const answer = replyRow('a1', 3, 'the answer')
+    const { container, rerender } = render(view(controller({ journalItems: [answer] })))
+    const element = scroller(container)
+    sizeOf(element, 500, 200)
+    rerender(view(controller({ journalItems: [answer] })))
+    element.scrollTop = 100
+    fireEvent.scroll(element)
+
+    const history = [userRow('u1', 1, 'an older question'), answer]
+    sizeOf(element, 900, 200)
+    rerender(view(controller({ journalItems: history, olderHistoryGeneration: 1 })))
+    expect(element.scrollTop).toBe(100)
+
+    const agentInput = journalRow('agent-input', 4, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'an agent update' }],
+      from: { kind: 'agent', senders: [], orchestration: null }
+    })
+    const childInput = { ...userRow('child-input', 5, 'a worker task'), agentId: 'child' }
+    const recovered = {
+      ...userRow('recovered', 6, 'a recovered question'),
+      recovered: true as const
+    }
+    const wake = userRow('wake', 7, '<inbox-batch>new work</inbox-batch>')
+    sizeOf(element, 1200, 200)
+    rerender(
+      view(controller({ journalItems: [...history, agentInput, childInput, recovered, wake] }))
+    )
+    expect(element.scrollTop).toBe(100)
+
+    act(() => {
+      expect(
+        sendStructuredAgentSessionMessage({
+          sessionId: 'another-session',
+          target: { kind: 'local' },
+          text: 'a message in another chat'
+        })
+      ).not.toBeNull()
+    })
+    const otherClient = userRow('other-client', 8, 'a message from another device')
+    sizeOf(element, 1400, 200)
+    rerender(
+      view(
+        controller({
+          journalItems: [...history, agentInput, childInput, recovered, wake, otherClient]
+        })
+      )
+    )
+    expect(element.scrollTop).toBe(100)
   })
 
   it('returns to the saved reading position and saves where the reader leaves', () => {
