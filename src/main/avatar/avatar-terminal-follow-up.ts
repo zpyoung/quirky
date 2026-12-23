@@ -8,6 +8,7 @@ import {
   avatarTerminalReportKey,
   endAvatarChatReportWait,
   pendingAvatarChatReport,
+  pendingAvatarChatReports,
   type AvatarChatReportWait
 } from './avatar-chat-follow-up'
 import { offerToAvatar } from './avatar-offer'
@@ -36,7 +37,7 @@ type AwaitedTerminalReport = { news: TerminalAgentTurnNewsItem; turn: AwaitedTer
 export class AvatarTerminalFollowUp {
   private readonly news: TerminalAgentTurnNews<AwaitedTerminalReport | null>
   private readonly turns = new Map<string, AwaitedTerminalTurn>()
-  private readonly waitsByPane = new Map<string, AvatarChatReportWait>()
+  private readonly waitsByPane = new Map<string, Set<AvatarChatReportWait>>()
   private readonly explicitOnly = new WeakSet<AvatarChatReportWait>()
   private readonly processes = new WeakMap<
     AvatarChatReportWait,
@@ -79,13 +80,8 @@ export class AvatarTerminalFollowUp {
   /** Follows live terminal turns only; restored and structured rows cannot produce a report. */
   observe(change: AgentPaneChange): void {
     const handle = this.deps.getHandle(change.paneKey)
-    const wait = this.waitFor(change.paneKey, handle)
-    if (wait !== null) {
-      const previous = this.waitsByPane.get(change.paneKey)
-      if (previous !== undefined && previous !== wait) {
-        this.cancel(change.paneKey, previous, 'newer request')
-      }
-      this.waitsByPane.set(change.paneKey, wait)
+    const waits = this.trackWaits(change.paneKey, handle)
+    for (const wait of waits) {
       const incarnation = handle === null ? null : this.deps.getProcessIncarnation(handle)
       const expectedProcess = this.processes.get(wait)
       if (
@@ -94,14 +90,11 @@ export class AvatarTerminalFollowUp {
         (expectedProcess.handle !== handle || expectedProcess.incarnation !== incarnation)
       ) {
         this.cancel(change.paneKey, wait, 'process changed')
-        this.news.observe(change)
-        return
+        continue
       }
-      if (handle !== null && incarnation !== null && expectedProcess === undefined) {
-        this.processes.set(wait, { handle, incarnation })
+      if (change.kind === 'seeded') {
+        continue
       }
-    }
-    if (wait !== null && change.kind !== 'seeded') {
       const row = this.deps.readHookRow(change.paneKey)
       if (
         (change.kind === 'moved' && change.to === 'rest') ||
@@ -112,7 +105,12 @@ export class AvatarTerminalFollowUp {
           wait,
           change.kind === 'moved' && change.to === 'rest' ? 'pane rested' : 'person takeover'
         )
-      } else if (handle !== null && this.isLiveTerminal(row) && row.state === 'working') {
+      } else if (
+        wait === waits.at(-1) &&
+        handle !== null &&
+        this.isLiveTerminal(row) &&
+        row.state === 'working'
+      ) {
         this.observeWorking(change.paneKey, handle, wait, row.turnStartedAt)
       }
     }
@@ -128,7 +126,10 @@ export class AvatarTerminalFollowUp {
     result: string
   }): boolean {
     const { paneKey, handle, workspaceId, messageId, result } = input
-    const wait = this.waitFor(paneKey, handle)
+    const wait =
+      this.trackWaits(paneKey, this.deps.getHandle(paneKey)).find(
+        (candidate) => candidate.messageId === messageId
+      ) ?? null
     const turn = this.turns.get(paneKey)
     const processIncarnation = this.deps.getProcessIncarnation(handle)
     const expectedProcess = wait === null ? undefined : this.processes.get(wait)
@@ -168,8 +169,10 @@ export class AvatarTerminalFollowUp {
   /** Cancels deferred finishes and their waits when this observer detaches. */
   dispose(): void {
     this.news.dispose()
-    for (const [paneKey, wait] of this.waitsByPane) {
-      this.cancel(paneKey, wait, 'observer detached')
+    for (const [paneKey, waits] of this.waitsByPane) {
+      for (const wait of waits) {
+        this.cancel(paneKey, wait, 'observer detached')
+      }
     }
   }
 
@@ -223,26 +226,35 @@ export class AvatarTerminalFollowUp {
   }
 
   private waitFor(paneKey: string, handle: string | null): AvatarChatReportWait | null {
-    const terminalWait =
-      handle === null ? null : pendingAvatarChatReport(avatarTerminalReportKey(handle))
-    const launchWait = pendingAvatarChatReport(avatarTerminalReportKey(paneKey))
-    if (terminalWait !== null && launchWait !== null) {
-      if (terminalWait.requestedAt >= launchWait.requestedAt) {
-        this.dropped(paneKey, launchWait, 'newer terminal request')
-        endAvatarChatReportWait(launchWait)
-        return terminalWait
-      }
-      this.dropped(paneKey, terminalWait, 'newer launch request')
-      endAvatarChatReportWait(terminalWait)
+    return this.trackWaits(paneKey, handle).at(-1) ?? null
+  }
+
+  private trackWaits(paneKey: string, handle: string | null): AvatarChatReportWait[] {
+    const waits = [
+      ...new Set([
+        ...(this.waitsByPane.get(paneKey) ?? []),
+        ...pendingAvatarChatReports(avatarTerminalReportKey(paneKey)),
+        ...(handle === null ? [] : pendingAvatarChatReports(avatarTerminalReportKey(handle)))
+      ])
+    ]
+      .filter((wait) => pendingAvatarChatReport(wait.agentKey, wait.messageId) === wait)
+      .sort((left, right) => left.requestedAt - right.requestedAt)
+    if (waits.length === 0) {
+      this.waitsByPane.delete(paneKey)
+      return waits
     }
-    const tracked = this.waitsByPane.get(paneKey)
-    return (
-      launchWait ??
-      terminalWait ??
-      (tracked !== undefined && pendingAvatarChatReport(tracked.agentKey) === tracked
-        ? tracked
-        : null)
-    )
+    this.waitsByPane.set(paneKey, new Set(waits))
+    const incarnation = handle === null ? null : this.deps.getProcessIncarnation(handle)
+    for (const wait of waits) {
+      if (handle !== null && incarnation !== null && !this.processes.has(wait)) {
+        this.processes.set(wait, { handle, incarnation })
+      }
+      if (wait !== waits.at(-1)) {
+        // hooks cannot say which outstanding job ended; older jobs need their addressed report
+        this.explicitOnly.add(wait)
+      }
+    }
+    return waits
   }
 
   private isLiveTerminal(row: AgentStatusIpcPayload | null): row is AgentStatusIpcPayload {
@@ -268,7 +280,9 @@ export class AvatarTerminalFollowUp {
       this.dropped(paneKey, wait, reason)
     }
     endAvatarChatReportWait(wait)
-    if (this.waitsByPane.get(paneKey) === wait) {
+    const waits = this.waitsByPane.get(paneKey)
+    waits?.delete(wait)
+    if (waits?.size === 0) {
       this.waitsByPane.delete(paneKey)
     }
     if (this.turns.get(paneKey)?.wait === wait) {
@@ -279,10 +293,11 @@ export class AvatarTerminalFollowUp {
   private report({ news, turn }: AwaitedTerminalReport): void {
     const current = this.deps.readHookRow(news.paneKey)
     const { handle, wait } = turn
+    this.trackWaits(news.paneKey, this.deps.getHandle(news.paneKey))
     const reason =
       this.turns.get(news.paneKey) !== turn
         ? 'tracked turn replaced'
-        : pendingAvatarChatReport(wait.agentKey) !== wait
+        : pendingAvatarChatReport(wait.agentKey, wait.messageId) !== wait
           ? 'request no longer pending'
           : this.explicitOnly.has(wait)
             ? 'awaiting explicit report'

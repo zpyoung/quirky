@@ -895,7 +895,7 @@ describe('avatar follow-up from terminal agents', () => {
     expect(terminalItems()).toEqual([])
   })
 
-  it.each(['person takeover', 'new process', 'older request', 'different handle'] as const)(
+  it.each(['person takeover', 'new process', 'unknown request', 'different handle'] as const)(
     'rejects an explicit report after %s and logs the reason',
     async (reason) => {
       await message()
@@ -908,7 +908,8 @@ describe('avatar follow-up from terminal agents', () => {
         personInputAt = NOW + 1
       } else if (reason === 'new process') {
         processIncarnation = 'process-two'
-      } else if (reason === 'older request') {
+      } else if (reason === 'unknown request') {
+        harness.agent.now += 1
         await message()
       }
       const log = vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -917,12 +918,12 @@ describe('avatar follow-up from terminal agents', () => {
           paneKey,
           handle: reason === 'different handle' ? 'other-terminal' : handle,
           workspaceId: WORKSPACE,
-          messageId: wait.messageId,
+          messageId: reason === 'unknown request' ? 'never-sent' : wait.messageId,
           result: 'Finished.'
         })
       ).toBe(false)
       const expectedReason =
-        reason === 'older request'
+        reason === 'unknown request'
           ? 'report is not awaited'
           : reason === 'different handle'
             ? 'handle changed'

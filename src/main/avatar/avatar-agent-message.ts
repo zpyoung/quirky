@@ -129,7 +129,8 @@ export class AvatarAgentMessenger {
             ? waitForAvatarChatReport(
                 avatarTerminalReportKey(target.handle),
                 mintAvatarOperationId(requestedAt),
-                requestedAt
+                requestedAt,
+                { retainEarlier: true }
               )
             : null
         const prompt = reportWait === null ? text : avatarTerminalReportPrompt(text, reportWait)
