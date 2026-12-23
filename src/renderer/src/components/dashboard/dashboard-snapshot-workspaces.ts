@@ -14,6 +14,8 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { floatingWorkspaceToWorktree } from '../../../../shared/floating-workspace-worktree'
 import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
@@ -29,16 +31,19 @@ export type ActiveDashboardWorkspace = {
   hostLabel?: string
 }
 
-/** With `includeMapMetadata: false`, `collectActiveDashboardWorkspaces` reads only
- *  `repos`, `worktreesByRepo`, `folderWorkspaces` and `projectGroups` — every other
- *  slice here sits behind a metadata gate. Callers memoize the result on exactly those
- *  four (see `build-dashboard-bucket-counts`), so widening the metadata-free read set
- *  means widening that key too. */
+/** With metadata disabled, reads workspace inventories and the floating tab buckets only.
+ *  The count-only workspace memo must cover these inputs too. */
 export type DashboardWorkspaceState = Pick<AppState, 'repos' | 'worktreesByRepo'> &
   Partial<
     Pick<
       AppState,
-      'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments' | 'settings' | 'sshTargetLabels'
+      | 'folderWorkspaces'
+      | 'projectGroups'
+      | 'tabsByWorktree'
+      | 'unifiedTabsByWorktree'
+      | 'runtimeEnvironments'
+      | 'settings'
+      | 'sshTargetLabels'
     >
   >
 
@@ -139,6 +144,22 @@ export function collectActiveDashboardWorkspaces(
           )
         : null,
       ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
+    })
+  }
+  if (
+    !seenWorkspaceIds.has(FLOATING_TERMINAL_WORKTREE_ID) &&
+    (state.tabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] !== undefined ||
+      state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] !== undefined)
+  ) {
+    const worktree = floatingWorkspaceToWorktree('')
+    workspaces.push({
+      projectId: FLOATING_TERMINAL_WORKTREE_ID,
+      projectName: worktree.displayName,
+      repo: null,
+      repoIcon: null,
+      worktree,
+      workspaceKind: 'folder',
+      remoteHostKind: null
     })
   }
   return workspaces
