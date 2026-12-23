@@ -37,6 +37,7 @@ export const PluginRunActionParams = z.strictObject({
   projectKey: projectScope,
   version: z.literal(1),
   name: toolName,
+  readOnly: z.boolean().optional(),
   input: z.record(z.string(), z.json())
 })
 

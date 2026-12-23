@@ -40,7 +40,7 @@ type Plan = { agent: string; workspaceId: string | null; hostId: string | null }
 /** Settles everything the host can be asked before the issue is reserved. */
 async function plan(
   context: StartHost,
-  catalog: ProjectCatalog,
+  _catalog: ProjectCatalog,
   request: StartRequest
 ): Promise<Plan | Refusal> {
   const { projectKey, mode } = request

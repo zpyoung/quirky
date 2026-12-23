@@ -102,6 +102,13 @@ function requireLocalOwner(context: RpcContext): void {
   }
 }
 
+function pairedActionReader(context: RpcContext) {
+  const caller = context.caller
+  return caller?.kind === 'paired-device'
+    ? { kind: 'paired-device' as const, subject: caller.deviceId }
+    : undefined
+}
+
 async function listForRpc(): Promise<PluginListEntry[]> {
   return listPluginsForClients(requirePluginService())
 }
@@ -192,10 +199,14 @@ export const PLUGIN_METHODS = [
     permission: 'workspace',
     params: null,
     handler: async (_params, context) => {
-      if (context.caller?.kind !== 'avatar') {
-        throw new Error('scope_denied')
+      if (context.caller?.kind === 'avatar') {
+        return listAvatarActions(requirePluginService(), context.caller.sessionId)
       }
-      return listAvatarActions(requirePluginService(), context.caller.sessionId)
+      const reader = pairedActionReader(context)
+      if (reader && pluginServiceForRpc) {
+        return listAvatarActions(pluginServiceForRpc, reader.subject, reader)
+      }
+      throw new Error('scope_denied')
     }
   }),
   defineMethod({
@@ -203,10 +214,14 @@ export const PLUGIN_METHODS = [
     permission: 'workspace',
     params: PluginRunActionParams,
     handler: async (params, context) => {
-      if (context.caller?.kind !== 'avatar') {
-        throw new Error('scope_denied')
+      if (context.caller?.kind === 'avatar') {
+        return runAvatarAction(requirePluginService(), context.caller.sessionId, params)
       }
-      return runAvatarAction(requirePluginService(), context.caller.sessionId, params)
+      const reader = pairedActionReader(context)
+      if (reader && params.readOnly === true) {
+        return runAvatarAction(requirePluginService(), reader.subject, params, reader)
+      }
+      throw new Error('scope_denied')
     }
   }),
   defineMethod({

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AiVaultSearchFiltersSchema } from '../ai-vault-search-contract'
 import { SESSION_SEARCH_LIMIT_MAX } from '../ai-vault-search-limit'
 import { VALID_FILTERS as JIRA_LIST_FILTERS } from '../rpc-contract/jira-params'
+import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { NotificationGetMissedSinceParams } from '../rpc-contract/notifications-params'
 import { WorkerListParams } from '../rpc-contract/orchestration-worker-release-schemas-params'
 import { RunListParams } from '../rpc-contract/orchestration-runs-params'
@@ -42,6 +43,7 @@ const OrchestrationReadArgs = z.discriminatedUnion('op', [
 ])
 
 const TRACKER_READ_METHODS = {
+  'quirky-issue': 'plugins.runAction',
   'jira-issue': 'jira.getIssue',
   'jira-list': 'jira.listIssues',
   'jira-search': 'jira.searchIssues',
@@ -53,6 +55,9 @@ const TRACKER_READ_METHODS = {
 const TrackerLimit = z.number().int().min(1).max(100).optional()
 
 const TrackerReadArgs = z.discriminatedUnion('op', [
+  PluginRunActionParams.pick({ pluginKey: true, projectKey: true, generation: true })
+    .extend({ op: z.literal('quirky-issue'), id: NonEmpty })
+    .strict(),
   z.object({ op: z.literal('jira-issue'), key: NonEmpty, siteId: NonEmpty.optional() }).strict(),
   z
     .object({
@@ -194,13 +199,39 @@ export const AVATAR_LOOKUP_READ_VERBS = [
   }),
   rpcVerb({
     name: 'tracker.read',
-    summary: 'Read Jira and Linear issues: one issue, a list, or a search',
+    summary:
+      'Read Quirky, Jira and Linear issues. For Quirky’s Issues panel, use plugins.listActions on the owning host, then quirky-issue with the issue ID and the Issues plugin’s read-only show entry’s pluginKey, projectKey and generation for that workspace (project:… or folder:…). Pass the full issue text to agents, not just its ID. Jira and Linear are separate trackers.',
     effect: 'read',
-    keywords: ['jira', 'linear', 'ticket', 'tracker', 'jql', 'issue context', 'assigned to me'],
+    keywords: [
+      'quirky',
+      'issues panel',
+      'built-in issues',
+      'local issues',
+      'jira',
+      'linear',
+      'ticket',
+      'tracker',
+      'jql',
+      'issue context',
+      'assigned to me'
+    ],
     args: TrackerReadArgs,
     methods: routedMethods(TRACKER_READ_METHODS),
     routes: (args): { method: string; params: Record<string, unknown> } => {
       switch (args.op) {
+        case 'quirky-issue':
+          return {
+            method: TRACKER_READ_METHODS[args.op],
+            params: {
+              pluginKey: args.pluginKey,
+              projectKey: args.projectKey,
+              generation: args.generation,
+              version: 1,
+              name: 'show',
+              readOnly: true,
+              input: { id: args.id }
+            }
+          }
         case 'jira-issue':
           return {
             method: TRACKER_READ_METHODS[args.op],

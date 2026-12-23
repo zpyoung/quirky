@@ -203,11 +203,23 @@ export function validateApi2HostContracts(
       slots?: PluginSlot[]
       agentHarnesses?: PluginAgentHarness[]
       chatViews?: PluginChatViewContribution[]
+      avatarActions?: string[]
+      avatarReadActions?: string[]
     }
   },
   has: (kind: string) => boolean,
   reject: (message: string) => void
 ): void {
+  const readActions = manifest.contributes.avatarReadActions
+  if (
+    (readActions || manifest.requires?.avatarReadActions) &&
+    (!readActions ||
+      manifest.requires?.avatarReadActions !== 1 ||
+      new Set(readActions).size !== readActions.length ||
+      readActions.some((name) => !manifest.contributes.avatarActions?.includes(name)))
+  ) {
+    reject('avatarReadActions requires a unique subset of avatarActions and avatarReadActions@1')
+  }
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
     ['agentUsage', 'agentUsage:read'],

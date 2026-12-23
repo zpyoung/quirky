@@ -121,6 +121,7 @@ const pluginManifestObject = z.object({
       tools: pluginCommandIdSchema.optional(),
       botActions: z.array(toolName).min(1).max(16).optional(),
       avatarActions: z.array(toolName).min(1).max(16).optional(),
+      avatarReadActions: z.array(toolName).min(1).max(16).optional(),
       chatWorkflows: z.array(chatContribution).min(1).max(CHAT_WORKFLOW_LIMIT).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
@@ -218,6 +219,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.contributes.tools ||
       manifest.contributes.botActions ||
       manifest.contributes.avatarActions ||
+      manifest.contributes.avatarReadActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       pluginAgents.usesPluginAgentFamilies(manifest) ||
