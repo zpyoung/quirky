@@ -354,6 +354,7 @@ export function askOfferInput(ask: {
   spec: AskSpec
   worktreeId: string | null
   paneKey: string | null
+  sessionId?: string
   botItemId?: string
 }): InboxItemInput {
   const answerOptions = askAnswerOptions(ask.spec)
@@ -382,7 +383,11 @@ export function askOfferInput(ask: {
         isActiveWorktree: false
       }
     },
-    origin: describeItemOrigin({ worktreeId: ask.worktreeId, paneKey: ask.paneKey }),
+    origin: describeItemOrigin({
+      worktreeId: ask.worktreeId,
+      paneKey: ask.paneKey,
+      sessionId: ask.sessionId
+    }),
     title: askTitle(ask.spec),
     ...(answerOptions.length === 0 ? {} : { answerOptions })
   }

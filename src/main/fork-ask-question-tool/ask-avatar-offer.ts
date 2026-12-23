@@ -51,12 +51,14 @@ export function offerAsksToAvatar(
     const botItemId = requestId.startsWith(BOT_ASK_REQUEST_ID_PREFIX)
       ? requestId.slice(BOT_ASK_REQUEST_ID_PREFIX.length, requestId.lastIndexOf(':'))
       : undefined
+    const sessionId = sourceSessionIdFor?.(event.askId)
     const input = askOfferInput({
       hostId: LOCAL_EXECUTION_HOST_ID,
       askId: event.askId,
       spec: event.spec,
       worktreeId: event.worktreeId ?? null,
       paneKey: event.paneKey,
+      sessionId,
       ...(botItemId ? { botItemId } : {})
     })
     if (botItemId) {
@@ -69,7 +71,7 @@ export function offerAsksToAvatar(
     const routed = routeBotWorkerAsk(input, {
       hostId: LOCAL_EXECUTION_HOST_ID,
       paneKey: event.paneKey,
-      sessionId: sourceSessionIdFor?.(event.askId),
+      sessionId,
       canSettle: event.spec.questions.length === 1
     })
     if (routed !== null) {
