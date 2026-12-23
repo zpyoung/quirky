@@ -22,6 +22,8 @@ export type PermissionSourceDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   /** The workspace a hook row's pane belongs to, for a lookup made outside a detector change. */
   workspaceOfRow: (row: AgentStatusIpcPayload) => AgentPaneWorkspace | null
+  /** The terminal's conversation name, for a pane with no named workspace. */
+  readTerminalName?: (paneKey: string) => string | null
   /**
    * Alerts you to a wait that has no alert of its own: a hookless agent's title is the only sign
    * of it, and no other path announces that. Hook rows alert through the paths they always had.
@@ -186,6 +188,13 @@ export class PermissionSource {
     )
   }
 
+  /** Refreshes open hook-backed waits after saved terminal names change. */
+  refreshNames(): void {
+    for (const paneKey of this.open.keys()) {
+      this.itemFor(paneKey)
+    }
+  }
+
   /**
    * Ends every open item no pane is tracking, such as ones a previous run left open. Called once
    * the hook rows of a restart have settled.
@@ -258,6 +267,11 @@ export class PermissionSource {
       return
     }
     const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
+    const origin = describeItemOrigin({
+      worktreeId: workspace.worktreeId,
+      paneKey,
+      agentLabel: wait.agentLabel
+    })
     const input: InboxItemInput = {
       kind: 'permission',
       source: { kind: 'terminal-agent', id: paneKey, worktreeId: workspace.worktreeId },
@@ -267,11 +281,10 @@ export class PermissionSource {
       informational: false,
       holdKey: held.holdKey,
       directNotice: null,
-      origin: describeItemOrigin({
-        worktreeId: workspace.worktreeId,
-        paneKey,
-        agentLabel: wait.agentLabel
-      }),
+      origin: {
+        ...origin,
+        workspaceLabel: origin.workspaceLabel ?? this.deps.readTerminalName?.(paneKey) ?? null
+      },
       title,
       ...(wait.command === null ? {} : { command: wait.command }),
       ...(wait.context === null ? {} : { context: wait.context })
