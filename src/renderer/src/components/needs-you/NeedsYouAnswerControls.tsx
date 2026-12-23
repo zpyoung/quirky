@@ -353,13 +353,16 @@ function OptionsAndNote({
 }): React.JSX.Element {
   const { item } = entry
   const options = optionsOf(item)
-  const [selected, setSelected] = useState<string | null>(leadingOption(options)?.id ?? null)
+  const [selected, setSelected] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const trimmed = note.trim()
   const noteAllowed = acceptsNote(item)
   const chosen = options.find((option) => option.id === selected) ?? null
   const canSend = (chosen !== null && options.length > 0) || (noteAllowed && trimmed !== '')
   const send = (): void => {
+    if (action.pending || !canSend) {
+      return
+    }
     action.send(
       {
         ...(chosen === null ? {} : { optionId: chosen.id }),

@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "needs-you-explicit-choice",
+      "sourceSha": "c7ee341a81f1b3c50150ce91ffde4e039431a546",
+      "runId": 51447030254,
+      "specs": ["tests/e2e/native-chat-needs-you-choice.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-agent-question-names",
       "sourceSha": "79cb35d1f4e21a9330911738439b89735e67d7ca",
       "runId": 51439701628,
