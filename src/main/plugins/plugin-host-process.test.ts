@@ -1,6 +1,12 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import {
+  dispatchScopedExecutionLease,
+  PluginExecutionLeaseRegistry
+} from './plugin-execution-leases'
 
 const processMocks = vi.hoisted(() => ({ fork: vi.fn() }))
 vi.mock('node:child_process', () => ({ fork: processMocks.fork }))
@@ -132,6 +138,223 @@ describe('startPluginWorker', () => {
     expect(scope.check).toThrow('stale_generation')
     send(0)
     expect(executeHostCall).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    { projectKey: 'project:notes', grant: 'approved' },
+    { projectKey: 'folder:notes', grant: 'approved' },
+    { projectKey: 'project:notes', grant: 'no capability' },
+    { projectKey: 'project:notes', grant: 'no project' }
+  ])(
+    'acquires a provider lease for $projectKey with $grant grants',
+    async ({ projectKey, grant }) => {
+      const child = new FakeChild()
+      const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+      const commands = ['provide.scope.acquire']
+      const leases = new PluginExecutionLeaseRegistry()
+      const provider: ValidDiscoveredPlugin = {
+        pluginKey: 'quirky.workstreams',
+        rootDir: '/plugin',
+        isDev: false,
+        contentHash: null,
+        consentFingerprint: 'workstreams',
+        generation: activationId,
+        projectScopes: grant === 'no project' ? [] : [projectKey],
+        manifest: pluginManifestSchema.parse({
+          manifestVersion: 1,
+          pluginApi: 2,
+          publisher: 'quirky',
+          id: 'workstreams',
+          name: 'Workstreams',
+          version: '1.0.0',
+          engines: { quirky: '>=1.0.0' },
+          main: 'worker.mjs',
+          requires: {
+            commands: 1,
+            invocation: 1,
+            projects: 1,
+            requests: 1,
+            ...(grant === 'no capability' ? {} : { executionLeases: 1 })
+          },
+          capabilities: [
+            { kind: 'projects:read' },
+            ...(grant === 'no capability' ? [] : [{ kind: 'executionLeases:own' }])
+          ],
+          contributes: {
+            provides: [
+              {
+                name: 'scope.acquire',
+                version: 1,
+                handler: commands[0],
+                consumers: ['quirky.pipelines']
+              }
+            ]
+          }
+        })
+      }
+      const pending = start(child, {
+        prepare: { activationId, commands, events: [], contracts: { executionLeases: 1 } },
+        executeHostCall: async (method, params) => {
+          if (method !== 'executionLeases.acquire') {
+            throw new Error(`unexpected method: ${method}`)
+          }
+          try {
+            return {
+              ok: true,
+              value: dispatchScopedExecutionLease(provider, method, params, leases)
+            }
+          } catch (error) {
+            return { ok: false, code: 'capability_denied', error: String(error) }
+          }
+        }
+      })
+      child.emit('message', { type: 'ready', activationId, commands })
+      const worker = await pending
+      const invocation = worker.invokeCommand(
+        'provide.scope.acquire',
+        {},
+        {
+          kind: 'plugin',
+          subject: 'quirky.pipelines',
+          authority: 'a'.repeat(64),
+          projectKeys: [projectKey]
+        }
+      )
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        invocationId: 0,
+        method: 'executionLeases.acquire',
+        params: {
+          projectKey,
+          operationId: 'host-lease:apply-feature',
+          leaseId: 'pipeline-lease',
+          allowedWorkspaceIds: ['workspace-1'],
+          maxConcurrentWorkers: 2,
+          ttlMs: 60_000,
+          allowExpansion: true
+        }
+      })
+      await Promise.resolve()
+      if (grant === 'approved') {
+        expect(child.send).toHaveBeenLastCalledWith({
+          type: 'hostResult',
+          callId: 10,
+          ok: true,
+          value: expect.objectContaining({ status: 'acquired' })
+        })
+        expect(
+          leases.authorizeWorkerStart(
+            provider.pluginKey,
+            activationId,
+            projectKey,
+            'pipeline-lease',
+            'workspace-1'
+          )
+        ).toEqual({ ok: true })
+      } else {
+        expect(child.send).toHaveBeenLastCalledWith({
+          type: 'hostResult',
+          callId: 10,
+          ok: false,
+          errorCode: 'capability_denied',
+          error: 'Error: scope_denied'
+        })
+        expect(
+          leases.status(provider.pluginKey, { projectKey, leaseId: 'pipeline-lease' })
+        ).toEqual({ lease: null })
+      }
+      child.emit('message', { type: 'commandResult', callId: 0, ok: true })
+      await invocation
+    }
+  )
+
+  it('rejects provider host calls outside a live, writable, same-project command', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['provide.scope.acquire', 'inspect', 'workflow']
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
+      ok: true,
+      value: null
+    }))
+    const pending = start(child, {
+      prepare: {
+        activationId,
+        commands,
+        events: ['agent.session.completed'],
+        contracts: { executionLeases: 1 },
+        readOnly: ['inspect'],
+        workflows: ['workflow']
+      },
+      executeHostCall
+    })
+    child.emit('message', {
+      type: 'ready',
+      activationId,
+      commands,
+      events: ['agent.session.completed']
+    })
+    const worker = await pending
+    const caller = {
+      kind: 'plugin' as const,
+      subject: 'quirky.pipelines',
+      projectKeys: ['project:notes']
+    }
+    const invocations = [
+      worker.invokeCommand('provide.scope.acquire', {}, caller),
+      worker.invokeCommand('inspect', {}, caller),
+      worker.invokeCommand('workflow', {}, caller),
+      worker.invokeCommand('provide.scope.acquire')
+    ]
+    worker.deliverEvent('agent.session.completed', {})
+    const attempts = [
+      { invocationId: 0, params: { projectKey: 'folder:other' } },
+      { invocationId: 0, params: {} },
+      { invocationId: 1 },
+      { invocationId: 2 },
+      { invocationId: 3 },
+      { invocationId: 4 },
+      { eventId: 0 },
+      {},
+      { invocationId: 0, method: 'requests.send' },
+      { invocationId: 0, method: 'executionLeases.unknown' }
+    ]
+    for (const attempt of attempts) {
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        method: 'executionLeases.acquire',
+        params: { projectKey: 'project:notes' },
+        ...attempt
+      })
+      expect(child.send).toHaveBeenLastCalledWith({
+        type: 'hostResult',
+        callId: 10,
+        ok: false,
+        errorCode: 'stale_generation',
+        error: 'no active command'
+      })
+    }
+    for (const callId of [0, 1, 2, 3]) {
+      child.emit('message', { type: 'commandResult', callId, ok: true })
+    }
+    await Promise.all(invocations)
+    child.emit('message', { type: 'eventAck', eventId: 0 })
+    child.emit('message', {
+      type: 'hostCall',
+      callId: 10,
+      invocationId: 0,
+      method: 'executionLeases.acquire',
+      params: { projectKey: 'project:notes' }
+    })
+    expect(child.send).toHaveBeenLastCalledWith({
+      type: 'hostResult',
+      callId: 10,
+      ok: false,
+      errorCode: 'stale_generation',
+      error: 'no active command'
+    })
+    expect(executeHostCall).not.toHaveBeenCalled()
   })
 
   it('kills a live worker that disconnects its IPC channel', async () => {
