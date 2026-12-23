@@ -48,6 +48,12 @@ export const pluginActionContributions = {
     )
     .min(1)
     .max(16)
+    .optional(),
+  /** Status-only edits with id, ifRevision, status and an optional cancellation reason. */
+  avatarStatusActions: z
+    .array(z.strictObject({ name: toolName, summary: z.string().trim().min(1).max(128) }))
+    .min(1)
+    .max(16)
     .optional()
 }
 
@@ -184,6 +190,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['avatarActions', 1],
   ['avatarReadActions', 1],
   ['avatarCreateActions', 1],
+  ['avatarStatusActions', 1],
   ['botActions', 1],
   ['botItems', 1],
   ['projectAlerts', 1],

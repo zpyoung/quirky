@@ -206,6 +206,7 @@ export function validateApi2HostContracts(
       avatarActions?: string[]
       avatarReadActions?: string[]
       avatarCreateActions?: { name: string; summary: string }[]
+      avatarStatusActions?: { name: string; summary: string }[]
     }
   },
   has: (kind: string) => boolean,
@@ -225,6 +226,23 @@ export function validateApi2HostContracts(
   ) {
     reject(
       'avatarCreateActions requires a unique non-read subset of avatarActions and avatarCreateActions@1'
+    )
+  }
+  const statuses = manifest.contributes.avatarStatusActions
+  if (
+    (statuses || manifest.requires?.avatarStatusActions) &&
+    (!statuses ||
+      manifest.requires?.avatarStatusActions !== 1 ||
+      new Set(statuses.map(({ name }) => name)).size !== statuses.length ||
+      statuses.some(
+        ({ name }) =>
+          !manifest.contributes.avatarActions?.includes(name) ||
+          manifest.contributes.avatarReadActions?.includes(name) ||
+          creates?.some((creation) => creation.name === name)
+      ))
+  ) {
+    reject(
+      'avatarStatusActions requires a unique non-read, non-create subset of avatarActions and avatarStatusActions@1'
     )
   }
   const readActions = manifest.contributes.avatarReadActions

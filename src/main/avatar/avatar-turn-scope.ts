@@ -14,6 +14,8 @@ export type TurnScopeLookups = {
   hostIds(): string[]
   /** Reuses catalog names on cards; labels never add authority. */
   onTargetLabel?(target: AvatarTarget, label: string): void
+  /** Absence of a named destination is authoritative only with complete catalogs. */
+  requireCompleteCatalog?: boolean
 }
 
 const WORKTREE_LIST_LIMIT = 500
@@ -90,12 +92,19 @@ async function safeRead<T>(
   }
 }
 
-async function readHostCatalog(rpc: AvatarRpcPort, hostId: string): Promise<HostCatalog> {
+async function readHostCatalog(lookups: TurnScopeLookups, hostId: string): Promise<HostCatalog> {
+  const { rpc } = lookups
   const [repos, projects, worktrees] = await Promise.all([
     safeRead(rpc, hostId, 'repo.list', {}, REPO_LIST),
     safeRead(rpc, hostId, 'project.list', {}, PROJECT_LIST),
     safeRead(rpc, hostId, 'worktree.list', { limit: WORKTREE_LIST_LIMIT }, WORKTREE_LIST)
   ])
+  if (
+    lookups.requireCompleteCatalog &&
+    (repos === null || projects === null || worktrees === null)
+  ) {
+    throw new Error('Cannot establish turn scope from an unavailable catalog')
+  }
   return {
     repos: repos?.repos ?? [],
     projects: projects?.projects ?? [],
@@ -159,8 +168,7 @@ async function addUserTurnHost(
   ctx: AvatarTurnContext,
   sets: ScopeSets
 ): Promise<void> {
-  const { rpc } = lookups
-  const catalog = await readHostCatalog(rpc, hostId)
+  const catalog = await readHostCatalog(lookups, hostId)
   const repoNames = catalog.repos.map((repo) => repo.displayName)
   const projectNames = catalog.projects.map((project) => project.displayName)
   const text = ctx.userText ?? ''

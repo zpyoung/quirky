@@ -6,10 +6,17 @@ import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { buildTurnScope, mentionsWholeWord } from './avatar-turn-scope'
+import {
+  issueContentMatch,
+  requestsIssueFiling,
+  requestsWorkstreamIssue
+} from './avatar-issue-request'
 
 const ACTIONS = PluginRunActionParams.omit({ input: true })
   .extend({
     createSummary: z.string().trim().min(1).max(128).optional(),
+    statusSummary: z.string().trim().min(1).max(128).optional(),
+    readOnly: z.boolean().optional(),
     inputSchema: z.looseObject({
       type: z.literal('object'),
       properties: z.record(z.string(), z.union([z.boolean(), z.looseObject({})])),
@@ -38,7 +45,7 @@ export type AvatarPluginCreation = {
   actionDetails: string[]
 }
 
-/** Validates avatar plugin writes before consent; only reviewed creations gain project scope. */
+/** Validates plugin writes before consent, binding creations and requested issue statuses to their project. */
 export async function planPluginCreation(
   svc: AvatarGateServices,
   frame: CallFrame,
@@ -92,20 +99,233 @@ export async function planPluginCreation(
       `No action ran. Fix the fields before retrying: ${fields.join('; ')}`
     )
   }
-  if (action.createSummary === undefined) {
+  const issueUpdate = action.statusSummary !== undefined
+  if (
+    issueUpdate &&
+    params.input.status === 'canceled' &&
+    params.input.cancelReason === undefined
+  ) {
+    throw svc.refuse(
+      frame,
+      'invalid_args',
+      'No action ran. Canceling an issue requires cancelReason: wont_do, duplicate, already_fixed or cannot_reproduce. Use the reason the user gave before retrying.'
+    )
+  }
+  if (action.createSummary === undefined && !issueUpdate) {
     return null
   }
   const identity = await creationProject(svc, frame, params.projectKey)
+  const content = issueContentMatch(frame, params.input)
+  const dictatedIssue =
+    identity !== null &&
+    !identity.inScope &&
+    content !== 'none' &&
+    action.createSummary !== undefined &&
+    frame.hostId === AVATAR_LOCAL_HOST_ID &&
+    requestsIssueFiling(frame, params) &&
+    (await hasNoNamedProject(svc, frame))
+  const namedWorkstream =
+    identity !== null &&
+    !identity.inScope &&
+    !dictatedIssue &&
+    content !== 'none' &&
+    action.createSummary !== undefined &&
+    params.name === 'create' &&
+    !frame.dryRun &&
+    requestsWorkstreamIssue(frame) &&
+    (await hasNoNamedProject(svc, frame)) &&
+    catalog?.success === true &&
+    (await namesWorkstreamProject(svc, frame, params.projectKey, catalog.data))
+  if ((dictatedIssue || namedWorkstream) && content !== 'exact') {
+    throw svc.refuse(
+      frame,
+      'invalid_args',
+      'No action ran. Use a title copied from the user’s request, without adding work to it, then retry. Their request already supplies consent for that issue.'
+    )
+  }
+  let requestedIssueUpdate =
+    issueUpdate &&
+    identity !== null &&
+    svc.issueRequests.requestsUpdate(frame, params, identity.inScope)
+  if (
+    issueUpdate &&
+    identity !== null &&
+    !requestedIssueUpdate &&
+    svc.issueRequests.requestsUpdate(frame, params, true) &&
+    (await hasNoNamedProject(svc, frame)) &&
+    catalog?.success === true &&
+    (await namesUniqueIssueProject(svc, frame, params, catalog.data))
+  ) {
+    requestedIssueUpdate = true
+  }
   const title = typeof params.input.title === 'string' ? params.input.title : params.name
   const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
+  const summary = issueUpdate
+    ? `${action.statusSummary} ${String(params.input.id)}${typeof params.input.status === 'string' ? ` to ${params.input.status}` : ''}`
+    : `${action.createSummary} “${title}”`
   return {
     context: identity?.context ?? { workstreamId: null, repoId: null, projectId: null },
-    inScope: identity?.inScope ?? false,
-    summary: `${action.createSummary} “${title}” in ${identity?.label ?? params.projectKey}${host}`,
+    inScope: issueUpdate
+      ? requestedIssueUpdate
+      : (identity?.inScope ?? false) || dictatedIssue || namedWorkstream,
+    summary: `${summary} in ${identity?.label ?? params.projectKey}${host}`,
     actionDetails: Object.entries(params.input).map(
       ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
     )
   }
+}
+
+const ISSUE_LOOKUP = z.union([
+  z.looseObject({
+    ok: z.literal(true),
+    value: z.looseObject({ issue: z.looseObject({ id: z.string() }) })
+  }),
+  z.looseObject({ ok: z.literal(false), code: z.literal('not_found') })
+])
+
+async function namesUniqueIssueProject(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  params: z.infer<typeof PluginRunActionParams>,
+  actions: z.infer<typeof ACTIONS>
+): Promise<boolean> {
+  const shows = actions.filter(
+    (action) =>
+      action.pluginKey === params.pluginKey && action.name === 'show' && action.readOnly === true
+  )
+  if (!shows.some((action) => action.projectKey === params.projectKey)) {
+    return false
+  }
+  const matches = await Promise.all(
+    shows.map(async (action) => {
+      try {
+        const result = ISSUE_LOOKUP.safeParse(
+          await svc.deps.rpc.call(frame.hostId, 'plugins.runAction', {
+            pluginKey: action.pluginKey,
+            generation: action.generation,
+            projectKey: action.projectKey,
+            version: action.version,
+            name: action.name,
+            readOnly: true,
+            input: { id: params.input.id }
+          })
+        )
+        if (!result.success) {
+          return null
+        }
+        return result.data.ok
+          ? result.data.value.issue.id === params.input.id
+            ? action.projectKey
+            : null
+          : false
+      } catch {
+        return null
+      }
+    })
+  )
+  return (
+    !matches.includes(null) &&
+    matches.filter((project) => project !== false).length === 1 &&
+    matches.includes(params.projectKey)
+  )
+}
+
+async function hasNoNamedProject(svc: AvatarGateServices, frame: CallFrame): Promise<boolean> {
+  if (frame.turn?.origin !== 'user') {
+    return false
+  }
+  try {
+    const scope = await buildTurnScope(
+      { ...frame.turn, screenContext: null },
+      {
+        rpc: svc.deps.rpc,
+        hostIds: () => [frame.hostId],
+        requireCompleteCatalog: true
+      }
+    )
+    if (scope.projectIds.length > 0 || scope.repoIds.length > 0) {
+      return false
+    }
+    const { folderWorkspaces } = FOLDERS.parse(
+      await svc.deps.rpc.call(frame.hostId, 'folderWorkspace.list', {})
+    )
+    return !folderWorkspaces.some((folder) =>
+      mentionsWholeWord(frame.turn?.userText ?? '', folder.name)
+    )
+  } catch {
+    return false
+  }
+}
+
+const WORKSTREAMS = z.looseObject({
+  ok: z.literal(true),
+  value: z.array(z.looseObject({ name: z.string() }))
+})
+
+function workstreamName(text: string): string {
+  return text
+    .normalize('NFKC')
+    .replace(/[“”"‘’'`]/gu, '')
+    .replace(/[-_]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .toLowerCase()
+    .trim()
+}
+
+async function namesWorkstreamProject(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  projectKey: string,
+  actions: z.infer<typeof ACTIONS>
+): Promise<boolean> {
+  if (frame.dryRun || frame.turn?.origin !== 'user') {
+    return false
+  }
+  const text = workstreamName(frame.turn.userText ?? '')
+  if ([...text.matchAll(/\bworkstreams?\b/gu)].length !== 1) {
+    return false
+  }
+  const lists = actions.filter(
+    (action) =>
+      action.pluginKey === 'quirky.workstreams' &&
+      ['workstreams_list', 'list'].includes(action.name)
+  )
+  const catalogs = await Promise.all(
+    lists.map(async (action) => {
+      try {
+        const result = WORKSTREAMS.safeParse(
+          await svc.deps.rpc.call(frame.hostId, 'plugins.runAction', {
+            pluginKey: action.pluginKey,
+            generation: action.generation,
+            projectKey: action.projectKey,
+            version: action.version,
+            name: action.name,
+            input: {}
+          })
+        )
+        return result.success
+          ? result.data.value.map((workstream) => ({
+              projectKey: action.projectKey,
+              name: workstreamName(workstream.name)
+            }))
+          : null
+      } catch {
+        return null
+      }
+    })
+  )
+  // an unavailable project could contain the same name, so uniqueness is not established
+  if (catalogs.some((catalog) => catalog === null)) {
+    return false
+  }
+  const workstreams = catalogs.flatMap((catalog) => catalog ?? [])
+  const matches = workstreams.filter((workstream) => {
+    const parts = workstream.name.split(' ')
+    return parts.some((_, index) =>
+      mentionsWholeWord(text, `${parts.slice(0, index + 1).join(' ')} workstream`)
+    )
+  })
+  return matches.length === 1 && matches[0].projectKey === projectKey
 }
 
 async function creationProject(

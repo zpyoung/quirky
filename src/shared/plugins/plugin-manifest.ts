@@ -219,6 +219,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.contributes.avatarActions ||
       manifest.contributes.avatarReadActions ||
       manifest.contributes.avatarCreateActions ||
+      manifest.contributes.avatarStatusActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       pluginAgents.usesPluginAgentFamilies(manifest) ||
