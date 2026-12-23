@@ -1,0 +1,309 @@
+import type { Command, Context } from '@quirky/plugin-sdk'
+import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { FakeWorkstreamsProvider } from './contracts/fake-workstreams-provider'
+import { PipelineRunStore } from './engine/run-store'
+import { DefinitionLibrary } from './library/definition-library'
+import { PipelinesDb } from './store/pipelines-db'
+import { registerProviderCommands } from './worker-providers'
+
+const projectKey = 'project:p1'
+
+function setup() {
+  const db = new PipelinesDb(':memory:', { inMemory: true })
+  const close = db.close.bind(db)
+  vi.spyOn(db, 'close').mockImplementation(() => {})
+  const runs = new PipelineRunStore(db)
+  const library = new DefinitionLibrary(db, { persistFiles: false })
+  const ws = new FakeWorkstreamsProvider()
+  const send = vi.fn<Context['requests']['send']>(async ({ name, input }) => ({
+    available: true,
+    result: z.record(z.string(), z.unknown()).parse(ws.handle(projectKey, name, input))
+  }))
+  const readState = vi.fn<Context['executionSnapshots']['readState']>(async () => ({
+    state: 'git',
+    headOid: 'b'.repeat(40),
+    dirty: false,
+    dirtyPaths: [],
+    activeSessions: 0,
+    branch: 'fix/start'
+  }))
+  const supplied: Pick<Context, 'invocation' | 'requests' | 'executionSnapshots'> = {
+    invocation: { kind: 'plugin', subject: 'quirky.issues', projectKeys: [projectKey] },
+    requests: { send, verify: async () => true },
+    executionSnapshots: { readState, run: vi.fn<Context['executionSnapshots']['run']>() }
+  }
+  // SAFETY: these handlers only use the typed capabilities supplied by this fixture.
+  const context = supplied as Context
+  const commands = new Map<string, Command>()
+  const openContextDb = vi.fn(async () => ({
+    db,
+    runs,
+    library,
+    history: runs.history,
+    approved: new Set([projectKey])
+  }))
+  registerProviderCommands(
+    {
+      command: (name, command) => {
+        commands.set(name, command)
+      },
+      on() {},
+      workflow() {}
+    },
+    {
+      openContextDb,
+      requireProject: (approved, key) => {
+        if (!approved.has(key)) {
+          throw new Error('scope_denied')
+        }
+        return key
+      },
+      syncProjectUsage: async () => {}
+    }
+  )
+  const invoke = (name: string, input: unknown) => {
+    const command = commands.get(`provide.${name}`)
+    if (!command) {
+      throw new Error(`Unknown command: ${name}`)
+    }
+    return command(context, input)
+  }
+  const input = {
+    operationId: 'op-start',
+    workspace: 'worktree:t1',
+    brief: 'Fix search',
+    tracker: { namespace: 'quirky.issues', id: 'QRK-1' },
+    approval: { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
+  }
+  return { db, close, runs, ws, send, readState, openContextDb, invoke, input }
+}
+
+describe('pipeline start outcome recovery', () => {
+  it('replays a lost acquisition reply under the same operation and finds its run', async () => {
+    const { close, ws, send, invoke, input } = setup()
+    try {
+      ws.faults.failNextAcquireWithTimeout = true
+      expect(await invoke('runs.start', input)).toMatchObject({
+        status: 'refused',
+        reason: 'start_failed'
+      })
+      expect(await invoke('operations.get', { operationId: input.operationId })).toMatchObject({
+        status: 'missing'
+      })
+      const recovered = await invoke('runs.start', input)
+      expect(recovered).toMatchObject({ status: 'committed' })
+      expect(await invoke('operations.get', { operationId: input.operationId })).toEqual(recovered)
+      const acquisitions = send.mock.calls.filter(([call]) => call.name === 'scope.acquire')
+      expect(acquisitions).toHaveLength(2)
+      expect(acquisitions[1]).toEqual(acquisitions[0])
+    } finally {
+      close()
+    }
+  })
+
+  it.each([
+    { reason: 'not_enabled', replay: false },
+    { reason: 'incompatible', replay: false },
+    { reason: 'not_enabled', replay: true },
+    { reason: 'incompatible', replay: true }
+  ] as const)(
+    'records an unavailable scope provider refusal: $reason, replay: $replay',
+    async ({ reason, replay }) => {
+      const { close, runs, send, invoke, input } = setup()
+      try {
+        if (replay) {
+          send.mockRejectedValueOnce(new Error('request failed before dispatch'))
+          expect(await invoke('runs.start', input)).toMatchObject({
+            status: 'refused',
+            reason: 'start_failed'
+          })
+          expect(await invoke('operations.get', { operationId: input.operationId })).toMatchObject({
+            status: 'missing'
+          })
+        }
+        send.mockResolvedValueOnce({ available: false, reason })
+        const refused = { status: 'refused', operationId: input.operationId, reason }
+        expect(await invoke('runs.start', input)).toEqual(refused)
+        expect(runs.getReceipt(projectKey, input.operationId, 'oneoff.start')).toMatchObject({
+          status: 'refused',
+          result: { status: 'refused', code: reason, reason }
+        })
+        expect(await invoke('operations.get', { operationId: input.operationId })).toEqual(refused)
+        expect(await invoke('runs.start', input)).toEqual(refused)
+        expect(runs.getActiveOneOffByWorkspace(projectKey, input.workspace)).toBeNull()
+        expect(send).toHaveBeenCalledTimes(replay ? 2 : 1)
+      } finally {
+        close()
+      }
+    }
+  )
+
+  it.each(['acquire', 'state'] as const)(
+    'shares an expired replay with the original start still awaiting %s',
+    async (waitingOn) => {
+      const { close, runs, send, readState, invoke, input } = setup()
+      const entered = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const originalSend = send.getMockImplementation()!
+      const originalRead = readState.getMockImplementation()!
+      if (waitingOn === 'acquire') {
+        send.mockImplementation(async (request) => {
+          if (request.name === 'scope.acquire') {
+            entered.resolve()
+            await resume.promise
+          }
+          return originalSend(request)
+        })
+      } else {
+        readState.mockImplementation(async (request) => {
+          entered.resolve()
+          await resume.promise
+          return originalRead(request)
+        })
+      }
+      const original = invoke('runs.start', input)
+      let replay: ReturnType<typeof invoke> | undefined
+      try {
+        await entered.promise
+        expect(await invoke('operations.get', { operationId: input.operationId })).toMatchObject({
+          status: 'pending'
+        })
+        replay = invoke('runs.start', {
+          ...input,
+          approval: { ...input.approval, expiresAt: 1 }
+        })
+        expect(await invoke('operations.get', { operationId: input.operationId })).toMatchObject({
+          status: 'pending'
+        })
+        expect(runs.getReceipt(projectKey, input.operationId, 'oneoff.start')).toBeNull()
+        resume.resolve()
+        const committed = await original
+        expect(committed).toMatchObject({ status: 'committed' })
+        expect(await replay).toEqual(committed)
+        expect(await invoke('operations.get', { operationId: input.operationId })).toEqual(
+          committed
+        )
+        expect(await invoke('runs.start', input)).toEqual(committed)
+        expect(
+          send.mock.calls.filter(([request]) => request.name === 'scope.acquire')
+        ).toHaveLength(1)
+        expect(
+          send.mock.calls.filter(([request]) => request.name === 'scope.release')
+        ).toHaveLength(0)
+      } finally {
+        resume.resolve()
+        await Promise.allSettled([original, replay])
+        close()
+      }
+    }
+  )
+
+  it('replays a failure before opening the context database', async () => {
+    const { close, openContextDb, invoke, input } = setup()
+    try {
+      openContextDb.mockRejectedValueOnce(new Error('database unavailable'))
+      await expect(invoke('runs.start', input)).rejects.toThrow('database unavailable')
+      expect(await invoke('operations.get', { operationId: input.operationId })).toMatchObject({
+        status: 'missing'
+      })
+      expect(await invoke('runs.start', input)).toMatchObject({ status: 'committed' })
+    } finally {
+      close()
+    }
+  })
+
+  it.each(['throw', 'refuse'])(
+    'settles a failed apply after scope cleanup initially %ss',
+    async (failure) => {
+      const { close, runs, send, readState, invoke, input } = setup()
+      try {
+        readState.mockRejectedValue(new Error('workspace disconnected'))
+        const original = send.getMockImplementation()!
+        let releases = 0
+        send.mockImplementation(async (call) => {
+          if (call.name === 'scope.release') {
+            releases++
+            if (releases === 1) {
+              if (failure === 'throw') {
+                throw new Error('release reply lost')
+              }
+              return {
+                available: true,
+                result: {
+                  status: 'refused',
+                  operationId: call.input.operationId,
+                  code: 'peer_unreachable',
+                  reason: 'Try again'
+                }
+              }
+            }
+          }
+          return original(call)
+        })
+        expect(await invoke('runs.start', input)).toMatchObject({
+          status: 'refused',
+          reason: 'start_failed'
+        })
+        expect(runs.getReceipt(projectKey, input.operationId, 'oneoff.start')).toBeNull()
+        expect(await invoke('runs.start', input)).toMatchObject({
+          status: 'refused',
+          reason: 'Pipeline did not start. Try again.'
+        })
+        expect(await invoke('operations.get', { operationId: input.operationId })).toMatchObject({
+          status: 'refused',
+          reason: 'Pipeline did not start. Try again.'
+        })
+      } finally {
+        close()
+      }
+    }
+  )
+
+  it.each([false, true])(
+    'recovers a saved run before expiry and definition checks, losing apply receipt: %s',
+    async (loseApply) => {
+      const { db, close, runs, send, invoke, input } = setup()
+      try {
+        db.db.exec(`CREATE TEMP TRIGGER fail_receipts BEFORE INSERT ON effect_receipts
+        WHEN NEW.kind = 'oneoff.start' ${loseApply ? "OR NEW.kind = 'engine.apply'" : ''}
+        BEGIN SELECT RAISE(FAIL, 'receipt lost'); END`)
+        expect(await invoke('runs.start', input)).toMatchObject({
+          status: 'refused',
+          reason: 'start_failed'
+        })
+        const saved = runs.getActiveOneOffByWorkspace(projectKey, input.workspace)
+        expect(saved).not.toBeNull()
+        db.db.exec('DROP TRIGGER fail_receipts')
+        const recovered = await invoke('operations.get', { operationId: input.operationId })
+        expect(recovered).toMatchObject({ status: 'committed', reference: { runId: saved?.runId } })
+        expect(
+          await invoke('runs.start', {
+            ...input,
+            approval: { ...input.approval, expiresAt: 1 },
+            definition: { id: 'removed', revision: 1, digest: 'b'.repeat(64) }
+          })
+        ).toEqual(recovered)
+        expect(send.mock.calls.filter(([call]) => call.name === 'scope.acquire')).toHaveLength(1)
+      } finally {
+        close()
+      }
+    }
+  )
+
+  it('records an expired approval as terminal only when no run was saved', async () => {
+    const { close, send, invoke, input } = setup()
+    try {
+      const refused = await invoke('runs.start', {
+        ...input,
+        approval: { ...input.approval, expiresAt: 1 }
+      })
+      expect(refused).toMatchObject({ status: 'refused', reason: 'approval_expired' })
+      expect(await invoke('operations.get', { operationId: input.operationId })).toEqual(refused)
+      expect(await invoke('runs.start', input)).toEqual(refused)
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      close()
+    }
+  })
+})

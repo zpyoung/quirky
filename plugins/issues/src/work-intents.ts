@@ -276,20 +276,31 @@ export async function runWorkCommand(
   let result: z.infer<typeof workstreamOutcome> | z.infer<typeof pipelineOutcome>
   let refusal: string | undefined
   try {
-    const response = prepared.dispatch
-      ? await send(pluginKey === 'quirky.workstreams' ? 'work.create' : 'runs.start', {
-          operationId,
-          workspace: request.workspace,
-          brief: request.brief,
-          tracker: request.tracker,
-          approval: {
-            subject: caller.subject,
-            digest: approval.digest,
-            expiresAt: prior.expiresAt
-          },
-          ...('definition' in request ? { definition: request.definition } : {})
-        })
-      : await send('operations.get', { operationId })
+    const start = () =>
+      send(pluginKey === 'quirky.workstreams' ? 'work.create' : 'runs.start', {
+        operationId,
+        workspace: request.workspace,
+        brief: request.brief,
+        tracker: request.tracker,
+        approval: {
+          subject: caller.subject,
+          digest: approval.digest,
+          expiresAt: prior.expiresAt
+        },
+        ...('definition' in request ? { definition: request.definition } : {})
+      })
+    let response = prepared.dispatch ? await start() : await send('operations.get', { operationId })
+    if (!prepared.dispatch && response.available) {
+      const outcome =
+        pluginKey === 'quirky.pipelines'
+          ? pipelineOutcome.parse(response.result)
+          : workstreamOutcome.parse(response.result)
+      if (outcome.operationId === operationId && outcome.status === 'missing') {
+        await start()
+        // older providers can refuse an expired replay without recovering saved work
+        response = await send('operations.get', { operationId })
+      }
+    }
     if (!response.available) {
       if (!prepared.dispatch) {
         return { ...describe(read()), reason: response.reason }

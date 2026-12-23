@@ -132,9 +132,7 @@ export class WorkstreamLifecycle {
     const now = this.nowMs()
     const id = `ws_${randomUUID().replace(/-/g, '').slice(0, 12)}`
     const slug = this.uniqueSlug(input.projectKey, input.name)
-    const ownerHostId = input.ownerHostId ?? 'local'
     const branchPrefix = input.branchPrefix ?? 'ws'
-    const workerCap = Math.max(1, Math.min(input.workerCap ?? 4, 32))
     const goal = input.goal ?? ''
     const tracker = input.tracker ?? null
 
@@ -261,7 +259,7 @@ export class WorkstreamLifecycle {
       id,
       slug,
       projectKey: input.projectKey,
-      ownerHostId,
+      ownerHostId: input.ownerHostId ?? 'local',
       name: input.name,
       goal,
       status: 'active',
@@ -280,7 +278,7 @@ export class WorkstreamLifecycle {
       liaisonModel: input.liaisonModel ?? null,
       liaisonSessionId: null,
       branchPrefix,
-      workerCap,
+      workerCap: Math.max(1, Math.min(input.workerCap ?? 4, 32)),
       tracker,
       stopReason: null,
       createdResources,
@@ -308,6 +306,9 @@ export class WorkstreamLifecycle {
     const outcome: CreateWorkstreamOutcome = { status: 'created', workstream: record }
     // the creation receipt must survive a slow or interrupted agent launch.
     const claimed = this.db.transaction(() => {
+      if (this.db.getReceipt(input.projectKey, input.operationId)) {
+        return 'replayed'
+      }
       for (const m of record.members) {
         if (!this.db.claimWorkspace(m.workspaceId, record.id, record.projectKey, now)) {
           return false
@@ -318,6 +319,9 @@ export class WorkstreamLifecycle {
       return true
     })
 
+    if (claimed === 'replayed') {
+      return this.create(input)
+    }
     if (!claimed) {
       const refused: CreateWorkstreamOutcome = {
         status: 'refused',
