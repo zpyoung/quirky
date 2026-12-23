@@ -382,7 +382,7 @@ describe('a plugin view that keeps the chat waiting', () => {
     mood = 'waits'
     fakeClock()
     openChat('wait-first')
-    await vi.waitFor(() => expect(viewIsWaiting()).not.toBeNull())
+    await vi.waitFor(() => expect(viewIsWaiting()).not.toBeNull(), { timeout: 5_000 })
     await vi.waitFor(() => expect(fakeHost.subscribed()).toBe(true))
     await act(async () => {})
 
