@@ -74,6 +74,8 @@ function collectClosedSets(
     collectClosedSets(schema.element, `${path}[]`, into)
   } else if (schema instanceof z.ZodUnion && isOpenEnum(schema)) {
     // an open enum salvages unknown values, so it holds no closed set
+  } else if (schema instanceof z.ZodCatch) {
+    // a catch reads whatever it cannot parse as its fallback, so nothing under it is closed
   } else if (schema instanceof z.ZodPipe && schema.out instanceof z.ZodTransform) {
     // a transform output names no value, so only what the pipe reads can be closed
     collectClosedSets(schema.in, path, into)

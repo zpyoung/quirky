@@ -141,6 +141,10 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
   [FORK_METHOD]: {},
   'agentSession.queuedMessageMove': { messageId: 'queued-1', toIndex: 0 },
   'agentSession.switchHarness': { agent: 'claude', interrupt: 'none', carryPrompts: true },
+  'agentSession.turnRevert': {
+    turnId: 'turn-1',
+    targets: [{ kind: 'delete-created', path: 'src/a.ts' }]
+  },
   'agentSession.view.open': { spec: VIEW_SPEC },
   'agentSession.view.update': { viewId: 'view-1', spec: VIEW_SPEC },
   'agentSession.view.patch': { viewId: 'view-1', patch: { ops: [] } },

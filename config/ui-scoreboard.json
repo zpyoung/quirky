@@ -640,6 +640,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "plugin-agent-turn-changes",
+      "sourceSha": "ca6310dfb0a733671d500ed541f1df5e57cc7b54",
+      "runId": 51350707572,
+      "specs": ["tests/e2e/plugin-agent-turn-changes.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "ssh-first-connect-without-project-moves",
       "sourceSha": "e07c697c7308aa0fc5eabbb9a4d5362e54e888fb",
       "runId": 50985834871,

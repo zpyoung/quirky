@@ -57,6 +57,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'git.updatePausedOperation': destructive('file-overwrite-delete'),
 
   'agentSession.rewind': destructive('chat-discard-rewind'),
+  'agentSession.turnRevert': destructive('file-overwrite-delete'),
   'agentSession.respondToApproval': destructive('permission-answers'),
   'agentSession.respondToQuestion': destructive('permission-answers'),
   // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
@@ -220,6 +221,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'runtime.clientEvents.': internal('desktop and mobile client event stream'),
   'sidebarInputs.': internal('sidebar input feed'),
   'sidebarSession.': internal('sidebar input feed'),
+  'unsavedText.': internal('unsaved editor text from open windows before a revert'),
   'updater.': internal('desktop app updater'),
 
   // Reachable only through `quirky rpc`.

@@ -60,6 +60,7 @@ import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatRowList } from './MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
+import { selectMobileTurnChanges } from './mobile-native-chat-turn-changes'
 import { selectMobileMentions } from './mobile-native-chat-mentions'
 import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
@@ -363,6 +364,10 @@ export function MobileNativeChatView({
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
   const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
+  const turnChanges = useMemo(
+    () => selectMobileTurnChanges(turnJournal?.items),
+    [turnJournal?.items]
+  )
   const consultRows = useMemo(
     () => selectMobileConsultRows(turnJournal?.items),
     [turnJournal?.items]
@@ -383,7 +388,8 @@ export function MobileNativeChatView({
     actionablePromptIds,
     skillUses,
     mentions,
-    consultRows
+    consultRows,
+    turnChanges
   })
 
   const liveStatus =

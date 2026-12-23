@@ -279,6 +279,17 @@ export const STRUCTURED_CALLS: {
     hostMethod: 'switchHarness',
     result: { ok: false, refusal: { code: 'agent_session_conflict' } }
   },
+  {
+    method: 'agentSession.turnRevert',
+    hostMethod: 'turnRevert',
+    result: {
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-a', sequence: 2 },
+      value: { ok: true, files: [{ path: 'src/a.ts', state: 'reverted' }] }
+    }
+  },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.update', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },

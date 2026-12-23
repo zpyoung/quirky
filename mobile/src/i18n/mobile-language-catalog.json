@@ -831,5 +831,82 @@
     "ja": "音声入力設定を更新できませんでした",
     "ko": "받아쓰기 설정을 업데이트하지 못했습니다",
     "zh": "无法更新听写设置"
+  },
+  "session.turnChanges.heading": {
+    "es": "Cambios durante este turno",
+    "fr": "Modifié pendant ce tour",
+    "ja": "このターンで変更された内容",
+    "ko": "이번 턴에서 변경됨",
+    "zh": "本轮更改"
+  },
+  "session.turnChanges.reverted": {
+    "es": "revertido",
+    "fr": "rétabli",
+    "ja": "元に戻しました",
+    "ko": "되돌림",
+    "zh": "已还原"
+  },
+  "session.turnChanges.newFile": {
+    "es": "archivo nuevo",
+    "fr": "nouveau fichier",
+    "ja": "新規ファイル",
+    "ko": "새 파일",
+    "zh": "新文件"
+  },
+  "session.turnChanges.deleted": {
+    "es": "eliminado",
+    "fr": "supprimé",
+    "ja": "削除",
+    "ko": "삭제됨",
+    "zh": "已删除"
+  },
+  "session.turnChanges.renamed": {
+    "es": "renombrado",
+    "fr": "renommé",
+    "ja": "名前変更",
+    "ko": "이름 변경됨",
+    "zh": "已重命名"
+  },
+  "session.turnChanges.counts": {
+    "es": "{{added}} líneas añadidas, {{removed}} eliminadas",
+    "fr": "{{added}} lignes ajoutées, {{removed}} supprimées",
+    "ja": "{{added}}行追加、{{removed}}行削除",
+    "ko": "{{added}}줄 추가, {{removed}}줄 삭제",
+    "zh": "新增 {{added}} 行，删除 {{removed}} 行"
+  },
+  "session.turnChanges.showAll": {
+    "es": "Mostrar los {{count}}",
+    "fr": "Tout afficher ({{count}})",
+    "ja": "すべて表示（{{count}}件）",
+    "ko": "모두 보기 ({{count}})",
+    "zh": "显示全部 {{count}} 个"
+  },
+  "session.turnChanges.showAllFiles": {
+    "es": "Mostrar los {{count}} archivos",
+    "fr": "Afficher les {{count}} fichiers",
+    "ja": "{{count}}件のファイルをすべて表示",
+    "ko": "파일 {{count}}개 모두 보기",
+    "zh": "显示全部 {{count}} 个文件"
+  },
+  "session.turnChanges.commandUnlisted": {
+    "es": "Quirky no puede enumerar lo que cambió el comando.",
+    "fr": "Quirky ne peut pas lister ce que la commande a modifié.",
+    "ja": "コマンドによる変更内容を Quirky は一覧表示できません。",
+    "ko": "Quirky는 명령이 변경한 내용을 나열할 수 없습니다.",
+    "zh": "Quirky 无法列出该命令更改的内容。"
+  },
+  "session.turnChanges.reviewOnMac": {
+    "es": "Revísalos en tu Mac.",
+    "fr": "Vérifiez-les sur votre Mac.",
+    "ja": "Mac で確認してください。",
+    "ko": "Mac에서 검토하세요.",
+    "zh": "请在 Mac 上查看。"
+  },
+  "session.turnChanges.gone": {
+    "es": "Estos cambios ya no están disponibles. Quirky los conserva durante un tiempo limitado.",
+    "fr": "Ces modifications ne sont plus disponibles. Quirky les conserve pendant une durée limitée.",
+    "ja": "この変更内容はもう利用できません。Quirky が保持するのは一定期間のみです。",
+    "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
+    "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
   }
 }

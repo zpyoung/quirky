@@ -848,6 +848,7 @@ import {
   QueuedMessageUpdateParams
 } from './structured-agent-session-queued-edit-params'
 import { AgentSessionSwitchHarnessParams } from './structured-agent-session-switch-params'
+import { AgentSessionTurnRevertParams } from './structured-agent-session-turn-revert-params'
 import {
   TerminalDaemonRestartSeveredParams,
   TerminalLimitUpdateParams
@@ -889,6 +890,11 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
+import {
+  UnsavedTextAnswerParams,
+  UnsavedTextOpenFilesParams,
+  UnsavedTextSubscribeParams
+} from './unsaved-text-params'
 import { UpdaterCheckParams } from './updater-params'
 import {
   UsageCredentialApiKeyParams,
@@ -1059,6 +1065,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
+  'agentSession.turnRevert': AgentSessionTurnRevertParams,
   'agentSession.undoRewind': UndoRewindParams,
   'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,
@@ -1941,6 +1948,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'ui.setCollapsed': SetCollapsedParams,
   'ui.setJiraQuickFilters': JiraQuickFilterStateParam,
   'ui.state': null,
+  'unsavedText.answer': UnsavedTextAnswerParams,
+  'unsavedText.openFiles': UnsavedTextOpenFilesParams,
+  'unsavedText.subscribe': UnsavedTextSubscribeParams,
   'updater.check': UpdaterCheckParams,
   'updater.download': null,
   'updater.getStatus': null,

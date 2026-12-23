@@ -1,46 +1,22 @@
-// Tells each host which of its workspaces hold this window's unsaved edits, so its cleanup keeps them.
+// Tells each host which of its workspaces hold this window's unsaved edits, so its cleanup keeps them
+// and a revert knows to ask this window for their text.
 import { useEffect } from 'react'
 import { errorMessage } from '../../../shared/error-message'
 import { hasRuntimeRpcErrorCode } from '../../../shared/runtime-rpc-error-code'
 import { createNonSecureContextUuid } from '../../../shared/non-secure-context-uuid'
-import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import { getRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
+import { subscribeCombinedDiffDrafts } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { subscribeRuntimeHostContactRegained } from './runtime-host-contact-regained'
+import {
+  LOCAL_UNSAVED_HOST as LOCAL_HOST,
+  unsavedHostTarget as hostTarget,
+  unsavedWorktreeIdsByHost
+} from './unsaved-text/unsaved-editor-files'
+import { createUnsavedTextChannels } from './unsaved-text/unsaved-text-channel'
 
-// This app's runtime; environment ids are UUIDs, so it can't collide with one.
-const LOCAL_HOST = '\0local'
 const UNKNOWN = '\0unknown'
 const REPORTER_ID_KEY = 'quirky.workspaceCleanup.unsavedEditorReporterId'
-
-function hostTarget(host: string): RuntimeClientTarget {
-  return host === LOCAL_HOST ? { kind: 'local' } : { kind: 'environment', environmentId: host }
-}
-
-function unsavedWorktreeIdsByHost(state: AppState): Map<string, string[]> {
-  const byHost = new Map<string, Set<string>>()
-  for (const file of state.openFiles) {
-    // An empty id names no workspace, and the host would reject the whole list for it.
-    if ((!file.isDirty && state.editorDrafts[file.id] === undefined) || !file.worktreeId) {
-      continue
-    }
-    const target = getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)
-    const host =
-      target?.kind === 'environment'
-        ? target.environmentId
-        : target?.kind === 'local'
-          ? LOCAL_HOST
-          : null
-    if (host !== null) {
-      const ids = byHost.get(host) ?? new Set<string>()
-      ids.add(file.worktreeId)
-      byHost.set(host, ids)
-    }
-  }
-  return new Map([...byHost].map(([host, ids]) => [host, [...ids].sort()]))
-}
 
 // Windows share main's control socket; a per-window id keeps one window's report from replacing another's.
 function windowReporterId(): string {
@@ -66,11 +42,16 @@ export function installUnsavedEditorHostReport(): () => void {
   // One report in flight per host, so an older list can never land after a newer one.
   const inFlight = new Set<string>()
   let disposed = false
+  const channels = createUnsavedTextChannels(reporterId)
 
   const syncHosts = (hosts: Iterable<string>): void => {
     const reports = unsavedWorktreeIdsByHost(useAppStore.getState())
     for (const host of hosts) {
       const worktreeIds = reports.get(host) ?? []
+      // Opened ahead of the report, so the host can ask as soon as it hears of the files.
+      if (worktreeIds.length > 0) {
+        channels.ensure(host)
+      }
       const signature = worktreeIds.join('\n')
       if (inFlight.has(host) || unsupported.has(host) || sent.get(host) === signature) {
         continue
@@ -115,6 +96,7 @@ export function installUnsavedEditorHostReport(): () => void {
         // Unknown, not absent: an empty list must still go out to clear what the host holds.
         sent.set(environmentId, UNKNOWN)
         unsupported.delete(environmentId)
+        channels.restart(environmentId)
         syncHosts([environmentId])
       })
     )
@@ -131,9 +113,12 @@ export function installUnsavedEditorHostReport(): () => void {
       sync()
     }
   })
+  const stopDrafts = subscribeCombinedDiffDrafts(sync)
   return () => {
     disposed = true
     stopStore()
+    stopDrafts()
+    channels.dispose()
     for (const stop of stopWatches.values()) {
       stop()
     }
