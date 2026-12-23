@@ -191,7 +191,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
     expect(irr.decision.state).toBe('waiting-on-you')
     // Liaison cannot settle an irreversible decision
     expect(
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: wsId,
         decisionId: irr.decision.id,
@@ -204,7 +204,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
 
     // Owner answers from phone; duplicate desktop answer is rejected
     expect(
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: wsId,
         decisionId: irr.decision.id,
@@ -214,7 +214,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       })
     ).toMatchObject({ ok: true })
     expect(
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: wsId,
         decisionId: irr.decision.id,
@@ -241,7 +241,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
     })
     if (routine.ok && rule.ok) {
       expect(
-        decisions.settleDecision({
+        await decisions.settleDecision({
           projectKey: 'project:p1',
           workstreamId: wsId,
           decisionId: routine.decision.id,

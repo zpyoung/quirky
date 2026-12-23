@@ -92,7 +92,7 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
     })
     expect(dec.status).toBe('filed')
     if (dec.status === 'filed') {
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: ro.snapshot.scopeId,
         decisionId: dec.decisionId,

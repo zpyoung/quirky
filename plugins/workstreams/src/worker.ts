@@ -40,7 +40,8 @@ async function openServices(context: Context): Promise<WorkstreamServices> {
     sessions: context.sessions
   })
   const decisions = new WorkstreamDecisions(db, {
-    ownerApprovals: context.ownerApprovals
+    ownerApprovals: context.ownerApprovals,
+    sessions: context.sessions
   })
   const closer = new WorkstreamClose(db, {
     workspaces: context.workspaces,
@@ -191,29 +192,41 @@ export default definePlugin({
         await withServices(context, async (services) => {
           for (const projectKey of catalog.approved) {
             await publishWorkstreamUpdates(context, services.db, projectKey)
-            const page = await context.ownerApprovals
-              ?.changes({ projectKey, limit: 50 })
-              .catch(() => null)
-            const list = services.db.listWorkstreams(projectKey, { includeRestricted: true })
-            for (const item of page?.items ?? []) {
-              if (item.state !== 'answered') {
-                continue
+            let cursor: string | undefined
+            while (true) {
+              const page = await context.ownerApprovals
+                ?.changes({ projectKey, cursor, limit: 50 })
+                .catch(() => null)
+              if (!page || page.items.length === 0) {
+                break
               }
-              const ownerWs = list.find((ws) =>
-                ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
-              )
-              if (ownerWs) {
-                services.decisions.settleDecision({
-                  projectKey,
-                  workstreamId: ownerWs.id,
-                  decisionId: item.correlationId,
-                  optionId: item.optionId,
-                  text: item.text,
-                  actor: item.actor ?? 'owner',
-                  role: 'owner'
-                })
+              for (const item of page.items) {
+                if (item.state !== 'answered') {
+                  continue
+                }
+                const ownerWs = services.db
+                  .listWorkstreams(projectKey, { includeRestricted: true })
+                  .find((ws) =>
+                    ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
+                  )
+                if (ownerWs) {
+                  await services.decisions.settleDecision({
+                    projectKey,
+                    workstreamId: ownerWs.id,
+                    decisionId: item.correlationId,
+                    optionId: item.optionId,
+                    text: item.text,
+                    actor: item.actor ?? 'owner',
+                    role: 'owner'
+                  })
+                }
               }
+              if (!page.cursor || page.cursor === cursor) {
+                break
+              }
+              cursor = page.cursor
             }
+            await services.decisions.deliverSettlements(projectKey)
             for (const ws of services.db.listWorkstreams(projectKey)) {
               if (ws.status === 'active' && !ws.restricted) {
                 await reconcileWorkstreamCompletion(context, services.db, ws)
