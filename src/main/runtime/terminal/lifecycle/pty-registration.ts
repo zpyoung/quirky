@@ -145,17 +145,7 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
       pty.paneKey === paneKey &&
       isTuiAgent(providerReattachLaunchIdentity.launchAgent)
     ) {
-      // Why: daemon metadata owns the surviving process; its incarnation fence restores identity without minting renderer launch authority.
-      pty.launchAgent = providerReattachLaunchIdentity.launchAgent
-      if (
-        !pty.launchToken &&
-        pty.reattachedAgentSession?.incarnationId !== providerReattachLaunchIdentity.incarnationId
-      ) {
-        pty.reattachedAgentSession = {
-          incarnationId: providerReattachLaunchIdentity.incarnationId,
-          id: `pty_agent_${randomBytes(32).toString('hex')}`
-        }
-      }
+      this.restoreProviderReattachLaunchIdentity(ptyId, providerReattachLaunchIdentity)
     }
     const pendingIncarnation = this.pendingPtyRegistrationIncarnations.get(ptyId)?.incarnationId
     if (
@@ -189,6 +179,28 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
     // mobile create's tab is live; publish its surface main-side (#7587).
     if (binding && paneKey) {
       this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, binding.tabId)
+    }
+  }
+
+  /** Restore a provider-attested agent's address only for the live process already tracked here. */
+  restoreProviderReattachLaunchIdentity(
+    ptyId: string,
+    identity: { incarnationId: PtyIncarnationId; launchAgent: TuiAgent }
+  ): void {
+    const pty = this.ptysById.get(ptyId)
+    if (
+      !pty?.connected ||
+      pty.incarnationId !== identity.incarnationId ||
+      !isTuiAgent(identity.launchAgent)
+    ) {
+      return
+    }
+    pty.launchAgent = identity.launchAgent
+    if (!pty.launchToken && pty.reattachedAgentSession?.incarnationId !== identity.incarnationId) {
+      pty.reattachedAgentSession = {
+        incarnationId: identity.incarnationId,
+        id: `pty_agent_${randomBytes(32).toString('hex')}`
+      }
     }
   }
 
