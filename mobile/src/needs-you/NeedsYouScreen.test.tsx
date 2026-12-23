@@ -381,6 +381,26 @@ describe('NeedsYouScreen', () => {
     expect(mocks.cancel).not.toHaveBeenCalled()
   })
 
+  it('counts GitHub billing blockers and shows the provider reason on the phone', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const reason =
+      "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+    render()
+    await settle()
+    publish(buildBox, [
+      inboxItem('itm_billing', 'ci-failing', 'GitHub payment or spending limit blocks #36', {
+        source: { kind: 'pull-request', id: '36', worktreeId: 'repo::/fix-remove' },
+        context: reason
+      })
+    ])
+
+    expect(texts()).toContain('1')
+    expect(texts()).toContain(reason)
+    expect(texts()).not.toContain('Updates')
+    expect(button('Go to source')).toBeDefined()
+    expect(button('Clear all updates')).toBeUndefined()
+  })
+
   it("shows who answered when a late answer loses to another device's (SC-12)", async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const decision = inboxItem('itm_dec', 'workstream-decision', 'Deploy now or wait?', {

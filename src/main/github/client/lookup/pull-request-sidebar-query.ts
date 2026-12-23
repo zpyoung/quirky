@@ -14,7 +14,11 @@ const CHECKS_FIELDS = `commits(last: 1) {
         contexts(first: 100, after: $checksCursor) {
           nodes {
             __typename
-            ... on CheckRun { status conclusion }
+            ... on CheckRun {
+              status conclusion
+              checkSuite { app { slug } }
+              annotations(first: 10) { nodes { annotationLevel message } }
+            }
             ... on StatusContext { state }
           }
           pageInfo { hasNextPage endCursor }
@@ -349,6 +353,7 @@ export async function parsePullRequestSidebarResponse(
     headRefOid: pr.headRefOid ?? undefined,
     statusCheckRollup: checks.rollup,
     checksUnavailable: !checks.complete || commit?.oid !== pr.headRefOid,
+    checksAccountBlockerChecked: true,
     stackMetadataChecked,
     stack:
       stackMetadataChecked && validStack

@@ -154,7 +154,11 @@ export function NeedsYouRow({
             {item.command}
           </Text>
         ) : null}
-        {(item.kind === 'chat-prompt' || consentReview) && item.context && !row.ended ? (
+        {(item.kind === 'chat-prompt' ||
+          consentReview ||
+          (item.kind === 'ci-failing' && item.blocked)) &&
+        item.context &&
+        !row.ended ? (
           <Text style={styles.detailText} selectable>
             {item.context}
           </Text>
