@@ -1,6 +1,7 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildAgentPromptPasteBytes } from '../../../shared/agent-prompt-injection'
+import { findAvatarVerb } from '../../../shared/avatar/avatar-verbs'
 import { AvatarAgentMessenger } from '../../avatar/avatar-agent-message'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from '../../avatar/avatar-rpc-port'
 import { createAgentPromptSubmissionRuntime } from '../agent-prompt-submission-runtime-test-fixture'
@@ -58,6 +59,20 @@ async function terminalMessenger(
     ...terminal,
     call,
     noteTerminalWrite,
+    interrupt: async () => {
+      const verb = findAvatarVerb('agent.interrupt')
+      if (verb?.binding !== 'rpc') {
+        throw new Error('agent.interrupt must be an RPC verb')
+      }
+      const prepared = verb.prepare(
+        { target: { kind: 'terminal', handle: terminal.handle } },
+        AVATAR_LOCAL_HOST_ID
+      )
+      if (!prepared.ok) {
+        throw prepared.error
+      }
+      return call(AVATAR_LOCAL_HOST_ID, prepared.call.method, prepared.call.params)
+    },
     send: () =>
       messenger.send(AVATAR_LOCAL_HOST_ID, { kind: 'terminal', handle: terminal.handle }, TEXT)
   }
@@ -101,6 +116,60 @@ describe('avatar terminal message delivery', () => {
       expect(terminal.call).toHaveBeenCalledTimes(1)
     }
   )
+
+  it.each(['working', 'waiting for permission'])(
+    'delivers an interrupt while the agent is %s without typing a message or Enter',
+    async (status) => {
+      const terminal = await terminalMessenger(() => undefined)
+      terminal.runtime.onPtyData('pty-prompt', `\x1b]0;Codex ${status}\x07`, Date.now())
+
+      await expect(terminal.interrupt()).resolves.toMatchObject({
+        send: { accepted: true, bytesWritten: 1 }
+      })
+
+      expect(terminal.writes).toEqual(['\x03'])
+    }
+  )
+
+  it.each([{ enter: true }, { text: 'approve this' }])(
+    'does not let an interrupt also answer a permission prompt: %j',
+    async (extra) => {
+      const terminal = await terminalMessenger(() => undefined)
+      terminal.runtime.onPtyData(
+        'pty-prompt',
+        '\x1b]0;Codex waiting for permission\x07',
+        Date.now()
+      )
+
+      await expect(
+        terminal.call(AVATAR_LOCAL_HOST_ID, 'terminal.send', {
+          terminal: terminal.handle,
+          requireAgentStatus: 'sendable',
+          interrupt: true,
+          ...extra
+        })
+      ).resolves.toMatchObject({ send: { accepted: false } })
+      expect(terminal.writes).toEqual([])
+    }
+  )
+
+  it('does not interrupt a shell after the agent has exited', async () => {
+    vi.useFakeTimers()
+    const terminal = await terminalMessenger(() => undefined)
+    vi.spyOn(terminal.runtime, 'getTerminalAgentStatus').mockResolvedValue({
+      handle: terminal.handle,
+      isRunningAgent: false,
+      status: null
+    })
+    const interrupt = terminal.interrupt()
+
+    await vi.runAllTimersAsync()
+
+    await expect(interrupt).resolves.toMatchObject({
+      send: { accepted: false, refusedReason: 'no-agent' }
+    })
+    expect(terminal.writes).toEqual([])
+  })
 
   it('does not claim delivery or resend when Codex only redraws the unsubmitted answer', async () => {
     vi.useFakeTimers()

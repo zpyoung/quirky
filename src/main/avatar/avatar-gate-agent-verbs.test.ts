@@ -333,6 +333,82 @@ describe('agent.message', () => {
   })
 })
 
+describe('agent.interrupt', () => {
+  it.each([AVATAR_LOCAL_HOST_ID, REMOTE_HOST])(
+    'interrupts the terminal on %s without holding, attributing only local writes to the avatar',
+    async (host) => {
+      const harness = createGateHarness(userTurn("Wait, don't start the sound effects. Not now."))
+      harness.agent.presence = { lastPersonInputAt: NOW, focused: true }
+      harness.floor.outcome = 'declined'
+      harness.rpc.on(host, 'status.get', () => ({ capabilities: ['avatar-agent.v1'] }))
+      harness.rpc.on(host, 'terminal.send', () => {
+        expect(harness.agent.terminalWrites).toEqual(
+          host === AVATAR_LOCAL_HOST_ID ? ['sound-effects'] : []
+        )
+        return { send: { accepted: true } }
+      })
+
+      await harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.interrupt',
+        host,
+        args: { target: { kind: 'terminal', handle: 'sound-effects' } }
+      })
+
+      expect(harness.floor.holds).toEqual([])
+      expect(harness.rpc.mutations()).toEqual([
+        {
+          hostId: host,
+          method: 'terminal.send',
+          params: {
+            terminal: 'sound-effects',
+            interrupt: true,
+            requireAgentStatus: 'sendable'
+          }
+        }
+      ])
+      expect(harness.agent.sent).toEqual([])
+      expect(harness.agent.terminalWrites).toEqual(
+        host === AVATAR_LOCAL_HOST_ID ? ['sound-effects'] : []
+      )
+      harness.stores.database.close()
+    }
+  )
+
+  it('does not hide a refused interrupt or fall back to a stop message', async () => {
+    const harness = createGateHarness(userTurn('Stop the agent'))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.send', () => ({
+      send: { accepted: false, bytesWritten: 0, refusedReason: 'no-agent' }
+    }))
+
+    const { result } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.interrupt',
+      args: { target: { kind: 'terminal', handle: 'sound-effects' } }
+    })
+
+    expect(result).toMatchObject({ send: { accepted: false, refusedReason: 'no-agent' } })
+    expect(harness.rpc.mutations()).toHaveLength(1)
+    expect(harness.agent.sent).toEqual([])
+    harness.stores.database.close()
+  })
+
+  it('refuses an unsupported paired host without sending terminal input', async () => {
+    const harness = createGateHarness(userTurn('Stop the agent'))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({ capabilities: [], appVersion: 'old' }))
+
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.interrupt',
+        host: REMOTE_HOST,
+        args: { target: { kind: 'terminal', handle: 'sound-effects' } }
+      })
+    )
+
+    expect(error.code).toBe('not_on_host')
+    expect(harness.rpc.mutations()).toEqual([])
+    harness.stores.database.close()
+  })
+})
+
 describe('question.answer', () => {
   it('answers under a confirmed rule that covers the question, without asking (SC-2)', async () => {
     const harness = createGateHarness(userTurn('check the billing loop'))

@@ -382,14 +382,37 @@ describe('intent verbs', () => {
     )
   })
 
-  it('lets agent.interrupt name only a chat, and counts it as stopping work', () => {
-    expect(
-      prepare('agent.interrupt', { target: { kind: 'chat', sessionId: 's-1' } }).stopsWork
-    ).toBe(true)
-    expect(
-      rpcVerb('agent.interrupt').prepare({ target: { kind: 'terminal', handle: 't-1' } }, 'local')
-        .ok
-    ).toBe(false)
+  it.each([
+    {
+      target: { kind: 'chat', sessionId: 's-1' },
+      method: 'agentSession.cancel',
+      params: { sessionId: 's-1' }
+    },
+    {
+      target: { kind: 'terminal', handle: 't-1' },
+      method: 'terminal.send',
+      params: { terminal: 't-1', interrupt: true, requireAgentStatus: 'sendable' }
+    }
+  ])('routes agent.interrupt for $target.kind as stopping work', ({ target, method, params }) => {
+    const call = prepare('agent.interrupt', { target })
+    expect(call.method).toBe(method)
+    expect(call.params).toEqual(params)
+    expect(call.stopsWork).toBe(true)
+    expect(call.startsWork).toBe(false)
+    expect(call.shellCommands).toEqual([])
+  })
+
+  it('does not let agent.interrupt type text, submit a prompt or bypass the agent guard', () => {
+    const verb = rpcVerb('agent.interrupt')
+    const target = { kind: 'terminal', handle: 't-1' }
+    for (const extra of [
+      { text: 'echo unsafe' },
+      { enter: true },
+      { requireAgentStatus: undefined }
+    ]) {
+      expect(verb.prepare({ target, ...extra }, 'local').ok).toBe(false)
+      expect(verb.prepare({ target: { ...target, ...extra } }, 'local').ok).toBe(false)
+    }
   })
 
   it('binds an approval digest to the request and the decision', () => {
