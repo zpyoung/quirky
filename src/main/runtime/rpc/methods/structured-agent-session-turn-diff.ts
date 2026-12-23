@@ -25,6 +25,8 @@ export type TurnDiffSource = {
   itemBody: (itemId: string) => Promise<AgentJournalItemBody | null>
   /** The directory the session's agent runs in on this host; null when it has none. */
   directory: () => Promise<string | null>
+  /** Whether a reviewed turn's snapshots aged out, when git may still hold their objects. */
+  expired?: (turnId: string) => Promise<boolean>
 }
 
 function literalPathspecEnv(): NodeJS.ProcessEnv {
@@ -57,7 +59,11 @@ export async function readTurnDiff(
     return { ok: false, reason: 'not-git' }
   }
   const { fromTree, toTree } = body
-  if (fromTree === undefined || toTree === undefined) {
+  if (
+    fromTree === undefined ||
+    toTree === undefined ||
+    (body.review !== undefined && (await source.expired?.(turnId)))
+  ) {
     return { ok: false, reason: 'gone' }
   }
   const directory = await source.directory().catch(() => null)
@@ -82,6 +88,8 @@ export async function readTurnDiff(
         '--no-ext-diff',
         '--no-textconv',
         '-M',
+        // a turn that ran in a subfolder names paths from there, whatever diff.relative says
+        '--relative',
         fromTree,
         toTree,
         '--',
@@ -119,6 +127,10 @@ export const STRUCTURED_AGENT_SESSION_TURN_DIFF_METHODS = [
       return readTurnDiff(
         {
           itemBody: (itemId) => host.readItemBody(params.sessionId, itemId),
+          expired: async (turnId) => {
+            const trees = await host.turnReview.readRetainedTurnTrees(params.sessionId, turnId)
+            return !trees.ok && trees.reason === 'expired'
+          },
           directory: async () => {
             const { store, resolveWorkspacePath } = host.deps
             const record = store.getRecord(params.sessionId)

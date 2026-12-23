@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TurnChangesFile } from '../../shared/agent-session-journal-v1-items'
+import { isWorkspaceIgnored } from '../native-chat/checkpoints/git-checkpoint-repo-probe'
+import { writeSeededTurnTree } from '../native-chat/turn-review/snapshots/seeded-turn-tree'
 import { extractExecError } from './exec-error'
 import { gitExecFileAsync } from './runner'
 
@@ -25,10 +27,17 @@ function failureText(error: unknown): string {
  * `.gitignore`) and returns its id. The tree is built in a temporary index seeded from HEAD, so
  * the real index, HEAD and refs are never touched; only objects are added. Never throws.
  *
- * A directory below its repository's top level is `notGit`: `git add -A` would snapshot the whole
- * repository, and a file path git reports would no longer be relative to `cwd`.
+ * A directory below its repository's top level is `notGit` unless `subfolder` is set. With it, only
+ * that folder's changes are taken on top of HEAD; a folder the repository ignores stays `notGit`.
+ * `listTreeChanges` run from the same folder reports the paths relative to it.
+ *
+ * With `seedIndex` the temporary index starts as a copy of the user's, so unchanged files are not
+ * hashed again; the full way is taken whenever that copy cannot be relied on.
  */
-export async function snapshotWorkspaceTree(cwd: string): Promise<WorkspaceTreeSnapshot> {
+export async function snapshotWorkspaceTree(
+  cwd: string,
+  options: { subfolder?: boolean; seedIndex?: boolean } = {}
+): Promise<WorkspaceTreeSnapshot> {
   let scratch: string | null = null
   try {
     let inside: string
@@ -42,7 +51,11 @@ export async function snapshotWorkspaceTree(cwd: string): Promise<WorkspaceTreeS
         : { failed: failureText(error) }
     }
     const [isWorkTree, prefix = ''] = inside.split('\n')
-    if (isWorkTree?.trim() !== 'true' || prefix.trim() !== '') {
+    const folder = prefix.trim()
+    if (
+      isWorkTree?.trim() !== 'true' ||
+      (folder !== '' && (!options.subfolder || (await isWorkspaceIgnored({ cwd }, folder))))
+    ) {
       return { notGit: true }
     }
     scratch = await mkdtemp(join(tmpdir(), 'quirky-turn-tree-'))
@@ -50,10 +63,17 @@ export async function snapshotWorkspaceTree(cwd: string): Promise<WorkspaceTreeS
     const head = await gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd })
       .then(({ stdout }) => stdout.trim())
       .catch(() => '')
+    if (options.seedIndex && TREE_ID.test(head)) {
+      const seeded = await writeSeededTurnTree({ cwd, head, folder, scratch })
+      if (seeded !== null && TREE_ID.test(seeded)) {
+        return { tree: seeded, head }
+      }
+    }
     if (head !== '') {
       await gitExecFileAsync(['read-tree', head], { cwd, env })
     }
-    await gitExecFileAsync(['add', '-A'], { cwd, env })
+    // without a pathspec, -A stages the whole repository even from a subfolder
+    await gitExecFileAsync(['add', '-A', ...(folder === '' ? [] : ['--', '.'])], { cwd, env })
     const tree = (await gitExecFileAsync(['write-tree'], { cwd, env })).stdout.trim()
     if (!TREE_ID.test(tree)) {
       return { failed: 'git write-tree returned no tree id' }
@@ -130,8 +150,8 @@ function parseTreeChanges(output: string): TurnChangesFile[] {
 }
 
 /**
- * The files that differ between two tree ids, with line counts and renames detected; binary files
- * carry no counts. Throws when git fails, so a caller can tell "nothing changed" from "unknown".
+ * The files under `cwd` that differ between two tree ids, named relative to it, with line counts
+ * and renames detected; binary files carry no counts. Throws when git fails, so a caller can tell "nothing changed" from "unknown".
  */
 export async function listTreeChanges(
   cwd: string,
@@ -139,7 +159,7 @@ export async function listTreeChanges(
   to: string
 ): Promise<TurnChangesFile[]> {
   const { stdout } = await gitExecFileAsync(
-    ['diff', '--raw', '--numstat', '-z', '-M', from, to, '--'],
+    ['diff', '--raw', '--numstat', '-z', '-M', '--relative', from, to, '--'],
     { cwd, maxBuffer: DIFF_MAX_BUFFER }
   )
   return parseTreeChanges(stdout)

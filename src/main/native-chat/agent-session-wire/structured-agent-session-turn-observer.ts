@@ -14,6 +14,7 @@ import {
   type AgentJournalCursor,
   type AgentJournalItemBody,
   type AgentJournalItemIdentity,
+  type AgentJournalTurnLifecycle,
   type AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
@@ -39,7 +40,17 @@ import {
   attributeTurnChanges,
   turnWriteEvidence
 } from '../agent-session-timeline/turn-changes-attribution'
-import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session-launch-directory'
+import type {
+  ReviewedTurn,
+  TurnReviewRecorder
+} from '../turn-review/snapshots/turn-review-recorder'
+import {
+  comparedFrom,
+  retainedTurnReview,
+  turnChangesReviewOf,
+  type TurnBefore
+} from '../turn-review/snapshots/reviewed-turn-card'
+import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
@@ -83,15 +94,10 @@ export type StructuredAgentSessionTurnObserverDeps = {
   changes?: typeof listTreeChanges
   turnListener?: TurnObserverListener
   reviewCards?: Pick<ChatReviewCards, 'record'>
+  review?: Pick<TurnReviewRecorder, 'turnOpened' | 'retain'>
 }
 
-type TurnBefore =
-  | { kind: 'tree'; directory: string; tree: string; head?: string }
-  | { kind: 'plain-folder'; directory: string }
-  | { kind: 'failed'; directory?: string; reason: string }
-  | { kind: 'none' }
-
-type WatchedTurn = { turnId: string; before: Promise<TurnBefore> }
+type WatchedTurn = { turnId: string; before: Promise<TurnBefore>; reviewed?: ReviewedTurn }
 
 // weak so an idle-released journal is not kept alive by the observer
 type SessionState = {
@@ -162,6 +168,7 @@ export class StructuredAgentSessionTurnObserver {
           }
         })
       }
+      state?.turns.forEach((watched) => watched.reviewed?.abandon())
       const journalRef = new WeakRef(journal)
       const next: SessionState = {
         journalRef,
@@ -205,6 +212,7 @@ export class StructuredAgentSessionTurnObserver {
       const evicted = this.states.get(oldest)
       this.states.delete(oldest)
       if (evicted) {
+        evicted.turns.forEach((watched) => watched.reviewed?.abandon())
         this.notifier.evicted(
           this.deps.workspace,
           oldest,
@@ -228,7 +236,9 @@ export class StructuredAgentSessionTurnObserver {
       }
       state.turns.delete(turnItemId)
       if (turn) {
-        this.track(this.finishTurn(sessionId, state, turnItemId, watched))
+        this.track(this.finishTurn(sessionId, state, turnItemId, turn, watched))
+      } else {
+        watched.reviewed?.abandon()
       }
     }
     for (const [turnItemId, turnId] of state.unstartedTurns) {
@@ -261,9 +271,10 @@ export class StructuredAgentSessionTurnObserver {
     const turn = readAgentJournalTurn(body)
     if (turn) {
       if (turn.state === 'running') {
-        const before = this.snapshotBefore(sessionId, turn.turnId)
+        const reviewed = this.deps.review?.turnOpened(sessionId) ?? undefined
+        const before = this.snapshotBefore(sessionId, turn.turnId, reviewed)
         this.track(before)
-        state.turns.set(itemId, { turnId: turn.turnId, before })
+        state.turns.set(itemId, { turnId: turn.turnId, before, reviewed })
       } else if (this.deps.turnListener) {
         this.track(
           this.notifier.unattributedResolved(
@@ -281,9 +292,13 @@ export class StructuredAgentSessionTurnObserver {
     }
   }
 
-  private snapshotBefore(sessionId: string, turnId: string): Promise<TurnBefore> {
+  private snapshotBefore(
+    sessionId: string,
+    turnId: string,
+    reviewed: ReviewedTurn | undefined
+  ): Promise<TurnBefore> {
     let resolvedDirectory: string | undefined
-    return this.resolveBefore(sessionId, turnId, (dir) => {
+    return this.resolveBefore(sessionId, turnId, reviewed, (dir) => {
       resolvedDirectory = dir
     }).catch((error: unknown) => ({
       kind: 'failed' as const,
@@ -295,6 +310,7 @@ export class StructuredAgentSessionTurnObserver {
   private async resolveBefore(
     sessionId: string,
     turnId: string,
+    reviewed: ReviewedTurn | undefined,
     onDirectory: (directory: string) => void
   ): Promise<TurnBefore> {
     const workspace = await this.deps.workspace(sessionId)
@@ -303,7 +319,9 @@ export class StructuredAgentSessionTurnObserver {
     }
     onDirectory(workspace.directory)
     this.notifier.started(sessionId, turnId, workspace.directory)
-    const snapshot = await (this.deps.snapshot ?? snapshotWorkspaceTree)(workspace.directory)
+    const snapshot = await (reviewed?.snapshot ?? this.deps.snapshot ?? snapshotWorkspaceTree)(
+      workspace.directory
+    )
     if ('tree' in snapshot) {
       return { kind: 'tree', directory: workspace.directory, ...snapshot }
     }
@@ -320,9 +338,14 @@ export class StructuredAgentSessionTurnObserver {
     sessionId: string,
     state: SessionState,
     turnItemId: string,
+    turn: AgentJournalTurnLifecycle,
     watched: WatchedTurn
   ): Promise<void> {
-    const before = await watched.before
+    // before any await: the next send must not be dispatched ahead of what the turn's end settles
+    const ending = watched.reviewed?.end(turn, turnItemId)
+    const opened = await watched.before
+    const ended = await ending
+    const before = comparedFrom(opened, ended)
     if (before.kind === 'none') {
       return
     }
@@ -340,7 +363,8 @@ export class StructuredAgentSessionTurnObserver {
     const editedOutside = await extractEditedOutside(editedPaths, before.directory, roots)
     if (before.kind === 'plain-folder') {
       const files = editToolFiles(editedPaths, before.directory)
-      const body = editToolTurnChanges(watched.turnId, files)
+      const review = ended && turnChangesReviewOf(ended, 'not-git', items)
+      const body = editToolTurnChanges(watched.turnId, files, review)
       if (body) {
         await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
       }
@@ -367,7 +391,9 @@ export class StructuredAgentSessionTurnObserver {
     }
     let after: WorkspaceTreeSnapshot
     try {
-      after = await (this.deps.snapshot ?? snapshotWorkspaceTree)(before.directory)
+      after = await (watched.reviewed?.snapshot ?? this.deps.snapshot ?? snapshotWorkspaceTree)(
+        before.directory
+      )
     } catch (error) {
       this.warnSnapshotFailed(
         sessionId,
@@ -422,7 +448,17 @@ export class StructuredAgentSessionTurnObserver {
       }
     }
     const attributed = attributeTurnChanges(files, evidence, roots, headChanges)
-    const body = gitTreeTurnChanges(watched.turnId, before.tree, after.tree, attributed)
+    let review = ended && turnChangesReviewOf(ended, ended.viewOnly, items)
+    if (review && attributed.length > 0 && this.deps.review) {
+      const turnTrees = { fromTree: before.tree, toTree: after.tree }
+      review = await retainedTurnReview(
+        this.deps.review,
+        sessionId,
+        { turnId: watched.turnId, cwd: before.directory, ...turnTrees },
+        review
+      )
+    }
+    const body = gitTreeTurnChanges(watched.turnId, before.tree, after.tree, attributed, review)
     if (body) {
       await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
     }
@@ -493,23 +529,12 @@ export class StructuredAgentSessionTurnObserver {
 /** The observer a host runs: the workspace is the directory the session's agent launches in, and
  *  rows are stamped with the conversation's current fence. */
 export function createHostTurnObserver(
-  deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'resolveWorkspacePath' | 'logger'>
+  deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'resolveWorkspacePath' | 'logger'>,
+  review?: StructuredAgentSessionTurnObserverDeps['review']
 ): StructuredAgentSessionTurnObserver {
   return new StructuredAgentSessionTurnObserver({
-    workspace: async (sessionId) => {
-      const { store, resolveWorkspacePath } = deps()
-      const record = store.getRecord(sessionId)
-      if (!record || !resolveWorkspacePath) {
-        return null
-      }
-      return {
-        directory: await resolveAgentSessionLaunchDirectory(
-          { store, resolveWorkspacePath },
-          record
-        ),
-        kind: record.location.workspaceKind
-      }
-    },
+    ...(review ? { review } : {}),
+    workspace: (sessionId) => hostTurnWorkspace(deps(), sessionId),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
     reviewCards: new ChatReviewCards(),

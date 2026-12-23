@@ -72,6 +72,11 @@ export function turnWriteEvidence(items: readonly AgentJournalItemBody[]): TurnW
   return evidence
 }
 
+/** Whether any command tool ran in the turn, however it ended. */
+export function turnRanCommand(items: readonly AgentJournalItemBody[]): boolean {
+  return items.some((body) => body.kind === 'tool-call' && shellCommandOf(body) !== null)
+}
+
 /**
  * Narrows the files two whole-workspace snapshots differ in to the ones this turn plausibly
  * changed, because a worktree shared with other sessions changes under the turn too. A file an

@@ -94,6 +94,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   /** What the unified skill catalog translates sends against; absent, bodies go as written. */
   sharedSkills?: Pick<StructuredAgentSessionSharedSkills, 'engineFor' | 'launchFor' | 'ledger'>
   captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
+  turnReview?: StructuredAgentSessionDeliveryLoopDeps['turnReview']
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions } = input
   const loop = new StructuredAgentSessionDeliveryLoop({
@@ -212,6 +213,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         }
       : {}),
     ...(input.captureTurnBaseline ? { captureTurnBaseline: input.captureTurnBaseline } : {}),
+    ...(input.turnReview ? { turnReview: input.turnReview } : {}),
+    ...(deps.attachFileChangeNote ? { attachFileChangeNote: deps.attachFileChangeNote } : {}),
     harnessHandoff: {
       stateDirectory: getProfileUserDataPath,
       handoffSentReceipt: (sessionId, switchItemId) =>
