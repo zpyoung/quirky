@@ -271,7 +271,10 @@ export class StructuredAgentSessionHost {
       reconcileLeases: (id) => this.reconcileLeases(id),
       forgetSubscribers: (id) => this.subscribers.forgetSession(id),
       deleteTurnSnapshots: (id) => {
-        this.fileChangeNotes.forget(id)
+        // also called before the purge, which may yet fail and leave the chat owing its note
+        if (!deps.store.getRecord(id) && !deps.store.isSessionUnreadable(id)) {
+          this.fileChangeNotes.forget(id)
+        }
         return this.turnReview.deleteSession(id)
       }
     })

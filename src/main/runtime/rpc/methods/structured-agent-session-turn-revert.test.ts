@@ -497,4 +497,16 @@ describe('agentSession.turnRevert', () => {
 
     expect(subject.owedNote()).toBeNull()
   })
+
+  it('keeps the note of a chat whose deletion failed', async () => {
+    const subject = await chat()
+    await subject.call(subject.request([await subject.hunks('a.ts')]))
+    vi.spyOn(host!.deps.store, 'purgeConversation').mockRejectedValueOnce(new Error('disk full'))
+
+    await expect(host!.purgeConversation(HOST_TEST_SESSION, async () => {})).rejects.toThrow(
+      'disk full'
+    )
+
+    expect(subject.owedNote()).not.toBeNull()
+  })
 })

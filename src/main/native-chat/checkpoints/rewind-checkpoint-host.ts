@@ -346,9 +346,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     runWithWorkspaceRestoreFence: (sessionId, cwd, task) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
-      // bracket access: a revert must queue on the same locks the service's restores hold. No
-      // session owns the fence, so this chat's own sends wait too.
-      return getService()['workspaceLocks'].runRestore(
+      // no session owns the fence, so this chat's own sends wait too
+      return getService().runWorkspaceRestore(
         cwd,
         task,
         workspaceId !== undefined ? { workspaceId } : {}
