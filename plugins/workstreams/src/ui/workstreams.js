@@ -108,11 +108,15 @@ async function loadData() {
   if (!state.selectedId || !state.active.some((ws) => ws.id === state.selectedId)) {
     state.selectedId = state.active[0]?.id ?? null
   }
+  updateCounts()
+  render()
+  await loadProgress()
+}
+
+function updateCounts() {
   statusEl.textContent = `${state.active.length} active · ${state.archived.length} archived${
     state.liaisonPolicy ? ` · ${state.liaisonPolicy.fallbackToOwnerNotice}` : ''
   }`
-  render()
-  await loadProgress()
 }
 
 async function loadProgress() {
@@ -134,11 +138,8 @@ async function loadProgress() {
     ) {
       return
     }
-    if (data.workstream?.id === workstreamId) {
-      state.active = state.active.map((ws) => (ws.id === workstreamId ? data.workstream : ws))
-    }
-    state.progress = data.progress ?? null
-    state.progressStatus = data.progress ? 'checked' : 'unavailable'
+    applyDetail(data, workstreamId)
+    return
   } catch {
     if (sequence !== progressSequence) {
       return
@@ -146,6 +147,34 @@ async function loadProgress() {
     state.progressStatus = 'unavailable'
   }
   updateProgress()
+}
+
+function applyDetail(data, workstreamId) {
+  if (data.workstream?.id === workstreamId && data.workstream.status === 'archived') {
+    state.active = state.active.filter((ws) => ws.id !== workstreamId)
+    state.archived = [data.workstream, ...state.archived.filter((ws) => ws.id !== workstreamId)]
+    state.selectedId = state.active[0]?.id ?? null
+    state.closePreview = null
+    state.progress = null
+    updateCounts()
+    render()
+    void loadProgress()
+    return
+  }
+  const previous = state.active.find((ws) => ws.id === workstreamId)
+  const changed =
+    data.workstream?.id === workstreamId &&
+    JSON.stringify(previous) !== JSON.stringify(data.workstream)
+  if (data.workstream?.id === workstreamId) {
+    state.active = state.active.map((ws) => (ws.id === workstreamId ? data.workstream : ws))
+  }
+  state.progress = data.progress ?? null
+  state.progressStatus = data.progress ? 'checked' : 'unavailable'
+  if (changed) {
+    render()
+  } else {
+    updateProgress()
+  }
 }
 
 function updateProgress() {
@@ -156,17 +185,34 @@ function updateProgress() {
   }
   const step = document.getElementById(`ws-current-${ws?.id}`)
   if (ws && step) {
-    step.textContent = currentStep(ws)
+    step.textContent = rowProgress(ws)
+  }
+  const status = rootEl.querySelector('[data-workstream-status]')
+  if (ws && status?.getAttribute('data-workstream-status') === ws.id) {
+    status.textContent = workstreamStatusText(ws)
   }
 }
 
 function currentStep(ws) {
-  return (
-    ws.summary?.stand ||
-    ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
-    (ws.id === state.selectedId && t.progress[state.progress?.currentStep]) ||
-    t.progress.noStep
-  )
+  const p = t.progress
+  if (ws.id !== state.selectedId || !state.progress) {
+    return state.progressStatus === 'loading' ? p.checking : p.unavailable
+  }
+  const step = p[state.progress.currentStep]
+  return state.progress.agentsIdle
+    ? [p.noAgentsWorking, step].filter(Boolean).join(' · ')
+    : step || p.unavailable
+}
+
+function lastReport(ws) {
+  const p = t.progress
+  return ws.summary
+    ? `${p.reported}: ${new Date(ws.summary.updatedAt).toLocaleString()} · ${ws.summary.stand}`
+    : p.noReport
+}
+
+function rowProgress(ws) {
+  return ws.id === state.selectedId ? `${currentStep(ws)} · ${lastReport(ws)}` : lastReport(ws)
 }
 
 function renderProgress(ws) {
@@ -227,7 +273,7 @@ function renderProgress(ws) {
     ws.summary
       ? el('p', {
           className: 'ws-meta',
-          text: `${p.reported}: ${new Date(ws.summary.updatedAt).toLocaleString()}`
+          text: lastReport(ws)
         })
       : null,
     ws.stopReason ? el('p', { className: 'ws-wait', text: ws.stopReason }) : null,
@@ -279,6 +325,9 @@ function workstreamStatusText(ws) {
   if (ws.status === 'stopped') {
     return `Stopped · ${ws.stopReason || 'The workstream stopped.'}`
   }
+  if (ws.id === state.selectedId && state.progress?.agentsIdle) {
+    return `Active · ${t.progress.noAgentsWorking}`
+  }
   if (ws.orchestratorSessionId) {
     return 'Active · Orchestrator session started.'
   }
@@ -312,6 +361,7 @@ function scheduleStatusRefresh() {
   const projectKey = state.projectKey
   statusRefreshTimer = setTimeout(
     async () => {
+      const sequence = ++progressSequence
       try {
         const data = await invoke('panel.read', {
           projectKey,
@@ -320,20 +370,16 @@ function scheduleStatusRefresh() {
         })
         if (
           version !== statusRefreshVersion ||
+          sequence !== progressSequence ||
           projectKey !== state.projectKey ||
           !data.workstream
         ) {
           return
         }
-        const index = state.active.findIndex((ws) => ws.id === selected.id)
-        if (index === -1) {
+        if (!state.active.some((ws) => ws.id === selected.id)) {
           return
         }
-        state.active[index] = data.workstream
-        const status = rootEl.querySelector('[data-workstream-status]')
-        if (status?.getAttribute('data-workstream-status') === selected.id) {
-          status.textContent = workstreamStatusText(data.workstream)
-        }
+        applyDetail(data, selected.id)
       } catch (error) {
         if (version === statusRefreshVersion) {
           statusEl.textContent = `Could not refresh workstream: ${error instanceof Error ? error.message : String(error)}`
@@ -440,7 +486,7 @@ function renderActiveTab() {
               el('span', {
                 id: `ws-current-${ws.id}`,
                 className: 'ws-meta',
-                text: currentStep(ws)
+                text: rowProgress(ws)
               }),
               ws.decisions.some((decision) => decision.state !== 'settled')
                 ? el('span', { className: 'ws-wait', text: t.progress.waiting })
@@ -665,7 +711,19 @@ function renderArchiveTab() {
     ...(state.archived.length
       ? state.archived.map((ws) =>
           el('div', { className: 'ws-row' }, [
-            el('span', { text: `${ws.name} (archived · epoch ${ws.lifecycleEpoch})` }),
+            el('div', {}, [
+              el('strong', { text: `${ws.name} (archived · epoch ${ws.lifecycleEpoch})` }),
+              ws.activity?.findLast((activity) => activity.payload?.completion)
+                ? el('p', {
+                    text: ws.activity.findLast((activity) => activity.payload?.completion).summary
+                  })
+                : null,
+              el('p', { className: 'ws-meta', text: lastReport(ws) }),
+              ws.summary?.next ? el('p', { text: `${t.progress.next}: ${ws.summary.next}` }) : null,
+              ws.summary?.risks
+                ? el('p', { text: `${t.progress.risks}: ${ws.summary.risks}` })
+                : null
+            ]),
             el('button', {
               type: 'button',
               text: t.reopen,
@@ -687,6 +745,10 @@ function renderArchiveTab() {
 }
 
 function render() {
+  const focused = document.activeElement
+  const focusLabel = focused && rootEl.contains(focused) ? focused.getAttribute('aria-label') : null
+  const selectionStart = focused?.selectionStart
+  const selectionEnd = focused?.selectionEnd
   for (const btn of tabBtns) {
     const tab = btn.getAttribute('data-tab')
     btn.setAttribute('aria-selected', String(tab === state.tab))
@@ -707,6 +769,15 @@ function render() {
         ? renderArchiveTab()
         : renderActiveTab()
   rootEl.replaceChildren(view)
+  if (focusLabel) {
+    const input = Array.from(rootEl.querySelectorAll('input')).find(
+      (node) => node.getAttribute('aria-label') === focusLabel
+    )
+    input?.focus({ preventScroll: true })
+    if (typeof selectionStart === 'number' && typeof selectionEnd === 'number') {
+      input?.setSelectionRange(selectionStart, selectionEnd)
+    }
+  }
   scheduleStatusRefresh()
 }
 

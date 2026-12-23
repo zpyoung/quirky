@@ -547,10 +547,10 @@
     },
     {
       "id": "workstreams-packaged-delivery",
-      "sourceSha": "6612513c7a2c1dd326e06255fa2f64c5c3fa3b0c",
-      "runId": 49444910104,
+      "sourceSha": "8aa6f212679de70fc2e9fde25b225488646b34c2",
+      "runId": 51409494402,
       "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
-      "artifacts": ["workstreams-release"]
+      "artifacts": ["appearance-screenshots"]
     },
     {
       "id": "chat-release-boundary",

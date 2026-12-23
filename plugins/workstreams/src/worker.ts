@@ -3,6 +3,7 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
+import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
@@ -186,18 +187,15 @@ export default definePlugin({
         return { ok: true }
       }
       const catalog = await context.projects.catalog().catch(() => null)
-      if (catalog && context.ownerApprovals) {
+      if (catalog) {
         await withServices(context, async (services) => {
           for (const projectKey of catalog.approved) {
             await publishWorkstreamUpdates(context, services.db, projectKey)
             const page = await context.ownerApprovals
-              .changes({ projectKey, limit: 50 })
+              ?.changes({ projectKey, limit: 50 })
               .catch(() => null)
-            if (!page) {
-              continue
-            }
             const list = services.db.listWorkstreams(projectKey, { includeRestricted: true })
-            for (const item of page.items) {
+            for (const item of page?.items ?? []) {
               if (item.state !== 'answered') {
                 continue
               }
@@ -214,6 +212,11 @@ export default definePlugin({
                   actor: item.actor ?? 'owner',
                   role: 'owner'
                 })
+              }
+            }
+            for (const ws of services.db.listWorkstreams(projectKey)) {
+              if (ws.status === 'active' && !ws.restricted) {
+                await reconcileWorkstreamCompletion(context, services.db, ws)
               }
             }
           }
