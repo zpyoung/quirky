@@ -31,15 +31,23 @@ const hooks = vi.hoisted(() => ({ step: null as null | Step }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
-  const ops = ['chmod', 'link', 'lstat', 'mkdir', 'open', 'realpath', 'rename', 'rm'] as const
-  const stepped = ops.map((op) => [
-    op,
-    async (...args: unknown[]) => {
+  const stepped =
+    <Args extends unknown[], Result>(op: string, run: (...args: Args) => Promise<Result>) =>
+    async (...args: Args): Promise<Result> => {
       hooks.step?.({ op, from: String(args[0]), to: String(args[1]) })
-      return Reflect.apply(actual[op], actual, args)
+      return run(...args)
     }
-  ])
-  return { ...actual, ...Object.fromEntries(stepped) }
+  return {
+    ...actual,
+    chmod: stepped('chmod', actual.chmod),
+    link: stepped('link', actual.link),
+    lstat: stepped('lstat', actual.lstat),
+    mkdir: stepped('mkdir', actual.mkdir),
+    open: stepped('open', actual.open),
+    realpath: stepped('realpath', actual.realpath),
+    rename: stepped('rename', actual.rename),
+    rm: stepped('rm', actual.rm)
+  }
 })
 
 const BEFORE = 'before\n'
