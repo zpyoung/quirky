@@ -5,6 +5,7 @@ import {
   type DashboardSnapshot,
   type DashboardWorkspace
 } from '../../../../shared/dashboard-snapshot'
+import { dashboardAskSummary } from './dashboard-ask-summary'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
@@ -239,7 +240,10 @@ export function buildDashboardSnapshot(
         statusUpdatedAt: row.entry.updatedAt,
         // `isAgentSubjectUnread`, the rule the sidebar card bolds by too.
         unseen,
-        askSummary: bucket === 'attention' ? (row.entry.interactivePrompt ?? undefined) : undefined,
+        askSummary:
+          bucket === 'attention'
+            ? dashboardAskSummary(row.entry.interactivePrompt, row.entry.toolName)
+            : undefined,
         conversationName: boundedLabelOrUndefined(
           rowConversationName(
             row,
