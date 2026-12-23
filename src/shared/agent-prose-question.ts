@@ -5,15 +5,30 @@ const INTERROGATIVE_CUE =
   /\b(should|shall|would|could|can|do|does|did|is|are|was|were|will|may|might|which|what|how|when|where|who|whom|whose|why)\b/i
 const CHOICE_CUE =
   /\b(or|either|option|options|prefer|choose|pick|confirm|proceed|let me know|want me to|approve)\b/i
-const ENUMERATED_CHOICE = /^\s*(?:\d+[.)]|[-*]|\(?[a-z]\))\s+\S/im
+const ENUMERATED_CHOICE = /^\s*(?:\d+[.)]|[-*]|\(?[a-z]\))\s+/im
+const ENUMERATED_CHOICE_LINE = new RegExp(`(${ENUMERATED_CHOICE.source}\\S[^\\n]*)`, 'gim')
 const CHECK_RESULT =
   /^(?:all\b[^?]*\b(?:tests?|checks?)\b|tests?\b|checks?\b|lint\b|format\b|build\b)[^?]*\b(?:passed?|green|succeeded)\b/i
-const AWAITING_CHOICE =
-  /^(?:i(?:['’]ll| will) wait|i(?:['’]m| am) waiting|waiting) for your (?:choice|decision|selection)\b/i
 const RESOLVED_CHOICE =
-  /\b(?:i|we)(?:['’]ve| have)? (?:chose|chosen|picked|selected|implemented|built|went with)\b/i
+  /\b(?:i|we)(?:['’]ve| have)? (?:chose|chosen|picked|selected|went with|used|implemented|built|changed|made|set|switched|capped|added|removed|pushed|left\b[^.!?]*\bin place)\b|\b(?:i['’]m|we['’]re|i am|we are) going with\b|^going with\b|^done and pushed\b|\b(?:it['’]s|i['’]m|we['’]re|i am|we are|(?:it|this|that|everything|the (?:work|change|implementation|code|branch|pr)) (?:is|has been)) (?:done|pushed)\b/i
+const NON_PROSE_QUESTION = /^\s*(?:#{1,6}\s|>)/m
 
-/** The final prose question, including options followed by checks or an explicit wait for a choice. */
+function reportsCompletedWork(text: string): boolean {
+  return text
+    .replace(/[*_]/g, '')
+    .split(/(?<=[.!?;])\s+|,\s*(?:but|and)\s+/i)
+    .filter((sentence) => !CHECK_RESULT.test(sentence))
+    .some((sentence) =>
+      RESOLVED_CHOICE.test(
+        sentence.replace(
+          /\b(?:when|once|if|unless|until|before|after|will|(?:i|we)['’]ll)\b[^.!?;]*/gi,
+          ''
+        )
+      )
+    )
+}
+
+/** The final prose question, including questions followed by options or closing explanations. */
 export function finalProseQuestion(message: string | null | undefined): string | null {
   if (!message) {
     return null
@@ -25,41 +40,65 @@ export function finalProseQuestion(message: string | null | undefined): string |
     .filter((paragraph) => paragraph.length > 0)
   const paragraph = paragraphs.at(-1) ?? ''
   if (paragraph.includes('?')) {
+    if (NON_PROSE_QUESTION.test(paragraph)) {
+      return null
+    }
     return INTERROGATIVE_CUE.test(paragraph) ||
       CHOICE_CUE.test(paragraph) ||
       ENUMERATED_CHOICE.test(paragraph)
       ? paragraph
       : null
   }
-  const tail = CHECK_RESULT.test(paragraph) ? paragraphs.slice(0, -1) : paragraphs
-  let index = tail.length - 1
-  if (AWAITING_CHOICE.test(tail[index] ?? '')) {
-    while (index >= 0 && !ENUMERATED_CHOICE.test(tail[index] ?? '')) {
-      if (RESOLVED_CHOICE.test(tail[index] ?? '')) {
+  const blocks = paragraphs
+    .flatMap((part) => part.split(ENUMERATED_CHOICE_LINE))
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+  let closingParagraphs = 0
+  let choicesAfter = 0
+  for (let index = blocks.length - 1; index >= 0; index -= 1) {
+    const question = blocks[index] ?? ''
+    const plainText = question.replace(/[*_]/g, '')
+    if (NON_PROSE_QUESTION.test(question)) {
+      return null
+    }
+    if (ENUMERATED_CHOICE.test(question)) {
+      choicesAfter += 1
+      continue
+    }
+    if (plainText.includes('?')) {
+      if (!plainText.endsWith('?') || !INTERROGATIVE_CUE.test(plainText)) {
         return null
       }
-      index -= 1
+      if (choicesAfter >= 2) {
+        return question
+      }
+      let before = index - 1
+      const gap = blocks[before] ?? ''
+      if (!ENUMERATED_CHOICE.test(gap)) {
+        if (NON_PROSE_QUESTION.test(gap) || reportsCompletedWork(gap) || gap.includes('?')) {
+          return null
+        }
+        before -= 1
+      }
+      let choicesBefore = 0
+      while (before >= 0 && ENUMERATED_CHOICE.test(blocks[before] ?? '')) {
+        choicesBefore += 1
+        before -= 1
+      }
+      return choicesBefore >= 2 ? question : null
+    }
+    if (reportsCompletedWork(question)) {
+      return null
+    }
+    if (CHECK_RESULT.test(plainText)) {
+      continue
+    }
+    closingParagraphs += 1
+    if (choicesAfter > 0 || closingParagraphs > 2) {
+      return null
     }
   }
-  let choices = 0
-  let question = ''
-  while (index >= 0) {
-    const part = tail[index] ?? ''
-    const firstChoice = part.search(ENUMERATED_CHOICE)
-    if (firstChoice === -1) {
-      question = part
-      break
-    }
-    choices += (part.match(/^\s*(?:\d+[.)]|[-*]|\(?[a-z]\))\s+\S/gim) ?? []).length
-    question = part.slice(0, firstChoice).trim()
-    if (question) {
-      break
-    }
-    index -= 1
-  }
-  return choices >= 2 && question.endsWith('?') && INTERROGATIVE_CUE.test(question)
-    ? question
-    : null
+  return null
 }
 
 /**
