@@ -253,6 +253,20 @@ describe('MercuryProposalService', () => {
     expect(h.bots.get('b1')?.name).toBe('Raced')
   })
 
+  it('keeps a cancelled proposal rejected and never applies it', async () => {
+    const h = harness()
+    const proposal = await h.service.propose(AVATAR, 'bot_update', {
+      botId: 'b1',
+      baseRevision: h.revision(),
+      name: 'Not applied'
+    })
+    h.held[0]?.answer('cancelled')
+    await settle()
+
+    expect(h.store.get(proposal.proposalId)?.status).toBe('rejected')
+    expect(h.writes).toEqual([])
+  })
+
   it('rejects, expires, restores and retries, auditing actor and outcome', async () => {
     const h = harness()
     const rejected = await h.service.propose(AVATAR, 'bot_update', {
