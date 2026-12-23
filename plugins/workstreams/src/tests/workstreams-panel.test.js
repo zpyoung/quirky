@@ -79,6 +79,8 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     orchestratorSessionId: null,
     lifecycleEpoch: 1,
     revision: 1,
+    members: [],
+    sessions: [],
     todos: [],
     rules: [],
     decisions: []
@@ -128,8 +130,9 @@ afterEach(() => {
 it('does not poll existing workstreams without an orchestrator', async () => {
   const panel = await openPanel({ existing: true })
   expect(panel.status()).toBe('Active · No orchestrator session.')
+  const reads = detailReads()
   await vi.advanceTimersByTimeAsync(300_000)
-  expect(detailReads()).toBe(0)
+  expect(detailReads() - reads).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -137,8 +140,9 @@ it('bounds startup polling for a newly created workstream and keeps Refresh usab
   const panel = await openPanel()
   await panel.create()
   expect(panel.status()).toContain('startup pending')
+  const loadReads = detailReads()
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(detailReads()).toBeGreaterThan(0)
+  expect(detailReads() - loadReads).toBeGreaterThan(0)
   expect(panel.status()).toContain("hasn't started. Refresh to check again.")
   expect(vi.getTimerCount()).toBe(0)
   const reads = detailReads()
@@ -147,6 +151,7 @@ it('bounds startup polling for a newly created workstream and keeps Refresh usab
   panel.update({ orchestratorSessionId: 'session-started' })
   await panel.refresh()
   await vi.advanceTimersByTimeAsync(0)
+  expect(detailReads() - reads).toBe(1)
   expect(panel.status()).toBe('Active · Orchestrator session started.')
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -157,9 +162,10 @@ it.each([
 ])('stops polling when startup settles: %j', async (outcome) => {
   const panel = await openPanel()
   await panel.create()
+  const reads = detailReads()
   panel.update(outcome)
   await vi.advanceTimersByTimeAsync(1000)
-  expect(detailReads()).toBe(1)
+  expect(detailReads() - reads).toBe(1)
   expect(panel.status()).toContain(outcome.stopReason || 'Orchestrator session started.')
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -168,5 +174,8 @@ it('does not expect an orchestrator without a home workspace', async () => {
   const panel = await openPanel({ homeWorkspaceId: null })
   await panel.create()
   expect(panel.status()).toBe('Active · No orchestrator session.')
+  const reads = detailReads()
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(detailReads() - reads).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })

@@ -70,7 +70,7 @@ export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_create',
     description:
-      'Create a workstream with home docs and optional local or remote repo and folder members. Set launchOrchestrator to start its coordinator; reuse operationId when retrying.',
+      'Create a workstream with home docs and optional local or remote repo and folder members. Set launchOrchestrator to start its coordinator; reuse operationId when retrying. Returns before startup finishes: orchestratorSessionId is null while starting. Read workstreams_show for the session ID or stopReason if stopped.',
     inputSchema: z.toJSONSchema(createWorkstreamArgs, { io: 'input' })
   },
   {
@@ -224,7 +224,7 @@ export async function dispatchWorkstreamTool(
       skill: {
         name: 'quirky-workstreams',
         instructions:
-          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. Use the returned orchestratorSessionId to message the coordinator.'
+          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
       },
       tools: WORKSTREAM_TOOL_CATALOG
     }
