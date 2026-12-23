@@ -5,6 +5,7 @@ import {
   buildLiaisonPreamble,
   buildOrchestratorPreamble,
   type TodoState,
+  type TrackerLink,
   type WorkstreamRecord,
   type WorkstreamTodo
 } from './workstream-types'
@@ -23,6 +24,40 @@ export class WorkstreamCoordination {
     private readonly ports: CoordinationPorts,
     private readonly nowMs: () => number = () => Date.now()
   ) {}
+
+  /** Links a verified issue reference without replacing a concurrent update. */
+  setTracker(input: {
+    projectKey: string
+    workstreamId: string
+    expectedRevision: number
+    tracker: TrackerLink
+    actor: string
+  }): { ok: true; workstream: WorkstreamRecord } | { ok: false; code: string; reason: string } {
+    return this.db.transaction(() => {
+      const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
+      if (!ws) {
+        return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
+      }
+      if (ws.revision !== input.expectedRevision) {
+        return { ok: false as const, code: 'stale_revision', reason: 'Read the workstream again.' }
+      }
+      ws.tracker = input.tracker
+      ws.revision += 1
+      ws.updatedAt = this.nowMs()
+      ws.activity.push({
+        id: `act_${randomUUID().slice(0, 8)}`,
+        kind: 'milestone',
+        actor: input.actor,
+        summary: `Linked issue ${input.tracker.id}`,
+        payload: null,
+        createdAt: ws.updatedAt
+      })
+      if (!this.db.updateWorkstreamCas(ws, input.expectedRevision)) {
+        return { ok: false as const, code: 'stale_revision', reason: 'Read the workstream again.' }
+      }
+      return { ok: true as const, workstream: ws }
+    })
+  }
 
   addTodo(input: {
     projectKey: string

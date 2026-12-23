@@ -40,6 +40,12 @@ function callerProjects(plugin: ValidDiscoveredPlugin, caller: Caller) {
   const approved = new Set(deviceGrants(caller.subject, plugin.pluginKey))
   return grants.filter((key) => approved.has(key))
 }
+function relatedReadProjects(plugin: ValidDiscoveredPlugin, caller: Caller) {
+  return plugin.manifest.requires?.['projects.relatedReads'] === 1 && caller.kind !== 'bot'
+    ? { readProjectKeys: callerProjects(plugin, caller) }
+    : {}
+}
+
 export function scopedPanelCaller(
   plugin: ValidDiscoveredPlugin,
   commandId: string,
@@ -71,7 +77,7 @@ export function scopedPanelCaller(
   if (!permitted.includes(projectKey)) {
     throw new Error('scope_denied')
   }
-  return { ...identity, projectKeys: [projectKey] }
+  return { ...identity, projectKeys: [projectKey], ...relatedReadProjects(plugin, caller) }
 }
 
 export function scopedToolCaller(
@@ -102,7 +108,7 @@ export function scopedToolCaller(
     ) {
       throw new Error('scope_denied')
     }
-    return { ...caller, projectKeys: [projectKey] }
+    return { ...caller, projectKeys: [projectKey], ...relatedReadProjects(plugin, caller) }
   }
   if (
     !caller ||
@@ -111,7 +117,7 @@ export function scopedToolCaller(
   ) {
     throw new Error('scope_denied')
   }
-  return { ...caller, projectKeys: [projectKey] }
+  return { ...caller, projectKeys: [projectKey], ...relatedReadProjects(plugin, caller) }
 }
 
 export async function invokePluginCommand(
@@ -191,7 +197,8 @@ export async function invokePluginCommand(
     if (
       !live ||
       live.clientKind !== panel.clientKind ||
-      panel.projectKeys.some((key) => !live.projectKeys.includes(key))
+      panel.projectKeys.some((key) => !live.projectKeys.includes(key)) ||
+      panel.readProjectKeys?.some((key) => !live.readProjectKeys?.includes(key))
     ) {
       throw new Error('scope_denied')
     }
@@ -227,7 +234,11 @@ export async function invokePluginCommand(
   }
   if (panel) {
     const again = scopedPanelCaller(current, commandId, args, caller)
-    if (!again || panel.projectKeys.some((key) => !again.projectKeys.includes(key))) {
+    if (
+      !again ||
+      panel.projectKeys.some((key) => !again.projectKeys.includes(key)) ||
+      panel.readProjectKeys?.some((key) => !again.readProjectKeys?.includes(key))
+    ) {
       throw new Error('scope_denied')
     }
     if (
@@ -243,7 +254,10 @@ export async function invokePluginCommand(
     return result
   }
   if (scoped) {
-    scopedToolCaller(current, commandId, args, caller)
+    const again = scopedToolCaller(current, commandId, args, caller)
+    if (scoped.readProjectKeys?.some((key) => !again?.readProjectKeys?.includes(key))) {
+      throw new Error('scope_denied')
+    }
     return toolRequest.parse(args).method === 'list'
       ? toolCatalog.parse(result)
       : toolResult.parse(result)

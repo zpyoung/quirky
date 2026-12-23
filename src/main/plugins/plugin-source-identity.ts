@@ -93,6 +93,9 @@ export function authorizeSource(
         plugin.manifest.contributes.calls,
         plugin.manifest.contributes.exports,
         plugin.manifest.contributes.panelCommands,
+        ...(plugin.manifest.requires?.['projects.relatedReads'] === 1
+          ? ['projects.relatedReads@1']
+          : []),
         ...(plugin.manifest.contributes.provides || plugin.manifest.contributes.requests
           ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
           : []),

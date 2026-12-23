@@ -1,5 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { readFileSync } from 'node:fs'
+import { WorkstreamLifecycle } from '../../../plugins/workstreams/src/domain/workstream-lifecycle'
+import { readWorkstreamProgress } from '../../../plugins/workstreams/src/domain/workstream-progress'
+import { WorkstreamsDb } from '../../../plugins/workstreams/src/store/workstreams-db'
+import { scopedPanelCaller, scopedToolCaller } from './plugin-command-invocation'
+import { workspaceInspectResult } from '../../shared/plugins/workspace-operations'
+import { sessionListResult } from '../../shared/plugins/session-operations'
+import { repositoryResult } from '../../shared/plugins/repository-reviews'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
@@ -81,6 +89,222 @@ describe('startPluginWorker', () => {
 
     expect(onExit).toHaveBeenCalledOnce()
     expect(onExit).toHaveBeenCalledWith(23)
+  })
+
+  it('reads a cross-project workstream through the worker transport without authorizing cross-project mutations', async () => {
+    const manifest = pluginManifestSchema.parse(
+      JSON.parse(
+        readFileSync(
+          new URL('../../../plugins/workstreams/quirky-plugin.json', import.meta.url),
+          'utf8'
+        ).replace('__FIRST_V2_HOST__', '2.0.0')
+      )
+    )
+    const projectKey = 'project:service'
+    const webProject = 'project:web'
+    const worktreeId = 'web::/worktrees/own-name'
+    const catalog = {
+      approved: [projectKey, webProject],
+      projects: [
+        { id: 'service', displayName: 'Service', sourceRepoIds: ['service'] },
+        { id: 'web', displayName: 'Web', sourceRepoIds: ['web'] }
+      ],
+      repos: [{ id: 'web', projectGroupId: null }],
+      worktrees: [{ id: worktreeId, repoId: 'web', projectId: 'web' }],
+      folders: [],
+      groups: [],
+      detached: []
+    }
+    const db = new WorkstreamsDb(':memory:')
+    const created = await new WorkstreamLifecycle(db, {}).create({
+      operationId: 'create',
+      projectKey,
+      name: 'Own name',
+      launchOrchestrator: false,
+      attachedWorkspaces: [
+        {
+          workspaceId: 'quirky.workstreams:folder:home',
+          hostId: 'local',
+          label: 'Home',
+          isFolder: true
+        },
+        { workspaceId: worktreeId, repoId: 'web', hostId: 'local', label: 'Web', isFolder: false }
+      ]
+    })
+    if (created.status !== 'created') {
+      throw new Error(created.reason)
+    }
+    const source = {
+      manifest,
+      pluginKey: 'quirky.workstreams',
+      rootDir: '/plugin',
+      isDev: false,
+      contentHash: null,
+      consentFingerprint: '',
+      projectScopes: catalog.approved
+    }
+    const owner = { kind: 'desktop', subject: 'owner' } as const
+    const child = new FakeChild()
+    const responses = new Map<number, ReturnType<typeof Promise.withResolvers<unknown>>>()
+    let nextCallId = 10
+    child.send.mockImplementation((message: PluginWorkerParentMessage) => {
+      if (message.type === 'hostResult') {
+        const response = responses.get(message.callId)
+        responses.delete(message.callId)
+        if (message.ok) {
+          response?.resolve(message.value)
+        } else {
+          response?.reject(new Error(message.error))
+        }
+      }
+    })
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async (method, params) => {
+      const key =
+        params && typeof params === 'object' && 'projectKey' in params ? params.projectKey : null
+      if (method === 'workspaces.inspect') {
+        return {
+          ok: true,
+          value: {
+            exists: true,
+            reachable: true,
+            kind: key === webProject ? 'git' : 'folder',
+            branch: key === webProject ? 'ws/own-name' : null,
+            headOid: key === webProject ? 'a'.repeat(40) : null,
+            dirty: false,
+            dirtyPaths: [],
+            unpushedCommits: 0,
+            merged: false,
+            activeSessions: 0
+          }
+        }
+      }
+      if (method === 'sessions.list') {
+        return {
+          ok: true,
+          value: {
+            sessions:
+              key === webProject
+                ? [
+                    {
+                      sessionId: 'web-worker',
+                      workspaceId: worktreeId,
+                      workspaceName: 'Web',
+                      agent: 'claude',
+                      title: 'Own name web',
+                      state: 'active',
+                      unavailable: null
+                    }
+                  ]
+                : []
+          }
+        }
+      }
+      return {
+        ok: true,
+        value: {
+          state: 'open',
+          identity: { provider: 'github', repo: 'owner/web', number: 19 },
+          headSha: 'a'.repeat(40)
+        }
+      }
+    })
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['panel.read', 'tools.dispatch']
+    const ready = start(child, {
+      prepare: {
+        activationId,
+        commands,
+        events: [],
+        contracts: Object.fromEntries(Object.entries(manifest.requires ?? {}))
+      },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands })
+    const worker = await ready
+    const request = (invocationId: number, method: string, params: unknown) => {
+      const response = Promise.withResolvers<unknown>()
+      const callId = nextCallId++
+      responses.set(callId, response)
+      child.emit('message', { type: 'hostCall', invocationId, callId, method, params })
+      return response.promise
+    }
+    try {
+      const reading = worker.invokeCommand(
+        'panel.read',
+        { projectKey },
+        scopedPanelCaller(source, 'panel.read', { projectKey }, owner)
+      )
+      const progress = await readWorkstreamProgress(
+        {
+          projects: { catalog: async () => catalog },
+          workspaces: {
+            inspect: async (params) =>
+              workspaceInspectResult.parse(await request(0, 'workspaces.inspect', params))
+          },
+          sessions: {
+            inspect: async () => {
+              throw new Error('No recorded sessions')
+            },
+            list: async (params) =>
+              sessionListResult.parse(await request(0, 'sessions.list', params))
+          },
+          repositoryReviews: {
+            inspect: async (params) =>
+              repositoryResult.parse(await request(0, 'repositoryReviews.inspect', params))
+          }
+        },
+        created.workstream
+      )
+      expect(progress.members).toMatchObject([
+        { workspace: 'folder', review: { state: 'not-applicable' } },
+        {
+          workspace: 'git',
+          branch: 'ws/own-name',
+          review: { state: 'open', identity: { repo: 'owner/web', number: 19 } }
+        }
+      ])
+      expect(progress.sessions).toContainEqual(
+        expect.objectContaining({ sessionId: 'web-worker', state: 'active' })
+      )
+      child.emit('message', { type: 'commandResult', callId: 0, ok: true, value: progress })
+      await reading
+      const toolArgs = {
+        method: 'call',
+        projectKey,
+        name: 'workstreams_show',
+        input: { id: created.workstream.id }
+      }
+      const tool = worker.invokeCommand(
+        'tools.dispatch',
+        toolArgs,
+        scopedToolCaller(source, 'tools.dispatch', toolArgs, { kind: 'avatar', subject: 'avatar' })
+      )
+      await expect(request(1, 'sessions.list', { projectKey: webProject })).resolves.toMatchObject({
+        sessions: [{ sessionId: 'web-worker' }]
+      })
+      const reads = executeHostCall.mock.calls.length
+      for (const method of [
+        'sessions.launch',
+        'sessions.send',
+        'sessions.stop',
+        'workspaces.writeFile',
+        'workspaces.createWorktree',
+        'requests.send'
+      ]) {
+        await expect(request(1, method, { projectKey: webProject })).rejects.toThrow(
+          'no active command'
+        )
+      }
+      await expect(
+        request(1, 'sessions.list', { projectKey: 'project:ungranted' })
+      ).rejects.toThrow('no active command')
+      expect(executeHostCall).toHaveBeenCalledTimes(reads)
+      child.emit('message', { type: 'commandResult', callId: 1, ok: true, value: {} })
+      await tool
+    } finally {
+      db.close()
+      worker.kill()
+    }
   })
 
   it('keeps a dependency grant private to one live provider invocation', async () => {

@@ -27,6 +27,7 @@ export type WorkstreamProgress = {
 }
 
 type ProgressPorts = {
+  invocation?: Context['invocation']
   projects?: Pick<Context['projects'], 'catalog'>
   workspaces?: Pick<Context['workspaces'], 'inspect'>
   sessions?: Pick<Context['sessions'], 'inspect'> & Partial<Pick<Context['sessions'], 'list'>>
@@ -47,8 +48,18 @@ export async function readWorkstreamProgress(
   ws: WorkstreamRecord
 ): Promise<WorkstreamProgress> {
   const catalog = await context.projects?.catalog().catch(() => null)
-  const projectKeys = new Map(
-    ws.members.map((member) => [member.memberKey, memberProjectKey(catalog, ws.projectKey, member)])
+  const readProjects = context.invocation?.readProjectKeys
+  const permitted = readProjects
+    ? new Set([...readProjects, ...(context.invocation?.projectKeys ?? [])])
+    : null
+  const projectKeys = new Map<string, string | null>(
+    ws.members.map((member) => {
+      const projectKey = memberProjectKey(catalog, ws.projectKey, member)
+      return [
+        member.memberKey,
+        projectKey && (!permitted || permitted.has(projectKey)) ? projectKey : null
+      ]
+    })
   )
   type Directory = Awaited<ReturnType<Context['sessions']['list']>>
   const directories = new Map<string, Promise<Directory | null>>()

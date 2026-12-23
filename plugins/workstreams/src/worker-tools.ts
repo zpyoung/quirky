@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { attachMemberArgs, createWorkstreamArgs, setTrackerArgs } from './workstream-tool-inputs'
 import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
 import type { WorkstreamDecisions } from './domain/workstream-decisions'
@@ -10,59 +11,6 @@ import type { WorkstreamProgress } from './domain/workstream-progress'
 import { memberProjectKey, workspaceIdentity } from './domain/member-project'
 import type { WorkstreamRecord } from './domain/workstream-types'
 import { sha256Hex, type WorkstreamsDb } from './store/workstreams-db'
-
-const createWorkstreamArgs = z.strictObject({
-  name: z.string().min(1),
-  goal: z.string().optional(),
-  workerCap: z.number().int().min(1).max(32).optional(),
-  liaisonEnabled: z.boolean().optional(),
-  operationId: z.string().min(1).optional(),
-  launchOrchestrator: z.boolean().optional(),
-  orchestratorAgent: z.string().min(1).optional(),
-  initialRepos: z
-    .array(
-      z.strictObject({
-        repoId: z.string().min(1),
-        hostId: z.string().min(1).optional(),
-        baseRef: z.string().min(1).optional(),
-        label: z.string().min(1).optional()
-      })
-    )
-    .optional(),
-  attachedWorkspaces: z
-    .array(
-      z.strictObject({
-        workspaceId: z.string().min(1),
-        hostId: z.string().min(1),
-        label: z.string().min(1),
-        isFolder: z.boolean(),
-        repoId: z.string().nullable().optional(),
-        branch: z.string().nullable().optional()
-      })
-    )
-    .optional()
-})
-
-const attachMemberArgs = z.strictObject({
-  id: z.string().min(1),
-  expectedRevision: z.number().int().positive(),
-  workspaceId: z.string().min(1),
-  hostId: z.string().min(1),
-  label: z.string().min(1),
-  isFolder: z.boolean(),
-  repoId: z.string().min(1).nullable().optional(),
-  branch: z.string().nullable().optional(),
-  workers: z
-    .array(
-      z.strictObject({
-        sessionId: z.string().min(1),
-        agent: z.string().min(1),
-        model: z.string().nullable().optional(),
-        startedAt: z.iso.datetime().optional()
-      })
-    )
-    .optional()
-})
 
 function toolOutcome(result: { ok: true } | { ok: false; code: string; reason: string }) {
   return result.ok
@@ -96,7 +44,7 @@ export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_create',
     description:
-      'Create a workstream with home docs and optional local or remote repo and folder members. Set launchOrchestrator to start its coordinator; reuse operationId when retrying. Returns before startup finishes: orchestratorSessionId is null while starting. Read workstreams_show for the session ID or stopReason if stopped.',
+      'Create a workstream with home docs and optional local or remote repo and folder members. For work on an existing issue, pass tracker from the issue result (namespace, projectKey, uid, id, revision); a name or goal mentioning the issue does not link it. Set launchOrchestrator to start its coordinator; reuse operationId when retrying. Returns before startup finishes: orchestratorSessionId is null while starting. Read workstreams_show for the session ID or stopReason if stopped.',
     inputSchema: z.toJSONSchema(createWorkstreamArgs, { io: 'input' })
   },
   {
@@ -104,6 +52,12 @@ export const WORKSTREAM_TOOL_CATALOG = [
     description:
       'Attach an existing CLI-created worktree or folder and its already-started worker sessions to a workstream. Read workstreams_show for expectedRevision. Include repoId and branch for PR/MR progress. Open agents in that workspace are discovered from the project session directory; optionally include workers with sessionId and agent to retain agents that have already ended or are remote. Repeat after starting agents later on the same workspace; existing members and sessions are not duplicated. If startedAt is unknown it defaults to registration time. This records associations; it does not launch or take ownership of the workspace or agents.',
     inputSchema: z.toJSONSchema(attachMemberArgs, { io: 'input' })
+  },
+  {
+    name: 'workstreams_tracker_set',
+    description:
+      'Link an existing workstream to a verified issue, including work started by the avatar. Read the issue first and copy its tracker identity; never infer a uid from its title. Read workstreams_show for expectedRevision. This updates the workstream reference only; it does not change the issue state or start work.',
+    inputSchema: z.toJSONSchema(setTrackerArgs, { io: 'input' })
   },
   {
     name: 'workstreams_todo_add',
@@ -257,7 +211,7 @@ export async function dispatchWorkstreamTool(
       skill: {
         name: 'quirky-workstreams',
         instructions:
-          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
+          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. When work is for a filed issue, read that issue and pass its tracker identity to workstreams_create. If a known issue already has a workstream with tracker null, verify the issue identity and repair it with workstreams_tracker_set before reporting progress. Do not file another issue or infer a link from a title alone. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
       },
       tools: WORKSTREAM_TOOL_CATALOG
     }
@@ -293,6 +247,9 @@ export async function dispatchWorkstreamTool(
     }
     case 'workstreams_create': {
       const { operationId, ...input } = createWorkstreamArgs.parse(args)
+      if (input.tracker) {
+        await requireProject(context, input.tracker.projectKey)
+      }
       const outcome = await services.lifecycle.create({
         ...input,
         operationId: operationId ?? `tool_${randomUUID().slice(0, 10)}`,
@@ -301,6 +258,18 @@ export async function dispatchWorkstreamTool(
       return outcome.status === 'created'
         ? { ok: true, value: outcome.workstream }
         : { ok: false, code: outcome.code, message: outcome.reason }
+    }
+    case 'workstreams_tracker_set': {
+      const { id, ...input } = setTrackerArgs.parse(args)
+      await requireProject(context, input.tracker.projectKey)
+      return toolOutcome(
+        services.coordination.setTracker({
+          ...input,
+          projectKey: req.projectKey,
+          workstreamId: id,
+          actor
+        })
+      )
     }
     case 'workstreams_member_attach': {
       const { id, ...input } = attachMemberArgs.parse(args)

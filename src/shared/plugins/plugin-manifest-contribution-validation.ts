@@ -257,12 +257,19 @@ export function validateApi2HostContracts(
     }
   }
   for (const [extension, contract] of [
+    ['projects.relatedReads', 'projects'],
     ['sessions.directory', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals']
   ] as const) {
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
       reject(`${extension}@1 requires ${contract}@1`)
     }
+  }
+  if (
+    manifest.requires?.['projects.relatedReads'] === 1 &&
+    (manifest.requires.invocation !== 1 || !has('projects:read'))
+  ) {
+    reject('projects.relatedReads@1 requires invocation@1 and projects:read')
   }
   if (manifest.requires?.['profile.setup'] && !manifest.profileSetup) {
     reject('profile.setup@1 requires a setup entry')
