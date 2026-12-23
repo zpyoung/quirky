@@ -121,7 +121,14 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
       operationId: 'create-with-agent',
       projectKey: 'folder:p1',
       name: 'Fix checkout',
-      goal: 'Resolve checkout failures'
+      goal: 'Resolve checkout failures',
+      tracker: {
+        namespace: 'quirky.issues',
+        projectKey: 'folder:p1',
+        uid: 'issue-1',
+        id: 'QRK-42',
+        revision: 1
+      }
     }
 
     try {
@@ -141,6 +148,10 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
           systemPrompt: expect.stringContaining(ws.id)
         })
       )
+      const preamble = launch.mock.calls[0]?.[0].systemPrompt
+      expect(preamble).toContain('quirky.issues QRK-42, project folder:p1')
+      expect(preamble).toContain('Read the full issue')
+      expect(preamble).toContain('update the issue to done using its current revision')
       expect(ws.orchestratorSessionId).toBe('session-orchestrator')
       expect(ws.sessions).toEqual([
         expect.objectContaining({

@@ -244,6 +244,11 @@ export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
   return [
     `You are the Orchestrator for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
     `Goal: ${ws.goal || '(none)'}`,
+    ...(ws.tracker?.namespace === 'quirky.issues'
+      ? [
+          `Linked issue: ${ws.tracker.namespace} ${ws.tracker.id}, project ${ws.tracker.projectKey}. Read the full issue with that project's issue tools before starting. When the work is complete, update the issue to done using its current revision.`
+        ]
+      : []),
     `Worker cap: ${ws.workerCap}. Liaison: ${ws.liaisonEnabled ? 'enabled' : 'disabled'}.`,
     `Members:\n${memberLines || '- (home only)'}`,
     `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`
