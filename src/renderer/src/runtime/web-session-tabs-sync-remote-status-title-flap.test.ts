@@ -520,6 +520,46 @@ describe('remote-paired pane: host snapshot mirror vs client byte-derived status
       expect(entry?.interactivePrompt).toBe('Allow Bash(rm -rf)?')
     })
 
+    it('adopts a final prose question over byte status and clears it on the next turn', () => {
+      const store = seedPairedClientStore()
+      replayClientOscWorking(store, T0 + 500)
+      const question = 'Can I proceed with two PRs?'
+      applyHostSnapshot(
+        store,
+        makeHostSnapshot({
+          snapshotVersion: 2,
+          hostNow: T0 + 1_000,
+          includeAgentStatus: true,
+          agentStatusOverrides: {
+            state: 'waiting',
+            agentType: 'codex',
+            mainAgent: { state: 'done', stateStartedAt: T0 + 1_000 },
+            lastAssistantMessage: question
+          }
+        }),
+        T0 + 1_000
+      )
+      const entry = store.getState().agentStatusByPaneKey[MIRROR_PANE_KEY]
+      expect(entry).toMatchObject({ state: 'waiting', lastAssistantMessage: question })
+      expect(entry?.interactivePrompt).toBeUndefined()
+
+      applyHostSnapshot(
+        store,
+        makeHostSnapshot({
+          snapshotVersion: 3,
+          hostNow: T0 + 2_000,
+          includeAgentStatus: true,
+          agentStatusOverrides: {
+            state: 'working',
+            agentType: 'codex',
+            mainAgent: { state: 'working', stateStartedAt: T0 + 2_000 }
+          }
+        }),
+        T0 + 2_000
+      )
+      expect(store.getState().agentStatusByPaneKey[MIRROR_PANE_KEY]?.state).toBe('working')
+    })
+
     it('follows behind-clock host continuation and completion after an HTTP approval', () => {
       const store = seedPairedClientStore()
       replayClientOscWorking(store, T0 + 500)

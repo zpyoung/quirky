@@ -5,6 +5,7 @@ import {
   type InboxItemInput
 } from '../../../shared/avatar/avatar-types'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import { terminalProseQuestion } from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
 import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
@@ -82,6 +83,17 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
   }
   const agentLabel = formatAgentTypeLabel(row.agentType)
   const context = row.lastAssistantMessage?.trim() || null
+  const question = terminalProseQuestion(row)
+  if (question !== null) {
+    return {
+      startedAt: row.stateStartedAt,
+      agentLabel,
+      title: question,
+      command: null,
+      context,
+      hookless: false
+    }
+  }
   if (row.interactivePrompt) {
     const presentation = promptPresentationOf(row.interactivePrompt)
     return {
