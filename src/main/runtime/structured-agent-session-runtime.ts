@@ -74,7 +74,7 @@ import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agen
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
 import { switchAccountHomeResolves } from './structured-agent-switch-account'
-import { offerFailedAvatarTurn } from '../avatar/avatar-started-work'
+import { offerAvatarTurnCompletion } from '../avatar/avatar-started-work'
 import type {
   AgentSessionStatusSummary,
   AgentSessionTurnCompletionEvent
@@ -442,7 +442,13 @@ async function installOnJournal(
       emit: (event) => onTurnAttention(event, installed.readStatusSummary)
     })
   }
-  host.subscribeTurnCompletions({ id: 'avatar-failed-turns', emit: offerFailedAvatarTurn })
+  const reportingHost = host
+  reportingHost.subscribeTurnCompletions({
+    id: 'avatar-started-turns',
+    emit: (event) => {
+      void offerAvatarTurnCompletion(event, (sessionId) => reportingHost.journalSnapshot(sessionId))
+    }
+  })
   // The host starts with its runtime, local or remote, so this is the runtime-start listing.
   const modelCatalog = host.deps.modelCatalog
   void modelCatalog?.prewarm()

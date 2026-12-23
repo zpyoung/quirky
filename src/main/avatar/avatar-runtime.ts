@@ -32,9 +32,12 @@ import {
 import { AvatarHostTurnQueue } from './avatar-host-turn-queue'
 import { AvatarSessionLifecycle } from './avatar-session-lifecycle'
 import { AvatarSessionBriefing } from './avatar-session-briefing'
+import { avatarConversationContinuity } from './avatar-conversation-continuity'
 import { AvatarRelaunch } from './avatar-session-relaunch'
 import { AvatarTurnTracker } from './avatar-turn-tracker'
 import { newestSequence, usageLimitAfter } from './avatar-turn-reading'
+import { getAvatarHold } from './avatar-hold'
+import { isAvatarChatReport } from './avatar-chat-follow-up'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -74,6 +77,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     this.briefing = new AvatarSessionBriefing({
       stores: deps.stores,
       visibleRules: deps.visibleRules,
+      conversation: async (sessionId) => avatarConversationContinuity(await this.host(), sessionId),
       seen: () => this.current.rulesRevision,
       setSeen: (rulesRevision) => this.update({ rulesRevision }),
       now: () => this.now()
@@ -90,6 +94,16 @@ export class AvatarRuntime implements AvatarSessionPort {
         this.steerRulesUpdate(origin)
       },
       inboxItems: (states) => deps.stores.inbox.listByState(states),
+      onBatchDelivered: (items) => {
+        const reports = items.filter(isAvatarChatReport).map((item) => item.id)
+        if (reports.length > 0) {
+          void getAvatarHold()
+            ?.release(reports, 'resolved-elsewhere')
+            .catch((error: unknown) =>
+              this.warn('chat report holds could not be closed', { error: errorText(error) })
+            )
+        }
+      },
       warn: (message, fields) => this.warn(message, fields)
     })
     this.hostTurns = new AvatarHostTurnQueue({
@@ -99,7 +113,7 @@ export class AvatarRuntime implements AvatarSessionPort {
         !this.lifecycle.switching && this.current.status === 'running' && !this.unmeteredMercury(),
       pendingWakes: () => this.current.pendingWakes,
       setPendingWakes: (pendingWakes) => this.update({ pendingWakes }),
-      refreshSeed: () => this.briefing.seed('refresh'),
+      refreshSeed: () => this.briefing.seed('refresh', this.current.sessionId),
       rules: this.briefing,
       freshen: (batch) => freshenInboxBatch(batch, deps.stores.inbox),
       log: (kind, body) => this.log(kind, body),
@@ -120,7 +134,7 @@ export class AvatarRuntime implements AvatarSessionPort {
         }
         this.usageSeen = 0
       },
-      seed: (mode) => this.briefing.seed(mode),
+      seed: (mode, previousSessionId) => this.briefing.seed(mode, previousSessionId),
       markUp: (how) => this.lifecycle.markUp(how),
       goDown: (reason) => this.lifecycle.goDown(reason),
       warn: (message, fields) => this.warn(message, fields),

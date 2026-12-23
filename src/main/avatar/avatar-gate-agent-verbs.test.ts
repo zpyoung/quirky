@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../shared/structured-agent-session-projection'
 import { AvatarGateError } from './avatar-gate'
 import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
 import {
@@ -12,6 +16,9 @@ import {
   userTurn
 } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
+import { sendAvatarAgentMessage } from './avatar-agent-send'
+import { endAvatarChatReportWait, pendingAvatarChatReport } from './avatar-chat-follow-up'
+import { fakeHost } from './avatar-runtime.test-fixture'
 
 const FoundVerbs = z.object({
   verbs: z.array(
@@ -89,6 +96,13 @@ describe('verbs.find', () => {
 describe('agent.message', () => {
   const message = { target: CHAT, text: 'Yes, update the tests.' }
 
+  afterEach(() => {
+    const wait = pendingAvatarChatReport(CHAT.sessionId)
+    if (wait !== null) {
+      endAvatarChatReportWait(wait)
+    }
+  })
+
   it('sends to a chat without asking when its user has been quiet (SC-1)', async () => {
     const harness = createGateHarness(userTurn('nudge the agent'))
     harness.agent.presence = { lastPersonInputAt: NOW - 20 * 60_000, focused: false }
@@ -96,6 +110,66 @@ describe('agent.message', () => {
 
     expect(harness.floor.holds).toEqual([])
     expect(harness.agent.sent).toEqual([{ sessionId: 'chat-1', text: 'Yes, update the tests.' }])
+  })
+
+  it.each([BILLING_WORKTREE, 'folder:billing'])(
+    'tracks a steered chat in %s for completion follow-up',
+    async (worktreeId) => {
+      const worker = fakeHost()
+      const harness = createGateHarness(userTurn('ask the agent to fix the conflict'), {
+        sendChat: (sessionId, text) =>
+          sendAvatarAgentMessage(
+            { host: async () => worker.host, avatarSessionId: () => SESSION_ID },
+            sessionId,
+            text
+          )
+      })
+      harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'worktree.ps', () => ({
+        worktrees: [
+          {
+            worktreeId,
+            path: '/work/billing',
+            agents: [
+              {
+                paneKey: structuredAgentSessionPaneKey(
+                  structuredAgentSessionTabId(CHAT.sessionId),
+                  CHAT.sessionId
+                )
+              }
+            ]
+          }
+        ]
+      }))
+
+      await harness.gate.invoke(SESSION_ID, { verb: 'agent.message', args: message })
+
+      expect(
+        harness.stores.targets.findActive({
+          kind: 'worktree',
+          id: worktreeId,
+          hostId: AVATAR_LOCAL_HOST_ID
+        })
+      ).not.toBeNull()
+      expect(pendingAvatarChatReport(CHAT.sessionId)?.messageId).toBe(
+        worker.sent[0]?.clientMessageId
+      )
+      harness.stores.database.close()
+    }
+  )
+
+  it('still reports the send when the chat workspace cannot be read', async () => {
+    const harness = createGateHarness(userTurn('nudge the agent'))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'worktree.ps', () => {
+      throw new Error('unreachable')
+    })
+
+    const { result } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.message',
+      args: message
+    })
+
+    expect(result).toEqual({ sent: true })
+    expect(harness.agent.sent).toHaveLength(1)
   })
 
   it('holds a message to an agent you wrote to two minutes ago, showing it word for word (SC-6)', async () => {
