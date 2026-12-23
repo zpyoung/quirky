@@ -480,14 +480,14 @@ export class WorkstreamLifecycle {
       createdResources: [],
       members: [
         {
-          memberKey: `attached:0:${input.workspaceId}`,
+          memberKey: 'attached:0',
           kind: 'attached',
           workspaceId: input.workspaceId,
           hostId: input.hostId,
           repoId: null,
           branch: null,
           label: input.workspaceLabel,
-          isFolder: false,
+          isFolder: input.workspaceId.startsWith('folder:'),
           attachedAt: now,
           createdByOpId: null
         }

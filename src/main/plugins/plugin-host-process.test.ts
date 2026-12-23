@@ -2,7 +2,9 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import type { PluginWorkerParentMessage } from '../../shared/plugins/plugin-host-protocol'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { readScopedExecutionState, type ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
   dispatchScopedExecutionLease,
   PluginExecutionLeaseRegistry
@@ -139,6 +141,149 @@ describe('startPluginWorker', () => {
     send(0)
     expect(executeHostCall).toHaveBeenCalledOnce()
   })
+
+  it.each(['approved', 'no capability', 'other workspace', 'other project'] as const)(
+    'reads initial Pipeline state through a provider invocation with %s access',
+    async (access) => {
+      const child = new FakeChild()
+      const response = Promise.withResolvers<PluginWorkerParentMessage>()
+      child.send.mockImplementation((message: PluginWorkerParentMessage) => {
+        if (message.type === 'hostResult' && message.callId === 10) {
+          response.resolve(message)
+        }
+      })
+      const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+      const commands = ['provide.runs.start']
+      const projectKey = 'project:digest'
+      const worktreeId = 'repo-id::/Users/owner/Quirky/workspaces/digest/main'
+      const workspaceId = `worktree:${worktreeId}`
+      const provider: ValidDiscoveredPlugin = {
+        pluginKey: 'quirky.pipelines',
+        rootDir: '/plugin',
+        isDev: false,
+        contentHash: null,
+        consentFingerprint: 'pipelines',
+        generation: activationId,
+        projectScopes: [projectKey],
+        manifest: pluginManifestSchema.parse({
+          manifestVersion: 1,
+          pluginApi: 2,
+          publisher: 'quirky',
+          id: 'pipelines',
+          name: 'Pipelines',
+          version: '1.0.0',
+          engines: { quirky: '>=1.0.0' },
+          main: 'worker.mjs',
+          requires: {
+            commands: 1,
+            invocation: 1,
+            projects: 1,
+            requests: 1,
+            ...(access === 'no capability' ? {} : { executionSnapshots: 1 })
+          },
+          capabilities: [
+            { kind: 'projects:read' },
+            { kind: 'requests:verify' },
+            ...(access === 'no capability' ? [] : [{ kind: 'executionSnapshots:run' }])
+          ],
+          contributes: {
+            provides: [
+              { name: 'runs.start', version: 1, handler: commands[0], consumers: ['quirky.issues'] }
+            ]
+          }
+        })
+      }
+      const readState = vi.fn<ExecutionSnapshotsPort['readState']>(async () => ({
+        state: 'git',
+        headOid: 'a'.repeat(40),
+        dirty: false,
+        dirtyPaths: [],
+        branch: 'main',
+        activeSessions: 0
+      }))
+      const pending = start(child, {
+        prepare: { activationId, commands, events: [], contracts: { executionSnapshots: 1 } },
+        executeHostCall: async (method, params) => {
+          if (method !== 'executionSnapshots.readState') {
+            throw new Error(`Unexpected method: ${method}`)
+          }
+          try {
+            const value = await readScopedExecutionState(
+              provider,
+              params,
+              async () => ({
+                projects: [{ id: 'digest', displayName: 'Digest', sourceRepoIds: ['repo-id'] }],
+                repos: [{ id: 'repo-id', projectGroupId: null }],
+                groups: [],
+                folders: [],
+                worktrees: [{ id: worktreeId, repoId: 'repo-id', projectId: 'digest' }]
+              }),
+              { readState, run: vi.fn() },
+              () => {}
+            )
+            return { ok: true, value }
+          } catch (error) {
+            return { ok: false, code: 'capability_denied', error: String(error) }
+          }
+        }
+      })
+      child.emit('message', { type: 'ready', activationId, commands })
+      const worker = await pending
+      const invocation = worker.invokeCommand(
+        'provide.runs.start',
+        {},
+        {
+          kind: 'plugin',
+          subject: 'quirky.issues',
+          authority: 'a'.repeat(64),
+          projectKeys: [projectKey]
+        }
+      )
+      const query = {
+        projectKey: access === 'other project' ? 'project:other' : projectKey,
+        workspaceId: access === 'other workspace' ? 'worktree:unapproved' : workspaceId
+      }
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        invocationId: 0,
+        method: 'executionSnapshots.readState',
+        params: query
+      })
+      expect(await response.promise).toMatchObject({
+        type: 'hostResult',
+        callId: 10,
+        ok: access === 'approved'
+      })
+      if (access === 'approved') {
+        expect(readState).toHaveBeenCalledWith(query)
+        expect(child.send).toHaveBeenLastCalledWith({
+          type: 'hostResult',
+          callId: 10,
+          ok: true,
+          value: expect.objectContaining({ state: 'git', branch: 'main' })
+        })
+      } else {
+        expect(readState).not.toHaveBeenCalled()
+      }
+      child.emit('message', { type: 'commandResult', callId: 0, ok: true })
+      await invocation
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 11,
+        invocationId: 0,
+        method: 'executionSnapshots.readState',
+        params: { projectKey, workspaceId }
+      })
+      expect(child.send).toHaveBeenLastCalledWith({
+        type: 'hostResult',
+        callId: 11,
+        ok: false,
+        errorCode: 'stale_generation',
+        error: 'no active command'
+      })
+    }
+  )
 
   it.each([
     { projectKey: 'project:notes', grant: 'approved' },
@@ -317,7 +462,15 @@ describe('startPluginWorker', () => {
       { eventId: 0 },
       {},
       { invocationId: 0, method: 'requests.send' },
-      { invocationId: 0, method: 'executionLeases.unknown' }
+      { invocationId: 0, method: 'executionLeases.unknown' },
+      { invocationId: 0, method: 'executionSnapshots.run' },
+      { invocationId: 2, method: 'executionSnapshots.readState' },
+      { eventId: 0, method: 'executionSnapshots.readState' },
+      {
+        invocationId: 0,
+        method: 'executionSnapshots.readState',
+        params: { projectKey: 'folder:other' }
+      }
     ]
     for (const attempt of attempts) {
       child.emit('message', {
