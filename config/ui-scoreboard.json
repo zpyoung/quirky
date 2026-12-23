@@ -115,6 +115,17 @@
       "artifacts": ["packaged-module-experiment"]
     },
     {
+      "id": "issue-workstream-start-review",
+      "sourceSha": "b9305427709db2da392c5dde1479526971169188",
+      "runId": 51486127470,
+      "specs": [
+        "tests/e2e/issue-workstream-review.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-cutover.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "packaged-module-overrides",
       "sourceSha": "233a894f9ddbda2ae611ac072e031a6ee96183b1",
       "runId": 50057860528,

@@ -29,8 +29,15 @@ if (process.argv.includes('--version')) {
 appendFileSync(${JSON.stringify(received)}, process.argv.slice(2).join(' '))
 process.stdin.setRawMode?.(true)
 process.stdin.resume()
-process.stdin.on('data', (data) => appendFileSync(${JSON.stringify(received)}, data))
+const working = () => process.stdout.write('\\x1b]0;OpenCode working\\x07')
+process.stdin.on('data', (data) => {
+  appendFileSync(${JSON.stringify(received)}, data)
+  working()
+})
 process.stdout.write('\\x1b[?2004h\\x1b[2J\\x1b[HReady\\r\\n> \\x1b[?25h')
+if (process.argv.includes('--prompt')) {
+  working()
+}
 `,
   { mode: 0o755 }
 )

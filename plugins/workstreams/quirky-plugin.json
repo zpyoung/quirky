@@ -185,6 +185,12 @@
         "consumers": ["quirky.issues"]
       },
       {
+        "name": "work.create",
+        "version": 2,
+        "handler": "provide.work.create.v2",
+        "consumers": ["quirky.issues"]
+      },
+      {
         "name": "operations.get",
         "version": 1,
         "handler": "provide.operations.get",

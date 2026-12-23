@@ -1,4 +1,5 @@
 import type { Context } from '@quirky/plugin-sdk'
+import { basename } from 'node:path'
 import { z } from 'zod'
 import { projectIdentityFor, groupMemberKeys, resolveProjectKey } from './issue-project-resolution'
 import { buildSummary } from './issues-triage'
@@ -50,6 +51,14 @@ export async function panelProjects(context: Context) {
       name: identity?.displayName ?? key,
       detached: !identity,
       workspaces,
+      workspaceLabels: Object.fromEntries(
+        workspaces.map((workspace) => {
+          const name = workspace.startsWith('folder:')
+            ? (identity?.displayName ?? workspace.slice(7))
+            : basename(workspace.slice(9).split('::').at(-1) ?? workspace.slice(9))
+          return [workspace, name]
+        })
+      ),
       groups: names
     }
   })

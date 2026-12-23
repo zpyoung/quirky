@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { WorkstreamCoordination } from '../domain/workstream-coordination'
 import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
+import { buildOrchestratorPreamble } from '../domain/workstream-types'
 import { WorkstreamsScopeProvider } from '../providers/scope-provider'
 import { WorkstreamsWorkStartProvider } from '../providers/work-start-provider'
 import { WorkstreamsDb } from '../store/workstreams-db'
@@ -153,6 +154,98 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
     ).toMatchObject({ status: 'refused', code: 'already_leased' })
     db.close()
   })
+
+  it('keeps a complete v2 issue prompt as the coordinator goal without weakening v1', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    try {
+      const lifecycle = new WorkstreamLifecycle(db, {})
+      const work = new WorkstreamsWorkStartProvider(
+        db,
+        lifecycle,
+        new WorkstreamCoordination(db, {})
+      )
+      const stop = 'If I already have this, stop.'
+      const prompt = `${'x'.repeat(32_768 - stop.length)}${stop}`
+      const request = {
+        operationId: 'full-issue-start',
+        workspace: 'folder:layouts',
+        brief: 'Share layouts',
+        prompt,
+        tracker: {
+          namespace: 'quirky.issues',
+          projectKey: 'folder:layouts',
+          uid: 'issue-1',
+          id: 'LAY-1',
+          revision: 1
+        }
+      }
+      await expect(work.workCreate('folder:layouts', request)).rejects.toThrow()
+      expect(db.listWorkstreams('folder:layouts')).toHaveLength(0)
+      const created = await work.workCreate('folder:layouts', request, 2)
+      expect(created.status).toBe('committed')
+      expect(db.listWorkstreams('folder:layouts')).toMatchObject([
+        { name: 'LAY-1: Share layouts', goal: prompt, tracker: request.tracker }
+      ])
+      expect(await work.workCreate('folder:layouts', request, 2)).toEqual(created)
+      const records = db.listWorkstreams('folder:layouts')
+      expect(records).toHaveLength(1)
+      expect(records[0].members).toEqual([])
+      expect(buildOrchestratorPreamble(records[0]).length).toBeLessThanOrEqual(65_536)
+      await expect(
+        work.workCreate(
+          'folder:layouts',
+          {
+            ...request,
+            operationId: 'too-long',
+            prompt: `${prompt}x`
+          },
+          2
+        )
+      ).rejects.toThrow()
+      expect(db.listWorkstreams('folder:layouts')).toHaveLength(1)
+      expect(work.operationsGet('folder:layouts', { operationId: request.operationId })).toEqual(
+        created
+      )
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each(['folder:layouts', 'worktree:repo::/layouts'])(
+    'starts two issues in %s without claiming their shared workspace',
+    async (workspace) => {
+      const db = new WorkstreamsDb(':memory:')
+      const projectKey = workspace.startsWith('folder:') ? workspace : 'project:repo:repo'
+      try {
+        const work = new WorkstreamsWorkStartProvider(
+          db,
+          new WorkstreamLifecycle(db, {}),
+          new WorkstreamCoordination(db, {})
+        )
+        for (const id of ['LAY-1', 'LAY-2']) {
+          const request = {
+            operationId: `start-${id}`,
+            workspace,
+            brief: `Fix ${id}`,
+            prompt: `Work on ${id}. If I already have this, stop.\n\nWorkspace: ${workspace}`,
+            tracker: { namespace: 'quirky.issues', projectKey, uid: id, id, revision: 1 }
+          }
+          const outcome = await work.workCreate(projectKey, request, 2)
+          expect(outcome.status).toBe('committed')
+          expect(await work.workCreate(projectKey, request, 2)).toEqual(outcome)
+          expect(work.operationsGet(projectKey, { operationId: request.operationId })).toEqual(
+            outcome
+          )
+          const record = db.listWorkstreams(projectKey).find((ws) => ws.tracker?.id === id)
+          expect(record).toMatchObject({ status: 'active', goal: request.prompt, members: [] })
+        }
+        expect(db.listWorkstreams(projectKey)).toHaveLength(2)
+        expect(db.findWorkspaceHolder(workspace.replace(/^(worktree|folder):/, ''))).toBeNull()
+      } finally {
+        db.close()
+      }
+    }
+  )
 
   it('serves all 7 work.*/workflows.* v1 contracts to quirky.issues with idempotency and feed_workstream todos', async () => {
     const db = new WorkstreamsDb(':memory:')

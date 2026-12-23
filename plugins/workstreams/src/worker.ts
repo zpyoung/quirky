@@ -342,9 +342,9 @@ export default definePlugin({
       })
     }
 
-    // 7 versioned work/workflows.* v1 providers for quirky.issues (#1057)
     const workHandlers: [
       string,
+      1 | 2,
       (
         provider: WorkstreamsWorkStartProvider,
         projectKey: string,
@@ -352,17 +352,19 @@ export default definePlugin({
         context: Context
       ) => unknown
     ][] = [
-      ['work.create', (p, pk, input) => p.workCreate(pk, input)],
-      ['operations.get', (p, pk, input) => p.operationsGet(pk, input)],
-      ['workflows.catalog', (p, pk, input, ctx) => p.workflowsCatalog(pk, input, ctx.projects)],
-      ['workflows.find', (p, pk, input) => p.workflowsFind(pk, input)],
-      ['workflows.launch', (p, pk, input) => p.workflowsLaunch(pk, input)],
-      ['workflows.resume', (p, pk, input) => p.workflowsResume(pk, input)],
-      ['workflows.status', (p, pk, input) => p.workflowsStatus(pk, input)]
+      ['work.create', 1, (p, pk, input) => p.workCreate(pk, input)],
+      ['work.create', 2, (p, pk, input) => p.workCreate(pk, input, 2)],
+      ['operations.get', 1, (p, pk, input) => p.operationsGet(pk, input)],
+      ['workflows.catalog', 1, (p, pk, input, ctx) => p.workflowsCatalog(pk, input, ctx.projects)],
+      ['workflows.find', 1, (p, pk, input) => p.workflowsFind(pk, input)],
+      ['workflows.launch', 1, (p, pk, input) => p.workflowsLaunch(pk, input)],
+      ['workflows.resume', 1, (p, pk, input) => p.workflowsResume(pk, input)],
+      ['workflows.status', 1, (p, pk, input) => p.workflowsStatus(pk, input)]
     ]
-    for (const [name, fn] of workHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 1, raw)
+    for (const [name, version, fn] of workHandlers) {
+      const handler = `provide.${name}${version === 2 ? '.v2' : ''}`
+      registry.command(handler, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, version, raw)
         return withServices(context, (services) => {
           const provider = new WorkstreamsWorkStartProvider(
             services.db,
