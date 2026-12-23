@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseAskFromStatus } from '../../shared/native-chat-ask'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import type { TuiAgent } from '../../shared/tui-agent'
+import { permissionWaitOfRow } from '../needs-you/sources/permission'
 import { createTranscriptPane, TRANSCRIPT_PANE_PTY_ID } from './agent-transcript-pane-test-harness'
 
 function fixture(name: string): { recording: string; cols: number; rows: number } {
@@ -12,6 +14,30 @@ function fixture(name: string): { recording: string; cols: number; rows: number 
 
 const CODEX_COMPOSER = '\x1b[2J\x1b[H\u203a Ask Codex to do anything\r\n  gpt-5 \u00b7 ~/repo\r\n'
 const SHELL_PROMPT = '\x1b[J\r\nuser@host repo $ '
+
+function expectTerminalOnlyTrustPrompt(row: AgentStatusIpcPayload): void {
+  expect(row.lastAssistantMessage).toBeUndefined()
+  expect(parseAskFromStatus(row.interactivePrompt, row.toolName)).toBeNull()
+}
+
+function repositoryTrustScreen(selected: 'exit' | 'trust'): string {
+  // transcribed from the fresh-profile repository prompt; cursor moves model Ink's word spacing
+  const lines = [
+    'Trust this repository?',
+    '',
+    '/work/projects/workday-digest-service',
+    'Opened from',
+    '/work/workspaces/workday-digest-service/feat-daily-digest',
+    '',
+    'Files here can run code without asking. Learn more',
+    '',
+    `${selected === 'exit' ? '\u276f' : ' '} No, exit`,
+    `${selected === 'trust' ? '\u276f' : ' '} Yes, I trust this repository`,
+    '',
+    'enter to confirm \u00b7 esc to cancel'
+  ]
+  return `\x1b[2J\x1b[H${lines.join('\r\n').replaceAll(' ', '\x1b[1C')}\r\n`
+}
 
 async function createTrustDialogPane(name: string, launchAgent: TuiAgent = 'claude') {
   const { recording, cols, rows: gridRows } = fixture(name)
@@ -79,11 +105,51 @@ describe('TrustDialogStatusObserver', () => {
     ['claude-dialog-trust-workspace-answered', 'claude', 64, ['waiting', 'done']],
     ['codex-0-158-0-trustprompt', 'codex', 1, ['waiting']]
   ] as const)('replays %s (%s) in %i-byte chunks', async (name, agent, size, expected) => {
-    const { published, recording, write } = await pane(name, agent)
+    const { rows, published, recording, write } = await pane(name, agent)
     await write(recording, size)
     await vi.advanceTimersByTimeAsync(2_000)
     expect(published).toEqual(expected)
+    if (expected.at(-1) === 'waiting') {
+      const waiting = [...rows.values()][0]
+      expectTerminalOnlyTrustPrompt(waiting)
+      expect(permissionWaitOfRow(waiting)).toMatchObject({
+        title: 'Trust this folder?',
+        context: expect.stringContaining('folder')
+      })
+    }
   })
+
+  it.each(['exit', 'trust'] as const)(
+    'surfaces the repository question and paths with %s selected, then withdraws it after answering',
+    async (selected) => {
+      const { rows, published, write } = await pane('claude-dialog-trust-workspace')
+      await write(repositoryTrustScreen(selected), 1)
+      await vi.advanceTimersByTimeAsync(2_000)
+
+      expect(published).toEqual(['waiting'])
+      const waiting = [...rows.values()][0]
+      expect(permissionWaitOfRow(waiting)).toMatchObject({
+        title: 'Trust this repository?',
+        context: expect.stringContaining('/work/projects/workday-digest-service')
+      })
+      expect(permissionWaitOfRow(waiting)?.context).toContain(
+        '/work/workspaces/workday-digest-service/feat-daily-digest'
+      )
+      expect(permissionWaitOfRow(waiting)?.context).toContain(
+        'Files here can run code without asking.'
+      )
+      expect(permissionWaitOfRow(waiting)?.context).toContain('Yes, I trust this repository')
+      expectTerminalOnlyTrustPrompt(waiting)
+
+      await write('\x1b[2J\x1b[H\u276f Try "fix the tests"\r\n')
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(published).toEqual(['waiting', 'done'])
+      const settled = [...rows.values()][0]
+      expect(settled.sessionBoundary).toBe(true)
+      expect(permissionWaitOfRow(settled)).toBeNull()
+    }
+  )
 
   // Codex 0.172's startup trust screen ends on `esc back` instead of `esc quit`.
   it('reads the Codex folder-trust screen whose footer ends on esc back', async () => {
@@ -93,6 +159,67 @@ describe('TrustDialogStatusObserver', () => {
     await write(escBack, 1)
     await vi.advanceTimersByTimeAsync(2_000)
     expect(published).toEqual(['waiting'])
+  })
+
+  it('keeps a numbered Claude folder-trust menu terminal-only', async () => {
+    const { rows, published, write } = await pane('claude-dialog-trust-workspace')
+    const screen = [
+      'Do you trust the files in this folder?',
+      '/work/projects/untrusted-folder',
+      'Claude Code may read, write, or execute files contained in this directory.',
+      '\u276f 1. Yes, I trust this folder',
+      '  2. No, exit',
+      'Enter to confirm \u00b7 Esc to cancel'
+    ]
+    await write(`\x1b[2J\x1b[H${screen.join('\r\n')}\r\n`, 1)
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(published).toEqual(['waiting'])
+    const waiting = [...rows.values()][0]
+    expect(permissionWaitOfRow(waiting)).toMatchObject({
+      title: 'Trust this folder?',
+      context: expect.stringContaining('/work/projects/untrusted-folder')
+    })
+    expectTerminalOnlyTrustPrompt(waiting)
+  })
+
+  it('surfaces Codex folder access with the repository root and Ctrl-C footer', async () => {
+    const { rows, published, write } = await pane('codex-0-158-0-trustprompt', 'codex')
+    // transcribed from the Codex folder-access screen in a subdirectory of a git project
+    const screen = [
+      'Folder access',
+      '/work/workspaces/workday-shopscout/feat-question-history',
+      '',
+      'Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository root:',
+      '/work/projects/workday-shopscout',
+      '',
+      'Trust this folder? Codex can read, edit, and run files here, subject to your permission settings.',
+      'Folder settings can run code automatically, even without a model request. Continue only if you',
+      'trust these files. Your trust decision will be saved.',
+      '',
+      '\u203a 1. Trust and continue',
+      '  2. Back to Agent Command Center',
+      '',
+      'enter continue \u00b7 esc back \u00b7 ^C quit'
+    ]
+    await write(`\x1b[2J\x1b[H${screen.join('\r\n')}\r\n`, 1)
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(published).toEqual(['waiting'])
+    const waiting = [...rows.values()][0]
+    expect(permissionWaitOfRow(waiting)).toMatchObject({
+      title: 'Trust this folder?',
+      context: expect.stringContaining('/work/projects/workday-shopscout')
+    })
+    expect(permissionWaitOfRow(waiting)?.context).toContain(
+      '/work/workspaces/workday-shopscout/feat-question-history'
+    )
+    expectTerminalOnlyTrustPrompt(waiting)
+
+    await write(CODEX_COMPOSER)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(published).toEqual(['waiting', 'done'])
+    expect(permissionWaitOfRow([...rows.values()][0])).toBeNull()
   })
 
   it('ignores the dialog wording quoted in ordinary output', async () => {
@@ -105,6 +232,13 @@ describe('TrustDialogStatusObserver', () => {
       '  gpt-5 \u00b7 ~/repo'
     ]
     await write(`${reply.join('\r\n')}\r\n`)
+    expect(published).toEqual([])
+  })
+
+  it('does not revive a repository dialog followed by ordinary agent output', async () => {
+    const { published, write } = await pane('claude-dialog-trust-workspace')
+    await write(`${repositoryTrustScreen('trust')}The repository is trusted. Continuing.\r\n`)
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(published).toEqual([])
   })
 
