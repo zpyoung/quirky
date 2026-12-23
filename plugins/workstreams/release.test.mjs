@@ -319,7 +319,11 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
         startedAt: '2026-12-22T00:00:00.000Z'
       })
       await setImmediate()
-      assert.deepEqual(await readInterrupted(), stopped)
+      const afterLateLaunch = await readInterrupted()
+      assert.deepEqual(afterLateLaunch, {
+        ...stopped,
+        progress: { ...stopped.progress, checkedAt: afterLateLaunch.progress.checkedAt }
+      })
     }
   )
 

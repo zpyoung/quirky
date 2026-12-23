@@ -22,14 +22,8 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
   const dir = mkdtempSync(join(tmpdir(), 'workstreams-avatar-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   const projectKey = 'project:avatar'
-  const launch = vi.fn(async () => ({
-    status: 'started' as const,
-    sessionId: 'coordinator-1',
-    surface: 'chat' as const,
-    agent: 'codex',
-    model: null,
-    startedAt: new Date(0).toISOString()
-  }))
+  const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+  const launch = vi.fn<Context['sessions']['launch']>(() => pending.promise)
   // SAFETY: this partial test context supplies every port used by the registered tools exercised below.
   const context = {
     invocation: { kind: 'avatar', subject: 'a'.repeat(64), projectKeys: [projectKey] },
@@ -98,7 +92,7 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
   const created = await call('workstreams_create', input)
   expect(created).toMatchObject({
     ok: true,
-    value: { orchestratorSessionId: 'coordinator-1', goal: 'Ship checkout' }
+    value: { orchestratorSessionId: null, goal: 'Ship checkout' }
   })
   expect(created).toMatchObject({
     value: {
@@ -124,7 +118,30 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
     value: { id }
   } = z.object({ value: z.object({ id: z.string() }) }).parse(created)
   const retried = await call('workstreams_create', input)
-  expect(retried).toMatchObject({ value: { id } })
+  expect(retried).toMatchObject({ value: { id, orchestratorSessionId: null } })
+  expect(launch).toHaveBeenCalledTimes(1)
+  expect(await call('workstreams_show', { id })).toMatchObject({
+    ok: true,
+    value: { status: 'active', orchestratorSessionId: null }
+  })
+
+  pending.resolve({
+    status: 'started',
+    sessionId: 'coordinator-1',
+    surface: 'chat',
+    agent: 'codex',
+    model: null,
+    startedAt: new Date(0).toISOString()
+  })
+  await pending.promise
+  expect(await call('workstreams_show', { id })).toMatchObject({
+    ok: true,
+    value: {
+      status: 'active',
+      orchestratorSessionId: 'coordinator-1',
+      sessions: [expect.objectContaining({ sessionId: 'coordinator-1', role: 'orchestrator' })]
+    }
+  })
   expect(launch).toHaveBeenCalledTimes(1)
 
   const todo = await call('workstreams_todo_add', { id, text: 'Check checkout flow' })
