@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'
-import { AGENT_DONE_QUIET_MS } from '../../shared/agent-transitions'
+import {
+  AGENT_DONE_QUIET_MS,
+  hookRowAgentPhase,
+  type AgentPhase
+} from '../../shared/agent-transitions'
 import { AVATAR_BATCH_WINDOW_MS, type InboxBatch } from '../../shared/avatar/avatar-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { countNeedsYou, needsYouItemView } from '../../shared/needs-you/needs-you-types'
@@ -11,7 +15,9 @@ import { buildManagedWorktreeCreateArgs } from '../runtime/rpc/methods/worktree-
 import {
   avatarTerminalReportKey,
   endAvatarChatReportWait,
-  pendingAvatarChatReport
+  pendingAvatarChatReport,
+  pendingAvatarChatReports,
+  type AvatarChatReportWait
 } from './avatar-chat-follow-up'
 import { createGateHarness, REMOTE_HOST, SESSION_ID, userTurn } from './avatar-gate.test-fixture'
 import { AvatarHold, setAvatarHold } from './avatar-hold'
@@ -32,6 +38,10 @@ const WORKSPACE = 'repo-billing::/work/billing-plan'
 const HANDLE = 'term-startup-report'
 let paneKey: string
 let row: AgentStatusIpcPayload | null
+let phase: AgentPhase
+let processIncarnation: string
+let personInputAt: number | null
+let handleAvailable: boolean
 let avatar: Awaited<ReturnType<typeof running>>
 let harness: ReturnType<typeof createGateHarness>
 let followUp: AvatarTerminalFollowUp
@@ -46,6 +56,10 @@ beforeEach(async () => {
   vi.setSystemTime(NOW)
   paneKey = 'startup:11111111-1111-4111-8111-111111111111'
   row = null
+  phase = 'rest'
+  processIncarnation = 'startup-process'
+  personInputAt = null
+  handleAvailable = true
   woken = []
   deliver.mockClear()
   avatar = await running({ now: Date.now })
@@ -73,9 +87,9 @@ beforeEach(async () => {
   hold.setPresence({ avatarHostId: 'avatar-host', expiresAt: NOW + 900_000 })
   followUp = new AvatarTerminalFollowUp({
     readHookRow: (pane) => (pane === paneKey ? row : null),
-    getHandle: (pane) => (pane === paneKey ? HANDLE : null),
-    getProcessIncarnation: () => 'startup-process',
-    personInputAt: () => null,
+    getHandle: (pane) => (pane === paneKey && handleAvailable ? HANDLE : null),
+    getProcessIncarnation: () => processIncarnation,
+    personInputAt: () => personInputAt,
     setTimer: (run, ms) => {
       const timer = setTimeout(run, ms)
       return { cancel: () => clearTimeout(timer) }
@@ -86,8 +100,7 @@ beforeEach(async () => {
 afterEach(() => {
   followUp.dispose()
   for (const address of [HANDLE, paneKey]) {
-    const wait = pendingAvatarChatReport(avatarTerminalReportKey(address))
-    if (wait !== null) {
+    for (const wait of pendingAvatarChatReports(avatarTerminalReportKey(address))) {
       endAvatarChatReportWait(wait)
     }
   }
@@ -110,27 +123,54 @@ function terminalItems() {
 }
 
 function observeHookFinish(): void {
-  row = {
+  start()
+  finish()
+}
+
+function move(next: AgentStatusIpcPayload): void {
+  row = next
+  const to = hookRowAgentPhase(next)
+  const workspace = { worktreeId: WORKSPACE, sshHostId: null }
+  followUp.observe({ kind: 'observed', paneKey, workspace, phase: to, at: Date.now() })
+  if (to !== phase) {
+    followUp.observe({
+      kind: 'moved',
+      paneKey,
+      workspace,
+      from: phase,
+      to,
+      at: Date.now(),
+      transition: to === 'working' ? 'prompt-submitted' : to === 'done' ? 'turn-finished' : null
+    })
+  }
+  phase = to
+}
+
+function start(overrides: Partial<AgentStatusIpcPayload> = {}): void {
+  move({
     paneKey,
     connectionId: null,
     agentType: 'claude',
     prompt: 'Check the work.',
     state: 'working',
     stateStartedAt: NOW,
-    receivedAt: NOW,
-    turnStartedAt: NOW
+    receivedAt: Date.now(),
+    turnStartedAt: NOW,
+    ...overrides
+  })
+}
+
+function finish(overrides: Partial<AgentStatusIpcPayload> = {}): void {
+  if (row === null) {
+    throw new Error('start the terminal turn before finishing it')
   }
-  const workspace = { worktreeId: WORKSPACE, sshHostId: null }
-  followUp.observe({ kind: 'observed', paneKey, workspace, phase: 'working', at: NOW })
-  row = { ...row, state: 'done', stateStartedAt: NOW + 100 }
-  followUp.observe({
-    kind: 'moved',
-    paneKey,
-    workspace,
-    from: 'working',
-    to: 'done',
-    at: NOW + 100,
-    transition: 'turn-finished'
+  move({ ...row, state: 'done', stateStartedAt: NOW + 100, receivedAt: Date.now(), ...overrides })
+}
+
+async function message(): Promise<void> {
+  await harness.gate.invoke(SESSION_ID, {
+    verb: 'agent.message',
+    args: { target: { kind: 'terminal', handle: HANDLE }, text: 'How is the job going?' }
   })
 }
 
@@ -196,7 +236,7 @@ describe('avatar follow-up for startup agents in new worktrees', () => {
     }
   )
 
-  it('follows a hook finish, then lets a later message replace its launch wait', async () => {
+  it('follows a hook finish, then retains a new launch through a progress reply', async () => {
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'worktree.create', (params) => {
       const args = buildManagedWorktreeCreateArgs(WorktreeCreate.parse(params), {})
       if (args.startupPaneKey === undefined) {
@@ -226,15 +266,6 @@ describe('avatar follow-up for startup agents in new worktrees', () => {
       verb: 'agent.message',
       args: { target: { kind: 'terminal', handle: HANDLE }, text: 'Review the changes.' }
     })
-    expect(
-      followUp.receiveReport({
-        paneKey,
-        handle: HANDLE,
-        workspaceId: WORKSPACE,
-        messageId: launchWait.messageId,
-        result: 'An older launch report.'
-      })
-    ).toBe(false)
     const messageWait = pendingAvatarChatReport(avatarTerminalReportKey(HANDLE))
     if (messageWait === null) {
       throw new Error('the later message must have its own report')
@@ -245,14 +276,213 @@ describe('avatar follow-up for startup agents in new worktrees', () => {
         handle: HANDLE,
         workspaceId: WORKSPACE,
         messageId: messageWait.messageId,
-        result: 'Review clean; carry on.'
+        result: 'Still working; carry on.'
       })
     ).toBe(true)
     await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
     expect(woken).toHaveLength(2)
     expect(terminalItems()).toHaveLength(2)
-    expect(terminalItems()[1]?.originalText).toContain('Review clean; carry on.')
+    expect(terminalItems()[1]?.originalText).toContain('Still working; carry on.')
+    const report = {
+      paneKey,
+      handle: HANDLE,
+      workspaceId: WORKSPACE,
+      messageId: launchWait.messageId,
+      result: 'The original job is now finished.'
+    }
+    expect(followUp.receiveReport(report)).toBe(true)
+    expect(followUp.receiveReport(report)).toBe(false)
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(woken).toHaveLength(3)
+    expect(terminalItems()).toHaveLength(3)
+    expect(terminalItems()[2]?.originalText).toContain('The original job is now finished.')
   })
+
+  it.each(['oldest first', 'newest first'] as const)(
+    'delivers every outstanding message once with multiple progress questions, %s',
+    async (order) => {
+      const waits: AvatarChatReportWait[] = []
+      for (let index = 0; index < 3; index += 1) {
+        harness.agent.now = NOW + index
+        await message()
+        const wait = pendingAvatarChatReport(avatarTerminalReportKey(HANDLE))
+        if (wait === null) {
+          throw new Error('each message must carry its own report ID')
+        }
+        waits.push(wait)
+        start({ turnStartedAt: NOW + index })
+      }
+      const reports = waits.map((wait, index) => ({
+        paneKey,
+        handle: HANDLE,
+        workspaceId: WORKSPACE,
+        messageId: wait.messageId,
+        result: index === 0 ? 'Original job merged.' : `Progress answer ${index}.`
+      }))
+      if (order === 'newest first') {
+        reports.reverse()
+      }
+      for (const report of reports) {
+        expect(followUp.receiveReport(report)).toBe(true)
+        expect(followUp.receiveReport(report)).toBe(false)
+        await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+      }
+      finish()
+      await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+      expect(woken).toHaveLength(3)
+      expect(terminalItems()).toHaveLength(3)
+      for (const report of reports) {
+        expect(terminalItems().some((item) => item.originalText.includes(report.result))).toBe(true)
+      }
+      expect(pendingAvatarChatReports(avatarTerminalReportKey(HANDLE))).toEqual([])
+      expect(deliver).not.toHaveBeenCalled()
+    }
+  )
+
+  it('does not consume the job through a deferred hook after its progress reply', async () => {
+    await message()
+    start()
+    const job = pendingAvatarChatReport(avatarTerminalReportKey(HANDLE))
+    finish()
+    harness.agent.now += 1
+    await message()
+    const progress = pendingAvatarChatReport(avatarTerminalReportKey(HANDLE))
+    if (job === null || progress === null) {
+      throw new Error('both messages must have report IDs')
+    }
+    expect(
+      followUp.receiveReport({
+        paneKey,
+        handle: HANDLE,
+        workspaceId: WORKSPACE,
+        messageId: progress.messageId,
+        result: '57 of 60 jobs done; not stuck.'
+      })
+    ).toBe(true)
+    await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+    expect(terminalItems()).toHaveLength(1)
+    expect(pendingAvatarChatReport(job.agentKey, job.messageId)).toBe(job)
+    start({ turnStartedAt: NOW + 2 })
+    finish({ stateStartedAt: NOW + 200 })
+    await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+    expect(terminalItems()).toHaveLength(1)
+    expect(
+      followUp.receiveReport({
+        paneKey,
+        handle: HANDLE,
+        workspaceId: WORKSPACE,
+        messageId: job.messageId,
+        result: 'All 60 jobs finished; merged.'
+      })
+    ).toBe(true)
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(woken).toHaveLength(2)
+    expect(terminalItems()[1]?.originalText).toContain('All 60 jobs finished; merged.')
+  })
+
+  it('keeps a newer hook report queued when the older job reports first', async () => {
+    await message()
+    start()
+    const job = pendingAvatarChatReport(avatarTerminalReportKey(HANDLE))
+    if (job === null) {
+      throw new Error('the job must have a report ID')
+    }
+    harness.agent.now += 1
+    await message()
+    start({ turnStartedAt: NOW + 1 })
+    finish({ lastAssistantMessage: 'The progress question is answered.' })
+    expect(
+      followUp.receiveReport({
+        paneKey,
+        handle: HANDLE,
+        workspaceId: WORKSPACE,
+        messageId: job.messageId,
+        result: 'The original job is merged.'
+      })
+    ).toBe(true)
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+    expect(terminalItems()).toHaveLength(2)
+    expect(terminalItems()[0]?.originalText).toContain('The original job is merged.')
+    expect(terminalItems()[1]?.originalText).toContain('The progress question is answered.')
+    expect(pendingAvatarChatReports(avatarTerminalReportKey(HANDLE))).toEqual([])
+  })
+
+  it('keeps the original job when a later send is refused', async () => {
+    await message()
+    start()
+    const job = pendingAvatarChatReport(avatarTerminalReportKey(HANDLE))
+    if (job === null) {
+      throw new Error('the job must have a report ID')
+    }
+    harness.agent.now += 1
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.send', () => ({ send: { accepted: false } }))
+    await expect(message()).rejects.toMatchObject({ code: 'avatar_state_changed' })
+    expect(pendingAvatarChatReports(avatarTerminalReportKey(HANDLE))).toEqual([job])
+    expect(
+      followUp.receiveReport({
+        paneKey,
+        handle: HANDLE,
+        workspaceId: WORKSPACE,
+        messageId: job.messageId,
+        result: 'Original job finished despite the refused nudge.'
+      })
+    ).toBe(true)
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(terminalItems()[0]?.originalText).toContain(
+      'Original job finished despite the refused nudge.'
+    )
+  })
+
+  it.each(['person takeover', 'new process', 'rest', 'dispose'] as const)(
+    'invalidates all outstanding jobs after %s',
+    async (reason) => {
+      await message()
+      start({ turnStartedAt: undefined })
+      harness.agent.now += 1
+      await message()
+      start({ turnStartedAt: undefined })
+      const waits = pendingAvatarChatReports(avatarTerminalReportKey(HANDLE))
+      expect(waits).toHaveLength(2)
+      if (reason === 'dispose') {
+        followUp.dispose()
+      } else if (reason === 'rest') {
+        handleAvailable = false
+        row = null
+        followUp.observe({
+          kind: 'moved',
+          paneKey,
+          workspace: { worktreeId: WORKSPACE, sshHostId: null },
+          from: 'working',
+          to: 'rest',
+          at: NOW + 2,
+          transition: null
+        })
+      } else {
+        if (reason === 'person takeover') {
+          personInputAt = NOW + 2
+        } else {
+          processIncarnation = 'replacement-process'
+        }
+        start({ turnStartedAt: undefined })
+      }
+      expect(pendingAvatarChatReports(avatarTerminalReportKey(HANDLE))).toEqual([])
+      for (const wait of waits) {
+        expect(
+          followUp.receiveReport({
+            paneKey,
+            handle: HANDLE,
+            workspaceId: WORKSPACE,
+            messageId: wait.messageId,
+            result: 'No longer owned by the avatar.'
+          })
+        ).toBe(false)
+      }
+      await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+      expect(terminalItems()).toEqual([])
+      expect(woken).toEqual([])
+    }
+  )
 
   it.each(['missing terminal', 'spawn failed', 'different pane', 'RPC failed'] as const)(
     'ends the report wait after %s',
