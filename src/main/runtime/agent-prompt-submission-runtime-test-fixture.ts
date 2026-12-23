@@ -13,7 +13,7 @@ export async function createAgentPromptSubmissionRuntime(
   launchAgent: TuiAgent = 'aider',
   write?: (runtime: QuirkyRuntimeService, ptyId: string, data: string) => boolean,
   getAgentStatusSnapshot?: () => AgentStatusIpcPayload[],
-  options: { settleWrites?: boolean } = {}
+  options: { settleWrites?: boolean; workspaceSelector?: string; incarnationId?: string } = {}
 ): Promise<{ runtime: QuirkyRuntimeService; handle: string; writes: string[] }> {
   const runtime = new QuirkyRuntimeService(makeStore() as never, undefined, {
     getAgentStatusSnapshot
@@ -25,7 +25,7 @@ export async function createAgentPromptSubmissionRuntime(
     return write?.(runtime, ptyId, data) ?? true
   }
   runtime.setPtyController({
-    spawn: async () => ({ id: 'pty-prompt' }),
+    spawn: async () => ({ id: 'pty-prompt', incarnationId: options.incarnationId }),
     write: writeData,
     ...(options.settleWrites
       ? {
@@ -36,9 +36,10 @@ export async function createAgentPromptSubmissionRuntime(
     kill: () => true,
     getForegroundProcess: async () => (write ? launchAgent : null)
   })
-  const terminal = await runtime.createTerminal(`path:${AGENT_PROMPT_TEST_WORKTREE_PATH}`, {
-    launchAgent
-  })
+  const terminal = await runtime.createTerminal(
+    options.workspaceSelector ?? `path:${AGENT_PROMPT_TEST_WORKTREE_PATH}`,
+    { launchAgent }
+  )
   // The pane holds a live agent, which its host would find in front of its terminal.
   vi.spyOn(runtime, 'readLaunchedAgentForeground').mockResolvedValue('agent')
   return { runtime, handle: terminal.handle, writes }

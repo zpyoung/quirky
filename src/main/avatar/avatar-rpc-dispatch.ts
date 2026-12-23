@@ -58,13 +58,14 @@ async function callRemote(
     throw new AvatarRpcCallError('host_not_paired', `${hostId} is not a paired runtime.`)
   }
   const guardedPrompt =
-    method === 'terminal.send' &&
     typeof params === 'object' &&
     params !== null &&
-    'requireAgentStatus' in params &&
-    params.requireAgentStatus === 'sendable' &&
-    'agentPrompt' in params &&
-    params.agentPrompt === true
+    ((method === 'terminal.send' &&
+      'requireAgentStatus' in params &&
+      params.requireAgentStatus === 'sendable' &&
+      'agentPrompt' in params &&
+      params.agentPrompt === true) ||
+      (method === 'avatarAgent.message' && 'terminal' in params))
   let response: Awaited<ReturnType<typeof callRuntimeEnvironment>>
   try {
     response = await callRuntimeEnvironment(

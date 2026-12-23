@@ -89,6 +89,7 @@ function workspace(index: number, agents = [agent(index)]): RuntimeWorktreePsSum
 function harnessFor(worktrees: RuntimeWorktreePsSummary[], host = AVATAR_LOCAL_HOST_ID) {
   const harness = createGateHarness()
   harness.gate.deps.rpc = withAvatarAgentList(harness.rpc)
+  harness.rpc.on(host, 'terminal.list', () => ({ terminals: [], totalCount: 0, truncated: false }))
   harness.rpc.on(host, 'worktree.ps', () => ({
     worktrees,
     totalCount: worktrees.length,
@@ -130,6 +131,11 @@ describe('agent.list through the avatar RPC boundary', () => {
         hostId: AVATAR_LOCAL_HOST_ID,
         method: 'worktree.ps',
         params: { limit: 1000, supportsChatProviderIdentity: true }
+      },
+      {
+        hostId: AVATAR_LOCAL_HOST_ID,
+        method: 'terminal.list',
+        params: { limit: 1000, includePreview: false, includeVisualLayouts: false }
       }
     ])
   })
@@ -177,6 +183,16 @@ describe('agent.list through the avatar RPC boundary', () => {
         agent(4, { terminalHandle: 'term_legacy_chat', agentType: 'chat' })
       ])
     ])
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.list', () => ({
+      terminals: ['term_restored', 'term_chat', 'term_legacy_chat'].map((handle) => ({
+        handle,
+        worktreeId: 'repo::/work/0',
+        tabId: 'tab',
+        leafId: handle,
+        connected: true,
+        title: null
+      }))
+    }))
     const result = Result.parse(
       (await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', args: {} })).result
     )
@@ -341,6 +357,240 @@ describe('agent.list through the avatar RPC boundary', () => {
       selectedWorktreeListed: false,
       sourceTruncated: true
     })
+  })
+
+  it('merges workstream terminals into counts, state filters and stable pages without duplicate panes', async () => {
+    const existing = agent(0, { terminalHandle: 'term-existing' })
+    const harness = harnessFor([workspace(0, [existing, agent(1)])])
+    const folder = 'quirky.workstreams:folder:digest'
+    const terminal = (index: number) => ({
+      handle: `term-${index}`,
+      worktreeId: folder,
+      tabId: `tab-${index}`,
+      leafId: `leaf-${index}`,
+      agentIdentity: 'claude',
+      connected: true,
+      title: 'Digest workstream '.repeat(100)
+    })
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.list', () => ({
+      terminals: [
+        { ...terminal(100), handle: 'term-existing' },
+        { ...terminal(101), recordedPaneKey: 'pane-001' },
+        ...Array.from({ length: 25 }, (_, index) => terminal(index)),
+        { ...terminal(102), agentIdentity: undefined },
+        { ...terminal(103), connected: false },
+        { ...terminal(104), exitCause: { kind: 'exited' } }
+      ],
+      totalCount: 30,
+      truncated: true,
+      hostScope: { hostIds: ['local'], omittedHostIds: ['ssh:offline'] }
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.agentStatus', () => ({
+      agentStatus: { isRunningAgent: true, status: 'idle' }
+    }))
+    const first = Result.parse(
+      (
+        await harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.list',
+          args: { state: 'done', limit: 20 }
+        })
+      ).result
+    )
+    const second = Result.parse(
+      (
+        await harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.list',
+          args: { state: 'done', offset: first.nextOffset }
+        })
+      ).result
+    )
+    expect(first).toMatchObject({ totalCount: 25, counts: { working: 1, blocked: 1, done: 25 } })
+    expect(first.coverage).toMatchObject({
+      terminals: {
+        available: true,
+        sourceTruncated: true,
+        hostScope: { omittedHostIds: ['ssh:offline'] }
+      }
+    })
+    expect(first.agents).toHaveLength(20)
+    expect(second.agents).toHaveLength(5)
+    expect(second.nextOffset).toBeNull()
+    expect(new Set([...first.agents, ...second.agents].map((row) => row.paneKey)).size).toBe(25)
+    expect(first.agents[0]).toMatchObject({
+      worktreeId: folder,
+      target: { kind: 'terminal', handle: expect.stringMatching(/^term-/) }
+    })
+    expect(JSON.stringify(first.agents).length).toBeLessThan(12_000)
+    expect(harness.rpc.calls.filter((call) => call.method === 'terminal.agentStatus')).toHaveLength(
+      50
+    )
+    const all = Result.parse(
+      (await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', args: { limit: 50 } })).result
+    )
+    expect(all.totalCount).toBe(27)
+    expect(all.agents.find((row) => row.paneKey === existing.paneKey)).toMatchObject({
+      terminalHandle: 'term-existing',
+      target: { kind: 'terminal', handle: 'term-existing' }
+    })
+    expect(all.agents.find((row) => row.paneKey === 'pane-001')).toMatchObject({
+      state: 'blocked',
+      target: { kind: 'terminal', handle: 'term-101' },
+      prompt: expect.stringContaining('Build the api client.')
+    })
+  })
+
+  it('filters supplemental terminals by both workspace and execution host', async () => {
+    const harness = harnessFor([])
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'worktree.show', () => ({
+      worktree: { id: 'plugin-folder', hostId: 'ssh:build' }
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.list', () => ({
+      terminals: [
+        { handle: 'local', executionHostId: 'local', worktreeId: 'plugin-folder' },
+        { handle: 'remote', executionHostId: 'ssh:build', worktreeId: 'plugin-folder' },
+        { handle: 'other', executionHostId: 'ssh:build', worktreeId: 'other-folder' }
+      ].map((row) => ({
+        ...row,
+        tabId: 'tab',
+        leafId: row.handle,
+        connected: true,
+        agentIdentity: 'claude',
+        title: null
+      }))
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.agentStatus', () => ({
+      agentStatus: { isRunningAgent: true, status: 'permission' }
+    }))
+    const result = Result.parse(
+      (
+        await harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.list',
+          args: { worktree: 'ssh:build plugin-folder', state: 'blocked' }
+        })
+      ).result
+    )
+    expect(result).toMatchObject({ totalCount: 1, counts: { blocked: 1 } })
+    expect(result.agents).toEqual([
+      expect.objectContaining({
+        executionHostId: 'ssh:build',
+        target: { kind: 'terminal', handle: 'remote' }
+      })
+    ])
+  })
+
+  it('keeps matched unreachable agents unconfirmed and never attaches an exited replacement to a pane', async () => {
+    const harness = harnessFor([
+      workspace(0, [agent(0, { terminalHandle: 'term-live' }), agent(1)])
+    ])
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.list', () => ({
+      terminals: [
+        { handle: 'term-live', verdict: 'unverifiable' },
+        { handle: 'term-replacement', verdict: 'exited', recordedPaneKey: 'pane-001' }
+      ].map((row) => ({
+        ...row,
+        worktreeId: 'repo::/work/0',
+        tabId: 'tab',
+        leafId: 'leaf',
+        connected: true,
+        agentIdentity: 'claude',
+        title: null
+      }))
+    }))
+    const result = Result.parse(
+      (await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', args: {} })).result
+    )
+    expect(result.counts).toMatchObject({ working: 0, unconfirmed: 1, blocked: 1 })
+    expect(result.agents[0]).toMatchObject({
+      state: 'unconfirmed',
+      verdict: 'unverifiable',
+      target: { kind: 'terminal', handle: 'term-live' }
+    })
+    expect(result.agents[1]).not.toHaveProperty('target')
+    expect(result.agents[1]).not.toHaveProperty('terminalHandle')
+  })
+
+  it('does not treat a connected but unreachable terminal as completed work', async () => {
+    const harness = harnessFor([])
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.list', () => ({
+      terminals: [
+        { handle: 'term-unreachable', verdict: 'unverifiable' },
+        { handle: 'term-exited', verdict: 'exited' }
+      ].map((row) => ({
+        ...row,
+        worktreeId: 'plugin-folder',
+        tabId: 'pty:old',
+        leafId: 'pty:old',
+        connected: true,
+        agentIdentity: 'claude',
+        title: 'Digest',
+        executionHostId: 'ssh:offline'
+      }))
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.agentStatus', () => ({
+      agentStatus: { isRunningAgent: true, status: 'idle' }
+    }))
+    const result = Result.parse(
+      (await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', args: {} })).result
+    )
+    expect(result).toMatchObject({ totalCount: 1, counts: { done: 0, unconfirmed: 1 } })
+    expect(result.agents[0]).toMatchObject({
+      state: 'unconfirmed',
+      verdict: 'unverifiable',
+      target: { kind: 'terminal', handle: 'term-unreachable' }
+    })
+    expect(harness.rpc.calls.some((call) => call.method === 'terminal.agentStatus')).toBe(false)
+  })
+
+  it('keeps missing terminal state unconfirmed and reports when an older host cannot list terminals', async () => {
+    const harness = harnessFor([], REMOTE_HOST)
+    harness.rpc.on(REMOTE_HOST, 'terminal.list', () => ({
+      terminals: [
+        {
+          handle: 'term-workstream',
+          worktreeId: 'plugin-folder',
+          tabId: 'tab',
+          leafId: 'leaf',
+          connected: true,
+          agentIdentity: 'claude',
+          title: null
+        }
+      ]
+    }))
+    harness.rpc.on(REMOTE_HOST, 'terminal.agentStatus', () => {
+      throw new Error('offline')
+    })
+    const result = Result.parse(
+      (
+        await harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.list',
+          host: REMOTE_HOST,
+          args: {}
+        })
+      ).result
+    )
+    expect(result).toMatchObject({ counts: { unconfirmed: 1 }, totalCount: 1 })
+    expect(result.agents[0]).toMatchObject({
+      host: REMOTE_HOST,
+      state: 'unconfirmed',
+      target: { kind: 'terminal', handle: 'term-workstream' }
+    })
+    expect(result.coverage).toMatchObject({
+      terminals: { available: true, unavailableStatuses: 1, sourceTruncated: null }
+    })
+    harness.rpc.on(REMOTE_HOST, 'terminal.list', () => {
+      throw new AvatarRpcCallError('method_not_found', 'old host')
+    })
+    expect(
+      Result.parse(
+        (
+          await harness.gate.invoke(SESSION_ID, {
+            verb: 'agent.list',
+            host: REMOTE_HOST,
+            args: {}
+          })
+        ).result
+      ).coverage
+    ).toMatchObject({ terminals: { available: false } })
   })
 
   it('leaves internal worktree reads unchanged and propagates host errors', async () => {
