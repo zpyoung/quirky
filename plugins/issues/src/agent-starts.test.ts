@@ -6,7 +6,7 @@ import { buildIssueStartPrompt } from './issue-start-prompt'
 import { IssueStore } from './issue-store'
 import { fixtureCatalog, HUMAN, memoryStore, QUIRKY_KEY } from './issues-fixtures'
 import { IssuesService } from './issues-service'
-import { refreshSessions, withLiveMarker } from './live-markers'
+import { refreshSessions, withLiveMarker, withLiveMarkers, withRowMarkers } from './live-markers'
 
 const unused = () => Promise.reject(new Error('unused'))
 
@@ -28,6 +28,19 @@ function fakeHost() {
     branch: input.branch,
     path: `/work/${input.branch}`
   }))
+  const list = vi.fn<SessionsContext['list']>(async () => ({
+    sessions: [
+      {
+        sessionId: 'open-1',
+        workspaceId: 'repo-quirky::/work/quirky',
+        workspaceName: 'quirky',
+        agent: 'codex',
+        title: 'Codex',
+        state: 'idle',
+        unavailable: null
+      }
+    ]
+  }))
   const sessions: SessionsContext = {
     launch,
     send,
@@ -35,19 +48,7 @@ function fakeHost() {
     stop: unused,
     setTitle: unused,
     agents: async () => ({ agents: [{ id: 'claude', label: 'Claude', isDefault: true }] }),
-    list: async () => ({
-      sessions: [
-        {
-          sessionId: 'open-1',
-          workspaceId: 'repo-quirky::/work/quirky',
-          workspaceName: 'quirky',
-          agent: 'codex',
-          title: 'Codex',
-          state: 'idle',
-          unavailable: null
-        }
-      ]
-    })
+    list
   }
   const workspaces: WorkspacesContext = {
     createWorktree,
@@ -60,7 +61,14 @@ function fakeHost() {
     copyFile: unused
   }
   const contracts = { sessions: 1, 'sessions.directory': 1, workspaces: 1 }
-  return { context: { sessions, workspaces, contracts }, launch, send, inspect, createWorktree }
+  return {
+    context: { sessions, workspaces, contracts },
+    launch,
+    send,
+    inspect,
+    list,
+    createWorktree
+  }
 }
 
 async function setup(projectKey = QUIRKY_KEY) {
@@ -236,6 +244,78 @@ describe('agent starts', () => {
     await expect(service.reserveStart({ id }, HUMAN)).resolves.toHaveProperty('reservationId')
   })
 
+  it.each([QUIRKY_KEY, 'folder:f-notes'])(
+    'shows a trust wait and its resolution in detail and inbox markers for %s',
+    async (projectKey) => {
+      const host = fakeHost()
+      const { store, catalog, service, id, request } = await setup(projectKey)
+      await startAgent(store, host.context, catalog, {
+        ...request,
+        mode: projectKey.startsWith('folder:') ? 'folder' : 'worktree',
+        agent: 'codex'
+      })
+      const { issue } = await service.get({ id })
+      const revision = store.revision()
+      const session = {
+        sessionId: 'session-1',
+        workspaceId: 'remote-workspace',
+        workspaceName: 'Issue work',
+        agent: 'codex',
+        title: 'Codex',
+        state: 'waiting' as const,
+        unavailable: 'The agent is waiting for permission.'
+      }
+      host.list.mockResolvedValue({ sessions: [session] })
+      const markers = () => withLiveMarkers(store.connection(), host.context, [issue])
+
+      expect((await markers())[0].live).toEqual({
+        kind: 'agent',
+        agent: 'codex',
+        state: 'waiting'
+      })
+      const rows = await withRowMarkers(store.connection(), host.context, [{ uid: issue.uid }])
+      expect(rows[0].live).toEqual({ kind: 'agent', agent: 'codex', state: 'waiting' })
+
+      host.list.mockResolvedValue({
+        sessions: [{ ...session, state: 'active', unavailable: null }]
+      })
+      expect((await markers())[0].live).toEqual({ kind: 'agent', agent: 'codex', state: 'active' })
+      host.list.mockRejectedValueOnce(new Error('peer offline'))
+      expect((await markers())[0].live).toEqual({ kind: 'agent', agent: 'codex', state: 'unknown' })
+      host.list.mockResolvedValue({ sessions: [] })
+      expect((await markers())[0].live).toEqual({ kind: 'agent', agent: 'codex', state: 'unknown' })
+      expect(store.revision()).toBe(revision)
+      store.close()
+    }
+  )
+
+  it('uses one directory read for a page and works without the directory on older hosts', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+    await startAgent(store, host.context, catalog, {
+      ...request,
+      mode: 'session',
+      sessionId: 'open-1'
+    })
+    const { issue } = await service.get({ id })
+    host.list.mockClear()
+    const marked = await withLiveMarkers(store.connection(), host.context, [issue, issue])
+    expect(marked.map((row) => row.live)).toEqual([
+      { kind: 'agent', agent: 'codex', state: 'idle' },
+      { kind: 'agent', agent: 'codex', state: 'idle' }
+    ])
+    expect(host.list).toHaveBeenCalledTimes(1)
+    host.list.mockClear()
+    const legacy = { ...host.context, contracts: { sessions: 1 } }
+    expect((await withLiveMarkers(store.connection(), legacy, [issue]))[0].live).toEqual({
+      kind: 'agent',
+      agent: 'codex',
+      state: 'unknown'
+    })
+    expect(host.list).not.toHaveBeenCalled()
+    store.close()
+  })
+
   it('clears the marker when the session ends, and not when the host fails to answer', async () => {
     const host = fakeHost()
     const { store, catalog, service, id, request } = await setup()
@@ -243,10 +323,10 @@ describe('agent starts', () => {
     const marker = async () =>
       withLiveMarker(store.connection(), (await service.get({ id })).issue).live
 
-    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude' })
+    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude', state: 'unknown' })
     host.inspect.mockRejectedValueOnce(new Error('offline'))
     expect(await refreshSessions(store, host.context, QUIRKY_KEY)).toBe(1)
-    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude' })
+    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude', state: 'unknown' })
 
     host.inspect.mockResolvedValueOnce({
       found: true,

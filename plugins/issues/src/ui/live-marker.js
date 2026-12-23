@@ -1,5 +1,11 @@
 import { element, t } from './controls.js'
 
+const agentStates = {
+  active: ['●', '{agent} working'],
+  idle: ['○', '{agent} idle'],
+  waiting: ['!', '{agent} needs you · Answer in Needs you']
+}
+
 const checkStates = {
   success: ['✓', 'PR #{number} · checks passing'],
   failure: ['✕', 'PR #{number} · checks failing'],
@@ -13,14 +19,20 @@ export function liveMarker(live) {
   }
   const [glyph, text] =
     live.kind === 'agent'
-      ? ['●', t('{agent} working', { agent: live.agent })]
+      ? [
+          agentStates[live.state]?.[0] ?? '○',
+          t(agentStates[live.state]?.[1] ?? '{agent} session', { agent: live.agent })
+        ]
       : [
           checkStates[live.checks]?.[0] ?? '○',
           t(checkStates[live.checks]?.[1] ?? 'PR #{number}', { number: live.number })
         ]
   return element(
     'span',
-    { class: 'live', 'data-live': live.kind === 'pr' ? (live.checks ?? 'open') : 'agent' },
+    {
+      class: 'live',
+      'data-live': live.kind === 'pr' ? (live.checks ?? 'open') : (live.state ?? 'unknown')
+    },
     element('span', { 'aria-hidden': 'true' }, glyph),
     ` ${text}`
   )
