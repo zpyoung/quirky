@@ -304,14 +304,16 @@ async function listAgents(
 export function withAvatarAgentList(rpc: AvatarRpcPort): AvatarRpcPort {
   return {
     ...rpc,
-    call: (hostId, method, params) => {
+    call: (hostId, method, params, signal) => {
       if (method === 'worktree.ps') {
         const request = AvatarAgentListRequest.safeParse(params)
         if (request.success) {
           return listAgents(rpc, hostId, request.data)
         }
       }
-      return rpc.call(hostId, method, params)
+      return signal === undefined
+        ? rpc.call(hostId, method, params)
+        : rpc.call(hostId, method, params, signal)
     }
   }
 }

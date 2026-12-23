@@ -51,7 +51,8 @@ async function callRemote(
   routing: AvatarRpcRouting,
   hostId: string,
   method: string,
-  params: unknown
+  params: unknown,
+  signal?: AbortSignal
 ): Promise<unknown> {
   const environmentId = environmentIdFor(hostId)
   if (environmentId === null) {
@@ -73,7 +74,12 @@ async function callRemote(
       environmentId,
       method,
       params,
-      guardedPrompt ? GUARDED_PROMPT_RPC_TIMEOUT_MS : undefined
+      guardedPrompt
+        ? GUARDED_PROMPT_RPC_TIMEOUT_MS
+        : method === 'workspaceCleanup.scan' || (method === 'worktree.rm' && signal !== undefined)
+          ? 180_000
+          : undefined,
+      signal
     )
   } catch (error) {
     const failure = toRemoteRuntimeClientErrorLike(error)
@@ -139,9 +145,9 @@ export function createAvatarRpcPort(
 ): AvatarRpcPort {
   const dispatcher = dispatcherFor(routing.runtime)
   return withAvatarAgentList({
-    call: (hostId, method, params) => {
+    call: (hostId, method, params, signal) => {
       if (!isLocalAvatarHost(hostId)) {
-        return callRemote(routing, hostId, method, params)
+        return callRemote(routing, hostId, method, params, signal)
       }
       const sessionId = routing.sessionId()
       if (sessionId === null) {
@@ -149,7 +155,10 @@ export function createAvatarRpcPort(
           new AvatarRpcCallError('caller_not_allowed', 'The avatar has no running session.')
         )
       }
-      return localCaller(dispatcher, method, params, { caller: { kind: 'avatar', sessionId } })
+      return localCaller(dispatcher, method, params, {
+        caller: { kind: 'avatar', sessionId },
+        ...(signal === undefined ? {} : { signal })
+      })
     },
     isPairedHost: (hostId) => pairedHostIds(routing.userDataPath).includes(hostId),
     pairedHostIds: () => pairedHostIds(routing.userDataPath)

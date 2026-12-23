@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { actionRuleVerdict, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import {
   avatarTargetKey,
@@ -38,7 +37,7 @@ import {
 import { checkCall } from './avatar-gate-check'
 import { bindBotWorkerLaunch, dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { boundBotWorkerLaunchProof } from '../bots/bot-worker-launch-proof'
-import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
+import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import { isReadOnlyPluginAction } from './avatar-plugin-read-action'
 import {
   hostIdFrom,
@@ -57,7 +56,8 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { agentReadLabel, buildTurnScope, TurnScopeCache } from './avatar-turn-scope'
-import { avatarHoldSummary } from './avatar-target-label'
+import { avatarCallSummary, avatarHoldSummary, avatarOriginalTextFor } from './avatar-target-label'
+import { AvatarWorktreeBatchCalls } from './avatar-gate-worktree-batch'
 
 export {
   AVATAR_GATE_ERROR_CODES,
@@ -88,10 +88,15 @@ const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, p
 export class AvatarGate implements AvatarGateServices {
   private readonly scopes = new TurnScopeCache()
   private readonly targetLabels = new Map<string, string>()
+  private readonly batchCalls = new AvatarWorktreeBatchCalls()
 
   constructor(readonly deps: AvatarGateDeps) {}
 
-  async invoke(sessionId: string, call: AvatarToolCall): Promise<AvatarGateResult> {
+  async invoke(
+    sessionId: string,
+    call: AvatarToolCall,
+    signal?: AbortSignal
+  ): Promise<AvatarGateResult> {
     if (this.deps.bots !== undefined) {
       return this.invokeBot(sessionId, call)
     }
@@ -109,7 +114,7 @@ export class AvatarGate implements AvatarGateServices {
       })
     }
     const hostId = hostIdFrom(call.host)
-    const frame: CallFrame = { sessionId, turn, verb, hostId, target: null, dryRun: false }
+    const frame: CallFrame = { sessionId, turn, verb, hostId, target: null, dryRun: false, signal }
     if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
       throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
     }
@@ -193,6 +198,7 @@ export class AvatarGate implements AvatarGateServices {
   endTurn(turnId: string): void {
     this.scopes.end(turnId)
     this.targetLabels.clear()
+    this.batchCalls.endTurn(turnId)
   }
 
   now(): number {
@@ -236,6 +242,9 @@ export class AvatarGate implements AvatarGateServices {
 
   private async invokeInHost(frame: CallFrame, rawArgs: unknown): Promise<AvatarGateResult> {
     const { verb } = frame
+    if (verb.name === 'worktree.rmBatch') {
+      return { result: await this.batchCalls.run(this, frame, rawArgs) }
+    }
     if (verb.name === 'agent.message') {
       return this.invokeAgentMessage(frame, rawArgs)
     }
@@ -406,22 +415,27 @@ export class AvatarGate implements AvatarGateServices {
       }
     })
     const summary = await avatarHoldSummary(this, frame, card, this.targetLabels)
-    const outcome = await this.deps.holdForYou({
-      sessionId: frame.sessionId,
-      reasons,
-      summary,
-      commands: card.commands,
-      prompts: card.prompts ?? [],
-      originalText:
-        frame.bot?.origin === 'outsider' ? frame.bot.outsider.text : this.originalTextFor(frame),
-      ...(frame.bot?.origin === 'outsider' ? { outsiderSender: frame.bot.outsider.sender } : {}),
-      ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
-      worktreeId: card.worktreeId,
-      ...(card.verified === undefined ? {} : { verified: card.verified }),
-      ...(frame.bot === undefined
-        ? {}
-        : { botName: this.deps.bots?.botName(frame.bot.botId) ?? 'A bot' })
-    })
+    const outcome = await this.deps.holdForYou(
+      {
+        sessionId: frame.sessionId,
+        reasons,
+        summary,
+        commands: card.commands,
+        prompts: card.prompts ?? [],
+        originalText:
+          frame.bot?.origin === 'outsider'
+            ? frame.bot.outsider.text
+            : avatarOriginalTextFor(this, frame),
+        ...(frame.bot?.origin === 'outsider' ? { outsiderSender: frame.bot.outsider.sender } : {}),
+        ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
+        worktreeId: card.worktreeId,
+        ...(card.verified === undefined ? {} : { verified: card.verified }),
+        ...(frame.bot === undefined
+          ? {}
+          : { botName: this.deps.bots?.botName(frame.bot.botId) ?? 'A bot' })
+      },
+      frame.signal
+    )
     if (outcome === 'declined') {
       throw this.refuse(frame, 'avatar_floor_declined', 'You declined this.', { reasons })
     }
@@ -438,26 +452,8 @@ export class AvatarGate implements AvatarGateServices {
     }
   }
 
-  private originalTextFor(frame: CallFrame): string | null {
-    if (frame.target === null) {
-      return null
-    }
-    const key = avatarTargetKey(frame.target)
-    const item = this.deps.stores.inbox
-      .listByState(OPEN_ITEM_STATES)
-      .find((candidate) => inboxItemTargetKeys(candidate).includes(key))
-    return item?.originalText ?? null
-  }
-
   summarize(frame: CallFrame): string {
-    const bot =
-      frame.bot === undefined ? '' : `${this.deps.bots?.botName(frame.bot.botId) ?? 'A bot'}: `
-    const label =
-      frame.target === null ? null : this.targetLabels.get(avatarTargetKey(frame.target))
-    const on =
-      frame.target === null ? '' : ` on ${label ?? `${frame.target.kind} ${frame.target.id}`}`
-    const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
-    return `${bot}${frame.verb.summary}${on}${host}`
+    return avatarCallSummary(this, frame, this.targetLabels)
   }
 
   private recordMutation(

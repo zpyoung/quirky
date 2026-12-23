@@ -109,13 +109,24 @@ function createGatedToolServer(
     version: '1.0.0',
     alwaysLoad: true,
     tools: [
-      tool(AVATAR_TOOL_NAME, catalog.description, catalog.input, async (input) => {
+      tool(AVATAR_TOOL_NAME, catalog.description, catalog.input, async (input, extra) => {
         try {
-          const outcome = await gate.invoke(sessionId, {
+          const signal =
+            typeof extra === 'object' &&
+            extra !== null &&
+            'signal' in extra &&
+            extra.signal instanceof AbortSignal
+              ? extra.signal
+              : undefined
+          const call = {
             verb: input.verb,
             args: input.args,
             ...(input.host === undefined ? {} : { host: input.host })
-          })
+          }
+          const outcome =
+            signal === undefined
+              ? await gate.invoke(sessionId, call)
+              : await gate.invoke(sessionId, call, signal)
           return toolText({
             ok: true,
             result: outcome.result,

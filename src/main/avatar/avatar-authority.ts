@@ -130,7 +130,8 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
       hold: options.hold
     }),
     agent,
-    holdForYou: (input) => holdForYou(options.runtime.getAskServices().registry, input),
+    holdForYou: (input, signal) =>
+      holdForYou(options.runtime.getAskServices().registry, input, signal),
     isDestructive: isDestructiveAvatarMethod,
     hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()],
     ...(options.bots === undefined ? {} : { bots: options.bots }),

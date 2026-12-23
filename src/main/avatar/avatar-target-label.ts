@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { avatarTargetKey } from '../../shared/avatar/avatar-types'
-import type { AvatarRpcPort } from './avatar-rpc-port'
+import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
+import { OPEN_ITEM_STATES } from './avatar-gate-rpc-plan'
+import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 
@@ -31,6 +33,33 @@ export async function avatarHoldSummary(
     }
   }
   return svc.summarize(frame)
+}
+
+/** Names a call with the target labels its host supplied, without granting authority. */
+export function avatarCallSummary(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  labels: ReadonlyMap<string, string>
+): string {
+  const bot =
+    frame.bot === undefined ? '' : `${svc.deps.bots?.botName(frame.bot.botId) ?? 'A bot'}: `
+  const label = frame.target === null ? null : labels.get(avatarTargetKey(frame.target))
+  const on =
+    frame.target === null ? '' : ` on ${label ?? `${frame.target.kind} ${frame.target.id}`}`
+  const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
+  return `${bot}${frame.verb.summary}${on}${host}`
+}
+
+/** The original inbox words for the consent card's target, when an open item names it. */
+export function avatarOriginalTextFor(svc: AvatarGateServices, frame: CallFrame): string | null {
+  if (frame.target === null) {
+    return null
+  }
+  const key = avatarTargetKey(frame.target)
+  const item = svc.deps.stores.inbox
+    .listByState(OPEN_ITEM_STATES)
+    .find((candidate) => inboxItemTargetKeys(candidate).includes(key))
+  return item?.originalText ?? null
 }
 
 /** Names a resolved target for a consent card; display lookups never grant authority. */

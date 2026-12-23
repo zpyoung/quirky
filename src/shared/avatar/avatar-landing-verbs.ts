@@ -1,13 +1,24 @@
 import { z } from 'zod'
 import { NonEmpty, WorktreeArgs } from './avatar-verb-arg-schemas'
-import { rpcVerb, targetOf } from './avatar-verb-definition'
+import { inHostVerb, rpcVerb, targetOf } from './avatar-verb-definition'
+import { AvatarWorktreeRemoveBatchArgs } from './avatar-worktree-removal'
 
 export const AVATAR_LANDING_VERBS = [
+  inHostVerb({
+    name: 'worktree.rmBatch',
+    tier: 'core',
+    keywords: ['remove worktrees', 'delete worktrees', 'bulk cleanup', 'merged worktrees'],
+    summary:
+      'Remove named merged worktrees with nothing at risk, with one approval listing them all. Rechecks each at removal; changed or unsafe worktrees stay and are reported. Never a standing permission.',
+    effect: 'mutate',
+    args: AvatarWorktreeRemoveBatchArgs
+  }),
   rpcVerb({
     name: 'worktree.rm',
     keywords: ['remove worktree', 'delete worktree', 'rm', 'clean up worktree'],
     method: 'worktree.rm',
-    summary: 'Remove a worktree from Quirky and git',
+    summary:
+      'Remove one worktree from Quirky and git; use worktree.rmBatch for merged, lossless cleanup of several',
     effect: 'mutate',
     args: WorktreeArgs,
     toParams: (args) => ({ worktree: args.worktree }),

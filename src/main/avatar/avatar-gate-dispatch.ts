@@ -110,7 +110,9 @@ async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan)
   ) {
     svc.deps.agent.noteTerminalWrite(TERMINAL.parse(call.params).terminal, svc.now())
   }
-  return rpc.call(frame.hostId, call.method, call.params)
+  return frame.signal === undefined
+    ? rpc.call(frame.hostId, call.method, call.params)
+    : rpc.call(frame.hostId, call.method, call.params, frame.signal)
 }
 
 /**

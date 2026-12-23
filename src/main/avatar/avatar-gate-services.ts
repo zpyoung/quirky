@@ -31,7 +31,7 @@ export type AvatarGateDeps = {
   inHost: AvatarInHostPort
   questions: AvatarQuestionAnswerer
   agent: AvatarAgentPort
-  holdForYou(input: AvatarFloorHoldInput): Promise<AvatarFloorOutcome>
+  holdForYou(input: AvatarFloorHoldInput, signal?: AbortSignal): Promise<AvatarFloorOutcome>
   /** True when the method has a destructive spec or an approval category. */
   isDestructive(method: string, params: unknown): boolean
   /** This host first, then every connected paired host. */
@@ -51,6 +51,7 @@ export type CallFrame = {
   hostId: string
   target: AvatarTarget | null
   dryRun: boolean
+  signal?: AbortSignal
   /** The bot whose session makes the call; absent for the avatar. */
   bot?: BotSessionRole
 }
