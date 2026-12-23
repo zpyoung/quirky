@@ -328,8 +328,8 @@ export class StructuredAgentSessionTurnObserver {
     if ('failed' in snapshot) {
       return { kind: 'failed', directory: workspace.directory, reason: snapshot.failed }
     }
-    // A worktree is always a repository, so one that is not has nothing to list.
-    return workspace.kind === 'folder'
+    // a plain folder added as a project is recorded as a worktree, and a reviewed turn still needs its card
+    return workspace.kind === 'folder' || reviewed
       ? { kind: 'plain-folder', directory: workspace.directory }
       : { kind: 'none' }
   }

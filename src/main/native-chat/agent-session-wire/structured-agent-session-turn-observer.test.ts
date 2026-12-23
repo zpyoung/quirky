@@ -725,6 +725,20 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
     })
   })
 
+  it('writes the same card for a plain folder added as a project, which records a worktree', async () => {
+    const chat = rig({ directory: folder('quirky-turn-review-plain-'), kind: 'git-worktree' })
+
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    chat.bash('t1')
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(chat.card('t1')).toMatchObject({
+      source: 'edit-tools',
+      review: { viewOnly: 'not-git', commandRan: true }
+    })
+  })
+
   it('writes no card for any other turn that changed no file', async () => {
     const plain = rig({ directory: folder('quirky-turn-review-plain-'), kind: 'folder' })
     await plain.send('send-1')

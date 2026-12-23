@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import type {} from '../../src/preload/api-types'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 import { getActiveWorktreeContext } from './helpers/markdown-editor-fixture'
 import {
   allowAgent,
@@ -439,9 +440,10 @@ test.describe('plugin agent turn changes', () => {
         const dirtied = 'src/client/index.ts'
         const file = 'src/client/errors.ts'
         await showChat(page, worktreeId)
+        await installGitStatusReader(page)
         await page.evaluate(
           async ({ worktreeId, repoPath, dirtied }) => {
-            const status = await window.api.git.status({ worktreePath: repoPath })
+            const status = await window.__readGitStatus(repoPath)
             const state = window.__store?.getState()
             state?.setGitStatus(worktreeId, status)
             state?.openAllDiffs(
