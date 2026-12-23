@@ -74,6 +74,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchConfig: SleepingAgentLaunchConfig | null
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
+  /** Runtime-only address from a verified reattach; null keeps a finished launch retired. */
+  reattachedAgentSession?: { incarnationId: PtyIncarnationId; id: string | null }
   launchAgent: TuiAgent | null
   /** The agent a runtime-spawned `--command` names even when flags keep it unmanaged; names the
    *  pane before any foreground-process read lands. Null for adopted or restored panes. */

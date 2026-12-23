@@ -1,6 +1,7 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SEND_WAIT_METHODS } from './methods/agent-send-wait'
+import { TERMINAL_METHODS } from './methods/terminal'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,
@@ -9,7 +10,12 @@ import {
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../shared/orchestration-session-caller-codes'
 import { ADDRESS_X, SESSION_X, sessionRecord } from './orchestration-session-caller-test-fixture'
-import { AGENT_PROMPT_TEST_WORKTREE_PATH } from '../agent-prompt-submission-runtime-test-fixture'
+import {
+  AGENT_PROMPT_TEST_WORKTREE_ID,
+  AGENT_PROMPT_TEST_WORKTREE_PATH
+} from '../agent-prompt-submission-runtime-test-fixture'
+import { openSessions } from '../../plugins/plugin-session-inventory'
+import type { PluginSessionRuntime } from '../../plugins/plugin-session-runtime'
 import { makeStore } from '../runtime-rpc-worktree-store-fixtures'
 import { QuirkyRuntimeService } from '../quirky-runtime'
 import { OrchestrationDb } from '../orchestration/db'
@@ -19,6 +25,10 @@ import type { RpcRequest } from './core'
 const REQUEST = 'c3571ed1-ab49-4fa0-ad62-bd74da73a2cd'
 const PTY = 'pty-test-agent'
 const INCARNATION = '5b46679a-8b3a-4d0e-8ffd-1a936b3f2330'
+const PANE = {
+  tabId: '11111111-1111-4111-8111-111111111111',
+  leafId: '22222222-2222-4222-8222-222222222222'
+}
 
 vi.mock('../../git/worktree', () => ({
   listWorktrees: vi.fn().mockResolvedValue([
@@ -41,7 +51,7 @@ vi.mock('../../git/worktree', () => ({
   ])
 }))
 
-async function setup() {
+async function setup(reattached = false) {
   // SAFETY: makeStore supplies the worktree storage reads exercised by the existing terminal fixture.
   const runtime = new QuirkyRuntimeService(makeStore() as never)
   const db = new OrchestrationDb(':memory:')
@@ -54,13 +64,25 @@ async function setup() {
     getForegroundProcess: async () => 'codex'
   })
   vi.spyOn(runtime, 'readLaunchedAgentForeground').mockResolvedValue('agent')
-  const terminal = await runtime.createTerminal(`path:${AGENT_PROMPT_TEST_WORKTREE_PATH}`, {
-    launchAgent: 'codex',
-    launchConfig: { agentCommand: 'codex', agentArgs: '', agentEnv: {} }
-  })
+  let handle: string
+  if (reattached) {
+    runtime.registerPreAllocatedHandleForPty(PTY, 'term_reattached')
+    runtime.registerPty(PTY, AGENT_PROMPT_TEST_WORKTREE_ID, null, {
+      ...PANE,
+      incarnationId: INCARNATION,
+      providerReattachLaunchIdentity: { incarnationId: INCARNATION, launchAgent: 'codex' }
+    })
+    handle = 'term_reattached'
+  } else {
+    const terminal = await runtime.createTerminal(`path:${AGENT_PROMPT_TEST_WORKTREE_PATH}`, {
+      launchAgent: 'codex',
+      launchConfig: { agentCommand: 'codex', agentArgs: '', agentEnv: {} }
+    })
+    handle = terminal.handle
+  }
   const row = (
     await runtime.listTerminals(undefined, undefined, { includeVisualLayouts: false })
-  ).terminals.find((entry) => entry.handle === terminal.handle)
+  ).terminals.find((entry) => entry.handle === handle)
   if (!row?.quirkySessionId) {
     throw new Error('The terminal listing did not issue an agent session address')
   }
@@ -69,7 +91,11 @@ async function setup() {
     db,
     write,
     row,
-    dispatcher: new RpcDispatcher({ runtime, methods: AGENT_SEND_WAIT_METHODS })
+    sessionId: row.quirkySessionId,
+    dispatcher: new RpcDispatcher({
+      runtime,
+      methods: [...AGENT_SEND_WAIT_METHODS, ...TERMINAL_METHODS]
+    })
   }
 }
 
@@ -86,6 +112,115 @@ function request(method: string, params: unknown): RpcRequest {
 afterEach(() => vi.useRealTimers())
 
 describe('session-addressed terminal agent receipts', () => {
+  it('lists and delivers follow-up work to a provider-reattached agent without hook authority', async () => {
+    const { runtime, db, write, row, dispatcher } = await setup(true)
+    try {
+      const host: PluginSessionRuntime = {
+        async call(method, params) {
+          const response = await dispatcher.dispatch(request(method, params))
+          return response.ok
+            ? { ok: true, result: response.result }
+            : { ok: false, code: response.error.code, message: response.error.message }
+        },
+        chats: async () => [],
+        unservedReason: async () => null,
+        paneHandle: () => row.handle,
+        renameChat: async () => {},
+        stopChat: async () => {}
+      }
+      // SAFETY: the inventory reads only workspace display metadata from this store.
+      const store = { getFolderWorkspaces: () => [], getAllWorktreeMeta: () => ({}) } as never
+      const listed = await openSessions(
+        host,
+        store,
+        { worktreeIds: [AGENT_PROMPT_TEST_WORKTREE_ID], folderIds: [] },
+        []
+      )
+      expect(listed).toMatchObject([
+        { address: row.quirkySessionId, row: { sessionId: row.quirkySessionId, unavailable: null } }
+      ])
+      expect(runtime.getOrchestrationDispatchAuthority(row.handle)).toMatchObject({
+        launchTokenHash: null
+      })
+
+      vi.useFakeTimers()
+      const send = dispatcher.dispatch(
+        request('agent.send', { id: listed[0]?.address, text: 'Remember my ZIP code' })
+      )
+      await vi.runAllTimersAsync()
+      await expect(send).resolves.toMatchObject({
+        ok: true,
+        result: { status: 'accepted', receipt: { kind: 'terminal' } }
+      })
+      expect(write.mock.calls.flat()).toEqual(
+        expect.arrayContaining([PTY, expect.stringContaining('Remember my ZIP code'), '\r'])
+      )
+    } finally {
+      db.close()
+    }
+  })
+
+  it('does not issue an address when command completion arrives before reattach identity', async () => {
+    // SAFETY: makeStore supplies the workspace reads exercised by terminal listing.
+    const runtime = new QuirkyRuntimeService(makeStore() as never)
+    runtime.registerPreAllocatedHandleForPty(PTY, 'term_completed')
+    runtime.registerPty(PTY, AGENT_PROMPT_TEST_WORKTREE_ID, null, {
+      ...PANE,
+      incarnationId: INCARNATION
+    })
+    runtime.emitDaemonPtyTransientFact(PTY, { kind: 'command-finished', exitCode: 0 })
+    runtime.registerPty(PTY, AGENT_PROMPT_TEST_WORKTREE_ID, null, {
+      ...PANE,
+      incarnationId: INCARNATION,
+      providerReattachLaunchIdentity: { incarnationId: INCARNATION, launchAgent: 'codex' }
+    })
+    const listing = await runtime.listTerminals(undefined, undefined, {
+      includeVisualLayouts: false
+    })
+    const row = listing.terminals.find((entry) => entry.handle === 'term_completed')
+    expect(row).toBeDefined()
+    expect(row?.quirkySessionId).toBeUndefined()
+  })
+
+  it('does not reissue an address when stale reattach metadata follows command completion', async () => {
+    const { runtime, db, row, sessionId } = await setup(true)
+    try {
+      runtime.emitDaemonPtyTransientFact(PTY, { kind: 'command-finished', exitCode: 0 })
+      expect(runtime.resolveTerminalAgentSession(sessionId)).toBeNull()
+      runtime.registerPty(PTY, AGENT_PROMPT_TEST_WORKTREE_ID, null, {
+        ...PANE,
+        incarnationId: INCARNATION,
+        providerReattachLaunchIdentity: { incarnationId: INCARNATION, launchAgent: 'codex' }
+      })
+      expect(runtime.matchesTerminalAgentSession(row.handle, sessionId)).toBe(false)
+      expect(runtime.resolveTerminalAgentSession(sessionId)).toBeNull()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps a repeated reattach stable but fences a replaced process', async () => {
+    const { runtime, db, row, sessionId, write, dispatcher } = await setup(true)
+    try {
+      runtime.registerPty(PTY, AGENT_PROMPT_TEST_WORKTREE_ID, null, {
+        ...PANE,
+        incarnationId: INCARNATION,
+        providerReattachLaunchIdentity: { incarnationId: INCARNATION, launchAgent: 'codex' }
+      })
+      expect(runtime.resolveTerminalAgentSession(sessionId)).toMatchObject({
+        handle: row.handle
+      })
+      runtime.onPtySpawned(PTY, 'replacement-incarnation', { awaitsRegistration: false })
+      expect(runtime.resolveTerminalAgentSession(sessionId)).toBeNull()
+      await expect(
+        dispatcher.dispatch(request('agent.send', { id: row.quirkySessionId, text: 'Do not send' }))
+      ).resolves.toMatchObject({ ok: false, error: { code: 'agent_unavailable' } })
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      db.close()
+    }
+  })
+
   it('replays without writing, prevents waiting against another caller, and fences a replaced PTY', async () => {
     const { runtime, db, write, row, dispatcher } = await setup()
     try {
