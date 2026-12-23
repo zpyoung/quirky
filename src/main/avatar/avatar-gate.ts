@@ -208,10 +208,7 @@ export class AvatarGate implements AvatarGateServices {
     if (!prepared.ok) {
       throw this.refuse(frame, 'invalid_args', prepared.error.message)
     }
-    if (
-      verb.effect === 'read' ||
-      (frame.bot === undefined && isReadOnlyPluginAction(prepared.call))
-    ) {
+    if (verb.effect === 'read') {
       frame.target = prepared.call.target
       if (prepared.call.refusal !== null) {
         throw this.refuse(frame, 'avatar_verb_refused', prepared.call.refusal)
@@ -219,6 +216,9 @@ export class AvatarGate implements AvatarGateServices {
       return this.runRead(frame, verb, prepared.call)
     }
     const planned = await planRpcCall(this, frame, verb, rawArgs)
+    if (frame.bot === undefined && isReadOnlyPluginAction(planned.call)) {
+      return this.runRead(frame, verb, planned.call)
+    }
     let plan = planned
     if (planned.reasons.length > 0) {
       await this.floor(frame, planned.reasons, planned.card)

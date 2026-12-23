@@ -78,6 +78,7 @@ function setup(hostId = AVATAR_LOCAL_HOST_ID, projectKey = PROJECT) {
       ? undefined
       : { kind: 'paired-device' as const, subject: 'phone' }
   const actions = () => listAvatarActions(host, SESSION_ID, reader)
+  harness.rpc.on(hostId, 'plugins.listActions', actions)
   harness.rpc.on(hostId, 'plugins.runAction', (params) =>
     runAvatarAction(host, SESSION_ID, PluginRunActionParams.parse(params), reader)
   )
@@ -180,6 +181,108 @@ describe('read-only plugin actions through the avatar', () => {
     }
   )
 
+  it.each([AVATAR_LOCAL_HOST_ID, REMOTE_HOST])(
+    'recovers an unmarked read after %s restarts without approving or silently repinning it',
+    async (hostId) => {
+      const { harness, plugin, call, invokeCommand } = setup(hostId)
+      const { readOnly: _readOnly, ...args } = call.args
+      harness.floor.outcome = 'declined'
+      new PluginGenerations().reconcile([plugin])
+      await expect(harness.gate.invoke(SESSION_ID, { ...call, args })).rejects.toThrow(
+        'stale_generation: No action ran. Call plugins.listActions again on this same host'
+      )
+      expect(
+        invokeCommand.mock.calls.every(
+          ([, , params]) => toolRequest.parse(params).method === 'list'
+        )
+      ).toBe(true)
+      expect(
+        await harness.gate.invoke(SESSION_ID, {
+          ...call,
+          args: { ...args, generation: plugin.generation }
+        })
+      ).toEqual({ result: ISSUE })
+      expect(harness.floor.holds).toEqual([])
+      expect(harness.stores.log.list({ limit: 20 }).some((row) => row.kind === 'action')).toBe(
+        false
+      )
+    }
+  )
+
+  it.each(['disabled', 'ungranted', 'undeclared', 'device-grant', 'generation'])(
+    'rechecks %s authorization if it changes after discovering an unmarked read',
+    async (failure) => {
+      const { harness, plugin, call, actions, invokeCommand, disable } = setup(REMOTE_HOST)
+      harness.rpc.on(REMOTE_HOST, 'plugins.listActions', async () => {
+        const catalog = await actions()
+        if (failure === 'disabled') {
+          disable()
+        } else if (failure === 'ungranted') {
+          plugin.projectScopes = []
+        } else if (failure === 'undeclared') {
+          plugin.manifest.contributes.avatarReadActions = undefined
+        } else if (failure === 'device-grant') {
+          vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+        } else {
+          new PluginGenerations().reconcile([plugin])
+        }
+        return catalog
+      })
+      const { readOnly: _readOnly, ...args } = call.args
+      await expect(harness.gate.invoke(SESSION_ID, { ...call, args })).rejects.toThrow(
+        failure === 'generation' ? 'stale_generation' : 'scope_denied'
+      )
+      expect(
+        invokeCommand.mock.calls.every(
+          ([, , params]) => toolRequest.parse(params).method === 'list'
+        )
+      ).toBe(true)
+      expect(harness.floor.holds).toEqual([])
+    }
+  )
+
+  it.each([
+    'unavailable',
+    'malformed',
+    'old-host',
+    'wrong-host',
+    'wrong-plugin',
+    'wrong-project',
+    'wrong-action'
+  ])('does not treat an unmarked call as a read with a %s catalog', async (failure) => {
+    const { harness, call, actions, invokeCommand } = setup()
+    const catalog = await actions()
+    invokeCommand.mockClear()
+    harness.floor.outcome = 'declined'
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'plugins.listActions', () => {
+      if (failure === 'unavailable') {
+        throw new Error('host unavailable')
+      }
+      if (failure === 'malformed') {
+        return { actions: catalog }
+      }
+      if (failure === 'old-host') {
+        return catalog.map(({ readOnly: _readOnly, ...action }) => action)
+      }
+      if (failure === 'wrong-host') {
+        return []
+      }
+      return catalog.map((action) => ({
+        ...action,
+        ...(failure === 'wrong-plugin' ? { pluginKey: 'other.issues' } : {}),
+        ...(failure === 'wrong-project' ? { projectKey: 'folder:other' } : {}),
+        ...(failure === 'wrong-action' ? { name: 'other' } : {})
+      }))
+    })
+    harness.rpc.on(REMOTE_HOST, 'plugins.listActions', () => catalog)
+    const { readOnly: _readOnly, ...args } = call.args
+    await expect(harness.gate.invoke(SESSION_ID, { ...call, args })).rejects.toMatchObject({
+      code: 'avatar_floor_declined'
+    })
+    expect(harness.rpc.calls.some(({ hostId }) => hostId === REMOTE_HOST)).toBe(false)
+    expect(invokeCommand).not.toHaveBeenCalled()
+  })
+
   it('also reads an issue during an inbox turn without starting work', async () => {
     const { harness, call } = setup()
     harness.session.turn = inboxTurn([])
@@ -201,7 +304,9 @@ describe('read-only plugin actions through the avatar', () => {
     await expect(
       harness.gate.invoke(SESSION_ID, { ...call, args: writeArgs })
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
-    expect(invokeCommand).not.toHaveBeenCalled()
+    expect(
+      invokeCommand.mock.calls.every(([, , params]) => toolRequest.parse(params).method === 'list')
+    ).toBe(true)
   })
 
   it.each([AVATAR_LOCAL_HOST_ID, REMOTE_HOST])(
