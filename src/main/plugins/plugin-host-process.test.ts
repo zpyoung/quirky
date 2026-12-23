@@ -367,7 +367,7 @@ describe('startPluginWorker', () => {
     expect(executeHostCall).toHaveBeenCalledOnce()
   })
 
-  it('carries launch authorization only on its live host-witnessed provider invocation', async () => {
+  it('keeps admitted launch authorization while refusing new calls after its invocation returns', async () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['scope.startWorker']
@@ -413,7 +413,26 @@ describe('startPluginWorker', () => {
     expect(check).toHaveBeenCalledOnce()
     child.emit('message', { type: 'commandResult', callId: 0, ok: true, value: {} })
     await command
-    expect(scope.check).toThrow('stale_generation')
+    expect(scope.check).not.toThrow()
+    child.emit('message', {
+      type: 'hostCall',
+      callId: 11,
+      invocationId: 0,
+      method: 'sessions.launch',
+      params: { projectKey: 'project:service', workspaceId: 'worktree:web' }
+    })
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    expect(child.send).toHaveBeenLastCalledWith({
+      type: 'hostResult',
+      callId: 11,
+      ok: false,
+      errorCode: 'stale_generation',
+      error: 'no active command'
+    })
+    check.mockImplementation(() => {
+      throw new Error('scope_denied')
+    })
+    expect(scope.check).toThrow('scope_denied')
   })
 
   it.each([
@@ -604,7 +623,7 @@ describe('startPluginWorker', () => {
       child.emit('message', { type: 'commandResult', callId: 0, ok: true })
       await invocation
       if (access === 'cross-project member with run scope') {
-        expect(executeHostCall.mock.calls[0]![2]!.check).toThrow('stale_generation')
+        expect(executeHostCall.mock.calls[0]![2]!.check).not.toThrow()
       }
       child.emit('message', {
         type: 'hostCall',
@@ -848,18 +867,32 @@ describe('startPluginWorker', () => {
     expect(executeHostCall).not.toHaveBeenCalled()
   })
 
-  it('kills a live worker that disconnects its IPC channel', async () => {
+  it('kills a live worker and revokes admitted calls when its IPC channel disconnects', async () => {
     const child = new FakeChild()
-    const pending = start(child)
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
+      ok: true,
+      value: null
+    }))
+    const pending = start(child, { executeHostCall })
     child.emit('message', { type: 'ready', commands: ['run'] })
     const handle = await pending
     const command = handle.invokeCommand('run')
+    child.emit('message', {
+      type: 'hostCall',
+      callId: 10,
+      invocationId: 0,
+      method: 'sessions.launch',
+      params: {}
+    })
+    const scope = executeHostCall.mock.calls[0]![2]!
+    expect(scope.check).not.toThrow()
     child.connected = false
 
     child.emit('disconnect')
 
     await expect(command).rejects.toThrow('disconnected')
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+    expect(scope.check).toThrow('stale_generation')
   })
 
   it('counts delivered events as in flight until their acknowledgement', async () => {

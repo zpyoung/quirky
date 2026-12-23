@@ -384,7 +384,14 @@ export async function startPluginWorker(
                   authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
                   check: () => {
                     invocation.hostScope?.check()
-                    if (disposed || exited || pendingCommands.get(invocationId) !== invocation) {
+                    // admission survives command completion; dependency hops still need a live caller.
+                    if (
+                      disposed ||
+                      exited ||
+                      !child.connected ||
+                      (message.method === 'requests.send' &&
+                        pendingCommands.get(invocationId) !== invocation)
+                    ) {
                       throw new Error('stale_generation')
                     }
                   }
