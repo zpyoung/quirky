@@ -2,6 +2,7 @@
 // everything back if a write fails. Every collect is released exactly once.
 
 import { realpath } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import type {
   FileOutcome,
@@ -12,7 +13,7 @@ import type { StructuredAgentSessionLogger } from '../../agent-session-wire/stru
 import { signFileVersion } from '../unsaved-text/file-version-signature'
 import {
   applyDiskChange,
-  readDiskFile,
+  readRevertFile,
   sameDiskFile,
   undoOfDiskChange,
   type DiskChange,
@@ -96,8 +97,8 @@ export async function revertTurnFiles(
 
 async function readAll(locations: readonly RevertLocation[]): Promise<Map<string, DiskFile>> {
   const read = new Map<string, DiskFile>()
-  for (const { absolute } of locations) {
-    read.set(absolute, await readDiskFile(absolute))
+  for (const location of locations) {
+    read.set(location.absolute, await readRevertFile(location))
   }
   return read
 }
@@ -188,6 +189,10 @@ async function planFile(
   }
 }
 
+/** The kept copy's name beside its file, as the turn's file list would spell it. */
+const displacedName = ({ file }: DiskChange, displaced: string): string =>
+  join(dirname(file.path), basename(displaced))
+
 /** `differs` names files that could not be put back; `kept` the changes of ours still on disk. */
 async function putBack(
   deps: TurnRevertFilesDeps,
@@ -197,8 +202,12 @@ async function putBack(
   const kept: DiskChange[] = []
   for (const change of changes.toReversed()) {
     try {
-      if ((await applyDiskChange(undoOfDiskChange(change))) !== 'done') {
+      const result = await applyDiskChange(undoOfDiskChange(change))
+      if (result !== 'done') {
         differs.add(change.file.path)
+      }
+      if (typeof result !== 'string') {
+        differs.add(displacedName(change, result.displaced))
       }
     } catch (error) {
       deps.logger.warn('putting a file back after a failed revert failed', {
@@ -244,10 +253,14 @@ async function write(
       }))
     )
   }
-  const fail = async (changes: readonly DiskChange[]) => {
+  const fail = async (changes: readonly DiskChange[], alsoDiffers: readonly string[] = []) => {
     const { differs, kept } = await putBack(deps, changes)
     await releaseFor(kept)
-    return { ok: false as const, reason: 'write-failed' as const, differs }
+    return {
+      ok: false as const,
+      reason: 'write-failed' as const,
+      differs: [...new Set([...differs, ...alsoDiffers])]
+    }
   }
   for (const entry of planned) {
     if (entry.plan.state !== 'reverted') {
@@ -270,10 +283,15 @@ async function write(
         mine.push(change)
         continue
       }
+      if (typeof result !== 'string') {
+        // someone's save is now only under another name, so the failure has to say which
+        const names = [change.file.path, displacedName(change, result.displaced)]
+        return fail([...applied, ...mine], names)
+      }
       // it moved under us, so this file stays as it was
       const undone = await putBack(deps, mine)
       if (undone.differs.length > 0) {
-        return fail([...applied, ...mine])
+        return fail([...applied, ...mine], undone.differs)
       }
       mine.length = 0
       entry.plan = {

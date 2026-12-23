@@ -30,6 +30,7 @@ type Change = Parameters<typeof DiskFileModule.applyDiskChange>[0]
 
 const hooks = vi.hoisted(() => ({
   duringMerge: null as null | (() => Promise<void>),
+  answerWrite: null as null | ((path: string) => DiskFileModule.DiskChangeResult | undefined),
   beforeWrite: null as null | ((path: string) => Promise<void>),
   afterWrite: null as null | ((path: string) => Promise<void>)
 }))
@@ -51,7 +52,7 @@ vi.mock('./revert-disk-file', async (importOriginal) => {
     ...actual,
     applyDiskChange: async (change: Change) => {
       await hooks.beforeWrite?.(change.file.path)
-      const result = await actual.applyDiskChange(change)
+      const result = hooks.answerWrite?.(change.file.path) ?? (await actual.applyDiskChange(change))
       await hooks.afterWrite?.(change.file.path)
       return result
     }
@@ -63,6 +64,7 @@ const locked: string[] = []
 
 afterEach(async () => {
   hooks.duringMerge = null
+  hooks.answerWrite = null
   hooks.beforeWrite = null
   hooks.afterWrite = null
   await Promise.all(locked.splice(0).map((dir) => chmod(dir, 0o755)))
@@ -97,6 +99,8 @@ async function turn(
     subfolder?: string
     config?: Record<string, string>
     prepare?: (folder: string) => Promise<void>
+    /** What the turn did that writing `after` does not. */
+    finish?: (folder: string) => Promise<void>
   } = {}
 ) {
   const repo = await temp()
@@ -124,6 +128,7 @@ async function turn(
   }
   const fromTree = await snapshot()
   await put(folder, after)
+  await options.finish?.(folder)
   const toTree = await snapshot()
   const files = await listTreeChanges(folder, fromTree, toTree)
   const source = { folder, fromTree, toTree, prefix, files }
@@ -556,6 +561,124 @@ describe('a file changing while the revert works', () => {
   })
 })
 
+describe('a folder swapped for a link while the revert works', () => {
+  const SECRET = 'delay = secret'
+
+  /** A turn in `src/`, and a way to put a link to an outside folder in its place. */
+  async function swappable(before: Tree, after: Tree, outsideFiles: Tree) {
+    const subject = await turn(before, after)
+    const outside = await temp()
+    await put(outside, outsideFiles)
+    const swap = async () => {
+      await rename(join(subject.folder, 'src'), join(subject.folder, 'aside'))
+      await symlink(outside, join(subject.folder, 'src'))
+    }
+    return { subject, outside, swap }
+  }
+
+  function duringAsk(swap: () => Promise<void>) {
+    const open = windows()
+    const gateway: UnsavedTextGateway = {
+      collect: async (input) => {
+        await swap()
+        return open.gateway.collect(input)
+      }
+    }
+    return { ...open, gateway }
+  }
+
+  it('returns nothing from a file outside when the swap happens while windows are asked', async () => {
+    const theirs = AFTER.replace('delay = 200', SECRET)
+    const { subject, outside, swap } = await swappable(
+      { 'src/a.ts': BEFORE },
+      { 'src/a.ts': AFTER },
+      { 'a.ts': theirs }
+    )
+    const target = await subject.hunks('src/a.ts')
+
+    const result = await revert(subject, [target], duringAsk(swap))
+
+    expect(result).toMatchObject({ ok: true, files: [{ state: 'left-alone' }], written: [] })
+    expect(JSON.stringify(result)).not.toContain(SECRET)
+    expect(await readFile(join(outside, 'a.ts'), 'utf8')).toBe(theirs)
+  })
+
+  it('does not take a file for deleted because the other side of the link has none', async () => {
+    const { subject, swap } = await swappable({}, { 'src/new.ts': 'made\n' }, {})
+
+    const result = await revert(
+      subject,
+      [{ kind: 'delete-created', path: 'src/new.ts' }],
+      duringAsk(swap)
+    )
+
+    expect(result).toMatchObject({ ok: true, files: [{ state: 'left-alone' }], record: [] })
+    expect(await readFile(join(subject.folder, 'aside', 'new.ts'), 'utf8')).toBe('made\n')
+  })
+
+  it('leaves the file when the swap happens before the reread', async () => {
+    const { subject, outside, swap } = await swappable(
+      { 'src/a.ts': BEFORE },
+      { 'src/a.ts': AFTER },
+      { 'a.ts': AFTER }
+    )
+    const target = await subject.hunks('src/a.ts')
+    hooks.duringMerge = async () => {
+      hooks.duringMerge = null
+      await swap()
+    }
+
+    const result = await revert(subject, [target])
+
+    expect(result).toMatchObject({ ok: true, files: [{ state: 'left-alone' }], written: [] })
+    expect(await readFile(join(outside, 'a.ts'), 'utf8')).toBe(AFTER)
+  })
+})
+
+describe('a save that could only be kept beside its file', () => {
+  const held = '.quirky-revert-kept-held'
+
+  it('fails the revert, naming the file and where the save is', async () => {
+    const subject = await turn(
+      { 'a.ts': 'one\n', 'src/b.ts': 'one\n' },
+      { 'a.ts': 'two\n', 'src/b.ts': 'two\n' }
+    )
+    const targets = [await subject.hunks('a.ts'), await subject.hunks('src/b.ts')]
+    hooks.answerWrite = (path) =>
+      path === 'src/b.ts' ? { displaced: join(subject.folder, 'src', held) } : undefined
+
+    const result = await revert(subject, targets)
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'write-failed',
+      differs: ['src/b.ts', `src/${held}`]
+    })
+    expect(await subject.read('a.ts')).toBe('two\n')
+  })
+
+  it('names it too when it happens while a file is being put back', async () => {
+    const body = lines(...filler(1, 8))
+    const subject = await turn(
+      { 'old.ts': body },
+      { 'old.ts': null, 'new.ts': body.replace('line 3', 'edited') }
+    )
+    let writes = 0
+    // the old path is written, the new one has moved, and taking the old one away is displaced
+    hooks.answerWrite = () => {
+      writes += 1
+      if (writes === 2) {
+        return 'changed'
+      }
+      return writes === 3 ? { displaced: join(subject.folder, held) } : undefined
+    }
+
+    const result = await revert(subject, [{ kind: 'restore-path', path: 'new.ts' }])
+
+    expect(result).toMatchObject({ ok: false, differs: expect.arrayContaining([held]) })
+  })
+})
+
 describe('a write that fails', () => {
   async function twoFiles() {
     const subject = await turn(
@@ -703,6 +826,28 @@ describe('created, deleted and renamed files', () => {
     expect(result).toMatchObject({ ok: true, files: [{ reason: 'changed-since' }] })
     expect(existsSync(join(subject.folder, 'old.ts'))).toBe(false)
     expect(await subject.read('new.ts')).toBe('mine\n')
+  })
+
+  it.each([
+    ['its mode', 0o600, 0o600, 0o600],
+    ['its mode from before the turn made it executable', 0o600, 0o700, 0o600],
+    ['its mode from before the turn took its executable bit', 0o700, 0o600, 0o700],
+    ['the rest of a mode the turn made executable', 0o644, 0o755, 0o644]
+  ])('gives a renamed file %s', async (_name, start, end, wanted) => {
+    const body = lines(...filler(1, 8))
+    const subject = await turn(
+      { 'old.ts': body },
+      { 'old.ts': null, 'new.ts': body.replace('line 3', 'edited') },
+      {
+        prepare: (folder) => chmod(join(folder, 'old.ts'), start),
+        finish: (folder) => chmod(join(folder, 'new.ts'), end)
+      }
+    )
+
+    const result = await revert(subject, [{ kind: 'restore-path', path: 'new.ts' }])
+
+    expect(result).toMatchObject({ ok: true, files: [{ state: 'reverted' }] })
+    expect((await lstat(join(subject.folder, 'old.ts'))).mode & 0o777).toBe(wanted)
   })
 
   it('takes the old file away again when the new one changes mid-write', async () => {
