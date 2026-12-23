@@ -169,47 +169,63 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
     }
   })
 
-  it('returns a durable creation receipt before a slow launch finishes and preserves edits made during startup', async () => {
-    const db = new WorkstreamsDb(':memory:')
-    const { workspaces } = createFakeHostPorts()
-    const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
-    const launch = vi.fn<Context['sessions']['launch']>(() => pending.promise)
-    const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions: sessionPorts(launch) })
-    const coordination = new WorkstreamCoordination(db, {})
-    const input = { operationId: 'slow-create', projectKey: 'folder:p1', name: 'Slow startup' }
+  it.each(['delivered', 'undelivered'] as const)(
+    'preserves the creation receipt and edits when a slow launch finishes %s',
+    async (delivery) => {
+      const db = new WorkstreamsDb(':memory:')
+      const { workspaces } = createFakeHostPorts()
+      const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+      const launch = vi.fn<Context['sessions']['launch']>(() => pending.promise)
+      const sessions = sessionPorts(launch)
+      const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions })
+      const coordination = new WorkstreamCoordination(db, {})
+      const input = { operationId: 'slow-create', projectKey: 'folder:p1', name: 'Slow startup' }
 
-    try {
-      const created = await lifecycle.create(input)
-      expect(created.status).toBe('created')
-      if (created.status !== 'created') {
-        throw new Error(created.reason)
+      try {
+        const created = await lifecycle.create(input)
+        expect(created.status).toBe('created')
+        if (created.status !== 'created') {
+          throw new Error(created.reason)
+        }
+        expect(created.workstream.orchestratorSessionId).toBeNull()
+        expect(db.getReceipt(input.projectKey, input.operationId)?.result).toEqual(created)
+        expect(db.listWorkstreams(input.projectKey)).toEqual([created.workstream])
+        expect(await lifecycle.create(input)).toEqual(created)
+        expect(launch).toHaveBeenCalledTimes(1)
+        coordination.addTodo({
+          projectKey: input.projectKey,
+          workstreamId: created.workstream.id,
+          text: 'Keep working while the orchestrator starts'
+        })
+
+        pending.resolve(
+          delivery === 'undelivered'
+            ? { ...startedOrchestrator, surface: 'terminal', promptDelivered: false }
+            : startedOrchestrator
+        )
+        await lifecycle.whenIdle()
+        const saved = db.getWorkstream(input.projectKey, created.workstream.id)!
+        expect(saved).toMatchObject({
+          status: delivery === 'undelivered' ? 'stopped' : 'active',
+          stopReason:
+            delivery === 'undelivered'
+              ? expect.stringContaining('initial job was not delivered')
+              : null,
+          orchestratorSessionId: startedOrchestrator.sessionId,
+          todos: [{ text: 'Keep working while the orchestrator starts' }]
+        })
+        expect(db.findWorkspaceHolder(saved.homeWorkspaceId!)).toBe(saved.id)
+        expect(sessions.send).not.toHaveBeenCalled()
+        expect(sessions.stop).not.toHaveBeenCalled()
+        expect(await lifecycle.create(input)).toEqual(created)
+        expect(launch).toHaveBeenCalledTimes(1)
+      } finally {
+        pending.resolve(startedOrchestrator)
+        await lifecycle.whenIdle()
+        db.close()
       }
-      expect(created.workstream.orchestratorSessionId).toBeNull()
-      expect(db.getReceipt(input.projectKey, input.operationId)?.result).toEqual(created)
-      expect(db.listWorkstreams(input.projectKey)).toEqual([created.workstream])
-      expect(await lifecycle.create(input)).toEqual(created)
-      expect(launch).toHaveBeenCalledTimes(1)
-      coordination.addTodo({
-        projectKey: input.projectKey,
-        workstreamId: created.workstream.id,
-        text: 'Keep working while the orchestrator starts'
-      })
-
-      pending.resolve(startedOrchestrator)
-      await lifecycle.whenIdle()
-      expect(db.getWorkstream(input.projectKey, created.workstream.id)).toMatchObject({
-        status: 'active',
-        orchestratorSessionId: startedOrchestrator.sessionId,
-        todos: [{ text: 'Keep working while the orchestrator starts' }]
-      })
-      expect(await lifecycle.create(input)).toEqual(created)
-      expect(launch).toHaveBeenCalledTimes(1)
-    } finally {
-      pending.resolve(startedOrchestrator)
-      await lifecycle.whenIdle()
-      db.close()
     }
-  })
+  )
 
   it.each(['refused', 'throw', 'reject', 'undelivered'] as const)(
     'keeps creation visible and retryable when orchestrator launch is %s',
@@ -248,15 +264,14 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
         await lifecycle.whenIdle()
         const saved = db.getWorkstream(input.projectKey, created.workstream.id)
         expect(saved).toMatchObject({
-          status: failure === 'undelivered' ? 'active' : 'stopped',
-          stopReason:
+          status: 'stopped',
+          stopReason: expect.stringContaining(
             failure === 'undelivered'
-              ? null
-              : expect.stringContaining(
-                  failure === 'refused'
-                    ? 'Claude is turned off in Settings.'
-                    : 'Check running sessions before restarting.'
-                )
+              ? 'initial job was not delivered'
+              : failure === 'refused'
+                ? 'Claude is turned off in Settings.'
+                : 'Check running sessions before restarting.'
+          )
         })
         expect(db.listWorkstreams(input.projectKey)).toEqual([saved])
         expect(await lifecycle.create(input)).toEqual(created)
@@ -266,7 +281,9 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
           expect(saved?.sessions).toEqual([
             expect.objectContaining({ sessionId: startedOrchestrator.sessionId, stoppedAt: null })
           ])
-          expect(saved && lifecycle.toScopeSnapshot(saved).active).toBe(true)
+          expect(saved?.stopReason).toContain(startedOrchestrator.sessionId)
+          expect(saved?.stopReason).toContain('check that session before restarting')
+          expect(saved && lifecycle.toScopeSnapshot(saved).active).toBe(false)
         }
       } finally {
         await lifecycle.whenIdle()

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { ScopeSnapshot } from '../contracts/scope-v1'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import {
   attachWorkstreamMember,
   detachWorkstreamMember,
@@ -382,9 +383,7 @@ export class WorkstreamLifecycle {
         systemPrompt: buildOrchestratorPreamble(record),
         prompt: record.goal || `Coordinate workstream ${record.name}.`
       })
-      if (launched.status === 'refused') {
-        reason = `Orchestrator could not start: ${launched.reason}`
-      }
+      reason = orchestratorLaunchFailure(launched)
     } catch (error) {
       reason = `Orchestrator startup could not be confirmed. ${error instanceof Error ? error.message : String(error)} Check running sessions before restarting.`
     }
