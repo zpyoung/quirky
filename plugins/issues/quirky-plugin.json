@@ -690,7 +690,7 @@
     ],
     "tools": "tools",
     "avatarActions": ["list", "show", "create", "update", "comment"],
-    "avatarReadActions": ["show"],
+    "avatarReadActions": ["list", "show"],
     "botActions": ["list", "show", "create", "comment"],
     "panels": [
       {

@@ -232,7 +232,7 @@ describe('Quirky Issues tracker reads', () => {
     [REMOTE_HOST, PROJECT],
     [REMOTE_HOST, FOLDER]
   ])(
-    'returns the full native issue on %s in %s without a pilot project or approval',
+    'returns native issue lists and full issues on %s in %s without a pilot project or approval',
     async (host, projectKey) => {
       const { harness, actions, read } = await setup(host)
       expect(process.env.QUIRKY_PLUGIN_PROJECT_ID).toBeUndefined()
@@ -243,6 +243,40 @@ describe('Quirky Issues tracker reads', () => {
         'tracker.read'
       )
 
+      const list = actions.find(
+        (action) => action.projectKey === projectKey && action.name === 'list'
+      )
+      if (!list) {
+        throw new Error(`No Issues list action for ${projectKey}`)
+      }
+      expect(list.readOnly).toBe(true)
+      expect(
+        await harness.gate.invoke(SESSION_ID, {
+          verb: 'plugins.runAction',
+          host,
+          args: {
+            pluginKey: list.pluginKey,
+            projectKey,
+            generation: list.generation,
+            version: list.version,
+            name: list.name,
+            readOnly: list.readOnly,
+            input: {}
+          }
+        })
+      ).toMatchObject({
+        result: {
+          ok: true,
+          value: {
+            issues: [
+              {
+                id: projectKey === PROJECT ? 'WRK2-1' : 'NOTE-1',
+                description: `Full reproduction and acceptance criteria for ${projectKey}`
+              }
+            ]
+          }
+        }
+      })
       const result = await harness.gate.invoke(SESSION_ID, read(projectKey))
 
       expect(result).toMatchObject({
@@ -261,6 +295,7 @@ describe('Quirky Issues tracker reads', () => {
       expect(harness.floor.holds).toEqual([])
       expect(harness.rpc.calls.map(({ hostId, method }) => [hostId, method])).toEqual([
         [host, 'plugins.listActions'],
+        [host, 'plugins.runAction'],
         [host, 'plugins.runAction']
       ])
     }
@@ -275,7 +310,11 @@ describe('Quirky Issues tracker reads', () => {
     expect(
       actions.filter(({ name }) => name === 'show').map(({ projectKey }) => projectKey)
     ).toEqual(current.projectScopes)
-    expect(actions).toHaveLength(hostId === REMOTE_HOST ? count + 2 : Math.max(128, count + 2))
+    expect(
+      actions.filter(({ name }) => name === 'list').map(({ projectKey }) => projectKey)
+    ).toEqual(current.projectScopes)
+    const readCount = 2 * (count + 2)
+    expect(actions).toHaveLength(hostId === REMOTE_HOST ? readCount : Math.max(128, readCount))
     for (const projectKey of [PROJECT, FOLDER]) {
       expect(await harness.gate.invoke(SESSION_ID, read(projectKey))).toMatchObject({
         result: {
@@ -407,7 +446,9 @@ describe('Quirky Issues tracker reads', () => {
       })
     ).toMatchObject({ result: { ok: false, code: 'not_found' } })
     current.generation = 'ea178f48-f48f-437e-a808-ed75ce38fe19'
-    await expect(harness.gate.invoke(SESSION_ID, call)).rejects.toThrow('scope_denied')
+    await expect(harness.gate.invoke(SESSION_ID, call)).rejects.toThrow(
+      'stale_generation: No action ran. Call plugins.listActions again on this same host'
+    )
     current.generation = GENERATION
     disable()
     expect(await listAvatarActions(host, SESSION_ID)).toEqual([])
