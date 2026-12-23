@@ -1,3 +1,7 @@
+import {
+  readCodexAsyncChoiceReplies,
+  type CodexAsyncChoiceReply
+} from '../../../shared/codex-async-question-input'
 import { normalizeAgentProviderSession } from '../../../shared/agent-session-resume'
 import {
   normalizeClaudePromptId,
@@ -18,6 +22,7 @@ export type RemoteAgentStatusEnvelope = {
   launchToken?: string
   hostTurnRevision?: unknown
   hasExplicitPrompt?: boolean
+  codexQuestionReplies?: unknown
   promptInteractionKey?: string
   agentPresence?: unknown
   hookEventName?: string
@@ -55,6 +60,7 @@ export type RemoteEnvelopeFields = {
   promptInteractionKey?: string
   toolUseId?: string
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
+  codexQuestionReplies?: readonly CodexAsyncChoiceReply[]
   toolAgentId?: string
   teammateName?: string
   toolAgentType?: string
@@ -71,6 +77,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   promptInteractionKey?: string
   toolUseId?: string
   claudeSettledRequests?: unknown
+  codexQuestionReplies?: unknown
   isReplay?: boolean
   toolAgentId?: string
   teammateName?: string
@@ -109,6 +116,12 @@ export function normalizeRemoteEnvelopeFields(envelope: {
     toolUseId:
       typeof envelope.toolUseId === 'string' && envelope.toolUseId.trim().length > 0
         ? envelope.toolUseId.trim()
+        : undefined,
+    codexQuestionReplies:
+      source === 'codex' &&
+      envelope.hookEventName === 'UserPromptSubmit' &&
+      envelope.isReplay !== true
+        ? readCodexAsyncChoiceReplies(envelope.codexQuestionReplies)
         : undefined,
     // Live hooks settle their own requests, except a batch end, which lists the requests it resolved; retained settlements repair replay gaps.
     claudeSettledRequests:

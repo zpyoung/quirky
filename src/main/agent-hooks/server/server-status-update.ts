@@ -288,6 +288,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
     const {
       claudeRunningNonAgentTask: _unpaired,
       claudeSettledRequests: _settled,
+      codexQuestionReplies,
       ...unpairedPayload
     } = effectivePayload
     const runningNonAgentTask = pairedClaudeNonAgentWork(previous, effectivePayload)
@@ -330,11 +331,11 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       this.scheduleStatusPersist()
     }
     this.notifyStatusChangeListeners()
-    this.emitEnrichedStatus(
-      authorityRestartId && payload.isReplay !== true
-        ? { ...enriched, authorityRestartId }
-        : enriched
-    )
+    this.emitEnrichedStatus({
+      ...enriched,
+      ...(authorityRestartId && payload.isReplay !== true ? { authorityRestartId } : {}),
+      ...(codexQuestionReplies && payload.isReplay !== true ? { codexQuestionReplies } : {})
+    })
     return enriched
   }
 }

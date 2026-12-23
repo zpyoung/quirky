@@ -255,6 +255,35 @@ describe('NeedsYouPanel', () => {
     expect(within(floorRow).queryByRole('button', { name: 'Force-push to PR #418' })).toBeNull()
   })
 
+  it('lets a remote terminal question be answered by its choices without opening the terminal', async () => {
+    const item = needsYouItemView(
+      inboxItem({
+        id: 'itm_boss',
+        kind: 'permission',
+        source: { kind: 'terminal-question', id: 'boss-pane' },
+        holdKey: 'perm:boss-pane:100-boss-call',
+        title: 'Which boss should follow it in wave 7?',
+        answerOptions: [
+          { id: 'boss/0', label: 'Molten Knight' },
+          { id: 'boss/1', label: 'Brood Queen' },
+          { id: 'boss/2', label: 'Pulse Golem' }
+        ]
+      })
+    )
+    mocks.answer.mockResolvedValue(undefined)
+    const host = ledger(BUILD_BOX, [item])
+    seed(host)
+    renderPanel()
+
+    expect(screen.getByRole('button', { name: /^Molten Knight$/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Pulse Golem$/ })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /^Brood Queen$/ }))
+
+    await waitFor(() =>
+      expect(mocks.answer).toHaveBeenCalledWith(host, item.id, { optionId: 'boss/1' })
+    )
+  })
+
   it('shows what the avatar is looking at apart from the count', () => {
     const held = needsYouItemView(
       inboxItem({

@@ -1,4 +1,5 @@
 import { readAgentProcessIdentity } from './agent-process-presence'
+import { readCodexAsyncChoiceReplies } from './codex-async-question-input'
 import { resolveAgentStatusIdentity } from './agent-status-identity'
 import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
@@ -346,6 +347,9 @@ export function normalizeHookPayload(
         }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
+    ...(source === 'codex' && eventName === 'UserPromptSubmit'
+      ? { codexQuestionReplies: readCodexAsyncChoiceReplies(extractedPrompt.text) }
+      : {}),
     ...(providerSession ? { providerSession } : {}),
     ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
     ...(providerSessionOnly ? { providerSessionOnly: true } : {}),

@@ -1,3 +1,4 @@
+import type { CodexAsyncChoiceReply } from './codex-async-question-input'
 import type { AgentProcessPresence } from './agent-process-presence'
 import type { ClaudeSettledRequest } from './agent-hook-listener/claude-settled-permission-requests'
 // Why: defines the wire shape carried by the JSON-RPC `agent.hook` notification
@@ -99,6 +100,8 @@ export type AgentHookRelayEnvelope = {
   /** Preserved from the relay-side normalized hook event so Quirky can
    *  distinguish a true same-prompt retry from a cached-prompt tool ping. */
   hasExplicitPrompt?: boolean
+  /** Live-only receipts preserved before the status preview truncates the submitted text. */
+  codexQuestionReplies?: readonly CodexAsyncChoiceReply[]
   /** Optional stable per-turn key from the relay-side listener. Used only for
    *  in-memory dedupe; never included in product telemetry payloads. */
   promptInteractionKey?: string

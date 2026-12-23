@@ -1,11 +1,16 @@
-import { CODEX_ASYNC_QUESTION_TOOL, hasCodexAsyncQuestions } from '../../codex-async-question-input'
+import {
+  CODEX_ASYNC_QUESTION_TOOL,
+  codexAsyncChoicePrompt,
+  hasCodexAsyncQuestions
+} from '../../codex-async-question-input'
 import type { HookListenerState } from '../listener-state'
 import { readString } from '../tool-input-preview'
 
 /** One `request_user_input_async` call and the question indexes it still waits on. */
 type CodexAsyncQuestionCall = {
-  /** The tool input as Codex sent it, published as the row's interactivePrompt. */
+  /** The pending questions published as the row's interactivePrompt. */
   prompt: string
+  choicePrompt: string | null
   unanswered: Set<number>
 }
 
@@ -51,7 +56,12 @@ export function pendingCodexAsyncQuestion(
 ): CodexPendingAsyncQuestion | undefined {
   const calls = state.codexAsyncQuestionsByPaneKey.get(paneKey)
   const newest = calls ? [...calls.values()].at(-1) : undefined
-  return newest ? { toolName: CODEX_ASYNC_QUESTION_TOOL, prompt: newest.prompt } : undefined
+  return newest
+    ? {
+        toolName: CODEX_ASYNC_QUESTION_TOOL,
+        prompt: calls?.size === 1 ? (newest.choicePrompt ?? newest.prompt) : newest.prompt
+      }
+    : undefined
 }
 
 /** Codex's TUI skips the focused question, which is the oldest unless the user navigated. */
@@ -95,7 +105,8 @@ function openCall(
     state.codexAsyncQuestionsByPaneKey.set(paneKey, calls)
   }
   calls.set(callId, {
-    prompt: JSON.stringify(input),
+    prompt: JSON.stringify({ questions }),
+    choicePrompt: codexAsyncChoicePrompt(input, callId),
     unanswered: new Set(questions.keys())
   })
 }

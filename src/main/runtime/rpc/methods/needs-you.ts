@@ -45,6 +45,7 @@ import {
 } from '../user-transport-provenance'
 import { recordAvatarUserAnswer } from './avatar'
 import { answerNeedsYouChatPrompt } from './needs-you-chat-prompt'
+import { answerTerminalQuestion } from '../../../needs-you/terminal-question-answer'
 
 const feeds = new WeakMap<RuntimeConstructionServices, NeedsYouFeed>()
 
@@ -391,6 +392,10 @@ export const NEEDS_YOU_METHODS = [
             ...answer,
             ...(params.answers === undefined ? {} : { answers: params.answers })
           })
+        } else if (item.kind === 'permission') {
+          await answerTerminalQuestion(context, claim.item, answer)
+          ledger.resolve(item.holdKey)
+          recordAvatarUserAnswer(context.runtime, item.id, answer)
         } else if (carryOut !== null) {
           carryOut()
           ledger.resolve(item.holdKey)

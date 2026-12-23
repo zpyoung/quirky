@@ -88,11 +88,13 @@ function ErrorLine({ message }: { message: string | null }): React.JSX.Element |
 function OptionButtons({
   options,
   action,
-  limit
+  limit,
+  wrap = false
 }: {
   options: readonly InboxItemAnswerOption[]
   action: AnswerAction
   limit: number
+  wrap?: boolean
 }): React.JSX.Element {
   const lead = leadingOption(options)
   return (
@@ -103,6 +105,11 @@ function OptionButtons({
           type="button"
           size="xs"
           variant={option.id === lead?.id ? 'default' : 'secondary'}
+          className={
+            wrap
+              ? 'h-auto min-h-6 max-w-full justify-start py-1 text-left whitespace-normal [overflow-wrap:anywhere]'
+              : undefined
+          }
           disabled={action.pending}
           onClick={() => action.send({ optionId: option.id }, option.label)}
         >
@@ -209,6 +216,7 @@ export function NeedsYouStripControls({
             <OptionButtons
               options={options}
               action={action}
+              wrap={item.kind === 'permission'}
               limit={options.length > STRIP_OPTION_LIMIT ? 2 : STRIP_OPTION_LIMIT}
             />
             {options.length > STRIP_OPTION_LIMIT ? (

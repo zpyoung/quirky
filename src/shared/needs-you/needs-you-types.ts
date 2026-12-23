@@ -49,6 +49,9 @@ export type NeedsYouStreamFrame =
 export const CHAT_PROMPT_APPROVAL_SOURCE_KIND = 'chat-approval'
 export const CHAT_PROMPT_QUESTION_SOURCE_KIND = 'chat-question'
 
+/** A terminal question with host-stamped choices and a guarded answer channel. */
+export const TERMINAL_QUESTION_SOURCE_KIND = 'terminal-question'
+
 const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'finished',
   'failed',
@@ -101,6 +104,9 @@ export function needsYouAnswerShapeOf(
       }
       return item.source.kind === CHAT_PROMPT_APPROVAL_SOURCE_KIND ? 'allow-deny' : 'options'
     case 'permission':
+      return item.source.kind === TERMINAL_QUESTION_SOURCE_KIND && item.answerOptions?.length
+        ? 'options'
+        : 'none'
     case 'failed':
     case 'finished':
     case 'agent-finished':
