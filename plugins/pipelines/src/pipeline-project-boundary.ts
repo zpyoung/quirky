@@ -32,6 +32,9 @@ export async function checkPipelineScopeProject(
           (tree.projectId ? p.id === tree.projectId : p.sourceRepoIds.includes(tree.repoId))
       )
     ) {
+      if (context.executionSnapshots.supportsScopeExecution) {
+        continue
+      }
       throw new Error(
         'A pipeline cannot span two projects yet. Start one run per project with "Run pipeline…" on a new workspace in each project.'
       )

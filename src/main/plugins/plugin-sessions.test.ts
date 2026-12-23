@@ -186,6 +186,57 @@ describe('plugin sessions', () => {
     )
   })
 
+  it('keeps custody of a cross-project stage worker with its requesting workstream across restart', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    host.unservedReason = async () => null
+    host.chats = async () => [
+      {
+        sessionId: 'chat-new',
+        workspaceId: WORKTREE_B,
+        agent: 'claude',
+        name: 'Stage worker',
+        open: true,
+        state: 'idle'
+      }
+    ]
+    host.stopChat = vi.fn(async () => {})
+    const params = { ...launch, workspaceId: `worktree:${WORKTREE_B}` }
+    const subject = plugin()
+    const launchWorker = (owner: ReturnType<typeof sessionsOwner>) =>
+      dispatchScopedSessionOperation(
+        subject,
+        'sessions.launch',
+        params,
+        catalog,
+        owner,
+        new PluginExecutionLeaseRegistry(),
+        () => {},
+        async (query) => ({ ...query, projectKey: 'project:b' })
+      )
+    const first = await launchWorker(sessionsOwner(store, runtime, directory, host))
+    const restarted = sessionsOwner(store, runtime, directory, host)
+    expect(await launchWorker(restarted)).toEqual(first)
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      'agent.launchReplay',
+      expect.objectContaining({ target: { kind: 'existing', worktree: `id:${WORKTREE_B}` } })
+    )
+    expect(
+      await dispatch(subject, restarted, 'sessions.inspect', {
+        projectKey: 'project:a',
+        sessionId: 'chat-new'
+      })
+    ).toMatchObject({ found: true, state: 'idle', workspaceId: params.workspaceId })
+    expect(
+      await dispatch(subject, restarted, 'sessions.stop', {
+        projectKey: 'project:a',
+        sessionId: 'chat-new',
+        operationId: 'stop-stage'
+      })
+    ).toEqual({ status: 'stopped' })
+    expect(host.stopChat).toHaveBeenCalledExactlyOnceWith('chat-new')
+  })
+
   it('reuses the launch id after a lost reply', async () => {
     const directory = profile()
     const { host, call } = fakeHost()

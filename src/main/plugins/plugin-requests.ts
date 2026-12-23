@@ -1,3 +1,4 @@
+import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { operationDigest } from './plugin-workflow-store'
 import {
   availabilityQuery,
@@ -15,7 +16,11 @@ export type RequestDependency = (target: {
   version: number
   projectKey: string
 }) => void
-export type RequestScope = { check: () => void; dependency?: RequestDependency }
+export type RequestScope = {
+  check: () => void
+  dependency?: RequestDependency
+  authorizeSessionLaunch?: (params: SessionLaunchParams) => Promise<SessionLaunchParams>
+}
 
 function authority(
   caller: ValidDiscoveredPlugin,
@@ -111,7 +116,8 @@ export async function sendPluginRequest(
   find: (key: string) => ValidDiscoveredPlugin | undefined,
   approved: (plugin: ValidDiscoveredPlugin) => boolean,
   ensure?: PluginWorkerController['ensure'],
-  scope?: RequestScope
+  scope?: RequestScope,
+  providerScope?: RequestScope
 ) {
   const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
 
@@ -172,9 +178,17 @@ export async function sendPluginRequest(
     kind: 'plugin' as const,
     projectKeys: [projectKey]
   }
-  const result = dependencies
-    ? await worker.invokeCommand(route.handler, input, invocation, dependency)
-    : await worker.invokeCommand(route.handler, input, invocation)
+  const result = providerScope
+    ? await worker.invokeCommand(
+        route.handler,
+        input,
+        invocation,
+        dependencies ? dependency : undefined,
+        providerScope
+      )
+    : dependencies
+      ? await worker.invokeCommand(route.handler, input, invocation, dependency)
+      : await worker.invokeCommand(route.handler, input, invocation)
   check()
   return responseSchema.parse({ available: true, result })
 }

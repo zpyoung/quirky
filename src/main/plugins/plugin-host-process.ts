@@ -44,7 +44,8 @@ export type PluginWorkerHandle = {
     commandId: string,
     args?: unknown,
     invocation?: PluginInvocation,
-    dependency?: RequestDependency
+    dependency?: RequestDependency,
+    hostScope?: RequestScope
   ): Promise<unknown>
   deliverEvent(
     event: PluginEventName,
@@ -91,6 +92,7 @@ export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean)
 
 type PendingCall = {
   dependency?: RequestDependency
+  hostScope?: RequestScope
   caller?: PluginInvocation
   commandId: string
   resolve: (value: unknown) => void
@@ -299,6 +301,14 @@ export async function startPluginWorker(
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&
+                  !(
+                    ['executionSnapshots.run', 'repositoryReviews.inspect'].includes(
+                      message.method
+                    ) &&
+                    message.params &&
+                    typeof message.params === 'object' &&
+                    'scope' in message.params
+                  ) &&
                   (message.method !== 'requests.send' || !invocation.dependency)) ||
                 !message.params ||
                 typeof message.params !== 'object' ||
@@ -356,10 +366,18 @@ export async function startPluginWorker(
           // relay the outcome. Never throws — errors become outcomes.
           const invocationId = message.invocationId
           const scope =
-            message.method === 'requests.send' && invocation && invocationId !== undefined
+            (message.method === 'requests.send' ||
+              message.method === 'executionSnapshots.readState' ||
+              message.method === 'executionSnapshots.run' ||
+              message.method === 'sessions.launch' ||
+              message.method === 'repositoryReviews.inspect') &&
+            invocation &&
+            invocationId !== undefined
               ? {
                   dependency: invocation.dependency,
+                  authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
                   check: () => {
+                    invocation.hostScope?.check()
                     if (disposed || exited || pendingCommands.get(invocationId) !== invocation) {
                       throw new Error('stale_generation')
                     }
@@ -408,7 +426,7 @@ export async function startPluginWorker(
 
   return {
     commands,
-    invokeCommand(commandId, args, invocation, dependency) {
+    invokeCommand(commandId, args, invocation, dependency, hostScope) {
       if (exited || disposed) {
         return Promise.reject(new Error(`${tag} worker is not running`))
       }
@@ -421,6 +439,7 @@ export async function startPluginWorker(
         pendingCommands.set(callId, {
           caller: invocation,
           dependency,
+          hostScope,
           commandId,
           resolve,
           reject,

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { executionSnapshotStateParams } from './execution-snapshots'
 import { projectScope } from './project-catalog'
 
 const branch = z
@@ -20,7 +21,11 @@ const identity = z.strictObject({
   repo: z.string().min(1).max(1024),
   number: z.number().int().positive()
 })
-const source = { projectKey: projectScope, repoId: z.string().min(1).max(4096) }
+const source = {
+  projectKey: projectScope,
+  repoId: z.string().min(1).max(4096),
+  scope: executionSnapshotStateParams.omit({ projectKey: true }).optional()
+}
 export const repositoryQuery = z.discriminatedUnion('kind', [
   z.strictObject({
     ...source,

@@ -30,13 +30,18 @@ import {
   sessionStopParams,
   sessionStopResult
 } from '../../shared/plugins/session-operations'
+import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
 import { sessionWorkspace, type ProjectWorkspaces } from './plugin-session-workspaces'
 
 export type SessionsPort = {
-  launch(pluginKey: string, params: SessionLaunchParams): Promise<SessionLaunchResult>
+  launch(
+    pluginKey: string,
+    params: SessionLaunchParams,
+    custodyProjectKey?: string
+  ): Promise<SessionLaunchResult>
   stop(pluginKey: string, params: SessionStopParams): Promise<SessionStopResult>
   inspect(pluginKey: string, params: SessionInspectParams): Promise<SessionInspectResult>
   setTitle(pluginKey: string, params: SessionSetTitleParams): Promise<SessionSetTitleResult>
@@ -114,7 +119,8 @@ export async function dispatchScopedSessionOperation(
   catalog: (() => Promise<ProjectIdentities>) | undefined,
   port: SessionsPort | undefined,
   leases: PluginExecutionLeaseRegistry,
-  check: () => void
+  check: () => void,
+  authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
 ): Promise<unknown> {
   if (!port) {
     throw new Error('unsupported_contract')
@@ -122,8 +128,24 @@ export async function dispatchScopedSessionOperation(
   switch (method) {
     case 'sessions.launch': {
       const params = sessionLaunchParams.parse(input)
-      const scope = await projectWorkspaces(plugin, params.projectKey, catalog, check)
-      if (!sessionWorkspace(plugin.pluginKey, params.workspaceId, scope)) {
+      const authorize = async () => {
+        check()
+        const ordinary = await projectWorkspaces(plugin, params.projectKey, catalog, check)
+        if (sessionWorkspace(plugin.pluginKey, params.workspaceId, ordinary)) {
+          return params
+        }
+        if (!authorizeSessionLaunch) {
+          throw new Error('scope_denied')
+        }
+        const resolved = await authorizeSessionLaunch(params)
+        const scope = await projectWorkspaces(plugin, resolved.projectKey, catalog, check)
+        if (!sessionWorkspace(plugin.pluginKey, resolved.workspaceId, scope)) {
+          throw new Error('scope_denied')
+        }
+        return resolved
+      }
+      const resolved = await authorize()
+      if (resolved.workspaceId !== params.workspaceId) {
         throw new Error('scope_denied')
       }
       if (params.leaseId) {
@@ -142,9 +164,25 @@ export async function dispatchScopedSessionOperation(
           })
         }
       }
-      const res = await port.launch(plugin.pluginKey, params)
-      check()
+      const res = authorizeSessionLaunch
+        ? await port.launch(plugin.pluginKey, resolved, params.projectKey)
+        : await port.launch(plugin.pluginKey, resolved)
       const parsed = sessionLaunchResult.parse(res)
+      try {
+        const confirmed = await authorize()
+        if (confirmed.projectKey !== resolved.projectKey || confirmed.hostId !== resolved.hostId) {
+          throw new Error('scope_denied')
+        }
+      } catch (error) {
+        if (parsed.status === 'started') {
+          await port.stop(plugin.pluginKey, {
+            projectKey: params.projectKey,
+            sessionId: parsed.sessionId,
+            operationId: params.operationId
+          })
+        }
+        throw error
+      }
       if (parsed.status === 'started' && params.leaseId) {
         leases.trackWorkerSession(plugin.pluginKey, params.leaseId, parsed.sessionId)
       }

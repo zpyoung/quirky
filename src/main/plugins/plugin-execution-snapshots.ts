@@ -66,21 +66,69 @@ async function verifyWorkspaceScope(
   throw new Error('scope_denied')
 }
 
-/** Reads workspace git/folder state after verifying project and workspace grants. */
+export type AuthorizeWorkstreamRead = (
+  query: ExecutionSnapshotStateQuery
+) => Promise<ExecutionSnapshotStateQuery>
+
+async function resolveWorkspaceScope(
+  plugin: ValidDiscoveredPlugin,
+  query: ExecutionSnapshotStateQuery,
+  catalog: () => Promise<ProjectIdentities>,
+  check: () => void,
+  authorizeWorkstreamRead?: AuthorizeWorkstreamRead
+): Promise<ExecutionSnapshotStateQuery> {
+  check()
+  let resolved = query
+  if (query.scope) {
+    try {
+      if (!authorizeWorkstreamRead) {
+        throw new Error('scope_denied')
+      }
+      resolved = await authorizeWorkstreamRead(query)
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'scope_denied') {
+        throw error
+      }
+      // an expired cross-project lease must not revoke ordinary owner-project access.
+      const { scope: _scope, ...ordinary } = query
+      resolved = ordinary
+    }
+  }
+  await verifyWorkspaceScope(plugin, resolved.projectKey, resolved.workspaceId, catalog, check)
+  return resolved
+}
+
+function confirmWorkspaceScope(
+  resolved: ExecutionSnapshotStateQuery,
+  confirmed: ExecutionSnapshotStateQuery
+): void {
+  if (
+    confirmed.projectKey !== resolved.projectKey ||
+    confirmed.workspaceId !== resolved.workspaceId ||
+    confirmed.hostId !== resolved.hostId
+  ) {
+    throw new Error('scope_denied')
+  }
+}
+
+/** Reads workspace state after verifying grants and any run-bound workstream membership. */
 export async function readScopedExecutionState(
   plugin: ValidDiscoveredPlugin,
   input: unknown,
   catalog: (() => Promise<ProjectIdentities>) | undefined,
   port: ExecutionSnapshotsPort | undefined,
-  check: () => void
+  check: () => void,
+  authorizeWorkstreamRead?: AuthorizeWorkstreamRead
 ): Promise<ExecutionSnapshotStateResult> {
   const query = executionSnapshotStateParams.parse(input)
   if (!catalog || !port) {
     throw new Error('unsupported_contract')
   }
-  await verifyWorkspaceScope(plugin, query.projectKey, query.workspaceId, catalog, check)
-  const result = await port.readState(query)
-  await verifyWorkspaceScope(plugin, query.projectKey, query.workspaceId, catalog, check)
+  const authorize = () =>
+    resolveWorkspaceScope(plugin, query, catalog, check, authorizeWorkstreamRead)
+  const resolved = await authorize()
+  const result = await port.readState(resolved)
+  confirmWorkspaceScope(resolved, await authorize())
   return executionSnapshotStateResult.parse(result)
 }
 
@@ -91,15 +139,19 @@ export async function runScopedExecutionSnapshot(
   catalog: (() => Promise<ProjectIdentities>) | undefined,
   port: ExecutionSnapshotsPort | undefined,
   check: () => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  authorizeWorkstreamRead?: AuthorizeWorkstreamRead
 ): Promise<ExecutionSnapshotRunResult> {
   const request = executionSnapshotRunParams.parse(input)
   if (!catalog || !port) {
     throw new Error('unsupported_contract')
   }
-  await verifyWorkspaceScope(plugin, request.projectKey, request.workspaceId, catalog, check)
-  const result = await port.run(plugin.pluginKey, request, signal)
-  await verifyWorkspaceScope(plugin, request.projectKey, request.workspaceId, catalog, check)
+  const authorize = () =>
+    resolveWorkspaceScope(plugin, request, catalog, check, authorizeWorkstreamRead)
+  const resolved = await authorize()
+  const { scope: _scope, ...command } = request
+  const result = await port.run(plugin.pluginKey, { ...command, ...resolved }, signal)
+  confirmWorkspaceScope(resolved, await authorize())
   return executionSnapshotRunResult.parse(result)
 }
 
@@ -110,9 +162,18 @@ export function dispatchScopedExecutionSnapshot(
   catalog: (() => Promise<ProjectIdentities>) | undefined,
   port: ExecutionSnapshotsPort | undefined,
   check: () => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  authorizeWorkstreamRead?: AuthorizeWorkstreamRead
 ) {
   return method === 'executionSnapshots.readState'
-    ? readScopedExecutionState(plugin, input, catalog, port, check)
-    : runScopedExecutionSnapshot(plugin, input, catalog, port, check, signal)
+    ? readScopedExecutionState(plugin, input, catalog, port, check, authorizeWorkstreamRead)
+    : runScopedExecutionSnapshot(
+        plugin,
+        input,
+        catalog,
+        port,
+        check,
+        signal,
+        authorizeWorkstreamRead
+      )
 }
