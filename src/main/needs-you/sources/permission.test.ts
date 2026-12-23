@@ -4,6 +4,7 @@ import type { AgentPaneChange } from '../../agent-hooks/agent-transition-detecto
 import { setWorkspaceLabelReader } from './item-origin'
 import { PermissionSource, type HooklessWaitAlert } from './permission'
 import { sourceTestLedger } from './source-test-ledger.test-fixture'
+import { deriveInteractivePrompt } from '../../../shared/agent-hook-listener/interactive-tool'
 
 const WORKSPACE = { worktreeId: 'repo-1::/work/invoice-rounding', sshHostId: null }
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -85,6 +86,39 @@ describe('PermissionSource', () => {
         })
       })
     ])
+    dispose()
+  })
+
+  it('shows the approval command rather than calling a tool permission an unnamed question', () => {
+    const { source, state, open, dispose } = setup()
+    const command = 'rm "$S"/{day,week,narrow}.png'
+    state.row = row({
+      state: 'waiting',
+      toolInput: command,
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()[0]).toMatchObject({
+      title: `Run ${command}`,
+      command,
+      answerShape: 'none',
+      context: 'I need to rebuild before the tests.'
+    })
+    dispose()
+  })
+
+  it('keeps the tool description when an older host sends an unrecognized prompt envelope', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({ state: 'waiting', interactivePrompt: '{"approval":{}}' })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()[0]).toMatchObject({
+      title: 'Run rm -rf dist && pnpm build',
+      command: 'rm -rf dist && pnpm build'
+    })
     dispose()
   })
 
