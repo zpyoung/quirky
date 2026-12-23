@@ -37,6 +37,11 @@ export class AvatarTerminalFollowUp {
   private readonly news: TerminalAgentTurnNews<AwaitedTerminalReport | null>
   private readonly turns = new Map<string, AwaitedTerminalTurn>()
   private readonly waitsByPane = new Map<string, AvatarChatReportWait>()
+  private readonly explicitOnly = new WeakSet<AvatarChatReportWait>()
+  private readonly processes = new WeakMap<
+    AvatarChatReportWait,
+    { handle: string; incarnation: string }
+  >()
 
   constructor(private readonly deps: AvatarTerminalFollowUpDeps) {
     this.news = new TerminalAgentTurnNews({
@@ -45,7 +50,19 @@ export class AvatarTerminalFollowUp {
       allClearOnly: true,
       prepare: (news) => {
         const turn = this.turns.get(news.paneKey)
-        if (turn === undefined || !this.finishedRow(news.row, turn)) {
+        if (
+          turn === undefined ||
+          this.explicitOnly.has(turn.wait) ||
+          !this.finishedRow(news.row, turn)
+        ) {
+          const wait = turn?.wait ?? this.waitFor(news.paneKey, this.deps.getHandle(news.paneKey))
+          if (wait !== null) {
+            this.dropped(
+              news.paneKey,
+              wait,
+              turn === undefined ? 'no fresh opening' : 'turn changed; awaiting explicit report'
+            )
+          }
           return null
         }
         turn.finished = true
@@ -66,9 +83,23 @@ export class AvatarTerminalFollowUp {
     if (wait !== null) {
       const previous = this.waitsByPane.get(change.paneKey)
       if (previous !== undefined && previous !== wait) {
-        this.cancel(change.paneKey, previous)
+        this.cancel(change.paneKey, previous, 'newer request')
       }
       this.waitsByPane.set(change.paneKey, wait)
+      const incarnation = handle === null ? null : this.deps.getProcessIncarnation(handle)
+      const expectedProcess = this.processes.get(wait)
+      if (
+        expectedProcess !== undefined &&
+        handle !== null &&
+        (expectedProcess.handle !== handle || expectedProcess.incarnation !== incarnation)
+      ) {
+        this.cancel(change.paneKey, wait, 'process changed')
+        this.news.observe(change)
+        return
+      }
+      if (handle !== null && incarnation !== null && expectedProcess === undefined) {
+        this.processes.set(wait, { handle, incarnation })
+      }
     }
     if (wait !== null && change.kind !== 'seeded') {
       const row = this.deps.readHookRow(change.paneKey)
@@ -76,7 +107,11 @@ export class AvatarTerminalFollowUp {
         (change.kind === 'moved' && change.to === 'rest') ||
         (handle !== null && (this.deps.personInputAt(handle) ?? -1) > wait.requestedAt)
       ) {
-        this.cancel(change.paneKey, wait)
+        this.cancel(
+          change.paneKey,
+          wait,
+          change.kind === 'moved' && change.to === 'rest' ? 'pane rested' : 'person takeover'
+        )
       } else if (handle !== null && this.isLiveTerminal(row) && row.state === 'working') {
         this.observeWorking(change.paneKey, handle, wait, row.turnStartedAt)
       }
@@ -84,11 +119,57 @@ export class AvatarTerminalFollowUp {
     this.news.observe(change)
   }
 
+  /** Accepts the addressed agent's one-way result even when its opening or Stop hook was lost. */
+  receiveReport(input: {
+    paneKey: string
+    handle: string
+    workspaceId: string
+    messageId: string
+    result: string
+  }): boolean {
+    const { paneKey, handle, workspaceId, messageId, result } = input
+    const wait = this.waitFor(paneKey, handle)
+    const turn = this.turns.get(paneKey)
+    const processIncarnation = this.deps.getProcessIncarnation(handle)
+    const expectedProcess = wait === null ? undefined : this.processes.get(wait)
+    const reason =
+      wait === null || wait.messageId !== messageId
+        ? 'report is not awaited'
+        : this.deps.getHandle(paneKey) !== handle
+          ? 'handle changed'
+          : processIncarnation === null ||
+              (expectedProcess !== undefined &&
+                (expectedProcess.handle !== handle ||
+                  expectedProcess.incarnation !== processIncarnation)) ||
+              (turn?.wait === wait && turn.processIncarnation !== processIncarnation)
+            ? 'process changed'
+            : (this.deps.personInputAt(handle) ?? -1) > wait.requestedAt
+              ? 'person takeover'
+              : null
+    if (reason !== null || wait === null) {
+      console.info(
+        `[avatar-terminal-follow-up] dropped ${JSON.stringify({ paneKey, messageId, reason })}`
+      )
+      return false
+    }
+    this.cancel(paneKey, wait)
+    offerToAvatar(
+      finishedTurnOfferInput({
+        terminalHandle: handle,
+        paneKey,
+        workspaceId,
+        turnId: `${processIncarnation}-${messageId}`,
+        lastAssistantMessage: result
+      })
+    )
+    return true
+  }
+
   /** Cancels deferred finishes and their waits when this observer detaches. */
   dispose(): void {
     this.news.dispose()
     for (const [paneKey, wait] of this.waitsByPane) {
-      this.cancel(paneKey, wait)
+      this.cancel(paneKey, wait, 'observer detached')
     }
   }
 
@@ -102,22 +183,28 @@ export class AvatarTerminalFollowUp {
     const previous = this.turns.get(paneKey)
     if (previous?.wait === wait) {
       if (processIncarnation !== previous.processIncarnation) {
-        this.cancel(paneKey, wait)
-      } else if (
-        startedAt === previous.startedAt ||
-        (startedAt === undefined && previous.resumedWithoutStart)
-      ) {
-        previous.finished = false
-      } else if (previous.finished && (startedAt === undefined || startedAt >= wait.requestedAt)) {
-        // a milestone can resume without a new opening event, which clears the host's turn clock
-        this.turns.set(paneKey, {
-          ...previous,
-          startedAt: startedAt ?? previous.startedAt,
-          resumedWithoutStart: startedAt === undefined,
-          finished: false
-        })
-      } else {
-        this.cancel(paneKey, wait)
+        this.cancel(paneKey, wait, 'process changed')
+      } else if (!this.explicitOnly.has(wait)) {
+        if (
+          startedAt === previous.startedAt ||
+          (startedAt === undefined && previous.resumedWithoutStart)
+        ) {
+          previous.finished = false
+        } else if (
+          previous.finished &&
+          (startedAt === undefined || startedAt >= wait.requestedAt)
+        ) {
+          // a milestone can resume without a new opening event, which clears the host's turn clock
+          this.turns.set(paneKey, {
+            ...previous,
+            startedAt: startedAt ?? previous.startedAt,
+            resumedWithoutStart: startedAt === undefined,
+            finished: false
+          })
+        } else {
+          this.dropped(paneKey, wait, 'turn changed while working; awaiting explicit report')
+          this.explicitOnly.add(wait)
+        }
       }
     } else if (
       processIncarnation !== null &&
@@ -141,9 +228,11 @@ export class AvatarTerminalFollowUp {
     const launchWait = pendingAvatarChatReport(avatarTerminalReportKey(paneKey))
     if (terminalWait !== null && launchWait !== null) {
       if (terminalWait.requestedAt >= launchWait.requestedAt) {
+        this.dropped(paneKey, launchWait, 'newer terminal request')
         endAvatarChatReportWait(launchWait)
         return terminalWait
       }
+      this.dropped(paneKey, terminalWait, 'newer launch request')
       endAvatarChatReportWait(terminalWait)
     }
     const tracked = this.waitsByPane.get(paneKey)
@@ -168,7 +257,16 @@ export class AvatarTerminalFollowUp {
     )
   }
 
-  private cancel(paneKey: string, wait: AvatarChatReportWait): void {
+  private dropped(paneKey: string, wait: AvatarChatReportWait, reason: string): void {
+    console.info(
+      `[avatar-terminal-follow-up] dropped ${JSON.stringify({ paneKey, messageId: wait.messageId, reason })}`
+    )
+  }
+
+  private cancel(paneKey: string, wait: AvatarChatReportWait, reason?: string): void {
+    if (reason !== undefined) {
+      this.dropped(paneKey, wait, reason)
+    }
     endAvatarChatReportWait(wait)
     if (this.waitsByPane.get(paneKey) === wait) {
       this.waitsByPane.delete(paneKey)
@@ -181,27 +279,37 @@ export class AvatarTerminalFollowUp {
   private report({ news, turn }: AwaitedTerminalReport): void {
     const current = this.deps.readHookRow(news.paneKey)
     const { handle, wait } = turn
-    if (
-      this.turns.get(news.paneKey) !== turn ||
-      pendingAvatarChatReport(wait.agentKey) !== wait ||
-      !this.isLiveTerminal(current) ||
-      !this.finishedRow(current, turn) ||
-      current.stateStartedAt !== news.row.stateStartedAt ||
-      this.deps.getHandle(news.paneKey) !== handle ||
-      this.deps.getProcessIncarnation(handle) !== turn.processIncarnation
-    ) {
+    const reason =
+      this.turns.get(news.paneKey) !== turn
+        ? 'tracked turn replaced'
+        : pendingAvatarChatReport(wait.agentKey) !== wait
+          ? 'request no longer pending'
+          : this.explicitOnly.has(wait)
+            ? 'awaiting explicit report'
+            : !this.isLiveTerminal(current)
+              ? 'row is not live terminal evidence'
+              : !this.finishedRow(current, turn)
+                ? 'turn no longer finished'
+                : current.stateStartedAt !== news.row.stateStartedAt
+                  ? 'finish changed'
+                  : this.deps.getHandle(news.paneKey) !== handle
+                    ? 'handle changed'
+                    : this.deps.getProcessIncarnation(handle) !== turn.processIncarnation
+                      ? 'process changed'
+                      : (this.deps.personInputAt(handle) ?? -1) > wait.requestedAt
+                        ? 'person takeover'
+                        : null
+    if (reason !== null || current === null) {
+      this.dropped(news.paneKey, wait, reason ?? 'row missing')
       return
     }
     this.cancel(news.paneKey, wait)
-    if ((this.deps.personInputAt(handle) ?? -1) > wait.requestedAt) {
-      return
-    }
     offerToAvatar(
       finishedTurnOfferInput({
         terminalHandle: handle,
         paneKey: news.paneKey,
         workspaceId: news.worktreeId,
-        turnId: `${turn.processIncarnation}-${turn.startedAt}`,
+        turnId: `${turn.processIncarnation}-${wait.messageId}`,
         lastAssistantMessage: current.lastAssistantMessage
       })
     )

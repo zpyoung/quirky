@@ -9,6 +9,7 @@ import { AVATAR_AGENT_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import { readTerminalSendAcknowledgment } from '../../shared/terminal-send-acknowledgment'
 import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../shared/terminal-guarded-prompt-capability'
 import { avatarAgentMessageText, type AgentSpeaker } from './avatar-agent-send'
+import { avatarTerminalReportPrompt } from './avatar-terminal-report'
 import {
   avatarTerminalReportKey,
   endAvatarChatReportWait,
@@ -131,6 +132,7 @@ export class AvatarAgentMessenger {
                 requestedAt
               )
             : null
+        const prompt = reportWait === null ? text : avatarTerminalReportPrompt(text, reportWait)
         try {
           if (local) {
             agent.noteTerminalWrite(target.handle, requestedAt)
@@ -143,13 +145,13 @@ export class AvatarAgentMessenger {
               ) === true)
           ) {
             await this.sendGuardedTerminal(hostId, target.handle, {
-              text: avatarAgentMessageText(text),
+              text: avatarAgentMessageText(prompt),
               enter: true,
               agentPrompt: true
             })
           } else {
             await this.sendGuardedTerminal(hostId, target.handle, {
-              text: avatarAgentMessageText(text, speaker?.header)
+              text: avatarAgentMessageText(prompt, speaker?.header)
             })
             await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
           }

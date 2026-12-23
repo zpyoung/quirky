@@ -7,6 +7,7 @@ import {
   endAvatarChatReportWait,
   waitForAvatarChatReport
 } from './avatar-chat-follow-up'
+import { avatarTerminalReportPrompt } from './avatar-terminal-report'
 import type { AvatarRpcVerb } from '../../shared/avatar/avatar-verb-definition'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
@@ -22,6 +23,7 @@ import {
 const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
 const SESSION = z.looseObject({ sessionId: z.string() })
 const TERMINAL = z.looseObject({ terminal: z.string() })
+const LAUNCH_PROMPT = z.looseObject({ text: z.string() })
 
 /**
  * Plans the call again after you approved its hold. Anything that wasn't held for, or that no
@@ -146,10 +148,30 @@ export async function dispatchPlan(
     paneKey === null
       ? null
       : waitForAvatarChatReport(avatarTerminalReportKey(paneKey), paneKey, requestedAt)
+  const launchPrompt = LAUNCH_PROMPT.safeParse(
+    launchParams !== null && 'prompt' in launchParams ? launchParams.prompt : undefined
+  )
   const dispatched =
     paneKey === null
       ? plan
-      : { ...plan, call: { ...plan.call, params: { ...launchParams, paneKey } } }
+      : {
+          ...plan,
+          call: {
+            ...plan.call,
+            params: {
+              ...launchParams,
+              paneKey,
+              ...(reportWait !== null && launchPrompt.success
+                ? {
+                    prompt: {
+                      ...launchPrompt.data,
+                      text: avatarTerminalReportPrompt(launchPrompt.data.text, reportWait)
+                    }
+                  }
+                : {})
+            }
+          }
+        }
   try {
     const result = await runWire(svc, frame, dispatched)
     if (

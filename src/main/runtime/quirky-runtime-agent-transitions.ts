@@ -144,6 +144,22 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
   }
 
+  /** Routes a terminal's explicit finish signal through the avatar's report-only inbox. */
+  receiveAvatarTerminalReport(
+    handle: string,
+    report: { messageId: string; result: string }
+  ): boolean {
+    const paneKey = this.getTerminalPaneKey(handle)
+    const workspaceId = paneKey === null ? null : this.getTerminalWorktreeIdForPaneKey(paneKey)
+    if (paneKey === null || workspaceId === null) {
+      console.info(
+        `[avatar-terminal-follow-up] dropped ${JSON.stringify({ handle, messageId: report.messageId, reason: 'terminal is unavailable' })}`
+      )
+      return false
+    }
+    return this.avatarTerminalFollowUp.receiveReport({ paneKey, handle, workspaceId, ...report })
+  }
+
   /** Whether a worker's agent is in a turn now, working or waiting on the user; an automatic close never takes one. */
   isWorkerAgentInTurn(
     resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
