@@ -9,7 +9,7 @@ import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import type { WorkstreamProgress } from './domain/workstream-progress'
 import { memberProjectKey, workspaceIdentity } from './domain/member-project'
 import type { WorkstreamRecord } from './domain/workstream-types'
-import type { WorkstreamsDb } from './store/workstreams-db'
+import { sha256Hex, type WorkstreamsDb } from './store/workstreams-db'
 
 const createWorkstreamArgs = z.strictObject({
   name: z.string().min(1),
@@ -144,13 +144,14 @@ export const WORKSTREAM_TOOL_CATALOG = [
   },
   {
     name: 'workstreams_decision_request',
-    description: 'Request a decision from the liaison or owner.',
+    description: 'Request a decision from the liaison or owner. Reuse operationId when retrying.',
     inputSchema: {
       type: 'object',
       required: ['id', 'question'],
       properties: {
         id: { type: 'string' },
         question: { type: 'string' },
+        operationId: { type: 'string' },
         floor: { type: 'string', enum: ['scope-change', 'irreversible'] },
         options: { type: 'array' }
       }
@@ -379,6 +380,7 @@ export async function dispatchWorkstreamTool(
         .object({
           id: z.string().min(1),
           question: z.string().min(1),
+          operationId: z.string().min(1).optional(),
           floor: z.enum(['scope-change', 'irreversible']).optional(),
           options: z
             .array(
@@ -387,15 +389,27 @@ export async function dispatchWorkstreamTool(
             .optional()
         })
         .parse(args)
-      return services.decisions.requestDecision({
-        operationId: `dec_${randomUUID().slice(0, 10)}`,
-        projectKey: req.projectKey,
-        workstreamId: parsed.id,
-        question: parsed.question,
-        floor: parsed.floor,
-        options: parsed.options,
-        requestedBy: actor
-      })
+      return toolOutcome(
+        await services.decisions.requestDecision({
+          operationId: parsed.operationId
+            ? `dec_${sha256Hex(
+                JSON.stringify([
+                  parsed.id,
+                  parsed.operationId,
+                  parsed.question,
+                  parsed.options ?? [],
+                  parsed.floor ?? null
+                ])
+              )}`
+            : `dec_${randomUUID().slice(0, 10)}`,
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          question: parsed.question,
+          floor: parsed.floor,
+          options: parsed.options,
+          requestedBy: actor
+        })
+      )
     }
     case 'workstreams_decision_settle': {
       const parsed = z
@@ -407,16 +421,18 @@ export async function dispatchWorkstreamTool(
           precedentId: z.string().nullable().optional()
         })
         .parse(args)
-      return services.decisions.settleDecision({
-        projectKey: req.projectKey,
-        workstreamId: parsed.id,
-        decisionId: parsed.decisionId,
-        optionId: parsed.optionId,
-        text: parsed.text,
-        actor,
-        role: parsed.precedentId ? 'liaison' : 'owner',
-        precedentId: parsed.precedentId
-      })
+      return toolOutcome(
+        await services.decisions.settleDecision({
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          decisionId: parsed.decisionId,
+          optionId: parsed.optionId,
+          text: parsed.text,
+          actor,
+          role: parsed.precedentId ? 'liaison' : 'owner',
+          precedentId: parsed.precedentId
+        })
+      )
     }
     case 'workstreams_rule_add':
       return services.decisions.addRule({

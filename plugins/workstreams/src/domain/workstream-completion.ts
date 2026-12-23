@@ -1,4 +1,5 @@
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { hasPendingDecisionDelivery } from './workstream-decisions'
 import { readWorkstreamProgress } from './workstream-progress'
 import type { WorkstreamRecord } from './workstream-types'
 
@@ -23,7 +24,8 @@ export async function reconcileWorkstreamCompletion(
       !current ||
       current.status !== 'active' ||
       current.revision !== ws.revision ||
-      db.getActiveLeaseForScope(ws.id, Date.now())
+      db.getActiveLeaseForScope(ws.id, Date.now()) ||
+      hasPendingDecisionDelivery(db, current)
     ) {
       return current ?? ws
     }

@@ -518,6 +518,50 @@ it('does not archive across a concurrent task edit, pending decision, or active 
   expect((await f.reconcile()).workstream.status).toBe('active')
 })
 
+it.each([false, true])(
+  'keeps completed work active until a refused answer delivery succeeds (folder only: %s)',
+  async (folderOnly) => {
+    const f = await setup(folderOnly)
+    f.addTask()
+    const send = vi.fn<Context['sessions']['send']>(async () => ({
+      status: 'refused',
+      code: 'peer_offline',
+      reason: 'Host is offline'
+    }))
+    const decisions = new WorkstreamDecisions(db, { sessions: { send } })
+    const requested = await decisions.requestDecision({
+      operationId: 'final-question',
+      projectKey: f.ws.projectKey,
+      workstreamId: f.ws.id,
+      question: 'Generate last week before reporting back?',
+      requestedBy: 'coordinator'
+    })
+    if (!requested.ok) {
+      throw new Error(requested.reason)
+    }
+    expect(
+      await decisions.settleDecision({
+        projectKey: f.ws.projectKey,
+        workstreamId: f.ws.id,
+        decisionId: requested.decision.id,
+        actor: 'owner',
+        role: 'owner',
+        text: 'Yes'
+      })
+    ).toMatchObject({ ok: true, decision: { state: 'settled' } })
+    const pending = await f.reconcile()
+    expect(pending.progress.completion).not.toBeNull()
+    expect(pending.workstream.status).toBe('active')
+    await decisions.deliverSettlements(f.ws.projectKey)
+    expect((await f.reconcile()).workstream.status).toBe('active')
+    send.mockResolvedValue({ status: 'sent' })
+    await decisions.deliverSettlements(f.ws.projectKey)
+    expect(send).toHaveBeenCalledTimes(3)
+    expect(send.mock.calls[2]?.[0]).toEqual(send.mock.calls[0]?.[0])
+    expect((await f.reconcile()).workstream.status).toBe('archived')
+  }
+)
+
 it('does not immediately rearchive an explicit reopen until tracked work changes', async () => {
   const f = await setup(true)
   const todoId = f.addTask()
