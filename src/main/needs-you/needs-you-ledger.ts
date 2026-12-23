@@ -232,8 +232,14 @@ export class NeedsYouLedger {
   }
 
   private recordDirect(input: InboxItemInput): 'direct' {
-    const existing = this.deps.persistence.findByHoldKey(input.holdKey, OPEN_STATES)
+    const existing = this.deps.persistence.findByHoldKey(
+      input.holdKey,
+      input.kind === 'permission' ? [...OPEN_STATES, 'settled'] : OPEN_STATES
+    )
     if (existing !== null && existing.hostId === this.deps.hostId) {
+      if (existing.state === 'settled') {
+        return 'direct'
+      }
       const [updated] = this.deps.persistence.transition([existing.id], OPEN_STATES, (open) => ({
         ...open,
         originalText: input.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),

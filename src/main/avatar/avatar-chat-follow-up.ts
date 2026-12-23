@@ -64,6 +64,8 @@ export function avatarTerminalReportKey(address: string): string {
 export function isAvatarChatReport(item: Pick<InboxItemInput, 'kind' | 'source'>): boolean {
   return (
     item.kind === 'finished' &&
-    (item.source.kind === 'agent-session' || item.source.kind === 'terminal')
+    (item.source.kind === 'agent-session' ||
+      item.source.kind === 'terminal' ||
+      item.source.kind === 'terminal-question')
   )
 }
