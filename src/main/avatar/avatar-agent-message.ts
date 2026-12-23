@@ -6,10 +6,12 @@ import {
   type AvatarAgentPresence
 } from '../../shared/avatar/avatar-agent-contract'
 import { AVATAR_AGENT_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import { readTerminalSendAcknowledgment } from '../../shared/terminal-send-acknowledgment'
+import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../shared/terminal-guarded-prompt-capability'
 import { avatarAgentMessageText, type AgentSpeaker } from './avatar-agent-send'
 import { AvatarGateError } from './avatar-gate-contract'
 import { mintAvatarOperationId } from './avatar-host-turns'
-import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
 
 /** What the gate needs from this host to message and read the people at its own agents. */
 export type AvatarAgentPort = {
@@ -24,8 +26,9 @@ const STATUS = z.looseObject({
   capabilities: z.array(z.string()).optional(),
   appVersion: z.string().optional()
 })
-const TERMINAL_SEND_RESULT = z.looseObject({ send: z.looseObject({ accepted: z.boolean() }) })
 const PRESENCE = z.looseObject({ lastPersonInputAt: z.number().nullable(), focused: z.boolean() })
+const UNCONFIRMED_TERMINAL_SUBMISSION =
+  "The agent hasn't confirmed submission. The message may still be in its input box; inspect the terminal before retrying. Don't start another agent to resend it."
 
 /**
  * Refuses `not_on_host` when a paired host doesn't serve the avatar's agent methods, naming its
@@ -117,10 +120,24 @@ export class AvatarAgentMessenger {
         if (local) {
           agent.noteTerminalWrite(target.handle, this.deps.now())
         }
-        await this.sendGuardedTerminal(hostId, target.handle, {
-          text: avatarAgentMessageText(text, speaker?.header)
-        })
-        await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
+        if (
+          speaker === undefined &&
+          (local ||
+            STATUS.parse(await rpc.call(hostId, 'status.get', {})).capabilities?.includes(
+              TERMINAL_GUARDED_PROMPT_CAPABILITY
+            ) === true)
+        ) {
+          await this.sendGuardedTerminal(hostId, target.handle, {
+            text: avatarAgentMessageText(text),
+            enter: true,
+            agentPrompt: true
+          })
+        } else {
+          await this.sendGuardedTerminal(hostId, target.handle, {
+            text: avatarAgentMessageText(text, speaker?.header)
+          })
+          await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
+        }
         return
       case 'worker':
         await rpc.call(hostId, 'orchestration.send', {
@@ -133,23 +150,46 @@ export class AvatarAgentMessenger {
     }
   }
 
-  /** One half of the host's two-phase guarded send; a refusal means the agent is no longer there to take it. */
+  /** Refuses an unconfirmed write or submission without retrying text that may already be present. */
   private async sendGuardedTerminal(
     hostId: string,
     handle: string,
-    part: { text: string } | { enter: true }
+    part:
+      | { text: string }
+      | { enter: true }
+      | {
+          text: string
+          enter: true
+          agentPrompt: true
+        }
   ): Promise<void> {
-    const result = TERMINAL_SEND_RESULT.parse(
-      await this.deps.rpc.call(hostId, 'terminal.send', {
+    let result: unknown
+    try {
+      result = await this.deps.rpc.call(hostId, 'terminal.send', {
         terminal: handle,
         ...part,
         requireAgentStatus: 'sendable'
       })
-    )
-    if (!result.send.accepted) {
+    } catch (error) {
+      if (
+        error instanceof AvatarRpcCallError &&
+        (error.code === 'agent_prompt_stalled' ||
+          error.code === 'agent_prompt_blocked' ||
+          error.message === 'agent_prompt_stalled' ||
+          error.message === 'agent_prompt_blocked')
+      ) {
+        throw new AvatarGateError('avatar_state_changed', UNCONFIRMED_TERMINAL_SUBMISSION, {
+          terminal: handle
+        })
+      }
+      throw error
+    }
+    if (readTerminalSendAcknowledgment(result) !== 'accepted') {
       throw new AvatarGateError(
         'avatar_state_changed',
-        "That agent isn't taking input any more, so the message wasn't delivered.",
+        'agentPrompt' in part
+          ? UNCONFIRMED_TERMINAL_SUBMISSION
+          : "That agent isn't taking input any more, so the message wasn't delivered.",
         { terminal: handle }
       )
     }

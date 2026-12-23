@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../shared/orchestration-timing-budgets'
+import { toRemoteRuntimeClientErrorLike } from '../../shared/remote-runtime-client-error-classification'
 import { listEnvironments } from '../../shared/runtime-environment-store'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
 import { callRuntimeEnvironment, orchestrationEnvelope } from './avatar-orchestration-transport'
@@ -11,6 +13,8 @@ import { AvatarRpcCallError, isLocalAvatarHost, type AvatarRpcPort } from './ava
 import { withAvatarAgentList } from './avatar-agent-list'
 
 const RUNTIME_HOST_PREFIX = 'runtime:'
+// prompt settlement precedes the verification window, so neither can share the default 15s RPC budget.
+const GUARDED_PROMPT_RPC_TIMEOUT_MS = AGENT_PROMPT_EFFECT_TIMEOUT_MS + 30_000
 
 const dispatchers = new WeakMap<QuirkyRuntimeService, RpcDispatcher>()
 
@@ -53,10 +57,33 @@ async function callRemote(
   if (environmentId === null) {
     throw new AvatarRpcCallError('host_not_paired', `${hostId} is not a paired runtime.`)
   }
+  const guardedPrompt =
+    method === 'terminal.send' &&
+    typeof params === 'object' &&
+    params !== null &&
+    'requireAgentStatus' in params &&
+    params.requireAgentStatus === 'sendable' &&
+    'agentPrompt' in params &&
+    params.agentPrompt === true
   let response: Awaited<ReturnType<typeof callRuntimeEnvironment>>
   try {
-    response = await callRuntimeEnvironment(routing.userDataPath, environmentId, method, params)
+    response = await callRuntimeEnvironment(
+      routing.userDataPath,
+      environmentId,
+      method,
+      params,
+      guardedPrompt ? GUARDED_PROMPT_RPC_TIMEOUT_MS : undefined
+    )
   } catch (error) {
+    const failure = toRemoteRuntimeClientErrorLike(error)
+    if (
+      guardedPrompt &&
+      (failure.code === 'runtime_timeout' ||
+        failure.code === 'timeout' ||
+        /timed out|timeout/i.test(failure.message))
+    ) {
+      throw new AvatarRpcCallError('agent_prompt_stalled', failure.message)
+    }
     throw new AvatarRpcCallError(
       'host_unreachable',
       error instanceof Error ? error.message : String(error),
