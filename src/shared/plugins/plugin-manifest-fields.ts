@@ -3,6 +3,7 @@ import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
 import { isSafePluginId } from './plugin-id-format'
+import { toolName } from './plugin-tools'
 
 export { isPluginManifestId, isSafePluginId, PLUGIN_ID_MAX_LENGTH } from './plugin-id-format'
 
@@ -32,6 +33,23 @@ export const pluginCommandIdSchema = z
   .min(1)
   .max(256)
   .regex(/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/, 'must be a portable command id')
+
+export const pluginActionContributions = {
+  botActions: z.array(toolName).min(1).max(16).optional(),
+  avatarActions: z.array(toolName).min(1).max(16).optional(),
+  avatarReadActions: z.array(toolName).min(1).max(16).optional(),
+  /** Record creation authorized by the user turn's project scope, never by bot or inbox scope. */
+  avatarCreateActions: z
+    .array(
+      z.strictObject({
+        name: toolName,
+        summary: z.string().trim().min(1).max(128)
+      })
+    )
+    .min(1)
+    .max(16)
+    .optional()
+}
 
 const slotTitle = z.string().trim().min(1).max(64)
 const badgeTitle = slotTitle.refine((value) => value.includes('{count}'))
@@ -165,6 +183,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['tools', 1],
   ['avatarActions', 1],
   ['avatarReadActions', 1],
+  ['avatarCreateActions', 1],
   ['botActions', 1],
   ['botItems', 1],
   ['projectAlerts', 1],

@@ -20,12 +20,7 @@ import {
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { chatWorktree } from './avatar-agent-location'
 import { requireAgentCapability } from './avatar-agent-message'
-import {
-  approvalDisplayLines,
-  approvalFacts,
-  approvedActionHolds,
-  requestInputDigest
-} from './avatar-approval-judgment'
+import { approvalFacts, approvedActionHolds, requestInputDigest } from './avatar-approval-judgment'
 import {
   readHeimdallApproval,
   readPendingRequests,
@@ -34,7 +29,7 @@ import {
 import { matchesPattern, patternScriptDigest } from './avatar-command-pattern'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
-import { needsVerifiedHold, removalOrSettingsDisplay } from './avatar-gate-verified'
+import { needsVerifiedHold, verifiedDisplay } from './avatar-gate-verified'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { readRemovalConditions, type RemovalConditionFacts } from './avatar-removal-conditions'
@@ -47,6 +42,7 @@ import {
 import { targetInTurnScope } from './avatar-turn-scope'
 import { requestedMergeForTarget } from './avatar-user-request'
 import { declaredPluginReadCall, pluginReadPlan } from './avatar-plugin-read-action'
+import { planPluginCreation } from './avatar-plugin-create-action'
 
 export const OPEN_ITEM_STATES: readonly InboxItemState[] = [
   'held',
@@ -302,11 +298,13 @@ export async function planRpcCall(
   if (resolved !== null) {
     frame.target = resolved.target
   }
-  const baseContext: AvatarRuleContext = resolved?.context ?? {
-    workstreamId: null,
-    repoId: null,
-    projectId: null
-  }
+  const creation = await planPluginCreation(svc, frame, call)
+  const baseContext: AvatarRuleContext = creation?.context ??
+    resolved?.context ?? {
+      workstreamId: null,
+      repoId: null,
+      projectId: null
+    }
   const context: AvatarRuleContext =
     frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
   const verdict = actionRuleVerdict(deps.stores.rules.listActive(), verb.name, context)
@@ -349,6 +347,7 @@ export async function planRpcCall(
     (frame.bot === undefined
       ? !call.stopsWork &&
         !delegated &&
+        creation?.inScope !== true &&
         (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
@@ -400,11 +399,11 @@ export async function planRpcCall(
       call = pinned.call
       exactAction = pinned.details
     } else {
-      exactAction = [call.method, JSON.stringify(call.params, null, 2)]
+      exactAction = creation?.actionDetails ?? [call.method, JSON.stringify(call.params, null, 2)]
     }
   }
   const card: AvatarHoldCard = {
-    summary: svc.summarize(frame),
+    summary: creation?.summary ?? svc.summarize(frame),
     commands: call.shellCommands.map((command) => ({
       command,
       repo: resolved?.context.repoId ?? null
@@ -510,34 +509,4 @@ async function liftReasons(input: {
   const lifted = reasons.filter(lifts)
   reasons.splice(0, reasons.length, ...reasons.filter((reason) => !lifts(reason)))
   return lifted.length === 0 ? null : { ruleId: rule.id, reasons: lifted }
-}
-
-async function verifiedDisplay(
-  svc: AvatarGateServices,
-  frame: CallFrame,
-  verbName: string,
-  call: PreparedAvatarCall,
-  resolved: ResolvedAvatarTarget | null,
-  state: { unmergedCommitCount?: number | null },
-  approval: ReadApproval | null
-): Promise<string[]> {
-  if (approval?.kind === 'chat') {
-    const decision = z.looseObject({ decision: z.string() }).parse(call.params).decision
-    return approvalDisplayLines(approval.request, decision)
-  }
-  if (approval?.kind === 'heimdall') {
-    return [`Plan approval for watcher ${approval.watcherId}`, approval.inputDigest]
-  }
-  try {
-    return await removalOrSettingsDisplay(
-      svc.deps.rpc,
-      frame.hostId,
-      verbName,
-      call.params,
-      resolved,
-      state
-    )
-  } catch {
-    throw svc.refuse(frame, 'avatar_state_changed', "Couldn't read what this would change.")
-  }
 }

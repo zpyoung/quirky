@@ -12,7 +12,7 @@ function allowsProject(reader: PairedReader | undefined, pluginKey: string, proj
 }
 
 type AvatarAction = Omit<z.infer<typeof PluginRunActionParams>, 'input'> &
-  z.infer<typeof toolCatalog>['tools'][number]
+  z.infer<typeof toolCatalog>['tools'][number] & { createSummary?: string }
 
 type Host = Pick<
   PluginService,
@@ -67,13 +67,17 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
             avatarActions.includes(tool.name) &&
             (!reader || avatarReadActions.includes(tool.name))
           ) {
+            const creation = plugin.manifest.contributes.avatarCreateActions?.find(
+              ({ name }) => name === tool.name
+            )
             const action = {
               pluginKey,
               projectKey,
               generation,
               version: 1 as const,
               ...tool,
-              readOnly: avatarReadActions.includes(tool.name)
+              readOnly: avatarReadActions.includes(tool.name),
+              ...(creation === undefined ? {} : { createSummary: creation.summary })
             }
             if (action.readOnly) {
               reads.push(action)

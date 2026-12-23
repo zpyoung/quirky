@@ -205,11 +205,28 @@ export function validateApi2HostContracts(
       chatViews?: PluginChatViewContribution[]
       avatarActions?: string[]
       avatarReadActions?: string[]
+      avatarCreateActions?: { name: string; summary: string }[]
     }
   },
   has: (kind: string) => boolean,
   reject: (message: string) => void
 ): void {
+  const creates = manifest.contributes.avatarCreateActions
+  if (
+    (creates || manifest.requires?.avatarCreateActions) &&
+    (!creates ||
+      manifest.requires?.avatarCreateActions !== 1 ||
+      new Set(creates.map(({ name }) => name)).size !== creates.length ||
+      creates.some(
+        ({ name }) =>
+          !manifest.contributes.avatarActions?.includes(name) ||
+          manifest.contributes.avatarReadActions?.includes(name)
+      ))
+  ) {
+    reject(
+      'avatarCreateActions requires a unique non-read subset of avatarActions and avatarCreateActions@1'
+    )
+  }
   const readActions = manifest.contributes.avatarReadActions
   if (
     (readActions || manifest.requires?.avatarReadActions) &&

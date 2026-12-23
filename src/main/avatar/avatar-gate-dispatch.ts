@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
+import { toolResult } from '../../shared/plugins/plugin-tools'
 import {
   avatarTerminalReportKey,
   endAvatarChatReportWait,
@@ -197,6 +198,11 @@ export async function dispatchPlan(
         }
   try {
     const result = await runWire(svc, frame, dispatched)
+    const pluginResult =
+      plan.call.method === 'plugins.runAction' ? toolResult.safeParse(result) : null
+    if (pluginResult?.success && !pluginResult.data.ok) {
+      throw new AvatarRpcCallError(pluginResult.data.code, pluginResult.data.message)
+    }
     const created = startup?.success === true ? CREATED_TERMINAL.safeParse(result) : null
     const terminalStarted =
       startup?.success === true
@@ -231,7 +237,10 @@ export async function dispatchPlan(
           verb: frame.verb.name,
           method: plan.call.method,
           host: frame.hostId,
-          failed: error.code
+          failed:
+            plan.call.method === 'plugins.runAction'
+              ? `${error.code}: ${error.message}`
+              : error.code
         }
       })
     }

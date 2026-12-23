@@ -27,6 +27,7 @@
     "tools": 1,
     "avatarActions": 1,
     "avatarReadActions": 1,
+    "avatarCreateActions": 1,
     "botActions": 1,
     "botItems": 1,
     "projectAlerts": 1,
@@ -691,6 +692,7 @@
     "tools": "tools",
     "avatarActions": ["list", "show", "create", "update", "comment"],
     "avatarReadActions": ["list", "show"],
+    "avatarCreateActions": [{ "name": "create", "summary": "File issue" }],
     "botActions": ["list", "show", "create", "comment"],
     "panels": [
       {
