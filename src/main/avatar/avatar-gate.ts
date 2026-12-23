@@ -218,6 +218,9 @@ export class AvatarGate implements AvatarGateServices {
       plan = await recheckAfterApproval(this, frame, verb, rawArgs, planned)
     }
     assertBotStillAuthorized(this, frame)
+    if (plan.readOnly === true) {
+      return this.runRead(frame, verb, plan.call)
+    }
     const sent = bindBotWorkerLaunch(frame, plan)
     const result = await dispatchPlan(this, frame, sent.plan)
     this.recordMutation(frame, verb, plan, result, boundBotWorkerLaunchProof(sent.binding, result))

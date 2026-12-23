@@ -44,6 +44,7 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
+import { readOnlyPluginCall } from './avatar-plugin-reads'
 
 export const OPEN_ITEM_STATES: readonly InboxItemState[] = [
   'held',
@@ -88,6 +89,7 @@ export type ReadApproval =
 
 export type RpcPlan = {
   call: PreparedAvatarCall
+  readOnly?: true
   resolved: ResolvedAvatarTarget | null
   /** What still holds after any rule lifted what it may. */
   reasons: AvatarFloorReason[]
@@ -276,6 +278,22 @@ export async function planRpcCall(
   frame.target = call.target
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
+  }
+  const readCall =
+    frame.bot === undefined ? await readOnlyPluginCall(deps.rpc, frame.hostId, call) : null
+  if (readCall !== null) {
+    return {
+      call: readCall,
+      readOnly: true,
+      resolved: null,
+      reasons: [],
+      liftedRuleId: null,
+      liftedReasons: [],
+      actionRuleId: null,
+      releaseItem: null,
+      card: { summary: svc.summarize(frame), commands: [], worktreeId: null },
+      approval: null
+    }
   }
   if (REMOTE_AGENT_VERBS.has(verb.name) && frame.hostId !== AVATAR_LOCAL_HOST_ID) {
     await requireAgentCapability(deps.rpc, frame.hostId).catch((error: unknown) => {

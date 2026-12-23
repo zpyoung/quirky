@@ -734,6 +734,12 @@ steps:
     shared.tools.map((tool) => tool.name),
     manifest.contributes.avatarActions
   )
+  assert.deepEqual(
+    shared.tools
+      .filter((tool) => tool.inputSchema['x-quirky-read-only'] === true)
+      .map((tool) => tool.name),
+    ['list', 'show']
+  )
   assert.equal((await write('show', { id: 'QRK-1' })).value.issue.id, 'QRK-1')
   await assert.rejects(write('claim', {}), /scope_denied/)
   await assert.rejects(

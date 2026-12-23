@@ -91,7 +91,12 @@ function buildTool([id, description, schema]: (typeof definitions)[number]) {
     info: {
       name: id.replaceAll('.', '_').replace(/[A-Z]/g, '_$&').toLowerCase(),
       description,
-      inputSchema: { ...json, properties: json.properties ?? {} }
+      inputSchema: {
+        ...json,
+        properties: json.properties ?? {},
+        // schema extensions keep catalogs readable by hosts that don't know action effects
+        ...(id === 'list' || id === 'show' ? { 'x-quirky-read-only': true } : {})
+      }
     }
   }
 }

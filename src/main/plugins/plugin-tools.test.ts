@@ -304,7 +304,7 @@ it('binds a tool call to a verified live session in its approved project', async
   expect(invokeCommand).toHaveBeenCalledTimes(3)
 })
 
-it('shares only declared Avatar actions, scoped to the selected project and the reviewed generation', async () => {
+it('shares only declared Avatar actions in granted projects and the reviewed generation', async () => {
   const declaration = {
     ...notebook,
     requires: { ...notebook.requires, avatarActions: 1 },
@@ -368,18 +368,22 @@ it('shares only declared Avatar actions, scoped to the selected project and the 
     input: request.input
   }
   const actions = await listAvatarActions(host, 'private-session')
-  expect(actions.map((action) => action.name)).toEqual(['append'])
-  expect(actions[0]).toMatchObject({ generation, projectKey: 'folder:b', version: 1 })
+  expect(actions.map((action) => [action.projectKey, action.name])).toEqual([
+    ['project:a', 'append'],
+    ['folder:b', 'append']
+  ])
+  expect(actions[0]).toMatchObject({ generation, version: 1 })
+  const listed = invoke.mock.calls.length
   await expect(runAvatarAction(host, 'private-session', params)).resolves.toEqual({
     ok: true,
     value: 'added'
   })
-  expect(invoke.mock.calls[1][2]).toEqual({
+  expect(invoke.mock.calls[listed][2]).toEqual({
     kind: 'avatar',
     subject: expect.stringMatching(/^[a-f0-9]{64}$/),
     projectKeys: ['folder:b']
   })
-  for (const change of [{ name: 'erase' }, { projectKey: 'project:a' }, { generation: 'old' }]) {
+  for (const change of [{ name: 'erase' }, { projectKey: 'project:c' }, { generation: 'old' }]) {
     await expect(
       runAvatarAction(host, 'private-session', { ...params, ...change })
     ).rejects.toThrow('scope_denied')
@@ -394,7 +398,7 @@ it('shares only declared Avatar actions, scoped to the selected project and the 
   current.projectScopes = ['folder:b']
   reloaded = true
   await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
-  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(invoke).toHaveBeenCalledTimes(listed + 1)
 })
 
 it('only discloses reviewed Consult fields to the selected notebook generation and project', async () => {

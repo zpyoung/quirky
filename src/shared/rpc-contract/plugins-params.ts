@@ -37,6 +37,8 @@ export const PluginRunActionParams = z.strictObject({
   projectKey: projectScope,
   version: z.literal(1),
   name: toolName,
+  /** Requires the live action to remain read-only; it never grants permission. */
+  readOnly: z.boolean().optional(),
   input: z.record(z.string(), z.json())
 })
 
