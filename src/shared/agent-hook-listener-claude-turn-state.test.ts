@@ -121,6 +121,20 @@ describe('shared agent-hook-listener', () => {
     expect(event?.hasExplicitPrompt).toBe(false)
   })
 
+  it('keeps the real request when a nested transcript summarizer submits its prompt', () => {
+    accept(prompt('Add the daily digest'))
+    const event = accept(
+      prompt(
+        '=== Transcript of a conversation between a human and Claude Code ===\nUser: Add the daily digest'
+      )
+    )
+
+    expect(event?.payload.prompt).toBe('Add the daily digest')
+    expect(event?.hasExplicitPrompt).toBe(false)
+    expect(pane.state.lastPromptByPaneKey.get(PANE_KEY)).toBe('Add the daily digest')
+    expect(accept({ hook_event_name: 'Stop' })?.payload.prompt).toBe('Add the daily digest')
+  })
+
   it('emits a harness-injected UserPromptSubmit with an empty uncached prompt', () => {
     const event = send(prompt('<system-reminder>background context</system-reminder>'))
     expect(event?.payload).toMatchObject({ state: 'working', prompt: '' })

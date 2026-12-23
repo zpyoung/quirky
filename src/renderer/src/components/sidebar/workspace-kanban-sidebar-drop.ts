@@ -4,6 +4,10 @@ import {
   resolveFullLaneDropIndex
 } from './workspace-kanban-filtered-drop-index'
 import { getWorkspaceStatus } from './workspace-status'
+import {
+  getWorkspaceKanbanReviewStatus,
+  type WorkspaceKanbanReviewContext
+} from './workspace-kanban-review-status'
 import { collectDropWrites, type DropWriteRows } from './worktree-list/drag/dragged-worktree-copies'
 import {
   buildManualOrderUpdatesForGroupDrop,
@@ -218,12 +222,19 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   sortBy: string
   now: number
+  reviewContext?: WorkspaceKanbanReviewContext
 }): {
   updates: WorktreeMetaBatchUpdate[]
   shouldSwitchToManual: boolean
 } {
   const sourceGroupKeys = args.worktreeIds.flatMap((worktreeId) =>
-    args.rowsFor.status(worktreeId).map((row) => getWorkspaceStatus(row, args.workspaceStatuses))
+    args.rowsFor
+      .status(worktreeId)
+      .map((row) =>
+        args.reviewContext
+          ? getWorkspaceKanbanReviewStatus(row, args.workspaceStatuses, args.reviewContext)
+          : getWorkspaceStatus(row, args.workspaceStatuses)
+      )
   )
   const writeManualOrder = shouldWriteManualOrderForGroupDrop({
     sortBy: args.sortBy,
@@ -248,7 +259,8 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
       statusIds: args.worktreeIds,
       status: args.status,
       workspaceStatuses: args.workspaceStatuses,
-      orderUpdates: order.updates
+      orderUpdates: order.updates,
+      reviewContext: args.reviewContext
     }),
     shouldSwitchToManual: writeManualOrder && order.changed
   }

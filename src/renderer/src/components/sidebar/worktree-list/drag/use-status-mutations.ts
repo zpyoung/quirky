@@ -4,7 +4,12 @@ import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import { getWorkspaceStatus, getWorkspaceStatusGroupKey } from '../../workspace-status'
+import { getWorkspaceStatusGroupKey } from '../../workspace-status'
+import {
+  getWorkspaceKanbanReviewContext,
+  getWorkspaceKanbanReviewStatus,
+  getWorkspaceKanbanStatusUpdates
+} from '../../workspace-kanban-review-status'
 import {
   buildManualOrderUpdatesForGroupDrop,
   buildManualOrderUpdatesForVisibleGroups,
@@ -57,7 +62,9 @@ export function useWorktreeStatusMutations(args: {
         statusIds: worktreeIds,
         status,
         workspaceStatuses,
-        orderUpdates: new Map()
+        orderUpdates: new Map(),
+        reviewContext: getWorkspaceKanbanReviewContext(useAppStore.getState()),
+        statusSurface: 'sidebar'
       })
       if (updates.length > 0) {
         void updateWorktreesMeta(updates)
@@ -68,13 +75,21 @@ export function useWorktreeStatusMutations(args: {
 
   const moveWorktreeToStatus = useCallback(
     (worktreeId: string, status: WorkspaceStatus) => {
-      for (const row of dropWriteRows(useAppStore.getState(), undefined).status(worktreeId)) {
-        if (getWorkspaceStatus(row, workspaceStatuses) !== status) {
-          void updateWorktreeMeta(
-            worktreeId,
-            { workspaceStatus: status },
-            { executionHostId: row.hostId ?? 'local' }
-          )
+      const state = useAppStore.getState()
+      const reviewContext = getWorkspaceKanbanReviewContext(state)
+      for (const row of dropWriteRows(state, undefined).status(worktreeId)) {
+        if (!isWorkspaceStatusAllowedOnHost(state, row, status)) {
+          continue
+        }
+        const updates = getWorkspaceKanbanStatusUpdates(
+          row,
+          status,
+          workspaceStatuses,
+          reviewContext,
+          'sidebar'
+        )
+        if (Object.keys(updates).length > 0) {
+          void updateWorktreeMeta(worktreeId, updates, { executionHostId: row.hostId ?? 'local' })
         }
       }
     },
@@ -108,7 +123,9 @@ export function useWorktreeStatusMutations(args: {
         statusIds: dropArgs.worktreeIds,
         status: dropArgs.status,
         workspaceStatuses,
-        orderUpdates: new Map([...order.updates].filter(([worktreeId]) => dragged.has(worktreeId)))
+        orderUpdates: new Map([...order.updates].filter(([worktreeId]) => dragged.has(worktreeId))),
+        reviewContext: getWorkspaceKanbanReviewContext(useAppStore.getState()),
+        statusSurface: 'sidebar'
       })
       if (updates.length === 0) {
         return
@@ -167,11 +184,15 @@ export function useWorktreeStatusMutations(args: {
       status: WorkspaceStatus,
       draggedCopies?: DraggedWorktreeCopies
     ) => {
-      const rowsFor = dropWriteRows(useAppStore.getState(), draggedCopies)
+      const state = useAppStore.getState()
+      const rowsFor = dropWriteRows(state, draggedCopies)
+      const reviewContext = getWorkspaceKanbanReviewContext(state)
       return shouldWriteManualOrderForGroupDrop({
         sortBy,
         sourceGroupKeys: worktreeIds.flatMap((worktreeId) =>
-          rowsFor.status(worktreeId).map((row) => getWorkspaceStatus(row, workspaceStatuses))
+          rowsFor
+            .status(worktreeId)
+            .map((row) => getWorkspaceKanbanReviewStatus(row, workspaceStatuses, reviewContext))
         ),
         targetGroupKey: status
       })
@@ -194,7 +215,8 @@ export function useWorktreeStatusMutations(args: {
         sortBy,
         now: Date.now(),
         allWorktreeIds: manualOrderCatalog.orderedIds,
-        rankByWorktreeId: manualOrderCatalog.rankByWorktreeId
+        rankByWorktreeId: manualOrderCatalog.rankByWorktreeId,
+        reviewContext: getWorkspaceKanbanReviewContext(useAppStore.getState())
       })
       if (result.updates.length === 0) {
         return

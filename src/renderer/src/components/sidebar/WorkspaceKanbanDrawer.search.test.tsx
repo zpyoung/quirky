@@ -42,7 +42,7 @@ type PointerDragCapture = {
     worktreeIds: readonly string[]
     status: string
     dropIndex: number
-  }) => void
+  }) => Promise<void>
 }
 
 const {
@@ -303,12 +303,12 @@ describe('WorkspaceKanbanDrawer search', () => {
     expect(laneIds('todo')).toHaveLength(4)
   })
 
-  it('still runs the Linear status sync for a drop made under an active query', () => {
+  it('still runs the Linear status sync for a drop made under an active query', async () => {
     renderDrawer()
     typeQuery('gamma')
 
-    act(() => {
-      pointerDragState.current?.onDropWorktreesInStatus({
+    await act(async () => {
+      await pointerDragState.current?.onDropWorktreesInStatus({
         worktreeIds: [omega.id],
         status: 'todo',
         dropIndex: 0
@@ -397,14 +397,14 @@ describe('WorkspaceKanbanDrawer search', () => {
     })
   })
 
-  it('ranks a drop into a filtered lane against the full lane, not the rendered one', () => {
+  it('ranks a drop into a filtered lane against the full lane, not the rendered one', async () => {
     renderDrawer()
     typeQuery('gamma')
 
-    act(() => {
+    await act(async () => {
       // Manual order is descending, so the lane is Delta, Gamma, Beta, Alpha.
       // Rendered index 0 means "above Gamma" — full-lane index 1, not the top.
-      pointerDragState.current?.onDropWorktreesInStatus({
+      await pointerDragState.current?.onDropWorktreesInStatus({
         worktreeIds: [omega.id],
         status: 'todo',
         dropIndex: 0

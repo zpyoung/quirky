@@ -71,6 +71,17 @@ Keep the raw preamble out of the sidebar.`
     ).toBe('Review dispatch prompts and make worker labels distinct')
   })
 
+  it('does not use a cached injected transcript prompt as the task or generated title', () => {
+    const entry = {
+      prompt: '=== Transcript of a conversation between a human and Claude Code === User: old task'
+    }
+    expect(getAgentRowPrimaryText(entry)).toBe('')
+    expect(getAgentRowGeneratedTitleText(entry)).toBe('')
+    expect(getAgentRowPrimaryText({ prompt: 'Explain the transcript of a conversation' })).toBe(
+      'Explain the transcript of a conversation'
+    )
+  })
+
   it('falls back to the raw prompt outside orchestration workers', () => {
     expect(getAgentRowPrimaryText({ prompt: 'Fix checkout race' })).toBe('Fix checkout race')
   })

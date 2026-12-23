@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   assertCapability: vi.fn(),
   callRuntimeRpc: vi.fn(),
   supportsCapability: vi.fn(),
+  toastError: vi.fn(),
   target: { kind: 'environment', environmentId: 'env-1' } as RuntimeClientTarget
 }))
 
@@ -21,6 +22,8 @@ vi.mock('../../../../runtime/runtime-rpc-client', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc,
   runtimeEnvironmentSupportsCapability: mocks.supportsCapability
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
@@ -32,11 +35,34 @@ describe('persistWorktreeMeta GitHub PR suppression compatibility', () => {
     mocks.target = { kind: 'environment', environmentId: 'env-1' }
     mocks.assertCapability.mockResolvedValue(undefined)
     mocks.supportsCapability.mockResolvedValue(true)
+    mocks.callRuntimeRpc.mockResolvedValue({ worktree: {} })
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
   })
+
+  it.each([null, undefined, {}])(
+    'reports a local save failure rather than a remote upgrade when updateMeta returns %j',
+    async (saved) => {
+      const updateMeta = vi.fn().mockResolvedValue(saved)
+      vi.stubGlobal('window', { api: { worktrees: { updateMeta } } })
+
+      await expect(
+        persistWorktreeMeta(
+          { kind: 'local' },
+          'folder:removed',
+          { workspaceStatus: 'todo', workspaceStatusReviewOverride: 'merged-revision' },
+          'local'
+        )
+      ).rejects.toThrow('Couldn’t save this workspace’s status. It may have been removed.')
+
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'Couldn’t save this workspace’s status. It may have been removed.'
+      )
+      expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+    }
+  )
 
   it.each([
     { linkedPR: 42 },

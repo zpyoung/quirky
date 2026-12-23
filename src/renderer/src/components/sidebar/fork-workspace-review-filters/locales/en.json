@@ -1,5 +1,9 @@
 {
   "auto": {
+    "workspaceBoard": {
+      "saveMoveFailed": "Couldn’t save this workspace’s status. It may have been removed.",
+      "updateRemoteToMoveMerged": "Update the remote runtime to move merged work out of Done."
+    },
     "components": {
       "sidebar": {
         "WorkspaceReviewFilterRows": {

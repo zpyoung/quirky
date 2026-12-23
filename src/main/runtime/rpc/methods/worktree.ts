@@ -221,6 +221,9 @@ export const WORKTREE_METHODS = [
         sparsePresetId: params.sparsePresetId,
         baseRef: params.baseRef,
         workspaceStatus: params.workspaceStatus,
+        ...(params.workspaceStatusReviewOverride !== undefined
+          ? { workspaceStatusReviewOverride: params.workspaceStatusReviewOverride }
+          : {}),
         pushTarget: params.pushTarget,
         diffComments: params.diffComments,
         diffCommentChanges: params.diffCommentChanges,

@@ -1,4 +1,5 @@
 import type { AgentStatusEntry } from '../../../shared/agent-status-types'
+import { isKnownHarnessInjectedUserTurnText } from '../../../shared/harness-injected-user-turns'
 import {
   findQuirkyDispatchPreambleStart,
   findQuirkyDispatchTaskMarkerIndex,
@@ -61,7 +62,7 @@ export function getAgentRowPrimaryText(
   if (isQuirkyDispatchPrompt(entry.prompt)) {
     return getQuirkyDispatchTaskPreview(entry.prompt)
   }
-  return entry.prompt.trim()
+  return isKnownHarnessInjectedUserTurnText(entry.prompt) ? '' : entry.prompt.trim()
 }
 
 export function getAgentRowGeneratedTitleText(
@@ -69,7 +70,7 @@ export function getAgentRowGeneratedTitleText(
 ): string {
   // Why: only prefer orchestration/task labels while the live prompt is still
   // the same dispatch turn — sticky orchestration must not rename new work.
-  if (isQuirkyDispatchPrompt(entry.prompt)) {
+  if (isQuirkyDispatchPrompt(entry.prompt) || isKnownHarnessInjectedUserTurnText(entry.prompt)) {
     return getAgentRowPrimaryText(entry)
   }
   return entry.prompt
