@@ -45,6 +45,8 @@ vi.mock('./claude/claude-folder-trust-file', async (importOriginal) => {
 })
 
 import { applyAgentWorkspaceTrust, type AgentTrustLaunchContext } from './agent-workspace-trust'
+import { applyAgentWorkspaceTrustToSpawn } from './agent-workspace-trust-spawn'
+import { pluginFolderPath } from './plugins/plugin-session-workspaces'
 import {
   AGENT_TRUST_WRITE_DEADLINE_MS,
   SHORT_AGENT_TRUST_WRITE_DEADLINE_MS
@@ -209,6 +211,114 @@ describe('applyAgentWorkspaceTrust for Claude', () => {
     expect(JSON.parse(readFileSync(join(root, '.claude.json'), 'utf-8'))).toEqual({
       projects: { [root]: { hasTrustDialogAccepted: true } }
     })
+  })
+
+  it.each(['claude', 'claude-agent-teams'] as const)(
+    'writes trust for a plugin-owned workstream folder before a floating %s launch completes',
+    async (launchAgent) => {
+      const workspace = pluginFolderPath(root, 'quirky.workstreams', 'digest')
+      mkdirSync(workspace, { recursive: true })
+      const configFile = join(root, '.claude.json')
+      const existing = { projects: { '/other/project': { allowedTools: ['Read'] } } }
+      writeFileSync(configFile, JSON.stringify(existing))
+
+      await applyAgentWorkspaceTrustToSpawn({
+        launchAgent,
+        worktreeId: 'global-floating-terminal',
+        cwd: workspace,
+        store: {
+          getFolderWorkspace: () => undefined,
+          getDataFile: () => join(root, 'data.json')
+        },
+        isFreshLaunch: true,
+        settings: { agentWorkspaceTrustEnabled: true },
+        env: { CLAUDE_CONFIG_DIR: root },
+        claudeAuth: null,
+        connectionId: null,
+        spawnOptions: {}
+      })
+
+      expect(JSON.parse(readFileSync(configFile, 'utf-8'))).toEqual({
+        projects: {
+          ...existing.projects,
+          [workspace]: { hasTrustDialogAccepted: true }
+        }
+      })
+    }
+  )
+
+  it.each([
+    ['the trust setting is off', () => ({ settings: { agentWorkspaceTrustEnabled: false } })],
+    ['the terminal is being restored', () => ({ isFreshLaunch: false })],
+    ['the start folder is a user folder', () => ({ cwd: join(root, 'code') })],
+    ['the start folder is the home', () => ({ cwd: root })],
+    ['the start folder is a filesystem root', () => ({ cwd: '/' })],
+    ['the start folder is the plugin root', () => ({ cwd: join(root, 'plugin-workspaces') })],
+    [
+      'the start folder contains all of a plugin’s workspaces',
+      () => ({ cwd: join(root, 'plugin-workspaces', 'quirky.workstreams') })
+    ],
+    [
+      'the start folder only shares the plugin-root prefix',
+      () => ({ cwd: join(root, 'plugin-workspaces-other', 'quirky.workstreams', 'digest') })
+    ],
+    ['the workspace is unresolved', () => ({ worktreeId: 'folder:missing' })]
+  ] as const)(
+    'leaves Claude trust unchanged for a floating launch when %s',
+    async (_label, overrides) => {
+      const configFile = join(root, '.claude.json')
+      const workspace = pluginFolderPath(root, 'quirky.workstreams', 'digest')
+      mkdirSync(workspace, { recursive: true })
+      mkdirSync(join(root, 'code'))
+      writeFileSync(configFile, '{}')
+      await applyAgentWorkspaceTrustToSpawn({
+        launchAgent: 'claude',
+        worktreeId: 'global-floating-terminal',
+        cwd: workspace,
+        store: {
+          getFolderWorkspace: () => undefined,
+          getDataFile: () => join(root, 'data.json')
+        },
+        isFreshLaunch: true,
+        settings: { agentWorkspaceTrustEnabled: true },
+        env: { HOME: root, CLAUDE_CONFIG_DIR: root },
+        claudeAuth: null,
+        connectionId: null,
+        spawnOptions: {},
+        ...overrides()
+      })
+      expect(JSON.parse(readFileSync(configFile, 'utf-8'))).toEqual({})
+    }
+  )
+
+  it('does not trust a plugin-folder symlink into an unrelated user folder', async () => {
+    const workspace = pluginFolderPath(root, 'quirky.workstreams', 'digest')
+    const userFolder = join(root, 'code')
+    mkdirSync(join(root, 'plugin-workspaces', 'quirky.workstreams'), { recursive: true })
+    mkdirSync(userFolder)
+    symlinkSync(userFolder, workspace, 'dir')
+    const configFile = join(root, '.claude.json')
+    writeFileSync(configFile, '{}')
+
+    expect(
+      applyAgentWorkspaceTrustToSpawn({
+        launchAgent: 'claude',
+        worktreeId: 'global-floating-terminal',
+        cwd: workspace,
+        store: {
+          getFolderWorkspace: () => undefined,
+          getDataFile: () => join(root, 'data.json')
+        },
+        isFreshLaunch: true,
+        settings: { agentWorkspaceTrustEnabled: true },
+        env: { CLAUDE_CONFIG_DIR: root },
+        claudeAuth: null,
+        connectionId: null,
+        spawnOptions: {}
+      })
+    ).toBeNull()
+    expect(JSON.parse(readFileSync(configFile, 'utf-8'))).toEqual({})
+    expect(mocks.claudeGrant).not.toHaveBeenCalled()
   })
 
   it('gives a local Claude write a short budget, after which Claude asks', async () => {

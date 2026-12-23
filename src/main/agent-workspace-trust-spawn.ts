@@ -1,3 +1,6 @@
+import { realpathSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../shared/constants'
 import { TUI_AGENT_CONFIG, isTuiAgent } from '../shared/tui-agent-config'
 import type { GlobalSettings } from '../shared/global-settings-types'
 import { resolveTerminalWorkspacePath } from '../shared/terminal-startup-cwd'
@@ -17,6 +20,34 @@ function isAgentWorkspaceTrustOn(settings: AgentWorkspaceTrustSetting): boolean 
   return settings?.agentWorkspaceTrustEnabled !== false
 }
 
+function isPluginFolder(root: string, cwd: string): boolean {
+  const parts = relative(root, cwd).split(sep)
+  return parts.length === 2 && parts.every((part) => part !== '' && part !== '..')
+}
+
+function pluginFolderForTrust(
+  cwd: string | undefined,
+  dataFile: string | undefined,
+  connectionId: string | null
+): string | null {
+  if (!cwd || !isAbsolute(cwd) || !dataFile) {
+    return null
+  }
+  const root = join(dirname(dataFile), 'plugin-workspaces')
+  if (!isPluginFolder(root, cwd)) {
+    return null
+  }
+  if (connectionId) {
+    return cwd
+  }
+  try {
+    // symlinks must not turn a plugin folder into trust for an unrelated user folder
+    return isPluginFolder(realpathSync(root), realpathSync(cwd)) ? cwd : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * The one place Quirky pre-trusts a workspace: every Quirky-started agent PTY passes
  * through a spawn builder with its declared `launchAgent`, which survives setup-script
@@ -31,7 +62,12 @@ export function applyAgentWorkspaceTrustToSpawn(
     worktreeId: string | undefined
     /** The resolved folder the agent starts in; floating terminals have only this. */
     cwd: string | undefined
-    store: { getFolderWorkspace: (id: string) => { folderPath: string } | undefined } | undefined
+    store:
+      | {
+          getFolderWorkspace: (id: string) => { folderPath: string } | undefined
+          getDataFile?: () => string
+        }
+      | undefined
     isFreshLaunch: boolean
     settings: AgentWorkspaceTrustSetting
     spawnOptions: AgentTrustSpawnFields
@@ -50,9 +86,13 @@ export function applyAgentWorkspaceTrustToSpawn(
     args.worktreeId,
     (folderWorkspaceId) => args.store?.getFolderWorkspace(folderWorkspaceId)?.folderPath
   )
+  const pluginFolder =
+    args.worktreeId === FLOATING_TERMINAL_WORKTREE_ID && !workspaceRoot
+      ? pluginFolderForTrust(args.cwd, args.store?.getDataFile?.(), args.connectionId)
+      : null
   const workspacePath = AGENT_TRUST_KEYED_BY_START_FOLDER[preset]
     ? args.cwd || workspaceRoot
-    : workspaceRoot
+    : (workspaceRoot ?? pluginFolder)
   if (!workspacePath) {
     return null
   }
