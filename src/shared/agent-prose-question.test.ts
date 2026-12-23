@@ -5,7 +5,226 @@ const CHOICES = '- A (recommended): Refund only recorded charges.\n- B: Add a re
 const CHECKS =
   'All 224 backend and 104 frontend tests passed, along with lint, format, and build checks. Nothing was pushed or merged.'
 
+const HEADED_CHOICES = `### Option A — Self-contained link (recommended)
+
+Encode the formation, map and difficulty directly in the URL.
+
+- No backend or database required.
+- Links work independently of the sender’s saved formations.
+- Complex formations produce longer URLs.
+
+### Option B — Short link backed by a server
+
+Store the formation on a server and generate a short, unique URL.
+
+- Shorter, cleaner links.
+- Supports future features like link expiration and revocation.
+- Requires hosting, storage and ongoing maintenance.`
+const LINK_RECOMMENDATION =
+  '**I’d pick A.** It fits the current browser-based prototype and delivers the requested sharing experience with minimal infrastructure.'
+const LINK_SUMMARY =
+  'Both options would include a **Copy link** button and validate incoming formations before opening them.'
+const LINK_QUESTION = '**Which do you prefer, A or B?**'
+const LINK_WAIT =
+  'I’ll wait for your pick before implementing anything, then mark WRK-18 done once it’s merged.'
+
 describe('finalProseQuestion', () => {
+  it('keeps the formation link choice waiting after headed alternatives and a recommendation', () => {
+    const message = [
+      'WRK-18 asks for a link that opens a formation on the correct map and difficulty, without requiring a file.',
+      HEADED_CHOICES,
+      LINK_RECOMMENDATION,
+      LINK_SUMMARY,
+      LINK_QUESTION,
+      LINK_WAIT
+    ].join('\n\n')
+
+    expect(finalProseQuestion(message)).toBe(LINK_QUESTION)
+    expect(
+      presentTerminalProseQuestion(
+        {
+          state: 'done',
+          prompt: 'Share a formation with a link',
+          agentType: 'codex',
+          lastAssistantMessage: message
+        },
+        5_000
+      )
+    ).toMatchObject({ state: 'waiting', mainAgent: { state: 'done', stateStartedAt: 5_000 } })
+  })
+
+  it.each([
+    [HEADED_CHOICES, LINK_QUESTION, LINK_WAIT],
+    [
+      '### Option A\n\nKeep the cache.\n\n- Fast.\n- Stale risk.',
+      '### Option B\n\nDrop it.',
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [
+      '### Option A\n\nKeep the cache.',
+      '### Option B\n\n- Simpler.\n- Slower.',
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [
+      HEADED_CHOICES.replace(
+        'Store the formation on a server and generate a short, unique URL.',
+        'I implemented B.'
+      ),
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [HEADED_CHOICES, LINK_RECOMMENDATION, LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES, LINK_RECOMMENDATION, LINK_SUMMARY, LINK_QUESTION, LINK_WAIT, LINK_SUMMARY],
+    [HEADED_CHOICES, LINK_RECOMMENDATION, LINK_SUMMARY, LINK_QUESTION, LINK_WAIT, CHECKS],
+    [LINK_QUESTION, HEADED_CHOICES, LINK_SUMMARY, LINK_WAIT],
+    [HEADED_CHOICES.replaceAll('\n\n', '\n'), LINK_SUMMARY, LINK_QUESTION, LINK_WAIT],
+    [
+      'WRK-18 asks for a link...',
+      '### Option A — Self-contained link\n\nEncode everything in the URL. No backend needed.',
+      '### Option B — Short link\n\nStore it on a server and hand out a short URL.',
+      "**I'd pick A.** It fits the prototype.",
+      LINK_QUESTION,
+      "I'll wait for your pick before implementing anything."
+    ],
+    [
+      `${HEADED_CHOICES.replace('### Option B', 'Trade-off: long URLs.\n\n### Option B')}\n\nTrade-off: needs hosting.`,
+      LINK_RECOMMENDATION,
+      LINK_SUMMARY,
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [
+      '### Option A\n\nKeep the cache I added.\n\n- fast\n- stale risk',
+      '### Option B\n\nDrop it.\n\n- simple\n- slower',
+      LINK_QUESTION,
+      "I'll wait for your pick."
+    ],
+    [
+      HEADED_CHOICES.replace('- Shorter, cleaner links.', '- Keep the short links I added.'),
+      LINK_RECOMMENDATION,
+      LINK_SUMMARY,
+      LINK_QUESTION,
+      LINK_WAIT
+    ]
+  ])('recognizes bounded headed alternatives: %j', (...paragraphs) => {
+    expect(finalProseQuestion(paragraphs.join('\n\n'))).toBe(LINK_QUESTION)
+  })
+
+  it.each([
+    [
+      '### Option A\n\nEncode it in the URL.\n\n### Option B\n\nStore it on a server.',
+      'Which do you want?',
+      'All tests passed.'
+    ],
+    [
+      '### Option A\n\nEncode it in the URL.\n\n### Option B\n\nStore it on a server.',
+      'Which do you want?',
+      "I'll wait for your pick."
+    ],
+    [
+      '### Option A\n\n- Works offline? Yes.\n- Long URLs.\n\n### Option B\n\n- Short.\n- Hosting.',
+      'Which do you want?',
+      'All tests passed.'
+    ],
+    [
+      '### Option 1 was rejected earlier\n\nIt needed a server.',
+      'Which of the remaining two do you want?',
+      'All tests passed.'
+    ]
+  ])(
+    'keeps earlier option sections from hiding a later numbered choice: %j',
+    (earlier, question, ending) => {
+      expect(finalProseQuestion(`${earlier}\n\n${question}\n\n1. A\n2. B\n\n${ending}`)).toBe(
+        question
+      )
+    }
+  )
+
+  it.each(['### Option A', '## Option B'])(
+    'preserves numbered alternatives after invalid headed alternatives: %s',
+    (secondHeading) => {
+      expect(
+        finalProseQuestion(
+          `### Option A\n\nKeep the cache.\n\n${secondHeading}\n\nDrop it.\n\n1. A\n2. B\n\nWhich do you prefer?\n\nAll tests passed.`
+        )
+      ).toBe('Which do you prefer?')
+    }
+  )
+
+  it('preserves numbered alternatives immediately after an unrelated option heading', () => {
+    expect(
+      finalProseQuestion(
+        '### Option 1 was rejected earlier\n\n1. A\n2. B\n\nWhich do you prefer?\n\nAll tests passed.'
+      )
+    ).toBe('Which do you prefer?')
+  })
+
+  it('preserves numbered alternatives after an unrelated option heading', () => {
+    expect(
+      finalProseQuestion(
+        "## Option A is what the spec says\n\nBut B is cheaper.\n\n1. A thing.\n2. B thing.\n\nWhich do you prefer?\n\nI'll wait for your pick."
+      )
+    ).toBe('Which do you prefer?')
+  })
+
+  it.each([
+    [HEADED_CHOICES.split('### Option B')[0], LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES.replace('### Option B', '### Option A'), LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES.replace('### Option B', '## Option B'), LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES, '### Deployment', LINK_QUESTION, LINK_WAIT],
+    [
+      HEADED_CHOICES,
+      LINK_RECOMMENDATION,
+      LINK_SUMMARY,
+      'The URL stays local.',
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [HEADED_CHOICES, LINK_QUESTION, LINK_RECOMMENDATION, LINK_SUMMARY, LINK_WAIT],
+    [HEADED_CHOICES, 'I implemented A.', LINK_SUMMARY, LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES, 'Result: I used A and pushed it.', LINK_QUESTION, LINK_WAIT],
+    [
+      '### Option A\n\nKeep the cache.\n\n- Fast.\n\nTrade-off: stale data.',
+      '### Option B\n\nDrop it.',
+      LINK_RECOMMENDATION,
+      LINK_SUMMARY,
+      'The URL stays local.',
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [
+      '### Option A\n\nKeep the cache.\n\n- Fast.\n\nTrade-off: stale data.',
+      '### Option B\n\nDrop it.',
+      'I implemented B.',
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    [HEADED_CHOICES, LINK_RECOMMENDATION, 'I made A the default.', LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES, LINK_QUESTION, 'I used A and pushed it.'],
+    [HEADED_CHOICES, LINK_QUESTION, 'Tests passed. Done and pushed.'],
+    [
+      '### Option A\n\nDoes this need hosting?\n\n- Short links.\n- Requires storage.',
+      LINK_QUESTION,
+      LINK_WAIT
+    ],
+    ['### Option A\n\nNo backend needed.\n\nNo storage needed.', LINK_QUESTION, LINK_WAIT],
+    [HEADED_CHOICES, `### ${LINK_QUESTION}`, LINK_WAIT],
+    [HEADED_CHOICES, `> ${LINK_QUESTION}`, LINK_WAIT],
+    [HEADED_CHOICES, LINK_RECOMMENDATION, LINK_SUMMARY, LINK_WAIT],
+    [
+      HEADED_CHOICES.replace('### Option B', 'That finishes the audit.\n\n### Option B'),
+      LINK_QUESTION,
+      LINK_WAIT
+    ]
+  ])(
+    'does not infer a pending choice from unrelated or completed sections: %j',
+    (...paragraphs) => {
+      expect(finalProseQuestion(paragraphs.join('\n\n'))).toBeNull()
+    }
+  )
+
   it.each([
     'Should I also update the docs?',
     '**Which should I use?**',
