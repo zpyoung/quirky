@@ -164,6 +164,9 @@ export abstract class QuirkyRuntimeWithGetOrchestrationDispatchAuthority extends
       return
     }
     const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
+    if (pty.incarnationId) {
+      pty.reattachedAgentSession = { incarnationId: pty.incarnationId, id: null }
+    }
     if (!pty.launchToken && !receipt && !pty.launchAgent && !pty.launchCommandAgent) {
       return
     }
