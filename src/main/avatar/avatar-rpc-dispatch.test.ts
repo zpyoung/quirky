@@ -20,7 +20,9 @@ const databases: OrchestrationDb[] = []
 afterEach(() => {
   vi.restoreAllMocks()
   vi.mocked(callRuntimeEnvironment).mockReset()
-  for (const database of databases.splice(0)) database.close()
+  for (const database of databases.splice(0)) {
+    database.close()
+  }
 })
 
 function harness() {
