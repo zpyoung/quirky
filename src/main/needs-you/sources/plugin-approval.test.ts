@@ -117,7 +117,7 @@ describe('plugin approvals in Needs you', () => {
             ]
           }
         ])
-        expect(ledger.snapshot()).toMatchObject([{ counted: false }])
+        expect(ledger.snapshot()).toMatchObject([{ state: 'held', counted: true }])
         expect(dispatchMobileNotification).not.toHaveBeenCalled()
         expect(dispatch).not.toHaveBeenCalled()
 

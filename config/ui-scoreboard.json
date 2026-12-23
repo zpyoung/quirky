@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "avatar-confirmation-needs-you",
+      "sourceSha": "80752c4c25bdca0e7ea7654157a36feec37c3034",
+      "runId": 51451061362,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-explicit-choice",
       "sourceSha": "c7ee341a81f1b3c50150ce91ffde4e039431a546",
       "runId": 51447030254,

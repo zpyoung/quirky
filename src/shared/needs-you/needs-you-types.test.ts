@@ -81,12 +81,12 @@ describe('needsYouItemView', () => {
     expect(discoveryStep.answerShape).toBe('none')
   })
 
-  it('counts a blocking item only while it is with you, and starts its wait at creation', () => {
+  it('counts every open blocking item, and starts its wait at creation', () => {
     const counted: [InboxItemState, boolean][] = [
       ['direct', true],
       ['batched', true],
       ['delivered-direct', true],
-      ['held', false],
+      ['held', true],
       ['settled', false],
       ['resolved', false]
     ]
@@ -131,11 +131,11 @@ describe('countNeedsYou and worktreeKeysWaiting', () => {
     item({ kind: 'ci-failing', id: 'd', source: { kind: 'ci', id: 'r', worktreeId: 'wt_d' } })
   ].map(needsYouItemView)
 
-  it('counts the blocking items with you, never the held or the updates', () => {
-    expect(countNeedsYou(items)).toBe(2)
+  it('counts all open blocking items, including held questions, but never updates', () => {
+    expect(countNeedsYou(items)).toBe(3)
   })
 
   it('names the worktrees and folders those items wait in, preferring the origin', () => {
-    expect(worktreeKeysWaiting(items)).toEqual(new Set(['wt_a', 'folder_b']))
+    expect(worktreeKeysWaiting(items)).toEqual(new Set(['wt_a', 'folder_b', 'wt_c']))
   })
 })

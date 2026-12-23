@@ -7,7 +7,7 @@ import {
 import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskRegistryEvent } from '../../../shared/fork-ask-question-tool/ask-question-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { isBotFloorRequestId } from '../../avatar/avatar-floor-hold'
+import { isAvatarFloorRequestId } from '../../avatar/avatar-floor-hold'
 import { isApprovalRequestId } from '../../runtime/approvals/approval-gate'
 import { describeItemOrigin } from './item-origin'
 import {
@@ -27,7 +27,7 @@ export type ApprovalSourceDeps = {
 const APPROVAL_WANTS_TO = /^(.+?) wants to: /
 
 function approvalAnswer(result: AskRegistryEvent['result']): boolean | null {
-  const answer = result?.answers.approve
+  const answer = result?.answers.approve ?? result?.answers.allow
   return answer && 'value' in answer && typeof answer.value === 'boolean' ? answer.value : null
 }
 
@@ -66,7 +66,7 @@ export function askEndResolution(
 
 /**
  * Items for approval asks: the confirm questions the approval gate raises for a gated call, and the
- * holds on a bot's calls, which only you may answer. Recorded when the ask registers and ended when it reaches any final status.
+ * holds on avatar and bot calls, which only you may answer. Recorded when the ask registers and ended when it reaches any final status.
  */
 export class ApprovalSource {
   constructor(
@@ -93,7 +93,10 @@ export class ApprovalSource {
       return
     }
     const requestId = this.deps.requestIdOf(event.askId)
-    if (requestId === null || !(isApprovalRequestId(requestId) || isBotFloorRequestId(requestId))) {
+    if (
+      requestId === null ||
+      !(isApprovalRequestId(requestId) || isAvatarFloorRequestId(requestId))
+    ) {
       return
     }
     const text = event.spec.questions.map((question) => question.question).join('\n')
