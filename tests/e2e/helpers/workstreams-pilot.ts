@@ -2,6 +2,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect } from './quirky-app'
+import { z } from 'zod'
 
 const key = 'quirky.workstreams'
 
@@ -69,6 +70,86 @@ export async function exerciseWorkstreamsPanel(
     await expect(frame.getByText(/Liaison unavailable; routed directly to owner\./)).toBeVisible({
       timeout: 15000
     })
+    const overview = z
+      .object({ active: z.array(z.object({ id: z.string(), name: z.string() })) })
+      .parse(
+        await page.evaluate(
+          (pluginKey) =>
+            window.api.plugins.invokeCommand({
+              pluginKey,
+              commandId: 'panel.read',
+              args: { projectKey: 'folder:workstreams-proof', view: 'overview' }
+            }),
+          key
+        )
+      )
+    const workstream = overview.active.find((ws) => ws.name === 'Checkout Cutover')
+    if (!workstream) {
+      throw new Error('Created workstream was not found')
+    }
+    for (const update of [
+      {
+        action: 'summary.set',
+        payload: {
+          stand: 'Checking checkout changes',
+          next: 'Open the review',
+          risks: 'Migration needs approval',
+          reason: 'progress-proof'
+        }
+      },
+      {
+        action: 'decision.request',
+        payload: {
+          question: 'May I apply the checkout migration?',
+          options: [
+            { id: 'yes', label: 'Apply migration' },
+            { id: 'no', label: 'Leave it unchanged' }
+          ]
+        }
+      }
+    ]) {
+      expect(
+        await page.evaluate(
+          ({ pluginKey, id, update }) =>
+            window.api.plugins.invokeCommand({
+              pluginKey,
+              commandId: 'panel.action',
+              args: {
+                projectKey: 'folder:workstreams-proof',
+                action: update.action,
+                payload: { workstreamId: id, ...update.payload }
+              }
+            }),
+          { pluginKey: key, id: workstream.id, update }
+        )
+      ).toMatchObject({ ok: true })
+    }
+    await click('Refresh')
+    const progress = frame.getByRole('region', { name: 'Work progress', exact: true })
+    await expect(progress).toContainText('No linked issue')
+    await expect(progress).toContainText('Checking checkout changes')
+    await expect(progress).toContainText('Open the review')
+    await expect(progress).toContainText('Waiting on you: May I apply the checkout migration?')
+    await expect(progress).toContainText('Not applicable to folders', { timeout: 15000 })
+    await expect(progress).toContainText('No recorded agents')
+    await expect(
+      frame.getByRole('button', { name: /Checkout Cutover.*Waiting for a decision/ })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      await progress.evaluate((section) => {
+        const create = document.querySelector('.ws-create')
+        return Boolean(
+          create && section.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      })
+    ).toBe(true)
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await progress.evaluate((section) =>
+        section.scrollIntoView({ block: 'start', behavior: 'instant' })
+      )
+      await capture(`workstreams-progress-${theme}`)
+    }
     await capture('workstreams-dashboard')
 
     // Check Decisions and Archive tabs render cleanly

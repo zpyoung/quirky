@@ -16,8 +16,13 @@ const state = {
   draftTodo: '',
   draftRule: '',
   closePreview: null,
-  liaisonPolicy: null
+  liaisonPolicy: null,
+  progress: null,
+  progressStatus: 'loading'
 }
+
+let loadSequence = 0
+let progressSequence = 0
 
 const titleEl = document.getElementById('ws-title')
 const projectEl = document.getElementById('ws-project')
@@ -74,6 +79,10 @@ registerView(
 )
 
 async function loadData() {
+  const sequence = ++loadSequence
+  ++progressSequence
+  state.progress = null
+  state.progressStatus = 'loading'
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
     rootEl.replaceChildren()
@@ -86,6 +95,9 @@ async function loadData() {
     includeArchived: true,
     query: state.tab === 'archive' ? state.archiveQuery : undefined
   })
+  if (sequence !== loadSequence) {
+    return
+  }
   state.active = data.active || []
   state.archived = data.archived || []
   state.liaisonPolicy = data.liaisonPolicy || null
@@ -96,10 +108,160 @@ async function loadData() {
     state.liaisonPolicy ? ` · ${state.liaisonPolicy.fallbackToOwnerNotice}` : ''
   }`
   render()
+  await loadProgress()
+}
+
+async function loadProgress() {
+  const sequence = ++progressSequence
+  const projectKey = state.projectKey
+  const workstreamId = state.selectedId
+  if (!workstreamId || state.tab !== 'active') {
+    return
+  }
+  state.progress = null
+  state.progressStatus = 'loading'
+  updateProgress()
+  try {
+    const data = await invoke('panel.read', { projectKey, view: 'detail', workstreamId })
+    if (
+      sequence !== progressSequence ||
+      projectKey !== state.projectKey ||
+      workstreamId !== state.selectedId
+    ) {
+      return
+    }
+    if (data.workstream?.id === workstreamId) {
+      state.active = state.active.map((ws) => (ws.id === workstreamId ? data.workstream : ws))
+    }
+    state.progress = data.progress ?? null
+    state.progressStatus = data.progress ? 'checked' : 'unavailable'
+  } catch {
+    if (sequence !== progressSequence) {
+      return
+    }
+    state.progressStatus = 'unavailable'
+  }
+  updateProgress()
+}
+
+function updateProgress() {
+  const ws = state.active.find((item) => item.id === state.selectedId)
+  const section = document.getElementById('ws-progress')
+  if (ws && section) {
+    section.replaceWith(renderProgress(ws))
+  }
+}
+
+function currentStep(ws) {
+  return (
+    ws.summary?.stand ||
+    ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
+    t.progress.noStep
+  )
+}
+
+function renderProgress(ws) {
+  const p = t.progress
+  const progress = state.progress
+  const pending = ws.decisions.filter((decision) => decision.state !== 'settled')
+  const facts = [
+    [p.issue, ws.tracker ? `${ws.tracker.id} · ${ws.tracker.namespace}` : p.noIssue],
+    [p.state, p[ws.status] || ws.status],
+    [p.current, currentStep(ws)],
+    [p.next, ws.summary?.next || ws.todos.find((todo) => todo.state === 'open')?.text || p.noNext]
+  ]
+  const memberRows = ws.members.map((member) => {
+    const live = progress?.members.find((item) => item.memberKey === member.memberKey)
+    const review = live?.review
+    const sessions = ws.sessions.filter((session) => session.memberKey === member.memberKey)
+    return el('li', { className: 'ws-member' }, [
+      el('strong', { text: member.label }),
+      el('div', {
+        className: 'ws-meta',
+        text: `${member.isFolder ? p.folder : p.worktree} · ${member.hostId}`
+      }),
+      el('div', { className: 'ws-meta ws-literal', text: member.workspaceId }),
+      live?.workspace === 'git'
+        ? el('div', { text: `${p.branch}: ${live.branch || p.noBranch}` })
+        : member.branch
+          ? el('div', { text: `${p.recordedBranch}: ${member.branch}` })
+          : null,
+      live && (live.workspace === 'unavailable' || live.workspace === 'missing')
+        ? el('div', { text: `${p.workspace}: ${p[live.workspace]}` })
+        : null,
+      el('div', {
+        text:
+          review && 'identity' in review
+            ? `${review.identity.provider === 'gitlab' ? 'MR' : 'PR'} #${review.identity.number} · ${p[review.state]} · ${review.identity.repo}`
+            : `${p.review}: ${review ? p[review.state] : state.progressStatus === 'loading' ? p.checking : p.unavailable}`
+      }),
+      ...sessions.map((session) => renderSession(session, progress)),
+      sessions.length ? null : el('div', { className: 'ws-meta', text: p.noAgents })
+    ])
+  })
+  const unassignedSessions = ws.sessions.filter(
+    (session) => !ws.members.some((member) => member.memberKey === session.memberKey)
+  )
+  return el('section', { id: 'ws-progress', className: 'ws-progress', 'aria-label': p.title }, [
+    el('h2', { text: p.title }),
+    el(
+      'dl',
+      { className: 'ws-facts' },
+      facts.flatMap(([label, value]) => [el('dt', { text: label }), el('dd', { text: value })])
+    ),
+    ws.summary
+      ? el('p', {
+          className: 'ws-meta',
+          text: `${p.reported}: ${new Date(ws.summary.updatedAt).toLocaleString()}`
+        })
+      : null,
+    ws.stopReason ? el('p', { className: 'ws-wait', text: ws.stopReason }) : null,
+    ws.summary?.risks ? el('p', { text: `${p.risks}: ${ws.summary.risks}` }) : null,
+    pending.length
+      ? el('div', { className: 'ws-wait' }, [
+          el('h3', { text: p.waiting }),
+          el(
+            'ul',
+            {},
+            pending.map((decision) =>
+              el('li', { text: `${p[decision.state]}: ${decision.question}` })
+            )
+          )
+        ])
+      : null,
+    el('h3', { text: p.workspacesAndAgents }),
+    el('p', {
+      className: 'ws-meta',
+      text: progress
+        ? `${p.checked}: ${new Date(progress.checkedAt).toLocaleString()}`
+        : state.progressStatus === 'loading'
+          ? p.checking
+          : p.unavailable
+    }),
+    memberRows.length
+      ? el('ul', { className: 'ws-members' }, memberRows)
+      : el('p', { text: p.noMembers }),
+    ...unassignedSessions.map((session) => renderSession(session, progress))
+  ])
+}
+
+function renderSession(session, progress) {
+  const p = t.progress
+  const live = progress?.sessions.find((item) => item.sessionId === session.sessionId)
+  const status =
+    live?.state ||
+    (session.stoppedAt ? 'ended' : state.progressStatus === 'loading' ? 'checking' : 'unavailable')
+  return el('div', { className: 'ws-session' }, [
+    el('span', {
+      text: `${p[session.role]} · ${session.agent}${session.model ? ` / ${session.model}` : ''} · ${status === 'waiting' ? p.sessionWaiting : p[status]}`
+    }),
+    el('span', { className: 'ws-meta ws-literal', text: session.sessionId }),
+    live?.waitingReason ? el('span', { className: 'ws-wait', text: live.waitingReason }) : null
+  ])
 }
 
 function renderActiveTab() {
-  const createCard = el('div', { className: 'ws-card' }, [
+  const createCard = el('div', { className: 'ws-card ws-create' }, [
     el('strong', { text: t.newWorkstream }),
     (() => {
       const inp = el('input', {
@@ -147,19 +309,36 @@ function renderActiveTab() {
     })
   ])
 
-  const listCard = el('div', { className: 'ws-card' }, [
+  const listCard = el('div', { className: 'ws-card ws-list' }, [
     el('strong', { text: `${t.active} (${state.active.length})` }),
     ...(state.active.length
       ? state.active.map((ws) =>
-          el('button', {
-            type: 'button',
-            text: `${ws.name} · e${ws.lifecycleEpoch} · ${ws.todos.length} tasks`,
-            onClick: () => {
-              state.selectedId = ws.id
-              state.closePreview = null
-              render()
-            }
-          })
+          el(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': String(state.selectedId === ws.id),
+              onClick: () => {
+                state.selectedId = ws.id
+                state.closePreview = null
+                state.progress = null
+                state.progressStatus = 'loading'
+                render()
+                void loadProgress()
+              }
+            },
+            [
+              el('strong', { text: ws.name }),
+              el('span', {
+                className: 'ws-meta',
+                text: `${ws.tracker?.id || t.progress.noIssue} · ${t.progress[ws.status] || ws.status}`
+              }),
+              el('span', { className: 'ws-meta', text: currentStep(ws) }),
+              ws.decisions.some((decision) => decision.state !== 'settled')
+                ? el('span', { className: 'ws-wait', text: t.progress.waiting })
+                : null
+            ]
+          )
         )
       : [el('p', { text: t.noActive })])
   ])
@@ -169,10 +348,9 @@ function renderActiveTab() {
     ? renderDetail(selected)
     : el('div', { className: 'ws-card' }, [el('p', { text: t.noActive })])
 
-  return el('div', { className: 'ws-grid' }, [
-    el('div', { className: 'ws-list' }, [createCard, listCard]),
-    detailCol
-  ])
+  return selected
+    ? el('div', { className: 'ws-grid ws-grid-active' }, [listCard, detailCol, createCard])
+    : el('div', { className: 'ws-grid' }, [createCard, listCard])
 }
 
 function renderDetail(ws) {
@@ -224,7 +402,7 @@ function renderDetail(ws) {
       ])
     : null
 
-  return el('div', { className: 'ws-card' }, [
+  return el('div', { className: 'ws-card ws-detail' }, [
     el('div', { className: 'ws-row' }, [
       el('strong', { text: `${ws.name} (r${ws.revision} · epoch ${ws.lifecycleEpoch})` }),
       el('button', {
@@ -256,6 +434,7 @@ function renderDetail(ws) {
       })
     ]),
     el('p', { text: ws.goal || 'No goal specified.' }),
+    renderProgress(ws),
     el('strong', { text: t.todos }),
     el('div', { className: 'ws-row' }, [
       todoInput,

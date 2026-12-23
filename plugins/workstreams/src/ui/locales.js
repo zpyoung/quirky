@@ -1,3 +1,5 @@
+import { PROGRESS_LOCALES } from './progress-locales.js'
+
 export const WORKSTREAMS_LOCALES = {
   en: {
     title: 'Workstreams',
@@ -155,5 +157,8 @@ export function pickLocale(lang) {
   const short = String(lang || 'en')
     .slice(0, 2)
     .toLowerCase()
-  return WORKSTREAMS_LOCALES[short] || WORKSTREAMS_LOCALES.en
+  return {
+    ...(WORKSTREAMS_LOCALES[short] || WORKSTREAMS_LOCALES.en),
+    progress: PROGRESS_LOCALES[short] || PROGRESS_LOCALES.en
+  }
 }
