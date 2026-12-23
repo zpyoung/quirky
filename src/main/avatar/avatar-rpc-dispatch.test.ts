@@ -50,39 +50,49 @@ describe('avatar remote terminal submission', () => {
     vi.useRealTimers()
   })
 
-  it('waits beyond paste settlement and verification for the owning host to report a stall', async () => {
-    vi.useFakeTimers()
-    const stallAfterMs = 8_000 + AGENT_PROMPT_EFFECT_TIMEOUT_MS
-    vi.mocked(callRuntimeEnvironment).mockImplementation(
-      async (_path, _host, method, _params, timeoutMs) => {
-        if (method === 'status.get') {
+  it.each([false, true])(
+    'waits beyond paste settlement and verification on a legacy host: %s',
+    async (legacy) => {
+      vi.useFakeTimers()
+      const stallAfterMs = 8_000 + AGENT_PROMPT_EFFECT_TIMEOUT_MS
+      vi.mocked(callRuntimeEnvironment).mockImplementation(
+        async (_path, _host, method, _params, timeoutMs) => {
+          if (legacy && method === 'avatarAgent.message') {
+            return {
+              id: 'old-schema',
+              ok: false,
+              error: { code: 'invalid_argument', message: 'Older message schema' }
+            }
+          }
+          if (method === 'status.get') {
+            return {
+              id: 'status',
+              ok: true,
+              result: { capabilities: [TERMINAL_GUARDED_PROMPT_CAPABILITY] },
+              _meta: { runtimeId: 'remote-runtime' }
+            }
+          }
+          expect(timeoutMs).toBeGreaterThan(stallAfterMs)
+          await new Promise((resolve) => setTimeout(resolve, stallAfterMs))
           return {
-            id: 'status',
-            ok: true,
-            result: { capabilities: [TERMINAL_GUARDED_PROMPT_CAPABILITY] },
-            _meta: { runtimeId: 'remote-runtime' }
+            id: 'send',
+            ok: false,
+            error: { code: 'runtime_error', message: 'agent_prompt_stalled' }
           }
         }
-        expect(timeoutMs).toBeGreaterThan(stallAfterMs)
-        await new Promise((resolve) => setTimeout(resolve, stallAfterMs))
-        return {
-          id: 'send',
-          ok: false,
-          error: { code: 'runtime_error', message: 'agent_prompt_stalled' }
-        }
-      }
-    )
-    const terminal = remoteMessenger()
-    const refused = expect(terminal.send()).rejects.toMatchObject({
-      code: 'avatar_state_changed',
-      message: expect.stringContaining('inspect the terminal before retrying')
-    })
+      )
+      const terminal = remoteMessenger()
+      const refused = expect(terminal.send()).rejects.toMatchObject({
+        code: 'avatar_state_changed',
+        message: expect.stringContaining('inspect the terminal before retrying')
+      })
 
-    await vi.advanceTimersByTimeAsync(stallAfterMs)
-    await refused
+      await vi.advanceTimersByTimeAsync(stallAfterMs)
+      await refused
 
-    expect(callRuntimeEnvironment).toHaveBeenCalledTimes(2)
-  })
+      expect(callRuntimeEnvironment).toHaveBeenCalledTimes(legacy ? 3 : 1)
+    }
+  )
 
   it.each([
     Object.assign(new Error('Timed out waiting for the remote Quirky runtime.'), {
@@ -108,7 +118,7 @@ describe('avatar remote terminal submission', () => {
         code: 'avatar_state_changed',
         message: expect.stringContaining("Don't start another agent to resend it.")
       })
-      expect(callRuntimeEnvironment).toHaveBeenCalledTimes(2)
+      expect(callRuntimeEnvironment).toHaveBeenCalledTimes(1)
     }
   )
 

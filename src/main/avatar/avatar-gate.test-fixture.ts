@@ -96,6 +96,8 @@ const READ_METHODS = new Set([
   'worktree.list',
   'worktree.show',
   'worktree.ps',
+  'terminal.list',
+  'terminal.agentStatus',
   'loops:get',
   'git.status',
   'heimdall:detail',

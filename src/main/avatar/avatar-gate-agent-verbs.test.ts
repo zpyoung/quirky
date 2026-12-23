@@ -18,7 +18,11 @@ import {
 } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
 import { sendAvatarAgentMessage } from './avatar-agent-send'
-import { endAvatarChatReportWait, pendingAvatarChatReport } from './avatar-chat-follow-up'
+import {
+  avatarTerminalReportKey,
+  endAvatarChatReportWait,
+  pendingAvatarChatReport
+} from './avatar-chat-follow-up'
 import { fakeHost } from './avatar-runtime.test-fixture'
 
 const FoundVerbs = z.object({
@@ -98,9 +102,11 @@ describe('agent.message', () => {
   const message = { target: CHAT, text: 'Yes, update the tests.' }
 
   afterEach(() => {
-    const wait = pendingAvatarChatReport(CHAT.sessionId)
-    if (wait !== null) {
-      endAvatarChatReportWait(wait)
+    for (const key of [CHAT.sessionId, avatarTerminalReportKey('term-1')]) {
+      const wait = pendingAvatarChatReport(key)
+      if (wait !== null) {
+        endAvatarChatReportWait(wait)
+      }
     }
   })
 
@@ -223,6 +229,9 @@ describe('agent.message', () => {
         lastPersonInputAt: null,
         focused: false
       }))
+      harness.rpc.on(host, 'avatarAgent.message', () => {
+        throw new AvatarRpcCallError('invalid_argument', 'Older message schema')
+      })
       harness.rpc.on(host, 'terminal.send', () => ({
         send: { accepted: false, bytesWritten: 0 }
       }))
@@ -251,6 +260,9 @@ describe('agent.message', () => {
         lastPersonInputAt: null,
         focused: false
       }))
+      harness.rpc.on(REMOTE_HOST, 'avatarAgent.message', () => {
+        throw new AvatarRpcCallError('invalid_argument', 'Older message schema')
+      })
       harness.rpc.on(REMOTE_HOST, 'terminal.send', (params) => ({
         send: {
           accepted:
@@ -284,6 +296,59 @@ describe('agent.message', () => {
               { ...guard, enter: true }
             ]
       )
+    }
+  )
+
+  it('messages a paired workstream by terminal handle without requiring a chat session or starting an agent', async () => {
+    const harness = createGateHarness(userTurn('tell the digest workstream to merge when green'))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({ capabilities: ['avatar-agent.v1'] }))
+    harness.rpc.on(REMOTE_HOST, 'avatarAgent.presence', () => ({
+      lastPersonInputAt: null,
+      focused: false
+    }))
+    harness.rpc.on(REMOTE_HOST, 'avatarAgent.message', () => ({ queued: true }))
+    const result = await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.message',
+      host: REMOTE_HOST,
+      args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'Merge both when green.' }
+    })
+    expect(result.result).toEqual({ sent: true })
+    expect(harness.rpc.mutations()).toEqual([
+      {
+        hostId: REMOTE_HOST,
+        method: 'avatarAgent.message',
+        params: {
+          terminal: 'term-1',
+          text: 'Merge both when green.',
+          operationId: expect.any(String)
+        }
+      }
+    ])
+    expect(pendingAvatarChatReport(avatarTerminalReportKey('term-1'))).toBeNull()
+  })
+
+  it.each(['conflict', 'host_unreachable', 'agent_prompt_stalled'])(
+    'never resends a paired terminal message after %s',
+    async (code) => {
+      const harness = createGateHarness(userTurn('tell the digest workstream to merge when green'))
+      harness.rpc.on(REMOTE_HOST, 'status.get', () => ({ capabilities: ['avatar-agent.v1'] }))
+      harness.rpc.on(REMOTE_HOST, 'avatarAgent.presence', () => ({
+        lastPersonInputAt: null,
+        focused: false
+      }))
+      harness.rpc.on(REMOTE_HOST, 'avatarAgent.message', () => {
+        throw new AvatarRpcCallError(code, 'submission unknown')
+      })
+      await expect(
+        harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.message',
+          host: REMOTE_HOST,
+          args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'Merge both when green.' }
+        })
+      ).rejects.toMatchObject({
+        code: code === 'agent_prompt_stalled' ? 'avatar_state_changed' : code
+      })
+      expect(harness.rpc.mutations().map((call) => call.method)).toEqual(['avatarAgent.message'])
     }
   )
 
