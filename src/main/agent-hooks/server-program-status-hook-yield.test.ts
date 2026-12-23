@@ -6,6 +6,8 @@ import { AgentHookServer } from './server'
 import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
 import type { ParsedAgentStatusPayload } from '../../shared/agent-status-types'
 import { HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS } from './server/program-status/hook-precedence'
+import { createProgramStatusProjector } from '../../shared/program-status/agent-status-projector'
+import { postHook } from './hook-status-row-fixture'
 
 let dir: string
 let server: AgentHookServer
@@ -80,6 +82,96 @@ describe('OSC 7501 status beside hooks', () => {
     await openCodeHook('SessionIdle')
     programStatus({ state: 'working', agentType: 'terraform' })
     expect(paneRow()).toMatchObject({ state: 'working', agentType: 'terraform' })
+  })
+
+  it('publishes a new Claude working turn without waiting for hooks or a mounted terminal', async () => {
+    const projector = createProgramStatusProjector(() => Date.now())
+    projector.process('\x1b]7501;state=idle:app=claude-code\x1b\\')
+    await postHook(server, { hook_event_name: 'UserPromptSubmit', prompt: 'First task' })
+    await postHook(server, { hook_event_name: 'Stop' })
+    expect(paneRow()?.state).toBe('done')
+    const completedAt = paneRow()!.stateStartedAt
+    const published: string[] = []
+    server.setListener((row) => published.push(row.payload.state))
+    published.length = 0
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(completedAt + 1_000)
+
+    for (const { payload } of projector.process('\x1b]7501;state=working:app=claude-code\x1b\\')
+      .payloads) {
+      programStatus(payload)
+    }
+
+    expect(paneRow()).toMatchObject({
+      state: 'working',
+      agentType: 'claude',
+      mainAgent: { state: 'working', stateStartedAt: completedAt + 1_000 }
+    })
+    expect(published).toEqual(['working'])
+  })
+
+  it.each([-1, 0])(
+    'keeps a working report dated %i ms from completion behind the fresh hook',
+    async (delta) => {
+      await openCodeHook('SessionIdle')
+      const completedAt = paneRow()!.stateStartedAt
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(completedAt + 1_000)
+
+      programStatus({
+        state: 'working',
+        agentType: 'opencode',
+        mainAgent: { state: 'working', stateStartedAt: completedAt + delta }
+      })
+
+      expect(paneRow()?.state).toBe('done')
+    }
+  )
+
+  it('keeps a same-turn program repaint behind the later completion', async () => {
+    const projector = createProgramStatusProjector(() => Date.now())
+    projector.process('\x1b]7501;state=working:app=opencode\x1b\\')
+    await openCodeHook('SessionIdle')
+    const completedAt = paneRow()!.stateStartedAt
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(completedAt + 1_000)
+
+    const message = Buffer.from('Still working').toString('base64')
+    const repaint = projector.process(`\x1b]7501;state=working:app=opencode:msg=${message}\x1b\\`)
+    expect(repaint.payloads).toHaveLength(1)
+    expect(repaint.payloads[0].payload.mainAgent?.stateStartedAt).toBeLessThanOrEqual(completedAt)
+    for (const { payload } of repaint.payloads) {
+      programStatus(payload)
+    }
+
+    expect(paneRow()?.state).toBe('done')
+  })
+
+  it('does not reopen a completed hook turn for a newly reported child hold', async () => {
+    await openCodeHook('SessionIdle')
+    const completedAt = paneRow()!.stateStartedAt
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(completedAt + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS + 1)
+
+    programStatus({
+      state: 'working',
+      agentType: 'opencode',
+      mainAgent: { state: 'done', stateStartedAt: Date.now() },
+      subagents: [{ id: 'worker', state: 'working', startedAt: Date.now() }]
+    })
+
+    expect(paneRow()?.state).toBe('done')
+  })
+
+  it('still waits for hook silence when the new working report has no root clock', async () => {
+    await openCodeHook('SessionIdle')
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    programStatus({ state: 'working', agentType: 'opencode' })
+    expect(paneRow()?.state).toBe('done')
+
+    vi.advanceTimersByTime(HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS + 1)
+
+    expect(paneRow()?.state).toBe('working')
   })
 
   it('never blocks a later hook event', async () => {

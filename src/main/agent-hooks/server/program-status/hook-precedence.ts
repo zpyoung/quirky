@@ -23,6 +23,15 @@ export function programStatusYieldsToHookRow(
   if (!sameAgent && previous.payload.state === 'done') {
     return false
   }
+  if (
+    previous.payload.state === 'done' &&
+    payload.state === 'working' &&
+    payload.mainAgent?.state === 'working' &&
+    payload.mainAgent.stateStartedAt !== undefined &&
+    payload.mainAgent.stateStartedAt > previous.stateStartedAt
+  ) {
+    return false
+  }
   const hookSilentForMs = now - previous.receivedAt
   return (
     payload.state === previous.payload.state ||
