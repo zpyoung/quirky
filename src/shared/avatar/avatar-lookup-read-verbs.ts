@@ -104,6 +104,46 @@ const TrackerReadArgs = z.discriminatedUnion('op', [
 /** Reads outside the core set: orchestration, automations, tags, notifications, sessions, settings and trackers. */
 export const AVATAR_LOOKUP_READ_VERBS = [
   rpcVerb({
+    name: 'hostedReview.list',
+    summary:
+      'List open PRs or MRs in a repo, including reviews with no Quirky worktree; GitHub search covers at most 1000 results',
+    effect: 'read',
+    keywords: [
+      'open pull requests',
+      'open merge requests',
+      'ready for review',
+      'finished',
+      'checks',
+      'what needs me'
+    ],
+    args: z
+      .object({
+        repo: NonEmpty,
+        provider: z.enum(['github', 'gitlab']),
+        repoHostId: NonEmpty.optional(),
+        page: z.number().int().min(1).max(10_000).optional(),
+        limit: z.number().int().min(1).max(50).optional()
+      })
+      .strict()
+      .refine(
+        (args) => args.provider !== 'github' || (args.page ?? 1) * (args.limit ?? 20) <= 1000,
+        { message: 'GitHub search covers only the first 1000 reviews; later results are unknown.' }
+      ),
+    methods: ['github.listWorkItems', 'gitlab.listMRs'],
+    routes: (args): { method: string; params: Record<string, unknown> } => ({
+      method: args.provider === 'github' ? 'github.listWorkItems' : 'gitlab.listMRs',
+      params: {
+        repo: args.repo,
+        ...(args.repoHostId === undefined ? {} : { repoHostId: args.repoHostId }),
+        page: args.page ?? 1,
+        ...(args.provider === 'github'
+          ? { query: 'is:pr is:open', limit: args.limit ?? 20, noCache: true }
+          : { state: 'opened', perPage: args.limit ?? 20 })
+      }
+    }),
+    target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo)
+  }),
+  rpcVerb({
     name: 'orchestration.read',
     summary: 'Read orchestration runs, tasks, gates and supervised workers',
     effect: 'read',
