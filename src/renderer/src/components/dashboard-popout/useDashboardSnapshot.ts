@@ -146,6 +146,9 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       if (result.snapshot !== snapshotRef.current) {
         apply(result.snapshot)
       }
+      if (result.needsSnapshotRefresh) {
+        requestTopologyRefresh()
+      }
     })
     const unsubscribeClear = window.api.agentStatus.onClear((event) => {
       if ('transient' in event && event.transient) {

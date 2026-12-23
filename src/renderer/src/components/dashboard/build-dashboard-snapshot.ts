@@ -35,6 +35,8 @@ import {
 import {
   boundedLabel,
   boundedLabelOrUndefined,
+  dashboardAgentMessage,
+  dashboardPromptText,
   nonEmpty,
   rowConversationName,
   rowTask
@@ -232,8 +234,8 @@ export function buildDashboardSnapshot(
         hasReview: context ? context.hasReview || context.review !== undefined : undefined,
         review: context?.review,
         subagents: subagentsByParentPaneKey?.get(row.paneKey),
-        lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
-        lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
+        lastUserMessage: isTitleDerived ? undefined : nonEmpty(dashboardPromptText(row.entry)),
+        lastAgentMessage: isTitleDerived ? undefined : dashboardAgentMessage(row.entry),
         startedAt: row.startedAt,
         finishedAt,
         stateChangedAt: row.entry.stateStartedAt || row.startedAt,
