@@ -31,7 +31,14 @@ function boundedBody(body: Record<string, unknown>): Record<string, unknown> {
     truncated: true,
     ...(typeof body.itemId === 'string' ? { itemId: body.itemId } : {}),
     ...(typeof body.ruleId === 'string' ? { ruleId: body.ruleId } : {}),
-    preview: text.slice(0, BODY_PREVIEW_CHARS)
+    ...(body.answer === undefined
+      ? { preview: text.slice(0, BODY_PREVIEW_CHARS) }
+      : {
+          answer: {
+            truncated: true,
+            preview: (JSON.stringify(body.answer) ?? '').slice(0, BODY_PREVIEW_CHARS)
+          }
+        })
   }
 }
 
@@ -53,6 +60,8 @@ function entries(rows: Record<string, unknown>[]): AvatarLogEntry[] {
 
 /** The avatar's durable log: what happened, what it did, and what it was told, oldest first. */
 export class AvatarLogStore {
+  private readonly listeners = new Set<(entry: AvatarLogEntry) => void>()
+
   constructor(
     private readonly database: AvatarDatabase,
     private readonly now: () => number = Date.now
@@ -63,7 +72,7 @@ export class AvatarLogStore {
     const at = this.now()
     const id = createTimeOrderedId('alog_', at)
     const body = boundedBody(input.body)
-    return this.database.write((db) => {
+    const entry = this.database.write((db) => {
       const result = db
         .prepare(
           'INSERT INTO avatar_log (id, at_ms, kind, target_json, body_json) VALUES (?, ?, ?, ?, ?)'
@@ -84,6 +93,20 @@ export class AvatarLogStore {
         body
       }
     })
+    for (const listener of this.listeners) {
+      try {
+        listener(entry)
+      } catch (error) {
+        console.warn('[avatar] a log listener failed', { error: String(error) })
+      }
+    }
+    return entry
+  }
+
+  /** Watches newly appended entries; returns the unsubscribe. */
+  onAppend(listener: (entry: AvatarLogEntry) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
   }
 
   /** The newest `limit` entries at or after `since`, returned oldest first. */

@@ -48,6 +48,23 @@ export function bindAvatarStores(runtime: RuntimeConstructionServices, stores: A
   avatarStores.set(runtime, stores)
 }
 
+/** Records a successful Needs you answer that did not go through avatar settlement. */
+export function recordAvatarUserAnswer(
+  runtime: RuntimeConstructionServices,
+  itemId: string,
+  answer: Record<string, unknown>
+): void {
+  try {
+    avatarStores.get(runtime)?.log.append({
+      kind: 'user-acted',
+      target: null,
+      body: { method: 'needsYou.answer', itemId, answer }
+    })
+  } catch (error) {
+    console.warn('[avatar] an item answer could not be recorded', { itemId, error: String(error) })
+  }
+}
+
 function requireAvatarStores(runtime: RuntimeConstructionServices): AvatarStores {
   const stores = avatarStores.get(runtime)
   if (!stores) {
