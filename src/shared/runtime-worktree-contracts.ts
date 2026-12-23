@@ -35,6 +35,8 @@ export type RuntimeWorktreeSetResult = {
 
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
+  /** A handle joined to a connected PTY on this host; older hosts omit it. */
+  terminalHandle?: string
   parentPaneKey: string | null
   state: AgentStatusState
   workingMode?: AgentWorkingMode

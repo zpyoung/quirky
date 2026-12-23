@@ -1,6 +1,8 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildAgentPromptPasteBytes } from '../../../shared/agent-prompt-injection'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status-types'
+import { makePaneKey } from '../../../shared/stable-pane-id'
 import { findAvatarVerb } from '../../../shared/avatar/avatar-verbs'
 import { AvatarAgentMessenger } from '../../avatar/avatar-agent-message'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from '../../avatar/avatar-rpc-port'
@@ -28,9 +30,15 @@ const TEXT = 'No new accounts.\nUse the existing search service, or stop and tel
 const PROMPT = `From your avatar:\n${TEXT}`
 
 async function terminalMessenger(
-  onWrite: Parameters<typeof createAgentPromptSubmissionRuntime>[0]
+  onWrite: Parameters<typeof createAgentPromptSubmissionRuntime>[0],
+  hookRows: AgentStatusIpcPayload[] = []
 ) {
-  const terminal = await createAgentPromptSubmissionRuntime(onWrite, 'codex')
+  const terminal = await createAgentPromptSubmissionRuntime(
+    onWrite,
+    'codex',
+    undefined,
+    () => hookRows
+  )
   terminal.runtime.onPtyData('pty-prompt', '\x1b]0;Codex idle\x07', Date.now())
   const dispatcher = new RpcDispatcher({ runtime: terminal.runtime, methods: TERMINAL_METHODS })
   const call = vi.fn(async (_hostId: string, method: string, params: unknown) => {
@@ -73,8 +81,8 @@ async function terminalMessenger(
       }
       return call(AVATAR_LOCAL_HOST_ID, prepared.call.method, prepared.call.params)
     },
-    send: () =>
-      messenger.send(AVATAR_LOCAL_HOST_ID, { kind: 'terminal', handle: terminal.handle }, TEXT)
+    send: (handle = terminal.handle) =>
+      messenger.send(AVATAR_LOCAL_HOST_ID, { kind: 'terminal', handle }, TEXT)
   }
 }
 
@@ -112,6 +120,70 @@ describe('avatar terminal message delivery', () => {
       await delivery
 
       expect(delivered).toBe(true)
+      expect(terminal.writes).toEqual([buildAgentPromptPasteBytes(PROMPT), '\r'])
+      expect(terminal.call).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(['waiting', 'done'] as const)(
+    'finds and messages an existing Codex whose hook is %s',
+    async (state) => {
+      vi.useFakeTimers()
+      const hookRows: AgentStatusIpcPayload[] = []
+      const terminal = await terminalMessenger((runtime, data) => {
+        const current = hookRows[0]
+        if (data === '\r' && current) {
+          hookRows[0] = {
+            ...current,
+            state: 'working',
+            toolName: undefined,
+            interactivePrompt: undefined,
+            receivedAt: Date.now(),
+            stateStartedAt: Date.now()
+          }
+          runtime.onPtyData('pty-prompt', '\x1b]0;Codex working\x07', Date.now())
+          runtime.onPtyData('pty-prompt', 'I will use the full slot.\r\n', Date.now())
+        }
+      }, hookRows)
+      const showing = terminal.runtime.showTerminal(terminal.handle)
+      await vi.runAllTimersAsync()
+      const { tabId, leafId } = await showing
+      const pane = makePaneKey(tabId, leafId)
+      hookRows.push({
+        paneKey: pane,
+        terminalHandle: terminal.handle,
+        worktreeId: 'repo-1::/tmp/worktree-a',
+        connectionId: null,
+        agentType: 'codex',
+        state,
+        prompt: 'Let me sell a tower',
+        ...(state === 'waiting'
+          ? {
+              toolName: 'request_user_input_async',
+              interactivePrompt: JSON.stringify({
+                questions: [{ title: 'Which sale rule would you like between waves?' }]
+              })
+            }
+          : {}),
+        receivedAt: Date.now(),
+        stateStartedAt: Date.now()
+      })
+      terminal.runtime.onPtyData(
+        'pty-prompt',
+        `\x1b]0;Codex ${state === 'waiting' ? 'working' : 'idle'}\x07`,
+        Date.now()
+      )
+      const listing = await terminal.runtime.getWorktreePs()
+      const agent = listing.worktrees.flatMap((worktree) => worktree.agents)[0]
+      expect(agent).toMatchObject({ state, terminalHandle: terminal.handle })
+      if (!agent?.terminalHandle) {
+        throw new Error('the existing Codex is not addressable')
+      }
+
+      const delivery = terminal.send(agent.terminalHandle)
+      await vi.runAllTimersAsync()
+      await delivery
+
       expect(terminal.writes).toEqual([buildAgentPromptPasteBytes(PROMPT), '\r'])
       expect(terminal.call).toHaveBeenCalledTimes(1)
     }

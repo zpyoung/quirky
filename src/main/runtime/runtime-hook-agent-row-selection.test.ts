@@ -75,6 +75,46 @@ describe('selectFreshExplicitAgentStatus', () => {
     ).toBeNull()
   })
 
+  it.each([
+    { agentType: 'claude', toolName: 'AskUserQuestion' },
+    { agentType: 'codex', toolName: 'request_user_input' },
+    { agentType: 'codex', toolName: 'request_user_input_async', interactivePrompt: undefined },
+    { agentType: 'codex', toolName: 'request_user_input_async', state: 'blocked' as const }
+  ])('keeps blocking input for $agentType $toolName', (overrides) => {
+    const selected = selectFreshExplicitAgentStatus({
+      handle: HANDLE,
+      paneKey: PANE_KEY,
+      hookRows: [
+        row({
+          state: 'waiting',
+          interactivePrompt: '{"questions":[{"title":"Which?"}]}',
+          ...overrides
+        })
+      ]
+    })
+    expect(selected?.status).toBe('permission')
+  })
+
+  it.each([false, true])(
+    'keeps approval ahead of an async question at the same instant, approval first: %s',
+    (approvalFirst) => {
+      const at = Date.now()
+      const question = row({
+        state: 'waiting',
+        toolName: 'request_user_input_async',
+        interactivePrompt: '{"questions":[{"title":"Which?"}]}',
+        receivedAt: at
+      })
+      const approval = row({ paneKey: OTHER_PANE_KEY, state: 'blocked', receivedAt: at })
+      const selected = selectFreshExplicitAgentStatus({
+        handle: HANDLE,
+        paneKey: PANE_KEY,
+        hookRows: approvalFirst ? [approval, question] : [question, approval]
+      })
+      expect(selected?.status).toBe('permission')
+    }
+  )
+
   it('prefers a permission row over a working row stamped at the same instant', () => {
     const at = Date.now()
     const selected = selectFreshExplicitAgentStatus({
