@@ -31,6 +31,9 @@ export const PLUGIN_APPROVAL_SOURCE_KIND = 'plugin-approval'
 /** The same, asking anything else: answered with its own options, or free text. */
 export const PLUGIN_CHOICE_SOURCE_KIND = 'plugin-choice'
 
+/** A host-owned review of changed plugin consent; answered only in the permission dialog. */
+export const PLUGIN_CONSENT_SOURCE_KIND = 'plugin-consent'
+
 /** Whether a plugin submitted the item, which only that plugin can withdraw. */
 export function isPluginApprovalSource(sourceKind: string): boolean {
   return sourceKind === PLUGIN_APPROVAL_SOURCE_KIND || sourceKind === PLUGIN_CHOICE_SOURCE_KIND

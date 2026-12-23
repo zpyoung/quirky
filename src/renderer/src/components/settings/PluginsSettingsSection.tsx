@@ -27,6 +27,7 @@ import { PluginApprovalContext } from './plugin-approval-context'
 import { PluginApprovalDialogs } from './plugin-approval-dialogs'
 import { PluginChatViewSettings } from './PluginChatViewSettings'
 import { usePluginApprovals } from './plugin-approval-state'
+import { usePluginApprovalRequest } from './plugin-approval-request'
 import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 import { getPluginsSectionPresentation } from './plugins-search'
 import { SettingsGroup } from './SettingsGroup'
@@ -188,9 +189,46 @@ export function PluginsSettingsSection({
     setBusyPluginKeys
   })
   const pluginLogs = usePluginLogs(mounted, mountedRef, plugins)
-  const approvals = usePluginApprovals(mounted && settings.pluginSystemEnabled, plugins)
+  const approvals = usePluginApprovals(
+    mounted && settings.pluginSystemEnabled,
+    plugins,
+    consentPluginId !== null
+  )
   const { openWaiting } = approvals
   const { stopThenRun, stopDialog } = usePluginStopChatsConfirm()
+  const consentRequest = usePluginApprovalRequest((state) => state.consentPluginKey)
+  const approvalRequest = usePluginApprovalRequest((state) => state.request)
+  useEffect(() => {
+    if (
+      !mounted ||
+      loading ||
+      error !== null ||
+      !settings.pluginSystemEnabled ||
+      consentPluginId !== null ||
+      approvals.review !== null ||
+      approvals.opening ||
+      approvalRequest !== null ||
+      !consentRequest
+    ) {
+      return
+    }
+    const plugin = plugins.find((entry) => entry.pluginKey === consentRequest)
+    usePluginApprovalRequest.setState({ consentPluginKey: null })
+    if (plugin?.status === 'pending' && plugin.needsReconsent) {
+      setConsentPluginId(consentRequest)
+    }
+  }, [
+    mounted,
+    loading,
+    error,
+    settings.pluginSystemEnabled,
+    consentPluginId,
+    approvals.review,
+    approvals.opening,
+    approvalRequest,
+    consentRequest,
+    plugins
+  ])
 
   // Why: base consent grants such a plugin nothing, so its review goes to the parts instead.
   const partsOnlyReviewKey = plugins.find(

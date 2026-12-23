@@ -2,6 +2,8 @@ import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
+import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
+import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
 import { isRemoteEntry } from './needs-you-presentation'
 
@@ -37,6 +39,14 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
   const store = useAppStore.getState()
   const worktreeId = item.origin?.worktreeId ?? item.source.worktreeId ?? null
   const local = !isRemoteEntry(entry)
+  if (item.source.kind === PLUGIN_CONSENT_SOURCE_KIND) {
+    if (!local) {
+      return false
+    }
+    usePluginApprovalRequest.setState({ consentPluginKey: item.source.id })
+    store.openSettingsTarget({ pane: 'plugins', repoId: null })
+    return true
+  }
   switch (item.kind) {
     case 'workstream-decision':
     case 'workstream-escalation':

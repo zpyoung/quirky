@@ -3,6 +3,7 @@ import { CircleCheck, CircleX, GitMerge, GitPullRequest } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { InboxItemKind } from '../../../../shared/avatar/avatar-types'
+import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import type {
   NeedsYouAnswerer,
   NeedsYouItem,
@@ -185,6 +186,9 @@ export function cancelLabelFor(kind: InboxItemKind): string | null {
 
 /** The label of the "Go to" link: where the item's source lives. */
 export function goToLabelFor(item: NeedsYouItem): string {
+  if (item.source.kind === PLUGIN_CONSENT_SOURCE_KIND) {
+    return translate('components.needsYou.goTo.pluginReview', 'Review plugin update')
+  }
   switch (item.kind) {
     case 'workstream-decision':
     case 'workstream-escalation':

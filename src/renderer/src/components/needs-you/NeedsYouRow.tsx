@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { isPluginApprovalSource } from '../../../../shared/avatar/avatar-hold-keys'
+import {
+  isPluginApprovalSource,
+  PLUGIN_CONSENT_SOURCE_KIND
+} from '../../../../shared/avatar/avatar-hold-keys'
 import {
   Bot,
   Check,
@@ -102,9 +105,11 @@ function RowMenu({
   entry: NeedsYouEntry
   onError: (message: string) => void
 }): React.JSX.Element {
-  const cancelLabel = isPluginApprovalSource(entry.item.source.kind)
-    ? null
-    : cancelLabelFor(entry.item.kind)
+  const cancelLabel =
+    isPluginApprovalSource(entry.item.source.kind) ||
+    entry.item.source.kind === PLUGIN_CONSENT_SOURCE_KIND
+      ? null
+      : cancelLabelFor(entry.item.kind)
   const destructive =
     entry.item.kind === 'permission' ||
     entry.item.kind === 'chat-prompt' ||
