@@ -674,40 +674,51 @@ describe('host-confirmed workstream reads', () => {
     expect(f.launch).not.toHaveBeenCalled()
   })
 
-  it.each(['run', 'launch'] as const)(
-    'rechecks membership after an in-flight %s',
-    async (operation) => {
-      const f = await setup()
-      await f.call('requests.send', f.acquire())
-      await f.read()
-      const change = () => {
+  it.each([
+    ['run', 'membership'],
+    ['launch', 'membership'],
+    ['launch', 'consumer grant'],
+    ['launch', 'provider grant'],
+    ['launch', 'lease release']
+  ] as const)('rechecks an in-flight %s after %s changes', async (operation, authority) => {
+    const f = await setup()
+    await f.call('requests.send', f.acquire())
+    await f.read()
+    const change = async () => {
+      if (authority === 'membership') {
         f.snapshot.membershipRevision++
-      }
-      if (operation === 'run') {
-        const implementation = f.runSnapshot.getMockImplementation()!
-        f.runSnapshot.mockImplementationOnce(async () => {
-          change()
-          return implementation()
-        })
-        await expect(f.run()).rejects.toThrow('scope_denied')
-        expect(f.runSnapshot).toHaveBeenCalledOnce()
+      } else if (authority === 'consumer grant') {
+        f.consumer.projectScopes = [owner]
+      } else if (authority === 'provider grant') {
+        f.provider.projectScopes = [owner]
       } else {
-        const implementation = f.launch.getMockImplementation()!
-        f.launch.mockImplementationOnce(async () => {
-          change()
-          return implementation()
-        })
-        await expect(f.startWorker()).rejects.toThrow('scope_denied')
-        expect(f.stop).toHaveBeenCalledWith(
-          f.provider.pluginKey,
-          expect.objectContaining({
-            projectKey: owner,
-            sessionId: 'stage-worker'
-          })
-        )
+        await f.call('requests.send', f.release())
       }
     }
-  )
+    if (operation === 'run') {
+      const implementation = f.runSnapshot.getMockImplementation()!
+      f.runSnapshot.mockImplementationOnce(async () => {
+        await change()
+        return implementation()
+      })
+      await expect(f.run()).rejects.toThrow('scope_denied')
+      expect(f.runSnapshot).toHaveBeenCalledOnce()
+    } else {
+      const implementation = f.launch.getMockImplementation()!
+      f.launch.mockImplementationOnce(async () => {
+        await change()
+        return implementation()
+      })
+      await expect(f.startWorker()).rejects.toThrow('scope_denied')
+      expect(f.stop).toHaveBeenCalledWith(
+        f.provider.pluginKey,
+        expect.objectContaining({
+          projectKey: owner,
+          sessionId: 'stage-worker'
+        })
+      )
+    }
+  })
 
   it.each(['missing', 'expired', 'provider-reload'] as const)(
     'preserves ordinary owner-project gate access with a %s lease, without opening another project',
