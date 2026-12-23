@@ -3,6 +3,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import type { WorkstreamMember, WorkstreamRecord } from './workstream-types'
 
+/** Attaches a workspace and records its workers without launching or taking ownership of either. */
 export function attachWorkstreamMember(
   db: WorkstreamsDb,
   nowMs: () => number,
@@ -16,6 +17,7 @@ export function attachWorkstreamMember(
     isFolder: boolean
     repoId?: string | null
     branch?: string | null
+    workers?: { sessionId: string; agent: string; model?: string | null; startedAt?: string }[]
   }
 ): { ok: true; workstream: WorkstreamRecord } | { ok: false; code: string; reason: string } {
   const now = nowMs()
@@ -37,7 +39,35 @@ export function attachWorkstreamMember(
     if (ws.revision !== input.expectedRevision) {
       return { ok: false as const, code: 'stale_revision', reason: 'Workstream revision mismatch.' }
     }
-    if (ws.members.some((m) => m.workspaceId === input.workspaceId)) {
+    const existing = ws.members.find((m) => m.workspaceId === input.workspaceId)
+    if (existing && existing.hostId !== input.hostId) {
+      return {
+        ok: false as const,
+        code: 'host_mismatch',
+        reason: 'Member belongs to another host.'
+      }
+    }
+    const memberKey = existing?.memberKey ?? `attached:${ws.members.length}:${input.workspaceId}`
+    for (const worker of input.workers ?? []) {
+      const session = ws.sessions.find((s) => s.sessionId === worker.sessionId)
+      if (session && (session.memberKey !== memberKey || session.role !== 'worker')) {
+        return {
+          ok: false as const,
+          code: 'session_conflict',
+          reason: `Session ${worker.sessionId} is already associated with another member or role.`
+        }
+      }
+    }
+    const workers = (input.workers ?? []).filter(
+      (worker, index, all) =>
+        !ws.sessions.some((s) => s.sessionId === worker.sessionId) &&
+        all.findIndex((candidate) => candidate.sessionId === worker.sessionId) === index
+    )
+    const metadataChanged =
+      existing &&
+      ((input.repoId != null && input.repoId !== existing.repoId) ||
+        (input.branch != null && input.branch !== existing.branch))
+    if (existing && workers.length === 0 && !metadataChanged) {
       return { ok: true as const, workstream: ws }
     }
     if (!db.claimWorkspace(input.workspaceId, ws.id, ws.projectKey, now)) {
@@ -47,37 +77,56 @@ export function attachWorkstreamMember(
         reason: `Workspace ${input.workspaceId} is already active in another workstream.`
       }
     }
-    const memberKey = `attached:${ws.members.length}:${input.workspaceId}`
-    ws.members.push({
-      memberKey,
-      kind: 'attached',
-      workspaceId: input.workspaceId,
-      hostId: input.hostId,
-      repoId: input.repoId ?? null,
-      branch: input.branch ?? null,
-      label: input.label,
-      isFolder: input.isFolder,
-      attachedAt: now,
-      createdByOpId: null
-    })
-    ws.membershipRevision += 1
+    if (!existing) {
+      ws.members.push({
+        memberKey,
+        kind: 'attached',
+        workspaceId: input.workspaceId,
+        hostId: input.hostId,
+        repoId: input.repoId ?? null,
+        branch: input.branch ?? null,
+        label: input.label,
+        isFolder: input.isFolder,
+        attachedAt: now,
+        createdByOpId: null
+      })
+      ws.membershipRevision += 1
+    } else if (metadataChanged) {
+      existing.repoId = input.repoId ?? existing.repoId
+      existing.branch = input.branch ?? existing.branch
+      ws.membershipRevision += 1
+    }
+    for (const worker of workers) {
+      ws.sessions.push({
+        sessionId: worker.sessionId,
+        role: 'worker',
+        memberKey,
+        hostId: input.hostId,
+        agent: worker.agent,
+        model: worker.model ?? null,
+        startedAt: worker.startedAt ?? new Date(now).toISOString(),
+        stoppedAt: null
+      })
+    }
     ws.revision += 1
     ws.updatedAt = now
     db.updateWorkstreamCas(ws, input.expectedRevision)
-    db.appendScopeEvent(
-      ws.projectKey,
-      ws.id,
-      {
-        eventId: `ev_${randomUUID().slice(0, 10)}`,
-        scopeId: ws.id,
-        lifecycleEpoch: ws.lifecycleEpoch,
-        membershipRevision: ws.membershipRevision,
-        at: new Date(now).toISOString(),
-        kind: 'scope.member.changed',
-        memberKey
-      },
-      now
-    )
+    if (!existing || metadataChanged) {
+      db.appendScopeEvent(
+        ws.projectKey,
+        ws.id,
+        {
+          eventId: `ev_${randomUUID().slice(0, 10)}`,
+          scopeId: ws.id,
+          lifecycleEpoch: ws.lifecycleEpoch,
+          membershipRevision: ws.membershipRevision,
+          at: new Date(now).toISOString(),
+          kind: 'scope.member.changed',
+          memberKey
+        },
+        now
+      )
+    }
     return { ok: true as const, workstream: ws }
   })
 }

@@ -246,7 +246,8 @@ export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
     `Goal: ${ws.goal || '(none)'}`,
     `Worker cap: ${ws.workerCap}. Liaison: ${ws.liaisonEnabled ? 'enabled' : 'disabled'}.`,
     `Members:\n${memberLines || '- (home only)'}`,
-    `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`
+    `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`,
+    `After each CLI worktree creation or agent launch, register it with workstreams_member_attach so the owner can see its agents and PR/MR. Discover the tool schema with quirky plugin tools quirky.workstreams --project ${JSON.stringify(ws.projectKey)} --json. Call it with quirky plugin call quirky.workstreams workstreams_member_attach --project ${JSON.stringify(ws.projectKey)} --input '<JSON>' --json. Use id=${ws.id}, expectedRevision from workstreams_show, workspaceId from the create result, hostId, label, isFolder, repoId and branch. Open agents on that workspace are registered automatically by the attachment tool. You can also include workers with sessionId and agent for ended or remote agents; use quirky agent list --json to find a terminal agent's session id, not its terminal handle. Register reviewers and later agents by calling the attachment tool again on the same member. On stale_revision, reread and retry the attachment, never relaunch the agent. CLI creation and launch alone do not populate Workstreams progress.`
   ].join('\n\n')
 }
 

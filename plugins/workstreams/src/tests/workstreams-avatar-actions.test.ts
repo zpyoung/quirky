@@ -24,12 +24,64 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
   const projectKey = 'project:avatar'
   const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
   const launch = vi.fn<Context['sessions']['launch']>(() => pending.promise)
+  let sessionState: 'waiting' | 'ended' = 'waiting'
+  let reviewState: 'open' | 'merged' = 'open'
+  let offline = false
+  const inspectSession = vi.fn<Context['sessions']['inspect']>(async (input) => {
+    if (input.projectKey !== projectKey || input.sessionId !== 'coordinator-1') {
+      throw new Error('Unexpected session scope')
+    }
+    if (offline) {
+      throw new Error('peer_offline')
+    }
+    return {
+      found: true,
+      state: sessionState,
+      waitingReason: sessionState === 'waiting' ? 'Approve checkout migration' : null,
+      workspaceId: 'folder:home',
+      hostId: 'local'
+    }
+  })
+  const inspectWorkspace = vi.fn<Context['workspaces']['inspect']>(async (input) => {
+    if (input.projectKey !== projectKey || input.hostId !== 'local') {
+      throw new Error('Unexpected workspace scope')
+    }
+    return {
+      exists: true,
+      reachable: true,
+      kind: input.workspaceId.startsWith('folder:') ? 'folder' : 'git',
+      branch: input.workspaceId.startsWith('folder:') ? null : 'feature/checkout',
+      headOid: input.workspaceId.startsWith('folder:') ? null : 'a'.repeat(40),
+      dirty: false,
+      dirtyPaths: [],
+      unpushedCommits: 0,
+      merged: false,
+      activeSessions: 0
+    }
+  })
+  const inspectReview = vi.fn<Context['repositoryReviews']['inspect']>(async (input) => {
+    if (
+      input.kind !== 'review' ||
+      input.projectKey !== projectKey ||
+      input.repoId !== 'web' ||
+      input.branch !== 'feature/checkout' ||
+      input.headCommit !== 'a'.repeat(40)
+    ) {
+      throw new Error('Unexpected review scope')
+    }
+    return {
+      state: reviewState,
+      identity: { provider: 'gitlab', repo: 'shop/web', number: 42 },
+      headSha: 'a'.repeat(40)
+    }
+  })
   // SAFETY: this partial test context supplies every port used by the registered tools exercised below.
   const context = {
     invocation: { kind: 'avatar', subject: 'a'.repeat(64), projectKeys: [projectKey] },
     projects: { catalog: async () => ({ approved: [projectKey] }) },
     profile: { directory: async () => ({ path: dir, generation: 'current' }) },
     workspaces: {
+      inspect: inspectWorkspace,
       createFolder: async () => ({
         status: 'created',
         workspaceId: 'folder:home',
@@ -45,7 +97,8 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
         path: '/repo'
       })
     },
-    sessions: { launch }
+    sessions: { launch, inspect: inspectSession },
+    repositoryReviews: { inspect: inspectReview }
   } as unknown as Context
   const invoke = await preparePlugin(plugin, [
     ...manifest.contributes.commands.map((command: { id: string }) => command.id),
@@ -84,7 +137,7 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
     goal: 'Ship checkout',
     launchOrchestrator: true,
     orchestratorAgent: 'codex',
-    initialRepos: [{ repoId: 'api', hostId: 'ssh:build' }],
+    initialRepos: [{ repoId: 'api', hostId: 'ssh:build' }, { repoId: 'web' }],
     attachedWorkspaces: [
       { workspaceId: 'folder:design', hostId: 'local', label: 'Design', isFolder: true }
     ]
@@ -143,6 +196,21 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
     }
   })
   expect(launch).toHaveBeenCalledTimes(1)
+  const waiting = await call('workstreams_show', { id })
+  expect(waiting).toMatchObject({
+    value: {
+      progress: {
+        checkedAt: expect.any(Number),
+        sessions: [
+          {
+            sessionId: 'coordinator-1',
+            state: 'waiting',
+            waitingReason: 'Approve checkout migration'
+          }
+        ]
+      }
+    }
+  })
 
   const todo = await call('workstreams_todo_add', { id, text: 'Check checkout flow' })
   expect(todo).toMatchObject({ ok: true, value: { todo: { text: 'Check checkout flow' } } })
@@ -167,6 +235,59 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
       summary: { stand: 'Verified' }
     }
   })
+  sessionState = 'ended'
+  reviewState = 'merged'
+  const list = await call('workstreams_list', { query: 'Checkout' })
+  expect(list).toMatchObject({
+    ok: true,
+    value: [
+      {
+        id,
+        status: 'active',
+        summary: { stand: 'Verified', next: 'Ship' },
+        progress: {
+          members: expect.arrayContaining([
+            expect.objectContaining({
+              workspace: 'git',
+              branch: 'feature/checkout',
+              review: {
+                state: 'merged',
+                identity: { provider: 'gitlab', repo: 'shop/web', number: 42 }
+              }
+            }),
+            expect.objectContaining({ workspace: 'folder', review: { state: 'not-applicable' } }),
+            expect.objectContaining({ workspace: 'unavailable', review: { state: 'unavailable' } })
+          ]),
+          sessions: [{ sessionId: 'coordinator-1', state: 'ended', waitingReason: null }]
+        }
+      }
+    ]
+  })
+  const ended = await call('workstreams_show', { id })
+  const storedRecord = z.object({ value: z.record(z.string(), z.unknown()) })
+  expect(storedRecord.parse(ended).value).toEqual({
+    ...storedRecord.parse(shown).value,
+    progress: expect.any(Object)
+  })
+  expect(ended).toMatchObject({
+    value: { progress: { sessions: [{ sessionId: 'coordinator-1', state: 'ended' }] } }
+  })
+  offline = true
+  expect(await call('workstreams_list', {})).toMatchObject({
+    value: [
+      {
+        id,
+        progress: { sessions: [{ sessionId: 'coordinator-1', state: 'unavailable' }] }
+      }
+    ]
+  })
+  inspectWorkspace.mockClear()
+  inspectSession.mockClear()
+  inspectReview.mockClear()
+  expect(await call('workstreams_list', { query: 'No matching work' })).toEqual({
+    ok: true,
+    value: []
+  })
   expect(await call('workstreams_show', { id: 'missing' })).toMatchObject({
     ok: false,
     code: 'not_found',
@@ -185,4 +306,15 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
       input: { name: 'Denied' }
     })
   ).rejects.toThrow('scope_denied')
+  await expect(
+    invoke('tools.dispatch', context, {
+      method: 'call',
+      projectKey: 'project:other',
+      name: 'workstreams_list',
+      input: {}
+    })
+  ).rejects.toThrow('scope_denied')
+  expect(inspectWorkspace).not.toHaveBeenCalled()
+  expect(inspectSession).not.toHaveBeenCalled()
+  expect(inspectReview).not.toHaveBeenCalled()
 })
