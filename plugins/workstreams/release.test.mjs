@@ -55,4 +55,178 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
     invoke('panel.read', ctx, { projectKey: 'project:denied', view: 'overview' }),
     /scope_denied/
   )
+
+  const launches = []
+  const providerContext = (consumer, name) => ({
+    ...ctx,
+    invocation: {
+      kind: 'plugin',
+      subject: consumer,
+      authority: `authority:${consumer}`,
+      projectKeys: [projectKey]
+    },
+    requests: {
+      verify: async (query) => {
+        assert.deepEqual(query, {
+          consumer,
+          projectKey,
+          name,
+          version: 1,
+          authority: `authority:${consumer}`
+        })
+        return true
+      }
+    },
+    workspaces: {
+      createFolder: async () => ({
+        status: 'created',
+        workspaceId: 'folder:issue-home',
+        hostId: 'local',
+        path: join(dir, 'issue-home')
+      })
+    },
+    sessions: {
+      launch: async (request) => {
+        launches.push(request)
+        return {
+          status: 'started',
+          sessionId: `session-${launches.length}`,
+          agent: request.agent,
+          model: request.model ?? null,
+          surface: 'chat',
+          startedAt: new Date().toISOString()
+        }
+      }
+    }
+  })
+
+  await t.test(
+    'an Issues start uses host invocation authority and creates one workstream and agent',
+    async () => {
+      const request = {
+        operationId: 'issue-start',
+        workspace: 'worktree:issue-source',
+        brief: 'Copy a week as Markdown',
+        tracker: {
+          namespace: 'quirky.issues',
+          projectKey,
+          uid: 'issue-uid',
+          id: 'QRK-1',
+          revision: 1
+        },
+        approval: {
+          subject: 'owner',
+          digest: '1'.repeat(64),
+          expiresAt: Date.now() + 60_000
+        }
+      }
+      const caller = providerContext('quirky.issues', 'work.create')
+      const started = await invoke('provide.work.create', caller, request)
+      assert.equal(started.status, 'committed')
+      assert.equal(launches.length, 1)
+      assert.equal(launches[0].workspaceId, 'folder:issue-home')
+      assert.equal(launches[0].prompt, request.brief)
+      assert.deepEqual(await invoke('provide.work.create', caller, request), started)
+      assert.equal(launches.length, 1)
+      assert.deepEqual(
+        await invoke('provide.operations.get', providerContext('quirky.issues', 'operations.get'), {
+          operationId: request.operationId
+        }),
+        started
+      )
+      const persisted = await invoke('panel.read', ctx, { projectKey, view: 'overview' })
+      assert.equal(persisted.active.length, 2)
+      assert.ok(persisted.active.some((ws) => `workstream:${ws.id}` === started.reference))
+    }
+  )
+
+  await t.test(
+    'Pipelines can acquire a scope and launch a worker through the same host contract',
+    async () => {
+      const acquired = await invoke(
+        'provide.scope.acquire',
+        providerContext('quirky.pipelines', 'scope.acquire'),
+        {
+          mode: 'restricted-one-off',
+          operationId: 'pipeline-start',
+          workspaceId: 'worktree:pipeline-source',
+          hostId: 'local',
+          workspaceLabel: 'Pipeline source',
+          goal: 'Search saved formations',
+          workerLimit: 1
+        }
+      )
+      assert.equal(acquired.status, 'acquired')
+      assert.equal(acquired.snapshot.members[0].workspaceId, 'worktree:pipeline-source')
+      const started = await invoke(
+        'provide.scope.startWorker',
+        providerContext('quirky.pipelines', 'scope.startWorker'),
+        {
+          operationId: 'pipeline-worker',
+          leaseId: acquired.lease.leaseId,
+          token: acquired.lease.token,
+          scopeId: acquired.snapshot.scopeId,
+          expectedEpoch: acquired.snapshot.lifecycleEpoch,
+          expectedMembershipRevision: acquired.snapshot.membershipRevision,
+          memberKey: acquired.snapshot.members[0].memberKey,
+          hostId: 'local',
+          role: 'work',
+          agent: 'claude',
+          prompt: 'Search saved formations',
+          interactive: false
+        }
+      )
+      assert.equal(started.status, 'started')
+      assert.equal(launches.length, 2)
+      assert.equal(launches[1].workspaceId, 'worktree:pipeline-source')
+      assert.equal(launches[1].leaseId, acquired.lease.leaseId)
+      const released = await invoke(
+        'provide.scope.release',
+        providerContext('quirky.pipelines', 'scope.release'),
+        {
+          operationId: 'pipeline-release',
+          leaseId: acquired.lease.leaseId,
+          token: acquired.lease.token,
+          scopeId: acquired.snapshot.scopeId,
+          outcome: 'finished'
+        }
+      )
+      assert.equal(released.status, 'released')
+      assert.equal(released.workspacePreserved, true)
+    }
+  )
+
+  await t.test(
+    'provider authority cannot be supplied in the body or used after access is revoked',
+    async () => {
+      const caller = providerContext('quirky.issues', 'operations.get')
+      const forgedEnvelope = {
+        consumer: 'quirky.issues',
+        projectKey,
+        authority: 'authority:quirky.issues',
+        input: { operationId: 'issue-start' }
+      }
+      const denied = [
+        { invocation: undefined },
+        { invocation: ctx.invocation },
+        { invocation: { ...caller.invocation, authority: undefined } },
+        { invocation: { ...caller.invocation, projectKeys: [] } },
+        { invocation: { ...caller.invocation, projectKeys: [projectKey, 'project:other'] } },
+        { requests: { verify: async () => false } },
+        { projects: { catalog: async () => ({ approved: [] }) } }
+      ]
+      for (const override of denied) {
+        const deniedCaller = {
+          ...caller,
+          ...override,
+          profile: { directory: async () => assert.fail('Denied callers must not open storage') }
+        }
+        await assert.rejects(
+          invoke('provide.operations.get', deniedCaller, forgedEnvelope),
+          /scope_denied/
+        )
+      }
+      assert.equal(launches.length, 2)
+    }
+  )
 })
