@@ -133,7 +133,9 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   }
   let progress = null
   let detailUpdate = {}
-  let detailDelay = null
+  const detailDelays = new Map()
+  const otherProgress = new Map()
+  const otherDetails = new Map()
   const others = []
   let created = existing
   invoke.mockReset().mockImplementation(async (command, input) => {
@@ -150,12 +152,21 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     if (input.view === 'detail') {
       const other = others.find((ws) => ws.id === input.workstreamId)
       if (other) {
-        return { workstream: other, progress: null }
+        const result = {
+          workstream: { ...other, ...otherDetails.get(other.id) },
+          progress: otherProgress.get(other.id) ?? null
+        }
+        const delay = detailDelays.get(other.id)
+        detailDelays.delete(other.id)
+        if (delay) {
+          await delay
+        }
+        return result
       }
       workstream = { ...workstream, ...detailUpdate }
       const result = { workstream, progress }
-      const delay = detailDelay
-      detailDelay = null
+      const delay = detailDelays.get(workstream.id)
+      detailDelays.delete(workstream.id)
       if (delay) {
         await delay
       }
@@ -172,7 +183,13 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   return {
     status: () => root.querySelector().textContent,
     text: () => root.text(),
-    row: () => root.find((node) => node.getAttribute('id') === 'ws-current-ws-panel')?.text(),
+    row: (id = 'ws-panel') =>
+      root.find((node) => node.getAttribute('id') === `ws-current-${id}`)?.text(),
+    selected: () => root.find((node) => node.getAttribute('aria-pressed') === 'true')?.text(),
+    select: async (id) => {
+      await root.find((node) => node.getAttribute('id') === `ws-current-${id}`).parent.click()
+      await vi.advanceTimersByTimeAsync(0)
+    },
     focusDraft: () => {
       const input = root.find((node) => node.getAttribute('aria-label') === 'Add a task…')
       input.value = 'Keep typing'
@@ -192,15 +209,22 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     detail: (changes) => {
       detailUpdate = changes
     },
-    holdNextDetail: () => {
+    holdNextDetail: (id = 'ws-panel') => {
       let release
-      detailDelay = new Promise((resolve) => {
-        release = resolve
-      })
+      detailDelays.set(
+        id,
+        new Promise((resolve) => {
+          release = resolve
+        })
+      )
       return () => release()
     },
-    addWorkstream: (changes) => {
+    addWorkstream: (changes, live = null) => {
       others.push({ ...workstream, ...changes })
+      otherProgress.set(changes.id, live)
+    },
+    detailFor: (id, changes) => {
+      otherDetails.set(id, changes)
     },
     click: async (text) => {
       await root.find((node) => node.textContent === text).click()
@@ -453,6 +477,161 @@ it('moves detail-recognized completion out of Active and retains its final repor
   expect(panel.text()).toContain('Restart interrupts the running digest.')
 })
 
+it('checks every row without selecting it and archives completed background work without losing the selected preview', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-22T22:10:29Z')
+  const quiet = {
+    checkedAt: Date.now(),
+    agentsIdle: true,
+    currentStep: null,
+    members: [],
+    sessions: [{ sessionId: 'coordinator', state: 'ended' }]
+  }
+  panel.addWorkstream(
+    {
+      id: 'bring',
+      name: 'Bring today up to date',
+      summary: {
+        stand: 'The web worker is building the button.',
+        next: 'Merge when green.',
+        updatedAt: reportedAt
+      },
+      todos: [{ id: 'build', state: 'in-progress', text: 'Build the button' }]
+    },
+    quiet
+  )
+  panel.addWorkstream({ id: 'snooze', name: 'Snooze a change' }, quiet)
+  panel.addWorkstream({ id: 'days', name: 'Days waiting for me' }, quiet)
+  panel.addWorkstream({ id: 'unknown', name: 'Unreachable work' })
+  panel.detailFor('days', {
+    status: 'archived',
+    summary: {
+      stand: 'Merged in both repos.',
+      next: 'Restart the service.',
+      updatedAt: Date.now()
+    }
+  })
+  await panel.click('Safe close preview')
+  await panel.refresh()
+  expect(panel.row('bring')).toContain(
+    `No agent is working · Summary reported: ${new Date(reportedAt).toLocaleString()}`
+  )
+  expect(panel.row('snooze')).toBe('No agent is working · No report recorded')
+  expect(panel.row('unknown')).toContain('Status unavailable. Refresh to retry.')
+  expect(panel.row('days')).toBeUndefined()
+  expect(panel.text()).toContain('Active (4)')
+  expect(panel.selected()).toContain('Panel workstream')
+  expect(panel.text()).toContain('Archive workstream')
+  await panel.select('bring')
+  expect(panel.fact('Current step')).toBe('No agent is working')
+  expect(panel.text()).toContain('[in-progress] Build the button')
+})
+
+it('labels an unselected row with a missing worker as quiet beside its dated report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T12:46:10Z')
+  panel.addWorkstream(
+    {
+      id: 'closed-workers',
+      name: 'Search day and change notes',
+      summary: {
+        stand: 'Done. Service PR #22 and web PR #24 are merged.',
+        updatedAt: reportedAt
+      },
+      sessions: [
+        { sessionId: 'coordinator', role: 'orchestrator', agent: 'claude', memberKey: 'home' },
+        { sessionId: 'worker', role: 'worker', agent: 'claude', memberKey: 'service' }
+      ]
+    },
+    {
+      checkedAt: Date.now(),
+      agentsIdle: true,
+      currentStep: null,
+      members: [],
+      sessions: [
+        { sessionId: 'coordinator', state: 'idle' },
+        { sessionId: 'worker', state: 'missing' }
+      ]
+    }
+  )
+  await panel.refresh()
+  expect(panel.selected()).toContain('Panel workstream')
+  expect(panel.row('closed-workers')).toBe(
+    `No agent is working · Summary reported: ${new Date(reportedAt).toLocaleString()} · Done. Service PR #22 and web PR #24 are merged.`
+  )
+  expect(panel.row('closed-workers')).not.toContain('Status unavailable')
+})
+
+it('does not wait for selected live checks before updating the other rows', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.addWorkstream(
+    { id: 'quiet', name: 'Quiet work' },
+    { checkedAt: Date.now(), agentsIdle: true, currentStep: null, members: [], sessions: [] }
+  )
+  const release = panel.holdNextDetail()
+  await panel.refresh()
+  expect(panel.fact('Current step')).toBe('Checking live status…')
+  expect(panel.row('quiet')).toBe('No agent is working · No report recorded')
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+})
+
+it('ignores old background completion after a newer Refresh', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.addWorkstream({ id: 'other', name: 'Other work' })
+  panel.detailFor('other', { status: 'archived' })
+  const release = panel.holdNextDetail('other')
+  await panel.refresh()
+  panel.detailFor('other', {
+    revision: 3,
+    status: 'active',
+    summary: { stand: 'Owner reopened the work.', updatedAt: Date.now() }
+  })
+  await panel.refresh()
+  expect(panel.row('other')).toContain('Owner reopened the work.')
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.row('other')).toContain('Owner reopened the work.')
+  expect(panel.text()).toContain('Active (2)')
+})
+
+it('does not overwrite newer details after selecting and leaving a background row', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.addWorkstream({ id: 'other', name: 'Other work' })
+  const release = panel.holdNextDetail('other')
+  await panel.refresh()
+  panel.detailFor('other', {
+    revision: 2,
+    summary: { stand: 'A fresh report.', updatedAt: Date.now() }
+  })
+  await panel.select('other')
+  expect(panel.row('other')).toContain('A fresh report.')
+  await panel.select('ws-panel')
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.selected()).toContain('Panel workstream')
+  expect(panel.row('other')).toContain('A fresh report.')
+})
+
+it('updates the former selection when its live read finishes after switching rows', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.addWorkstream({ id: 'other', name: 'Other work' })
+  panel.progress({
+    checkedAt: Date.now(),
+    agentsIdle: true,
+    currentStep: null,
+    members: [],
+    sessions: []
+  })
+  const release = panel.holdNextDetail()
+  await panel.refresh()
+  await panel.select('other')
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.selected()).toContain('Other work')
+  expect(panel.row()).toBe('No agent is working · No report recorded')
+})
+
 const detailReads = () =>
   invoke.mock.calls.filter(
     ([command, input]) => command === 'panel.read' && input.view === 'detail'
@@ -523,6 +702,26 @@ it('does not let an older detail response undo the startup poll result', async (
   await creation
   expect(panel.status()).toBe('Active · Orchestrator session started.')
   expect(panel.text()).toContain('[done] Merge')
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('keeps a startup poll result for a row deselected while the poll was in flight', async () => {
+  const panel = await openPanel()
+  await panel.create()
+  panel.addWorkstream({ id: 'other', name: 'Other work' })
+  await panel.refresh()
+  panel.detail({
+    revision: 2,
+    orchestratorSessionId: 'started',
+    summary: { stand: 'Startup finished.', updatedAt: Date.now() }
+  })
+  const release = panel.holdNextDetail()
+  await vi.advanceTimersByTimeAsync(1000)
+  await panel.select('other')
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.selected()).toContain('Other work')
+  expect(panel.row()).toContain('Startup finished.')
   expect(vi.getTimerCount()).toBe(0)
 })
 

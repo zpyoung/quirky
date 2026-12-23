@@ -247,7 +247,10 @@ export async function readWorkstreamProgress(
   const agentsIdle =
     ws.members.length > 0 &&
     ws.members.every((member) => checkedDirectories.has(member.memberKey)) &&
-    sessions.every((session) => session.state === 'idle' || session.state === 'ended')
+    sessions.every(
+      (session) =>
+        session.state === 'idle' || session.state === 'ended' || session.state === 'missing'
+    )
   const tasksDone = ws.todos.length > 0 && ws.todos.every((todo) => todo.state === 'done')
   const reviewsDone =
     members.some((member) => member.review.state === 'merged') &&
@@ -261,7 +264,7 @@ export async function readWorkstreamProgress(
     ) &&
     ws.todos.every((todo) => todo.state === 'done') &&
     !ws.decisions.some((decision) => decision.state !== 'settled') &&
-    sessions.every((session) => session.state === 'idle' || session.state === 'ended') &&
+    agentsIdle &&
     (tasksDone || reviewsDone)
   const completion: WorkstreamProgress['completion'] = complete
     ? {

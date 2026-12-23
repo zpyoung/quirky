@@ -289,7 +289,7 @@ it.each(['open', 'draft', 'closed', 'none', 'unknown'])(
   }
 )
 
-it.each(['active', 'waiting', 'missing', 'unavailable'])(
+it.each(['active', 'waiting', 'unavailable'])(
   'does not infer completion from a %s session',
   async (state) => {
     const f = await setup()
@@ -297,11 +297,11 @@ it.each(['active', 'waiting', 'missing', 'unavailable'])(
       if (state === 'unavailable') {
         throw new Error('peer_offline')
       }
-      if (state !== 'active' && state !== 'waiting' && state !== 'missing') {
+      if (state !== 'active' && state !== 'waiting') {
         throw new Error('Unexpected session state')
       }
       return {
-        found: state !== 'missing',
+        found: true,
         state,
         workspaceId: null,
         hostId: null,
@@ -309,6 +309,110 @@ it.each(['active', 'waiting', 'missing', 'unavailable'])(
       }
     })
     expect((await f.reconcile()).workstream.status).toBe('active')
+  }
+)
+
+it.each(['gone', 'unavailable', 'directory-failed', 'directory-full', 'live-worker'] as const)(
+  'reconciles all six completed tasks with an idle coordinator and two closed workers: %s',
+  async (evidence) => {
+    const f = await setup()
+    const current = f.read()
+    await f.lifecycle.attachMember({
+      projectKey: current.projectKey,
+      workstreamId: current.id,
+      expectedRevision: current.revision,
+      workspaceId: 'worktree:service',
+      repoId: 'service',
+      hostId: 'local',
+      label: 'Service',
+      isFolder: false
+    })
+    for (let index = 0; index < 6; index += 1) {
+      f.addTask()
+    }
+    const withWorkers = f.read()
+    for (const member of withWorkers.members.filter((member) => !member.isFolder)) {
+      withWorkers.sessions.push({
+        sessionId: `worker-${member.memberKey}`,
+        role: 'worker',
+        memberKey: member.memberKey,
+        hostId: 'local',
+        agent: 'claude',
+        model: null,
+        startedAt: new Date(0).toISOString(),
+        stoppedAt: null
+      })
+    }
+    db.updateWorkstreamCas(withWorkers, withWorkers.revision)
+    f.inspectReview.mockImplementation(async (input) => ({
+      state: 'merged',
+      identity: {
+        provider: 'github',
+        repo: `shop/${input.repoId}`,
+        number: input.repoId === 'web' ? 24 : 22
+      },
+      headSha: 'a'.repeat(40)
+    }))
+    const inspect = f.inspectSession.getMockImplementation()
+    if (!inspect) {
+      throw new Error('Missing session inspector')
+    }
+    f.inspectSession.mockImplementation(async (input) => {
+      if (input.sessionId === 'coordinator') {
+        return inspect(input)
+      }
+      if (evidence === 'unavailable') {
+        throw new Error('peer_offline')
+      }
+      return {
+        found: false,
+        state: 'missing',
+        workspaceId: null,
+        hostId: null,
+        waitingReason: null
+      }
+    })
+    const directoryWorker = {
+      sessionId: 'unregistered-worker',
+      workspaceId: 'worktree:web',
+      workspaceName: 'Web',
+      agent: 'claude',
+      title: 'Build',
+      state: 'active',
+      unavailable: null
+    } as const
+    if (evidence === 'directory-failed') {
+      f.listSessions.mockRejectedValue(new Error('peer_offline'))
+    } else if (evidence === 'directory-full') {
+      f.listSessions.mockResolvedValue({
+        sessions: Array.from({ length: 200 }, (_, index) => ({
+          ...directoryWorker,
+          sessionId: `unrelated-${index}`,
+          workspaceId: 'worktree:unrelated',
+          state: 'idle'
+        }))
+      })
+    } else if (evidence === 'live-worker') {
+      f.listSessions.mockResolvedValue({ sessions: [directoryWorker] })
+    }
+    const result = await f.reconcile()
+    expect(result.workstream.todos).toHaveLength(6)
+    expect(result.workstream.todos.every((todo) => todo.state === 'done')).toBe(true)
+    expect(result.progress.members.map((member) => member.review.state)).toEqual([
+      'not-applicable',
+      'merged',
+      'merged'
+    ])
+    expect(result.progress.sessions.slice(0, 3).map((session) => session.state)).toEqual([
+      'idle',
+      evidence === 'unavailable' || evidence === 'directory-failed' ? 'unavailable' : 'missing',
+      evidence === 'unavailable' || evidence === 'directory-failed' ? 'unavailable' : 'missing'
+    ])
+    expect(result.progress.agentsIdle).toBe(evidence === 'gone')
+    expect(result.workstream.status).toBe(evidence === 'gone' ? 'archived' : 'active')
+    expect(result.progress.completion?.basis ?? null).toBe(
+      evidence === 'gone' ? 'tasks-done' : null
+    )
   }
 )
 

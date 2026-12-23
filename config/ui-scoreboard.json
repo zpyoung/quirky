@@ -574,6 +574,13 @@
       "artifacts": ["pipelines-release"]
     },
     {
+      "id": "workstreams-background-progress",
+      "sourceSha": "87e10572bcc3dcc90d379b26f7ebe18407571315",
+      "runId": 51454053185,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "workstreams-packaged-delivery",
       "sourceSha": "8aa6f212679de70fc2e9fde25b225488646b34c2",
       "runId": 51409494402,

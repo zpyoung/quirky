@@ -180,12 +180,20 @@ export async function exerciseWorkstreamsPanel(
         await tool('workstreams_create', { name: 'Snooze a change', launchOrchestrator: false })
       ).value
     await click('Refresh')
-    await click(/^Snooze a change/)
-    await expect(progress.locator('dd').nth(2)).toHaveText('No agent is working')
-    await expect(frame.getByRole('button', { name: /^Snooze a change/ })).toContainText(
-      'No report recorded'
+    const quietRow = frame.getByRole('button', { name: /^Snooze a change/ })
+    await expect(quietRow).toContainText('No agent is working · No report recorded')
+    await expect(quietRow).toHaveAttribute('aria-pressed', 'false')
+    await expect(frame.getByRole('button', { name: /^Checkout Cutover/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
     )
-    await capture('workstreams-quiet-no-report')
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await click(/^Checkout Cutover/)
+      await expect(quietRow).toHaveAttribute('aria-pressed', 'false')
+      await expect(quietRow).toContainText('No agent is working · No report recorded')
+      await capture(`workstreams-background-progress-${theme}`)
+    }
 
     const action = (action: string, payload: Record<string, unknown>) =>
       page.evaluate(
