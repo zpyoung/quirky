@@ -645,14 +645,16 @@ describe('a save that could only be kept beside its file', () => {
     )
     const targets = [await subject.hunks('a.ts'), await subject.hunks('src/b.ts')]
     hooks.answerWrite = (path) =>
-      path === 'src/b.ts' ? { displaced: join(subject.folder, 'src', held) } : undefined
+      path === 'src/b.ts'
+        ? { displaced: ['first', 'second'].map((n) => join(subject.folder, 'src', `${held}-${n}`)) }
+        : undefined
 
     const result = await revert(subject, targets)
 
     expect(result).toEqual({
       ok: false,
       reason: 'write-failed',
-      differs: ['src/b.ts', `src/${held}`]
+      differs: ['src/b.ts', `src/${held}-first`, `src/${held}-second`]
     })
     expect(await subject.read('a.ts')).toBe('two\n')
   })
@@ -670,7 +672,7 @@ describe('a save that could only be kept beside its file', () => {
       if (writes === 2) {
         return 'changed'
       }
-      return writes === 3 ? { displaced: join(subject.folder, held) } : undefined
+      return writes === 3 ? { displaced: [join(subject.folder, held)] } : undefined
     }
 
     const result = await revert(subject, [{ kind: 'restore-path', path: 'new.ts' }])

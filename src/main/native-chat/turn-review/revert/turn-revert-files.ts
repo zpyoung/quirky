@@ -189,9 +189,9 @@ async function planFile(
   }
 }
 
-/** The kept copy's name beside its file, as the turn's file list would spell it. */
-const displacedName = ({ file }: DiskChange, displaced: string): string =>
-  join(dirname(file.path), basename(displaced))
+/** The kept copies' names beside their file, as the turn's file list would spell them. */
+const displacedNames = ({ file }: DiskChange, displaced: readonly string[]): string[] =>
+  displaced.map((held) => join(dirname(file.path), basename(held)))
 
 /** `differs` names files that could not be put back; `kept` the changes of ours still on disk. */
 async function putBack(
@@ -207,7 +207,7 @@ async function putBack(
         differs.add(change.file.path)
       }
       if (typeof result !== 'string') {
-        differs.add(displacedName(change, result.displaced))
+        displacedNames(change, result.displaced).forEach((name) => differs.add(name))
       }
     } catch (error) {
       deps.logger.warn('putting a file back after a failed revert failed', {
@@ -285,7 +285,7 @@ async function write(
       }
       if (typeof result !== 'string') {
         // someone's save is now only under another name, so the failure has to say which
-        const names = [change.file.path, displacedName(change, result.displaced)]
+        const names = [change.file.path, ...displacedNames(change, result.displaced)]
         return fail([...applied, ...mine], names)
       }
       // it moved under us, so this file stays as it was
