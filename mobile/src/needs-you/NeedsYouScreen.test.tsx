@@ -332,6 +332,33 @@ describe('NeedsYouScreen', () => {
     )
   })
 
+  it('shows a paused plugin review with host instructions, without approval or cancellation controls', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const review = inboxItem(
+      'itm_plugin',
+      'approval',
+      'Workstreams is paused until you review its update',
+      {
+        source: { kind: 'plugin-consent', id: 'quirky.workstreams' },
+        floor: 'approval',
+        context:
+          'Open Plugins on this host to review the changes and enable it again, or keep it disabled.'
+      }
+    )
+    render()
+    await settle()
+    publish(buildBox, [review])
+
+    expect(texts()).toContain('Workstreams is paused until you review its update')
+    expect(texts()).toContain(
+      'Open Plugins on this host to review the changes and enable it again, or keep it disabled.'
+    )
+    expect(button('Approve')).toBeUndefined()
+    expect(button('More actions')).toBeUndefined()
+    expect(mocks.answer).not.toHaveBeenCalled()
+    expect(mocks.cancel).not.toHaveBeenCalled()
+  })
+
   it("shows who answered when a late answer loses to another device's (SC-12)", async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const decision = inboxItem('itm_dec', 'workstream-decision', 'Deploy now or wait?', {

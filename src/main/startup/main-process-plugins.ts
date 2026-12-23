@@ -9,6 +9,7 @@ import { PluginOwnerApprovalBroker } from '../plugins/plugin-owner-approvals'
 import {
   bindNeedsYouPluginApprovals,
   followPluginApprovalOwners,
+  followPluginConsentReviews,
   pluginApprovalAttention
 } from '../needs-you/sources/plugin-approval'
 import { installPluginAgentHost } from '../plugins/plugin-agent-host'
@@ -137,6 +138,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   })
   bindPluginOwner(store, state.pluginService, requestBundledPluginBootstrap)
   followPluginApprovalOwners(ownerApprovals, state.pluginService)
+  followPluginConsentReviews(runtime, state.pluginService)
   installPluginAgentHost(state.pluginService)
   // Lazy kernel: initialize() only discovers manifests — no worker forks, no
   // panel reads. Zero plugin code runs before an explicit trigger.
