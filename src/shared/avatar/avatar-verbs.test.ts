@@ -35,6 +35,7 @@ const OPENED_UNDER_NEVER_PREFIXES = new Set([
   'linear.agentIssueList',
   'linear.agentSearchIssues',
   'agentSession.history',
+  'agentSession.agents',
   'agentSession.cancel',
   'agentSession.respondToApproval'
 ])
