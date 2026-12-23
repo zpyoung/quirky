@@ -130,7 +130,7 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
   }
 
   const answer = async (request: Request): Promise<void> => {
-    const call = <T>(method: string, params: object): Promise<T> =>
+    const call = <T>(method: string, params: Record<string, unknown>): Promise<T> =>
       callRuntimeRpc<T>(
         unsavedHostTarget(host),
         method,

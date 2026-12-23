@@ -1,11 +1,10 @@
-// Reading a file for a revert, and changing it only while it still holds what was read. No version
-// that was not read is ever destroyed, even one saved while a change is being made.
+// Reading a file for a revert, and changing it only while it still holds what was read. Nothing at a
+// path is ever replaced, and a moved file is deleted only while it still holds what was read.
 
 import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { chmod, link, lstat, mkdir, rename, rm } from 'node:fs/promises'
+import { chmod, link, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
 import {
   renameDurable,
   syncDirectoryDurablySync,
@@ -17,7 +16,11 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../../ipc/filesystem/local-regular-file-read'
-import { isStillAtRevertLocation, type RevertLocation } from './revert-path-guard'
+import {
+  isRevertParentInPlace,
+  isStillAtRevertLocation,
+  type RevertLocation
+} from './revert-path-guard'
 import { REVERT_MAX_FILE_BYTES } from './turn-tree-version'
 
 export type DiskFile =
@@ -34,8 +37,8 @@ export type DiskChange =
   | { kind: 'create'; file: RevertLocation; after: Buffer; mode: number; exactMode: boolean }
 
 /** `changed`: the file no longer holds what was read. `taken`: something is at the new path.
- *  `displaced`: a version moved off the path could not go back, and is kept under that name. */
-export type DiskChangeResult = 'done' | 'changed' | 'taken' | { displaced: string }
+ *  `displaced`: what was moved off the path could not go back, and is kept under these names. */
+export type DiskChangeResult = 'done' | 'changed' | 'taken' | { displaced: string[] }
 
 const errorCode = (error: unknown): unknown =>
   typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
@@ -117,51 +120,94 @@ export async function applyDiskChange(change: DiskChange): Promise<DiskChangeRes
       }
       // short, so a file name near the length limit still has room beside it
       const staged = join(dirname(file.absolute), `.quirky-revert-${randomUUID()}`)
-      switch (change.kind) {
-        case 'replace':
-          return replaceFile(file, staged, change.before, change.after)
-        case 'remove':
-          return removeFile(file, `${staged}-held`, change.before)
-        case 'create':
-          return createFile(file.absolute, staged, change)
+      try {
+        switch (change.kind) {
+          case 'replace':
+            return await replaceFile(file, staged, change.before, change.after)
+          case 'remove':
+            return await removeFile(file, `${staged}-held`, change.before)
+          case 'create':
+            return await createFile(file, staged, change)
+        }
+      } catch (error) {
+        if (error instanceof FolderSwapped) {
+          return 'changed'
+        }
+        throw error
       }
     },
     () => 'changed'
   )
 }
 
-const isAbsent = (path: string): Promise<boolean> =>
-  lstat(path).then(() => false, isDefinitiveAbsence)
+class FolderSwapped extends Error {}
 
-/** Returns a moved file to its path, leaving anything that has appeared there since. */
-async function putBack(held: string, path: string): Promise<boolean> {
+/** Called right before each step that creates, moves or links something at or beside the path. The
+ *  instant between the two stays open: Node cannot hold a folder and work inside it. */
+async function requireRealFolders(file: RevertLocation): Promise<void> {
+  if (!(await isRevertParentInPlace(file))) {
+    throw new FolderSwapped()
+  }
+}
+
+const isOccupied = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    () => true,
+    () => false
+  )
+
+/** Returns what was moved off the path, only by a step that refuses to replace anything there.
+ *  False leaves it under `held`. */
+async function putBack(file: RevertLocation, held: string): Promise<boolean> {
+  const path = file.absolute
   try {
-    // a hard link of a symbolic link may name its target, and a folder takes none
-    if ((await lstat(held)).isFile()) {
+    const entry = await lstat(held)
+    const target = entry.isSymbolicLink() ? await readlink(held) : null
+    await requireRealFolders(file)
+    if (target !== null) {
+      // a hard link of a symbolic link may name its target instead
+      await symlink(target, path)
+    } else if (entry.isFile()) {
       await link(held, path)
-      await rm(held, { force: true }).catch(() => undefined)
+    } else if (entry.isDirectory()) {
+      // a rename replaces neither a file nor a folder with anything in it
+      await rename(held, path)
       return true
-    }
-  } catch (error) {
-    if (errorCode(error) === 'EEXIST') {
+    } else {
       return false
     }
+  } catch {
+    return false
   }
-  // no second name to be had, so a rename, which is only safe onto nothing
-  return (
-    (await isAbsent(path)) &&
-    rename(held, path).then(
-      () => true,
-      () => false
-    )
-  )
+  await rm(held, { force: true }).catch(() => undefined)
+  return true
+}
+
+/** Deletes a moved file only while it still holds `expected`; false keeps it. */
+async function discard(file: RevertLocation, held: string, expected: Buffer): Promise<boolean> {
+  if (!(await isRevertParentInPlace(file))) {
+    return false
+  }
+  const now = await readDiskFile(held)
+  // a folder swapped since the check can hide the file, so absence has to be proven again
+  if (!(now.kind === 'missing' ? await isRevertParentInPlace(file) : holds(now, expected))) {
+    return false
+  }
+  // a write landing after that read is lost: nothing can check and delete in one step
+  await rm(held, { force: true }).catch(() => undefined)
+  return true
 }
 
 /** Moves the file to `held` and judges what actually came away, so a save made at any moment is
  *  seen. `done` leaves the version that was read at `held` for the caller to finish with. */
-async function moveAside(path: string, held: string, before: Buffer): Promise<DiskChangeResult> {
+async function moveAside(
+  file: RevertLocation,
+  held: string,
+  before: Buffer
+): Promise<DiskChangeResult> {
+  await requireRealFolders(file)
   try {
-    await renameDurable(path, held)
+    await renameDurable(file.absolute, held)
   } catch (error) {
     if (errorCode(error) === 'ENOENT') {
       return 'changed'
@@ -171,7 +217,43 @@ async function moveAside(path: string, held: string, before: Buffer): Promise<Di
   if (holds(await readDiskFile(held), before)) {
     return 'done'
   }
-  return (await putBack(held, path)) ? 'changed' : { displaced: held }
+  return (await putBack(file, held)) ? 'changed' : { displaced: [held] }
+}
+
+/** For a file written to after `ours` took its place: gives it the path back where ours still
+ *  stands untouched, and names whatever has to stay under another name. */
+async function giveBack(
+  file: RevertLocation,
+  held: string,
+  ours: Buffer,
+  aside: string
+): Promise<DiskChangeResult> {
+  // whatever fails here, what was written is still under `held` and has to be named
+  const moved = await moveAside(file, aside, ours).catch(() => 'changed' as const)
+  const kept = (await putBack(file, held)) ? [] : [held]
+  if (moved === 'done') {
+    if (!(await discard(file, aside, ours))) {
+      kept.push(aside)
+    }
+  } else if (typeof moved !== 'string') {
+    kept.push(...moved.displaced)
+  }
+  return kept.length === 0 ? 'changed' : { displaced: kept }
+}
+
+async function writeStaged(
+  file: RevertLocation,
+  staged: string,
+  bytes: Buffer,
+  mode: number,
+  exactMode: boolean
+): Promise<void> {
+  await requireRealFolders(file)
+  await writeTempFileDurable(staged, bytes, mode)
+  if (exactMode) {
+    await requireRealFolders(file)
+    await chmod(staged, mode)
+  }
 }
 
 // the path is empty between the two steps, as during a checkout: nothing can swap it for another
@@ -190,31 +272,31 @@ async function replaceFile(
   const held = `${staged}-held`
   const probe = `${staged}-link`
   try {
-    await writeTempFileDurable(staged, after, current.mode)
-    await chmod(staged, current.mode)
+    await writeStaged(file, staged, after, current.mode, true)
     // where nothing can be linked into place, the old file is never moved
+    await requireRealFolders(file)
     await link(staged, probe)
-    const moved = await moveAside(path, held, before)
+    const moved = await moveAside(file, held, before)
     if (moved !== 'done') {
       return moved
     }
     try {
+      await requireRealFolders(file)
       // a link, unlike a rename, refuses a path something else now holds
       await link(staged, path)
     } catch (error) {
-      if (await putBack(held, path)) {
+      if (await putBack(file, held)) {
         throw error
       }
-      if (await isAbsent(path)) {
-        return { displaced: held }
-      }
-      // the newer file stays, and `held` is only the version that was read
-      await rm(held, { force: true }).catch(() => undefined)
-      return 'changed'
+      // only something known to be at the path makes the held file a spare
+      return (await isOccupied(path)) && (await discard(file, held, before))
+        ? 'changed'
+        : { displaced: [held] }
     }
     syncDirectoryDurablySync(dirname(path))
-    await rm(held, { force: true }).catch(() => undefined)
-    return 'done'
+    return (await discard(file, held, before))
+      ? 'done'
+      : await giveBack(file, held, after, `${staged}-ours`)
   } finally {
     await rm(probe, { force: true }).catch(() => undefined)
     await rm(staged, { force: true }).catch(() => undefined)
@@ -229,33 +311,56 @@ async function removeFile(
   if (!holds(await readRevertFile(file), before)) {
     return 'changed'
   }
-  const moved = await moveAside(file.absolute, held, before)
-  if (moved === 'done') {
-    await rm(held, { force: true }).catch(() => undefined)
+  const moved = await moveAside(file, held, before)
+  if (moved !== 'done' || (await discard(file, held, before))) {
+    return moved
   }
-  return moved
+  return (await putBack(file, held)) ? 'changed' : { displaced: [held] }
+}
+
+/** Makes the missing folders above the file one at a time, each only while everything above it is
+ *  a real folder. False when something else has one of their names. */
+async function createParentFolders({ folder, path }: RevertLocation): Promise<boolean> {
+  const parts = path.split('/')
+  for (let depth = 1; depth < parts.length; depth += 1) {
+    const above = parts.slice(0, depth).join('/')
+    const parent = { folder, path: above, absolute: join(folder, above) }
+    // the folder being made counts too, so nothing is tried on a link that took its name
+    if (!(await isStillAtRevertLocation(parent))) {
+      throw new FolderSwapped()
+    }
+    try {
+      await mkdir(parent.absolute)
+    } catch (error) {
+      if (errorCode(error) === 'ENOTDIR') {
+        return false
+      }
+      if (errorCode(error) !== 'EEXIST') {
+        throw error
+      }
+      const found = await lstat(parent.absolute)
+      // a link here is caught by the check before the next step
+      if (!found.isDirectory() && !found.isSymbolicLink()) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 async function createFile(
-  path: string,
+  file: RevertLocation,
   staged: string,
   change: Extract<DiskChange, { kind: 'create' }>
 ): Promise<DiskChangeResult> {
-  try {
-    await mkdir(dirname(path), { recursive: true })
-  } catch (error) {
-    if (errorCode(error) === 'ENOTDIR' || errorCode(error) === 'EEXIST') {
-      return 'taken'
-    }
-    throw error
+  if (!(await createParentFolders(file))) {
+    return 'taken'
   }
   try {
-    await writeTempFileDurable(staged, change.after, change.mode)
-    if (change.exactMode) {
-      await chmod(staged, change.mode)
-    }
+    await writeStaged(file, staged, change.after, change.mode, change.exactMode)
+    await requireRealFolders(file)
     // a link, unlike a rename, refuses a path something else now holds
-    await link(staged, path)
+    await link(staged, file.absolute)
     return 'done'
   } catch (error) {
     if (errorCode(error) === 'EEXIST') {

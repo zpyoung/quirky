@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
 
 export type RevertLocation = {
@@ -25,6 +25,19 @@ export async function isStillAtRevertLocation(
   }
   const named = await lstat(absolute, { bigint: true }).catch(() => null)
   return named?.dev === opened.dev && named.ino === opened.ino
+}
+
+/** Whether every folder above the file is still a real folder of its folder, whatever is at the
+ *  path itself, so a name at or beside it cannot land elsewhere. */
+export async function isRevertParentInPlace({
+  folder,
+  path,
+  absolute
+}: RevertLocation): Promise<boolean> {
+  const parent = path.split('/').slice(0, -1).join('/')
+  return parent === ''
+    ? (await realpath(folder).catch(() => null)) === folder
+    : (await locateRevertFile(folder, parent))?.absolute === dirname(absolute)
 }
 
 /** Where `path` is inside `folder`, or null when it climbs out or passes through any link. A file
