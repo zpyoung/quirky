@@ -79,6 +79,7 @@ export const FILE_OUTCOME_REASONS = [
   'overlap',
   'unsaved-overlap',
   'window-silent',
+  'combined-diff-unsaved',
   'changed-since',
   'path-taken',
   'unsupported'
@@ -131,8 +132,11 @@ export type UnsavedTextGateway = {
     signal?: AbortSignal
   ): Promise<{
     texts: { clientId: string; path: string; text: string }[]
-    /** Requested paths the revert must leave alone. */
+    /** Requested paths the revert must leave alone because no window could vouch for them. */
     silentPaths: string[]
+    /** Requested paths to leave alone because a combined diff holds unsaved edits; never also in
+     *  `silentPaths`. */
+    combinedDiffPaths: string[]
     /**
      * `writes` is what the revert put on disk, under the requested paths. A window takes a file as
      * its own saved version only while disk still holds exactly `after`.

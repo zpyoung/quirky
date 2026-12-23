@@ -131,6 +131,11 @@ function leftAloneWords(reason: FileOutcome['reason']): string {
         'components.chat.turnChanges.windowSilent',
         "not reverted. A Quirky window with unsaved changes didn't answer, so the file was left alone."
       )
+    case 'combined-diff-unsaved':
+      return translate(
+        'components.chat.turnChanges.combinedDiffUnsaved',
+        'not reverted. You have unsaved edits in View all changes. Save or discard them, then try again.'
+      )
     case 'changed-since':
       return translate(
         'components.chat.turnChanges.changedSince',

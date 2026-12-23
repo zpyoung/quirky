@@ -22121,6 +22121,7 @@
         "overlap": "not reverted. The lines changed again since this turn. The file still has the newer version.",
         "unsavedOverlap": "not reverted. You have unsaved edits on the same or neighboring lines. Save or discard them, then try again.",
         "windowSilent": "not reverted. A Quirky window with unsaved changes didn't answer, so the file was left alone.",
+        "combinedDiffUnsaved": "not reverted. You have unsaved edits in View all changes. Save or discard them, then try again.",
         "changedSince": "not reverted. The file kept changing while Quirky worked. Try again.",
         "pathTaken": "not restored. Something else is already at the old path.",
         "unsupported": "not reverted. Quirky can't revert binary files, links, submodules or files over 5 MB.",

@@ -339,6 +339,7 @@ describe('after a revert', () => {
     ['overlap', /lines changed again since this turn/],
     ['unsaved-overlap', /unsaved edits on the same or neighboring lines/],
     ['window-silent', /didn't answer/],
+    ['combined-diff-unsaved', /unsaved edits in View all changes/],
     ['changed-since', /kept changing/],
     ['path-taken', /already at the old path/],
     ['unsupported', /binary files, links, submodules or files over 5 MB/],

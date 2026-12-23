@@ -68,8 +68,8 @@ export function createUnsavedTextGateway({
         }
         const asked = { workspaceId: input.workspaceId, located }
         const answered = await askWindows(exchange, channels, asked, deadline, signal)
-        silent ||=
-          answered.length < channels.size || answered.some(({ answer }) => answer.allUnavailable)
+        silent ||= answered.length < channels.size
+        const inCombinedDiff = answered.some(({ answer }) => answer.allUnavailable)
         const leftAlone = new Set([
           ...refused,
           ...answered.flatMap(({ answer }) => answer.silentPaths)
@@ -78,7 +78,12 @@ export function createUnsavedTextGateway({
           texts: answered.flatMap(({ channel, answer }) =>
             answer.texts.map(({ path, text }) => ({ clientId: channel.clientId, path, text }))
           ),
-          silentPaths: silent ? paths : paths.filter((path) => leftAlone.has(path)),
+          silentPaths: inCombinedDiff
+            ? []
+            : silent
+              ? paths
+              : paths.filter((path) => leftAlone.has(path)),
+          combinedDiffPaths: inCombinedDiff ? paths : [],
           release: releaseOnce(located, answered)
         }
       } finally {
@@ -157,7 +162,7 @@ function releaseOnce(
 }
 
 function nothingCollected(silentPaths: string[]): Collected {
-  return { texts: [], silentPaths, release: async () => {} }
+  return { texts: [], silentPaths, combinedDiffPaths: [], release: async () => {} }
 }
 
 /**

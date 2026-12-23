@@ -458,7 +458,7 @@ describe('collecting unsaved text', () => {
     expect((await collecting).texts.map((entry) => entry.text)).toEqual(['typed a'])
   })
 
-  it('silences every path, aliases included, when a window says none may change', async () => {
+  it('names every path, aliases included, as held by a combined diff when a window says so', async () => {
     await symlink(join(root, 'src/a.ts'), join(root, 'src/link.ts'))
     const window = await openWindow({
       behaves: 'mute',
@@ -472,7 +472,10 @@ describe('collecting unsaved text', () => {
     const requestId = await window.requested
     await window.answer(requestId, [], { allUnavailable: true })
 
-    expect((await collecting).silentPaths).toEqual(['src/a.ts', 'src/link.ts'])
+    expect(await collecting).toMatchObject({
+      silentPaths: [],
+      combinedDiffPaths: ['src/a.ts', 'src/link.ts']
+    })
     expect(window.events[0]).toMatchObject({ workspaceId: WORKSPACE })
   })
 
