@@ -53,6 +53,14 @@ function terminalInputStatus(
   ) {
     return 'working'
   }
+  if (
+    row.state === 'waiting' &&
+    row.toolName === undefined &&
+    row.interactivePrompt === undefined &&
+    terminalProseQuestion(row) !== null
+  ) {
+    return 'idle'
+  }
   return mapExplicitAgentStateToRuntimeTerminalStatus(row.state)
 }
 

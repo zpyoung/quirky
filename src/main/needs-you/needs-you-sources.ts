@@ -6,6 +6,11 @@ import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { agentPaneWorkspace } from '../agent-hooks/agent-transition-detector'
+import { getAvatarHold } from '../avatar/avatar-hold'
+import {
+  createAvatarTerminalQuestionReader,
+  offerAvatarTerminalQuestion
+} from '../avatar/avatar-terminal-questions'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -156,7 +161,18 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     now: Date.now
   })
   setPermissionSource(permission)
-  const stopPermission = runtime.agentTransitions.subscribe((change) => permission.observe(change))
+  const terminalQuestions = {
+    read: createAvatarTerminalQuestionReader({
+      row: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
+      handle: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+    })
+  }
+  const stopPermission = runtime.agentTransitions.subscribe((change) => {
+    permission.observe(change)
+    if (getAvatarHold()?.liveLease()?.avatarHostId === runtime.getRuntimeId()) {
+      offerAvatarTerminalQuestion(permission.itemFor(change.paneKey), terminalQuestions)
+    }
+  })
   const stopPermissionNames = runtime.workspaceLayoutReads.onLayoutOperationCommitted(() =>
     permission.refreshNames()
   )
