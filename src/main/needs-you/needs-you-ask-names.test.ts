@@ -11,6 +11,8 @@ import { offerAsksToAvatar } from '../fork-ask-question-tool/ask-avatar-offer'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { RuntimeOrchestrationSenderNames } from '../runtime/runtime-orchestration-sender-names'
+import { OrchestrationDb } from '../runtime/orchestration/db'
+import { createRootDispatch } from '../runtime/orchestration/db/root-dispatch-test-fixture'
 import { setNeedsYouLedger } from './needs-you-ledger'
 import { startNeedsYouSources } from './needs-you-sources'
 import { sourceTestLedger } from './sources/source-test-ledger.test-fixture'
@@ -30,8 +32,11 @@ const FOLDER = 'folder:digest-home'
 const QUESTION = 'The digest changes are ready. How should they be merged?'
 const NAME = 'Days waiting for me · Coordinator'
 
-function setup(connectionId: string | null) {
+function setup(connectionId: string | null, workspaceId = FLOATING_TERMINAL_WORKTREE_ID) {
   const { ledger, dispose } = sourceTestLedger()
+  const orchestrationDb = new OrchestrationDb(':memory:')
+  let terminalTitle = NAME
+  let terminalHandle = 'term_digest'
   setNeedsYouLedger(ledger)
   const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: CHAT }))
   host.current = {
@@ -51,16 +56,20 @@ function setup(connectionId: string | null) {
     }
   }
   const names = new RuntimeOrchestrationSenderNames({
-    getDb: () => null,
+    getDb: () => orchestrationDb,
     getHandleRecord: (handle) =>
-      handle === 'term_digest'
-        ? { worktreeId: FLOATING_TERMINAL_WORKTREE_ID, tabId: 'tab-digest', ptyId: 'pty-digest' }
+      handle === terminalHandle
+        ? { worktreeId: workspaceId, tabId: 'tab-digest', ptyId: 'pty-digest' }
         : undefined,
     getPtyAgents: () => ({ launchAgent: 'claude', connectionId }),
     getTerminalPaneKey: () => PANE,
     getWorkspaceSession: (id) =>
-      id === FLOATING_TERMINAL_WORKTREE_ID
-        ? { tabsByWorktree: { [id]: [{ id: 'tab-digest', title: 'Claude', customTitle: NAME }] } }
+      id === workspaceId
+        ? {
+            tabsByWorktree: {
+              [id]: [{ id: 'tab-digest', title: 'Claude', customTitle: terminalTitle }]
+            }
+          }
         : undefined,
     getGeneratedTitlesEnabled: () => false,
     getAgentStatusSnapshotForPane: () => [],
@@ -68,13 +77,13 @@ function setup(connectionId: string | null) {
   })
   const runtime = {
     orchestrationSenderNames: names,
-    getTerminalHandleForPaneKey: (paneKey: string) => (paneKey === PANE ? 'term_digest' : null),
+    getTerminalHandleForPaneKey: (paneKey: string) => (paneKey === PANE ? terminalHandle : null),
     agentTransitions: { subscribe: () => () => {} },
     workspaceLayoutReads: { onLayoutOperationCommitted: () => () => {} },
     listManagedWorktrees: async () => ({ worktrees: [] })
   }
   const store = {
-    getRepo: () => undefined,
+    getRepo: (id: string) => (id === 'digest' ? { displayName: 'Digest' } : undefined),
     getRepos: () => [],
     getGitHubCache: () => ({ pr: {} }),
     getWorktreeMeta: () => undefined,
@@ -97,10 +106,18 @@ function setup(connectionId: string | null) {
   return {
     ledger,
     registry,
+    orchestrationDb,
+    nameTerminal: (title: string) => {
+      terminalTitle = title
+    },
+    reissueTerminal: () => {
+      terminalHandle = 'term_digest_reissued'
+    },
     close: () => {
       stopAsks()
       stop()
       db.close()
+      orchestrationDb.close()
       setNeedsYouLedger(null)
       dispose()
     }
@@ -115,6 +132,75 @@ afterEach(() => {
 })
 
 describe('the name behind an agent question', () => {
+  it.each([
+    { workspaceId: FLOATING_TERMINAL_WORKTREE_ID, connectionId: null, renamed: false },
+    { workspaceId: FOLDER, connectionId: null, renamed: false },
+    { workspaceId: 'digest::/worktrees/mute-repo', connectionId: 'remote', renamed: false },
+    { workspaceId: FOLDER, connectionId: null, renamed: true }
+  ])(
+    'names a dispatched worker question in $workspaceId (renamed: $renamed)',
+    async ({ workspaceId, connectionId, renamed }) => {
+      const rig = setup(connectionId, workspaceId)
+      try {
+        const run = rig.orchestrationDb.createRun({
+          objective: 'Mute a repository for a while',
+          coordinatorHandle: 'term_coord',
+          coordinatorPaneKey: null
+        })
+        const task = rig.orchestrationDb.createTask({
+          runId: run.id,
+          spec: 'Implement repository muting in the digest.',
+          taskTitle: 'Mute a repository for a while',
+          ...(connectionId ? { displayName: 'Digest repository mute' } : {})
+        })
+        createRootDispatch(rig.orchestrationDb, task.id, 'term_digest', PANE)
+        rig.nameTerminal(renamed ? 'My digest worker' : `worker-${task.id}`)
+        rig.reissueTerminal()
+        const name = renamed
+          ? 'My digest worker'
+          : connectionId
+            ? 'Digest repository mute'
+            : 'Mute a repository for a while'
+        const { askId } = await rig.registry.register(
+          { questions: [{ id: 'merge', type: 'text', question: QUESTION }] },
+          { paneKey: PANE, worktreeId: workspaceId },
+          { requestId: 'worker-mute-question' }
+        )
+        expect(rig.ledger.snapshot()).toEqual([
+          expect.objectContaining({
+            title: QUESTION,
+            originalText: QUESTION,
+            source: expect.objectContaining({ id: askId, worktreeId: workspaceId }),
+            origin: expect.objectContaining({
+              paneKey: PANE,
+              workspaceLabel:
+                workspaceId === FLOATING_TERMINAL_WORKTREE_ID
+                  ? name
+                  : workspaceId === FOLDER
+                    ? 'Digest home'
+                    : 'mute-repo',
+              agentLabel: workspaceId === FLOATING_TERMINAL_WORKTREE_ID ? null : name,
+              projectLabel: workspaceId === FLOATING_TERMINAL_WORKTREE_ID ? null : 'Digest'
+            })
+          })
+        ])
+        expect(
+          rig.registry.answer(askId, { merge: { value: 'Keep open', source: 'input' } }, [])
+        ).toEqual({ committed: true })
+        await expect(
+          rig.registry.waitChunk(askId, 0, new AbortController().signal)
+        ).resolves.toMatchObject({
+          status: 'answered',
+          askId,
+          answers: { merge: { value: 'Keep open', source: 'input' } }
+        })
+        expect(rig.ledger.snapshot()).toEqual([])
+      } finally {
+        rig.close()
+      }
+    }
+  )
+
   it.each([null, 'remote'])(
     'names a floating terminal on host %s without changing its question or answer',
     async (connectionId) => {
