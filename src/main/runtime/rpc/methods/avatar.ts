@@ -52,13 +52,14 @@ export function bindAvatarStores(runtime: RuntimeConstructionServices, stores: A
 export function recordAvatarUserAnswer(
   runtime: RuntimeConstructionServices,
   itemId: string,
-  answer: Record<string, unknown>
+  answer: Record<string, unknown>,
+  method = 'needsYou.answer'
 ): void {
   try {
     avatarStores.get(runtime)?.log.append({
       kind: 'user-acted',
       target: null,
-      body: { method: 'needsYou.answer', itemId, answer }
+      body: { method, itemId, answer }
     })
   } catch (error) {
     console.warn('[avatar] an item answer could not be recorded', { itemId, error: String(error) })
