@@ -15,6 +15,7 @@ import { getWindowParkVisible, subscribeWindowParkVisibility } from '@/lib/windo
 export type PanelWatchdogOptions = {
   sendPing: (pingId: number) => void
   onUnresponsive: () => void
+  isPanelVisible?: () => boolean
   pingIntervalMs?: number
   pongTimeoutMs?: number
 }
@@ -43,16 +44,23 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     }
   }
 
+  const isVisible = (): boolean => getWindowParkVisible() && (options.isPanelVisible?.() ?? true)
+
+  const park = (): void => {
+    clearDeadline()
+    awaitedPingId = null
+  }
+
   const ping = (): void => {
-    if (!active || awaitedPingId !== null) {
-      // A ping is already outstanding; its deadline will fire first.
+    if (!active) {
       return
     }
-    // Why: an "unresponsive" badge on a hidden panel is invisible — detect it on resume
-    // before the user can interact. getWindowParkVisible, not raw visibilityState: macOS can
-    // wedge the latter at 'hidden' with no further visibilitychange, which would park the
-    // watchdog for the rest of the session.
-    if (!getWindowParkVisible()) {
+    // hidden sandbox renderers can be throttled independently of the host window
+    if (!isVisible()) {
+      park()
+      return
+    }
+    if (awaitedPingId !== null) {
       return
     }
     awaitedPingId = nextPingId++
@@ -60,6 +68,10 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
     const deadlineGeneration = generation
     deadlineTimer = setTimeout(() => {
       if (active && generation === deadlineGeneration && awaitedPingId !== null) {
+        if (!isVisible()) {
+          park()
+          return
+        }
         active = false
         if (pingTimer) {
           clearInterval(pingTimer)
@@ -85,11 +97,11 @@ export function createPanelWatchdog(options: PanelWatchdogOptions): PanelWatchdo
       clearDeadline()
       pingTimer = setInterval(ping, pingIntervalMs)
       unsubscribeVisibility?.()
-      // Why: the interval is never stopped, so without this a resume waits out the remaining
-      // interval before the first ping the hidden window skipped.
       unsubscribeVisibility = subscribeWindowParkVisibility(() => {
-        if (getWindowParkVisible()) {
+        if (isVisible()) {
           ping()
+        } else {
+          park()
         }
       })
       ping()
