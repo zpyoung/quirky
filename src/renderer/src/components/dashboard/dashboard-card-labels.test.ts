@@ -4,6 +4,7 @@ import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../../../shared/terminal-tab-types'
 import { QUIRKY_DISPATCH_PROMPT_LEAD_LINE } from '../../../../shared/quirky-dispatch-status-prompt'
 import { deriveGeneratedTabTitle } from '../../../../shared/agent-tab-title'
+import { normalizePromptField } from '../../../../shared/agent-status-field-normalization'
 import { dashboardPromptText, rowConversationName, rowTask } from './dashboard-card-labels'
 import type { DashboardAgentRow } from './useDashboardData'
 
@@ -144,7 +145,59 @@ describe('dashboard task text', () => {
   })
 
   it.each([
+    `<pasted_content id="62ff"> From the user's avatar. WRK6-9 (project:github:zpyoung/workday-shopscout; don't file another). The user asked: "ShopScout: when I ask for something I asked for before, tell`,
+    normalizePromptField(
+      `<pasted_content id="62ff">\nFrom the user's avatar. WRK6-9. The user asked: "ShopScout: when I ask for something I asked for before, tell\n</pasted_content id="62ff">`
+    )
+  ])('extracts the request after issue context in a folded or truncated paste', (prompt) => {
+    expect(dashboardPromptText({ prompt })).toBe(
+      'ShopScout: when I ask for something I asked for before, tell'
+    )
+  })
+
+  it.each([
+    `From your avatar: From the user's avatar. Thanks, I have your check. The user asked: "Give a repository my own name"`,
+    normalizePromptField(
+      `<pasted_content id="de68">\nFrom your avatar:\nFrom the user's avatar. The user asked: "Give a repository my own name"\n</pasted_content id="de68">`
+    ),
+    'From your avatar: Give a repository my own name'
+  ])('removes the transport header before finding the avatar request', (prompt) => {
+    expect(dashboardPromptText({ prompt })).toBe('Give a repository my own name')
+  })
+
+  it.each([
+    `From the user's avatar. The user says: "Check Hard layouts"`,
+    `From the user's avatar. The user said of PR #33: "Check Hard layouts"`
+  ])('keeps avatar corrections as readable requests', (prompt) => {
+    expect(dashboardPromptText({ prompt })).toBe('Check Hard layouts')
+  })
+
+  it.each(['<', '</', '</p', '</pasted_con', '</pasted_content id="brief'])(
+    'omits a closing paste tag cut at %s by the status limit',
+    (fragment) => {
+      const prefix = `<pasted_content id="brief"> From the user's avatar. The user asked: "`
+      const request = 'Compare prices'.padEnd(200 - prefix.length - 2 - fragment.length, '.')
+      const prompt = normalizePromptField(`${prefix}${request}"\n</pasted_content id="brief">`)
+      expect(prompt.endsWith(fragment)).toBe(true)
+      expect(dashboardPromptText({ prompt })).toBe(request)
+    }
+  )
+
+  it('removes paste tags from ordinary task previews without stripping literal tags in prose', () => {
+    expect(
+      dashboardPromptText({
+        prompt: '<pasted_content id="brief">\nShare layouts\n</pasted_content>'
+      })
+    ).toBe('Share layouts')
+    const prompt = 'Explain what <pasted_content id="brief"> means'
+    expect(dashboardPromptText({ prompt })).toBe(prompt)
+  })
+
+  it.each([
     QUIRKY_DISPATCH_PROMPT_LEAD_LINE,
+    'Read and carry out the brief at /workspace/workstreams/give-a-repository-my-own-name/brief.build.md',
+    '<pasted_content id="62ff"> From the user\'s avatar. WRK6-9 (project:github:zpyoung/workday-shopscout)',
+    'From your avatar:',
     'You are working inside Quirky, a multi-agent IDE.',
     "From the user's avatar. The user asked:",
     'Carry out this task from my Quirky',
@@ -192,6 +245,42 @@ describe('rowConversationName', () => {
     expect(rowConversationName(agent, false, undefined, undefined)).toBe('Share layouts')
   })
 
+  it.each([
+    `<pasted_content id="62ff"> From the user's avatar. WRK6-9 (project:github:zpyoung/workday-sho...`,
+    deriveGeneratedTabTitle(`<pasted_content id="62ff"> From the user's avatar. WRK6-9`),
+    `From your avatar: From the user's avatar. Thanks, I have your check...`,
+    deriveGeneratedTabTitle(`From your avatar: From the user's avatar. Thanks, I have your check`)
+  ])('replaces a wrapped inferred title with the live job: %s', (title) => {
+    const agent = taskRow(
+      `<pasted_content id="62ff"> From the user's avatar. WRK6-9. The user asked: "Compare prices"`,
+      { title: title ?? '', generatedTitle: title ?? '' }
+    )
+    expect(rowConversationName(agent, true, undefined, undefined)).toBe('Compare prices')
+  })
+
+  it('uses the workspace fallback instead of a brief file path', () => {
+    const prompt =
+      'Read and carry out the brief at /workspace/workstreams/give-a-repository-my-own-name/brief.build.md'
+    const agent = taskRow(prompt, {
+      title: prompt,
+      generatedTitle: deriveGeneratedTabTitle(prompt)
+    })
+    expect(rowConversationName(agent, true, undefined, undefined)).toBeUndefined()
+    expect(rowTask(agent)).toBe('')
+  })
+
+  it('uses a runtime job label when the worker received only a brief file path', () => {
+    const prompt = 'Read and carry out the brief at /workspace/brief.build.md'
+    const agent = taskRow(
+      prompt,
+      { title: prompt },
+      {
+        orchestration: { taskId: 'task-1', dispatchId: 'dispatch-1', taskTitle: 'Repository names' }
+      }
+    )
+    expect(rowConversationName(agent, false, undefined, undefined)).toBe('Repository names')
+  })
+
   it('leaves the worktree fallback available when a handoff has no task body', () => {
     const agent = taskRow(QUIRKY_DISPATCH_PROMPT_LEAD_LINE, {
       title: QUIRKY_DISPATCH_PROMPT_LEAD_LINE
@@ -232,6 +321,23 @@ describe('rowConversationName', () => {
     expect(rowConversationName(agent, false, undefined, undefined)).toBe(
       QUIRKY_DISPATCH_PROMPT_LEAD_LINE
     )
+  })
+
+  it.each([
+    '<pasted_content id="62ff"> My chosen title',
+    'From your avatar: My chosen title',
+    'Read and carry out the brief at /workspace/brief.build.md'
+  ])('keeps chosen names intact even when they resemble delivery instructions: %s', (title) => {
+    const overrides: Partial<TerminalTab>[] = [
+      { customTitle: title },
+      { quickCommandLabel: title },
+      { aiVaultTitle: { agent: 'claude', sessionId: 'session-a', kind: 'named', title } }
+    ]
+    for (const tabOverrides of overrides) {
+      expect(
+        rowConversationName(taskRow(DISPATCH_PROMPT, tabOverrides), false, undefined, undefined)
+      ).toBe(title)
+    }
   })
 
   it('publishes a provider title only for the split-pane session that owns it', () => {

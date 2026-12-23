@@ -103,11 +103,12 @@ describe('patchDashboardSnapshotFromAgentStatus', () => {
     expect(result.needsSnapshotRefresh).toBe(true)
   })
 
-  it('strips the avatar wrapper from live prompt previews', () => {
-    const result = patchDashboardSnapshotFromAgentStatus(
-      snapshot(),
-      event({ prompt: `From the user's avatar. The user asked: "Share layouts"` })
-    )
+  it.each([
+    `From the user's avatar. The user asked: "Share layouts"`,
+    `<pasted_content id="62ff"> From the user's avatar. WRK6-9. The user asked: "Share layouts"`,
+    `From your avatar: From the user's avatar. The user asked: "Share layouts"`
+  ])('strips the avatar wrapper from live prompt previews: %s', (prompt) => {
+    const result = patchDashboardSnapshotFromAgentStatus(snapshot(), event({ prompt }))
 
     expect(result.snapshot.cards[0]).toMatchObject({
       task: 'Share layouts',
