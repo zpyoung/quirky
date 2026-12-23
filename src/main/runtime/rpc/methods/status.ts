@@ -1,3 +1,4 @@
+import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../../../shared/terminal-guarded-prompt-capability'
 import { defineMethod } from '../core'
 import { getRemoteServerUpdaterSnapshot } from '../../remote-server-updater'
 import { getPublishedHostDescriptor } from '../../host-descriptor'
@@ -13,8 +14,10 @@ export const STATUS_METHODS = [
       await runtime.machineNameReady()
       const snapshot = getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
+      const status = runtime.getStatus()
       return {
-        ...runtime.getStatus(),
+        ...status,
+        capabilities: [...(status.capabilities ?? []), TERMINAL_GUARDED_PROMPT_CAPABILITY],
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
         appVersion: snapshot.appVersion,

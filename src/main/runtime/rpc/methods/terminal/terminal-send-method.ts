@@ -133,8 +133,15 @@ export async function sendTerminalInput(
   }
   const hasText = typeof params.text === 'string' && params.text.length > 0
   const hasSuffix = params.enter === true || params.interrupt === true
-  if (params.requireAgentStatus === 'sendable' && hasText && hasSuffix) {
-    // Why: guarded sends are two-phase; reject combined payload + submit so a guard flip can't cause partial delivery.
+  const guardedAgentPrompt =
+    params.requireAgentStatus === 'sendable' &&
+    params.agentPrompt === true &&
+    params.client?.type !== 'mobile' &&
+    hasText &&
+    params.enter === true &&
+    params.interrupt !== true
+  if (params.requireAgentStatus === 'sendable' && hasText && hasSuffix && !guardedAgentPrompt) {
+    // raw guarded writes stay two-phase; prompt delivery rechecks the guard before paste and Enter.
     return {
       send: {
         handle: params.terminal,
@@ -202,13 +209,14 @@ export async function sendTerminalInput(
         }
       : assertSendPreconditions
   const useSettledAgentPrompt =
-    params.agentPrompt === true &&
-    hasText &&
-    params.enter === true &&
-    params.interrupt !== true &&
-    params.client?.type === 'desktop' &&
-    (agentSession !== undefined ||
-      (await runtime.isTerminalRunningSettledPromptAgent(params.terminal)))
+    guardedAgentPrompt ||
+    (params.agentPrompt === true &&
+      hasText &&
+      params.enter === true &&
+      params.interrupt !== true &&
+      params.client?.type === 'desktop' &&
+      (agentSession !== undefined ||
+        (await runtime.isTerminalRunningSettledPromptAgent(params.terminal))))
   const reserveWrite =
     params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
       ? (ptyId: string): void => {
