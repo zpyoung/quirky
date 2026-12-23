@@ -24,7 +24,7 @@ export type WorkstreamProgress = {
 
 type ProgressPorts = {
   workspaces?: Pick<Context['workspaces'], 'inspect'>
-  sessions?: Pick<Context['sessions'], 'inspect'>
+  sessions?: Pick<Context['sessions'], 'inspect'> & Partial<Pick<Context['sessions'], 'list'>>
   repositoryReviews?: Context['repositoryReviews']
 }
 
@@ -96,6 +96,7 @@ export async function readWorkstreamProgress(
       return unavailable
     }
   })
+  let directory: Promise<Awaited<ReturnType<Context['sessions']['list']>> | null> | undefined
   const sessions = await readInBatches(ws.sessions, async (session): Promise<SessionProgress> => {
     if (session.stoppedAt) {
       return { sessionId: session.sessionId, state: 'ended', waitingReason: null }
@@ -113,11 +114,42 @@ export async function readWorkstreamProgress(
         projectKey: ws.projectKey,
         sessionId: session.sessionId
       })
-      return {
-        sessionId: session.sessionId,
-        state: live.found ? live.state : 'missing',
-        waitingReason: live.found ? live.waitingReason : null
+      if (live.found) {
+        return {
+          sessionId: session.sessionId,
+          state: live.state,
+          waitingReason: live.waitingReason
+        }
       }
+      // sessions.inspect only recognizes plugin launches; CLI workers live in the project directory.
+      if (context.sessions.list) {
+        directory ??= context.sessions.list({ projectKey: ws.projectKey }).catch(() => null)
+        const page = await directory
+        if (!page) {
+          return unavailable
+        }
+        const member = ws.members.find((m) => m.memberKey === session.memberKey)
+        const external = page.sessions.find((s) => s.sessionId === session.sessionId)
+        if (
+          external &&
+          member &&
+          external.workspaceId.replace(/^(worktree|folder):/, '') ===
+            member.workspaceId.replace(/^(worktree|folder):/, '')
+        ) {
+          if (session.hostId !== 'local') {
+            return unavailable
+          }
+          return {
+            sessionId: session.sessionId,
+            state: external.state,
+            waitingReason:
+              external.state === 'waiting' ? (external.unavailable ?? 'Waiting for input.') : null
+          }
+        }
+      }
+      return session.hostId !== 'local'
+        ? unavailable
+        : { sessionId: session.sessionId, state: 'missing', waitingReason: null }
     } catch {
       return unavailable
     }

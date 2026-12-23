@@ -5,6 +5,8 @@ import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
 import type { WorkstreamDecisions } from './domain/workstream-decisions'
 import type { WorkstreamLifecycle } from './domain/workstream-lifecycle'
+import { readWorkstreamProgress, type WorkstreamProgress } from './domain/workstream-progress'
+import type { WorkstreamRecord } from './domain/workstream-types'
 import type { WorkstreamsDb } from './store/workstreams-db'
 
 const createWorkstreamArgs = z.strictObject({
@@ -39,6 +41,27 @@ const createWorkstreamArgs = z.strictObject({
     .optional()
 })
 
+const attachMemberArgs = z.strictObject({
+  id: z.string().min(1),
+  expectedRevision: z.number().int().positive(),
+  workspaceId: z.string().min(1),
+  hostId: z.string().min(1),
+  label: z.string().min(1),
+  isFolder: z.boolean(),
+  repoId: z.string().min(1).nullable().optional(),
+  branch: z.string().nullable().optional(),
+  workers: z
+    .array(
+      z.strictObject({
+        sessionId: z.string().min(1),
+        agent: z.string().min(1),
+        model: z.string().nullable().optional(),
+        startedAt: z.iso.datetime().optional()
+      })
+    )
+    .optional()
+})
+
 function toolOutcome(result: { ok: true } | { ok: false; code: string; reason: string }) {
   return result.ok
     ? { ok: true as const, value: result }
@@ -48,7 +71,8 @@ function toolOutcome(result: { ok: true } | { ok: false; code: string; reason: s
 export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_list',
-    description: 'List active or archived workstreams in this project with optional search query.',
+    description:
+      'List workstreams with linked issues, saved summaries and live workspace, PR/MR and agent progress. Optional archive and search filters.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -60,7 +84,7 @@ export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_show',
     description:
-      'Show full details of a workstream: members, todos, decisions, rules, summary, activity.',
+      'Show a workstream with its linked issue, todos, decisions, saved summary and live workspace, PR/MR and agent progress.',
     inputSchema: {
       type: 'object',
       required: ['id'],
@@ -72,6 +96,12 @@ export const WORKSTREAM_TOOL_CATALOG = [
     description:
       'Create a workstream with home docs and optional local or remote repo and folder members. Set launchOrchestrator to start its coordinator; reuse operationId when retrying. Returns before startup finishes: orchestratorSessionId is null while starting. Read workstreams_show for the session ID or stopReason if stopped.',
     inputSchema: z.toJSONSchema(createWorkstreamArgs, { io: 'input' })
+  },
+  {
+    name: 'workstreams_member_attach',
+    description:
+      'Attach an existing CLI-created worktree or folder and its already-started worker sessions to a workstream. Read workstreams_show for expectedRevision. Include repoId and branch for PR/MR progress. Open agents in that workspace are discovered from the project session directory; optionally include workers with sessionId and agent to retain agents that have already ended or are remote. Repeat after starting agents later on the same workspace; existing members and sessions are not duplicated. If startedAt is unknown it defaults to registration time. This records associations; it does not launch or take ownership of the workspace or agents.',
+    inputSchema: z.toJSONSchema(attachMemberArgs, { io: 'input' })
   },
   {
     name: 'workstreams_todo_add',
@@ -224,7 +254,7 @@ export async function dispatchWorkstreamTool(
       skill: {
         name: 'quirky-workstreams',
         instructions:
-          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
+          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
       },
       tools: WORKSTREAM_TOOL_CATALOG
     }
@@ -232,18 +262,21 @@ export async function dispatchWorkstreamTool(
   const args = req.input ?? {}
   const actor = context.invocation?.subject ?? 'owner'
   switch (req.name) {
-    case 'workstreams_list':
-      return {
-        ok: true,
-        value: services.db.listWorkstreams(req.projectKey, {
-          includeArchived: Boolean(args.archived),
-          query: typeof args.query === 'string' ? args.query : undefined
-        })
+    case 'workstreams_list': {
+      const workstreams = services.db.listWorkstreams(req.projectKey, {
+        includeArchived: Boolean(args.archived),
+        query: typeof args.query === 'string' ? args.query : undefined
+      })
+      const value: (WorkstreamRecord & { progress: WorkstreamProgress })[] = []
+      for (const ws of workstreams) {
+        value.push({ ...ws, progress: await readWorkstreamProgress(context, ws) })
       }
+      return { ok: true, value }
+    }
     case 'workstreams_show': {
       const ws = services.db.getWorkstream(req.projectKey, z.string().parse(args.id))
       return ws
-        ? { ok: true, value: ws }
+        ? { ok: true, value: { ...ws, progress: await readWorkstreamProgress(context, ws) } }
         : { ok: false, code: 'not_found', message: 'Workstream not found.' }
     }
     case 'workstreams_create': {
@@ -256,6 +289,29 @@ export async function dispatchWorkstreamTool(
       return outcome.status === 'created'
         ? { ok: true, value: outcome.workstream }
         : { ok: false, code: outcome.code, message: outcome.reason }
+    }
+    case 'workstreams_member_attach': {
+      const { id, ...input } = attachMemberArgs.parse(args)
+      const ws = services.db.getWorkstream(req.projectKey, id)
+      const directory = await context.sessions
+        ?.list?.({ projectKey: req.projectKey })
+        .catch(() => null)
+      const discovered = (directory?.sessions ?? [])
+        .filter(
+          (session) =>
+            session.workspaceId.replace(/^(worktree|folder):/, '') ===
+              input.workspaceId.replace(/^(worktree|folder):/, '') &&
+            !ws?.sessions.some((registered) => registered.sessionId === session.sessionId)
+        )
+        .map((session) => ({ sessionId: session.sessionId, agent: session.agent ?? 'unknown' }))
+      return toolOutcome(
+        services.lifecycle.attachMember({
+          ...input,
+          workers: [...(input.workers ?? []), ...discovered],
+          projectKey: req.projectKey,
+          workstreamId: id
+        })
+      )
     }
     case 'workstreams_todo_add':
       return toolOutcome(
