@@ -67,6 +67,34 @@ describe('createPanelWatchdog visibility parking', () => {
     watchdog.stop()
   })
 
+  it('cancels an outstanding deadline while hidden and gives resume a fresh deadline', () => {
+    const sendPing = vi.fn()
+    const onUnresponsive = vi.fn()
+    const watchdog = createPanelWatchdog({
+      sendPing,
+      onUnresponsive,
+      pingIntervalMs: 10_000,
+      pongTimeoutMs: 5_000
+    })
+
+    watchdog.start()
+    vi.advanceTimersByTime(4_000)
+    setVisibility('hidden')
+    vi.advanceTimersByTime(30_000)
+    expect(onUnresponsive).not.toHaveBeenCalled()
+    expect(sendPing).toHaveBeenCalledTimes(1)
+
+    setVisibility('visible')
+    expect(sendPing.mock.calls.map(([pingId]) => pingId)).toEqual([0, 1])
+    watchdog.handlePong(0)
+    vi.advanceTimersByTime(4_999)
+    expect(onUnresponsive).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(onUnresponsive).toHaveBeenCalledTimes(1)
+
+    watchdog.stop()
+  })
+
   it('removes its visibility listener on stop', () => {
     const sendPing = vi.fn()
     const watchdog = createPanelWatchdog({

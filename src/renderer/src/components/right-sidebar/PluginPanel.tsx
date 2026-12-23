@@ -103,6 +103,9 @@ export function PluginPanelSurface({
   const watchdog = useMemo(
     () =>
       createPanelWatchdog({
+        isPanelVisible: () =>
+          iframeRef.current?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ??
+          false,
         sendPing: (pingId) =>
           iframeRef.current?.contentWindow?.postMessage({ type: PANEL_PING_TYPE, pingId }, '*'),
         onUnresponsive: () => {
@@ -183,10 +186,24 @@ export function PluginPanelSurface({
     if (!panelFrameKey || loadedFrameKey !== panelFrameKey) {
       return
     }
-    // The srcdoc prelude must install its pong listener before the first ping;
-    // otherwise a healthy panel can lose the startup ping and be suspended.
+    const frame = iframeRef.current
+    if (!frame) {
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) {
+        watchdog.start()
+      } else {
+        watchdog.stop()
+      }
+    })
+    observer.observe(frame)
+    // the srcdoc prelude must install its pong listener before the first ping
     watchdog.start()
-    return () => watchdog.stop()
+    return () => {
+      observer.disconnect()
+      watchdog.stop()
+    }
   }, [loadedFrameKey, panelFrameKey, watchdog])
 
   useEffect(() => {
