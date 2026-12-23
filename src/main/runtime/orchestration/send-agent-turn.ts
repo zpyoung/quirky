@@ -21,6 +21,11 @@ import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../shared/orchestratio
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-host'
 import { dispatchPreambleSendOptions, type DispatchPreambleSendOptions } from './preamble'
+import { AVATAR_MESSAGE_HEADER } from '../../../shared/avatar/avatar-agent-contract'
+import {
+  endAvatarChatReportWait,
+  waitForAvatarChatReport
+} from '../../avatar/avatar-chat-follow-up'
 
 /**
  * `now` hands the message over at once, joining a running turn as a steer. `queue` asks a busy chat
@@ -157,19 +162,46 @@ async function sendStructuredSessionTurn(
     body: turn.body,
     delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
   })
-  const result = await send.host.send(
-    { callerKey: send.callerKey },
-    {
-      ...message,
-      ...(turn.personsMessage ? { personsMessage: true as const } : {}),
-      ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {})
-    }
-  )
+  const first = turn.body.blocks[0]
+  const reportWait =
+    send.callerKey === 'avatar-agent-message' &&
+    first?.type === 'text' &&
+    first.text.startsWith(`${AVATAR_MESSAGE_HEADER}\n`)
+      ? waitForAvatarChatReport(send.sessionId, turn.operationId, Date.now())
+      : null
+  const result = await send.host
+    .send(
+      { callerKey: send.callerKey },
+      {
+        ...message,
+        ...(turn.personsMessage ? { personsMessage: true as const } : {}),
+        ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {})
+      }
+    )
+    .catch((error: unknown) => {
+      if (reportWait !== null) {
+        endAvatarChatReportWait(reportWait)
+      }
+      throw error
+    })
   if (!result.ok) {
+    if (reportWait !== null) {
+      endAvatarChatReportWait(reportWait)
+    }
     return { kind: 'refused', refusal: result.refusal }
   }
   const { clientMessageId } = result.value
+  if (reportWait !== null) {
+    reportWait.messageId = clientMessageId
+  }
   if ('queued' in result.value) {
+    if (reportWait !== null) {
+      if (result.value.queued.state === 'returned' || result.value.queued.state === 'withdrawn') {
+        endAvatarChatReportWait(reportWait)
+      } else {
+        reportWait.queuedMessageId = result.value.queued.messageId
+      }
+    }
     return { kind: 'queued', clientMessageId, queued: result.value.queued }
   }
   // Accepted is not delivered: the agent may still be starting. One budget, the caller's, covers
@@ -177,6 +209,9 @@ async function sendStructuredSessionTurn(
   // the answer `pending`, which the caller reports as a turn start nobody observed yet.
   const answered = agentSessionSendSubmission(result.value)
   if (send.admissionOnly || answered?.dispatchState !== 'pending') {
+    if (reportWait !== null && answered?.dispatchState === 'rejected') {
+      endAvatarChatReportWait(reportWait)
+    }
     return { kind: 'sent', clientMessageId, submission: answered }
   }
   // The submission's own id: a replayed `queue` turn whose draft went out answers with the
@@ -186,9 +221,13 @@ async function sendStructuredSessionTurn(
       budgetMs: send.budgetMs ?? ORCHESTRATION_READINESS_TIMEOUT_MS
     })
     .catch(() => undefined)
+  const submission = agentSessionSendSubmission(settled?.value) ?? answered
+  if (reportWait !== null && submission.dispatchState === 'rejected') {
+    endAvatarChatReportWait(reportWait)
+  }
   return {
     kind: 'sent',
     clientMessageId,
-    submission: agentSessionSendSubmission(settled?.value) ?? answered
+    submission
   }
 }
