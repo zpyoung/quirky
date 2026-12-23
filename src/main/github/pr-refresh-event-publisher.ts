@@ -8,10 +8,8 @@ import type {
 import { recordCoalescedCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-store'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 
-export type PRRefreshOutcomeObserver = (
-  candidate: GitHubPRRefreshCandidate,
-  outcome: PRRefreshOutcome
-) => void
+import type { PRRefreshOutcomeObserver } from './pr-refresh-observers'
+export type { PRRefreshOutcomeObserver } from './pr-refresh-observers'
 
 const DIAGNOSTIC_BREADCRUMB_MIN_INTERVAL_MS = 30_000
 
