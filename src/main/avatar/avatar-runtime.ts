@@ -11,6 +11,7 @@ import { structuredAgentSessionTabId } from '../../shared/structured-agent-sessi
 import type { AvatarSessionPort, AvatarTurnContext } from './avatar-gate'
 import { isAvatarHomeLocation } from './avatar-home'
 import { freshenInboxBatch } from './avatar-inbox'
+import { watchAvatarItemAnswers } from './avatar-item-answer-delivery'
 import {
   avatarToolProfile,
   verifyAvatarTools,
@@ -58,6 +59,7 @@ export class AvatarRuntime implements AvatarSessionPort {
   private cancelUsageTimer: (() => void) | null = null
   private attachedHost: AvatarSessionHost | null = null
   private detachHost: (() => void) | null = null
+  private readonly stopAnswerWatch: () => void
 
   private readonly relaunch: AvatarRelaunch
 
@@ -144,6 +146,16 @@ export class AvatarRuntime implements AvatarSessionPort {
       hostTurns: this.hostTurns,
       retired: this.retired,
       relaunch: this.relaunch
+    })
+    this.stopAnswerWatch = watchAvatarItemAnswers({
+      stores: deps.stores,
+      canDeliver: () =>
+        !this.lifecycle.switching && this.current.status === 'running' && !this.unmeteredMercury(),
+      serialized: (task) => this.serialized(task),
+      steerUserActions: (actions) => this.steerUserActions(actions),
+      wake: (batch) => this.wake(batch),
+      warn: (message, fields) => this.warn(message, fields),
+      now: () => this.now()
     })
   }
 
@@ -325,6 +337,7 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** Stops watching the host and clears timers; the session itself is left as it is. */
   dispose(): void {
+    this.stopAnswerWatch()
     this.detachHost?.()
     this.detachHost = null
     this.attachedHost = null
