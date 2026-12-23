@@ -8,6 +8,7 @@ const DEFAULT_PAGE_SIZE = 20
 
 const Agent = z.object({
   paneKey: z.string(),
+  terminalHandle: z.string().optional(),
   parentPaneKey: z.string().nullable().optional(),
   state: z.enum(['working', 'blocked', 'waiting', 'done']),
   agentType: z.string().nullable().optional(),
@@ -98,6 +99,12 @@ async function listAgents(
         ...(worktree.hostId === undefined ? {} : { executionHostId: worktree.hostId }),
         ...facts,
         state,
+        ...(agent.terminalHandle &&
+        agent.restoredUnconfirmed !== true &&
+        agent.chatProvider !== true &&
+        agent.agentType !== 'chat'
+          ? { target: { kind: 'terminal' as const, handle: agent.terminalHandle } }
+          : {}),
         displayName: preview(displayName),
         taskTitle: preview(taskTitle),
         prompt: preview(prompt),

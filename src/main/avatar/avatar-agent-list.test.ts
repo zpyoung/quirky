@@ -134,6 +134,61 @@ describe('agent.list through the avatar RPC boundary', () => {
     ])
   })
 
+  it.each([AVATAR_LOCAL_HOST_ID, REMOTE_HOST])(
+    'keeps a done terminal agent addressable on %s without a launch session id',
+    async (host) => {
+      const handle = 'term_issue_codex'
+      const harness = harnessFor(
+        [
+          workspace(0, [
+            agent(0, {
+              agentType: 'codex',
+              state: 'done',
+              terminalHandle: handle,
+              lastAssistantMessage: 'Should the share link include the map? A or B?'
+            })
+          ])
+        ],
+        host
+      )
+      const result = Result.parse(
+        (await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', host, args: {} })).result
+      )
+
+      expect(result.counts).toMatchObject({ done: 1 })
+      expect(result.agents[0]).toMatchObject({
+        host,
+        state: 'done',
+        terminalHandle: handle,
+        target: { kind: 'terminal', handle },
+        lastAssistantMessage: 'Should the share link include the map? A or B?'
+      })
+      harness.stores.database.close()
+    }
+  )
+
+  it('does not invent terminal targets for unconfirmed, unaddressed or chat rows', async () => {
+    const harness = harnessFor([
+      workspace(0, [
+        agent(0),
+        agent(1, { terminalHandle: '' }),
+        agent(2, { terminalHandle: 'term_restored', restoredUnconfirmed: true }),
+        agent(3, { terminalHandle: 'term_chat', chatProvider: true }),
+        agent(4, { terminalHandle: 'term_legacy_chat', agentType: 'chat' })
+      ])
+    ])
+    const result = Result.parse(
+      (await harness.gate.invoke(SESSION_ID, { verb: 'agent.list', args: {} })).result
+    )
+
+    expect(result.agents).toHaveLength(5)
+    for (const row of result.agents) {
+      expect(row).not.toHaveProperty('target')
+    }
+    expect(result.counts.unconfirmed).toBe(1)
+    harness.stores.database.close()
+  })
+
   it('pages agents even when they all belong to one folder workspace', async () => {
     const row = {
       ...workspace(

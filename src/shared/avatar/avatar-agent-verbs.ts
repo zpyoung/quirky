@@ -63,7 +63,7 @@ export const AVATAR_AGENT_VERBS = [
     name: 'agent.list',
     method: 'worktree.ps',
     summary:
-      'Read live agent counts and a short page of agent states on this host (or the named paired host); follow nextOffset for more',
+      'List agents on this or a paired host; reuse returned targets for agent.read/message. A done turn can still take a reply. Follow nextOffset for more',
     effect: 'read',
     tier: 'core',
     args: AvatarAgentListArgs,
