@@ -109,6 +109,7 @@ export function structuredHostStub(
     readCurrentRequests: vi.fn(() => ({ json: '[]', nextCursor: null })),
     sessionAgent: vi.fn(() => null),
     switchHarness: vi.fn(async () => ({ ok: false, refusal: { code: 'agent_session_conflict' } })),
+    turnRevert: vi.fn(async () => ({ ok: true, replayed: false })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
     readItemBody: vi.fn(() => null),
     journalSnapshot: vi.fn(() => ({

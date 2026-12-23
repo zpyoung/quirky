@@ -55,6 +55,13 @@ export type StructuredAgentSessionRewindCheckpoints = {
   rewoundCheckpointIds: (sessionId: string, targetItemId: string) => Promise<string[]>
   drainDeletingCheckpoints: () => Promise<void>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
+  /** Runs `task` as a file restore of `cwd`: overlapping restores wait their turn, and no send in
+   *  it reaches an agent until the task settles. */
+  runWithWorkspaceRestoreFence: <T>(
+    sessionId: string,
+    cwd: string,
+    task: () => Promise<T>
+  ) => Promise<T>
   /** The other chats and terminal agents working in `cwd` right now, by name. */
   listActiveWriters: (cwd: string, excludingSessionId: string) => Promise<TurnChangesWriter[]>
 }
@@ -336,6 +343,16 @@ export function createStructuredAgentSessionRewindCheckpoints(
       return (await storage.read({ kind: 'list-session', sessionId }))
         .filter((row) => row.capturedAt >= target.capturedAt && !isRewindUndoItemId(row.itemId))
         .map((row) => row.itemId)
+    },
+    runWithWorkspaceRestoreFence: (sessionId, cwd, task) => {
+      const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
+      // bracket access: a revert must queue on the same locks the service's restores hold. No
+      // session owns the fence, so this chat's own sends wait too.
+      return getService()['workspaceLocks'].runRestore(
+        cwd,
+        task,
+        workspaceId !== undefined ? { workspaceId } : {}
+      )
     },
     drainDeletingCheckpoints: () => getService().drainDeletingCheckpoints(),
     deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId)

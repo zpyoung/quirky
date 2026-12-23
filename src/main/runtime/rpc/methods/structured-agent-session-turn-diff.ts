@@ -9,8 +9,9 @@ import {
   AgentSessionTurnDiffParams,
   type AgentSessionTurnDiffResult
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
-import { gitExecFileAsync, gitStreamStdout } from '../../../git/runner'
+import { gitExecFileAsync } from '../../../git/runner'
 import { turnChangesIdentity } from '../../../native-chat/agent-session-timeline/turn-changes-item'
+import { readTurnFilePatch } from '../../../native-chat/turn-review/revert/turn-file-patch'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session-launch-directory'
 import { isRecord } from '../../../../shared/agent-status-child-work-value-guards'
 import { defineMethod } from '../core'
@@ -27,10 +28,6 @@ export type TurnDiffSource = {
   directory: () => Promise<string | null>
   /** Whether a reviewed turn's snapshots aged out, when git may still hold their objects. */
   expired?: (turnId: string) => Promise<boolean>
-}
-
-function literalPathspecEnv(): NodeJS.ProcessEnv {
-  return { ...process.env, GIT_LITERAL_PATHSPECS: '1' }
 }
 
 async function treesAreHeld(directory: string, trees: readonly string[]): Promise<boolean> {
@@ -77,44 +74,19 @@ export async function readTurnDiff(
     return { ok: false, reason: TREE_PROBE_FAILED_WITH_EXIT_CODE(error) ? 'gone' : 'failed' }
   }
   const renamedFrom = body.files.find((file) => file.path === path)?.oldPath
-  const chunks: string[] = []
-  let bytes = 0
-  let truncated = false
   try {
-    await gitStreamStdout(
-      [
-        'diff',
-        '--no-color',
-        '--no-ext-diff',
-        '--no-textconv',
-        '-M',
-        // a turn that ran in a subfolder names paths from there, whatever diff.relative says
-        '--relative',
-        fromTree,
-        toTree,
-        '--',
-        ...(renamedFrom === undefined ? [] : [renamedFrom]),
-        path
-      ],
-      {
-        cwd: directory,
-        env: literalPathspecEnv(),
-        onStdout: (chunk) => {
-          bytes += Buffer.byteLength(chunk, 'utf8')
-          chunks.push(chunk)
-          if (bytes > TURN_DIFF_MAX_BYTES) {
-            truncated = true
-            return true
-          }
-          return false
-        }
-      }
-    )
+    const { patch, truncated } = await readTurnFilePatch({
+      directory,
+      fromTree,
+      toTree,
+      path,
+      ...(renamedFrom === undefined ? {} : { renamedFrom }),
+      maxBytes: TURN_DIFF_MAX_BYTES
+    })
+    return { ok: true, patch: truncated ? utf8Head(patch, TURN_DIFF_MAX_BYTES) : patch, truncated }
   } catch {
     return { ok: false, reason: 'failed' }
   }
-  const patch = chunks.join('')
-  return { ok: true, patch: truncated ? utf8Head(patch, TURN_DIFF_MAX_BYTES) : patch, truncated }
 }
 
 export const STRUCTURED_AGENT_SESSION_TURN_DIFF_METHODS = [
