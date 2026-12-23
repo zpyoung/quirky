@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AvatarAnswerFields } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RULE_CONDITION_VALUES,
@@ -84,7 +85,7 @@ const SettleArgs = z.object({
   itemId: z.string(),
   ruleId: z.string(),
   expectedQuestionDigest: z.string().optional(),
-  answer: z.object({ optionId: z.string().optional(), text: z.string().optional() })
+  answer: AvatarAnswerFields
 })
 const PassArgs = z.object({ itemIds: z.array(z.string()), summary: z.string().optional() })
 const RuleAddArgs = z.object({
