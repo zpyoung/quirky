@@ -17,6 +17,45 @@ function makeRuntime(overrides: Partial<QuirkyRuntimeService>): QuirkyRuntimeSer
 }
 
 describe('terminal agent prompt send RPC', () => {
+  it.each([true, false])(
+    'keeps avatar writes out of person-input evidence, settled=%s',
+    async (settled) => {
+      const sendTerminal = vi
+        .fn()
+        .mockResolvedValue({ handle: 'terminal-1', accepted: true, bytesWritten: 19 })
+      const sendTerminalAgentPrompt = vi
+        .fn()
+        .mockResolvedValue({ handle: 'terminal-1', accepted: true, bytesWritten: 19 })
+      const runtime = makeRuntime({
+        resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
+        getDriver: vi.fn().mockReturnValue({ kind: 'idle' }),
+        isTerminalRunningSettledPromptAgent: vi.fn().mockResolvedValue(settled),
+        sendTerminal,
+        sendTerminalAgentPrompt
+      })
+      const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
+      const response = await dispatcher.dispatch(
+        makeRequest({
+          terminal: 'terminal-1',
+          text: 'From the avatar: review this change',
+          enter: true,
+          agentPrompt: true,
+          client: { id: 'avatar', type: 'desktop' }
+        }),
+        { caller: { kind: 'avatar', sessionId: 'avatar-1' } }
+      )
+
+      expect(response.ok).toBe(true)
+      const sent = settled ? sendTerminalAgentPrompt : sendTerminal
+      expect(sent).toHaveBeenCalledWith(
+        'terminal-1',
+        expect.anything(),
+        expect.objectContaining({ inputKind: 'orchestration' })
+      )
+      expect(settled ? sendTerminal : sendTerminalAgentPrompt).not.toHaveBeenCalled()
+    }
+  )
+
   it('routes an explicit CLI agent prompt through settled prompt delivery', async () => {
     const sendTerminal = vi.fn()
     const sendTerminalAgentPrompt = vi.fn().mockResolvedValue({

@@ -45,7 +45,7 @@ export class AvatarPass {
 
   /**
    * Batches the named items that are still held, in one transaction, so a deadline can never
-   * deliver one of them too. Refused when none of them is held.
+   * deliver one of them too. Refused when none of them is held; avatar reports are never passed.
    */
   async pass(args: { itemIds: string[]; summary?: string }): Promise<{ batchId: string }> {
     const { stores } = this.deps
@@ -72,7 +72,7 @@ export class AvatarPass {
     if (batched.length === 0) {
       throw new AvatarGateError(
         'avatar_verb_refused',
-        'None of those items is still held, so there is nothing to pass.',
+        'None of those items is still held for the user. Read agent reports as updates, without asking for acknowledgment.',
         { itemIds: args.itemIds }
       )
     }

@@ -147,6 +147,57 @@ describe('appendClaudeSuppressionFlags', () => {
 })
 
 describe('applyClaudeSuppressionFlagsToResumeCommand', () => {
+  const legacySystemPromptPair =
+    "'--append-system-prompt' 'When you need to ask the user a question, run the quirky ask CLI (see the quirky-ask skill) instead of asking in chat.'"
+
+  it('refreshes the report guidance in a captured Quirky-owned prompt', () => {
+    const result = applyClaudeSuppressionFlagsToResumeCommand({
+      agent: 'claude',
+      shell: 'posix',
+      command: `claude --resume abc ${disallowedPair} ${legacySystemPromptPair}`,
+      claudeSuppressionFlags: FLAGS
+    })
+
+    expect(result).toBe(`claude --resume abc ${disallowedPair} ${systemPromptPair}`)
+  })
+
+  it('removes the historical Quirky-owned prompt when suppression is disabled', () => {
+    const result = applyClaudeSuppressionFlagsToResumeCommand({
+      agent: 'claude',
+      shell: 'posix',
+      command: `claude --resume abc ${disallowedPair} ${legacySystemPromptPair}`,
+      claudeSuppressionFlags: null
+    })
+
+    expect(result).toBe('claude --resume abc')
+  })
+
+  it('leaves historical guidance untouched until the host verdict arrives', () => {
+    const captured = `claude --resume abc ${disallowedPair} ${legacySystemPromptPair}`
+    expect(
+      applyClaudeSuppressionFlagsToResumeCommand({
+        agent: 'claude',
+        shell: 'posix',
+        command: captured
+      })
+    ).toBe(captured)
+  })
+
+  it.each([{ verdict: FLAGS }, { verdict: null }])(
+    'preserves a user-authored prompt when reconciling $verdict',
+    ({ verdict }) => {
+      const captured = "claude --resume abc '--append-system-prompt' 'Report in my own format.'"
+      const result = applyClaudeSuppressionFlagsToResumeCommand({
+        agent: 'claude',
+        shell: 'posix',
+        command: captured,
+        claudeSuppressionFlags: verdict
+      })
+
+      expect(result).toBe(verdict === null ? captured : `${captured} ${disallowedPair}`)
+    }
+  )
+
   it('does not duplicate flags already baked into the captured command', () => {
     const captured = `claude --resume abc ${disallowedPair} ${systemPromptPair}`
     const result = applyClaudeSuppressionFlagsToResumeCommand({

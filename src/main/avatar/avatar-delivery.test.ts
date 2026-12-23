@@ -15,6 +15,8 @@ import { AvatarHeldItemsFile } from './avatar-hold-persistence'
 import { AvatarPass, avatarBatchNotificationId, type AvatarBatchNotice } from './avatar-pass'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { createAvatarStores } from './avatar-stores'
+import { askOfferInput, finishedTurnOfferInput, decisionOfferInput } from './avatar-offer-inputs'
+import { countNeedsYou, needsYouItemView } from '../../shared/needs-you/needs-you-types'
 
 const START = Date.UTC(2026, 11, 4, 12, 0, 0)
 
@@ -287,6 +289,106 @@ describe('AvatarPass delivery across a crash', () => {
       expect(again.notices).toEqual([])
     }
   )
+
+  it.each(['agent-session', 'terminal'] as const)(
+    'does not turn a held %s report into a needs-you notification',
+    async (sourceKind) => {
+      const process = passProcess()
+      const update = process.stores.inbox.save(
+        inboxItem({
+          kind: 'finished',
+          source: { kind: sourceKind, id: 'agent-1' },
+          holdKey: `report:${sourceKind}`
+        })
+      )
+
+      await expect(process.pass.pass({ itemIds: [update.id] })).rejects.toMatchObject({
+        code: 'avatar_verb_refused'
+      })
+
+      expect(process.notices).toEqual([])
+      expect(process.stores.deliveries.listSendingBatches()).toEqual([])
+      expect(process.stores.deliveries.receipt(update.id)).toBeNull()
+      expect(process.stores.inbox.get(update.id)?.state).toBe('held')
+    }
+  )
+
+  it('counts genuine questions, including nonblocking decisions, but not a terminal report', async () => {
+    const process = passProcess()
+    const report = process.stores.inbox.save(
+      inboxItem(
+        finishedTurnOfferInput({
+          terminalHandle: 'term-shopscout',
+          paneKey: 'tab:11111111-1111-4111-8111-111111111111',
+          workspaceId: 'folder:shopscout',
+          turnId: 'report-1',
+          lastAssistantMessage: 'The import is ready to try.'
+        })
+      )
+    )
+    const ask = process.stores.inbox.save(
+      inboxItem(
+        askOfferInput({
+          hostId: AVATAR_LOCAL_HOST_ID,
+          askId: 'ask-source',
+          worktreeId: 'folder:shopscout',
+          paneKey: null,
+          spec: {
+            questions: [
+              {
+                id: 'source',
+                type: 'select',
+                question: 'Which source should the next import use?',
+                options: [
+                  { value: 'google', label: 'Google Shopping' },
+                  { value: 'manual', label: 'Manual upload' }
+                ]
+              }
+            ]
+          }
+        })
+      )
+    )
+    const decision = process.stores.inbox.save(
+      inboxItem(
+        decisionOfferInput({
+          workstreamId: 'ws-shopscout',
+          worktreeId: 'folder:shopscout',
+          question: 'Should the next import include archived products?',
+          canMove: true,
+          decision: {
+            id: 'decision-archived',
+            floor: null,
+            source: { kind: 'liaison', workerSessionId: null, requestId: null },
+            options: [
+              { id: 'include', label: 'Include archived products' },
+              { id: 'exclude', label: 'Exclude archived products' }
+            ]
+          }
+        })
+      )
+    )
+
+    const { batchId } = await process.pass.pass({ itemIds: [report.id, ask.id, decision.id] })
+
+    expect(process.notices).toEqual([expect.objectContaining({ count: 2 })])
+    expect(process.stores.deliveries.getBatch(batchId)?.itemIds).toEqual([ask.id, decision.id])
+    const waiting = process.stores.inbox.listByState(['batched'])
+    expect(countNeedsYou(waiting.map(needsYouItemView))).toBe(2)
+    expect(process.stores.inbox.get(ask.id)).toMatchObject({
+      state: 'batched',
+      answerOptions: ask.answerOptions,
+      settledBy: null
+    })
+    expect(process.stores.inbox.get(decision.id)).toMatchObject({
+      state: 'batched',
+      blocked: false,
+      answerOptions: decision.answerOptions,
+      settledBy: null
+    })
+    expect(process.stores.deliveries.receipt(report.id)).toBeNull()
+    expect(process.stores.inbox.get(report.id)?.state).toBe('held')
+  })
 
   it('drops a remote item its host already delivered directly, and one whose host is unreachable', async () => {
     const first = passProcess()
