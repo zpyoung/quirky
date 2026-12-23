@@ -118,6 +118,7 @@ export const createPullRequestActions = (
     const inflightRequest = inflightPRRequests.get(cacheKey)
     if (
       inflightRequest &&
+      !options?.supersede &&
       (!options?.force || inflightRequest.force) &&
       inflightRequest.lookupHintKey === lookupHintKey &&
       !linkedRefetch

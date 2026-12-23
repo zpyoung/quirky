@@ -24,6 +24,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page-github-dialog-state-authority'
 import type { GitHubPRMergeStatePresentation } from '@/components/github-pr-merge-state'
+import { refreshMergedPullRequest } from './refresh-merged-pull-request'
 
 export async function changePullRequestState(args: {
   canMutateState: boolean
@@ -203,6 +204,9 @@ export async function mergePullRequest(args: {
       sourceContext: args.sourceContext
     })
     args.applyStatePatch('merged')
+    void refreshMergedPullRequest(useAppStore.getState(), args).catch((error) => {
+      console.warn('Failed to refresh merged pull request:', error)
+    })
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
