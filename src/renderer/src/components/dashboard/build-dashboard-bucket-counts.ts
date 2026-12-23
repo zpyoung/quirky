@@ -1,4 +1,5 @@
 import type { DashboardBucket } from '../../../../shared/dashboard-snapshot'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import type { DashboardSnapshotState } from './build-dashboard-snapshot'
 import {
   collectActiveDashboardWorkspaces,
@@ -33,6 +34,8 @@ type ActiveWorkspacesMemo = {
   worktreesByRepo: unknown
   folderWorkspaces: unknown
   projectGroups: unknown
+  floatingTabs: unknown
+  floatingUnifiedTabs: unknown
   workspaces: ActiveDashboardWorkspace[]
 }
 
@@ -64,9 +67,8 @@ export function createDashboardBucketCountsCache(): DashboardBucketCountsCache {
  * The workspace descriptor list, reused by identity while its inputs hold.
  *
  * `collectActiveDashboardWorkspaces(state, false)` allocates one descriptor per
- * workspace (hundreds, in a large install) and, with metadata off, reads only the
- * four slices keyed here — see the read-set note on `DashboardWorkspaceState`.
- * Every other slice it can touch sits behind an `includeMapMetadata` gate.
+ * workspace (hundreds, in a large install). Its metadata-free inputs are keyed here,
+ * including floating tab buckets for agents outside registered workspaces.
  */
 function selectActiveDashboardWorkspaces(
   state: DashboardWorkspaceState,
@@ -78,7 +80,9 @@ function selectActiveDashboardWorkspaces(
     memo.repos === state.repos &&
     memo.worktreesByRepo === state.worktreesByRepo &&
     memo.folderWorkspaces === state.folderWorkspaces &&
-    memo.projectGroups === state.projectGroups
+    memo.projectGroups === state.projectGroups &&
+    memo.floatingTabs === state.tabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] &&
+    memo.floatingUnifiedTabs === state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID]
   ) {
     return memo.workspaces
   }
@@ -89,6 +93,8 @@ function selectActiveDashboardWorkspaces(
       worktreesByRepo: state.worktreesByRepo,
       folderWorkspaces: state.folderWorkspaces,
       projectGroups: state.projectGroups,
+      floatingTabs: state.tabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID],
+      floatingUnifiedTabs: state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID],
       workspaces
     }
   }
@@ -152,7 +158,7 @@ function tallyWorktreeRows(
  * Derive sidebar counts without allocating dashboard cards or metadata.
  *
  * With a cache, three layers reuse work independently: the workspace descriptor
- * list while its four slices hold, each worktree's row pipeline while its own
+ * list while its inventory inputs hold, each worktree's row pipeline while its own
  * inputs hold (see worktree-agent-rows-cache), and each worktree's bucket tally
  * while its rows and the acknowledgement map hold. An acknowledgement write
  * therefore recounts without rebuilding any rows, as before. `generation` must

@@ -11,6 +11,7 @@ import {
   TUI_AGENT_AUTO_PICK_ORDER
 } from '../../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/runtime-agent-inventory-key'
 
@@ -114,6 +115,9 @@ export function buildDashboardWorktreeLaunchOptions(
 
   const result: Record<string, TuiAgent[]> = {}
   for (const [worktreeId, repoId] of repoIdByWorktreeId) {
+    if (isFloatingWorkspaceId(worktreeId)) {
+      continue
+    }
     // Past the validator's bound the snapshot itself would be rejected, so the
     // launcher goes quiet for the tail rather than taking the board down.
     if (Object.keys(result).length >= DASHBOARD_MAX_LAUNCH_WORKTREES) {
