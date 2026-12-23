@@ -6,6 +6,7 @@ import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
+import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
 import {
@@ -30,6 +31,7 @@ async function requireProject(context: Context, projectKey: string): Promise<voi
 async function openServices(context: Context): Promise<WorkstreamServices> {
   const dir = await context.profile.directory()
   const db = new WorkstreamsDb(join(dir.path, 'workstreams.db'))
+  recoverInterruptedOrchestratorRestarts(db, context.invocation?.projectKeys ?? [])
   const lifecycle = new WorkstreamLifecycle(db, {
     workspaces: context.workspaces,
     sessions: context.sessions,

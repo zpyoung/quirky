@@ -210,6 +210,7 @@ export function sessionsOwner(
       if (OUTCOME_UNKNOWN.test(failure)) {
         throw new Error(`Launch outcome unknown: ${failure}`)
       }
+      await launches.delete(key)
       return refused(/\bssh\b/i.test(failure) ? 'peer_offline' : 'launch_failed', response.message)
     }
     const result = response.result
@@ -286,7 +287,7 @@ export function sessionsOwner(
   }
 
   const open = async (pluginKey: string, projectKey: string, scope: ProjectWorkspaces) =>
-    openSessions(host, store, scope, await launchedBy(pluginKey, projectKey))
+    openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
 
   return {
     launch(pluginKey, params, custodyProjectKey = params.projectKey) {

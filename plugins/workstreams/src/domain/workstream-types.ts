@@ -119,6 +119,7 @@ export type WorkstreamRecord = {
   orchestratorModel: string | null
   orchestratorSessionId: string | null
   orchestratorRestartCount: number
+  orchestratorRestart?: { ownerId: string; lifecycleEpoch: number } | null
   liaisonEnabled: boolean
   liaisonAgent: string
   liaisonModel: string | null
