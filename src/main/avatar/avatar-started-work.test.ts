@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'
 import {
   AGENT_DONE_QUIET_MS,
@@ -8,6 +9,23 @@ import {
 } from '../../shared/agent-transitions'
 import { countNeedsYou, needsYouItemView } from '../../shared/needs-you/needs-you-types'
 import { AvatarTerminalFollowUp } from './avatar-terminal-follow-up'
+import {
+  recordedTerminalReportRows,
+  recordedTerminalReportCases,
+  terminalReportCommandParams
+} from './avatar-terminal-report-rows.test-fixture'
+import { readAvatarTerminalReport } from './avatar-terminal-report'
+import { AgentTransitionDetector } from '../agent-hooks/agent-transition-detector'
+import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { buildRegistry, isStreamingMethod } from '../runtime/rpc/core'
+import { AGENT_MENTION_METHODS } from '../runtime/rpc/methods/agent-mention'
+import * as mentionRuntime from '../runtime/agent-mentions/agent-mention-runtime'
+import { AgentMentionService } from '../runtime/agent-mentions/agent-mention-service'
+import {
+  chatRecord,
+  mentionTestDirectory,
+  mentionTestStore
+} from '../runtime/agent-mentions/agent-mention-test-store.test-fixture'
 import { AVATAR_AGENT_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
@@ -495,6 +513,7 @@ describe('avatar follow-up from terminal agents', () => {
 
   afterEach(() => {
     followUp.dispose()
+    vi.restoreAllMocks()
     harness.stores.database.close()
     for (const address of [handle, paneKey]) {
       const wait = pendingAvatarChatReport(avatarTerminalReportKey(address))
@@ -645,6 +664,275 @@ describe('avatar follow-up from terminal agents', () => {
       expect(rig.woken).toHaveLength(1)
       expect(terminalItems()[0]?.source.worktreeId).toBe(workspaceId)
       expect(rig.delivered).toEqual([])
+    }
+  )
+
+  it.each(recordedTerminalReportCases)(
+    'accepts a $agent $delivery report against recorded hook rows without a witnessed opening',
+    async ({ agent, delivery, recorded }) => {
+      const result = recorded.lastAssistantMessage ?? 'Review round 1 of 2, PR #38: no blockers.'
+      const sendReport = async (): Promise<void> => {
+        row = { ...recorded, paneKey }
+        const detector = new AgentTransitionDetector({
+          resolveTabWorktreeId: () => WORKSPACE,
+          subscribeToPtyExit: () => () => {},
+          now: Date.now
+        })
+        detector.subscribe((change) => followUp.observe(change))
+        const detach = detector.attach({
+          getStatusSnapshot: () => (row === null ? [] : [row]),
+          getStatusSnapshotForPane: () => (row === null ? [] : [row]),
+          subscribeStatusRowMutations: () => () => {}
+        })
+        const wait = pendingAvatarChatReport(
+          avatarTerminalReportKey(delivery === 'launch' ? paneKey : handle)
+        )
+        if (wait === null) {
+          throw new Error('the send must arm its report before delivery')
+        }
+        const report = readAvatarTerminalReport(
+          `[avatar-terminal-report:${wait.messageId}] ${result}`
+        )
+        if (report === null) {
+          throw new Error('the report must carry its request header')
+        }
+        expect(followUp.receiveReport({ paneKey, handle, workspaceId: WORKSPACE, ...report })).toBe(
+          true
+        )
+        expect(followUp.receiveReport({ paneKey, handle, workspaceId: WORKSPACE, ...report })).toBe(
+          false
+        )
+        detach()
+      }
+      if (delivery === 'launch') {
+        harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'agent.launch', async (params) => {
+          const launch = z
+            .object({
+              paneKey: z.string(),
+              prompt: z.object({ text: z.string(), delivery: z.literal('submit') })
+            })
+            .parse(params)
+          paneKey = launch.paneKey
+          const wait = pendingAvatarChatReport(avatarTerminalReportKey(paneKey))
+          expect(launch.prompt.text).toContain(`[avatar-terminal-report:${wait?.messageId}]`)
+          await sendReport()
+          return {
+            outcome: { kind: 'terminal', handle, paneKey },
+            worktreeId: WORKSPACE,
+            receipt: {
+              mode: 'terminal',
+              preferred: 'terminal',
+              reason: 'requested',
+              detail: 'Terminal'
+            },
+            prompt: { outcome: 'handed-to-terminal', delivery: 'submit' }
+          }
+        })
+        await harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.launch',
+          args: { worktree: FOLDER_WORKTREE, agent, prompt: 'Review this work.' }
+        })
+      } else {
+        await message()
+        const send = harness.rpc.calls.find((call) => call.method === 'terminal.send')
+        const prompt = z.object({ text: z.string() }).parse(send?.params).text
+        expect(prompt).toContain(
+          `[avatar-terminal-report:${pendingAvatarChatReport(avatarTerminalReportKey(handle))?.messageId}]`
+        )
+        await sendReport()
+      }
+      await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+      expect(rig.woken).toHaveLength(1)
+      expect(terminalItems()).toEqual([
+        expect.objectContaining({
+          kind: 'finished',
+          blocked: false,
+          directNotice: null,
+          source: { kind: 'terminal', id: handle, worktreeId: WORKSPACE }
+        })
+      ])
+      expect(terminalItems()[0]?.originalText).toContain(result)
+      expect(countNeedsYou(terminalItems().map(needsYouItemView))).toBe(0)
+      expect(rig.delivered).toEqual([])
+    }
+  )
+
+  it('routes the terminal report RPC to the avatar inbox rather than a direct chat turn', async () => {
+    await message()
+    const wait = pendingAvatarChatReport(avatarTerminalReportKey(handle))
+    const avatarId = rig.avatar.runtime.currentSessionId()
+    if (wait === null || avatarId === null) {
+      throw new Error('the avatar and its pending report must exist')
+    }
+    const reporter = 'claude_reporter_1'
+    if (!isQuirkySessionId(reporter)) {
+      throw new Error('the reporting chat must have a Quirky session ID')
+    }
+    const store = mentionTestStore(
+      [
+        chatRecord(avatarId, { mentionHandle: 'avatar-chat' }),
+        chatRecord(reporter, { mentionHandle: 'reporter' })
+      ],
+      () => []
+    )
+    const host = mentionRuntime.createAgentMentionHostPort()
+    const sendTurn = vi.spyOn(host, 'sendTurn')
+    const directory = mentionTestDirectory(store, {
+      list: () => [{ terminalHandle: handle, agent: 'claude', name: null, workspaceId: WORKSPACE }],
+      deliver: async () => 'accepted'
+    })
+    expect(await directory.resolve(`quirky_session_id:${avatarId}`)).toMatchObject({ ok: false })
+    vi.spyOn(mentionRuntime, 'agentMentionServiceFor').mockReturnValue(
+      new AgentMentionService({ directory, host })
+    )
+    const runtime = new QuirkyRuntimeService()
+    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(paneKey)
+    vi.spyOn(runtime, 'getTerminalWorktreeIdForPaneKey').mockReturnValue(WORKSPACE)
+    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(handle)
+    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue(processIncarnation)
+    const method = buildRegistry(AGENT_MENTION_METHODS).get('agentMention.send')
+    if (method === undefined || method.params === null || isStreamingMethod(method)) {
+      throw new Error('the ping RPC must be registered')
+    }
+    const send = harness.rpc.calls.find((call) => call.method === 'terminal.send')
+    const prompt = z.object({ text: z.string() }).parse(send?.params).text
+    const params = {
+      fromTerminal: handle,
+      ...terminalReportCommandParams(prompt, 'Review clean; start the next step.')
+    }
+    const parsedParams = method.params.parse(params)
+    await expect(
+      method.handler(method.params.parse({ ...params, text: 'Ordinary ping.' }), {
+        runtime,
+        caller: { kind: 'local-cli' }
+      })
+    ).rejects.toMatchObject({ code: 'mention_target_unreachable' })
+    await expect(
+      method.handler(parsedParams, {
+        runtime,
+        caller: { kind: 'local-cli' },
+        orchestrationCaller: {
+          sessionId: reporter,
+          quirkySessionId: reporter,
+          address: `quirky_session_id:${reporter}`,
+          terminalHandle: null,
+          paneKey: null,
+          workspaceId: WORKSPACE
+        }
+      })
+    ).rejects.toMatchObject({ code: 'mention_target_unreachable' })
+    expect(pendingAvatarChatReport(avatarTerminalReportKey(handle))).toBe(wait)
+    expect(terminalItems()).toEqual([])
+    await expect(
+      method.handler(parsedParams, { runtime, caller: { kind: 'local-cli' } })
+    ).resolves.toMatchObject({ delivery: 'accepted' })
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(rig.woken).toHaveLength(1)
+    expect(terminalItems()[0]?.originalText).toContain('Review clean; start the next step.')
+    expect(sendTurn).not.toHaveBeenCalled()
+    await expect(
+      method.handler(parsedParams, { runtime, caller: { kind: 'local-cli' } })
+    ).rejects.toMatchObject({ code: 'mention_reply_unknown' })
+    expect(rig.woken).toHaveLength(1)
+  })
+
+  it('keeps the explicit report available when a late hook changes the turn clock', async () => {
+    await message()
+    const wait = pendingAvatarChatReport(avatarTerminalReportKey(handle))
+    if (wait === null) {
+      throw new Error('the terminal message must arm a report')
+    }
+    start()
+    start({ turnStartedAt: NOW + 2 })
+    finish()
+    await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+    expect(terminalItems()).toEqual([])
+    expect(pendingAvatarChatReport(avatarTerminalReportKey(handle))).toBe(wait)
+    expect(
+      followUp.receiveReport({
+        paneKey,
+        handle,
+        workspaceId: WORKSPACE,
+        messageId: wait.messageId,
+        result: 'Finished after the delayed prompt hook.'
+      })
+    ).toBe(true)
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(rig.woken).toHaveLength(1)
+    expect(terminalItems()[0]?.originalText).toContain('Finished after the delayed prompt hook.')
+  })
+
+  it('rejects explicit and hook reports from a replacement process without a dated opening', async () => {
+    await message()
+    const wait = pendingAvatarChatReport(avatarTerminalReportKey(handle))
+    if (wait === null) {
+      throw new Error('the terminal message must arm a report')
+    }
+    row = { ...recordedTerminalReportRows.claude, paneKey }
+    followUp.observe({
+      kind: 'seeded',
+      paneKey,
+      workspace: { worktreeId: WORKSPACE, sshHostId: null },
+      phase: 'done',
+      at: row.stateStartedAt
+    })
+    processIncarnation = 'replacement-process'
+    expect(
+      followUp.receiveReport({
+        paneKey,
+        handle,
+        workspaceId: WORKSPACE,
+        messageId: wait.messageId,
+        result: 'Not the awaited process.'
+      })
+    ).toBe(false)
+    start({ turnStartedAt: NOW + 2 })
+    expect(pendingAvatarChatReport(avatarTerminalReportKey(handle))).toBeNull()
+    finish()
+    await vi.advanceTimersByTimeAsync(AGENT_DONE_QUIET_MS + AVATAR_BATCH_WINDOW_MS)
+    expect(rig.woken).toEqual([])
+    expect(terminalItems()).toEqual([])
+  })
+
+  it.each(['person takeover', 'new process', 'older request', 'different handle'] as const)(
+    'rejects an explicit report after %s and logs the reason',
+    async (reason) => {
+      await message()
+      const wait = pendingAvatarChatReport(avatarTerminalReportKey(handle))
+      if (wait === null) {
+        throw new Error('the terminal message must arm a report')
+      }
+      start()
+      if (reason === 'person takeover') {
+        personInputAt = NOW + 1
+      } else if (reason === 'new process') {
+        processIncarnation = 'process-two'
+      } else if (reason === 'older request') {
+        await message()
+      }
+      const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+      expect(
+        followUp.receiveReport({
+          paneKey,
+          handle: reason === 'different handle' ? 'other-terminal' : handle,
+          workspaceId: WORKSPACE,
+          messageId: wait.messageId,
+          result: 'Finished.'
+        })
+      ).toBe(false)
+      const expectedReason =
+        reason === 'older request'
+          ? 'report is not awaited'
+          : reason === 'different handle'
+            ? 'handle changed'
+            : reason === 'new process'
+              ? 'process changed'
+              : 'person takeover'
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(`"reason":"${expectedReason}"`))
+      await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+      expect(rig.woken).toEqual([])
+      expect(terminalItems()).toEqual([])
     }
   )
 
