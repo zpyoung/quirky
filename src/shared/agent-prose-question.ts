@@ -6,8 +6,10 @@ const INTERROGATIVE_CUE =
 const CHOICE_CUE =
   /\b(or|either|option|options|prefer|choose|pick|confirm|proceed|let me know|want me to|approve)\b/i
 const ENUMERATED_CHOICE = /^\s*(?:\d+[.)]|[-*]|\(?[a-z]\))\s+\S/im
+const CHECK_RESULT =
+  /^(?:all\b[^?]*\b(?:tests?|checks?)\b|tests?\b|checks?\b|lint\b|format\b|build\b)[^?]*\b(?:passed?|green|succeeded)\b/i
 
-/** The final prose paragraph when it reads as a question left for someone to answer. */
+/** The final prose question, including a choice followed by its options and check results. */
 export function finalProseQuestion(message: string | null | undefined): string | null {
   if (!message) {
     return null
@@ -18,29 +20,47 @@ export function finalProseQuestion(message: string | null | undefined): string |
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph.length > 0)
   const paragraph = paragraphs.at(-1) ?? ''
-  if (!paragraph.includes('?')) {
-    return null
+  if (paragraph.includes('?')) {
+    return INTERROGATIVE_CUE.test(paragraph) ||
+      CHOICE_CUE.test(paragraph) ||
+      ENUMERATED_CHOICE.test(paragraph)
+      ? paragraph
+      : null
   }
-  return INTERROGATIVE_CUE.test(paragraph) ||
-    CHOICE_CUE.test(paragraph) ||
-    ENUMERATED_CHOICE.test(paragraph)
-    ? paragraph
+  const tail = CHECK_RESULT.test(paragraph) ? paragraphs.slice(0, -1) : paragraphs
+  let index = tail.length - 1
+  let choices = 0
+  let question = ''
+  while (index >= 0) {
+    const part = tail[index] ?? ''
+    const firstChoice = part.search(ENUMERATED_CHOICE)
+    if (firstChoice === -1) {
+      question = part
+      break
+    }
+    choices += (part.match(/^\s*(?:\d+[.)]|[-*]|\(?[a-z]\))\s+\S/gim) ?? []).length
+    question = part.slice(0, firstChoice).trim()
+    if (question) {
+      break
+    }
+    index -= 1
+  }
+  return choices >= 2 && question.endsWith('?') && INTERROGATIVE_CUE.test(question)
+    ? question
     : null
 }
 
 /**
- * Whether a worker's last message reads as a question left for someone to answer: a `?` in its
- * final paragraph, plus an interrogative word or a choice cue. Deterministic and deliberately
- * narrow, since a match parks the watcher for a human.
+ * Whether a worker's last message leaves a final prose question or enumerated choice to answer.
+ * Deterministic and deliberately narrow, since a match parks the watcher for a human.
  */
 export function looksLikeProseQuestion(message: string | null | undefined): boolean {
   return finalProseQuestion(message) !== null
 }
 
-/** A finished Codex reply that still needs an answer in its terminal, not a tool response. */
+/** A finished reply that still needs an answer in its terminal, not a tool response. */
 export function terminalProseQuestion(payload: ParsedAgentStatusPayload): string | null {
   if (
-    payload.agentType !== 'codex' ||
     (payload.state !== 'done' &&
       !(payload.state === 'waiting' && payload.mainAgent?.state === 'done')) ||
     (payload.mainAgent !== undefined && payload.mainAgent.state !== 'done') ||
