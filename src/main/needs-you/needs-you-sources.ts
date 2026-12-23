@@ -14,6 +14,7 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   describeWorkspace,
+  setItemAgentNameReader,
   setWorkspaceLabelReader,
   type WorkspaceLabels
 } from './sources/item-origin'
@@ -131,6 +132,14 @@ function followChatPrompts(chatPrompts: ChatPromptSource): () => void {
  */
 export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store): () => void {
   setWorkspaceLabelReader(createWorkspaceLabelReader(store))
+  setItemAgentNameReader((subject) => {
+    const address = subject.sessionId
+      ? `quirky_session_id:${subject.sessionId}`
+      : subject.paneKey
+        ? runtime.getTerminalHandleForPaneKey(subject.paneKey)
+        : null
+    return address ? runtime.orchestrationSenderNames.sender(address).name : null
+  })
 
   const permission = new PermissionSource({
     ledger: readHostLedger,
@@ -197,5 +206,6 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     stopPullRequests()
     setPullRequestSource(null)
     setWorkspaceLabelReader(null)
+    setItemAgentNameReader(null)
   }
 }
