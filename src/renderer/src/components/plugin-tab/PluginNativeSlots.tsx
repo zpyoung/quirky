@@ -124,6 +124,11 @@ function NativeSlots({
               ? { slotId: slot.id, projectKey: approvedKey, groupId: context.groupId }
               : undefined
           )
+          const panel = current?.panels.find((entry) => entry.id === result.panelId)
+          const store = useAppStore.getState()
+          if (panel?.location === 'main' && store.activeWorktreeId) {
+            store.setActiveView('terminal')
+          }
         }
       } catch {
         toast.error(translate('auto.components.settings.PluginSettingsRow.error', 'Error'), {

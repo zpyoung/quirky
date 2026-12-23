@@ -138,8 +138,8 @@ export default definePlugin({
     )
 
     // UI slot commands
-    registry.command('slot.open', async () => ({ opened: true }))
-    registry.command('slot.workspace', async () => ({ opened: true }))
+    registry.command('slot.open', async () => ({ panelId: 'workstreams' }))
+    registry.command('slot.workspace', async () => ({ panelId: 'workstreams' }))
 
     // Background job reconciling resolved owner approvals back into pending workstream decisions
     registry.command('job.tick', async (context, rawInput) => {
