@@ -10,6 +10,7 @@ import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
 import type { AvatarItemActionRunner } from './avatar-item-actions'
 import { AvatarRpcCallError, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
+import { withAvatarAgentList } from './avatar-agent-list'
 
 const RUNTIME_HOST_PREFIX = 'runtime:'
 
@@ -125,7 +126,7 @@ export function createAvatarRpcPort(
   routing: AvatarRpcRouting & { sessionId: () => string | null }
 ): AvatarRpcPort {
   const dispatcher = dispatcherFor(routing.runtime)
-  return {
+  return withAvatarAgentList({
     call: (hostId, method, params) => {
       if (!isLocalAvatarHost(hostId)) {
         return callRemote(routing, hostId, method, params)
@@ -140,7 +141,7 @@ export function createAvatarRpcPort(
     },
     isPairedHost: (hostId) => pairedHostIds(routing.userDataPath).includes(hostId),
     pairedHostIds: () => pairedHostIds(routing.userDataPath)
-  }
+  })
 }
 
 /**
