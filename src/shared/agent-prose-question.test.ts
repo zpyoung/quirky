@@ -6,7 +6,18 @@ const CHECKS =
   'All 224 backend and 104 frontend tests passed, along with lint, format, and build checks. Nothing was pushed or merged.'
 
 describe('finalProseQuestion', () => {
-  it('keeps the ShopScout notification choice waiting after its explanation and closing promise', () => {
+  it.each([
+    'Should I also update the docs?',
+    '**Which should I use?**',
+    'Tests pass. Want me to open the PR, or wait for review?'
+  ])('preserves a question in the last paragraph: %s', (question) => {
+    expect(finalProseQuestion(`I finished the migration.\n\n${question}`)).toBe(question)
+  })
+
+  it.each([
+    'I’ll wait for your choice before building, then open one WRK6-2 PR and merge when green.',
+    "No code has been pushed. I'll start once you choose."
+  ])('keeps the ShopScout notification choice waiting after closing prose: %s', (ending) => {
     const message = `ShopScout can send native macOS notifications without another account or external notification service.
 
 Which approach do you prefer?
@@ -16,7 +27,7 @@ Which approach do you prefer?
 
 Both notify you within a few minutes of a detected hit, without increasing search usage.
 
-I’ll wait for your choice before building, then open one WRK6-2 PR and merge when green.`
+${ending}`
 
     expect(finalProseQuestion(message)).toBe('Which approach do you prefer?')
     expect(
@@ -33,13 +44,96 @@ I’ll wait for your choice before building, then open one WRK6-2 PR and merge w
   })
 
   it.each([
+    'I’d pick **2** for a more trustworthy baseline. I’ll wait for your answer before building, then open one PR and squash-merge it myself when the required checks are green.',
+    "I'd pick **2**. I'll wait for your answer, then build it and tell you when it's done.",
+    "I'd pick **2**. I stopped here so you can choose."
+  ])('keeps the ShopScout history choice waiting after closing prose: %s', (ending) => {
+    const message = `1. **Three previous price readings** — About a week of history at the default schedule, including the starting price. Faster to get going, but more sensitive to unusual prices.
+
+2. **Five previous price readings** — About two weeks of history. A stronger picture of the usual price, but new watches take longer to start alerting.
+
+Both would use the middle price (median) as the baseline, ignore advertised “was” prices, and require the two-hour confirmation you chose. Neither history requirement costs extra searches.
+
+**Which do you prefer, 1 or 2?**
+
+${ending}`
+
+    expect(finalProseQuestion(message)).toBe('**Which do you prefer, 1 or 2?**')
+    expect(
+      presentTerminalProseQuestion(
+        {
+          state: 'done',
+          prompt: 'Review trusted price alerts',
+          agentType: 'codex',
+          lastAssistantMessage: message
+        },
+        5_000
+      )
+    ).toMatchObject({ state: 'waiting', mainAgent: { state: 'done', stateStartedAt: 5_000 } })
+  })
+
+  it.each([
+    ['Which do you want?', '1. Keep the retry I added.\n2. Remove it.'],
+    [
+      'Should I keep going?',
+      '1. Yes, finish the migration.\n2. No, revert what we changed so far.'
+    ],
+    [
+      'How should I land this?',
+      '1. Merge now. The review is done.\n2. Wait for the second reviewer.\n\nAll 12 tests passed.'
+    ],
+    [
+      'Which do you prefer?',
+      '1. **Force-push** over the branch I pushed earlier.\n\n2. **New branch** and a fresh PR.'
+    ],
+    ['Which should I use?', '1. A thing.\n2. B thing.\n\nAll tests passed, and I ran lint as well.']
+  ])(
+    'does not mistake option descriptions or check results for a completed choice: %s',
+    (question, options) => {
+      expect(finalProseQuestion(`${question}\n\n${options}`)).toBe(question)
+    }
+  )
+
+  it.each([
     `Which should I use?\n\n${CHOICES}\n\nI'll wait for your choice.`,
     `Which should I use?\n\n1) Refund recorded charges.\n\n2) Add a reservation method.\n\nBoth keep the existing API.\n\nI will wait for your decision.`,
     `Which should I use?\n${CHOICES}\n\nBoth keep the existing API.\n\nI'm waiting for your selection.\n\n${CHECKS}`
+  ])('finds the choice through closing prose while awaiting a decision', (message) => {
+    expect(finalProseQuestion(message)).toBe('Which should I use?')
+  })
+
+  it.each([
+    `Which should I use?\n\n${CHOICES}\n\nBoth keep the existing API.`,
+    `Which should I use?\n\n${CHOICES}\n\nI'll wait for your tests to finish.`,
+    `Which should I use?\n\n${CHOICES}\n\nI need your answer before building.`,
+    `Which should I use?\n\n${CHOICES}\n\nThe implementation is not done.`,
+    `Which should I use?\n\n${CHOICES}\n\nI'll get it done and pushed after you choose.`,
+    `Which should I use?\n\n${CHOICES}\n\nOnce the implementation is done, I'll send it.`,
+    `Which should I use?\n\n${CHOICES}\n\nI haven't pushed anything.`,
+    `Which should I use?\n\n${CHOICES}\n\nIt is not done and pushed.`,
+    `Which should I use?\n\n${CHOICES}\n\nIf I used B, the API would stay the same.`,
+    `${CHOICES}\n\nI stopped here so you can choose.\n\nWhich should I use?\n\nMy recommendation is A.`,
+    `${CHOICES}\n\nAll tests passed, and I ran lint as well.\n\nWhich should I use?\n\nMy recommendation is A.`,
+    `Which should I use?\n\n${CHOICES}\n\nBoth preserve the API.\n\nTests passed.\n\nI'll wait for your choice.`,
+    `Which should I use?\n\n1. Keep the cache.\n2. Drop it.\n\nBoth keep the existing API.\n\nMy recommendation is 1.\n\n${CHECKS}\n\nBuild succeeded.`,
+    `${CHOICES}\nWhich should I use?\n\nMy recommendation is A.`,
+    `Which should I use?\n${CHOICES}\n\nMy recommendation is A.`,
+    `Which should I use?\n\n1. Yes, keep the cache.\n2. No, drop it.\n\nMy recommendation is 1.`
   ])(
-    'finds the choice through closing prose only when explicitly awaiting a decision',
+    'keeps an unanswered question through closing prose without a prescribed ending: %s',
     (message) => {
       expect(finalProseQuestion(message)).toBe('Which should I use?')
+    }
+  )
+
+  it.each(['Which should I use?', '**Which should I use?**', '_Which should I use?_'])(
+    'finds a question after the options without a waiting phrase: %s',
+    (question) => {
+      expect(
+        finalProseQuestion(
+          `${CHOICES}\n\nBoth keep the existing API.\n\n${question}\n\nMy recommendation is A.`
+        )
+      ).toBe(question)
     }
   )
 
@@ -53,18 +147,56 @@ I’ll wait for your choice before building, then open one WRK6-2 PR and merge w
   })
 
   it.each([
+    `Which should I use?\n\n- A: Refund recorded charges.\n\nI'll wait for your choice.`,
+    `Which should I use?\n\nI'll wait for your choice.`,
+    `Which should I use?\n\n- A: Refund recorded charges.\n\n${CHECKS}`,
+    `Which should I use?\n\nMy recommendation is A.\n\nBoth keep the existing API.\n\nThe implementation will use the same endpoint.`,
+    `Which should I use?\n\n${CHOICES}\n\nMy recommendation is A.\n\nBoth keep the existing API.\n\nThe implementation will use the same endpoint.`,
+    `${CHOICES}\n\nBoth keep the existing API.\n\nThe implementation will use the same endpoint.\n\nWhich should I use?\n\nMy recommendation is A.`,
+    `Which should I use?\n\nBoth keep the existing API.\n\n${CHOICES}\n\nMy recommendation is A.`,
+    `## Which should I use?\n\n${CHOICES}\n\nMy recommendation is A.`,
+    `> Which should I use?\n\n${CHOICES}\n\nMy recommendation is A.`,
+    '## Why was the build failing?\n\nThe lockfile pinned an old version of esbuild.\n\n## What I changed\n\n- Bumped esbuild\n- Regenerated the lockfile\n\nAll checks pass.',
+    '> Is the cache safe to drop?\n\nIt is. Nothing reads it after startup, so I removed it.\n\nTests pass.',
+    "So which one is faster?\n\nThe second, by about 20% on the large fixture.\n\nI've left both in place and switched the default.",
+    'Should the retry be capped?\n\nI capped it at 3 and added a test.\n\n1. src/retry.ts\n2. src/retry.test.ts\n\nAll checks pass.',
+    'You asked two things.\n\nDoes the daemon restart cleanly?\n\nIt does now. The socket is removed on exit.\n\nSecond, the log rotation. That is fixed in the same commit.\n\nSummary:\n\n- daemon.ts: remove socket on exit\n- log.ts: rotate at 10 MB\n\nEverything is pushed.',
+    'Which should I use?\n\n1. A\n2. B\n\nI used B since it matches the existing code, and pushed it.',
+    "Which should I use?\n\n1. A\n2. B\n\nGoing with B. It's done and pushed.",
+    `Which should I use?\n\n${CHOICES}\n\nI changed the default to B.`,
+    `Which should I use?\n\n${CHOICES}\n\nI've made B the default.`,
+    `Which should I use?\n\n${CHOICES}\n\nI set the default to B.`,
+    `Which should I use?\n\n${CHOICES}\n\nIt's done.`,
+    `Which should I use?\n\n${CHOICES}\n\nI pushed the changes.`,
+    `Which should I use?\n\n${CHOICES}\n\nI am done.`,
+    `Which should I use?\n\n${CHOICES}\n\nI'll wait for confirmation, but I used B.`,
+    `Which should I use?\n\n${CHOICES}\n\nThe change is pushed.`,
+    `Which should I use?\n\n${CHOICES}\n\nNothing was pushed, but I used B.`,
+    `${CHOICES}\n\nI changed the default to B.\n\nWhich should I use?\n\nMy recommendation is A.`,
+    `Which should I use?\n\n${CHOICES}\n\nTests passed. I used B.`,
+    `Which should I use?\n\n${CHOICES}\n\nTests passed. Done and pushed.`,
+    `Which should I use?\n\n${CHOICES}\n\nTests passed. Nothing was pushed, but I used B.`,
+    '## Why was the build failing?',
+    '> Is the cache safe to drop?',
     `Which should I use?\n\n${CHOICES}\n\nI chose A and implemented it.`,
     `Which should I use?\n\n${CHOICES}\n\nI chose A.\n\n${CHECKS}`,
-    `Which should I use?\n\n${CHOICES}\n\nBoth keep the existing API.`,
     `Which should I use?\n\n${CHOICES}\n\nI'll wait for your choice.\n\nI chose A and implemented it.`,
     `Which should I use?\n\n${CHOICES}\n\nI chose A and implemented it.\n\nI'll wait for your decision on deployment.`,
     `Which should I use?\n\n${CHOICES}\n\nWe've selected A.\n\nI'll wait for your choice on deployment.`,
     `Which should I use?\n\n${CHOICES}\n\nI went with A.\n\nBoth keep the existing API.\n\nI'll wait for your selection on deployment.`,
-    `Which should I use?\n\n- A: Refund recorded charges.\n\nI'll wait for your choice.`,
     `The alternatives are:\n\n${CHOICES}\n\nI'll wait for your choice.`,
-    `Which should I use?\n\nI'll wait for your choice.`,
-    `Which should I use?\n\n${CHOICES}\n\nI'll wait for your tests to finish.`,
-    `Which should I use?\n\n- A: Refund recorded charges.\n\n${CHECKS}`,
+    `The alternatives are:\n\n1. Keep the cache (why not?).\n2. Drop it.\n\nBoth keep the existing API.`,
+    `**Which should I use?**\n\nI picked A.\n\nBoth keep the existing API.`,
+    `Should I use the cache?\n\nYes, it avoids repeated requests.\n\n${CHECKS}`,
+    `Should I use the cache?\n\n**Yes**, it avoids repeated requests.\n\n${CHECKS}`,
+    `Should I use the cache?\n\n1. **Yes**, it avoids repeated requests.\n\n${CHECKS}`,
+    `Which should I use?\n\n1. I chose A.\n\n${CHECKS}`,
+    `Which should I use?\n\nWe **chose** A.\n\n${CHECKS}`,
+    `Should I use the cache?\n\nNo. The data changes too quickly.`,
+    `Why use the cache?\n\nBecause repeated requests are slow.`,
+    `Which should I use?\n\nThe answer is A.\n\n${CHECKS}`,
+    `Which should I use?\n\nAnswer: A.`,
+    `Which should I use?\n\nHow does it work? It keeps recorded charges.\n\n${CHECKS}`,
     `Is this right? I checked, and it is.\n\n${CHOICES}\n\n${CHECKS}`,
     'Run this:\n\n```sh\nwhat? || echo which?\n```',
     'All checks passed.',
