@@ -19,7 +19,7 @@ export type AvatarRelaunchHost = {
   setLaunching(sessionId: string | null): void
   /** Forgets turns of the replaced session; `expectSeed` when the new one opens with the seed. */
   resetTurns(expectSeed: boolean): void
-  seed(mode: 'fresh' | 'restart'): Promise<string>
+  seed(mode: 'fresh' | 'restart', previousSessionId?: string | null): Promise<string>
   markUp(how: string): void
   goDown(reason: AvatarDownReason): Promise<void>
   warn(message: string, fields: Record<string, unknown>): void
@@ -35,9 +35,15 @@ export class AvatarRelaunch {
   constructor(private readonly host: AvatarRelaunchHost) {}
 
   /** `owner` only for the start your own switch asked for; every other launch is Quirky's work. */
-  async launchFresh(mode: 'fresh' | 'restart', owner: boolean): Promise<void> {
+  async launchFresh(
+    mode: 'fresh' | 'restart',
+    owner: boolean,
+    sourceSessionId?: string | null
+  ): Promise<void> {
     const home = await this.host.deps.launcher.ensureHome()
     const previous = this.host.state().sessionId
+    const continuitySessionId =
+      mode === 'fresh' ? null : sourceSessionId === undefined ? previous : sourceSessionId
     if (previous) {
       this.host.retire(previous)
     }
@@ -59,7 +65,7 @@ export class AvatarRelaunch {
       const { tabId } = await this.host.deps.launcher.launch({
         home,
         sessionId,
-        prompt: await this.host.seed(mode),
+        prompt: await this.host.seed(mode, continuitySessionId),
         model: agent === 'claude' ? this.host.deps.settings().engine.model : null,
         agent,
         origin: owner
@@ -79,19 +85,24 @@ export class AvatarRelaunch {
       }
     } catch (error) {
       this.host.warn('the avatar could not start', { sessionId, error: errorText(error) })
-      await this.crashed(sessionId, 'launch-failed')
+      await this.crashed(sessionId, 'launch-failed', continuitySessionId)
     }
   }
 
   /** A launch error, a failed probe or a death: within the budget it restarts, past it the avatar goes down. */
-  async crashed(sessionId: string, reason: string): Promise<void> {
+  async crashed(sessionId: string, reason: string, sourceSessionId?: string | null): Promise<void> {
     if (sessionId !== this.host.state().sessionId || this.host.state().status === 'down') {
       return
     }
-    await this.restart(sessionId, reason, false)
+    await this.restart(sessionId, reason, false, sourceSessionId)
   }
 
-  async restart(sessionId: string, reason: string, owner: boolean): Promise<void> {
+  async restart(
+    sessionId: string,
+    reason: string,
+    owner: boolean,
+    sourceSessionId?: string | null
+  ): Promise<void> {
     // a restart nobody asked for runs only under a metered unattended budget
     if (
       this.host.state().engine === MERCURY_SUPERVISOR_AGENT &&
@@ -117,7 +128,7 @@ export class AvatarRelaunch {
     if (providerSessionId && (await this.resume(sessionId, providerSessionId))) {
       return
     }
-    await this.launchFresh('restart', owner)
+    await this.launchFresh('restart', owner, sourceSessionId)
   }
 
   async resume(sessionId: string, providerSessionId: string): Promise<boolean> {
