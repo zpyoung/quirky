@@ -30,7 +30,8 @@
     "repositoryReviews": 1,
     "pullRequests": 1,
     "executionLeases": 1,
-    "ownerApprovals": 1
+    "ownerApprovals": 1,
+    "ownerApprovals.updates": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
