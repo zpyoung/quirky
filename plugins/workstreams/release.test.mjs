@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 
@@ -17,6 +18,7 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   const dir = mkdtempSync(join(tmpdir(), 'ws-release-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const mod = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => mod.default.dispose())
   const invoke = await preparePlugin(mod.default, commands)
   const projectKey = 'project:release-check'
   const ctx = {
@@ -227,6 +229,144 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
         )
       }
       assert.equal(launches.length, 2)
+    }
+  )
+
+  await t.test(
+    'creation returns while startup is pending and its database stays open for completion',
+    async () => {
+      let pending = Promise.withResolvers()
+      let launches = 0
+      const launchingContext = {
+        ...ctx,
+        workspaces: {
+          createFolder: async ({ name }) => ({
+            status: 'created',
+            workspaceId: `quirky.workstreams:folder:${name}`,
+            hostId: 'local',
+            path: join(dir, name),
+            createdFiles: []
+          })
+        },
+        sessions: {
+          launch: () => {
+            launches += 1
+            return pending.promise
+          }
+        }
+      }
+      const request = {
+        projectKey,
+        action: 'workstream.create',
+        payload: { operationId: 'release-slow-launch', name: 'Slow launch', goal: 'Keep working' }
+      }
+      const created = await invoke('panel.action', launchingContext, request)
+      assert.equal(created.status, 'created')
+      assert.equal(created.workstream.orchestratorSessionId, null)
+      assert.deepEqual(await invoke('panel.action', launchingContext, request), created)
+      assert.equal(launches, 1)
+      await invoke('panel.action', launchingContext, {
+        projectKey,
+        action: 'todo.add',
+        payload: { workstreamId: created.workstream.id, text: 'Edit during startup' }
+      })
+      pending.resolve({
+        status: 'started',
+        sessionId: 'release-orchestrator',
+        surface: 'chat',
+        agent: 'claude',
+        model: null,
+        startedAt: '2026-12-22T00:00:00.000Z'
+      })
+      await setImmediate()
+      const detail = await invoke('panel.read', ctx, {
+        projectKey,
+        view: 'detail',
+        workstreamId: created.workstream.id
+      })
+      assert.equal(detail.workstream.orchestratorSessionId, 'release-orchestrator')
+      assert.equal(detail.workstream.todos[0].text, 'Edit during startup')
+
+      pending = Promise.withResolvers()
+      const interrupted = await invoke('panel.action', launchingContext, {
+        projectKey,
+        action: 'workstream.create',
+        payload: { operationId: 'release-interrupted-launch', name: 'Interrupted launch' }
+      })
+      mod.default.dispose()
+      const reloaded = await preparePlugin(mod.default, commands)
+      const readInterrupted = () =>
+        reloaded('panel.read', ctx, {
+          projectKey,
+          view: 'detail',
+          workstreamId: interrupted.workstream.id
+        })
+      const stopped = await readInterrupted()
+      assert.equal(stopped.workstream.status, 'stopped')
+      assert.match(stopped.workstream.stopReason, /startup was interrupted/)
+      pending.resolve({
+        status: 'started',
+        sessionId: 'late-orchestrator',
+        surface: 'chat',
+        agent: 'claude',
+        model: null,
+        startedAt: '2026-12-22T00:00:00.000Z'
+      })
+      await setImmediate()
+      assert.deepEqual(await readInterrupted(), stopped)
+    }
+  )
+
+  await t.test(
+    'disposal during home creation lets the foreground command save its result without launching',
+    async () => {
+      const current = await preparePlugin(mod.default, commands)
+      const entered = Promise.withResolvers()
+      const home = Promise.withResolvers()
+      let launches = 0
+      const request = current(
+        'panel.action',
+        {
+          ...ctx,
+          workspaces: {
+            createFolder: () => {
+              entered.resolve()
+              return home.promise
+            }
+          },
+          sessions: {
+            launch: () => {
+              launches += 1
+              throw new Error('No launch is authorized after disposal')
+            }
+          }
+        },
+        {
+          projectKey,
+          action: 'workstream.create',
+          payload: { operationId: 'release-disposed-home', name: 'Home created during reload' }
+        }
+      )
+      await entered.promise
+      mod.default.dispose()
+      home.resolve({
+        status: 'created',
+        workspaceId: 'quirky.workstreams:folder:disposed-home',
+        hostId: 'local',
+        path: join(dir, 'disposed-home'),
+        createdFiles: []
+      })
+      const created = await request
+      assert.equal(created.status, 'created')
+      assert.equal(launches, 0)
+      const reloaded = await preparePlugin(mod.default, commands)
+      const detail = await reloaded('panel.read', ctx, {
+        projectKey,
+        view: 'detail',
+        workstreamId: created.workstream.id
+      })
+      assert.equal(detail.workstream.status, 'stopped')
+      assert.match(detail.workstream.stopReason, /startup was interrupted/)
     }
   )
 })

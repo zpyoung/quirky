@@ -70,24 +70,54 @@ async function verifyConsumerRequest(
   return { consumer: caller.subject, projectKey, input: raw }
 }
 
-let disposed = false
+let generation = 0
+const serviceClosers = new Set<() => void>()
 
 export default definePlugin({
   prepare(registry) {
-    disposed = false
+    const activation = ++generation
 
     const withServices = async <T>(
       context: Context,
       fn: (services: WorkstreamServices) => Promise<T> | T
     ): Promise<T> => {
-      if (disposed) {
+      if (activation !== generation) {
         throw new Error('stale_generation')
       }
       const services = await openServices(context)
+      if (activation !== generation) {
+        services.db.close()
+        throw new Error('stale_generation')
+      }
+      let foregroundSettled = false
+      let closed = false
+      const close = () => {
+        if (closed) {
+          return
+        }
+        try {
+          services.lifecycle.dispose()
+        } finally {
+          if (foregroundSettled) {
+            closed = true
+            serviceClosers.delete(close)
+            services.db.close()
+          }
+        }
+      }
+      serviceClosers.add(close)
       try {
         return await fn(services)
       } finally {
-        services.db.close()
+        foregroundSettled = true
+        if (activation !== generation) {
+          close()
+        } else {
+          void services.lifecycle
+            .whenIdle()
+            .then(close)
+            .catch((error: unknown) => console.error('Could not close Workstreams services', error))
+        }
       }
     }
 
@@ -141,7 +171,7 @@ export default definePlugin({
 
     // Background job reconciling resolved owner approvals back into pending workstream decisions
     registry.command('job.tick', async (context, rawInput) => {
-      if (disposed) {
+      if (activation !== generation) {
         throw new Error('stale_generation')
       }
       const claim = z
@@ -259,6 +289,13 @@ export default definePlugin({
     }
   },
   dispose() {
-    disposed = true
+    generation += 1
+    for (const close of serviceClosers) {
+      try {
+        close()
+      } catch (error) {
+        console.error('Could not dispose Workstreams services', error)
+      }
+    }
   }
 })

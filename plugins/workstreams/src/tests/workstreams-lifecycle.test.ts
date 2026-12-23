@@ -82,6 +82,27 @@ function createFakeHostPorts() {
   return { files, workspaces }
 }
 
+function sessionPorts(launch: Context['sessions']['launch']): Context['sessions'] {
+  return {
+    launch,
+    stop: vi.fn(),
+    inspect: vi.fn(),
+    setTitle: vi.fn(),
+    agents: vi.fn(),
+    list: vi.fn(),
+    send: vi.fn()
+  }
+}
+
+const startedOrchestrator = {
+  status: 'started',
+  sessionId: 'session-orchestrator',
+  surface: 'chat',
+  agent: 'claude',
+  model: null,
+  startedAt: '2026-12-22T00:00:00.000Z'
+} as const
+
 describe('Workstream lifecycle, multi-repo/remote membership, archive search, and reopen', () => {
   it('launches an orchestrator by default, persists its session, and does not launch again on retry', async () => {
     const db = new WorkstreamsDb(':memory:')
@@ -94,15 +115,7 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
       model: null,
       startedAt: '2026-12-22T00:00:00.000Z'
     }))
-    const sessions: Context['sessions'] = {
-      launch,
-      stop: vi.fn(),
-      inspect: vi.fn(),
-      setTitle: vi.fn(),
-      agents: vi.fn(),
-      list: vi.fn(),
-      send: vi.fn()
-    }
+    const sessions = sessionPorts(launch)
     const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions })
     const input = {
       operationId: 'create-with-agent',
@@ -117,7 +130,8 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
       if (created.status !== 'created') {
         throw new Error(created.reason)
       }
-      const ws = created.workstream
+      await lifecycle.whenIdle()
+      const ws = db.getWorkstream(input.projectKey, created.workstream.id)!
       expect(launch).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           projectKey: input.projectKey,
@@ -150,7 +164,147 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
       })
       expect(launch).toHaveBeenCalledTimes(1)
     } finally {
+      await lifecycle.whenIdle()
       db.close()
+    }
+  })
+
+  it('returns a durable creation receipt before a slow launch finishes and preserves edits made during startup', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { workspaces } = createFakeHostPorts()
+    const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+    const launch = vi.fn<Context['sessions']['launch']>(() => pending.promise)
+    const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions: sessionPorts(launch) })
+    const coordination = new WorkstreamCoordination(db, {})
+    const input = { operationId: 'slow-create', projectKey: 'folder:p1', name: 'Slow startup' }
+
+    try {
+      const created = await lifecycle.create(input)
+      expect(created.status).toBe('created')
+      if (created.status !== 'created') {
+        throw new Error(created.reason)
+      }
+      expect(created.workstream.orchestratorSessionId).toBeNull()
+      expect(db.getReceipt(input.projectKey, input.operationId)?.result).toEqual(created)
+      expect(db.listWorkstreams(input.projectKey)).toEqual([created.workstream])
+      expect(await lifecycle.create(input)).toEqual(created)
+      expect(launch).toHaveBeenCalledTimes(1)
+      coordination.addTodo({
+        projectKey: input.projectKey,
+        workstreamId: created.workstream.id,
+        text: 'Keep working while the orchestrator starts'
+      })
+
+      pending.resolve(startedOrchestrator)
+      await lifecycle.whenIdle()
+      expect(db.getWorkstream(input.projectKey, created.workstream.id)).toMatchObject({
+        status: 'active',
+        orchestratorSessionId: startedOrchestrator.sessionId,
+        todos: [{ text: 'Keep working while the orchestrator starts' }]
+      })
+      expect(await lifecycle.create(input)).toEqual(created)
+      expect(launch).toHaveBeenCalledTimes(1)
+    } finally {
+      pending.resolve(startedOrchestrator)
+      await lifecycle.whenIdle()
+      db.close()
+    }
+  })
+
+  it.each(['refused', 'throw', 'reject', 'undelivered'] as const)(
+    'keeps creation visible and retryable when orchestrator launch is %s',
+    async (failure) => {
+      const db = new WorkstreamsDb(':memory:')
+      const { workspaces } = createFakeHostPorts()
+      const launch = vi.fn<Context['sessions']['launch']>(() => {
+        if (failure === 'throw') {
+          throw new Error('Launch outcome unknown: connection lost')
+        }
+        if (failure === 'reject') {
+          return Promise.reject(new Error('Launch outcome unknown: connection lost'))
+        }
+        return Promise.resolve(
+          failure === 'undelivered'
+            ? { ...startedOrchestrator, promptDelivered: false }
+            : {
+                status: 'refused',
+                code: 'agent_unavailable',
+                reason: 'Claude is turned off in Settings.'
+              }
+        )
+      })
+      const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions: sessionPorts(launch) })
+      const input = {
+        operationId: 'failed-create',
+        projectKey: 'project:p1',
+        name: 'Failed startup'
+      }
+      try {
+        const created = await lifecycle.create(input)
+        expect(created.status).toBe('created')
+        if (created.status !== 'created') {
+          throw new Error(created.reason)
+        }
+        await lifecycle.whenIdle()
+        const saved = db.getWorkstream(input.projectKey, created.workstream.id)
+        expect(saved).toMatchObject({
+          status: failure === 'undelivered' ? 'active' : 'stopped',
+          stopReason:
+            failure === 'undelivered'
+              ? null
+              : expect.stringContaining(
+                  failure === 'refused'
+                    ? 'Claude is turned off in Settings.'
+                    : 'Check running sessions before restarting.'
+                )
+        })
+        expect(db.listWorkstreams(input.projectKey)).toEqual([saved])
+        expect(await lifecycle.create(input)).toEqual(created)
+        expect(launch).toHaveBeenCalledTimes(1)
+        if (failure === 'undelivered') {
+          expect(saved?.orchestratorSessionId).toBe(startedOrchestrator.sessionId)
+          expect(saved?.sessions).toEqual([
+            expect.objectContaining({ sessionId: startedOrchestrator.sessionId, stoppedAt: null })
+          ])
+          expect(saved && lifecycle.toScopeSnapshot(saved).active).toBe(true)
+        }
+      } finally {
+        await lifecycle.whenIdle()
+        db.close()
+      }
+    }
+  )
+
+  it('records interrupted startup before disposal and ignores a result arriving after the store closes', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { workspaces } = createFakeHostPorts()
+    const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+    const lifecycle = new WorkstreamLifecycle(db, {
+      workspaces,
+      sessions: sessionPorts(() => pending.promise)
+    })
+    const created = await lifecycle.create({
+      operationId: 'interrupted-create',
+      projectKey: 'project:p1',
+      name: 'Interrupted startup'
+    })
+    expect(created.status).toBe('created')
+    if (created.status !== 'created') {
+      throw new Error(created.reason)
+    }
+    lifecycle.dispose()
+    expect(db.getWorkstream('project:p1', created.workstream.id)).toMatchObject({
+      status: 'stopped',
+      stopReason: expect.stringContaining('startup was interrupted')
+    })
+    db.close()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      pending.resolve(startedOrchestrator)
+      await lifecycle.whenIdle()
+      expect(errors).not.toHaveBeenCalled()
+    } finally {
+      errors.mockRestore()
     }
   })
 
