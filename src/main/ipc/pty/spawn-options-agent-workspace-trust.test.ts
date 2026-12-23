@@ -151,6 +151,17 @@ describe.each(['renderer', 'runtime'] as const)('%s spawn builder agent trust', 
     expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith('codex', '/Users/me', expect.anything())
   })
 
+  it('does not trust an ordinary floating folder for Claude', async () => {
+    const options = await build(route, {
+      worktreeId: 'global-floating-terminal',
+      cwd: '/Users/me/code',
+      launchAgent: 'claude',
+      command: 'claude'
+    })
+    expect(applyAgentWorkspaceTrust).not.toHaveBeenCalled()
+    expect(options.agentWorkspaceTrust).toBeUndefined()
+  })
+
   it('holds the spawn until the trust write settles', async () => {
     let settleTrust = (): void => {}
     applyAgentWorkspaceTrust.mockReturnValueOnce(

@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TUI_AGENT_CONFIG, isTuiAgent } from '../shared/tui-agent-config'
 
 const applyAgentWorkspaceTrust = vi.hoisted(() =>
@@ -8,8 +11,22 @@ vi.mock('./agent-workspace-trust', () => ({ applyAgentWorkspaceTrust }))
 
 import { applyAgentWorkspaceTrustToSpawn } from './agent-workspace-trust-spawn'
 
+let profileDirectory: string
+let pluginFolder: string
+
+beforeAll(() => {
+  profileDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-plugin-trust-')))
+  pluginFolder = join(profileDirectory, 'plugin-workspaces', 'quirky.workstreams', 'digest')
+  mkdirSync(pluginFolder, { recursive: true })
+})
+
+afterAll(() => {
+  rmSync(profileDirectory, { recursive: true, force: true })
+})
+
 const store = {
-  getFolderWorkspace: (id: string) => (id === 'fw-1' ? { folderPath: '/notes' } : undefined)
+  getFolderWorkspace: (id: string) => (id === 'fw-1' ? { folderPath: '/notes' } : undefined),
+  getDataFile: () => join(profileDirectory, 'data.json')
 }
 
 function spawnArgs(overrides: Partial<Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]>) {
@@ -113,13 +130,21 @@ describe('applyAgentWorkspaceTrustToSpawn', () => {
     expect(spawnOptions).toEqual({ agentWorkspaceTrust: { workspacePath: '/srv/wt' } })
   })
 
-  it.each(['codex', 'kimi'])(
-    'trusts %s in a floating terminal at the folder it starts in',
+  it.each(PRESET_AGENTS)(
+    'trusts %s in a floating terminal at a plugin-owned folder',
     async (agent) => {
       await applyAgentWorkspaceTrustToSpawn(
-        spawnArgs({ launchAgent: agent, worktreeId: 'global-floating-terminal', cwd: '/Users/me' })
+        spawnArgs({
+          launchAgent: agent,
+          worktreeId: 'global-floating-terminal',
+          cwd: pluginFolder
+        })
       )
-      expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith(agent, '/Users/me', expect.anything())
+      expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith(
+        TUI_AGENT_CONFIG[agent].preflightTrust,
+        pluginFolder,
+        expect.anything()
+      )
     }
   )
 
@@ -147,6 +172,49 @@ describe('applyAgentWorkspaceTrustToSpawn', () => {
     }
   )
 
+  it.each(['codex', 'kimi'])(
+    'still trusts %s in an ordinary floating terminal, whose lookup keys on its start folder',
+    async (agent) => {
+      await applyAgentWorkspaceTrustToSpawn(
+        spawnArgs({ launchAgent: agent, worktreeId: 'global-floating-terminal', cwd: '/Users/me' })
+      )
+      expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith(agent, '/Users/me', expect.anything())
+    }
+  )
+
+  it('forwards plugin-folder trust through the existing SSH relay field', async () => {
+    applyAgentWorkspaceTrust.mockResolvedValueOnce({
+      agentWorkspaceTrust: { workspacePath: pluginFolder }
+    })
+    const spawnOptions = {}
+    await applyAgentWorkspaceTrustToSpawn(
+      spawnArgs({
+        worktreeId: 'global-floating-terminal',
+        cwd: pluginFolder,
+        connectionId: 'ssh-1',
+        spawnOptions
+      })
+    )
+    expect(applyAgentWorkspaceTrust).toHaveBeenCalledWith(
+      'claude',
+      pluginFolder,
+      expect.objectContaining({ connectionId: 'ssh-1' })
+    )
+    expect(spawnOptions).toEqual({ agentWorkspaceTrust: { workspacePath: pluginFolder } })
+  })
+
+  it.each(PRESET_AGENTS.filter((agent) => agent !== 'codex' && agent !== 'kimi'))(
+    'does not trust an ordinary floating folder for %s',
+    (launchAgent) => {
+      expect(
+        applyAgentWorkspaceTrustToSpawn(
+          spawnArgs({ launchAgent, worktreeId: 'global-floating-terminal', cwd: '/Users/me/code' })
+        )
+      ).toBeNull()
+      expect(applyAgentWorkspaceTrust).not.toHaveBeenCalled()
+    }
+  )
+
   it('treats an unset setting as on', async () => {
     await applyAgentWorkspaceTrustToSpawn(spawnArgs({ settings: undefined }))
     expect(applyAgentWorkspaceTrust).toHaveBeenCalledTimes(1)
@@ -160,7 +228,7 @@ describe('applyAgentWorkspaceTrustToSpawn', () => {
       'Codex with no start folder and no workspace',
       { launchAgent: 'codex', worktreeId: 'global-floating-terminal' }
     ],
-    ['an unknown folder workspace', { worktreeId: 'folder:missing' }],
+    ['an unknown folder workspace', { worktreeId: 'folder:missing', cwd: '/notes/task' }],
     ['a spawn with no workspace', { worktreeId: undefined }]
   ])('does nothing, and gives the builder nothing to await, for %s', (_label, overrides) => {
     expect(applyAgentWorkspaceTrustToSpawn(spawnArgs(overrides))).toBeNull()
