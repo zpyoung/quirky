@@ -20,6 +20,7 @@ const PLUGIN_SOURCE = path.join(process.cwd(), 'plugins', 'pi-bolt')
 const NOT_PLUGIN_CONTENT = new Set(['node_modules', 'sdk', '.quirky'])
 
 const launchSchema = z.object({ args: z.array(z.string()) })
+const promptSchema = z.object({ message: z.string() })
 const manifestSchema = z.looseObject({
   requires: z.record(z.string(), z.number()),
   capabilities: z.array(z.looseObject({ kind: z.string() })),
@@ -55,6 +56,8 @@ export type PiBoltStandIn = {
   release(gate: PiBoltStandInGate): void
   /** The arguments of each start that opened a chat process, oldest first. */
   chatLaunches(): string[][]
+  /** Every prompt the stand-in was sent, as it was sent, oldest first. */
+  prompts(): string[]
   /** Changes the arguments the linked plugin declares. */
   setPluginArgs(args: string[]): void
   dispose(): void
@@ -70,6 +73,9 @@ export function createPiBoltStandIn({ version = '1.5.0', chatView = false } = {}
   const pluginDir = path.join(root, 'plugin')
   const command = path.join(binDir, 'pi-bolt')
   const launchLog = path.join(agentDir, 'stand-in-launches.jsonl')
+  const promptLog = path.join(agentDir, 'stand-in-prompts.jsonl')
+  const logLines = (file: string): string[] =>
+    existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []
   const gateFile = (gate: PiBoltStandInGate): string => path.join(agentDir, `stand-in-hold-${gate}`)
 
   mkdirSync(binDir)
@@ -103,13 +109,10 @@ export function createPiBoltStandIn({ version = '1.5.0', chatView = false } = {}
     hold: (gate) => writeFileSync(gateFile(gate), ''),
     release: (gate) => rmSync(gateFile(gate), { force: true }),
     chatLaunches: () =>
-      existsSync(launchLog)
-        ? readFileSync(launchLog, 'utf8')
-            .split('\n')
-            .filter(Boolean)
-            .map((line) => launchSchema.parse(JSON.parse(line)).args)
-            .filter((args) => args.includes('--mode'))
-        : [],
+      logLines(launchLog)
+        .map((line) => launchSchema.parse(JSON.parse(line)).args)
+        .filter((args) => args.includes('--mode')),
+    prompts: () => logLines(promptLog).map((line) => promptSchema.parse(JSON.parse(line)).message),
     setPluginArgs: (args) =>
       editManifest(pluginDir, (manifest) => {
         manifest.contributes.agentHarnesses[0].args = args

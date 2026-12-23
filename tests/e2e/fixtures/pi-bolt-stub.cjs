@@ -4,11 +4,14 @@
 // scripted replies. It opens no connection and keeps everything under PI_CODING_AGENT_DIR.
 //
 // A prompt picks its script by a word in it: "slow" streams until stopped, "ask" opens a dialog,
-// "background" starts a run of its own afterwards, "crash" exits mid-reply. Like a Pi extension, it
-// also reports statuses: a todo count, and during a slow run a long colored one.
+// "background" starts a run of its own afterwards, "crash" exits mid-reply. The phrases in
+// FILE_WORK change files in the working directory, as do "edit on your own" in a run of its own.
+// Like a Pi extension, it also reports statuses: a todo count, and during a slow run a long colored
+// one. Every prompt it receives is kept in stand-in-prompts.jsonl.
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { execFileSync } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
 
 const VERSION = process.env.PI_BOLT_STAND_IN_VERSION || '1.5.0'
@@ -20,6 +23,67 @@ const MODELS = [
 const GATE_CAP_MS = { 'stand-in-hold-models': 12_000, 'stand-in-hold-start': 20_000 }
 // Longer than the chat column, and colored as an extension colors it for a terminal.
 const LONG_STATUS = `\u001b[32m3 servers connected:\u001b[39m ${'github, linear, sentry, '.repeat(8)}postgres`
+
+/** Pi's edit of numbered `export const <name>NN = N` lines, multiplying each value by 100. */
+function bump(file, name, ...numbers) {
+  const lineOf = (number, value) =>
+    `export const ${name}${String(number).padStart(2, '0')} = ${value}\n`
+  const edits = numbers.map((number) => ({
+    oldText: lineOf(number, number),
+    newText: lineOf(number, number * 100)
+  }))
+  return { name: 'edit', args: { path: file, edits } }
+}
+const writing = (file, content) => ({ name: 'write', args: { path: file, content } })
+const running = (command) => ({ name: 'bash', args: { command } })
+
+const FILE_WORK = {
+  'make a small change': {
+    reply: 'Made a small change.',
+    calls: [bump('src/retry.ts', 'retry', 3), bump('src/retry.test.ts', 'expected', 3)]
+  },
+  'make mixed changes': {
+    reply: 'Made mixed changes.',
+    calls: [
+      bump('src/queue.ts', 'queue', 4, 20),
+      writing('scripts/tmp-check.mjs', "console.log('checked')\n"),
+      running("printf 'retry@4.1.1\\n' >> pnpm-lock.yaml")
+    ]
+  },
+  'change many files': {
+    reply: 'Changed many files.',
+    calls: [
+      ...['api', 'errors', 'index', 'pages'].map((name) => bump(`src/client/${name}.ts`, name, 3)),
+      running('rm src/legacy.ts && mv src/old-name.ts src/new-name.ts')
+    ]
+  },
+  'run a command here': {
+    reply: 'Ran a command here.',
+    calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
+  }
+}
+
+/** What each of Pi's tools does in the working directory, and the text it answers with. */
+const TOOLS = {
+  edit({ path: file, edits }) {
+    let text = fs.readFileSync(file, 'utf8')
+    for (const { oldText, newText } of edits) {
+      if (!text.includes(oldText)) {
+        throw new Error(`Could not find the exact text in ${file}.`)
+      }
+      text = text.replace(oldText, () => newText)
+    }
+    fs.writeFileSync(file, text)
+    return `Successfully replaced ${edits.length} block(s) in ${file}.`
+  },
+  write({ path: file, content }) {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, content)
+    return `Successfully wrote ${Buffer.byteLength(content)} bytes to ${file}`
+  },
+  bash: ({ command }) =>
+    execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }) || '(no output)'
+}
 
 const argv = process.argv.slice(2)
 const agentDir = process.env.PI_CODING_AGENT_DIR
@@ -226,6 +290,45 @@ function serve() {
     open.end()
   }
 
+  /** One tool call as Pi reports it: the assistant's request, the execution, then its result. */
+  async function callTool(current, { name, args }) {
+    const toolCallId = `call-${randomUUID()}`
+    const request = assistantShape(
+      [{ type: 'toolCall', id: toolCallId, name, arguments: args }],
+      'toolUse'
+    )
+    message(request)
+    send({ type: 'tool_execution_start', toolCallId, toolName: name, args })
+    let text
+    let isError = false
+    try {
+      text = TOOLS[name](args)
+    } catch (error) {
+      text = error.message
+      isError = true
+    }
+    const content = [{ type: 'text', text }]
+    send({
+      type: 'tool_execution_end',
+      toolCallId,
+      toolName: name,
+      result: { content, details: {} },
+      isError
+    })
+    const result = {
+      role: 'toolResult',
+      toolCallId,
+      toolName: name,
+      content,
+      isError,
+      timestamp: Date.now()
+    }
+    message(result)
+    current.last = request
+    send({ type: 'turn_end', message: request, toolResults: [result] })
+    send({ type: 'turn_start' })
+  }
+
   async function askColor(current) {
     const id = randomUUID()
     const answered = new Promise((resolve) => {
@@ -254,6 +357,8 @@ function serve() {
 
   async function respondTo(current, text) {
     userMessage(text)
+    const work = Object.entries(FILE_WORK).find(([phrase]) => text.includes(phrase))?.[1]
+    const checkIn = /check in (\w+)/.exec(text)
     if (/\bcrash\b/i.test(text)) {
       await crash(current)
     } else if (/\bslow\b/i.test(text)) {
@@ -262,7 +367,18 @@ function serve() {
       await askColor(current)
     } else if (/\bbackground\b/i.test(text)) {
       await answer(current, 'Started a background job.')
-      current.startsOwnRun = true
+      current.ownRun = finishedJob
+    } else if (/edit on your own/.test(text)) {
+      await answer(current, 'Started a background edit.')
+      current.ownRun = finishedEdit
+    } else if (work) {
+      for (const call of work.calls) {
+        await callTool(current, call)
+      }
+      await answer(current, work.reply)
+    } else if (checkIn) {
+      // Not an echo: the prompt may carry Quirky's note ahead of the words.
+      await answer(current, `Checked in: ${checkIn[1]}`)
     } else if (/what did i say first/i.test(text)) {
       const first = session.messages.find((entry) => entry.role === 'user')
       await answer(current, `You first said: ${first.content[0].text}`)
@@ -271,20 +387,31 @@ function serve() {
     }
   }
 
-  async function finishedJob(current) {
+  const jobMessage = (content) =>
     message({
       role: 'custom',
       customType: 'stand-in-job',
-      content: 'background job finished',
+      content,
       display: true,
       details: { jobId: 'job-1' },
       timestamp: Date.now()
     })
+
+  async function finishedJob(current) {
+    jobMessage('background job finished')
     await answer(current, 'The background job finished.')
   }
 
+  async function finishedEdit(current) {
+    jobMessage('background edit started')
+    // Quirky snapshots an agent's own turn as it opens; the edit must not get there first.
+    await sleep(2_000)
+    await callTool(current, bump('src/notes.ts', 'note', 3))
+    await answer(current, 'The background edit is done.')
+  }
+
   function startRun(script) {
-    const current = { aborted: false, queued: [], last: null, startsOwnRun: false }
+    const current = { aborted: false, queued: [], last: null, ownRun: null }
     run = current
     send({ type: 'agent_start' })
     send({ type: 'turn_start' })
@@ -296,14 +423,18 @@ function serve() {
       const next = current.queued.shift()
       if (next !== undefined && !current.aborted) {
         startRun((following) => respondTo(following, next))
-      } else if (current.startsOwnRun) {
+      } else if (current.ownRun) {
         // Long enough for Quirky to close the turn the prompt opened.
-        setTimeout(() => !run && startRun(finishedJob), 1_500)
+        setTimeout(() => !run && startRun(current.ownRun), 1_500)
       }
     })
   }
 
   function prompt(request) {
+    fs.appendFileSync(
+      path.join(agentDir, 'stand-in-prompts.jsonl'),
+      `${JSON.stringify({ message: request.message })}\n`
+    )
     if (run) {
       run.queued.push(request.message)
       send({ type: 'queue_update', steering: [request.message], followUp: [] })
