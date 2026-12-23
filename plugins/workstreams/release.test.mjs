@@ -38,6 +38,12 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
     availability: { check: async () => ({ available: false, reason: 'not_enabled' }) }
   }
 
+  for (const command of ['slot.open', 'slot.workspace']) {
+    await t.test(`${command} opens the Workstreams dashboard`, async () => {
+      assert.deepEqual(await invoke(command, ctx, {}), { panelId: 'workstreams' })
+    })
+  }
+
   const projects = await invoke('panel.projects', ctx, {})
   assert.equal(projects.projects.length, 1)
 
