@@ -5,7 +5,10 @@ import type {
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty-provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty-provider'
-import { ptyOwnership } from '../provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { clearProviderPtyState } from '../provider/state-cleanup'
+import { SessionNotFoundError } from '../../../daemon/daemon-errors'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../../shared/terminal-exit-cause'
 import { isRendererViewShowingPty, ptySizes } from '../delivery/visibility-state'
 import { isHiddenRendererPty } from '../../pty-hidden-delivery-gate'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
@@ -120,8 +123,15 @@ export async function probePtyLivenessFromRuntimeController(
   }
 }
 
+/** Reattaches a local daemon stream, retiring a confirmed absent process so its waiters can finish. */
 export async function attachPtyFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<
+    PtyRuntimeControllerDeps,
+    | 'runtime'
+    | 'transitionSpawnHiddenRendererPtyDeliveryState'
+    | 'syncPtyBackgroundedDelivery'
+    | 'sendPtyExitToRenderer'
+  >,
   ptyId: string
 ): Promise<boolean> {
   if (resolvePtyExecutionHost(ptyId) !== LOCAL_EXECUTION_HOST_ID) {
@@ -140,6 +150,7 @@ export async function attachPtyFromRuntimeController(
   if (!isRendererViewShowingPty(ptyId) && !isHiddenRendererPty(ptyId)) {
     hideRuntimeOwnedRendererDelivery(deps, ptyId)
   }
+  const incarnationId = ptyIncarnationById.get(ptyId)
   try {
     const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
     const attachResult = await provider.attach(ptyId)
@@ -157,7 +168,23 @@ export async function attachPtyFromRuntimeController(
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
     return true
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof SessionNotFoundError &&
+      provider === localProvider &&
+      ptyIncarnationById.get(ptyId) === incarnationId
+    ) {
+      clearProviderPtyState(ptyId)
+      ptyOwnership.delete(ptyId)
+      deps.runtime?.onPtyExit(ptyId, UNVERIFIED_PROCESS_EXIT_CODE, incarnationId, {
+        hostExitConfirmed: true
+      })
+      deps.sendPtyExitToRenderer({
+        id: ptyId,
+        code: UNVERIFIED_PROCESS_EXIT_CODE,
+        ...(incarnationId ? { incarnationId } : {})
+      })
+    }
     return false
   }
 }

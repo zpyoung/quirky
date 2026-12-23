@@ -1,4 +1,5 @@
 import { coldRestorePayloadFromInfo, type ColdRestorePayload } from './cold-restore-payload-cache'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../shared/terminal-exit-cause'
 import { isUnknownRequestTypeError } from './daemon-endpoint-errors'
 import { GET_SIZE_PROTOCOL_VERSION } from './daemon-protocol-version'
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
@@ -21,7 +22,13 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     deadlineMs?: number
   ): Promise<void>
 
+  /** Reattaches without creating a session, recovering the endpoint before answering absence. */
   async attach(id: string): Promise<PtySpawnResult> {
+    return this.withDaemonRetry(() => this.attachToDaemon(id))
+  }
+
+  private async attachToDaemon(id: string): Promise<PtySpawnResult> {
+    const incarnationId = this.sessionIncarnations.get(id)
     await this.ensureConnected()
     if (!this.canDelegateBackgroundToDaemon) {
       this.setPtyBackgrounded(id, false)
@@ -35,6 +42,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     // duplicate shell or retire a live persisted owner.
     const size = await this.readAppliedSize(id, 'preserve')
     if (!size) {
+      this.clearExitedSessionState(id, UNVERIFIED_PROCESS_EXIT_CODE, incarnationId)
       throw new SessionNotFoundError(id)
     }
     const result = await this.spawn({
