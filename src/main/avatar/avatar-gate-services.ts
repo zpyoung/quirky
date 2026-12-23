@@ -21,6 +21,7 @@ import type {
 import type { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
+import type { AvatarIssueRequests } from './avatar-issue-request'
 import type { ResolvedAvatarTarget } from './avatar-target-resolution'
 
 export type AvatarGateDeps = {
@@ -68,6 +69,7 @@ export type AvatarHoldCard = {
 /** What the planning code of each verb kind needs from the gate. Internal to `avatar-gate*`. */
 export type AvatarGateServices = {
   readonly deps: AvatarGateDeps
+  readonly issueRequests: AvatarIssueRequests
   now(): number
   summarize(frame: CallFrame): string
   refuse(

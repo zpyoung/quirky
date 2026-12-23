@@ -58,6 +58,7 @@ import {
 import { agentReadLabel, buildTurnScope, TurnScopeCache } from './avatar-turn-scope'
 import { avatarCallSummary, avatarHoldSummary, avatarOriginalTextFor } from './avatar-target-label'
 import { AvatarWorktreeBatchCalls } from './avatar-gate-worktree-batch'
+import { AvatarIssueRequests } from './avatar-issue-request'
 
 export {
   AVATAR_GATE_ERROR_CODES,
@@ -89,6 +90,7 @@ export class AvatarGate implements AvatarGateServices {
   private readonly scopes = new TurnScopeCache()
   private readonly targetLabels = new Map<string, string>()
   private readonly batchCalls = new AvatarWorktreeBatchCalls()
+  readonly issueRequests = new AvatarIssueRequests()
 
   constructor(readonly deps: AvatarGateDeps) {}
 
@@ -199,6 +201,7 @@ export class AvatarGate implements AvatarGateServices {
     this.scopes.end(turnId)
     this.targetLabels.clear()
     this.batchCalls.endTurn(turnId)
+    this.issueRequests.endTurn(turnId)
   }
 
   now(): number {
@@ -233,6 +236,7 @@ export class AvatarGate implements AvatarGateServices {
     assertBotStillAuthorized(this, frame)
     const sent = bindBotWorkerLaunch(frame, plan)
     const result = await dispatchPlan(this, frame, sent.plan)
+    this.issueRequests.record(frame, plan.call, result)
     this.recordMutation(frame, verb, plan, result, boundBotWorkerLaunchProof(sent.binding, result))
     if (plan.releaseItem !== null) {
       await this.deps.hold.release([plan.releaseItem.id], 'resolved-elsewhere')

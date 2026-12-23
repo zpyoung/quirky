@@ -206,7 +206,7 @@ describe('Quirky Issues tracker reads', () => {
   it('requires an explicit reviewed read declaration and renewed consent when it changes', async () => {
     const { current } = await setup(AVATAR_LOCAL_HOST_ID)
     const declaration = current.manifest
-    for (const avatarReadActions of [['show', 'show'], ['undeclared']]) {
+    for (const avatarReadActions of [['show', 'show'], ['undeclared'], ['show', 'update']]) {
       expect(
         pluginManifestSchema.safeParse({
           ...declaration,
@@ -230,7 +230,7 @@ describe('Quirky Issues tracker reads', () => {
       }
       return result.consentFingerprint
     }
-    expect(fingerprint(['show'])).not.toBe(fingerprint(['show', 'update']))
+    expect(fingerprint(['show'])).not.toBe(fingerprint(['show', 'list']))
   })
 
   it.each([
