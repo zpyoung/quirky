@@ -1,14 +1,36 @@
 // @vitest-environment happy-dom
 
-import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session-journal-types'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session-journal-types'
 import { DISPATCH_REJECTED_CANCELLED } from '../../../../shared/structured-agent-session-dispatch-rejection'
 import { useStructuredAgentSessionDeliveryNotices } from './use-structured-agent-session-delivery-notices'
+import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const EMPTY: never[] = []
+const RUNNING: AgentJournalRenderItem[] = [
+  {
+    itemId: 'turn-1',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'turn',
+      turnId: 'turn-1',
+      state: 'running',
+      userItemId: 'quirky:first',
+      startedAt: 1
+    }
+  }
+]
 
 function rejected(
   clientMessageId: string,
@@ -74,13 +96,16 @@ it('keeps the same notices across batches in a chat whose only rejection a Stop 
   expect(result.current.size).toBe(0)
 })
 
-function renderNotices(submissions: readonly AgentJournalSubmission[]) {
+function renderNotices(
+  submissions: readonly AgentJournalSubmission[],
+  journalItems: readonly AgentJournalRenderItem[] = EMPTY
+) {
   return renderHook(
     ({ submissions: current }: { submissions: readonly AgentJournalSubmission[] }) =>
       useStructuredAgentSessionDeliveryNotices({
         pending: EMPTY,
         submissions: current,
-        journalItems: EMPTY,
+        journalItems,
         agentName: 'Claude'
       }),
     { initialProps: { submissions } }
@@ -97,6 +122,90 @@ it('keeps the same notices when a batch leaves every not-sent message as it was'
   rerender({ submissions: [rejected('lost', 'hostRestarted'), accepted('next')] })
 
   expect(result.current).toBe(first)
+})
+
+it('replaces the local sending notice when the host records a pending handover', () => {
+  const send: StructuredAgentSessionPendingSend = {
+    clientMessageId: 'steer',
+    sessionId: 'session-1',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Stop the command' }] },
+    previewUris: [],
+    queuedAt: 1,
+    phase: 'sending',
+    issued: true
+  }
+  const submissions: readonly AgentJournalSubmission[] = []
+  const { result, rerender } = renderHook(
+    ({ submissions }: { submissions: readonly AgentJournalSubmission[] }) =>
+      useStructuredAgentSessionDeliveryNotices({
+        pending: [send],
+        submissions,
+        journalItems: RUNNING,
+        agentName: 'Claude'
+      }),
+    { initialProps: { submissions } }
+  )
+  expect(result.current.get('quirky:steer')).toEqual({ sending: true })
+
+  rerender({
+    submissions: [
+      { ...accepted('steer'), dispatchState: 'pending', providerItemId: null, resolvedAt: null }
+    ]
+  })
+
+  expect(result.current.get('quirky:steer')).toEqual({ waiting: true })
+})
+
+it('keeps a pending acknowledgement visible across batches and clears it on acceptance', () => {
+  const pending: AgentJournalSubmission = {
+    ...accepted('steer'),
+    dispatchState: 'pending',
+    providerItemId: null,
+    resolvedAt: null,
+    handoverRecorded: true,
+    handedOverAt: 3
+  }
+  const { result, rerender } = renderNotices([pending], RUNNING)
+  const waiting = result.current
+  expect(waiting.get('quirky:steer')).toEqual({ waiting: true })
+
+  rerender({ submissions: [{ ...pending }] })
+  expect(result.current).toBe(waiting)
+
+  rerender({ submissions: [accepted('steer')] })
+  expect(result.current.size).toBe(0)
+})
+
+it('does not show command-boundary feedback while a new turn waits for its first event', () => {
+  vi.useFakeTimers()
+  const submission = {
+    ...accepted('first'),
+    dispatchState: 'pending' as const,
+    handoverRecorded: true as const,
+    handedOverAt: 3
+  }
+  const { result } = renderNotices([submission], RUNNING)
+  expect(result.current.size).toBe(0)
+  act(() => vi.advanceTimersByTime(10_000))
+  expect(result.current.size).toBe(0)
+})
+
+it('delays ambiguous old-host feedback on the local clock, even across streaming batches', () => {
+  vi.useFakeTimers()
+  const submission = {
+    ...accepted('legacy'),
+    dispatchState: 'pending' as const,
+    submittedAt: Date.now() + 60_000
+  }
+  const { result, rerender } = renderNotices([submission])
+  expect(result.current.size).toBe(0)
+  act(() => vi.advanceTimersByTime(2_000))
+  rerender({ submissions: [{ ...submission }] })
+  expect(result.current.size).toBe(0)
+  act(() => vi.advanceTimersByTime(1_000))
+  expect(result.current.get('quirky:legacy')).toEqual({ waiting: true })
+  rerender({ submissions: [accepted('legacy')] })
+  expect(result.current.size).toBe(0)
 })
 
 it('keeps the notice of a row that did not change when another one does', () => {

@@ -13,6 +13,7 @@ import {
   replyRow,
   userRow
 } from '../../native-chat/use-structured-agent-session-fake-host.test-support'
+import type { AgentJournalSubmission } from '../../../../../shared/agent-session-journal-types'
 import type { ComposerProps } from '../composer/composer-types'
 import { QueuedList } from '../composer/QueuedList'
 import { ChatSession } from './ChatSession'
@@ -234,6 +235,57 @@ describe('ChatSession', () => {
       expect(fakeHost.calls('agentSession.respondToApproval')).toHaveLength(0)
     }
   )
+
+  it('shows an unacknowledged correction after reopening and keeps Stop available', async () => {
+    const submission: AgentJournalSubmission = {
+      clientMessageId: 'correction',
+      fence: 3,
+      payloadFingerprint: 'correction',
+      dispatchState: 'pending',
+      providerItemId: null,
+      reason: null,
+      submittedAt: 1_700_000_000_003,
+      resolvedAt: null,
+      handoverRecorded: true,
+      handedOverAt: 1_700_000_000_004
+    }
+    fakeHost.start({
+      items: [...working.items, userRow('quirky:correction', 3, 'Stop, I sent the wrong pick')],
+      page: { ...working.page, submissions: [submission] }
+    })
+    open()
+
+    const waiting = await screen.findByText(/Waiting for the agent to acknowledge this message/)
+    expect(waiting).toHaveAttribute('role', 'status')
+    expect(waiting).toHaveTextContent(
+      'It may wait for the current command to finish. Use Stop to interrupt.'
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(await findComposerStop())
+    await waitFor(() => expect(fakeHost.calls('agentSession.cancel')).toHaveLength(1))
+
+    await waitFor(() => expect(fakeHost.subscribed()).toBe(true))
+    act(() =>
+      fakeHost.batch([], {
+        batch: {
+          cursor: { epoch: 'epoch-1', sequence: 4 },
+          items: [],
+          removedItemIds: [],
+          submissions: [
+            {
+              ...submission,
+              dispatchState: 'accepted',
+              providerItemId: 'provider-correction',
+              resolvedAt: 1_700_000_000_005
+            }
+          ]
+        }
+      })
+    )
+    await waitFor(() =>
+      expect(screen.queryByText(/Waiting for the agent to acknowledge this message/)).toBeNull()
+    )
+  })
 
   it('stops the running turn', async () => {
     fakeHost.start(working)

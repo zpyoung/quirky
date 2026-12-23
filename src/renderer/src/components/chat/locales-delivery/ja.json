@@ -1,0 +1,9 @@
+{
+  "components": {
+    "chat": {
+      "turn": {
+        "waitingForAcknowledgement": "Agent によるメッセージの受信確認を待っています。実行中のコマンドが終わるまで待つ場合があります。中断するには「停止」を使ってください。"
+      }
+    }
+  }
+}

@@ -17,6 +17,7 @@ import {
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 
 const SENDING = 'Sending…'
+const WAITING = 'Waiting for acknowledgement'
 
 function body(text: string): StructuredAgentSessionPendingSend['body'] {
   return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
@@ -58,11 +59,15 @@ function row(
 function notices(args: {
   pending?: StructuredAgentSessionPendingSend[]
   submissions?: AgentJournalSubmission[]
+  journalItems?: AgentJournalRenderItem[]
+  delayedLegacyMessageIds?: ReadonlySet<string>
   startFailures?: AgentSessionFailureFact[]
 }) {
   return structuredAgentSessionDeliveryNotices({
     pending: args.pending ?? [],
     submissions: args.submissions ?? [],
+    journalItems: args.journalItems ?? [],
+    delayedLegacyMessageIds: args.delayedLegacyMessageIds,
     agentName: 'Claude',
     startFailures: args.startFailures ?? []
   })
@@ -70,7 +75,10 @@ function notices(args: {
 
 function texts(map: ReturnType<typeof notices>): Record<string, string> {
   return Object.fromEntries(
-    [...map].map(([id, notice]) => [id, notice.sending ? SENDING : notice.text])
+    [...map].map(([id, notice]) => [
+      id,
+      notice.sending ? SENDING : notice.waiting ? WAITING : notice.text
+    ])
   )
 }
 
@@ -81,6 +89,130 @@ describe('the line under each of the chat own messages', () => {
     })
     // The host's row draws a recorded one.
     expect(texts(notices({ pending: [pending('c', 'recorded')] }))).toEqual({})
+  })
+
+  const running: AgentJournalRenderItem = {
+    itemId: 'turn-1',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'turn',
+      turnId: 'turn-1',
+      state: 'running',
+      userItemId: 'quirky:first',
+      startedAt: 1
+    }
+  }
+
+  it('keeps a handed-over steer waiting until the provider acknowledges it', () => {
+    const submitted = row('steer', 'pending', { handoverRecorded: true, handedOverAt: 2 })
+    const journalItems = [running]
+    expect(texts(notices({ submissions: [submitted], journalItems }))).toEqual({
+      [agentJournalSubmissionKey('steer')]: WAITING
+    })
+    expect(
+      texts(
+        notices({ pending: [pending('steer', 'sending')], submissions: [submitted], journalItems })
+      )
+    ).toEqual({ [agentJournalSubmissionKey('steer')]: WAITING })
+    expect(
+      texts(notices({ submissions: [{ ...submitted, dispatchState: 'accepted' }], journalItems }))
+    ).toEqual({})
+  })
+
+  it('does not warn about a command when the pending handover opens its own turn', () => {
+    const submitted = row('first', 'pending', { handoverRecorded: true, handedOverAt: 2 })
+    expect(texts(notices({ submissions: [submitted], journalItems: [running] }))).toEqual({})
+    expect(
+      texts(
+        notices({
+          submissions: [submitted],
+          journalItems: [running],
+          delayedLegacyMessageIds: new Set(['first'])
+        })
+      )
+    ).toEqual({})
+    expect(
+      texts(
+        notices({
+          submissions: [{ ...submitted, clientMessageId: 'steer' }],
+          journalItems: [running]
+        })
+      )
+    ).toEqual({ [agentJournalSubmissionKey('steer')]: WAITING })
+  })
+
+  it.each([2, 3])(
+    'ignores a turn finished at %s and subagent work for a send at 3',
+    (completedAt) => {
+      const submitted = row('next', 'pending', { handoverRecorded: true, handedOverAt: 3 })
+      expect(
+        texts(
+          notices({
+            submissions: [submitted],
+            journalItems: [
+              {
+                ...running,
+                body: {
+                  kind: 'turn',
+                  turnId: 'turn-1',
+                  state: 'completed',
+                  startedAt: 1,
+                  completedAt
+                }
+              },
+              { ...running, itemId: 'child', agentId: 'child' }
+            ]
+          })
+        )
+      ).toEqual({})
+    }
+  )
+
+  it('uses journal order for an older handover without its own timestamp', () => {
+    expect(
+      texts(
+        notices({
+          submissions: [row('legacy', 'pending', { submittedSequence: 2 })],
+          journalItems: [running]
+        })
+      )
+    ).toEqual({ [agentJournalSubmissionKey('legacy')]: WAITING })
+  })
+
+  it('breaks equal host-clock timestamps with journal order', () => {
+    const submission = row('steer', 'pending', {
+      handoverRecorded: true,
+      handedOverAt: 1,
+      submittedSequence: 2
+    })
+    expect(texts(notices({ submissions: [submission], journalItems: [running] }))).toEqual({
+      [agentJournalSubmissionKey('steer')]: WAITING
+    })
+    expect(
+      texts(
+        notices({
+          submissions: [{ ...submission, clientMessageId: 'first' }],
+          journalItems: [running]
+        })
+      )
+    ).toEqual({})
+  })
+
+  it('leaves a host-queued message to its card, but covers a send to an older host', () => {
+    expect(
+      texts(notices({ submissions: [row('queued', 'pending', { handoverRecorded: true })] }))
+    ).toEqual({})
+    expect(texts(notices({ submissions: [row('legacy', 'pending')] }))).toEqual({})
+    expect(
+      texts(
+        notices({
+          submissions: [row('legacy', 'pending')],
+          delayedLegacyMessageIds: new Set(['legacy'])
+        })
+      )
+    ).toEqual({ [agentJournalSubmissionKey('legacy')]: WAITING })
   })
 
   it("says nothing on a message the host recorded but couldn't confirm, as the common pattern", () => {
