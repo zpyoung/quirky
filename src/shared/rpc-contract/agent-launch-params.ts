@@ -17,15 +17,13 @@ import { CHAT_PROVIDER_ID, isChatProviderAgent } from '../chat-provider'
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 import { z } from 'zod'
 import { parseAgentSessionOperationTimestamp } from '../agent-session-host-authority'
-import { parsePaneKey } from '../stable-pane-id'
-import { isValidHostTerminalTabId } from '../terminal-tab-id'
+import { AgentLaunchPaneKey } from './agent-launch-pane-key'
 import { isPluginAgentId } from '../plugins/plugin-agent-id'
 import { isTuiAgent } from '../tui-agent-config'
 import type { TuiAgent } from '../tui-agent'
 import { WorktreeCreate } from './worktree-create-params'
 import { FolderWorkspaceCreate } from './folder-workspace-params'
 import { LaunchSourceParam } from './launch-source-param'
-import { TerminalTabIdParam } from './agent-session-params'
 import { SessionId } from './structured-agent-session-params'
 import { isStructuredAgentSessionIdFor } from '../structured-agent-session-create'
 import { AgentLaunchAccountEnv } from '../agent-launch-account-env'
@@ -125,18 +123,7 @@ export const AgentLaunchFields = z.object({
    * it. The outcome's `paneKey` says which pane really exists. Tab ids are global across
    * workspaces, so the caller mints a fresh UUID for each.
    */
-  paneKey: z
-    .string()
-    .refine((value) => {
-      const pane = parsePaneKey(value)
-      return (
-        pane !== null &&
-        pane.tabId === pane.tabId.trim() &&
-        TerminalTabIdParam.safeParse(pane.tabId).success &&
-        isValidHostTerminalTabId(pane.tabId)
-      )
-    }, 'Malformed launch pane key')
-    .optional(),
+  paneKey: AgentLaunchPaneKey.optional(),
   /**
    * The id of the chat session a structured launch creates, minted by the caller so it knows which
    * conversation it started before the reply arrives. Refused when a session with this id already

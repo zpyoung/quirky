@@ -350,6 +350,7 @@ export const AGENT_LAUNCH_RESERVED_CREATE_FIELDS = [
   'startupAgent',
   'startupCommand',
   'startupPrompt',
+  'startupPaneKey',
   'startupDraft',
   'startupLaunchConfig',
   'startupEnv',

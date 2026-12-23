@@ -24,6 +24,17 @@ const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
 const SESSION = z.looseObject({ sessionId: z.string() })
 const TERMINAL = z.looseObject({ terminal: z.string() })
 const LAUNCH_PROMPT = z.looseObject({ text: z.string() })
+const STARTUP_PROMPT = z.looseObject({
+  startupAgent: z.string(),
+  startupPrompt: z.string().refine((text) => text.trim().length > 0)
+})
+const CREATED_TERMINAL = z.looseObject({
+  startupTerminal: z.looseObject({
+    spawned: z.literal(true),
+    handle: z.string().min(1),
+    paneKey: z.string()
+  })
+})
 
 /**
  * Plans the call again after you approved its hold. Anything that wasn't held for, or that no
@@ -134,10 +145,12 @@ export async function dispatchPlan(
   plan: RpcPlan
 ): Promise<unknown> {
   const requestedAt = svc.now()
+  const startup =
+    plan.call.method === 'worktree.create' ? STARTUP_PROMPT.safeParse(plan.call.params) : null
   const launchParams =
     frame.bot === undefined &&
     frame.hostId === AVATAR_LOCAL_HOST_ID &&
-    plan.call.method === 'agent.launch' &&
+    (plan.call.method === 'agent.launch' || startup?.success === true) &&
     typeof plan.call.params === 'object' &&
     plan.call.params !== null
       ? plan.call.params
@@ -160,27 +173,39 @@ export async function dispatchPlan(
             ...plan.call,
             params: {
               ...launchParams,
-              paneKey,
-              ...(reportWait !== null && launchPrompt.success
+              ...(startup?.success === true && reportWait !== null
                 ? {
-                    prompt: {
-                      ...launchPrompt.data,
-                      text: avatarTerminalReportPrompt(launchPrompt.data.text, reportWait)
-                    }
+                    startupPaneKey: paneKey,
+                    startupPrompt: avatarTerminalReportPrompt(
+                      startup.data.startupPrompt,
+                      reportWait
+                    )
                   }
-                : {})
+                : {
+                    paneKey,
+                    ...(reportWait !== null && launchPrompt.success
+                      ? {
+                          prompt: {
+                            ...launchPrompt.data,
+                            text: avatarTerminalReportPrompt(launchPrompt.data.text, reportWait)
+                          }
+                        }
+                      : {})
+                  })
             }
           }
         }
   try {
     const result = await runWire(svc, frame, dispatched)
-    if (
-      reportWait !== null &&
-      (!isAgentLaunchResult(result) ||
-        result.outcome.kind !== 'terminal' ||
-        result.prompt?.outcome !== 'handed-to-terminal' ||
-        result.prompt.delivery !== 'submit')
-    ) {
+    const created = startup?.success === true ? CREATED_TERMINAL.safeParse(result) : null
+    const terminalStarted =
+      startup?.success === true
+        ? created?.success === true && created.data.startupTerminal.paneKey === paneKey
+        : isAgentLaunchResult(result) &&
+          result.outcome.kind === 'terminal' &&
+          result.prompt?.outcome === 'handed-to-terminal' &&
+          result.prompt.delivery === 'submit'
+    if (reportWait !== null && !terminalStarted) {
       endAvatarChatReportWait(reportWait)
     }
     if (
