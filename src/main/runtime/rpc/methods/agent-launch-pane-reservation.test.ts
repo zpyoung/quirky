@@ -186,6 +186,23 @@ describe('a launch that creates its workspace', () => {
     expect(runtime.createManagedWorktree.mock.calls[0]?.[0]).not.toHaveProperty('startupPaneKey')
   })
 
+  it('ignores a startup pane embedded in the create payload, leaving identity to the launch', async () => {
+    const runtime = runtimeStub()
+
+    await launch(
+      {
+        ...CREATE_LAUNCH,
+        target: {
+          kind: 'create-worktree',
+          create: { ...CREATE_LAUNCH.target.create, startupPaneKey: PANE_KEY }
+        }
+      },
+      runtime
+    )
+
+    expect(runtime.createManagedWorktree.mock.calls[0]?.[0]).not.toHaveProperty('startupPaneKey')
+  })
+
   it('keeps the reservation out of the worktree.create payload', async () => {
     // A sibling of the payload, like the other startup inputs: it names this launch's pane, not
     // something a `worktree.create` caller can ask for.
