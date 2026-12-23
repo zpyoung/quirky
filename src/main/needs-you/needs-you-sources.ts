@@ -1,4 +1,7 @@
 import { basename } from 'node:path'
+import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-observers'
+import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
+import { validateAutomaticPRRefreshCandidate } from '../ipc/github-repo-routing'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
@@ -162,15 +165,27 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
   })
   const stopChatPrompts = followChatPrompts(chatPrompts)
 
-  setPullRequestSource(
-    new PullRequestSource({
-      ledger: readHostLedger,
-      listWorktrees: async () =>
-        (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
-      readRepos: () => store.getRepos(),
-      now: Date.now
+  const pullRequests = new PullRequestSource({
+    ledger: readHostLedger,
+    listWorktrees: async () =>
+      (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
+    readRepos: () => store.getRepos(),
+    now: Date.now
+  })
+  setPullRequestSource(pullRequests)
+  const stopPullRequests = addPRRefreshOutcomeObserver((candidate, outcome) => {
+    void pullRequests.observeOutcome(candidate, outcome)
+  })
+  const refreshPullRequests = (): void =>
+    pullRequests.refresh((candidate) => {
+      const validated = validateAutomaticPRRefreshCandidate(candidate, store)
+      if (validated.kind === 'ok') {
+        enqueuePRRefresh(validated.candidate, 'watched', 20)
+      }
     })
-  )
+  void pullRequests.observe(store.getGitHubCache().pr).then(refreshPullRequests)
+  const prSweep = setInterval(refreshPullRequests, 2 * 60_000)
+  prSweep.unref()
 
   return () => {
     clearTimeout(sweep)
@@ -178,6 +193,8 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     stopPermissionNames()
     setPermissionSource(null)
     stopChatPrompts()
+    clearInterval(prSweep)
+    stopPullRequests()
     setPullRequestSource(null)
     setWorkspaceLabelReader(null)
   }
