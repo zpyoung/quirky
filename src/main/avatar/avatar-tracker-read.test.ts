@@ -17,7 +17,14 @@ import { authorizeSource } from '../plugins/plugin-source-identity'
 import { eraseRpcMethods, type RpcContext } from '../runtime/rpc/core'
 import { PLUGIN_METHODS, setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
-import { createGateHarness, REMOTE_HOST, SESSION_ID, userTurn } from './avatar-gate.test-fixture'
+import {
+  createGateHarness,
+  inboxItem,
+  inboxTurn,
+  REMOTE_HOST,
+  SESSION_ID,
+  userTurn
+} from './avatar-gate.test-fixture'
 import { findAvatarVerbs } from './avatar-verb-search'
 
 const GENERATION = 'f473bd2b-5295-432b-a3c9-e7bfd9073267'
@@ -298,6 +305,69 @@ describe('Quirky Issues tracker reads', () => {
         [host, 'plugins.runAction'],
         [host, 'plugins.runAction']
       ])
+    }
+  )
+
+  it.each([
+    [AVATAR_LOCAL_HOST_ID, PROJECT],
+    [AVATAR_LOCAL_HOST_ID, FOLDER],
+    [REMOTE_HOST, PROJECT],
+    [REMOTE_HOST, FOLDER]
+  ])(
+    'reads declared issues on %s in %s without relying on the avatar read marker',
+    async (host, projectKey) => {
+      const { harness, actions } = await setup(host)
+      harness.floor.outcome = 'declined'
+      harness.session.turn = inboxTurn([])
+      const item = harness.stores.inbox.save(inboxItem({ kind: 'ask', holdKey: 'ask:waiting' }))
+      const id = projectKey === PROJECT ? 'WRK2-1' : 'NOTE-1'
+      for (const readOnly of [undefined, false]) {
+        for (const name of ['list', 'show']) {
+          const action = actions.find(
+            (entry) => entry.projectKey === projectKey && entry.name === name
+          )
+          if (!action) {
+            throw new Error(`No Issues ${name} action for ${projectKey}`)
+          }
+          const call = {
+            verb: 'plugins.runAction',
+            host,
+            args: {
+              pluginKey: action.pluginKey,
+              projectKey,
+              generation: action.generation,
+              version: action.version,
+              name,
+              ...(readOnly === undefined ? {} : { readOnly }),
+              input: name === 'list' ? {} : { id }
+            }
+          }
+          const beforeCheck = harness.rpc.calls.filter(
+            ({ method }) => method === 'plugins.runAction'
+          ).length
+          expect(
+            await harness.gate.invoke(SESSION_ID, { verb: 'avatar.check', args: call })
+          ).toMatchObject({
+            result: { outcome: 'would-run', reasons: [] }
+          })
+          expect(
+            harness.rpc.calls.filter(({ method }) => method === 'plugins.runAction')
+          ).toHaveLength(beforeCheck)
+          const issue = {
+            id,
+            description: `Full reproduction and acceptance criteria for ${projectKey}`
+          }
+          expect(await harness.gate.invoke(SESSION_ID, call)).toMatchObject({
+            result: { ok: true, value: name === 'list' ? { issues: [issue] } : { issue } }
+          })
+        }
+      }
+      expect(harness.floor.holds).toEqual([])
+      expect(harness.releases).toEqual([])
+      expect(harness.stores.inbox.get(item.id)?.state).toBe('held')
+      expect(harness.stores.log.list({ limit: 20 }).some((row) => row.kind === 'action')).toBe(
+        false
+      )
     }
   )
 
