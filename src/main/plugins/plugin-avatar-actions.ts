@@ -107,13 +107,17 @@ export async function runAvatarAction(
     (reader && !readOnly) ||
     !plugin ||
     (readOnly && !plugin.manifest.contributes.avatarReadActions?.includes(name)) ||
-    plugin.generation !== generation ||
     host.activationState(plugin) !== 'approved' ||
     !plugin.projectScopes?.includes(projectKey) ||
     !plugin.manifest.contributes.avatarActions?.includes(name) ||
     !plugin.manifest.contributes.tools
   ) {
     throw new Error('scope_denied')
+  }
+  if (plugin.generation !== generation) {
+    throw new Error(
+      'stale_generation: No action ran. Call plugins.listActions again on this same host, then retry using the newly listed action, generation and input schema. If the action is no longer listed, do not retry.'
+    )
   }
   return host.invokeCommand(
     pluginKey,

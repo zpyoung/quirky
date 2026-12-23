@@ -379,11 +379,16 @@ it('shares only declared Avatar actions, scoped to the selected project and the 
     subject: expect.stringMatching(/^[a-f0-9]{64}$/),
     projectKeys: ['folder:b']
   })
-  for (const change of [{ name: 'erase' }, { projectKey: 'project:a' }, { generation: 'old' }]) {
+  for (const change of [{ name: 'erase' }, { projectKey: 'project:a' }]) {
     await expect(
       runAvatarAction(host, 'private-session', { ...params, ...change })
     ).rejects.toThrow('scope_denied')
   }
+  await expect(
+    runAvatarAction(host, 'private-session', { ...params, generation: 'old' })
+  ).rejects.toThrow(
+    'stale_generation: No action ran. Call plugins.listActions again on this same host'
+  )
   enabled = false
   expect(await listAvatarActions(host, 'private-session')).toEqual([])
   await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')

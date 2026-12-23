@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
-import { runAvatarAction } from '../plugins/plugin-avatar-actions'
+import { toolRequest } from '../../shared/plugins/plugin-tools'
+import { listAvatarActions, runAvatarAction } from '../plugins/plugin-avatar-actions'
+import { PluginGenerations } from '../plugins/plugin-generation'
 import {
   REMOTE_HOST,
   SESSION_ID,
@@ -50,7 +52,19 @@ function setup(hostId = AVATAR_LOCAL_HOST_ID, projectKey = PROJECT) {
     projectScopes: [PROJECT, FOLDER]
   }
   let enabled = true
-  const invokeCommand = vi.fn(async () => ISSUE)
+  const invokeCommand = vi.fn(async (_key: string, _command: string, params: unknown) => {
+    if (toolRequest.parse(params).method === 'list') {
+      return {
+        skill: { name: 'issues', instructions: 'Read and update project issues.' },
+        tools: ['list', 'show', 'update'].map((name) => ({
+          name,
+          description: name,
+          inputSchema: { type: 'object', properties: {} }
+        }))
+      }
+    }
+    return ISSUE
+  })
   const host: Parameters<typeof runAvatarAction>[0] = {
     options: { projectId: undefined },
     whenReady: async () => {},
@@ -59,13 +73,13 @@ function setup(hostId = AVATAR_LOCAL_HOST_ID, projectKey = PROJECT) {
     activationState: () => (enabled ? 'approved' : 'disabled'),
     invokeCommand
   }
+  const reader =
+    hostId === AVATAR_LOCAL_HOST_ID
+      ? undefined
+      : { kind: 'paired-device' as const, subject: 'phone' }
+  const actions = () => listAvatarActions(host, SESSION_ID, reader)
   harness.rpc.on(hostId, 'plugins.runAction', (params) =>
-    runAvatarAction(
-      host,
-      SESSION_ID,
-      PluginRunActionParams.parse(params),
-      hostId === AVATAR_LOCAL_HOST_ID ? undefined : { kind: 'paired-device', subject: 'phone' }
-    )
+    runAvatarAction(host, SESSION_ID, PluginRunActionParams.parse(params), reader)
   )
   const call = {
     verb: 'plugins.runAction',
@@ -84,6 +98,7 @@ function setup(hostId = AVATAR_LOCAL_HOST_ID, projectKey = PROJECT) {
     harness,
     plugin,
     call,
+    actions,
     invokeCommand,
     disable: () => {
       enabled = false
@@ -116,6 +131,54 @@ describe('read-only plugin actions through the avatar', () => {
     expect(harness.stores.inbox.get(item.id)?.state).toBe('held')
     expect(harness.stores.log.list({ limit: 20 }).some((row) => row.kind === 'action')).toBe(false)
   })
+
+  it.each([
+    [AVATAR_LOCAL_HOST_ID, PROJECT],
+    [AVATAR_LOCAL_HOST_ID, FOLDER],
+    [REMOTE_HOST, PROJECT],
+    [REMOTE_HOST, FOLDER]
+  ])(
+    'recovers issue reads after %s restarts in %s without owner approval',
+    async (hostId, projectKey) => {
+      for (const name of ['list', 'show']) {
+        const { harness, plugin, call, actions, invokeCommand } = setup(hostId, projectKey)
+        harness.floor.outcome = 'declined'
+        const listed = (await actions()).find(
+          (action) => action.projectKey === projectKey && action.name === name
+        )
+        expect(listed).toMatchObject({ generation: GENERATION, readOnly: true })
+        const args = { ...call.args, name, input: name === 'list' ? {} : call.args.input }
+        expect(await harness.gate.invoke(SESSION_ID, { ...call, args })).toEqual({ result: ISSUE })
+
+        new PluginGenerations().reconcile([plugin])
+        expect(plugin.generation).not.toBe(GENERATION)
+        invokeCommand.mockClear()
+        await expect(harness.gate.invoke(SESSION_ID, { ...call, args })).rejects.toThrow(
+          'stale_generation: No action ran. Call plugins.listActions again on this same host'
+        )
+        expect(invokeCommand).not.toHaveBeenCalled()
+
+        const refreshed = (await actions()).find(
+          (action) => action.projectKey === projectKey && action.name === name
+        )
+        expect(refreshed).toMatchObject({ generation: plugin.generation, readOnly: true })
+        expect(
+          await harness.gate.invoke(SESSION_ID, {
+            ...call,
+            args: { ...args, generation: refreshed?.generation }
+          })
+        ).toEqual({ result: ISSUE })
+        expect(invokeCommand).toHaveBeenLastCalledWith(
+          'quirky.issues',
+          'tools',
+          { method: 'call', projectKey, name, input: args.input },
+          expect.any(Object)
+        )
+        expect(harness.floor.holds).toEqual([])
+        expect(harness.releases).toEqual([])
+      }
+    }
+  )
 
   it('also reads an issue during an inbox turn without starting work', async () => {
     const { harness, call } = setup()
@@ -153,13 +216,18 @@ describe('read-only plugin actions through the avatar', () => {
     }
   )
 
-  it.each(['stale', 'disabled', 'ungranted', 'undeclared', 'unpaired'])(
-    'does not bypass %s host authorization',
-    async (failure) => {
+  it.each(
+    ['disabled', 'ungranted', 'undeclared', 'unpaired'].flatMap((failure) =>
+      [false, true].map((stale) => ({ failure, stale }))
+    )
+  )(
+    'does not bypass $failure host authorization with stale generation $stale',
+    async ({ failure, stale }) => {
       const { harness, plugin, call, invokeCommand, disable } = setup()
-      if (failure === 'stale') {
+      if (stale) {
         plugin.generation = 'f473bd2b-5295-432b-a3c9-e7bfd9073267'
-      } else if (failure === 'disabled') {
+      }
+      if (failure === 'disabled') {
         disable()
       } else if (failure === 'ungranted') {
         plugin.projectScopes = []
@@ -177,10 +245,17 @@ describe('read-only plugin actions through the avatar', () => {
     }
   )
 
-  it('keeps paired-device project grants enforced', async () => {
-    const { harness, call, invokeCommand } = setup(REMOTE_HOST)
-    vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
-    await expect(harness.gate.invoke(SESSION_ID, call)).rejects.toThrow('scope_denied')
-    expect(invokeCommand).not.toHaveBeenCalled()
-  })
+  it.each([false, true])(
+    'keeps paired-device grants enforced with stale generation %s',
+    async (stale) => {
+      const { harness, plugin, call, actions, invokeCommand } = setup(REMOTE_HOST)
+      if (stale) {
+        plugin.generation = 'f473bd2b-5295-432b-a3c9-e7bfd9073267'
+      }
+      vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+      expect(await actions()).toEqual([])
+      await expect(harness.gate.invoke(SESSION_ID, call)).rejects.toThrow('scope_denied')
+      expect(invokeCommand).not.toHaveBeenCalled()
+    }
+  )
 })
