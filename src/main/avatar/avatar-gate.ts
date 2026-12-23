@@ -39,6 +39,7 @@ import { checkCall } from './avatar-gate-check'
 import { bindBotWorkerLaunch, dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { boundBotWorkerLaunchProof } from '../bots/bot-worker-launch-proof'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
+import { isReadOnlyPluginAction } from './avatar-plugin-read-action'
 import {
   hostIdFrom,
   type AvatarGateDeps,
@@ -207,7 +208,10 @@ export class AvatarGate implements AvatarGateServices {
     if (!prepared.ok) {
       throw this.refuse(frame, 'invalid_args', prepared.error.message)
     }
-    if (verb.effect === 'read') {
+    if (
+      verb.effect === 'read' ||
+      (frame.bot === undefined && isReadOnlyPluginAction(prepared.call))
+    ) {
       frame.target = prepared.call.target
       if (prepared.call.refusal !== null) {
         throw this.refuse(frame, 'avatar_verb_refused', prepared.call.refusal)
