@@ -253,8 +253,22 @@ export async function reopenWorkstreamRecord(
     ws.lifecycleEpoch += 1
     ws.membershipRevision += 1
     ws.revision += 1
-    ws.orchestratorSessionId = null
-    ws.liaisonSessionId = null
+    const completedAutomatically = ws.activity.findLast((item) => item.kind === 'lifecycle')
+      ?.payload?.completion
+    if (!completedAutomatically) {
+      ws.orchestratorSessionId = null
+      ws.liaisonSessionId = null
+    } else if (ws.summary) {
+      ws.summary = {
+        ...ws.summary,
+        version: ws.summary.version + 1,
+        stand: 'Reopened for more work.',
+        next: 'Update the tasks or continue with the coordinator.',
+        reason: 'owner_reopened',
+        updatedBy: 'owner',
+        updatedAt: now
+      }
+    }
     ws.orchestratorRestartCount = 0
     ws.updatedAt = now
     ws.activity.push({

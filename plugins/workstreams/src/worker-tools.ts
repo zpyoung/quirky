@@ -5,7 +5,8 @@ import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
 import type { WorkstreamDecisions } from './domain/workstream-decisions'
 import type { WorkstreamLifecycle } from './domain/workstream-lifecycle'
-import { readWorkstreamProgress, type WorkstreamProgress } from './domain/workstream-progress'
+import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
+import type { WorkstreamProgress } from './domain/workstream-progress'
 import { memberProjectKey, workspaceIdentity } from './domain/member-project'
 import type { WorkstreamRecord } from './domain/workstream-types'
 import type { WorkstreamsDb } from './store/workstreams-db'
@@ -255,7 +256,7 @@ export async function dispatchWorkstreamTool(
       skill: {
         name: 'quirky-workstreams',
         instructions:
-          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
+          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
       },
       tools: WORKSTREAM_TOOL_CATALOG
     }
@@ -270,15 +271,24 @@ export async function dispatchWorkstreamTool(
       })
       const value: (WorkstreamRecord & { progress: WorkstreamProgress })[] = []
       for (const ws of workstreams) {
-        value.push({ ...ws, progress: await readWorkstreamProgress(context, ws) })
+        const { workstream, progress } = await reconcileWorkstreamCompletion(
+          context,
+          services.db,
+          ws
+        )
+        if (args.archived || workstream.status !== 'archived') {
+          value.push({ ...workstream, progress })
+        }
       }
       return { ok: true, value }
     }
     case 'workstreams_show': {
       const ws = services.db.getWorkstream(req.projectKey, z.string().parse(args.id))
-      return ws
-        ? { ok: true, value: { ...ws, progress: await readWorkstreamProgress(context, ws) } }
-        : { ok: false, code: 'not_found', message: 'Workstream not found.' }
+      if (!ws) {
+        return { ok: false, code: 'not_found', message: 'Workstream not found.' }
+      }
+      const { workstream, progress } = await reconcileWorkstreamCompletion(context, services.db, ws)
+      return { ok: true, value: { ...workstream, progress } }
     }
     case 'workstreams_create': {
       const { operationId, ...input } = createWorkstreamArgs.parse(args)

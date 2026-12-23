@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { LIAISON_ROUTING_POLICY } from './domain/workstream-decisions'
-import { readWorkstreamProgress } from './domain/workstream-progress'
+import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import type { WorkstreamServices } from './worker-tools'
 
 const readInputSchema = z.object({
@@ -65,15 +65,13 @@ export async function handlePanelRead(
   if (input.view === 'detail' && input.workstreamId) {
     const ws = services.db.getWorkstream(input.projectKey, input.workstreamId)
     return {
-      workstream: ws,
-      progress: ws ? await readWorkstreamProgress(context, ws) : null,
+      ...(ws
+        ? await reconcileWorkstreamCompletion(context, services.db, ws)
+        : { workstream: null, progress: null }),
       liaisonPolicy: LIAISON_ROUTING_POLICY
     }
   }
-  const active = services.db.listWorkstreams(input.projectKey, {
-    includeArchived: false,
-    query: input.query
-  })
+  const active = services.db.listWorkstreams(input.projectKey, { query: input.query })
   const archived = input.includeArchived
     ? services.db
         .listWorkstreams(input.projectKey, { includeArchived: true, query: input.query })

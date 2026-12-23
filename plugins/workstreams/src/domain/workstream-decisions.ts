@@ -105,6 +105,9 @@ export class WorkstreamDecisions {
       if (!latest) {
         return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
       }
+      if (latest.status === 'archived') {
+        return { ok: false as const, code: 'not_active', reason: 'Workstream is not open.' }
+      }
       if (input.expectedEpoch !== undefined && latest.lifecycleEpoch !== input.expectedEpoch) {
         return { ok: false as const, code: 'epoch_mismatch', reason: 'Stale workstream epoch.' }
       }
@@ -126,6 +129,12 @@ export class WorkstreamDecisions {
       return { ok: true as const, decision, workstream: latest }
     })
 
+    if (!outcome.ok && approvalId && this.ports.ownerApprovals) {
+      await this.ports.ownerApprovals.withdraw({
+        projectKey: ws.projectKey,
+        correlationId: decisionId
+      })
+    }
     this.db.saveReceipt(input.projectKey, input.operationId, 'decision.request', outcome, now)
     return outcome
   }

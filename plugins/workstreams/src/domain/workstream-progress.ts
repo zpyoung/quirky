@@ -19,9 +19,11 @@ export type SessionProgress = {
 
 export type WorkstreamProgress = {
   checkedAt: number
+  agentsIdle: boolean
   members: MemberProgress[]
   sessions: SessionProgress[]
   currentStep: 'agents-working' | 'review-open' | 'agents-waiting' | 'decision-waiting' | null
+  completion: { basis: 'tasks-done' | 'reviews-merged'; fingerprint: string } | null
 }
 
 type ProgressPorts = {
@@ -59,6 +61,8 @@ export async function readWorkstreamProgress(
     }
     return directory
   }
+  const settledMembers = new Set<string>()
+  const reviewHeads = new Map<string, string>()
   const members = await readInBatches(ws.members, async (member): Promise<MemberProgress> => {
     const unavailable: MemberProgress = {
       memberKey: member.memberKey,
@@ -87,6 +91,7 @@ export async function readWorkstreamProgress(
         return { ...unavailable, workspace: 'missing' }
       }
       if (workspace.kind === 'folder') {
+        settledMembers.add(member.memberKey)
         return { ...unavailable, workspace: 'folder', review: { state: 'not-applicable' } }
       }
       const progress: MemberProgress = {
@@ -107,6 +112,16 @@ export async function readWorkstreamProgress(
         })
         if (review && 'identity' in review) {
           progress.review = { state: review.state, identity: review.identity }
+          if (
+            review.state === 'merged' &&
+            workspace.headOid &&
+            review.headSha === workspace.headOid &&
+            workspace.dirty === false &&
+            (workspace.unpushedCommits === 0 || workspace.unpushedCommits === null)
+          ) {
+            settledMembers.add(member.memberKey)
+            reviewHeads.set(member.memberKey, workspace.headOid)
+          }
         } else if (review?.state === 'none') {
           progress.review = { state: 'none' }
         }
@@ -174,12 +189,25 @@ export async function readWorkstreamProgress(
     }
   })
   // a worker may start after attachment, so live reads must not depend on another registration.
+  const checkedDirectories = new Set<string>()
   const discovered = await readInBatches(ws.members, async (member): Promise<SessionProgress[]> => {
     const projectKey = projectKeys.get(member.memberKey)
     if (!projectKey || member.hostId !== 'local' || ws.status !== 'active') {
       return []
     }
     const directory = await directoryFor(projectKey)
+    // a full directory may omit workers beyond the host's 200-session limit.
+    if (
+      directory &&
+      directory.sessions.length < 200 &&
+      directory.sessions
+        .filter(
+          (item) => workspaceIdentity(item.workspaceId) === workspaceIdentity(member.workspaceId)
+        )
+        .every((item) => item.state === 'idle' && !item.unavailable)
+    ) {
+      checkedDirectories.add(member.memberKey)
+    }
     return (directory?.sessions ?? [])
       .filter(
         (item) =>
@@ -205,5 +233,38 @@ export async function readWorkstreamProgress(
         : members.some((member) => member.review.state === 'open')
           ? 'review-open'
           : null
-  return { checkedAt: Date.now(), members, sessions, currentStep }
+  const agentsIdle =
+    ws.members.length > 0 &&
+    ws.members.every((member) => checkedDirectories.has(member.memberKey)) &&
+    sessions.every((session) => session.state === 'idle' || session.state === 'ended')
+  const tasksDone = ws.todos.length > 0 && ws.todos.every((todo) => todo.state === 'done')
+  const reviewsDone =
+    members.some((member) => member.review.state === 'merged') &&
+    ws.members.every((member) => member.kind === 'home' || !member.isFolder)
+  const complete =
+    ws.status === 'active' &&
+    !ws.restricted &&
+    ws.members.length > 0 &&
+    ws.members.every(
+      (member) => settledMembers.has(member.memberKey) && checkedDirectories.has(member.memberKey)
+    ) &&
+    ws.todos.every((todo) => todo.state === 'done') &&
+    !ws.decisions.some((decision) => decision.state !== 'settled') &&
+    sessions.every((session) => session.state === 'idle' || session.state === 'ended') &&
+    (tasksDone || reviewsDone)
+  const completion: WorkstreamProgress['completion'] = complete
+    ? {
+        basis: tasksDone ? 'tasks-done' : 'reviews-merged',
+        fingerprint: JSON.stringify({
+          members: ws.members.map((member) => [
+            member.memberKey,
+            member.workspaceId,
+            member.hostId,
+            reviewHeads.get(member.memberKey) ?? null
+          ]),
+          todos: ws.todos.map((todo) => [todo.id, todo.updatedAt])
+        })
+      }
+    : null
+  return { checkedAt: Date.now(), agentsIdle, members, sessions, currentStep, completion }
 }

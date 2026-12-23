@@ -72,6 +72,13 @@ export class WorkstreamCoordination {
       if (!ws) {
         return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
       }
+      if (ws.status === 'archived') {
+        return {
+          ok: false as const,
+          code: 'not_active',
+          reason: 'Reopen the workstream before updating tasks.'
+        }
+      }
       const todo = ws.todos.find((t) => t.id === input.todoId)
       if (!todo) {
         return { ok: false as const, code: 'todo_not_found', reason: 'Todo not found.' }
@@ -183,6 +190,13 @@ export class WorkstreamCoordination {
       const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
       if (!ws) {
         return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
+      }
+      if (ws.status === 'archived') {
+        return {
+          ok: false as const,
+          code: 'not_active',
+          reason: 'Reopen the workstream before updating its summary.'
+        }
       }
       const prevRev = ws.revision
       const nextVersion = (ws.summary?.version ?? 0) + 1
