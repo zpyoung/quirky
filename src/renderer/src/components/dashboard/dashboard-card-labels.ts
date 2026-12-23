@@ -4,6 +4,7 @@ import {
   orchestrationLabelsMatchLiveDispatch
 } from '@/lib/agent-row-primary-text'
 import { getAgentRowConversationName } from '../../../../shared/agent-row-conversation-name'
+import { isKnownHarnessInjectedUserTurnText } from '../../../../shared/harness-injected-user-turns'
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../shared/dashboard-snapshot'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
@@ -23,6 +24,7 @@ const PASTED_CONTENT_CLOSE = /\s*<\/pasted_content(?: id="[^"<>\r\n]{1,64}")?>$/
 
 function isHandoffLabel(value: string): boolean {
   return (
+    isKnownHarnessInjectedUserTurnText(value) ||
     COORDINATOR_LABEL.test(value) ||
     AVATAR_LABEL.test(value) ||
     /^from your avatar\b/i.test(value) ||
@@ -110,7 +112,8 @@ export function rowConversationName(
   row: DashboardAgentRow,
   generatedTitlesEnabled: boolean,
   layout: TerminalLayoutSnapshot | undefined,
-  paneTitles: Record<number, string> | undefined
+  paneTitles: Record<number, string> | undefined,
+  workspace?: { worktreeName: string; repoName: string }
 ): string | undefined {
   const parentPaneKey = row.entry.orchestration?.parentPaneKey
   // Why: a child row rendered on its parent's tab does not own that tab's name.
@@ -126,9 +129,16 @@ export function rowConversationName(
     paneTitles,
     parsePaneKey(row.paneKey)?.leafId
   )
+  const customTitle = nonEmpty(row.tab.customTitle)
+  const taskId = row.entry.orchestration?.taskId
+  const workerLaunchTitle =
+    customTitle !== undefined &&
+    (taskId !== undefined
+      ? customTitle === `worker-${taskId}`
+      : /^worker-task_[0-9a-f]+$/.test(customTitle))
   const name =
     getAgentRowConversationName(
-      row.tab,
+      workerLaunchTitle ? { ...row.tab, customTitle: null } : row.tab,
       row.agentType,
       generatedTitlesEnabled,
       paneLiveTitle,
@@ -136,22 +146,49 @@ export function rowConversationName(
     ) ?? undefined
   const providerTitle = row.tab.aiVaultTitle
   const explicitlyNamed =
-    nonEmpty(row.tab.customTitle) ||
+    (!workerLaunchTitle && customTitle) ||
     nonEmpty(row.tab.quickCommandLabel) ||
     (providerTitle?.kind === 'named' &&
       nonEmpty(providerTitle.title) &&
       providerTitle.agent === row.agentType &&
       providerTitle.sessionId === row.entry.providerSession?.id)
-  if (explicitlyNamed || (name && !isHandoffLabel(name))) {
+  if (explicitlyNamed) {
     return name
   }
   const dispatchName = orchestrationLabelsMatchLiveDispatch(row.entry)
     ? nonEmpty(row.entry.orchestration?.taskTitle) || nonEmpty(row.entry.orchestration?.displayName)
     : undefined
+  if (dispatchName) {
+    return dispatchName
+  }
+  if (workerLaunchTitle) {
+    return row.startedAt === 0 ? undefined : nonEmpty(dashboardTaskText(row.entry))
+  }
+  const promptSeed =
+    workspace !== undefined &&
+    name !== undefined &&
+    !isHandoffLabel(name) &&
+    ((providerTitle?.kind === 'fallback' &&
+      providerTitle.agent === row.agentType &&
+      providerTitle.sessionId === row.entry.providerSession?.id &&
+      name === providerTitle.title.trim()) ||
+      name.toLocaleLowerCase() === nonEmpty(row.entry.prompt)?.toLocaleLowerCase())
+  const workspaceName =
+    workspace !== undefined && (name === workspace.worktreeName || name === workspace.repoName)
+  if (name && !isHandoffLabel(name) && !promptSeed && !workspaceName) {
+    return name
+  }
+  const primaryWorkspace =
+    workspace !== undefined &&
+    (/^(?:main|master)$/i.test(workspace.worktreeName) ||
+      workspace.worktreeName === workspace.repoName)
+  if (promptSeed && !primaryWorkspace) {
+    return undefined
+  }
+  const task = row.startedAt === 0 ? undefined : nonEmpty(dashboardTaskText(row.entry))
   return (
-    dispatchName ||
-    (name
-      ? nonEmpty(dashboardTaskText(row.entry)) || nonEmpty(dashboardPromptText({ prompt: name }))
-      : undefined)
+    (name || primaryWorkspace ? task : undefined) ||
+    (name && !workspaceName ? nonEmpty(dashboardPromptText({ prompt: name })) : undefined) ||
+    (primaryWorkspace ? workspace?.repoName : undefined)
   )
 }

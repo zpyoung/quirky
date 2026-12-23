@@ -16,6 +16,7 @@ import { dashboardBucketForDotState } from '../dashboard/dashboard-card-bucket'
 import { dashboardCardDotState } from '../dashboard/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
 import { isQuirkyDispatchPrompt } from '@/lib/agent-row-primary-text'
+import { isKnownHarnessInjectedUserTurnText } from '../../../../shared/harness-injected-user-turns'
 
 export type DashboardAgentStatusPatchResult = {
   matched: boolean
@@ -69,7 +70,9 @@ export function patchDashboardSnapshotFromAgentStatus(
     dashboardCardDisplayState({ dotState, workingMode, unseen })
   )
   // dispatch labels belong to the owner snapshot when hooks omit orchestration metadata
-  const canPatchTask = event.orchestration !== undefined || !isQuirkyDispatchPrompt(event.prompt)
+  const canPatchTask =
+    !isKnownHarnessInjectedUserTurnText(event.prompt) &&
+    (event.orchestration !== undefined || !isQuirkyDispatchPrompt(event.prompt))
   const nextCard: DashboardCard = {
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
