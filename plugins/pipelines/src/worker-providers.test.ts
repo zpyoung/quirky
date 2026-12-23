@@ -5,11 +5,11 @@ import { FakeWorkstreamsProvider } from './contracts/fake-workstreams-provider'
 import { PipelineRunStore } from './engine/run-store'
 import { DefinitionLibrary } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
-import { registerProviderCommands } from './worker-providers'
+import { buildRuntimeCoordinators, registerProviderCommands } from './worker-providers'
 
 const projectKey = 'project:p1'
 
-function setup() {
+function setup(projects?: Context['projects']) {
   const db = new PipelinesDb(':memory:', { inMemory: true })
   const close = db.close.bind(db)
   vi.spyOn(db, 'close').mockImplementation(() => {})
@@ -28,10 +28,13 @@ function setup() {
     activeSessions: 0,
     branch: 'fix/start'
   }))
-  const supplied: Pick<Context, 'invocation' | 'requests' | 'executionSnapshots'> = {
+  const supplied: Pick<Context, 'invocation' | 'requests' | 'executionSnapshots'> & {
+    projects?: Context['projects']
+  } = {
     invocation: { kind: 'plugin', subject: 'quirky.issues', projectKeys: [projectKey] },
     requests: { send, verify: async () => true },
-    executionSnapshots: { readState, run: vi.fn<Context['executionSnapshots']['run']>() }
+    executionSnapshots: { readState, run: vi.fn<Context['executionSnapshots']['run']>() },
+    ...(projects ? { projects } : {})
   }
   // SAFETY: these handlers only use the typed capabilities supplied by this fixture.
   const context = supplied as Context
@@ -76,8 +79,120 @@ function setup() {
     tracker: { namespace: 'quirky.issues', id: 'QRK-1' },
     approval: { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
   }
-  return { db, close, runs, ws, send, readState, openContextDb, invoke, input }
+  return { db, close, runs, ws, send, readState, context, openContextDb, invoke, input }
 }
+
+describe('pipeline workstream project boundary', () => {
+  it.each([
+    { legacy: false, secondProjectGranted: true },
+    { legacy: true, secondProjectGranted: true },
+    { legacy: false, secondProjectGranted: false }
+  ])(
+    'explains an unreadable member, releases the scope, and retries after removing it (legacy: $legacy, granted: $secondProjectGranted)',
+    async ({ legacy, secondProjectGranted }) => {
+      const { close, ws, runs, readState, context, openContextDb, send } = setup({
+        catalog: async () => ({
+          approved: [projectKey, 'folder:home', ...(secondProjectGranted ? ['project:p2'] : [])],
+          detached: [],
+          projects: [
+            { id: 'p1', displayName: 'Service', sourceRepoIds: ['r1'] },
+            ...(secondProjectGranted
+              ? [{ id: 'p2', displayName: 'Web', sourceRepoIds: ['r2'] }]
+              : [])
+          ],
+          repos: [
+            { id: 'r1', projectGroupId: null },
+            ...(secondProjectGranted ? [{ id: 'r2', projectGroupId: null }] : [])
+          ],
+          folders: [{ id: 'home', name: 'Workstream home', projectGroupId: null }],
+          groups: [],
+          worktrees: [
+            { id: 't1', repoId: 'r1', projectId: legacy ? null : 'p1' },
+            ...(secondProjectGranted
+              ? [{ id: 't2', repoId: 'r2', projectId: legacy ? null : 'p2' }]
+              : [])
+          ]
+        })
+      })
+      ws.seedScope({
+        projectKey,
+        scopeId: 'ws-two-projects',
+        members: [
+          {
+            memberKey: 'home',
+            workspaceId: 'folder:home',
+            hostId: 'local',
+            repoId: null,
+            label: 'Home',
+            kind: 'folder',
+            ownership: 'home',
+            remote: false
+          },
+          {
+            memberKey: 'service',
+            workspaceId: 'worktree:t1',
+            hostId: 'local',
+            repoId: 'r1',
+            label: 'Service',
+            kind: 'git',
+            ownership: 'owned',
+            remote: false
+          },
+          {
+            memberKey: 'web',
+            workspaceId: 'worktree:t2',
+            hostId: 'local',
+            repoId: 'r2',
+            label: 'Web',
+            kind: 'git',
+            ownership: 'owned',
+            remote: false
+          }
+        ]
+      })
+      const input = { scopeId: 'ws-two-projects', pipelineId: 'feature', operationId: 'op-attach' }
+      try {
+        const opened = await openContextDb()
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { engine } = buildRuntimeCoordinators(context, opened)
+          await expect(engine.apply(projectKey, input)).rejects.toThrow(
+            secondProjectGranted
+              ? 'A pipeline cannot span two projects yet. Start one run per project with "Run pipeline…" on a new workspace in each project.'
+              : 'This workstream has a workspace Pipelines can\'t read: "Web". It is probably in another project. Start one run per project with "Run pipeline…" on a new workspace in each project.'
+          )
+          expect(runs.getAppliedRun(projectKey, input.operationId)).toBeNull()
+          expect(runs.getActiveRunByScope(projectKey, input.scopeId)).toBeNull()
+        }
+        expect(readState).not.toHaveBeenCalled()
+        expect(send.mock.calls.some(([call]) => call.name === 'scope.release')).toBe(true)
+        ws.removeMember(input.scopeId, 'web')
+        const { engine, scope } = buildRuntimeCoordinators(context, opened)
+        const run = await engine.apply(projectKey, input)
+        expect(run.status).toBe('running')
+        expect(run.stages.discovery?.startingCommitByMember).toEqual({ service: 'b'.repeat(40) })
+        expect(readState).toHaveBeenCalledExactlyOnceWith({
+          projectKey,
+          workspaceId: 'worktree:t1',
+          hostId: 'local'
+        })
+        expect(
+          await scope.report(projectKey, {
+            operationId: 'report-live',
+            leaseId: run.lease!.leaseId,
+            token: run.lease!.token,
+            scopeId: run.scopeId,
+            expectedEpoch: run.scopeEpoch,
+            kind: 'test',
+            mirrorToLiaison: false,
+            summary: 'Live lease'
+          })
+        ).toMatchObject({ status: 'recorded' })
+      } finally {
+        close()
+      }
+    }
+  )
+})
 
 describe('pipeline start outcome recovery', () => {
   it('replays a lost acquisition reply under the same operation and finds its run', async () => {

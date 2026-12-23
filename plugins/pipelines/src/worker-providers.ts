@@ -17,6 +17,7 @@ import type { GateExecutionPorts } from './gates/gate-evaluator'
 import type { RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
 import { OneOffCoordinator } from './one-off/one-off-coordinator'
+import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
 
 function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
@@ -76,7 +77,9 @@ export function buildRuntimeCoordinators(context: Context, opened: OpenedPluginC
     runs: opened.runs,
     library: opened.library,
     scope,
-    gates
+    gates,
+    checkScopeProject: (projectKey, snapshot) =>
+      checkPipelineScopeProject(context, projectKey, snapshot)
   })
   const oneOff = new OneOffCoordinator({
     runs: opened.runs,

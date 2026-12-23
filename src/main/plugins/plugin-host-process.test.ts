@@ -142,7 +142,14 @@ describe('startPluginWorker', () => {
     expect(executeHostCall).toHaveBeenCalledOnce()
   })
 
-  it.each(['approved', 'no capability', 'other workspace', 'other project'] as const)(
+  it.each([
+    'approved',
+    'no capability',
+    'other workspace',
+    'other project',
+    'cross-project member with owner key',
+    'cross-project member with member key'
+  ] as const)(
     'reads initial Pipeline state through a provider invocation with %s access',
     async (access) => {
       const child = new FakeChild()
@@ -164,7 +171,7 @@ describe('startPluginWorker', () => {
         contentHash: null,
         consentFingerprint: 'pipelines',
         generation: activationId,
-        projectScopes: [projectKey],
+        projectScopes: [projectKey, 'project:web'],
         manifest: pluginManifestSchema.parse({
           manifestVersion: 1,
           pluginApi: 2,
@@ -201,31 +208,41 @@ describe('startPluginWorker', () => {
         branch: 'main',
         activeSessions: 0
       }))
+      const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async (method, params) => {
+        if (method !== 'executionSnapshots.readState') {
+          throw new Error(`Unexpected method: ${method}`)
+        }
+        try {
+          const value = await readScopedExecutionState(
+            provider,
+            params,
+            async () => ({
+              projects: [
+                { id: 'digest', displayName: 'Digest', sourceRepoIds: ['repo-id'] },
+                { id: 'web', displayName: 'Web', sourceRepoIds: ['web-repo'] }
+              ],
+              repos: [
+                { id: 'repo-id', projectGroupId: null },
+                { id: 'web-repo', projectGroupId: null }
+              ],
+              groups: [],
+              folders: [],
+              worktrees: [
+                { id: worktreeId, repoId: 'repo-id', projectId: 'digest' },
+                { id: 'web-tree', repoId: 'web-repo', projectId: 'web' }
+              ]
+            }),
+            { readState, run: vi.fn() },
+            () => {}
+          )
+          return { ok: true, value }
+        } catch (error) {
+          return { ok: false, code: 'capability_denied', error: String(error) }
+        }
+      })
       const pending = start(child, {
         prepare: { activationId, commands, events: [], contracts: { executionSnapshots: 1 } },
-        executeHostCall: async (method, params) => {
-          if (method !== 'executionSnapshots.readState') {
-            throw new Error(`Unexpected method: ${method}`)
-          }
-          try {
-            const value = await readScopedExecutionState(
-              provider,
-              params,
-              async () => ({
-                projects: [{ id: 'digest', displayName: 'Digest', sourceRepoIds: ['repo-id'] }],
-                repos: [{ id: 'repo-id', projectGroupId: null }],
-                groups: [],
-                folders: [],
-                worktrees: [{ id: worktreeId, repoId: 'repo-id', projectId: 'digest' }]
-              }),
-              { readState, run: vi.fn() },
-              () => {}
-            )
-            return { ok: true, value }
-          } catch (error) {
-            return { ok: false, code: 'capability_denied', error: String(error) }
-          }
-        }
+        executeHostCall
       })
       child.emit('message', { type: 'ready', activationId, commands })
       const worker = await pending
@@ -240,8 +257,17 @@ describe('startPluginWorker', () => {
         }
       )
       const query = {
-        projectKey: access === 'other project' ? 'project:other' : projectKey,
-        workspaceId: access === 'other workspace' ? 'worktree:unapproved' : workspaceId
+        projectKey:
+          access === 'other project'
+            ? 'project:other'
+            : access === 'cross-project member with member key'
+              ? 'project:web'
+              : projectKey,
+        workspaceId: access.startsWith('cross-project')
+          ? 'worktree:web-tree'
+          : access === 'other workspace'
+            ? 'worktree:unapproved'
+            : workspaceId
       }
       child.emit('message', {
         type: 'hostCall',
@@ -265,6 +291,16 @@ describe('startPluginWorker', () => {
         })
       } else {
         expect(readState).not.toHaveBeenCalled()
+      }
+      if (access === 'cross-project member with owner key') {
+        expect(executeHostCall).toHaveBeenCalledOnce()
+        expect(await response.promise).toMatchObject({
+          error: expect.stringContaining('scope_denied')
+        })
+      }
+      if (access === 'cross-project member with member key') {
+        expect(executeHostCall).not.toHaveBeenCalled()
+        expect(await response.promise).toMatchObject({ error: 'no active command' })
       }
       child.emit('message', { type: 'commandResult', callId: 0, ok: true })
       await invocation

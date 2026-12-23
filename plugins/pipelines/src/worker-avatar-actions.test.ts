@@ -25,7 +25,21 @@ async function setup(projectKey: string) {
   const context = {
     invocation: { kind: 'avatar', subject: 'a'.repeat(64), projectKeys: [projectKey] },
     profile: { directory: async () => ({ path: dir, generation: 'current' }) },
-    projects: { catalog: async () => ({ approved: [projectKey] }) },
+    projects: {
+      catalog: async () => ({
+        approved: [projectKey],
+        detached: [],
+        projects: projectKey.startsWith('project:')
+          ? [{ id: projectKey.slice('project:'.length), displayName: 'Avatar', sourceRepoIds: [] }]
+          : [],
+        folders: projectKey.startsWith('folder:')
+          ? [{ id: projectKey.slice('folder:'.length), name: 'Design', projectGroupId: null }]
+          : [],
+        repos: [],
+        groups: [],
+        worktrees: []
+      })
+    },
     requests: {
       send: async (req: { projectKey: string; name: string; input: unknown }) => ({
         available: true,

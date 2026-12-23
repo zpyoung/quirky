@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { DefinitionLibrary } from '../library/definition-library'
@@ -57,10 +57,74 @@ function setupEngine(customGates?: Partial<GateExecutionPorts>) {
       }
     ]
   })
-  return { db, library, runs, ws, engine, head }
+  return { db, library, runs, ws, scope, gates, engine, head }
 }
 
 describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => {
+  it.each(['released', 'refused', 'reply lost'] as const)(
+    'releases a refused initial read and retries with a live lease after cleanup is %s',
+    async (cleanup) => {
+      const read = vi.fn<GateExecutionPorts['readWorkspaceState']>()
+      read.mockRejectedValueOnce(new Error('scope_denied'))
+      const { db, engine, runs, library, scope, gates, head } = setupEngine({
+        readWorkspaceState: read
+      })
+      const release = scope.release.bind(scope)
+      if (cleanup !== 'released') {
+        vi.spyOn(scope, 'release').mockImplementationOnce(async (projectKey, request) => {
+          if (cleanup === 'refused') {
+            return {
+              status: 'refused',
+              operationId: request.operationId,
+              code: 'peer_unreachable',
+              reason: 'Host disconnected'
+            }
+          }
+          await release(projectKey, request)
+          throw new Error('release reply lost')
+        })
+      }
+      const input = { scopeId: 'ws_1', pipelineId: 'feature', operationId: 'op-read-denied' }
+      try {
+        await expect(engine.apply('project:p1', input)).rejects.toThrow(
+          cleanup === 'released'
+            ? 'scope_denied'
+            : cleanup === 'refused'
+              ? 'scope_release_refused:peer_unreachable'
+              : 'release reply lost'
+        )
+        expect(runs.getAppliedRun('project:p1', input.operationId)).toBeNull()
+        read.mockResolvedValue({
+          state: 'git',
+          headOid: head,
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/test',
+          activeSessions: 0
+        })
+        const restarted = new PipelineEngine({ runs, library, scope, gates })
+        const run = await restarted.apply('project:p1', input)
+        expect(run.status).toBe('running')
+        expect(run.stages.discovery?.startingCommitByMember['repo-a']).toBe(head)
+        expect(
+          await scope.report('project:p1', {
+            operationId: 'report-after-retry',
+            leaseId: run.lease!.leaseId,
+            token: run.lease!.token,
+            scopeId: run.scopeId,
+            expectedEpoch: run.scopeEpoch,
+            kind: 'test',
+            mirrorToLiaison: false,
+            summary: 'Retry holds a live scope lease'
+          })
+        ).toMatchObject({ status: 'recorded' })
+        expect(await restarted.apply('project:p1', input)).toEqual(run)
+      } finally {
+        db.close()
+      }
+    }
+  )
+
   it('#1010: discards stale check result when source workspace changes concurrently', async () => {
     const { db, engine, head } = setupEngine({
       async runSnapshot() {
