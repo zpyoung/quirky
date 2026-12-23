@@ -61,6 +61,8 @@ export type GitHubSlice = {
     repoPath: string,
     branch: string,
     options?: RepoScopedFetchOptions & {
+      /** A confirmed mutation must not reuse a lookup started before it. */
+      supersede?: boolean
       worktreeId?: string
       linkedPRNumber?: number | null
       fallbackPRNumber?: number | null
