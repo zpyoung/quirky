@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { QuirkyRuntimeWithInvalidateAllHandlesForPty } from './pty-handle-invalidation'
 import type { PtyIncarnationId } from '../../../../shared/pty-incarnation'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -146,6 +147,15 @@ export abstract class QuirkyRuntimeWithRegisterPty extends QuirkyRuntimeWithInva
     ) {
       // Why: daemon metadata owns the surviving process; its incarnation fence restores identity without minting renderer launch authority.
       pty.launchAgent = providerReattachLaunchIdentity.launchAgent
+      if (
+        !pty.launchToken &&
+        pty.reattachedAgentSession?.incarnationId !== providerReattachLaunchIdentity.incarnationId
+      ) {
+        pty.reattachedAgentSession = {
+          incarnationId: providerReattachLaunchIdentity.incarnationId,
+          id: `pty_agent_${randomBytes(32).toString('hex')}`
+        }
+      }
     }
     const pendingIncarnation = this.pendingPtyRegistrationIncarnations.get(ptyId)?.incarnationId
     if (
