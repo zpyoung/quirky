@@ -12,10 +12,9 @@ import {
   shouldBroadcastQueued,
   validateCandidate
 } from './pr-refresh-candidate-policy'
-import {
-  PRRefreshEventPublisher,
-  type PRRefreshOutcomeObserver
-} from './pr-refresh-event-publisher'
+import { PRRefreshEventPublisher } from './pr-refresh-event-publisher'
+import { observePRRefreshOutcome } from './pr-refresh-observers'
+export { addPRRefreshOutcomeObserver, setPRRefreshOutcomeObserver } from './pr-refresh-observers'
 import { PRRefreshPacing } from './pr-refresh-pacing'
 import { PRRefreshQueue } from './pr-refresh-queue'
 import { PRRefreshQueueDrainer, type PRRefreshRegistrationCheck } from './pr-refresh-queue-drainer'
@@ -30,30 +29,7 @@ const visibility = new PRRefreshVisibility()
 const events = new PRRefreshEventPublisher()
 const drainer = new PRRefreshQueueDrainer(queue, pacing, visibility, retry, events)
 
-let primaryOutcomeObserver: PRRefreshOutcomeObserver | null = null
-const outcomeObservers = new Set<PRRefreshOutcomeObserver>()
-
-events.setOutcomeObserver((candidate, outcome) => {
-  primaryOutcomeObserver?.(candidate, outcome)
-  for (const listener of outcomeObservers) {
-    try {
-      listener(candidate, outcome)
-    } catch (error) {
-      console.error('[pr-refresh] outcome observer failed', error)
-    }
-  }
-})
-
-export function setPRRefreshOutcomeObserver(observer: PRRefreshOutcomeObserver | null): void {
-  primaryOutcomeObserver = observer
-}
-
-export function addPRRefreshOutcomeObserver(listener: PRRefreshOutcomeObserver): () => void {
-  outcomeObservers.add(listener)
-  return () => {
-    outcomeObservers.delete(listener)
-  }
-}
+events.setOutcomeObserver(observePRRefreshOutcome)
 
 export function setPRRefreshRegistrationCheck(check: PRRefreshRegistrationCheck | null): void {
   drainer.setRegistrationCheck(check)
