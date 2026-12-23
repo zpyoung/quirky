@@ -62,6 +62,99 @@ describe('patchDashboardSnapshotFromAgentStatus', () => {
     expect(result.snapshot.cards[1]).toBe(original.cards[1])
   })
 
+  it('keeps job and prompt previews free of dispatch boilerplate during live updates', () => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot(),
+      event({
+        prompt:
+          'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-1 === TASK === Build the snooze page',
+        orchestration: {
+          taskId: 'task-1',
+          dispatchId: 'dispatch-1',
+          taskTitle: 'Snooze a change, web page'
+        }
+      })
+    )
+
+    expect(result.snapshot.cards[0]).toMatchObject({
+      task: 'Snooze a change, web page',
+      lastUserMessage: 'Snooze a change, web page'
+    })
+  })
+
+  it('does not keep the previous job when a new dispatch arrives before its metadata', () => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot([card({ task: 'Snooze a change', conversationName: 'Snooze a change' })]),
+      event({
+        prompt:
+          'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-2 === TASK === Share layouts',
+        orchestration: {
+          taskId: 'task-1',
+          dispatchId: 'dispatch-1',
+          taskTitle: 'Snooze a change'
+        }
+      })
+    )
+
+    expect(result.snapshot.cards[0]).toMatchObject({
+      task: 'Share layouts',
+      lastUserMessage: 'Share layouts'
+    })
+    expect(result.needsSnapshotRefresh).toBe(true)
+  })
+
+  it('strips the avatar wrapper from live prompt previews', () => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot(),
+      event({ prompt: `From the user's avatar. The user asked: "Share layouts"` })
+    )
+
+    expect(result.snapshot.cards[0]).toMatchObject({
+      task: 'Share layouts',
+      lastUserMessage: 'Share layouts'
+    })
+  })
+
+  it('accepts a delayed task label without erasing the last user message', () => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot([card({ lastUserMessage: 'Build the snooze page' })]),
+      event({
+        prompt: '',
+        orchestration: {
+          taskId: 'task-1',
+          dispatchId: 'dispatch-1',
+          taskTitle: 'Snooze a change, web page'
+        }
+      })
+    )
+
+    expect(result.snapshot.cards[0]).toMatchObject({
+      task: 'Snooze a change, web page',
+      lastUserMessage: 'Build the snooze page'
+    })
+  })
+
+  it('clears an assistant preview when the next message is explicitly tool output', () => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot([card({ lastAgentMessage: 'Reading the project' })]),
+      event({
+        lastAssistantMessage: 'AGENTS.md ai-docs ARCHITECTURE.md CHANGELOG.md',
+        lastAssistantMessageIsToolOutput: true
+      })
+    )
+
+    expect(result.snapshot.cards[0].lastAgentMessage).toBeUndefined()
+  })
+
+  it.each([false, undefined])('preserves unflagged assistant prose with tool flag %s', (flag) => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot(),
+      event({ lastAssistantMessage: 'The page is ready.', lastAssistantMessageIsToolOutput: flag })
+    )
+
+    expect(result.snapshot.cards[0].lastAgentMessage).toBe('The page is ready.')
+  })
+
   it.each([
     {
       kind: 'question',

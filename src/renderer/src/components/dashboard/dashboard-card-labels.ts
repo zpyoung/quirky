@@ -1,15 +1,63 @@
+import {
+  getAgentRowPrimaryText,
+  isQuirkyDispatchPrompt,
+  orchestrationLabelsMatchLiveDispatch
+} from '@/lib/agent-row-primary-text'
 import { getAgentRowConversationName } from '../../../../shared/agent-row-conversation-name'
+import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../shared/dashboard-snapshot'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import type { TerminalLayoutSnapshot } from '../../../../shared/terminal-tab-types'
 import { resolveAgentRowPaneLiveTitle } from './agent-row-pane-live-title'
 import type { DashboardAgentRow } from './useDashboardData'
 
-export function rowTask(row: DashboardAgentRow): string {
-  return (row.entry.orchestration?.taskTitle ?? '').trim() || (row.entry.prompt ?? '').trim()
+type TaskEntry = Pick<AgentStatusEntry, 'prompt' | 'orchestration'>
+
+const COORDINATOR_LABEL = /^(?:please\s+)?carry out this task from my Quirky\b/i
+const AVATAR_LABEL = /^from the user['’ ]s avatar\b/i
+const AVATAR_REQUEST = /^from the user['’]s avatar\.\s*the user asked(?: for you(?:, [^:]+)?)?:\s*/i
+
+function isHandoffLabel(value: string): boolean {
+  return (
+    COORDINATOR_LABEL.test(value) ||
+    AVATAR_LABEL.test(value) ||
+    /^you are working inside Quirky\b/i.test(value)
+  )
 }
 
-export function nonEmpty(value: string | undefined): string | undefined {
+/** The user's task text without coordinator or avatar delivery instructions. */
+export function dashboardPromptText(entry: TaskEntry): string {
+  const text = getAgentRowPrimaryText(entry)
+  if (AVATAR_REQUEST.test(text)) {
+    return text
+      .replace(AVATAR_REQUEST, '')
+      .replace(/^["“]|["”]$/g, '')
+      .trim()
+  }
+  return isHandoffLabel(text) ? '' : text
+}
+
+/** Prefer the dispatched job's label to its instruction preview. */
+export function dashboardTaskText(entry: TaskEntry): string {
+  const dispatchName =
+    !isQuirkyDispatchPrompt(entry.prompt) || orchestrationLabelsMatchLiveDispatch(entry)
+      ? nonEmpty(entry.orchestration?.taskTitle) || nonEmpty(entry.orchestration?.displayName)
+      : undefined
+  return dispatchName || dashboardPromptText(entry)
+}
+
+export function rowTask(row: DashboardAgentRow): string {
+  return dashboardTaskText(row.entry)
+}
+
+/** Only assistant prose belongs in the board's conversation preview. */
+export function dashboardAgentMessage(
+  entry: Pick<AgentStatusEntry, 'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput'>
+): string | undefined {
+  return entry.lastAssistantMessageIsToolOutput ? undefined : nonEmpty(entry.lastAssistantMessage)
+}
+
+export function nonEmpty(value: string | null | undefined): string | undefined {
   const trimmed = (value ?? '').trim()
   return trimmed.length > 0 ? trimmed : undefined
 }
@@ -27,7 +75,7 @@ export function boundedLabelOrUndefined(value: string | undefined): string | und
 }
 
 /** Mirrors useAgentRowConversationName so the board and the sidebar label the
- *  same agent with the same name. */
+ *  same agent with the same name, replacing inferred handoff boilerplate with the job. */
 export function rowConversationName(
   row: DashboardAgentRow,
   generatedTitlesEnabled: boolean,
@@ -48,7 +96,7 @@ export function rowConversationName(
     paneTitles,
     parsePaneKey(row.paneKey)?.leafId
   )
-  return (
+  const name =
     getAgentRowConversationName(
       row.tab,
       row.agentType,
@@ -56,5 +104,24 @@ export function rowConversationName(
       paneLiveTitle,
       row.entry.providerSession?.id
     ) ?? undefined
+  const providerTitle = row.tab.aiVaultTitle
+  const explicitlyNamed =
+    nonEmpty(row.tab.customTitle) ||
+    nonEmpty(row.tab.quickCommandLabel) ||
+    (providerTitle?.kind === 'named' &&
+      nonEmpty(providerTitle.title) &&
+      providerTitle.agent === row.agentType &&
+      providerTitle.sessionId === row.entry.providerSession?.id)
+  if (explicitlyNamed || (name && !isHandoffLabel(name))) {
+    return name
+  }
+  const dispatchName = orchestrationLabelsMatchLiveDispatch(row.entry)
+    ? nonEmpty(row.entry.orchestration?.taskTitle) || nonEmpty(row.entry.orchestration?.displayName)
+    : undefined
+  return (
+    dispatchName ||
+    (name
+      ? nonEmpty(dashboardPromptText({ prompt: name })) || nonEmpty(dashboardPromptText(row.entry))
+      : undefined)
   )
 }
