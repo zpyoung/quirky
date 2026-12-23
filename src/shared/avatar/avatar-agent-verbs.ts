@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { AgentTargetSchema, type AgentTarget } from './avatar-agent-contract'
-import { NonEmpty } from './avatar-verb-arg-schemas'
+import { NoArgs, NonEmpty } from './avatar-verb-arg-schemas'
 import { inHostVerb, rpcVerb, targetOf } from './avatar-verb-definition'
 
 const AGENT_READ_LIMIT_MAX = 200
@@ -29,6 +29,16 @@ function agentReadRoute(args: { target: AgentTarget; limit?: number }): AgentRea
 
 /** Verbs for talking to the agents running in Quirky: chats, terminals and orchestration workers. */
 export const AVATAR_AGENT_VERBS = [
+  rpcVerb({
+    name: 'agent.available',
+    method: 'agentSession.agents',
+    summary:
+      'List registered chat agents on this host, including allowed plugin agents, with IDs and display names for agent.launch',
+    keywords: ['available agents', 'plugins', 'enabled agents', 'chat engines', 'agent catalog'],
+    effect: 'read',
+    args: NoArgs,
+    toParams: () => ({})
+  }),
   rpcVerb({
     name: 'agent.list',
     method: 'worktree.ps',

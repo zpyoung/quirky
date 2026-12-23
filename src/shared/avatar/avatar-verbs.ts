@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isPluginAgentId } from '../plugins/plugin-agent-id'
 import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
@@ -80,7 +81,8 @@ const START_WORK_VERBS = [
     name: 'agent.launch',
     tier: 'core',
     method: 'agent.launch',
-    summary: 'Start an agent in an existing workspace, as a chat or a terminal',
+    summary:
+      'Start an agent in an existing workspace, as a chat or a terminal. Use agent.available for registered chat agent IDs; plugin agents default to chat.',
     effect: 'mutate',
     startsWork: true,
     args: z
@@ -88,12 +90,18 @@ const START_WORK_VERBS = [
         worktree: NonEmpty,
         agent: AgentIdArg,
         engine: AgentIdArg.optional(),
+        surface: z.enum(['chat', 'terminal']).optional(),
         prompt: PromptArg
       })
       .strict(),
     toParams: (args) => ({
       agent: args.agent,
       ...(args.engine === undefined ? {} : { engine: args.engine }),
+      ...(args.surface === undefined
+        ? isPluginAgentId(args.agent)
+          ? { surface: 'chat' as const }
+          : {}
+        : { surface: args.surface }),
       target: { kind: 'existing' as const, worktree: args.worktree },
       prompt: { text: args.prompt, delivery: 'submit' as const },
       presentation: 'background' as const
