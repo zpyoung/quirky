@@ -26,6 +26,7 @@ export async function exerciseWorkstreamsPanel(
   getDevDiagnostics: () => string,
   resetDevDiagnostics: () => void
 ): Promise<WorkstreamsLiveDevJourney> {
+  page.on('pageerror', (error) => console.error('[workstreams-panel]', error.message))
   const frame = page.frameLocator('iframe[title="Workstreams"]')
   const click = async (name: string | RegExp) => {
     const button = frame.getByRole('button', { name, exact: typeof name === 'string' })
@@ -66,6 +67,7 @@ export async function exerciseWorkstreamsPanel(
     await frame.getByLabel('Goal or brief').fill('Ship Workstreams plugin cleanly')
     await click('Create')
     await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 20000 })
+    await expect(frame.locator('[data-workstream-status]')).toContainText(/^(Active|Stopped) ·/)
     await expect(frame.getByText(/Liaison unavailable; routed directly to owner\./)).toBeVisible({
       timeout: 15000
     })
