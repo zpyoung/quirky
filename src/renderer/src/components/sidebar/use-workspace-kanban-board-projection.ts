@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useVisibleWorkspaceKanbanWorktreeIds } from './use-visible-workspace-kanban-worktree-ids'
 import { groupWorkspaceKanbanWorktrees } from './workspace-kanban-worktree-groups'
@@ -71,6 +71,21 @@ export function useWorkspaceKanbanBoardProjection(args: {
     () => args.workspaceStatuses.flatMap((status) => worktreesByStatus.get(status.id) ?? []),
     [args.workspaceStatuses, worktreesByStatus]
   )
+  const publishReviewWorktrees = useAppStore((state) => state.setVisibleReviewBoardWorktreeIds)
+  const reviewWorktreeIds = useMemo(
+    () => [
+      ...new Set(
+        ['in-progress', 'in-review', 'todo'].flatMap((status) =>
+          (worktreesByStatus.get(status) ?? []).map((worktree) => worktree.id)
+        )
+      )
+    ],
+    [worktreesByStatus]
+  )
+  useEffect(() => {
+    publishReviewWorktrees(args.open ? reviewWorktreeIds : [])
+  }, [args.open, publishReviewWorktrees, reviewWorktreeIds])
+  useEffect(() => () => publishReviewWorktrees([]), [publishReviewWorktrees])
   const boardDragGroups = useMemo<WorktreeDragGroup[]>(
     () =>
       args.workspaceStatuses.map((status) => ({
