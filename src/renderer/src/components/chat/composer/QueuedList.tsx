@@ -15,6 +15,7 @@ import {
 } from '@/runtime/structured-agent-session-queue-move-client'
 import { queuedMessageCardSteers } from '@/components/native-chat/structured-agent-session-queued-cards'
 import { readNativeChatPingTurn } from '../../../../../shared/native-chat-ping-turn'
+import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
 import { pingTurnCaption } from '../turn/PingTurnMessage'
 import type { ComposerQueue, ComposerQueueMove } from './composer-types'
 
@@ -146,7 +147,7 @@ export function QueuedList({
           const steers = queuedMessageCardSteers(card)
           const editing = editor?.messageId === card.messageId ? editor : undefined
           const ping = readNativeChatPingTurn({ from: card.from, text: card.text })
-          const text = ping?.text ?? card.text
+          const text = ping?.text ?? parseScreenContextEnvelope(card.text).rest
           const caption =
             card.state === 'returned'
               ? (card.returnedReason ?? 'Not sent')

@@ -97,8 +97,8 @@ export type ChatSessionComposerProps = {
   notices: readonly NativeChatComposerNotice[]
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
   workflow?: ChatComposerSubmitInput['workflow']
-  /** The avatar's chat: a send never steers the running turn, the engine never switches, no model
-   *  or permission picker shows, and each message carries the prefix taken at send time. */
+  /** The avatar's chat: the engine never switches, no model or permission picker shows,
+   *  and each message carries the prefix taken at send time. */
   avatar?: { takeMessagePrefix: () => string | null }
   /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
   consult?: ConsultController
