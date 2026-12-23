@@ -8,8 +8,12 @@ const CHOICE_CUE =
 const ENUMERATED_CHOICE = /^\s*(?:\d+[.)]|[-*]|\(?[a-z]\))\s+\S/im
 const CHECK_RESULT =
   /^(?:all\b[^?]*\b(?:tests?|checks?)\b|tests?\b|checks?\b|lint\b|format\b|build\b)[^?]*\b(?:passed?|green|succeeded)\b/i
+const AWAITING_CHOICE =
+  /^(?:i(?:['’]ll| will) wait|i(?:['’]m| am) waiting|waiting) for your (?:choice|decision|selection)\b/i
+const RESOLVED_CHOICE =
+  /\b(?:i|we)(?:['’]ve| have)? (?:chose|chosen|picked|selected|implemented|built|went with)\b/i
 
-/** The final prose question, including a choice followed by its options and check results. */
+/** The final prose question, including options followed by checks or an explicit wait for a choice. */
 export function finalProseQuestion(message: string | null | undefined): string | null {
   if (!message) {
     return null
@@ -29,6 +33,14 @@ export function finalProseQuestion(message: string | null | undefined): string |
   }
   const tail = CHECK_RESULT.test(paragraph) ? paragraphs.slice(0, -1) : paragraphs
   let index = tail.length - 1
+  if (AWAITING_CHOICE.test(tail[index] ?? '')) {
+    while (index >= 0 && !ENUMERATED_CHOICE.test(tail[index] ?? '')) {
+      if (RESOLVED_CHOICE.test(tail[index] ?? '')) {
+        return null
+      }
+      index -= 1
+    }
+  }
   let choices = 0
   let question = ''
   while (index >= 0) {
