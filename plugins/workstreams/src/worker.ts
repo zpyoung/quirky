@@ -5,6 +5,7 @@ import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
+import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
 import {
   WorkstreamsWorkStartProvider,
@@ -188,6 +189,7 @@ export default definePlugin({
       if (catalog && context.ownerApprovals) {
         await withServices(context, async (services) => {
           for (const projectKey of catalog.approved) {
+            await publishWorkstreamUpdates(context, services.db, projectKey)
             const page = await context.ownerApprovals
               .changes({ projectKey, limit: 50 })
               .catch(() => null)

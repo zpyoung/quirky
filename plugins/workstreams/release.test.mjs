@@ -19,7 +19,7 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const mod = await import(pathToFileURL(join(path, manifest.main)).href)
   t.after(() => mod.default.dispose())
-  const invoke = await preparePlugin(mod.default, commands)
+  let invoke = await preparePlugin(mod.default, commands)
   const projectKey = 'project:release-check'
   const ctx = {
     invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
@@ -57,6 +57,84 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   const overview = await invoke('panel.read', ctx, { projectKey, view: 'overview' })
   assert.equal(overview.active.length, 1)
   assert.equal(overview.active[0].name, 'Release Smoke')
+
+  await t.test(
+    'the background job delivers reported results once without a dashboard refresh',
+    async () => {
+      const updates = []
+      const withdrawn = []
+      const checkpoints = []
+      const jobContext = {
+        ...ctx,
+        contracts: { 'ownerApprovals.updates': 1 },
+        ownerApprovals: {
+          submit: async (input) => {
+            updates.push(input)
+            return {
+              status: 'pending',
+              approvalId: 'summary-approval',
+              correlationId: input.correlationId
+            }
+          },
+          changes: async () => ({ items: [], cursor: null }),
+          withdraw: async (input) => {
+            withdrawn.push(input)
+            return { withdrawn: true }
+          }
+        },
+        jobs: { checkpoint: async (input) => checkpoints.push(input) }
+      }
+      const summary = {
+        id: created.workstream.id,
+        stand: 'Service PR #16 and web PR #15 merged after review.',
+        next: 'Open the digest to see how many days each pull request has been waiting.',
+        risks: 'Restart the digest before trying it.',
+        reason: 'Both repositories finished'
+      }
+      const saved = await invoke('tools.dispatch', ctx, {
+        method: 'call',
+        projectKey,
+        name: 'workstreams_summary_set',
+        input: summary
+      })
+      assert.equal(saved.ok, true)
+      const claim = { lease: { jobId: 'workstreams-approval-sync', token: 'test-lease' } }
+      await invoke('job.tick', jobContext, claim)
+      assert.equal(updates.length, 1)
+      assert.equal(updates[0].projectKey, projectKey)
+      assert.equal(updates[0].informational, true)
+      assert.equal(updates[0].options, undefined)
+      assert.ok(updates[0].question.includes(summary.stand))
+      assert.ok(updates[0].question.includes(summary.next))
+      assert.ok(updates[0].question.includes(summary.risks))
+      assert.equal(checkpoints[0].status, 'queued')
+
+      mod.default.dispose()
+      invoke = await preparePlugin(mod.default, commands)
+      await invoke('job.tick', jobContext, claim)
+      assert.equal(updates.length, 1)
+      assert.equal(checkpoints.length, 2)
+      const latest = { ...summary, stand: 'Both changes are ready to try in the running digest.' }
+      assert.equal(
+        (
+          await invoke('tools.dispatch', ctx, {
+            method: 'call',
+            projectKey,
+            name: 'workstreams_summary_set',
+            input: latest
+          })
+        ).ok,
+        true
+      )
+      await invoke('job.tick', jobContext, claim)
+      assert.deepEqual(withdrawn, [{ projectKey, correlationId: updates[0].correlationId }])
+      assert.equal(updates.length, 2)
+      assert.ok(updates[1].question.includes(latest.stand))
+      assert.ok(!updates[1].question.includes(created.workstream.id))
+      assert.ok(!updates[1].question.includes('Reported at'))
+      assert.equal(checkpoints.length, 3)
+    }
+  )
 
   // Unapproved project must be denied.
   await assert.rejects(
