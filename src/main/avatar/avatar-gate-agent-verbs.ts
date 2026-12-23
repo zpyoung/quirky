@@ -6,6 +6,7 @@ import {
 } from '../../shared/avatar/avatar-agent-contract'
 import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
+import { chatWorktree } from './avatar-agent-location'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
@@ -96,6 +97,10 @@ export async function runAgentMessage(
   frame: CallFrame,
   plan: { target: AgentTarget; text: string }
 ): Promise<unknown> {
+  const workspace =
+    frame.bot === undefined && plan.target.kind === 'chat'
+      ? await chatWorktree(svc.deps.rpc, frame.hostId, plan.target.sessionId)
+      : null
   try {
     await messenger(svc).send(frame.hostId, plan.target, plan.text)
   } catch (error) {
@@ -110,6 +115,14 @@ export async function runAgentMessage(
       )
     }
     throw error
+  }
+  if (workspace !== null) {
+    svc.deps.stores.targets.touch({
+      kind: 'worktree',
+      id: workspace.worktreeId,
+      hostId: frame.hostId,
+      repoId: null
+    })
   }
   svc.deps.stores.log.append({
     kind: 'action',

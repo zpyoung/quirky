@@ -388,6 +388,28 @@ export function askOfferInput(ask: {
   }
 }
 
+/** A report for the avatar alone; the turn's own notification already reaches the person. */
+export function finishedTurnOfferInput(turn: {
+  sessionId: string
+  turnId: string
+  workspaceId: string
+}): InboxItemInput {
+  const title = 'An agent has a report ready'
+  const body = `Chat ${turn.sessionId} finished a turn. Read its report and follow up on any work waiting for it.`
+  return {
+    kind: 'finished',
+    source: { kind: 'agent-session', id: turn.sessionId, worktreeId: turn.workspaceId },
+    originalText: body,
+    floor: null,
+    blocked: false,
+    informational: false,
+    holdKey: holdKeyOf({ kind: 'session', sessionId: turn.sessionId, turnId: turn.turnId }),
+    directNotice: null,
+    origin: describeItemOrigin({ worktreeId: turn.workspaceId, agentLabel: 'Chat' }),
+    title
+  }
+}
+
 /** A failed turn of a session the avatar started: recorded for the recap, never held. */
 export function failedTurnOfferInput(turn: {
   sessionId: string

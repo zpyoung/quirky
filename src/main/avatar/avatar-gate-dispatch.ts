@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
+import { waitForAvatarChatReport } from './avatar-chat-follow-up'
 import type { AvatarRpcVerb } from '../../shared/avatar/avatar-verb-definition'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
@@ -116,7 +118,19 @@ export async function dispatchPlan(
   plan: RpcPlan
 ): Promise<unknown> {
   try {
-    return await runWire(svc, frame, plan)
+    const requestedAt = svc.now()
+    const result = await runWire(svc, frame, plan)
+    if (
+      frame.bot === undefined &&
+      frame.hostId === AVATAR_LOCAL_HOST_ID &&
+      plan.call.method === 'agent.launch' &&
+      isAgentLaunchResult(result) &&
+      result.outcome.kind === 'structured' &&
+      result.prompt?.outcome === 'journaled'
+    ) {
+      waitForAvatarChatReport(result.outcome.sessionId, result.prompt.messageId, requestedAt)
+    }
+    return result
   } catch (error) {
     if (error instanceof AvatarRpcCallError) {
       svc.deps.stores.log.append({

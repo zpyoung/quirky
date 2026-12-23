@@ -35,6 +35,8 @@ import { AvatarSessionBriefing } from './avatar-session-briefing'
 import { AvatarRelaunch } from './avatar-session-relaunch'
 import { AvatarTurnTracker } from './avatar-turn-tracker'
 import { newestSequence, usageLimitAfter } from './avatar-turn-reading'
+import { getAvatarHold } from './avatar-hold'
+import { isAvatarChatReport } from './avatar-chat-follow-up'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -90,6 +92,16 @@ export class AvatarRuntime implements AvatarSessionPort {
         this.steerRulesUpdate(origin)
       },
       inboxItems: (states) => deps.stores.inbox.listByState(states),
+      onBatchDelivered: (items) => {
+        const reports = items.filter(isAvatarChatReport).map((item) => item.id)
+        if (reports.length > 0) {
+          void getAvatarHold()
+            ?.release(reports, 'resolved-elsewhere')
+            .catch((error: unknown) =>
+              this.warn('chat report holds could not be closed', { error: errorText(error) })
+            )
+        }
+      },
       warn: (message, fields) => this.warn(message, fields)
     })
     this.hostTurns = new AvatarHostTurnQueue({
