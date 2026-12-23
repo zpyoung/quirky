@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/protocol-version'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import { OrchestrationDb } from '../runtime/orchestration/db'
 import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
 import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-dispatch'
+import { callRuntimeEnvironment as callAvatarRuntimeEnvironment } from './avatar-orchestration-transport'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 
 vi.mock('../ipc/runtime-environments/runtime-environment-transport-routing', () => ({
@@ -95,6 +97,59 @@ describe('avatar orchestration transport', () => {
       count: 1,
       tasks: [{ id: created.task.id, status: 'completed' }]
     })
+  })
+
+  it('preserves the caller timeout while delivering a remote mutation through the contract fence', async () => {
+    const { database, run, routing } = harness()
+    const params = {
+      spec: 'Implement the change',
+      run: run.id,
+      callerTerminalHandle: 'term_coord'
+    }
+
+    const response = await callAvatarRuntimeEnvironment(
+      routing.userDataPath,
+      'paired-test',
+      'orchestration.taskCreate',
+      params,
+      45_000
+    )
+
+    expect(response.ok).toBe(true)
+    expect(database.listTasks({ runId: run.id })).toMatchObject([
+      { spec: 'Implement the change', status: 'ready' }
+    ])
+    expect(callRuntimeEnvironment).toHaveBeenCalledWith(
+      routing.userDataPath,
+      'paired-test',
+      'orchestration.taskCreate',
+      params,
+      45_000,
+      undefined,
+      { orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
+    )
+  })
+
+  it('keeps reads on the ordinary transport without an orchestration envelope', async () => {
+    const { run, routing } = harness()
+    const params = { run: run.id }
+
+    const response = await callAvatarRuntimeEnvironment(
+      routing.userDataPath,
+      'paired-test',
+      'orchestration.taskList',
+      params,
+      45_000
+    )
+
+    expect(response).toMatchObject({ ok: true, result: { count: 0, tasks: [] } })
+    expect(callRuntimeEnvironment).toHaveBeenCalledWith(
+      routing.userDataPath,
+      'paired-test',
+      'orchestration.taskList',
+      params,
+      45_000
+    )
   })
 
   it('preserves the coordinator fence instead of treating a contract version as authority', async () => {
