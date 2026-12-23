@@ -67,7 +67,12 @@ export function AvatarDownBanner({
   reason: AvatarDownReason | null
 }): React.JSX.Element {
   const restart = useItemAction()
-  const openSettings = useAppStore((s) => s.openSettingsPage)
+  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettings = (): void => {
+    openSettingsTarget({ pane: 'avatar', repoId: null, hostScope: { kind: 'local' } })
+    openSettingsPage()
+  }
   return (
     <div data-testid="avatar-down-banner" className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
       <div
@@ -79,7 +84,7 @@ export function AvatarDownBanner({
           <span>{bannerText(reason)}</span>
           <div className="flex items-center gap-2">
             {reason === 'no-eligible-engine' ? (
-              <Button size="xs" variant="outline" onClick={() => openSettings()}>
+              <Button size="xs" variant="outline" onClick={openSettings}>
                 {translate('components.avatar.down.openSettings', 'Open settings')}
               </Button>
             ) : reason === 'usage' ? null : (
