@@ -22,7 +22,14 @@ const state = {
 }
 
 let loadSequence = 0
-let progressSequence = 0
+const progressVersions = new Map()
+const rowProgressById = new Map()
+
+function nextProgressVersion(workstreamId) {
+  const version = (progressVersions.get(workstreamId) ?? 0) + 1
+  progressVersions.set(workstreamId, version)
+  return version
+}
 
 const titleEl = document.getElementById('ws-title')
 const projectEl = document.getElementById('ws-project')
@@ -84,9 +91,10 @@ registerView(
 
 async function loadData() {
   const sequence = ++loadSequence
-  ++progressSequence
+  progressVersions.clear()
   state.progress = null
   state.progressStatus = 'loading'
+  rowProgressById.clear()
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
     rootEl.replaceChildren()
@@ -110,7 +118,43 @@ async function loadData() {
   }
   updateCounts()
   render()
+  void loadOtherProgress(sequence)
   await loadProgress()
+}
+
+async function loadOtherProgress(sequence) {
+  if (state.tab !== 'active') {
+    return
+  }
+  const projectKey = state.projectKey
+  const others = state.active.filter((ws) => ws.id !== state.selectedId)
+  for (let index = 0; index < others.length; index += 3) {
+    if (sequence !== loadSequence) {
+      return
+    }
+    await Promise.all(
+      others.slice(index, index + 3).map(async (ws) => {
+        if (ws.id === state.selectedId) {
+          return
+        }
+        const version = nextProgressVersion(ws.id)
+        try {
+          const data = await invoke('panel.read', {
+            projectKey,
+            view: 'detail',
+            workstreamId: ws.id
+          })
+          if (sequence === loadSequence && version === progressVersions.get(ws.id)) {
+            applyDetail(data, ws.id)
+          }
+        } catch {
+          if (sequence === loadSequence && version === progressVersions.get(ws.id)) {
+            applyDetail({}, ws.id)
+          }
+        }
+      })
+    )
+  }
 }
 
 function updateCounts() {
@@ -120,45 +164,52 @@ function updateCounts() {
 }
 
 async function loadProgress() {
-  const sequence = ++progressSequence
+  const sequence = loadSequence
   const projectKey = state.projectKey
   const workstreamId = state.selectedId
   if (!workstreamId || state.tab !== 'active') {
     return
   }
+  const version = nextProgressVersion(workstreamId)
   state.progress = null
   state.progressStatus = 'loading'
   updateProgress()
   try {
     const data = await invoke('panel.read', { projectKey, view: 'detail', workstreamId })
     if (
-      sequence !== progressSequence ||
+      sequence !== loadSequence ||
       projectKey !== state.projectKey ||
-      workstreamId !== state.selectedId
+      version !== progressVersions.get(workstreamId)
     ) {
       return
     }
     applyDetail(data, workstreamId)
-    return
   } catch {
-    if (sequence !== progressSequence) {
-      return
+    if (sequence === loadSequence && version === progressVersions.get(workstreamId)) {
+      applyDetail({}, workstreamId)
     }
-    state.progressStatus = 'unavailable'
   }
-  updateProgress()
 }
 
 function applyDetail(data, workstreamId) {
+  const selected = workstreamId === state.selectedId
+  rowProgressById.set(workstreamId, {
+    progress: data.progress ?? null,
+    status: data.progress ? 'checked' : 'unavailable'
+  })
   if (data.workstream?.id === workstreamId && data.workstream.status === 'archived') {
     state.active = state.active.filter((ws) => ws.id !== workstreamId)
     state.archived = [data.workstream, ...state.archived.filter((ws) => ws.id !== workstreamId)]
-    state.selectedId = state.active[0]?.id ?? null
-    state.closePreview = null
-    state.progress = null
+    if (selected) {
+      state.selectedId = state.active[0]?.id ?? null
+      state.closePreview = null
+      state.progress = null
+    }
     updateCounts()
     render()
-    void loadProgress()
+    if (selected) {
+      void loadProgress()
+    }
     return
   }
   const previous = state.active.find((ws) => ws.id === workstreamId)
@@ -168,12 +219,23 @@ function applyDetail(data, workstreamId) {
   if (data.workstream?.id === workstreamId) {
     state.active = state.active.map((ws) => (ws.id === workstreamId ? data.workstream : ws))
   }
-  state.progress = data.progress ?? null
-  state.progressStatus = data.progress ? 'checked' : 'unavailable'
+  if (selected) {
+    state.progress = data.progress ?? null
+    state.progressStatus = data.progress ? 'checked' : 'unavailable'
+  }
   if (changed) {
     render()
-  } else {
+  } else if (selected) {
     updateProgress()
+  } else if (previous) {
+    updateRowProgress(previous)
+  }
+}
+
+function updateRowProgress(ws) {
+  const step = document.getElementById(`ws-current-${ws.id}`)
+  if (step) {
+    step.textContent = rowProgress(ws)
   }
 }
 
@@ -183,9 +245,8 @@ function updateProgress() {
   if (ws && section) {
     section.replaceWith(renderProgress(ws))
   }
-  const step = document.getElementById(`ws-current-${ws?.id}`)
-  if (ws && step) {
-    step.textContent = rowProgress(ws)
+  if (ws) {
+    updateRowProgress(ws)
   }
   const status = rootEl.querySelector('[data-workstream-status]')
   if (ws && status?.getAttribute('data-workstream-status') === ws.id) {
@@ -195,11 +256,15 @@ function updateProgress() {
 
 function currentStep(ws) {
   const p = t.progress
-  if (ws.id !== state.selectedId || !state.progress) {
-    return state.progressStatus === 'loading' ? p.checking : p.unavailable
+  const progress =
+    ws.id === state.selectedId ? state.progress : rowProgressById.get(ws.id)?.progress
+  if (!progress) {
+    const status =
+      ws.id === state.selectedId ? state.progressStatus : rowProgressById.get(ws.id)?.status
+    return !status || status === 'loading' ? p.checking : p.unavailable
   }
-  const step = p[state.progress.currentStep]
-  return state.progress.agentsIdle
+  const step = p[progress.currentStep]
+  return progress.agentsIdle
     ? [p.noAgentsWorking, step].filter(Boolean).join(' · ')
     : step || p.unavailable
 }
@@ -212,7 +277,7 @@ function lastReport(ws) {
 }
 
 function rowProgress(ws) {
-  return ws.id === state.selectedId ? `${currentStep(ws)} · ${lastReport(ws)}` : lastReport(ws)
+  return `${currentStep(ws)} · ${lastReport(ws)}`
 }
 
 function renderProgress(ws) {
@@ -361,7 +426,8 @@ function scheduleStatusRefresh() {
   const projectKey = state.projectKey
   statusRefreshTimer = setTimeout(
     async () => {
-      const sequence = ++progressSequence
+      const sequence = loadSequence
+      const progressVersion = nextProgressVersion(selected.id)
       try {
         const data = await invoke('panel.read', {
           projectKey,
@@ -369,8 +435,8 @@ function scheduleStatusRefresh() {
           workstreamId: selected.id
         })
         if (
-          version !== statusRefreshVersion ||
-          sequence !== progressSequence ||
+          sequence !== loadSequence ||
+          progressVersion !== progressVersions.get(selected.id) ||
           projectKey !== state.projectKey ||
           !data.workstream
         ) {

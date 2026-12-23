@@ -110,6 +110,8 @@ describe('Workstream progress reads', () => {
     )
     expect(progress.members[0]?.review.state).toBe('not-granted')
     expect(progress.sessions[0]?.state).toBe('not-granted')
+    expect(progress.agentsIdle).toBe(false)
+    expect(progress.completion).toBeNull()
     expect(forbidden).not.toHaveBeenCalled()
   })
 
