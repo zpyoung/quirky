@@ -16,6 +16,14 @@ export const startRequest = z.strictObject({
 })
 export type StartRequest = z.infer<typeof startRequest>
 
+const recordedRequest = startRequest.extend({ dispatchPrompt: z.string().max(65_536).optional() })
+
+/** Reads the owner's request and the exact host payload, including starts saved before enrichment. */
+export function readStartRequest(value: string): { request: StartRequest; prompt: string } {
+  const { dispatchPrompt, ...request } = recordedRequest.parse(JSON.parse(value))
+  return { request, prompt: dispatchPrompt ?? request.prompt }
+}
+
 const nullableText = z.string().nullable()
 const startRow = z.object({
   digest: z.string(),
@@ -48,7 +56,7 @@ export function uncertainStartRequest(db: DatabaseSync, projectKey: string, dige
       "SELECT request FROM agent_starts WHERE project_key=? AND digest=? AND status<>'refused'"
     )
     .get(projectKey, digest)
-  return row ? startRequest.parse(JSON.parse(String(row.request))) : null
+  return row ? readStartRequest(String(row.request)).request : null
 }
 
 /** Uncertain starts, shaped like the work requests Reviews already lists. */
@@ -61,7 +69,7 @@ export function pendingAgentStarts(db: DatabaseSync, projectKey: string) {
     .all(projectKey)
     .map((value) => {
       const row = startRow.parse(value)
-      const request = startRequest.parse(JSON.parse(row.request))
+      const { request } = readStartRequest(row.request)
       const issue = requireIssue(db, row.issue_uid)
       return {
         request: {
