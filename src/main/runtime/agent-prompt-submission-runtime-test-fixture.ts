@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { TuiAgent } from '../../shared/tui-agent'
+import { WRITE_ACCEPTED, writeRefused } from '../../shared/pty-write-settlement'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import { makeStore } from './runtime-rpc-worktree-store-fixtures'
@@ -11,19 +12,27 @@ export async function createAgentPromptSubmissionRuntime(
   onWrite: (runtime: QuirkyRuntimeService, data: string, writeIndex: number) => void,
   launchAgent: TuiAgent = 'aider',
   write?: (runtime: QuirkyRuntimeService, ptyId: string, data: string) => boolean,
-  getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
+  getAgentStatusSnapshot?: () => AgentStatusIpcPayload[],
+  options: { settleWrites?: boolean } = {}
 ): Promise<{ runtime: QuirkyRuntimeService; handle: string; writes: string[] }> {
   const runtime = new QuirkyRuntimeService(makeStore() as never, undefined, {
     getAgentStatusSnapshot
   })
   const writes: string[] = []
+  const writeData = (ptyId: string, data: string): boolean => {
+    writes.push(data)
+    onWrite(runtime, data, writes.length)
+    return write?.(runtime, ptyId, data) ?? true
+  }
   runtime.setPtyController({
     spawn: async () => ({ id: 'pty-prompt' }),
-    write: (_ptyId, data) => {
-      writes.push(data)
-      onWrite(runtime, data, writes.length)
-      return write?.(runtime, _ptyId, data) ?? true
-    },
+    write: writeData,
+    ...(options.settleWrites
+      ? {
+          writeWithSettlement: (ptyId: string, data: string) =>
+            writeData(ptyId, data) ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
+        }
+      : {}),
     kill: () => true,
     getForegroundProcess: async () => (write ? launchAgent : null)
   })

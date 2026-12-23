@@ -332,6 +332,28 @@ describe('NeedsYouScreen', () => {
     )
   })
 
+  it('answers a terminal question on its owning host using its choice buttons', async () => {
+    const host = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const question = inboxItem('itm_boss', 'permission', 'Which boss should follow it?', {
+      source: { kind: 'terminal-question', id: 'boss-pane' },
+      answerOptions: [
+        { id: 'boss/0', label: 'Molten Knight' },
+        { id: 'boss/1', label: 'Brood Queen' },
+        { id: 'boss/2', label: 'Pulse Golem' }
+      ]
+    })
+    mocks.answer.mockResolvedValue({ kind: 'done', item: needsYouItemView(question) })
+    render()
+    await settle()
+    publish(host, [question])
+
+    expect(button('Molten Knight')).toBeDefined()
+    expect(button('Pulse Golem')).toBeDefined()
+    await press('Brood Queen')
+
+    expect(mocks.answer).toHaveBeenCalledWith(host.client, 'itm_boss', { optionId: 'boss/1' })
+  })
+
   it('shows a paused plugin review with host instructions, without approval or cancellation controls', async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const review = inboxItem(

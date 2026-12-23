@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "terminal-question-choices",
+      "sourceSha": "203ab3e2223aafcbead5615f0121bf4e9ccb0950",
+      "runId": 51414408442,
+      "specs": ["tests/e2e/terminal-question-choices.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "terminal-permission-needs-you",
       "sourceSha": "e0374fa34afc2751a212f4bb2d3034b9273a9013",
       "runId": 51409827520,
