@@ -14,6 +14,7 @@ import {
   userRow
 } from '../../native-chat/use-structured-agent-session-fake-host.test-support'
 import type { ComposerProps } from '../composer/composer-types'
+import { QueuedList } from '../composer/QueuedList'
 import { ChatSession } from './ChatSession'
 
 vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => {
@@ -28,16 +29,27 @@ vi.mock('../composer/Composer', () => ({
       <button type="button" onClick={() => void props.onSubmit('ship it', [])}>
         Send
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          void props.onSubmit("Wait, don't start a second one", [], { intent: 'steer' })
+        }
+      >
+        Steer draft
+      </button>
       {props.onStop ? (
         <button type="button" onClick={props.onStop}>
           Stop
         </button>
       ) : null}
-      <ul aria-label="queued">
-        {props.queue?.cards.map((card) => (
-          <li key={card.messageId}>{card.text}</li>
-        ))}
-      </ul>
+      {props.queue ? (
+        <>
+          <QueuedList queue={props.queue} working={props.working === true} />
+          <button type="button" onClick={() => props.queue?.steerFirst()}>
+            Steer first queued
+          </button>
+        </>
+      ) : null}
     </div>
   )
 }))
@@ -58,7 +70,7 @@ async function findComposerStop(): Promise<HTMLElement> {
 
 let sessions = 0
 
-function open(): string {
+function open(avatar = false): string {
   sessions += 1
   const sessionId = `session-${sessions}`
   render(
@@ -70,6 +82,9 @@ function open(): string {
         agent="codex"
         isVisible
         isFocusedGroup
+        {...(avatar
+          ? { avatar: { header: null, takeMessagePrefix: () => null, focusRequest: 0 } }
+          : {})}
       />
     </TooltipProvider>
   )
@@ -165,6 +180,60 @@ describe('ChatSession', () => {
     )
     expect(await screen.findByText('later on')).toBeInTheDocument()
   })
+
+  it('delivers an avatar correction without asking the host to queue it', async () => {
+    fakeHost.start(working)
+    open(true)
+    await findComposerStop()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Steer draft' }))
+
+    await waitFor(() => expect(fakeHost.calls('agentSession.send')).toHaveLength(1))
+    const [sent] = fakeHost.calls('agentSession.send')
+    expect(sent?.delivery).toBeUndefined()
+    expect(sent?.body).toMatchObject({
+      blocks: [{ type: 'text', text: "Wait, don't start a second one" }]
+    })
+    expect(fakeHost.calls('agentSession.cancel')).toHaveLength(0)
+  })
+
+  it.each(['Steer now', 'Steer first queued'])(
+    'delivers the avatar’s queued correction through %s',
+    async (action) => {
+      fakeHost.start({
+        ...working,
+        page: {
+          ...working.page,
+          queuedMessages: [
+            {
+              messageId: 'avatar-correction',
+              position: 1,
+              state: 'waiting',
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: "Wait, don't start a second one" }]
+              }
+            }
+          ]
+        },
+        answer: (method) =>
+          method === 'agentSession.queuedMessageSend' ? { ok: true, value: {} } : undefined
+      })
+      open(true)
+      await findComposerStop()
+
+      fireEvent.click(screen.getByRole('button', { name: action }))
+
+      await waitFor(() => expect(fakeHost.calls('agentSession.queuedMessageSend')).toHaveLength(1))
+      expect(fakeHost.calls('agentSession.queuedMessageSend')[0]).toMatchObject({
+        messageId: 'avatar-correction',
+        envelope: { expectedRuntimeFence: 3 }
+      })
+      expect(fakeHost.calls('agentSession.send')).toHaveLength(0)
+      expect(fakeHost.calls('agentSession.respondToApproval')).toHaveLength(0)
+    }
+  )
 
   it('stops the running turn', async () => {
     fakeHost.start(working)
