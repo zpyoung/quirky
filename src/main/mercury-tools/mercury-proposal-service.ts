@@ -360,7 +360,11 @@ export class MercuryProposalService {
         }
         this.waits.delete(proposal.id)
         const decision: MercuryDecision =
-          outcome === 'approved' ? 'approve' : outcome === 'declined' ? 'reject' : 'expire'
+          outcome === 'approved'
+            ? 'approve'
+            : outcome === 'declined' || outcome === 'cancelled'
+              ? 'reject'
+              : 'expire'
         const expired = this.now() >= proposal.expiresAt
         await this.decide(proposal.id, proposal.digest, expired ? 'expire' : decision, 'hold')
       })

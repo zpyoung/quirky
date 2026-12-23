@@ -76,7 +76,7 @@ export type AvatarFloorHoldInput = {
   requestKey?: string
 }
 
-export type AvatarFloorOutcome = 'approved' | 'declined' | 'timed-out'
+export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-out'
 
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
 
@@ -133,8 +133,8 @@ function describeHold(input: AvatarFloorHoldInput): string {
 
 /**
  * Holds an avatar call for you: a confirm card on the avatar's pane, answered in the app. Resolves
- * `approved` only on an explicit yes; anything else is `declined`, and no answer within 600 s is
- * `timed-out`. It never goes through `ApprovalGate`, whose categories are keyed to settings.
+ * `approved` only on an explicit yes. No is `declined`, backing out is `cancelled`, and no answer
+ * within 600 s is `timed-out`. It never goes through `ApprovalGate`, whose categories are keyed to settings.
  */
 export async function holdForYou(
   registry: AvatarFloorRegistry,
@@ -173,8 +173,9 @@ export async function holdForYou(
         : 'declined'
     }
     case 'partial':
-    case 'declined':
       return 'declined'
+    case 'declined':
+      return 'cancelled'
     case 'timed_out':
     case 'unavailable':
       return 'timed-out'

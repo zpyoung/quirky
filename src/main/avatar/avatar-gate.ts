@@ -406,6 +406,14 @@ export class AvatarGate implements AvatarGateServices {
     if (outcome === 'declined') {
       throw this.refuse(frame, 'avatar_floor_declined', 'You declined this.', { reasons })
     }
+    if (outcome === 'cancelled') {
+      throw this.refuse(
+        frame,
+        'avatar_floor_cancelled',
+        'The confirmation was cancelled without an answer. The action did not run.',
+        { reasons }
+      )
+    }
     if (outcome === 'timed-out') {
       throw this.refuse(frame, 'avatar_floor_timed_out', 'No answer within 600 s.', { reasons })
     }

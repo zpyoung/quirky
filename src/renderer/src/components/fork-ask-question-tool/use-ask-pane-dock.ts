@@ -1,14 +1,13 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/runtime-rpc-result'
 import { selectHeadAsk } from '@/store/slices/fork-ask-question-tool/asks'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskPartial } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
-import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
 import type { AskCardModel } from './ask-card-model'
 import { cancelAsk } from './cancel-ask'
 import { useAskDraftSync } from './use-ask-draft-sync'
+import { useAskSubmission } from './use-ask-submission'
 
 function sendPartial(askId: string, partial: AskPartial): void {
   void window.api.runtime
@@ -52,50 +51,8 @@ export function useAskPaneDock(paneKey: string | null): AskPaneDock {
     }
   }, [entry])
 
-  const [submittingAskId, setSubmittingAskId] = useState<string | null>(null)
-  const [submitFailure, setSubmitFailure] = useState<{ askId: string; message: string } | null>(
-    null
-  )
   const askId = model?.askId ?? null
-
-  const onSubmit = useCallback(
-    (answers: AskAnswers, skipped: string[]) => {
-      if (!askId) {
-        return
-      }
-      setSubmittingAskId(askId)
-      setSubmitFailure(null)
-      void window.api.runtime
-        .call({ method: 'ask.answer', params: { askId, answers, skipped } })
-        .then((response) =>
-          unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ committed: boolean }>)
-        )
-        .then((result) => {
-          if (!result.committed) {
-            setSubmitFailure({
-              askId,
-              message: translate(
-                'components.fork-ask-question-tool.askCard.submitNotCommitted',
-                'This question was already answered or closed elsewhere.'
-              )
-            })
-          }
-        })
-        .catch((error: unknown) => {
-          console.error('Failed to submit ask answer:', error)
-          setSubmitFailure({
-            askId,
-            message: translate(
-              'components.fork-ask-question-tool.askCard.submitFailed',
-              "Couldn't submit your answer: {{reason}}",
-              { reason: error instanceof Error ? error.message : String(error) }
-            )
-          })
-        })
-        .finally(() => setSubmittingAskId((current) => (current === askId ? null : current)))
-    },
-    [askId]
-  )
+  const { isSubmitting, submitError, onSubmit, clearSubmitError } = useAskSubmission(askId)
 
   const onCancel = useCallback(() => {
     if (askId) {
@@ -106,16 +63,16 @@ export function useAskPaneDock(paneKey: string | null): AskPaneDock {
   const syncDraft = useAskDraftSync(askId, sendPartial)
   const onDraftChange = useCallback(
     (partial: AskPartial) => {
-      setSubmitFailure(null)
+      clearSubmitError()
       syncDraft(partial)
     },
-    [syncDraft]
+    [clearSubmitError, syncDraft]
   )
 
   return {
     model,
-    isSubmitting: askId !== null && submittingAskId === askId,
-    submitError: askId !== null && submitFailure?.askId === askId ? submitFailure.message : null,
+    isSubmitting,
+    submitError,
     onSubmit,
     onCancel,
     onDraftChange
