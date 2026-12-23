@@ -456,7 +456,16 @@ const IN_HOST_VERBS = [
  * listed verb accepts only its own args and builds its method's params from them.
  */
 export const AVATAR_VERBS = [
-  ...AVATAR_READ_VERBS,
+  ...AVATAR_READ_VERBS.map((verb) =>
+    verb.name === 'plugins.listActions'
+      ? {
+          ...verb,
+          summary:
+            'Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action',
+          keywords: [...verb.keywords, 'workstream', 'workstreams', 'pipeline', 'pipelines']
+        }
+      : verb
+  ),
   ...AVATAR_LOOKUP_READ_VERBS,
   ...AVATAR_AGENT_VERBS,
   ...AVATAR_ANSWER_VERBS,

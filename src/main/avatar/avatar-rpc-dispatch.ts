@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { listEnvironments } from '../../shared/runtime-environment-store'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
+import { isOrchestrationMutation } from '../../shared/orchestration-rpc-contract'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/protocol-version'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext, RpcResponse } from '../runtime/rpc/core'
@@ -54,7 +56,15 @@ async function callRemote(
   }
   let response: Awaited<ReturnType<typeof callRuntimeEnvironment>>
   try {
-    response = await callRuntimeEnvironment(routing.userDataPath, environmentId, method, params)
+    response = await callRuntimeEnvironment(
+      routing.userDataPath,
+      environmentId,
+      method,
+      params,
+      undefined,
+      undefined,
+      orchestrationEnvelope(method, params)
+    )
   } catch (error) {
     throw new AvatarRpcCallError(
       'host_unreachable',
@@ -80,6 +90,12 @@ function pairedHostIds(userDataPath: string): string[] {
   }
 }
 
+function orchestrationEnvelope(method: string, params: unknown) {
+  return isOrchestrationMutation(method, params)
+    ? { orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
+    : undefined
+}
+
 function localCaller(
   dispatcher: RpcDispatcher,
   method: string,
@@ -87,7 +103,16 @@ function localCaller(
   transport: RpcDispatchStreamingOptions
 ): Promise<unknown> {
   return dispatcher
-    .dispatch({ id: `avatar-${randomUUID()}`, authToken: '', method, params }, transport)
+    .dispatch(
+      {
+        id: `avatar-${randomUUID()}`,
+        authToken: '',
+        method,
+        params,
+        ...orchestrationEnvelope(method, params)
+      },
+      transport
+    )
     .then(unwrap)
 }
 

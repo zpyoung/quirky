@@ -130,7 +130,7 @@ export const AVATAR_COORDINATE_VERBS = [
   rpcVerb({
     name: 'orchestration.run',
     summary:
-      'Create tasks, dispatch work, create gates, and start or stop workers of an orchestration run',
+      'Manage tasks, gates and workers in an existing terminal-coordinator Run. For Workstreams or Pipelines, discover their actions with plugins.listActions instead.',
     effect: 'mutate',
     startsWork: startsWorkerOrDispatch,
     keywords: [
